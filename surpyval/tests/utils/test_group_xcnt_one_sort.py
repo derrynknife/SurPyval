@@ -59,6 +59,14 @@ def _three_sorts(x, c, n, t):
     return x[representative], c[representative], totals, t[representative]
 
 
+def _three_sorts_rows(x, c, n, t, rows=False):
+    """The reference, taking ``rows`` as the constructor asks it to: the
+    rows' groups (how the rows were given, which a fit does not read)
+    come from ``group_xcnt``, the grouped rows from the reference."""
+    out = _three_sorts(x, c, n, t)
+    return (*out, group_xcnt(x, c, n, t, rows=True)[-1]) if rows else out
+
+
 def _assert_same(got, want):
     for field, a, b in zip("xcnt", got, want):
         assert a.dtype == b.dtype, field
@@ -152,7 +160,7 @@ def test_tied_fits_bit_identical(monkeypatch, dist):
     tl = rng.choice([0.0, 0.05], 3000)
     new = dist.fit(x, c, tl=tl)
     with monkeypatch.context() as patch:
-        patch.setattr(data_formats, "group_xcnt", _three_sorts)
+        patch.setattr(data_formats, "group_xcnt", _three_sorts_rows)
         old = dist.fit(x, c, tl=tl)
     np.testing.assert_array_equal(new.params, old.params)
     for field in "xcnt":

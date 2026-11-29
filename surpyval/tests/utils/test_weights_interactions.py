@@ -161,7 +161,16 @@ def test_unweighted_data_dict_is_unchanged():
     given = sp.SurpyvalData([1, 2, 2, 5], c=[0, 0, 0, 1], tl=0.5)
     d = given.to_dict()
     assert "schema" not in d and "w" not in d
-    assert sorted(d) == ["c", "class", "n", "non_finite", "t", "x"]
+    # (marked "rows_reordered": the tied rows were grouped, not a schema)
+    assert sorted(d) == [
+        "c",
+        "class",
+        "n",
+        "non_finite",
+        "rows_reordered",
+        "t",
+        "x",
+    ]
     assert d == sp.SurpyvalData.from_dict(d).to_dict()
 
 
