@@ -820,6 +820,22 @@ class _FloatLikelihood:
         return float(self.lik(np.asarray(params, dtype=float)))
 
 
+class _FloatGradient:
+    """The gradient of the negative log-likelihood (autograd's) at a
+    plain array: what the likelihood-ratio searches take in place of
+    differences, one backward pass where differences took 2p + 1
+    likelihoods (a class, so a model pickles after a likelihood-ratio
+    bound)."""
+
+    def __init__(self, lik: _Likelihood) -> None:
+        self.lik = lik
+
+    def __call__(self, params: Any) -> npt.NDArray:
+        return np.asarray(
+            _ag_grad(self.lik)(np.asarray(params, dtype=float)), dtype=float
+        )
+
+
 class _Search:
     """The negative log-likelihood on the search scale: logs of the
     positive parameters, the coefficients of the standardised columns;
@@ -2433,6 +2449,7 @@ class JointFrailtyModel(
                 + [(None, None)] * (2 * self.n_covariates),
                 held,
                 cov,
+                neg_ll_grad=_FloatGradient(lik),
             )
             self._lr_region = region
         return profile_interval(region, name, alpha_ci, bound)
