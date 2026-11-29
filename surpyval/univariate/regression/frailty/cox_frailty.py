@@ -156,6 +156,20 @@ def _conjugate_gradients(
     return x
 
 
+def _group_sums(
+    group: npt.NDArray, values: npt.NDArray, n_groups: int
+) -> npt.NDArray:
+    """The sums of the rows of ``values`` (``n x k``) by ``group``, a
+    ``n_groups x k`` array: one ``bincount`` over every (group, column)
+    pair, which adds each sum's terms in the rows' order, as a
+    ``bincount`` per column does."""
+    k = values.shape[1]
+    index = (group[:, None] * k + np.arange(k)).ravel()
+    return np.bincount(
+        index, weights=values.ravel(), minlength=n_groups * k
+    ).reshape(n_groups, k)
+
+
 class _CoxFrailtyEM:
     """The EM fit of the gamma-frailty Cox model to one data set.
 
@@ -411,16 +425,12 @@ class _CoxFrailtyEM:
                     + penalty
                 )
 
+                # (the rows kept in the operator's time order)
+                inv_t = self.inv[info.order]
+
                 def C(y: npt.NDArray) -> npt.NDArray:
-                    My = info.apply(y[self.inv])
-                    out = np.column_stack(
-                        [
-                            np.bincount(
-                                self.inv, weights=My[:, j], minlength=G
-                            )
-                            for j in range(y.shape[1])
-                        ]
-                    )
+                    My = info.apply_sorted(y[inv_t])
+                    out = _group_sums(inv_t, My, G)
                     return out + penalty[:, None] * y
 
                 if p:
@@ -428,15 +438,8 @@ class _CoxFrailtyEM:
                     score, A = jac(beta)
                     g_beta = -np.atleast_1d(score)
                     A = np.atleast_2d(A)
-                    MZ = info.apply(self.Z)
-                    Bt = np.column_stack(
-                        [
-                            np.bincount(
-                                self.inv, weights=MZ[:, j], minlength=G
-                            )
-                            for j in range(p)
-                        ]
-                    )
+                    MZ = info.apply_sorted(self.Z[info.order])
+                    Bt = _group_sums(inv_t, MZ, G)
                     X = _conjugate_gradients(
                         C, np.column_stack([Bt, g_omega]), diag
                     )
@@ -605,12 +608,7 @@ class _CoxFrailtyEM:
         A = np.atleast_2d(jac(beta)[1])
         MZ = info.apply(self.Z)
         # B' = E' M Z, with E the group indicators: a sum by group
-        Bt = np.column_stack(
-            [
-                np.bincount(self.inv, weights=MZ[:, j], minlength=self.G)
-                for j in range(self.p)
-            ]
-        )
+        Bt = _group_sums(self.inv, MZ, self.G)
         penalty = np.exp(log_u) / theta
         diag = np.bincount(self.inv, weights=info.q, minlength=self.G)
         diag = diag + penalty
@@ -618,12 +616,7 @@ class _CoxFrailtyEM:
         def C(y: npt.NDArray) -> npt.NDArray:
             # (E' M E + diag(penalty)) y, column by column
             My = info.apply(y[self.inv])
-            out = np.column_stack(
-                [
-                    np.bincount(self.inv, weights=My[:, j], minlength=self.G)
-                    for j in range(y.shape[1])
-                ]
-            )
+            out = _group_sums(self.inv, My, self.G)
             return out + penalty[:, None] * y
 
         X = _conjugate_gradients(C, Bt, diag)
