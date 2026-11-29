@@ -498,6 +498,24 @@ def central_jacobian(
     return np.column_stack(cols)
 
 
+def _lr_gradient_in(
+    model: Any,
+    theta: npt.NDArray,
+    free: list[int],
+    coords: list[_LRCoord],
+) -> npt.NDArray | None:
+    """The model's exact gradient of the negative log-likelihood at
+    ``theta`` (``_lr_neg_ll_gradient``) in the search coordinates
+    ``coords`` of the parameters ``free``; ``None`` where it gives none,
+    or where it is not finite."""
+    g = model._lr_neg_ll_gradient(theta)
+    if g is None:
+        return None
+    slopes = np.array([c.slope(theta[j]) for c, j in zip(coords, free)])
+    out = np.asarray(g, dtype=float)[free] * slopes
+    return out if np.all(np.isfinite(out)) else None
+
+
 def _wald_sd(model: Any, coords: list[_LRCoord], free: list[int]) -> Any:
     """The Wald standard errors of the core parameters ``free`` in their
     search coordinates, or ``None`` without a usable covariance.
@@ -835,6 +853,30 @@ class _PsiBoundSearch:
     def dev_u(self, u: npt.NDArray) -> float:
         return 2.0 * (self.nll_of(u) - self.nll_hat)
 
+    def nll_grad_u(self, u: npt.NDArray) -> npt.NDArray | None:
+        """The gradient of ``nll_of`` at ``u`` from the model's exact
+        gradient (``_lr_neg_ll_gradient``); ``None`` where the model gives
+        none, or where the likelihood or its gradient is not finite
+        there."""
+        if not self.model._lr_gives_gradient():
+            return None
+        if not np.isfinite(self.nll_of(u)):
+            return None
+        return _lr_gradient_in(
+            self.model, self.theta_of(u), self.free, self.free_coords
+        )
+
+    def dev_gradient(
+        self, u: npt.NDArray, h: float = _LR_FD_FINE
+    ) -> npt.NDArray:
+        """The gradient of ``dev_u`` at ``u``: the model's exact one
+        (``nll_grad_u``) where it gives one, else central differences in
+        steps of ``h``."""
+        g = self.nll_grad_u(u)
+        if g is None:
+            return central_gradient(self.dev_u, u, h)
+        return 2.0 * g
+
     def dev_grad_u(self, u: npt.NDArray) -> npt.NDArray | None:
         """The gradient of ``dev_u`` at ``u``, autograd's through the
         lean likelihood (``_lean_ll_gradient``); ``None`` without one, or
@@ -966,6 +1008,12 @@ class _PsiBoundSearch:
         def nll_z(z: npt.NDArray) -> float:
             return self.nll_of(origin + scale * z)
 
+        def nll_z_grad(z: npt.NDArray) -> npt.NDArray:
+            g = self.nll_grad_u(origin + scale * z)
+            if g is None:
+                return central_gradient(nll_z, z)
+            return g * scale
+
         constraint = {
             "type": "eq",
             "fun": lambda z: psi_z(z) - target,
@@ -984,7 +1032,7 @@ class _PsiBoundSearch:
                         nll_z,
                         z0,
                         method="SLSQP",
-                        jac=lambda z: central_gradient(nll_z, z),
+                        jac=nll_z_grad,
                         bounds=_scaled_bounds(self.bounds, origin, scale),
                         constraints=[
                             constraint,
@@ -1083,10 +1131,19 @@ class _PsiBoundSearch:
         J = np.column_stack([to_u(e) - zero for e in np.eye(n_z)])
 
         def g_jac(z: npt.NDArray) -> npt.NDArray:
-            grad_u = self.dev_grad_u(to_u(z)) if exact else None
-            if grad_u is None:
-                return central_gradient(g, z, h)
-            return J.T @ grad_u
+            u = to_u(z)
+            grad_u = self.dev_grad_u(u) if exact else None
+            if grad_u is not None:
+                return J.T @ grad_u
+            # The model's exact gradient, where it gives one: in the
+            # whitened coordinates, u = u_hat + L z where the box does not
+            # hold the point
+            nll_grad = self.nll_grad_u(u)
+            if nll_grad is not None and not whiten:
+                return J.T @ (2.0 * nll_grad)
+            if nll_grad is not None and np.array_equal(u, u_hat + L @ z):
+                return L.T @ (2.0 * nll_grad)
+            return central_gradient(g, z, h)
 
         try:
             res = minimize(
@@ -1499,7 +1556,7 @@ class _PsiBoundSearch:
         grad_psi = central_gradient(self.psi_u, x, _LR_FD_FINE)
         grad_dev = self.dev_grad_u(x)
         if grad_dev is None:
-            grad_dev = central_gradient(self.dev_u, x, _LR_FD_FINE)
+            grad_dev = self.dev_gradient(x)
         d = direction * grad_psi
         rise = float(grad_dev @ d)
         if not (np.all(np.isfinite(d)) and np.isfinite(rise) and rise > 0):
@@ -1539,7 +1596,7 @@ class _PsiBoundSearch:
             excess = self.dev_u(x) - level
             if excess <= 0.0:
                 return x
-            grad = central_gradient(self.dev_u, x, _LR_FD_FINE)
+            grad = self.dev_gradient(x)
             size = float(grad @ grad)
             if not (np.isfinite(size) and size > 0):
                 return None
@@ -1721,7 +1778,7 @@ class _PsiBoundSearch:
         step, where a step in another coordinate (``r``) can move the
         deviance as little as it needs to."""
         out = []
-        grad = central_gradient(self.dev_u, outside, _LR_FD_FINE)
+        grad = self.dev_gradient(outside)
         for k, slope in enumerate(grad):
             if not (np.isfinite(slope) and slope != 0.0):
                 continue
@@ -1752,7 +1809,7 @@ class _PsiBoundSearch:
         their tolerance: on a boundary that curves little that is up to
         1e-6 along it from the extreme, which is 1e-12 of psi, and where
         within that it stopped depended on the platform's rounding."""
-        grad_dev = central_gradient(self.dev_u, x, _LR_FD_FINE)
+        grad_dev = self.dev_gradient(x)
         grad_psi = direction * central_gradient(self.psi_u, x, _LR_FD_FINE)
         size = float(np.sqrt(grad_dev @ grad_dev))
         if not (
@@ -2201,6 +2258,18 @@ class LikelihoodRatioMixin:
             )
         )
 
+    def _lr_neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
+        """The exact gradient of the negative log-likelihood at core
+        parameters ``theta``, for the searches to take in place of
+        differences; ``None`` where the model gives none, as no univariate
+        model does (a ``LikelihoodRegion`` given ``neg_ll_grad`` does:
+        the joint frailty model's)."""
+        return None
+
+    def _lr_gives_gradient(self) -> bool:
+        """Whether ``_lr_neg_ll_gradient`` gives the gradient."""
+        return False
+
     def _lr_declared_bounds(self) -> list[tuple[Any, Any]]:
         """The declared ``(lower, upper)`` of each parameter the searches
         move (``None`` for no bound): the distribution's."""
@@ -2439,13 +2508,26 @@ class LikelihoodRatioMixin:
         def obj_z(z: npt.NDArray) -> float:
             return obj(scale * z)
 
+        # The model's exact gradient where it gives one (one pass in place
+        # of 2p + 1 likelihoods), else three-point differences.
+        def exact_jac(z: npt.NDArray) -> npt.NDArray:
+            u = scale * z
+            th = theta.copy()
+            th[free] = [c.from_u(v) for c, v in zip(free_coords, u)]
+            g = _lr_gradient_in(self, th, free, free_coords)
+            if g is None or not np.isfinite(obj(u)):
+                return central_gradient(obj_z, z)
+            return g * scale
+
+        jac: Any = exact_jac if self._lr_gives_gradient() else "3-point"
+
         with np.errstate(all="ignore"):
             for x0 in starts + [u_hat]:
                 res = minimize(
                     obj_z,
                     self._lr_start(x0, start_box) / scale,
                     method="L-BFGS-B",
-                    jac="3-point",
+                    jac=jac,
                     bounds=z_bounds,
                     options={"ftol": 1e-13, "gtol": 1e-9, "maxiter": 1000},
                 )
