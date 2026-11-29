@@ -967,12 +967,19 @@ class CoxInformation:
         given order."""
         v = np.asarray(v, dtype=float)
         flat = v.ndim == 1
-        v = v.reshape(v.shape[0], -1)[self.order]
+        out = self.apply_sorted(v.reshape(v.shape[0], -1)[self.order])
+        result = np.empty_like(out)
+        result[self.order] = out
+        return result[:, 0] if flat else result
+
+    def apply_sorted(self, v: npt.NDArray) -> npt.NDArray:
+        """``M v`` for row values ``v`` (``n x k``) given in time order
+        (the rows' order ``order``), in that order: what :meth:`apply`
+        does between putting the rows in time order and back. A caller
+        that keeps its rows in time order (``CoxFrailty``'s products by
+        group) skips both."""
         if self.logs:
-            out = self._apply_in_logs(v)
-            result = np.empty_like(out)
-            result[self.order] = out
-            return result[:, 0] if flat else result
+            return self._apply_in_logs(v)
         ZR = self._risk_set_sums(v)
         per_time = np.zeros_like(ZR)
         per_time[self.active] = self.s_u2[:, None] * ZR[self.active]
@@ -991,9 +998,7 @@ class CoxInformation:
                 self.s_cu2[:, None] * ZR_t - self.s_c2u2[:, None] * ZD_t
             )
             out += self.death_w[:, None] * per_time[self.rs.rows.exit]
-        result = np.empty_like(out)
-        result[self.order] = out
-        return result[:, 0] if flat else result
+        return out
 
 
 def _sort_by_event_time(
