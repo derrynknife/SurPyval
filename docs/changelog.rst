@@ -15,6 +15,15 @@ v0.31 (unreleased)
   to within their tolerance: the bounds move by at most 4e-10 of their
   value, each within 1e-7 of the critical deviance, as before.
 
+- **Joint longitudinal-survival fits are up to 1.4 times faster.**
+  ``JointPH.fit`` (``WeibullJointPH`` and the rest) took the Hessian at
+  its answer twice, once to check the maximum and once for the test of a
+  hazard coefficient with no finite maximum (and a third time for a
+  Laplace fit's curvature); it now takes it once. A ``WeibullJointPH``
+  fit takes 2.0 s at 1,000 subjects (from 2.8 s) and 15 s at 5,000 (from
+  16 s); with ``link="cumulative"`` 4.1 s (from 5.8 s) and 28 s (from
+  34 s). The results are the same to the bit.
+
 v0.30 (27 November 2026)
 ------------------------
 
