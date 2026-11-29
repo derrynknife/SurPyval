@@ -481,6 +481,10 @@ def concat(datasets: Any) -> Any:
             unit=unit,
             group_and_sort=not keep_order,
         )
+    if any(d._rows_as_given is not None for d in datasets):
+        # The rows were in an order of their own making (each dataset's
+        # grouped and sorted), not one a caller could give covariates in
+        out._rows_as_given = False
     if attributes is not None:
         out.attributes = attributes
     if time_varying is not None:

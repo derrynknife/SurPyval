@@ -43,6 +43,39 @@ v0.31 (unreleased)
   rows (from 4.5 s) and 32 s at 100,000 (from 37 s), giving the same
   band to the bit.
 
+**Fixed.**
+
+- **Covariates added to a ``SurpyvalData`` after it was built now stay
+  with their rows; they gave wrong coefficients without a word.**
+  ``SurpyvalData(x)`` groups tied rows and sorts them, and
+  ``add_covariates(Z)`` attached ``Z``, given in the order of ``x``, to
+  the sorted rows, so each row took another row's covariates: a
+  ``WeibullPH`` coefficient of 1.53 from the arrays came out as -0.05
+  from the data. The same happened to ``Z``, ``strata``, ``cluster`` and
+  the other per-row arguments given beside a ``SurpyvalData`` in a fit
+  (``fit(data, Z=Z)``), and to ids set afterwards (``data.i = ...``).
+  The data now records how its rows were given and puts them back in
+  that order first, one row per row as given (as ``SurpyvalData(x,
+  Z=Z)`` keeps them), so the fit is the arrays' fit to the bit. Where
+  that order is not known (rows indexed or resampled from data whose
+  rows were sorted, ``concat`` of such data, or such data read back by
+  ``from_dict``, which marks it ``"rows_reordered": true``), the
+  covariates or ids are refused, saying to give them to the constructor
+  or to the fit with the rows.
+
+- **Polars and Arrow durations and dates are refused, as numpy's and
+  pandas' are; they were read in their storage ticks.** A Polars
+  ``Duration``, ``Datetime``, ``Date`` or ``Time`` Series, an Arrow
+  ``duration``, ``timestamp``, ``date`` or ``time`` array (and a pandas
+  Series backed by one) given as a time was read as its raw integers: a
+  day was 8.64e10, and a Weibull fit to durations in days came back with
+  a scale of 2.7e11. ``MultivariateSurpyvalData`` read numpy durations
+  and dates the same way (a date as 1.58e15). Every entry that takes a
+  time now raises a ``ValueError`` naming the argument and how to turn
+  the values into numbers in a unit (or to use ``dates_to_durations``).
+  Neither library is imported to tell: an object is recognised by its
+  module.
+
 v0.30 (27 November 2026)
 ------------------------
 

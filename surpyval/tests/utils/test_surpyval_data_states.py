@@ -160,6 +160,8 @@ def test_without_s_to_dict_is_unchanged():
         "c": [0, 0, 2, 1, 0, 1, 0, 1],
         "n": [1, 4, 1, 1, 3, 1, 1, 2],
         "t": [[b, None] for b in (0.5, 0.5, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0)],
+        # The rows were grouped and sorted from the order given
+        "rows_reordered": True,
         "non_finite": {"inf": [f"/t/{k}/1" for k in range(8)]},
     }
     out = _covariates().to_dict()

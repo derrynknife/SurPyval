@@ -30,6 +30,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.data_formats import refuse_time_values
+
 
 def check_axes(model: str, data: Any, n_axes: int, meaning: str) -> None:
     """Refuse ``data`` unless it has exactly ``n_axes`` axes.
@@ -130,7 +132,7 @@ class MultivariateSurpyvalData:
         xr: npt.ArrayLike | None = None,
         names: Any = None,
     ) -> None:
-        x = self._as_2d(x)
+        x = self._as_2d(x, "x")
         N, D = x.shape
         if D < 2:
             raise ValueError(
@@ -174,8 +176,8 @@ class MultivariateSurpyvalData:
         # [x, x] and contribute zero likelihood, so that is an error.
         if (c == 2).any() and (xl is None or xr is None):
             raise ValueError("interval-censored rows (c == 2) need xl and xr")
-        xl = x.copy() if xl is None else self._as_2d(xl)
-        xr = x.copy() if xr is None else self._as_2d(xr)
+        xl = x.copy() if xl is None else self._as_2d(xl, "xl")
+        xr = x.copy() if xr is None else self._as_2d(xr, "xr")
         for name, bound in (("xl", xl), ("xr", xr)):
             if bound.shape != (N, D):
                 raise ValueError(
@@ -187,6 +189,7 @@ class MultivariateSurpyvalData:
             t[..., 0] = -np.inf
             t[..., 1] = np.inf
         else:
+            refuse_time_values(t, "t")
             t = np.asarray(t, dtype=float)
             if t.shape != (N, D, 2):
                 raise ValueError(
@@ -294,10 +297,18 @@ class MultivariateSurpyvalData:
         return index % self.D
 
     @staticmethod
-    def _as_2d(x: npt.ArrayLike) -> npt.NDArray:
+    def _as_2d(x: npt.ArrayLike, name: str | None = None) -> npt.NDArray:
         # A list/tuple is read as a sequence of per-dimension (column)
-        # vectors; an ndarray is taken as already row-by-dimension.
+        # vectors; an ndarray is taken as already row-by-dimension. Times
+        # (``name`` given) that are durations or dates are refused, as
+        # wherever SurPyval takes a time: read as floats they would be
+        # their storage ticks.
+        if name is not None:
+            refuse_time_values(x, name)
         if isinstance(x, (list, tuple)):
+            if name is not None:
+                for xi in x:
+                    refuse_time_values(xi, name)
             series = [np.asarray(xi, dtype=float) for xi in x]
             lengths = [len(np.atleast_1d(xi)) for xi in series]
             if len(set(lengths)) > 1:

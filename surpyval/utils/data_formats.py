@@ -35,13 +35,19 @@ def validate_float_array(arr: npt.ArrayLike | None, name: str) -> npt.NDArray:
 
 
 def group_xcnt(
-    x: npt.NDArray, c: npt.NDArray, n: npt.NDArray, t: npt.NDArray
-) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray]:
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    t: npt.NDArray,
+    rows: bool = False,
+) -> tuple[npt.NDArray, ...]:
     """Collapse identical ``(x, c, t)`` rows, summing their counts.
 
     Takes and returns the four ``xcnt`` arrays (``t`` of shape
     ``(k, 2)``); each group is represented by its first row, in order of
-    first appearance. Rows containing NaN are never merged.
+    first appearance. Rows containing NaN are never merged. With
+    ``rows``, also returns each input row's group (its position in the
+    arrays returned).
 
     It sorts and counts with ``np.bincount``: a walk over every
     observation in Python (a triple-nested ``defaultdict``) is O(N) but
@@ -72,7 +78,7 @@ def group_xcnt(
     # trivially satisfies this and is likewise handed straight back.
     leading = x if x.ndim == 1 else x[:, 0]
     if np.unique(leading).size == leading.size:
-        return x, c, n, t
+        return (x, c, n, t, np.arange(len(x))) if rows else (x, c, n, t)
 
     x_columns = x.reshape(-1, 1) if x.ndim == 1 else x
     width = x_columns.shape[1]
@@ -132,7 +138,12 @@ def group_xcnt(
     # in and callers rely on that (an integer ``n`` must stay integer).
     totals = totals.astype(n.dtype)
 
-    return x[representative], c[representative], totals, t[representative]
+    out = x[representative], c[representative], totals, t[representative]
+    if rows:
+        position = np.empty(order.size, dtype=np.intp)
+        position[order] = np.arange(order.size)
+        return (*out, position[group])
+    return out
 
 
 def xcnt_sort(
@@ -149,12 +160,17 @@ def xcnt_sort(
     x, c, n, t : arrays
         The same arrays, reordered together.
     """
+    idx = xcnt_order(x, c, t)
+    return x[idx], c[idx], n[idx], t[idx]
+
+
+def xcnt_order(x: npt.NDArray, c: npt.NDArray, t: npt.NDArray) -> npt.NDArray:
+    """The order :func:`xcnt_sort` puts the rows in (row numbers)."""
     # One stable sort on the three keys (the last is the primary): the
     # order three stable sorts, by c, then t, then x, would give.
     t_key = t if t.ndim == 1 else t.min(axis=1)
     x_key = x if x.ndim == 1 else x.mean(axis=1)
-    idx = np.lexsort((c, t_key, x_key))
-    return x[idx], c[idx], n[idx], t[idx]
+    return np.lexsort((c, t_key, x_key))
 
 
 def group_sort_weighted(
@@ -163,14 +179,16 @@ def group_sort_weighted(
     n: npt.NDArray,
     t: npt.NDArray,
     w: npt.NDArray,
-) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray]:
+    rows: bool = False,
+) -> tuple[npt.NDArray, ...]:
     """Merge rows identical in ``(x, c, t, w)``, summing their counts, and
     sort them as :func:`xcnt_sort` does, carrying the weights ``w``.
 
     Rows with different weights stay apart: the robust variance of a
     weighted fit needs each unit's own weight (its meat is
     ``sum n w^2 s s'``). The grouping key is sorted in full, so the result
-    does not depend on the order the rows came in."""
+    does not depend on the order the rows came in. With ``rows``, also
+    returns each input row's position in the arrays returned."""
     x_columns = x.reshape(-1, 1) if x.ndim == 1 else x
     columns = [x_columns[:, j] for j in range(x_columns.shape[1])]
     columns += [c, t[:, 0], t[:, 1], w]
@@ -184,7 +202,14 @@ def group_sort_weighted(
     t_key = tg.min(axis=1)
     x_key = xg if xg.ndim == 1 else xg.mean(axis=1)
     idx = np.lexsort((c[first], t_key, x_key))
-    return xg[idx], cg[idx], totals[idx], tg[idx], wg[idx]
+    out = xg[idx], cg[idx], totals[idx], tg[idx], wg[idx]
+    if rows:
+        position = np.empty(idx.size, dtype=np.intp)
+        position[idx] = np.arange(idx.size)
+        held = np.empty(order.size, dtype=np.intp)
+        held[order] = position[group]
+        return (*out, held)
+    return out
 
 
 def fsli_handler(
@@ -452,15 +477,61 @@ def xrd_handler(
     return x, r, d
 
 
+def _library(value: Any) -> str:
+    """The top-level module of ``value``'s class (``"polars"``,
+    ``"pyarrow"``, ``"numpy"``, ...): how Polars and Arrow objects are
+    told apart without importing either (neither is a dependency, and a
+    module only has objects to look at once it is loaded)."""
+    kind = value if isinstance(value, type) else type(value)
+    return kind.__module__.partition(".")[0]
+
+
+def _dtype_time_kind(dtype: Any) -> str | None:
+    """``"m"`` for a duration dtype, ``"M"`` for a date, time or
+    timestamp dtype, else ``None``: numpy's (and pandas', by their numpy
+    ``kind``), pandas' Arrow-backed ones, Polars' (``Duration``;
+    ``Datetime``, ``Date``, ``Time``) and Arrow's (``duration`` and
+    ``interval``; ``timestamp``, ``date``, ``time``)."""
+    if dtype is None:
+        return None
+    arrow = getattr(dtype, "pyarrow_dtype", None)  # pandas' ArrowDtype
+    if arrow is not None:
+        return _dtype_time_kind(arrow)
+    library = _library(dtype)
+    if library == "polars":
+        name = (dtype if isinstance(dtype, type) else type(dtype)).__name__
+        if name == "Duration":
+            return "m"
+        if name in ("Datetime", "Date", "Time"):
+            return "M"
+        return None
+    if library == "pyarrow":
+        # By the type's name, which pyarrow writes as "duration[ns]",
+        # "month_day_nano_interval", "timestamp[us, tz=UTC]",
+        # "date32[day]" or "time64[us]"
+        name = str(dtype)
+        if name.startswith("duration") or name.endswith("interval"):
+            return "m"
+        if name.startswith(("timestamp", "date", "time")):
+            return "M"
+        return None
+    kind = getattr(dtype, "kind", None)
+    return str(kind) if kind in ("m", "M") else None
+
+
 def _time_kind(value: Any) -> str | None:
     """``"m"`` if ``value`` holds durations (``timedelta64``, pandas
-    ``Timedelta``, ``datetime.timedelta``), ``"M"`` if it holds dates or
-    times (``datetime64``, pandas ``Timestamp``, ``datetime``), else
-    ``None``. Looks into lists and tuples (interval pairs included)."""
+    ``Timedelta``, ``datetime.timedelta``, a Polars ``Duration`` or an
+    Arrow ``duration``), ``"M"`` if it holds dates or times
+    (``datetime64``, pandas ``Timestamp``, ``datetime``, ``date``,
+    ``time``, a Polars ``Datetime``, ``Date`` or ``Time``, an Arrow
+    ``timestamp``, ``date`` or ``time``), else ``None``. Looks into lists
+    and tuples (interval pairs included), and into each column of a
+    pandas or Polars DataFrame and of an Arrow table."""
     if isinstance(value, (np.timedelta64, _dt.timedelta)):
         # pandas Timedelta is a datetime.timedelta
         return "m"
-    if isinstance(value, (np.datetime64, _dt.date)):
+    if isinstance(value, (np.datetime64, _dt.date, _dt.time)):
         # pandas Timestamp and datetime.datetime are datetime.date
         return "M"
     if isinstance(value, (list, tuple)):
@@ -475,10 +546,27 @@ def _time_kind(value: Any) -> str | None:
                 if kind is not None:
                     return kind
             return None
-    kind = getattr(getattr(value, "dtype", None), "kind", None)
-    if kind in ("m", "M"):
-        return str(kind)
-    if kind == "O":
+    if _library(value) == "pyarrow":
+        # An Array, ChunkedArray or scalar has a type; a Table or
+        # RecordBatch a schema of them. Read as numbers they are their
+        # storage ticks (a day is 8.64e10 microseconds).
+        schema = getattr(value, "schema", None)
+        types = getattr(schema, "types", None) or [
+            getattr(value, "type", None)
+        ]
+        return next(filter(None, map(_dtype_time_kind, types)), None)
+    dtype = getattr(value, "dtype", None)
+    if (
+        dtype is None
+        and hasattr(value, "dtypes")
+        and not hasattr(value, "collect")
+    ):
+        # A pandas or Polars DataFrame: each column's dtype
+        return next(filter(None, map(_dtype_time_kind, value.dtypes)), None)
+    kind = _dtype_time_kind(dtype)
+    if kind is not None:
+        return kind
+    if getattr(dtype, "kind", None) == "O":
         for v in np.asarray(value).flat:
             kind = _time_kind(v)
             if kind is not None:
@@ -520,23 +608,26 @@ def refuse_time_values(value: Any, name: str) -> None:
     >>> refuse_time_values(days, "x")  # doctest: +ELLIPSIS
     Traceback (most recent call last):
     ...
-    ValueError: 'x' holds durations (timedelta64 or pandas Timedelta)...
+    ValueError: 'x' holds durations (timedelta64, pandas Timedelta, or a...
     """
     kind = _time_kind(value)
     if kind == "m":
         raise ValueError(
-            f"'{name}' holds durations (timedelta64 or pandas Timedelta), "
-            "which would be read in their storage ticks -- seconds or "
-            "nanoseconds, depending on the dtype. SurPyval works in the "
-            "units of the numbers it is given, so convert them to numbers "
-            f"in the unit you want first: e.g. {name} / pd.Timedelta(days=1) "
-            f"(or {name} / np.timedelta64(1, 'D')) for days, or "
-            f"{name}.dt.total_seconds() for a pandas Series in seconds"
+            f"'{name}' holds durations (timedelta64, pandas Timedelta, or "
+            "a Polars or Arrow duration), which would be read in their "
+            "storage ticks -- seconds, microseconds or nanoseconds, "
+            "depending on the dtype. SurPyval works in the units of the "
+            "numbers it is given, so convert them to numbers in the unit "
+            f"you want first: e.g. {name} / pd.Timedelta(days=1) (or "
+            f"{name} / np.timedelta64(1, 'D')) for days, or "
+            f"{name}.dt.total_seconds() for a pandas or Polars Series in "
+            "seconds (an Arrow array: its to_pandas() first)"
         )
     if kind == "M":
         raise ValueError(
-            f"'{name}' holds dates or times (datetime64 or pandas "
-            "Timestamp); SurPyval needs durations as numbers. Subtract "
+            f"'{name}' holds dates or times (datetime64, pandas "
+            "Timestamp, or a Polars or Arrow date, time or timestamp); "
+            "SurPyval needs durations as numbers. Subtract "
             "each unit's start and convert to the unit you want: e.g. "
             f"({name} - start) / pd.Timedelta(days=1) for days; or give "
             "the start and end dates to surpyval.utils.dates_to_durations"
