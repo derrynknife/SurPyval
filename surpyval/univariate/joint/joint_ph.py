@@ -3102,14 +3102,23 @@ def _maximise(
         u, value, placed, starts, search, curvature, evaluated, on_an_edge
     )
 
-    # the Hessian a maximum is checked by, and the covariance taken from
-    def laplace_curvature(v: npt.NDArray, at: tuple) -> npt.NDArray:
-        return _laplace_curvature(v, at, search, curvature, evaluated)
+    def checked_at(v: npt.NDArray, at: tuple) -> tuple:
+        """:func:`_check_maximum` at ``v`` by the nodes ``at``, and the
+        held nodes' Hessian there, worked out once: the Hessian a maximum
+        is checked by and the covariance taken from (the Laplace
+        approximation's whitens by it, :func:`_laplace_curvature`), and
+        the one the runaway check reads
+        (:func:`_runaway_hazard_coefficients`)."""
+        with np.errstate(all="ignore"):
+            held = np.asarray(curvature(v, at), dtype=float)
+        info = (
+            _laplace_curvature(v, at, search, curvature, evaluated, held)
+            if model.laplace
+            else held
+        )
+        return _check_maximum(v, at, search, info), held
 
-    checked_curvature = laplace_curvature if model.laplace else curvature
-    value, grad, cov_u, positive, flat = _check_maximum(
-        u, placed, search, checked_curvature
-    )
+    (value, grad, cov_u, positive, flat), held = checked_at(u, placed)
     # A search can stop short of the maximum on the flat shelf where the
     # items' spread nears a correlation of +-1 (the log-scale Cholesky
     # diagonal reaches it only at -inf, and the gradient vanishes well
@@ -3139,16 +3148,17 @@ def _maximise(
                 evaluated,
                 on_an_edge,
             )
-            checked = _check_maximum(
-                retry[0], retry[2], search, checked_curvature
-            )
+            checked, retry_held = checked_at(retry[0], retry[2])
             sound = retry[4] and checked[3] and checked[4]
             lower = retry[1] < value - _ROUND_TOL * max(1.0, abs(value))
             if sound or lower:
                 u, _, placed, starts, converged = retry
                 value, grad, cov_u, positive, flat = checked
+                held = retry_held
     verified = converged and positive and flat and np.all(np.isfinite(u))
-    runaway = _runaway_hazard_coefficients(objective, u, placed, layout)
+    runaway = _runaway_hazard_coefficients(
+        objective, u, placed, layout, (held, grad)
+    )
     if verified and runaway:
         verified = False
     if not verified:
@@ -3219,6 +3229,11 @@ def _whitening(curvature: Any, u: npt.NDArray, placed: tuple) -> npt.NDArray:
     standard errors; the diagonal where ``H`` is not positive definite."""
     with np.errstate(all="ignore"):
         H = np.asarray(curvature(u, placed), dtype=float)
+    return _whitened_by(H)
+
+
+def _whitened_by(H: npt.NDArray) -> npt.NDArray:
+    """:func:`_whitening` by the Hessian ``H`` itself."""
     H = 0.5 * (H + H.T)
     if np.all(np.isfinite(H)):
         size = _equilibration(H)
@@ -3227,7 +3242,7 @@ def _whitening(curvature: Any, u: npt.NDArray, placed: tuple) -> npt.NDArray:
             return size[:, None] * np.linalg.inv(root).T
         except np.linalg.LinAlgError:
             pass
-    diag = np.diag(H) if np.all(np.isfinite(np.diag(H))) else np.ones(u.size)
+    diag = np.diag(H) if np.all(np.isfinite(np.diag(H))) else np.ones(len(H))
     return np.diag(1.0 / np.sqrt(np.where(diag > 0, diag, 1.0)))
 
 
@@ -3355,7 +3370,11 @@ def _backtracked(
 
 
 def _runaway_hazard_coefficients(
-    objective: Any, u: npt.NDArray, placed: tuple, layout: Any
+    objective: Any,
+    u: npt.NDArray,
+    placed: tuple,
+    layout: Any,
+    derivatives: tuple | None = None,
 ) -> list:
     """The hazard covariates (by column) along whose coefficient the
     likelihood has no finite maximum near ``u`` (a level of a covariate
@@ -3364,7 +3383,8 @@ def _runaway_hazard_coefficients(
     (:func:`~surpyval.univariate.parametric.fitters.runaway.runaway_coefficients`),
     with the nodes held where the fit placed them. Empty for a model of
     failure modes (whose coefficients are laid out per mode) or one with
-    no hazard covariates."""
+    no hazard covariates. ``derivatives``, the Hessian and gradient there
+    by the held nodes, where the caller has them."""
     if getattr(layout, "n_causes", 1) != 1 or not layout.n_hazard:
         return []
     from surpyval.univariate.parametric.fitters.runaway import (
@@ -3377,22 +3397,23 @@ def _runaway_hazard_coefficients(
             lambda v: objective(v, placed),
             u,
             [pos for pos, _ in positions],
+            derivatives=derivatives,
         )
     return [positions[k][1] for k in found]
 
 
 def _check_maximum(
-    u: npt.NDArray, placed: tuple, search: Any, curvature: Any
+    u: npt.NDArray, placed: tuple, search: Any, info: npt.NDArray
 ) -> tuple:
     """``(value, grad, cov_u, positive, flat)`` at ``u`` by the nodes
-    ``placed``: the likelihood and its gradient, the inverse Hessian
+    ``placed``, given the Hessian ``info`` there: the likelihood and its
+    gradient, the inverse Hessian
     (``None`` where it is not positive definite), whether it is, and
     whether the gradient is zero in standard errors (below ``_GTOL``).
     The Hessian is judged and inverted in each parameter's own scale: a
     slope a second has a curvature 1e7 squared times one an hour's."""
     with np.errstate(all="ignore"):
         value, grad = search(u, placed)
-        info = curvature(u, placed)
     info = 0.5 * (info + info.T)
     cov_u, positive = None, False
     if np.all(np.isfinite(info)):
@@ -3425,6 +3446,7 @@ def _laplace_curvature(
     search: Any,
     curvature: Any,
     evaluated: Any,
+    held: npt.NDArray | None = None,
 ) -> npt.NDArray:
     """The Hessian at ``u`` of the Laplace approximation's negative
     log-likelihood: central differences of its gradient, each taken with
@@ -3433,8 +3455,13 @@ def _laplace_curvature(
     steps are ``_LAPLACE_STEP`` standard errors by the held stencils'
     Hessian (``curvature``), which leaves the second-order terms of that
     movement out and so is not itself the answer. ``nan`` where a
-    stencil cannot be placed."""
-    S = _whitening(curvature, u, placed)
+    stencil cannot be placed. ``held``: that Hessian, where the caller
+    has it."""
+    S = (
+        _whitening(curvature, u, placed)
+        if held is None
+        else _whitened_by(held)
+    )
     modes_at = (placed[0].mode, None)
     k = u.size
     H = np.full((k, k), np.nan)
