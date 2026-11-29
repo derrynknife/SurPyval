@@ -35,6 +35,14 @@ v0.31 (unreleased)
   linear in the rows, but each costs more once its arrays no longer fit
   in the processor's cache.
 
+- **``FineGray.cb`` is up to a quarter faster.** Its bootstrap refits
+  checked the fit's rows again and worked out a robust covariance the
+  band does not use; they no longer do, and the rows of a cause are now
+  found in one numpy comparison, not a Python loop over the rows (which
+  every competing-risks model gains). 200 refits take 3.6 s at 10,000
+  rows (from 4.5 s) and 32 s at 100,000 (from 37 s), giving the same
+  band to the bit.
+
 v0.30 (27 November 2026)
 ------------------------
 
