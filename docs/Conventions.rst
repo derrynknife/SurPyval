@@ -121,7 +121,7 @@ The same variable names are used everywhere in SurPyval, in code and in these pa
 - a = whether the row's event ended the unit's history for good (1) or the unit carried on (0); by default 1 on a unit's last event and 0 on an earlier one. See :doc:`Data Model`.
 - m = the readings taken on each unit over its life (a ``Measurements`` object), linked to the rows by ``i``. See :doc:`Data Model`.
 
-Times are plain numbers, in whatever unit you choose: SurPyval has no unit of time, and every model answers in the units it was given. Durations (``numpy.timedelta64``, pandas ``Timedelta``) and dates (``datetime64``, ``Timestamp``) are refused with a ``ValueError`` wherever a time is accepted (``x``, ``xl``, ``xr``, ``t``, ``tl``, ``tr``, and a model function's query), because numpy converts a duration to its storage ticks -- seconds or nanoseconds, depending on the dtype pandas picked -- without a word. Convert them first, in the unit you want:
+Times are plain numbers, in whatever unit you choose: SurPyval has no unit of time, and every model answers in the units it was given. Durations (``numpy.timedelta64``, pandas ``Timedelta``, a Polars ``Duration``, an Arrow ``duration``) and dates or times (``datetime64``, ``Timestamp``, a Polars ``Datetime``, ``Date`` or ``Time``, an Arrow ``timestamp``, ``date`` or ``time``) are refused with a ``ValueError`` wherever a time is accepted (``x``, ``xl``, ``xr``, ``t``, ``tl``, ``tr``, in ``SurpyvalData`` and ``MultivariateSurpyvalData`` alike, and a model function's query), because numpy converts a duration to its storage ticks -- seconds, microseconds or nanoseconds, depending on the dtype -- without a word. Convert them first, in the unit you want:
 
 .. jupyter-execute::
 
