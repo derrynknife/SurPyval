@@ -24,6 +24,17 @@ v0.31 (unreleased)
   16 s); with ``link="cumulative"`` 4.1 s (from 5.8 s) and 28 s (from
   34 s). The results are the same to the bit.
 
+- **``CoxFrailty.fit`` is about a tenth faster on large data.** Each
+  product of the frailties' information in its conjugate-gradient solve
+  summed by group with one ``bincount`` per column and put its rows in
+  time order and back; it now sums every column in one ``bincount`` and
+  keeps the rows in time order. 21 s at 100,000 rows (from 24 s), 1.50 s
+  at 10,000 (from 1.53 s), with the same results to the bit. The fit
+  still grows faster than the data (about 14 times for 10 times the
+  rows): the solve takes about as many products at either size, each
+  linear in the rows, but each costs more once its arrays no longer fit
+  in the processor's cache.
+
 v0.30 (27 November 2026)
 ------------------------
 
