@@ -175,6 +175,19 @@ v0.31 (unreleased)
   ``None``, the many-modes form, whose results do not change. See
   :doc:`counting/maturity_projection`.
 
+- **The promotion-time cure model and the forests' minimal depth are
+  checked against R.** ``PromotionTimeCure`` agrees with
+  ``flexsurvcure`` (``mixture = FALSE, link = "loglog"``, whose
+  coefficients are SurPyval's) on Weibull, log-normal and log-logistic
+  fits: log-likelihood to 3e-9, estimates, standard errors, survival, cure
+  fraction and its Wald bounds to about 1e-6, with ``flexsurvcure`` run to
+  a tight tolerance (at its default it stops 2e-4 short in the
+  coefficients). ``minimal_depth()`` and ``minimal_depth_threshold()``,
+  run on trees grown by ``randomForestSRC``, give its ``max.subtree``
+  minimal depths exactly and its default threshold to 1e-15 (which
+  ``randomForestSRC`` sometimes lowers by 0.5, a rule SurPyval does not
+  take; see ``DECISIONS.md``). New reference tests.
+
 **Fixed.**
 
 - **``stability_selection``'s unimodal bound now holds only where Shah and
