@@ -370,6 +370,10 @@ _LAZY = {
         "surpyval.univariate.pooled_rate",
     ),
     **dict.fromkeys(
+        ("BinomialRegression", "BinomialRegressionModel"),
+        "surpyval.univariate.binomial_regression",
+    ),
+    **dict.fromkeys(
         (
             "pseudo_cif",
             "pseudo_regression",
@@ -593,6 +597,10 @@ if TYPE_CHECKING:
         AdjustedCurves,
         direct_adjustment,
         weight_diagnostics,
+    )
+    from surpyval.univariate.binomial_regression import (
+        BinomialRegression,
+        BinomialRegressionModel,
     )
     from surpyval.univariate.competing_risks import (
         CompetingRisks,

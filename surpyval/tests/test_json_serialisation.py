@@ -586,6 +586,11 @@ def _build(name):
         "discrete_growth": lambda: LloydLipow.fit(
             [6, 5, 4, 3, 3, 2], [10, 10, 10, 10, 10, 10]
         ),
+        "binomial_regression": lambda: surpyval.BinomialRegression.fit(
+            [3, 6, 11, 2],
+            [100, 100, 100, 80],
+            [[10.0, 0], [20, 1], [30, 0], [15, 1]],
+        ),
         "mcf": lambda: NonParametricCounting.fit(
             np.array([5.0, 12.0, 20.0, 8.0, 15.0, 25.0]),
             np.array([1, 1, 1, 2, 2, 2]),
@@ -779,6 +784,7 @@ CASES = [
     "joint_frailty",
     "shared_frailty",
     "discrete_growth",
+    "binomial_regression",
     "mcf",
     "panel_count_mcf",
     "panel_count_regression",

@@ -1,0 +1,294 @@
+"""BinomialRegression: failures out of demands with covariates.
+
+R's ``glm`` is the reference (tests/reference/test_binomial_regression.py);
+this file checks the package's own rules on it: the fit without
+covariates is the binomial's, counts equal repetition, row order and a
+covariate's unit and origin do not matter, aliasing, missing values,
+refusals that say what to do, the bounds' consistency, the bootstrap's
+seed, shapes, and saving.
+"""
+
+import pickle
+import warnings
+
+import numpy as np
+import pandas as pd
+import pytest
+from numpy.testing import assert_allclose
+
+import surpyval as sp
+from surpyval import BinomialRegression
+
+Y = np.array([1, 2, 4, 3, 4, 7, 0, 1, 2, 3, 2, 5])
+M = np.array([120, 95, 140, 110, 80, 100, 130, 90, 150, 105, 85, 115])
+TEMP = np.array([20, 25, 30, 35, 40, 45, 20, 25, 30, 35, 40, 45.0])
+TYPE = np.array([0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1.0])
+Z = np.column_stack([TEMP, TYPE])
+LINKS = ("logit", "probit", "cloglog")
+
+
+@pytest.fixture(scope="module", params=LINKS)
+def model(request):
+    return BinomialRegression.fit(Y, M, Z, link=request.param)
+
+
+# -- the fit ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("link", LINKS)
+def test_without_covariates_is_the_binomial_fit(link):
+    model = BinomialRegression.fit(Y, M, link=link)
+    p = Y.sum() / M.sum()
+    assert_allclose(model.failure_probability(), p, rtol=1e-12)
+    binomial = sp.Bernoulli.fit([1, 0], n=[Y.sum(), M.sum() - Y.sum()])
+    assert_allclose(model.failure_probability(), binomial.params[0])
+    if link == "logit":
+        # var(logit p) = 1 / (N p (1 - p)), the delta method's of
+        # Bernoulli's p (1 - p) / N.
+        var_p = binomial.covariance()[0, 0]
+        assert_allclose(
+            model.covariance()[0, 0], var_p / (p * (1 - p)) ** 2, rtol=1e-10
+        )
+
+
+def test_counts_equal_repetition(model):
+    # A row split into two of the same covariates: the same fit and
+    # bounds (the likelihood's constant changes, as R's does).
+    y = np.r_[Y, 0]
+    m = np.r_[M, 0]
+    y[0], y[-1] = 1, 0
+    m[0], m[-1] = 70, 50
+    split = BinomialRegression.fit(y, m, np.vstack([Z, Z[0]]), link=model.link)
+    assert_allclose(split.params, model.params, rtol=1e-9)
+    assert_allclose(split.covariance(), model.covariance(), rtol=1e-8)
+    assert_allclose(
+        split.cb([30, 1], method="lr"),
+        model.cb([30, 1], method="lr"),
+        rtol=1e-8,
+    )
+
+
+def test_row_order_does_not_matter(model):
+    order = np.random.default_rng(3).permutation(Y.size)
+    again = BinomialRegression.fit(
+        Y[order], M[order], Z[order], link=model.link
+    )
+    assert_allclose(again.params, model.params, rtol=1e-10)
+
+
+@pytest.mark.parametrize(
+    "scale, origin", [(1e-6, 0.0), (1 / 731, 0.0), (731.0, 0.0), (1.0, 1e3)]
+)
+def test_covariate_scale_and_origin_do_not_matter(model, scale, origin):
+    moved = np.column_stack([TEMP * scale + origin, TYPE])
+    again = BinomialRegression.fit(Y, M, moved, link=model.link)
+    assert_allclose(again.params[1], model.params[1] / scale, rtol=1e-8)
+    assert_allclose(again.log_likelihood, model.log_likelihood, rtol=1e-12)
+    new = np.array([[50.0, 1.0], [20.0, 0.0]])
+    new_moved = np.column_stack([new[:, 0] * scale + origin, new[:, 1]])
+    assert_allclose(
+        again.failure_probability(new_moved),
+        model.failure_probability(new),
+        rtol=1e-8,
+    )
+    assert_allclose(
+        again.cb(new_moved, method="lr"),
+        model.cb(new, method="lr"),
+        rtol=1e-7,
+    )
+
+
+def test_aliased_column():
+    Zd = np.column_stack([TEMP, TYPE, 2 * TEMP])
+    with pytest.warns(UserWarning, match=r"column\(s\) 2 of Z cannot"):
+        model = BinomialRegression.fit(Y, M, Zd)
+    plain = BinomialRegression.fit(Y, M, Z)
+    assert np.isnan(model.params[3])
+    assert model.aliased.tolist() == [2]
+    assert_allclose(model.params[:3], plain.params, rtol=1e-10)
+    assert np.isnan(model.standard_errors()[3])
+    assert np.all(np.isnan(model.param_cb(3)))
+    assert_allclose(
+        model.failure_probability([30, 1, 999]),
+        plain.failure_probability([30, 1]),
+    )
+
+
+def test_missing_rows_are_left_out_with_one_warning():
+    y = np.r_[Y, np.nan]
+    m = np.r_[M, 50]
+    Zm = np.vstack([Z, [np.nan, 0]])
+    Zm[0, 0] = np.nan
+    with pytest.warns(UserWarning, match="2 of 13 rows"):
+        model = BinomialRegression.fit(y, m, Zm)
+    plain = BinomialRegression.fit(Y[1:], M[1:], Z[1:])
+    assert_allclose(model.params, plain.params)
+    assert np.isnan(model.failure_probability([np.nan, 1]))
+
+
+def test_fit_from_df_is_fit():
+    df = pd.DataFrame({"f": Y, "d": M, "temp": TEMP, "type": TYPE})
+    model = BinomialRegression.fit_from_df(
+        df, failures_col="f", demands_col="d", Z_cols=["temp", "type"]
+    )
+    assert model.parameter_names == ["intercept", "temp", "type"]
+    assert_allclose(model.params, BinomialRegression.fit(Y, M, Z).params)
+    new = pd.DataFrame({"type": [1.0, 0.0], "temp": [50.0, 20.0]})
+    assert_allclose(
+        model.failure_probability(new),
+        model.failure_probability([[50, 1], [20, 0]]),
+    )
+
+
+# -- refusals -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "y, m, z, match",
+    [
+        ([0, 0, 0], [10, 20, 30], None, "no row has a failure.*Bernoulli"),
+        ([10, 20], [10, 20], None, "every demand failed"),
+        ([0, 0, 3, 5], [10, 10, 10, 10], [0, 0, 1, 1], "separate the rows"),
+        ([3, 11], [10, 10], None, "failures must be whole numbers from 0"),
+        ([1.5, 2], [10, 10], None, "failures must be whole numbers"),
+        ([1, 2], [0, 10], None, "demands must be whole numbers of at least"),
+        ([1, 2], [10, 10, 10], None, "one entry per row"),
+        ([1, 2], [10, 10], [[1, 2, 3]], "Z must have one row per row"),
+    ],
+)
+def test_refusals_say_what_to_do(y, m, z, match):
+    with pytest.raises(ValueError, match=match):
+        BinomialRegression.fit(y, m, z)
+
+
+def test_bad_options():
+    model = BinomialRegression.fit(Y, M, Z)
+    with pytest.raises(ValueError, match="link must be one of"):
+        BinomialRegression.fit(Y, M, Z, link="log")
+    with pytest.raises(ValueError, match="method must be one of"):
+        model.cb([30, 1], method="exact")
+    with pytest.raises(ValueError, match="on must be one of"):
+        model.cb([30, 1], on="Hf")
+    with pytest.raises(ValueError, match="bound must be one of"):
+        model.param_cb("coef_0", bound="both")
+    with pytest.raises(ValueError, match="name must be one of"):
+        model.param_cb("temp")
+    with pytest.raises(ValueError, match="Z must have 2 column"):
+        model.failure_probability([1, 2, 3])
+    with pytest.raises(ValueError, match="Z is needed"):
+        model.failure_probability()
+    with pytest.raises(ValueError, match="Z_cols names column"):
+        BinomialRegression.fit_from_df(
+            pd.DataFrame({"failures": Y, "demands": M}), Z_cols=["temp"]
+        )
+
+
+# -- bounds -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("method", ["wald", "lr", "bootstrap"])
+def test_bounds_behave(model, method):
+    new = np.array([[20.0, 0.0], [50.0, 1.0]])
+    kw = {"random_state": 4, "n_boot": 300} if method == "bootstrap" else {}
+    p = model.failure_probability(new)
+    two = model.cb(new, method=method, **kw)
+    assert two.shape == (2, 2)
+    assert np.all((two[:, 0] < p) & (p < two[:, 1]))
+    assert np.all((two > 0) & (two < 1))
+    lower = model.cb(new, method=method, bound="lower", alpha_ci=0.1, **kw)
+    upper = model.cb(new, method=method, bound="upper", alpha_ci=0.1, **kw)
+    # A one-sided bound at 0.1 is an end of the two-sided one at 0.2.
+    two_20 = model.cb(new, method=method, alpha_ci=0.2, **kw)
+    assert_allclose(lower, two_20[:, 0], rtol=1e-6)
+    assert_allclose(upper, two_20[:, 1], rtol=1e-6)
+    wide = model.cb(new, method=method, alpha_ci=0.01, **kw)
+    assert np.all(wide[:, 0] <= two[:, 0]) and np.all(wide[:, 1] >= two[:, 1])
+    # Reliability over 10 demands and the linear predictor are the same
+    # bounds carried through their functions.
+    rel = model.cb(new, demands=10, on="reliability", method=method, **kw)
+    assert_allclose(rel[:, ::-1], (1 - two) ** 10, rtol=1e-10)
+    for alias, name in (
+        ("R", "reliability"),
+        ("sf", "reliability"),
+        ("F", "failure_probability"),
+        ("ff", "failure_probability"),
+    ):
+        assert_allclose(
+            model.cb(new, on=alias, method=method, **kw),
+            model.cb(new, on=name, method=method, **kw),
+            rtol=0,
+        )
+    eta = model.cb(new, on="linear_predictor", method=method, **kw)
+    assert np.all(eta[:, 0] < model.linear_predictor(new))
+    coef = model.param_cb("coef_0", method=method, **kw)
+    assert coef[0] < model.params[1] < coef[1]
+
+
+def test_bootstrap_seeds():
+    model = BinomialRegression.fit(Y, M, Z)
+    a = model.cb([30, 1], method="bootstrap", n_boot=50, random_state=7)
+    b = model.cb([30, 1], method="bootstrap", n_boot=50, random_state=7)
+    assert_allclose(a, b, rtol=0)
+    np.random.seed(11)
+    c = model.cb([30, 1], method="bootstrap", n_boot=50)
+    np.random.seed(11)
+    d = model.cb([30, 1], method="bootstrap", n_boot=50)
+    assert_allclose(c, d, rtol=0)
+
+
+def test_bootstrap_counts_refits_with_no_finite_maximum():
+    # Two failures in 400 demands: many replicates have none.
+    model = BinomialRegression.fit([1, 1], [200, 200])
+    with pytest.warns(UserWarning, match=r"of 200 bootstrap refits had no"):
+        lo, hi = model.cb(method="bootstrap", n_boot=200, random_state=1)
+    assert lo < 1e-6 < model.failure_probability() < hi
+
+
+def test_wald_and_lr_agree_with_much_data():
+    rng = np.random.default_rng(5)
+    z = np.linspace(-1, 1, 40)
+    m = np.full(40, 2000)
+    y = rng.binomial(m, 1 / (1 + np.exp(-(-2 + 0.5 * z))))
+    model = BinomialRegression.fit(y, m, z)
+    assert_allclose(
+        model.cb(0.3, method="lr"), model.cb(0.3, method="wald"), rtol=2e-3
+    )
+
+
+# -- shapes and saving --------------------------------------------------------
+
+
+def test_shapes():
+    one = BinomialRegression.fit(Y, M, TEMP)
+    assert np.ndim(one.failure_probability(30)) == 0
+    assert one.failure_probability([30, 40]).shape == (2,)
+    assert one.failure_probability([[30], [40], [50]]).shape == (3,)
+    assert one.cb(30).shape == (2,)
+    assert one.cb([30, 40], bound="lower").shape == (2,)
+    two = BinomialRegression.fit(Y, M, Z)
+    assert np.ndim(two.failure_probability([30, 1])) == 0
+    assert two.cb([[30, 1], [40, 0]]).shape == (2, 2)
+    plain = BinomialRegression.fit(Y, M)
+    assert np.ndim(plain.failure_probability()) == 0
+    assert plain.failure_probability(demands=[1, 10]).shape == (2,)
+
+
+def test_saving_round_trips(model):
+    back = sp.from_json(model.to_json())
+    assert back.link == model.link
+    assert_allclose(back.params, model.params, rtol=0)
+    assert_allclose(
+        back.cb([50, 1], method="lr"), model.cb([50, 1], method="lr")
+    )
+    again = pickle.loads(pickle.dumps(model))
+    assert_allclose(again.covariance(), model.covariance(), rtol=0)
+
+
+def test_summary_and_repr(model):
+    table = model.summary()
+    assert list(table.index) == ["intercept", "coef_0", "coef_1"]
+    assert_allclose(table["se"], model.standard_errors())
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        text = repr(model)
+    assert "Binomial Regression" in text and model.link in text

@@ -384,6 +384,18 @@ OUT_OF_SCOPE: dict[str, str] = {
         "and exposures, covered by tests/univariate/test_pooled_rate.py), "
         "not a model of times"
     ),
+    # Failures out of demands with covariates: a model of a probability
+    # per demand, not of times (no sf, hazard, censoring or truncation for
+    # the battery to run); its fits, every bound, refusals, saving and the
+    # metamorphic properties are in tests/univariate/test_binomial_
+    # regression.py, and R's glm in tests/reference.
+    "surpyval.BinomialRegression": (
+        "a regression of failures out of demands, not of xcnt data "
+        "(tests/univariate/test_binomial_regression.py)"
+    ),
+    "surpyval.BinomialRegressionModel": (
+        _RESULT + ": the fitted binomial regression"
+    ),
     "surpyval.AdjustedCurves": _RESULT,
     "surpyval.univariate.nonparametric.NonParametricPlot": (
         "what plot_nonparametric drew (a figure and its counts), not a model"

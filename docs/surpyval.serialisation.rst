@@ -448,6 +448,10 @@ with its own ``schema``.
      - ``"model": "DiscreteGrowthModel"``
      - ``growth_model``, ``params``, ``method``, ``data``, ``cov``
      - --
+   * - ``BinomialRegressionModel``
+     - ``"model": "BinomialRegressionModel"``
+     - ``link``, ``params``, ``parameter_names``, ``failures``, ``demands``, ``Z``
+     - --
    * - ``NonParametricCounting``
      - ``"model": "NonParametricCounting"``
      - ``x``, ``mcf_hat``, ``var``, ``origin``

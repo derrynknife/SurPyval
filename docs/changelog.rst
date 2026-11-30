@@ -45,6 +45,21 @@ v0.31 (unreleased)
 
 **Added.**
 
+- **Failures on demand with covariates: ``BinomialRegression``.** Each
+  row's failures out of its demands, with covariates on the probability
+  that a demand fails through a logit, probit or cloglog link: the
+  binomial generalised linear model, R's ``glm(cbind(failures, demands -
+  failures) ~ ., family = binomial(link))``, whose coefficients,
+  covariance, log-likelihood, AIC and deviances it reproduces for each
+  link (BIC takes the demands as its sample size, not R's rows). The
+  fitted ``BinomialRegressionModel`` gives ``failure_probability`` and
+  ``reliability`` over any number of demands, and ``cb`` (on either, or
+  on the linear predictor) and ``param_cb`` by the Wald,
+  likelihood-ratio (profile) and parametric bootstrap methods. A fit with
+  no finite maximum (no failures, or a covariate level without any)
+  refuses and names the exact bound to use. See :doc:`On-Demand Failure
+  Regression`.
+
 - **Gönen and Heller's concordance probability, and Royston and
   Sauerbrei's D and R²_D.** ``surpyval.metrics.gonen_heller_concordance``
   gives the concordance of a proportional hazards model from its linear
