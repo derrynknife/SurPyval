@@ -698,6 +698,50 @@ and standard errors (``timewt = "n"`` for Harrell, ``"n/G2"`` for Uno) to roundi
     assert round(harrell.estimate, 4) == 0.6371
     assert round(harrell.se, 4) == 0.0251
 
+**A concordance free of censoring, and D.** Under proportional hazards the model itself says
+how likely each pair is to be concordant: of two subjects with linear predictors
+:math:`\eta_i > \eta_j`, the first fails first with probability
+:math:`1 / (1 + e^{-(\eta_i - \eta_j)})`, whatever the baseline. **Gönen and Heller's
+concordance probability** (2005) averages that over every pair,
+
+.. math::
+
+    K = \frac{2}{n (n - 1)} \sum_{i < j} \frac{1}{1 + e^{-|\eta_i - \eta_j|}},
+
+so it needs no event times and no censoring weights, and does not change with the follow-up as
+Harrell's C does; the price is that it is only as right as the proportional hazards model.
+``gonen_heller_concordance`` takes a fitted ``CoxPH`` model (or ``Z``, ``beta`` and ``cov``
+from any proportional hazards fit) and gives Gönen and Heller's asymptotic standard error,
+which includes the uncertainty of :math:`\hat\beta`, as R's ``CPE::phcpe(fit, CPE.SE = TRUE)``.
+
+**Royston and Sauerbrei's D** (2004) measures how far apart a score puts the subjects: it ranks
+them by the score, replaces the ranks with the expected order statistics of a standard normal,
+and fits a Cox model of the times on those. D, the coefficient times :math:`\sqrt{8/\pi}`, is
+the log hazard ratio between the halves of the score split at its median, and
+:math:`R^2_D = (D^2 / \kappa^2) / (\pi^2/6 + D^2/\kappa^2)` (:math:`\kappa^2 = 8/\pi`) is the
+share of the variation of the log hazard that the score explains. Only the ranks count, so
+``royston_d(x, c, risk)`` takes any model's risk score and new data, as
+``survival::royston`` does:
+
+.. jupyter-execute::
+
+    import numpy as np
+    from surpyval.metrics import gonen_heller_concordance, royston_d
+
+    gh = gonen_heller_concordance(cox)
+    print("Gönen-Heller K: %.4f (SE %.4f)" % (gh, gh.se))
+    d = royston_d(lung["time"], lung["censored"], lp)
+    print("D: %.4f (SE %.4f), R2_D: %.4f" % (d.D, d.se, d.r2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    # R 4.3.3: CPE 1.6.3 phcpe(fit, CPE.SE = TRUE) 0.624251, 0.021158;
+    # survival 3.5-8 royston(fit) D 0.739598, se(D) 0.137660, R.D 0.115505
+    assert round(float(gh), 4) == 0.6243 and round(gh.se, 4) == 0.0212
+    assert round(d.D, 4) == 0.7396 and round(d.r2, 4) == 0.1155
+
 Survival trees and forests
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 

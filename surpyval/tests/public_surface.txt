@@ -387,7 +387,9 @@ surpyval.metrics.ConformalLowerBound
 surpyval.metrics.DCalibration
 surpyval.metrics.DynamicAccuracy
 surpyval.metrics.DynamicCalibration
+surpyval.metrics.GonenHellerConcordance
 surpyval.metrics.PredictionScores
+surpyval.metrics.RoystonD
 surpyval.metrics.Score
 surpyval.metrics.TimeScores
 surpyval.metrics.auc_td
@@ -400,8 +402,10 @@ surpyval.metrics.d_calibration
 surpyval.metrics.dynamic_auc
 surpyval.metrics.dynamic_brier
 surpyval.metrics.dynamic_calibration
+surpyval.metrics.gonen_heller_concordance
 surpyval.metrics.integrated_brier_score
 surpyval.metrics.pit_values
+surpyval.metrics.royston_d
 surpyval.metrics.score_predictions
 surpyval.metrics.survival_probability
 surpyval.ml.RandomSurvivalForest
