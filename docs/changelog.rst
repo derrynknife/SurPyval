@@ -141,12 +141,22 @@ v0.31 (unreleased)
   ``estimator="moments"``, the method-of-moments shrinkage. The bootstrap
   bounds take the same ``k`` and estimator. Each estimate equals a general
   optimiser's maximum of its likelihood, and at ``k = 10**6`` the
-  many-modes result to 1e-4. In simulated tests of finite populations two
-  checks set in advance were missed and are documented: the AMPM's mean
-  projection was 21% high on tests seeing about 15 modes (as is the
-  many-modes form's), and the discrete moments projection 0.012 low. ``k``
-  defaults to ``None``, the many-modes form, whose results do not change.
-  See :doc:`counting/maturity_projection`.
+  many-modes result to 1e-4, and each solves the handbook's equations as
+  printed (MIL-HDBK-189C sections 6.3.4.7 and 6.3.6.7; MIL-HDBK-00189A
+  sections 7.7.5, 7.7.6 and 7.8). Checked against them, the discrete
+  form's finite-``k`` shrinkage is now the handbook's ``theta_k = 1 / [(n
+  / T)(1 - 1/k) + 1]`` (it was ``T / (n + T)``, the many-modes factor), so
+  its finite-``k`` projections change (the example's, ``k=10``, from 0.897
+  to 0.899); the many-modes results do not. On the handbook's own
+  simulation design (MIL-HDBK-00189A TABLE XX) the finite forms average
+  0.9738 (moments) and 0.9754 (maximum likelihood) against its 0.9738 and
+  0.9756. In simulated tests of finite populations the AMPM's mean
+  projection is 21% high on tests seeing about 15 modes (the small-sample
+  bias of its maximum likelihood fit, 2.5% with ten times the modes), and
+  the discrete moments projection 0.011 low (as the handbook's simulation
+  finds; 0.007 from the Stein projection it estimates). ``k`` defaults to
+  ``None``, the many-modes form, whose results do not change. See
+  :doc:`counting/maturity_projection`.
 
 **Fixed.**
 
