@@ -71,7 +71,11 @@ v0.31 (unreleased)
   step baselines (an event with probability equal to the step of
   ``cif`` at each of its times), seeded by ``random_state``; the
   Wei-Lin-Weissfeld model, which describes each event number only
-  marginally, refuses and says what to use.
+  marginally, refuses and says what to use. The robust standard errors
+  agree to 2e-9 with the infinitesimal jackknife of R's ``coxph`` and ``survfit``
+  on the bladder recurrences (every model, both tie methods); R's own
+  ``survfit`` standard error for a ``cluster(id)`` fit is a different
+  quantity (the baseline's part model-based; see ``DECISIONS.md``).
 
 - **Sensitivity (go/no-go) tests**, in ``surpyval.test_planning``, for
   one-shot items each tried once at a stress. ``sensitivity_fit`` is the
