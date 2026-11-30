@@ -81,6 +81,13 @@ Rscript scripts/reference/reference_r_recurrent_cox.R
 # JM (in R_LIBS_USER) for the joint model's links; prints the values typed
 # into surpyval/tests/reference/test_joint_links.py (about ten minutes)
 Rscript scripts/reference/reference_r_joint_links.R
+# JM (in R_LIBS_USER) for the joint model on a natural spline path; prints
+# the values typed into surpyval/tests/reference/test_joint_spline.py
+Rscript scripts/reference/reference_r_joint_spline.R
+# JM and statmod (in R_LIBS_USER) for the chance of each failure mode;
+# prints the values typed into surpyval/tests/reference/test_joint_cif.py
+# (about an hour: JM's competing-risks search to tight tolerances)
+Rscript scripts/reference/reference_r_jm_cif.R
 # icenReg (in R_LIBS_USER) for the interval-censored Cox model
 Rscript scripts/reference/reference_r_interval_cox.R
 # mstate (in R_LIBS_USER) for the multi-state models

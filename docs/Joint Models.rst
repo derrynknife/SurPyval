@@ -1004,6 +1004,13 @@ so the result is that expectation; the shares add to 1, so the chances
 add to ``ff(x)`` exactly, and the time rule's error moves only the split
 between the modes: against a brute-force integral, 1e-8 or less within
 500 days of now and 1.3e-5 at 1100 days beyond it.
+On the Mayo PBC trial (death and transplant, log bilirubin the marker)
+the chances agree to 1e-6 with R code that works them out from their
+definition at SurPyval's estimates, and the fit agrees with R's ``JM``
+(``CompRisk = TRUE``) to within 0.14 of each standard error. ``JM``'s
+own chances differ by up to 0.10 for one patient, as ``JM``'s baseline
+is a spline, not a Weibull: its transplant hazard peaks 6 to 7 years in
+(``tests/reference/test_joint_cif.py``).
 With the marker effects 0 the chances are ``ParametricCompetingRisks``'
 cumulative incidences from the age now, ``(CIF_k(x) - CIF_k(u)) /
 S(u)``, to 1.1e-11 (relative). Each mode's bounds are its own, one age at a time: the
@@ -1159,6 +1166,13 @@ at age 0 and the rate before the first knot, and each ``s_k`` (in the
 reading's unit) bends the curve after its knot. With no knots at all
 (``SplinePath()``, or ``df=1``) the path is the straight line, and the
 fit is ``LinearPath``'s to the last digit.
+
+On the Mayo PBC trial (log bilirubin, death the event, the treatment in
+the hazard), ``JointPH(Weibull, SplinePath.natural(df=3),
+varying=("level", "rate"))`` is the model R's ``JM`` fits on an ``lme``
+with ``ns(year, 3)`` and a random intercept and slope: it places the same
+knots, and every estimate agrees with ``JM``'s to within 0.04 of its
+standard error (``tests/reference/test_joint_spline.py``).
 
 A fleet of 150 pumps whose vibration stays near 3 mm/s for a year and
 then climbs, fitted with one knot at the year, where the readings are

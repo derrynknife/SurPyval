@@ -8,12 +8,10 @@ item's path from the model's parameters alone; the bounds hold the
 estimate and stay in (0, 1); the saved prediction carries them; and the
 calls refuse what they cannot do, saying what to use. The calibration of
 the bounds is ``tests/calibration/test_coverage_joint_cif.py``; the R
-``JM`` comparison is ``test_against_r_jm`` (it skips until its reference
-values exist).
+``JM`` comparison is ``tests/reference/test_joint_cif.py``.
 """
 
 import json
-import pathlib
 import warnings
 
 import numpy as np
@@ -251,56 +249,3 @@ def test_refusals_say_what_to_use(pred):
 def test_an_infinite_age_is_nan(pred):
     assert np.isnan(pred.cif(np.inf, "seal"))
     assert np.isnan(pred.cif(np.nan, "seal"))
-
-
-REFERENCE = (
-    pathlib.Path(__file__).parents[2] / "reference" / "data" / "r_jm_cif.json"
-)
-
-
-@pytest.mark.skipif(
-    not REFERENCE.exists(),
-    reason="R JM reference not generated (scripts/reference/"
-    "reference_r_jm_cif.R; needs the R package JM)",
-)
-def test_against_r_jm():
-    """PBC (death and transplant as two modes, log serum bilirubin the
-    marker): JM's ``survfitJM`` cumulative incidences for patients still
-    alive, against this model's. JM fits by a different quadrature and a
-    piecewise-constant baseline, so the comparison is of the incidences
-    to 0.03."""
-    import pandas as pd
-
-    from surpyval import ItemLifetime, SurpyvalData
-
-    ref = json.loads(REFERENCE.read_text())
-    long = pd.DataFrame(ref["data"])
-    items = []
-    for pid, rows in long.groupby("id"):
-        first = rows.iloc[0]
-        outcome = (
-            {"observed": float(first["years"])}
-            if first["status"] != "alive"
-            else {"right_censored": float(first["years"])}
-        )
-        items.append(
-            ItemLifetime(
-                int(pid),
-                **outcome,
-                event_type=(
-                    None if first["status"] == "alive" else first["status"]
-                ),
-                markers=dict(zip(rows["year"], np.log(rows["serBilir"]))),
-            )
-        )
-    fitted = WeibullJointPH.fit(SurpyvalData.from_items(items))
-    for case in ref["predictions"]:
-        rows = long[long["id"] == case["id"]]
-        readings = {
-            a: v
-            for a, v in zip(rows["year"], np.log(rows["serBilir"]))
-            if a <= case["given"]
-        }
-        p = fitted.predict(markers=readings, given=case["given"])
-        for mode, values in case["cif"].items():
-            assert p.cif(case["x"], mode) == pytest.approx(values, abs=0.03)
