@@ -45,6 +45,17 @@ v0.31 (unreleased)
 
 **Added.**
 
+- **Joint models checked against R's ``JM`` for failure modes and spline
+  paths.** A joint model's chance of each failure mode for a running item
+  (``predict(...).cif(x, mode)``) agrees to 1e-6 with R code that works
+  it out from its definition on the Mayo PBC trial (death and
+  transplant), and the fit with ``JM``'s competing-risks fit to within
+  0.14 standard errors; ``JM``'s spline baseline makes its own chances
+  differ by up to 0.10 for one patient (documented). ``JointPH(Weibull,
+  SplinePath.natural(df=3), varying=("level", "rate"))`` is ``JM``'s fit
+  on ``ns(year, 3)`` with a random intercept and slope: the same knots,
+  and every estimate within 0.04 standard errors. No results change.
+
 - **Lives counted in whole units with covariates:
   ``DiscreteTimeRegression``.** For lives counted in landings, cycles,
   shots or inspection blocks, the hazard of failing on each count depends
