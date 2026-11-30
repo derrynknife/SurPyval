@@ -45,6 +45,17 @@ v0.31 (unreleased)
 
 **Added.**
 
+- **Joint models checked against R's ``JM`` for failure modes and spline
+  paths.** A joint model's chance of each failure mode for a running item
+  (``predict(...).cif(x, mode)``) agrees to 1e-6 with R code that works
+  it out from its definition on the Mayo PBC trial (death and
+  transplant), and the fit with ``JM``'s competing-risks fit to within
+  0.14 standard errors; ``JM``'s spline baseline makes its own chances
+  differ by up to 0.10 for one patient (documented). ``JointPH(Weibull,
+  SplinePath.natural(df=3), varying=("level", "rate"))`` is ``JM``'s fit
+  on ``ns(year, 3)`` with a random intercept and slope: the same knots,
+  and every estimate within 0.04 standard errors. No results change.
+
 - **Lives counted in whole units with covariates:
   ``DiscreteTimeRegression``.** For lives counted in landings, cycles,
   shots or inspection blocks, the hazard of failing on each count depends
@@ -174,6 +185,19 @@ v0.31 (unreleased)
   finds; 0.007 from the Stein projection it estimates). ``k`` defaults to
   ``None``, the many-modes form, whose results do not change. See
   :doc:`counting/maturity_projection`.
+
+- **The promotion-time cure model and the forests' minimal depth are
+  checked against R.** ``PromotionTimeCure`` agrees with
+  ``flexsurvcure`` (``mixture = FALSE, link = "loglog"``, whose
+  coefficients are SurPyval's) on Weibull, log-normal and log-logistic
+  fits: log-likelihood to 3e-9, estimates, standard errors, survival, cure
+  fraction and its Wald bounds to about 1e-6, with ``flexsurvcure`` run to
+  a tight tolerance (at its default it stops 2e-4 short in the
+  coefficients). ``minimal_depth()`` and ``minimal_depth_threshold()``,
+  run on trees grown by ``randomForestSRC``, give its ``max.subtree``
+  minimal depths exactly and its default threshold to 1e-15 (which
+  ``randomForestSRC`` sometimes lowers by 0.5, a rule SurPyval does not
+  take; see ``DECISIONS.md``). New reference tests.
 
 **Fixed.**
 
