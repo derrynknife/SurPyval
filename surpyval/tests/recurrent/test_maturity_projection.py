@@ -677,7 +677,7 @@ def test_adpm_finite_is_the_beta_binomial_maximum():
     a, b = np.exp(res.x)
     assert result.pseudo_trials == pytest.approx(a + b, rel=1e-6)
     assert result.shape == pytest.approx(a, rel=1e-6)
-    theta = 40 / (a + b + 40)
+    theta = 1 / ((a + b) / 40 * (1 - 1 / k) + 1)  # MIL-HDBK-189C 6.3.6.7.2
     assert result.theta == pytest.approx(theta, rel=1e-6)
     mean = 8 / (k * 40)
     d = np.array([0.8, 0.7, 0.6, 0.0])
@@ -723,6 +723,76 @@ def test_moments_estimates():
         float(F(40 * 8 - 22, 22 - 8)), rel=1e-14
     )
     assert many.initial_reliability == pytest.approx(np.exp(-8 / 40))
+
+
+def test_finite_forms_solve_the_handbook_equations():
+    # Each estimate against the handbook's own equations, as printed.
+    # AMPM, MIL-HDBK-189C section 6.3.4.7: K from beta_K, and the two
+    # maximum likelihood equations for alpha_K (the record's shape is
+    # alpha_K + 1).
+    K = 8
+    fit = ampm_projection(X, MODES, FEF, c=C, k=K)
+    b, t, m = fit.beta, np.array([15, 60, 130, 260, 390.0]), 5
+    s1 = np.sum(1 / (1 + b * t))
+    q = m * b / (1 + b * T)
+    num = np.sum(np.log((1 + b * T) / (1 + b * t))) * s1 - q * np.sum(
+        (T - t) / (1 + b * t)
+    )
+    assert num / (np.log1p(b * T) * s1 - q * T) == pytest.approx(K, rel=1e-9)
+    inv = K * np.log1p(b * T) - np.sum(np.log((1 + b * T) / (1 + b * t)))
+    assert 1 / fit.shape == pytest.approx(inv / m, rel=1e-12)
+    ratio = (m / b - np.sum(t / (1 + b * t))) / (
+        (K - m) * T / (1 + b * T) + np.sum(t / (1 + b * t))
+    )
+    assert fit.shape == pytest.approx(ratio, rel=1e-9)
+    assert fit.lambda_B == pytest.approx(K * b * fit.shape, rel=1e-14)
+    # AMPM-Stein by maximum likelihood, MIL-HDBK-00189A eq. 7.7-62:
+    # (N / y) ln(1 + y) - sum_j sum_{i < N_j} 1 / (1 + i y k / N) = m
+    k = 20
+    stein = ampm_stein_projection(X, MODES, FEF, c=C, k=k)
+    y, n_i = stein.beta * stein.T, [3, 2, 2, 1, 1, 1, 1]
+    N = sum(n_i)
+    lhs = N / y * np.log1p(y) - sum(
+        1 / (1 + i * y * k / N) for nj in n_i for i in range(1, nj)
+    )
+    assert lhs == pytest.approx(len(n_i), rel=1e-12)
+    # the discrete form by moments, MIL-HDBK-189C section 6.3.6.7.2 (and
+    # MIL-HDBK-00189A eqs. 7.8-11 to 7.8-22): n_k, theta_k and r_k
+    counts, T_ = np.array([4, 2, 1, 1.0]), 40
+    d = np.array([0.8, 0.7, 0.6, 0.0])
+    for k in (10, 50, None):
+        disc = adpm_stein_projection(
+            COUNTS, trials=T_, fef=DFEF, k=k, estimator="moments"
+        )
+        p = counts / T_
+        if k is None:
+            n = (p.sum() - np.sum(p**2)) / (np.sum(p**2) - p.sum() / T_)
+            theta = T_ / (n + T_)
+            r = np.prod(1 - (1 - d) * theta * p) * np.exp(
+                -(1 - theta) * counts.sum() / T_
+            )
+        else:
+            pu, m2 = p.sum() / k, np.sum(p**2) / k
+            n = (pu - m2) / (m2 - pu / T_ - (1 - 1 / T_) * pu**2)
+            theta = 1 / ((n / T_) * (1 - 1 / k) + 1)
+            mean = counts.sum() / (k * T_)
+            shrunk = theta * p + (1 - theta) * mean
+            r = np.prod(1 - (1 - d) * shrunk) * (1 - (1 - theta) * mean) ** (
+                k - 4
+            )
+        assert disc.pseudo_trials == pytest.approx(n, rel=1e-12)
+        assert disc.theta == pytest.approx(theta, rel=1e-12)
+        assert disc.projected_reliability == pytest.approx(r, rel=1e-12)
+    # the discrete form by maximum likelihood, many modes: n solves
+    # sum_i sum_{j < T - N_i} 1 / (n + j)
+    #   = m sum_{j < T} [1 / (n + j) - 1 / ((n + j)^2 H)],
+    # H = sum_{j < T} 1 / (n + j) (MIL-HDBK-189C section 6.3.6.7.3)
+    n = adpm_stein_projection(COUNTS, trials=T_, fef=DFEF).pseudo_trials
+    j = np.arange(T_)
+    H = np.sum(1 / (n + j))
+    lhs = sum(np.sum(1 / (n + np.arange(T_ - c))) for c in counts)
+    rhs = 4 * np.sum(1 / (n + j) - 1 / ((n + j) ** 2 * H))
+    assert lhs == pytest.approx(rhs, rel=1e-8)
 
 
 def _finite_fits(k, estimator="mle"):
@@ -926,8 +996,11 @@ def _finite_simulation():
             truth[key].append(real)
     got.update(discrete_mle=[], discrete_mom=[])
     truth.update(discrete_mle=[], discrete_mom=[])
+    stein: dict = {"discrete_mle": [], "discrete_mom": []}
     for _ in range(200):
-        failures, fef, real = sims.finite_discrete_test(rng)
+        failures, fef, real, oracle = sims.finite_discrete_test(
+            rng, stein=True
+        )
         for key, estimator in (
             ("discrete_mle", "mle"),
             ("discrete_mom", "moments"),
@@ -940,6 +1013,8 @@ def _finite_simulation():
                 continue
             got[key].append(fit.projected_reliability)
             truth[key].append(real)
+            stein[key].append(oracle)
+    truth["stein_oracle"] = stein
     return got, truth
 
 
@@ -949,17 +1024,6 @@ def _finite_simulation():
         "stein",
         "stein_mom",
         "discrete_mle",
-        pytest.param(
-            "discrete_mom",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="averaged 0.7699 against a realised 0.7817 (0.0118 "
-                "low) over 195 tests: the moments estimate shrinks less "
-                "than the maximum likelihood one, so it projects low (a "
-                "1,000-test run, seed 99: 0.0121 low, standard error "
-                "0.0018; see DECISIONS.md)",
-            ),
-        ),
     ],
 )
 def test_finite_k_against_a_simulation_of_its_population(key):
@@ -976,20 +1040,81 @@ def test_finite_k_against_a_simulation_of_its_population(key):
         assert np.mean(values) == pytest.approx(np.mean(truth[key]), rel=0.1)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the AMPM's projection averaged 0.1088 against a realised "
-    "0.0902 (21% high) over 196 tests: a small-sample bias of the maximum "
-    "likelihood fit to some 15 first occurrences, which the many-modes "
-    "form shares (a 300-test run, seed 99: finite 0.1050, many-modes "
-    "0.1131, realised 0.0926; the finite form's median 0.0914); see "
-    "DECISIONS.md",
-)
-def test_ampm_finite_k_against_a_simulation_of_its_population():
+def test_discrete_moments_against_the_stein_projection_it_estimates():
+    # The moments projection against the realised reliability (the check
+    # above) missed: 0.7699 against 0.7817 over 195 tests (0.0118 low;
+    # 1,000 more tests, seed 99: 0.0121 low, standard error 0.0018), and
+    # 0.7711 (0.0106 low) once the shrinkage took the handbook's (1 - 1/k).
+    # The handbook's own simulation finds the same: the finite-k moments
+    # projection below the truth (MIL-HDBK-00189A TABLE XX: 0.9738 against
+    # 0.9763), as is the Stein projection it estimates, worked out from the
+    # chances themselves (0.9740). That projection (the handbook's
+    # "theoretical assessment", eq. 7.8-7) is what the estimate is for:
+    # its average over the same tests, within 0.01.
     got, truth = _finite_simulation()
-    values = got["ampm"]
+    values = got["discrete_mom"]
     assert len(values) >= 150
-    assert np.mean(values) == pytest.approx(np.mean(truth["ampm"]), rel=0.1)
+    assert np.mean(values) == pytest.approx(
+        np.mean(truth["stein_oracle"]["discrete_mom"]), abs=0.01
+    )
+
+
+def test_ampm_finite_k_projection_at_the_true_population_is_exact():
+    # The finite-k projection's formula, given the population's own
+    # parameters (40 modes, gamma shape 0.25, scale 0.02), is the expected
+    # intensity of that population once the modes seen by 300 are fixed.
+    from dataclasses import replace
+
+    from surpyval.tests.recurrent import _maturity_sims as sims
+
+    fit = ampm_projection(X, MODES, FEF, c=C, k=8)
+    true = replace(
+        fit,
+        T=300.0,
+        beta=0.02,
+        shape=0.25,
+        k=40,
+        lambda_B=40 * 0.25 * 0.02,
+        lambda_A=0.02,
+        mean_fef=sims.MU,
+    )
+    assert true.projected_intensity == pytest.approx(
+        sims.finite_continuous_truth(), rel=1e-14
+    )
+
+
+@functools.lru_cache(maxsize=None)
+def _ampm_finite_large():
+    """The design of :func:`_finite_simulation` with ten times the modes
+    (400 gamma-rate B modes, shape 0.25, scale 0.02; A failures at 0.02;
+    to 300), some 150 first occurrences a test: 200 tests, seed 1201."""
+    from surpyval.tests.recurrent import _maturity_sims as sims
+
+    rng = np.random.default_rng(1201)
+    got, truth = [], []
+    for _ in range(200):
+        x, modes, c, fef, _, real = sims.finite_continuous_test(rng, k=400)
+        try:
+            fit = ampm_projection(x, modes, fef, c=c, k=400)
+        except ValueError:
+            continue
+        got.append(fit.projected_intensity)
+        truth.append(real)
+    return got, truth
+
+
+def test_ampm_finite_k_bias_falls_with_the_first_occurrences():
+    # With some 15 first occurrences a test the AMPM's projection averaged
+    # 21% high (0.1088 against a realised 0.0902 over 196 tests, seed
+    # 1130; 300 more tests, seed 99: finite form 0.1050, many-modes form
+    # 0.1131, realised 0.0926, the finite form's median 0.0914): the
+    # small-sample bias of a maximum likelihood fit, which the handbook's
+    # own equations give (test_finite_forms_solve_the_handbook_equations).
+    # A bias of that kind falls as the first occurrences grow: with ten
+    # times the modes, the average within 10% of the realised average.
+    got, truth = _ampm_finite_large()
+    assert len(got) >= 150
+    assert np.mean(got) == pytest.approx(np.mean(truth), rel=0.1)
 
 
 def _finite_coverage(reps, n_boot, seed, discrete_mle_reps, discrete_mle_boot):

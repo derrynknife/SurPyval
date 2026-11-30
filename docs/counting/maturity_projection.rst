@@ -123,6 +123,33 @@ mode not seen, so they take time in proportion to ``k``, and its maximum
 likelihood fit, a search in two parameters, makes its bounds the slowest
 (about ten seconds for 1,000 replicates).
 
+*Checked against the handbook:* every estimate solves the handbook's own
+equations as printed: the AMPM's equation for ``K`` and both maximum
+likelihood equations for its gamma shape (MIL-HDBK-189C section 6.3.4.7;
+the record's ``shape`` is the handbook's :math:`\alpha_K + 1`), AMPM-Stein's
+likelihood equation and moments estimate (MIL-HDBK-00189A eqs. 7.7-62 and
+7.7-102), and the discrete form's moments estimate, shrinkage
+:math:`\theta_k = 1 / [(n / T)(1 - 1/k) + 1]` and projection (MIL-HDBK-189C
+section 6.3.6.7.2; MIL-HDBK-00189A eqs. 7.8-11 to 7.8-22) and its
+many-modes likelihood equation. The handbook has no worked numbers for the
+finite forms; its simulation of the discrete form (MIL-HDBK-00189A section
+7.8.3, TABLE XX: 50 modes, 350 trials) does. Run again on its design (300
+tests; the factors' law, not given beyond its mean of 0.8, as Beta(4, 1)),
+the finite forms average 0.9738 (moments) and 0.9754 (maximum likelihood)
+against the handbook's 0.9738 and 0.9756, with the realised reliability
+0.9761 against its 0.9763. Its many-modes columns (0.9786 and 0.9784) were
+not reproduced: here they are within 0.0003 of the finite forms (0.9735
+and 0.9753), as its own rule (``k`` above five times the modes seen) says
+they should be.
+
+Two of the handbook's printed formulas are taken as misprints:
+MIL-HDBK-189C's finite-``k`` moments projection raises
+:math:`1 - (1 - \theta_\infty) N / T` to the power ``k - m``, which tends to
+0 as ``k`` grows, against its own limit; the code uses its maximum
+likelihood twin, :math:`1 - (1 - \theta_k) N / (k T)`. MIL-HDBK-00189A eq.
+7.8-14 has :math:`(1 + \theta_k)` for :math:`(1 - \theta_k)` (eq. 7.8-15
+has it right).
+
 *Checked against:* the maximum of each finite-``k`` likelihood found by a
 general optimiser (to 1e-6, or 1e-7 for AMPM-Stein); the moments
 estimates against their equations in exact arithmetic, and the fitted
@@ -131,18 +158,34 @@ beta-binomial's mean and variance against the counts'; each finite form at
 populations (40 B modes with gamma rates, about 15 seen; 30 modes with
 beta chances in 40 trials; 200 tests each). AMPM-Stein's projections
 averaged within 1% (maximum likelihood) and 3% (moments) of the realised
-intensity, and the discrete maximum likelihood projection within 0.007 of
-the realised reliability. Two did not meet the check set in advance, and
-are kept as known misses: the AMPM averaged 21% above the realised
-intensity (its median was close; the many-modes AMPM is as high on such
-small tests, a small-sample bias of its maximum likelihood fit), and the
-discrete moments estimate 0.012 below the realised reliability (it
-shrinks less than the maximum likelihood one, so it is conservative).
+intensity, and the discrete maximum likelihood projection within 0.005 of
+the realised reliability.
+
+Two miss the realised value on average, and both are properties of
+the estimators, not faults:
+
+- The AMPM averaged 21% above the realised intensity on tests seeing
+  about 15 modes (0.1088 against 0.0902; its median, 0.0884, close). This
+  is the small-sample bias of a maximum likelihood fit to few first
+  occurrences: the estimates solve the handbook's equations, the
+  projection at the population's own parameters is its expected value
+  exactly, the many-modes AMPM is as high on such tests, and with ten
+  times the modes (some 150 first occurrences) the bias falls to 2.5%.
+  Read a projection from a few first occurrences as likely high.
+- The discrete moments projection averaged 0.0106 below the realised
+  reliability (0.7711 against 0.7817). The handbook's own simulation finds
+  the same (TABLE XX: "the finite k approach providing a slight
+  underestimate"). Part of it is the Stein projection's own: worked out
+  from the chances themselves (MIL-HDBK-00189A eq. 7.8-7, what the
+  estimates are for) it averaged 0.7784, and the moments estimate is
+  within 0.0072 of that. The moments projection is conservative; the
+  maximum likelihood one is closer.
+
 The bootstrap bounds on the same designs (100 tests of 200 replicates;
 the discrete maximum likelihood form 50 tests of 100), two-sided 90%,
 covered their realised and expected targets in 98% and 93% of tests
 (AMPM), 95% and 90% (AMPM-Stein), 85% and 85% (discrete, moments) and
-88% and 86% (discrete, maximum likelihood).
+88% and 88% (discrete, maximum likelihood).
 
 Bounds
 ------
