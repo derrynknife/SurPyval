@@ -776,6 +776,11 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         out[np.ix_(idx, idx)] = self._T @ self._cov_s @ self._T.T
         return out
 
+    def _parameter_bounds(self) -> list[tuple]:
+        """Each parameter's range, as the other models give it: every one
+        is unbounded."""
+        return [(None, None)] * self.params.size
+
     def standard_errors(self) -> npt.NDArray:
         """The square roots of the diagonal of :meth:`covariance`."""
         with np.errstate(invalid="ignore"):

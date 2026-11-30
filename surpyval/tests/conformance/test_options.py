@@ -179,7 +179,9 @@ _LEVEL_NAMES = ("alpha_ci", "confidence")
 def _bound_params(prop, where=None):
     """(case, bound) pairs ``prop`` applies to.
 
-    A known failure of one method is keyed ``"<prop>[<bound name>]"``.
+    A known failure of one method is keyed ``"<prop>[<bound name>]"``,
+    and so is an exclusion of one method (in the case's ``exclude``, with
+    its reason).
     """
     params = []
     for param in cases_for(prop):
@@ -189,6 +191,8 @@ def _bound_params(prop, where=None):
                 continue
             marks = list(param.marks)
             key = f"{prop}[{spec.name}]"
+            if key in case.exclude:
+                continue
             reason = case.xfail.get(key)
             if reason:
                 # Non-strict where the outcome depends on the build
