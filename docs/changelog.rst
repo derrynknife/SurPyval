@@ -150,6 +150,19 @@ v0.31 (unreleased)
 
 **Fixed.**
 
+- **``stability_selection``'s unimodal bound now holds only where Shah and
+  Samworth's theorem gives it.** It was given for any ``q``; it now needs
+  ``q / p`` at most ``1 / sqrt(3)`` and refuses above it, naming
+  ``assumption="none"``. A cutoff of 3/4 or below must lie strictly above
+  ``1/2 + min(theta**2, 1/(2B) + 3 theta**2 / 4)`` (the theorem's open
+  interval), so a cutoff chosen from ``pfer`` can be one step of
+  ``1 / (2B)`` higher than before, as R ``stabs`` chooses it. Checked
+  against ``stabs::stabsel_parameters`` over 1,962 cases, and
+  ``sure_screening``, ``stability_selection`` and the adaptive lasso of
+  ``penalty_path`` against R's ``SIS``, ``stabs`` and glmnet (new
+  reference tests; the differences from ``stabs`` are listed in
+  ``DECISIONS.md``).
+
 - **A location-scale fit to left and right censored data with one
   distinct left censored value is no longer refused when a right
   censored value lies above it.** ``Normal.fit([1, 2, 3, 4], [1, 1, -1,
