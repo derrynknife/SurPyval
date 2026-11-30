@@ -58,6 +58,24 @@ v0.31 (unreleased)
   error to 1e-10) and ``survival::royston`` (D, se(D) and R.D to 1e-9),
   tied scores included.
 
+- **Choosing covariates when there are many: the adaptive lasso, sure
+  independence screening and stability selection.**
+  ``penalty_path(..., adaptive=True)`` is the adaptive lasso (Zou 2006;
+  Zhang and Lu 2007 for Cox): each column's penalty is divided by the
+  size of its unpenalised (or a given ridge) coefficient, standardised,
+  with ``adaptive_power`` the power. ``sure_screening(CoxPH.fit, x, Z)``
+  ranks the covariates by the partial likelihood of each alone and keeps
+  the strongest (Fan, Feng and Wu 2010; ``d`` defaults to R ``SIS``'s
+  ``n / (4 log n)``, and ``utility="correlation"`` gives ``SIS`` 1.5's own
+  ranking for a Cox model). ``stability_selection`` refits the lasso path
+  on halves of the units and reports how often each covariate is among
+  the first ``q`` to enter, the stable set at a ``cutoff``, and the bound
+  on the expected number of false selections (Meinshausen and Bühlmann
+  2010; complementary pairs with Shah and Samworth's unimodal bound by
+  default, as R ``stabs``), seeded by ``random_state``. Any penalised
+  fit that ``penalty_path`` takes works with each. See "Penalised
+  regression" in :doc:`Regression Modelling with SurPyval`.
+
 - **Robust bounds on the curves of ``AndersenGill``,
   ``PrenticeWilliamsPeterson`` and ``WeiLinWeissfeld``, and simulation
   from the first two.** ``RecurrentCoxModel.cif_cb(x, Z, stratum=...)``

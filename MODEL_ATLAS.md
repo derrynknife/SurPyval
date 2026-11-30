@@ -295,9 +295,11 @@ order of how often it is asked for within each group; not a plan.
 
 **Semi-parametric, with covariates.**
 
-- Penalties beyond the lasso, ridge and elastic net: group, adaptive and
-  non-convex (SCAD, MCP) penalties; sure independence screening for more
-  covariates than units; stability selection of the chosen covariates.
+- Penalties beyond the lasso, ridge, elastic net and adaptive lasso: group
+  and non-convex (SCAD, MCP) penalties; iterated sure independence
+  screening (screening, stability selection and the adaptive lasso are
+  built: `sure_screening`, `stability_selection`, `penalty_path(...,
+  adaptive=True)`).
 - Component-wise likelihood boosting of a Cox or AFT model (an estimator
   of the same linear predictor as a penalised fit, reached a covariate at
   a time). Boosting of trees is out of scope.

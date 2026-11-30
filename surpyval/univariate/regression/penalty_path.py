@@ -298,6 +298,81 @@ def _largest_penalty(
     return hi
 
 
+def _adaptive_weights(
+    fit_penalised: Callable[..., Any],
+    args: tuple,
+    kwargs: dict,
+    adaptive: Any,
+    power: float,
+    l1_ratio: float,
+) -> npt.NDArray:
+    """The adaptive lasso's penalty factors, ``1 / |b_j s_j|**power``:
+    ``b`` the initial coefficients (``adaptive``: ``True`` for the fit at
+    ``penalizer=0``, a penalised model, or an array) and ``s`` the scale
+    the fit divides each column by (1 without standardisation)."""
+    if not (np.isfinite(power) and power > 0):
+        raise ValueError(
+            "`adaptive_power` must be a finite value above 0; got "
+            "{!r}.".format(power)
+        )
+    if adaptive is True:
+        initial = fit_penalised(*args, penalizer=0.0, **kwargs)
+        if getattr(initial, "maximum", "verified") != "verified" or not (
+            np.all(np.isfinite(initial._penalised_coefficients()[1]))
+        ):
+            raise ValueError(
+                "adaptive=True takes the unpenalised fit's coefficients as "
+                "the initial estimates, and that fit has no verified "
+                "maximum (maximum={!r}): with more covariates than the "
+                "data support, or separation, it does not exist. Give a "
+                "ridge fit instead, adaptive=fit(..., penalizer=0.1, "
+                "l1_ratio=0), or an array of initial coefficients.".format(
+                    getattr(initial, "maximum", None)
+                )
+            )
+    else:
+        initial = adaptive
+    if getattr(initial, "penalty", None) is not None:
+        b = np.asarray(initial._penalised_coefficients()[1], dtype=float)
+    elif hasattr(initial, "params"):
+        raise ValueError(
+            "`adaptive` takes a penalised model (fitted with `penalizer`, "
+            "0 for the unpenalised estimates), True, or an array of one "
+            "initial coefficient per column; this model was fitted "
+            "without a penalty, so which of its parameters are the "
+            "coefficients is not known. Give adaptive=True."
+        )
+    else:
+        b = np.asarray(initial, dtype=float)
+    # The scale the fits divide each column by: from a fit at a penalty
+    # that sets every coefficient to 0, quickly.
+    probe = (
+        initial
+        if getattr(initial, "penalty", None) is not None
+        and bool(initial.penalty.standardise)
+        == bool(kwargs.get("standardise", True))
+        else fit_penalised(*args, penalizer=1e6, l1_ratio=1.0, **kwargs)
+    )
+    scale = np.asarray(probe.penalty.scale, dtype=float)
+    if b.ndim != 1 or b.size != scale.size:
+        raise ValueError(
+            "The adaptive lasso needs one initial coefficient per covariate "
+            "column ({}); got {}. (A model with several coefficients per "
+            "column, such as a competing-risks fit, takes "
+            "`penalty_factor` per column instead.)".format(scale.size, b.size)
+        )
+    if not np.all(np.isfinite(b)) or np.any(b == 0):
+        zero = np.flatnonzero(~np.isfinite(b) | (b == 0)).tolist()
+        raise ValueError(
+            "The adaptive lasso's weight 1/|b| needs every initial "
+            "coefficient finite and not 0; columns {} are not. An initial "
+            "coefficient of 0 leaves its column out of the model: drop "
+            "those columns from `Z`, or take a ridge fit as the initial "
+            "estimates.".format(zero)
+        )
+    return 1.0 / np.abs(b * scale) ** float(power)
+
+
 def penalty_path(
     fit_penalised: Callable[..., Any],
     *args: Any,
@@ -306,6 +381,8 @@ def penalty_path(
     n_penalties: int = 20,
     min_ratio: float = 1e-3,
     penalty_factor: npt.ArrayLike | None = None,
+    adaptive: Any = None,
+    adaptive_power: float = 1.0,
     **kwargs: Any,
 ) -> PenaltyPath:
     """
@@ -349,6 +426,23 @@ def penalty_path(
         One factor per covariate column, multiplying the penalty for that
         column's coefficient (0 leaves it unpenalised), as glmnet's
         ``penalty.factor``. Default 1 for every column.
+    adaptive : bool, model or array_like, optional
+        The adaptive lasso (Zou 2006; Zhang and Lu 2007 for the Cox
+        model): each column's penalty is multiplied by ``1 /
+        |b_j|**adaptive_power``, ``b`` initial estimates of the
+        coefficients, so a strong effect is shrunk less than a weak one.
+        ``True`` takes the unpenalised estimates (the fit with
+        ``penalizer=0``, Zhang and Lu's choice); a penalised model (such
+        as a ridge fit, ``CoxPH.fit(..., penalizer=0.1)``, for more
+        covariates than the unpenalised fit takes) or an array of one
+        coefficient per column, on the covariates' own scale, gives
+        others. With ``standardise=True`` (the fit's default) the weights
+        are of the standardised coefficients, ``1 / |b_j s_j|``, so the
+        path does not depend on the covariates' units. They multiply any
+        ``penalty_factor``. Use ``l1_ratio=1``.
+    adaptive_power : float, optional
+        The power of the adaptive weights, :math:`\\gamma`, above 0.
+        Default 1.
 
     Returns
     -------
@@ -391,6 +485,12 @@ def penalty_path(
             "`penalty_factor` must be one finite value at least 0 per "
             "covariate column; got {!r}.".format(penalty_factor)
         )
+
+    if adaptive is not None and adaptive is not False:
+        weights = _adaptive_weights(
+            fit_penalised, args, kwargs, adaptive, adaptive_power, a
+        )
+        factor = weights if factor is None else factor * weights
 
     def fit(lam: float, ratio: float) -> Any:
         pen: Any = lam if factor is None else lam * factor
