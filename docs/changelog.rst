@@ -60,7 +60,33 @@ v0.31 (unreleased)
   rows (from 4.5 s) and 32 s at 100,000 (from 37 s), giving the same
   band to the bit.
 
+**Added.**
+
+- **Sensitivity (go/no-go) tests**, in ``surpyval.test_planning``, for
+  one-shot items each tried once at a stress. ``sensitivity_fit`` is the
+  probit (or logit, or either on log stress) fit of the stress at which
+  units respond: the fitted ``Normal``, ``Logistic``, ``LogNormal`` or
+  ``LogLogistic`` of the left and right censored thresholds, with the
+  model's Wald and likelihood-ratio bounds on any percentile (it refuses
+  data with no zone of mixed results, saying where to test).
+  ``up_and_down_next_level`` runs Dixon and Mood's up-and-down (Bruceton)
+  test and ``dixon_mood`` gives their estimates of the mean and standard
+  deviation (warning where the step is too wide for their formula; they
+  have no bounds, and ``quantile_cb`` says to bound the fit instead).
+  ``neyer_next_level`` runs Neyer's (1994) D-optimal test from the
+  results so far. On Neyer's Table 1 test it gives the stresses of the R
+  package ``gonogo`` (exactly in the search, within 2e-5 on the probit
+  fit), and the probit fit agrees with R's ``glm`` on Wu and Tian's test.
+  See :doc:`Sensitivity Testing`.
+
 **Fixed.**
+
+- **A location-scale fit to left and right censored data with one
+  distinct left censored value is no longer refused when a right
+  censored value lies above it.** ``Normal.fit([1, 2, 3, 4], [1, 1, -1,
+  1])`` raised "only 1 distinct non-right-censored value", though no
+  single failure time explains such data and the maximum exists (as in a
+  go/no-go test with one response, overlapped by a non-response).
 
 - **Covariates added to a ``SurpyvalData`` after it was built now stay
   with their rows; they gave wrong coefficients without a word.**

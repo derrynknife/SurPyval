@@ -536,10 +536,12 @@ surpyval.success_run
 surpyval.survival_probability
 surpyval.test_planning.AcceleratedTestPlan
 surpyval.test_planning.DemonstrationPlan
+surpyval.test_planning.DixonMoodEstimate
 surpyval.test_planning.GroupSequentialDesign
 surpyval.test_planning.IdealisedGrowthCurve
 surpyval.test_planning.LifeTestPlan
 surpyval.test_planning.LogrankGroupSequentialDesign
+surpyval.test_planning.NeyerLevel
 surpyval.test_planning.PM2ContinuousPlan
 surpyval.test_planning.PM2DiscretePlan
 surpyval.test_planning.PowerCalculation
@@ -565,6 +567,7 @@ surpyval.test_planning.demonstration_plan
 surpyval.test_planning.demonstration_sample_size
 surpyval.test_planning.demonstration_test_multiple
 surpyval.test_planning.demonstration_test_time
+surpyval.test_planning.dixon_mood
 surpyval.test_planning.equivalence_design
 surpyval.test_planning.equivalence_events
 surpyval.test_planning.equivalence_power
@@ -585,6 +588,7 @@ surpyval.test_planning.mean_ratio_design
 surpyval.test_planning.mtbf_demonstration_plan
 surpyval.test_planning.mtbf_pass_probability
 surpyval.test_planning.mtbf_test_time
+surpyval.test_planning.neyer_next_level
 surpyval.test_planning.noninferiority_design
 surpyval.test_planning.noninferiority_events
 surpyval.test_planning.noninferiority_power
@@ -598,8 +602,10 @@ surpyval.test_planning.rate_ratio_power
 surpyval.test_planning.rmst_design
 surpyval.test_planning.rmst_power
 surpyval.test_planning.rmst_sample_size
+surpyval.test_planning.sensitivity_fit
 surpyval.test_planning.sequential_demonstration_test
 surpyval.test_planning.sequential_mtbf_test
+surpyval.test_planning.up_and_down_next_level
 surpyval.torch.NLLLoss
 surpyval.torch.SUPPORTED
 surpyval.torch.Targets

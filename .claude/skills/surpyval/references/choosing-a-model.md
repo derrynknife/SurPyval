@@ -68,7 +68,10 @@ When every unit has a record, go to stage 3.
 
 12. **Is this planning a test before there is data?**
     - Yes → `surpyval.test_planning` (e.g. `demonstration_sample_size`,
-      `demonstration_plan`, `life_test_sample_size`). Stop.
+      `demonstration_plan`, `life_test_sample_size`). Go/no-go
+      (sensitivity) tests of one-shot items at chosen stresses:
+      `neyer_next_level` or `up_and_down_next_level` for the next stress,
+      `sensitivity_fit` (probit/logit) for the analysis. Stop.
     - No → question 13.
 13. **Do the units differ in something that may change their life?**
     (treatment, stress, design)

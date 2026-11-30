@@ -142,3 +142,24 @@ see :doc:`Reliability Growth Planning`.
 
 .. autoclass:: surpyval.test_planning.PM2DiscretePlan
    :members: r_a, r_b, reliability, expected_modes, fraction_surfaced, new_mode_probability, targets, plot, to_dict
+
+Sensitivity (go/no-go) tests
+----------------------------
+
+Tests of one-shot items, each tried once at a stress: the probit or logit
+fit, the up-and-down (Bruceton) test and Neyer's D-optimal test. See
+:doc:`Sensitivity Testing`.
+
+.. autofunction:: surpyval.test_planning.sensitivity_fit
+
+.. autofunction:: surpyval.test_planning.up_and_down_next_level
+
+.. autofunction:: surpyval.test_planning.dixon_mood
+
+.. autoclass:: surpyval.test_planning.DixonMoodEstimate
+   :members: params, qf, ff, quantile_cb, to_dict
+
+.. autofunction:: surpyval.test_planning.neyer_next_level
+
+.. autoclass:: surpyval.test_planning.NeyerLevel
+   :members: to_dict

@@ -587,12 +587,14 @@ for _fn in (
 for _result in (
     "AcceleratedTestPlan",
     "DemonstrationPlan",
+    "DixonMoodEstimate",
     "IdealisedGrowthCurve",
     "PM2ContinuousPlan",
     "PM2DiscretePlan",
     "GroupSequentialDesign",
     "LifeTestPlan",
     "LogrankGroupSequentialDesign",
+    "NeyerLevel",
     "PowerCalculation",
     "SequentialDemonstrationTest",
     "SequentialMTBFTest",
@@ -613,6 +615,7 @@ for _fn in (
     "demonstration_sample_size",
     "demonstration_test_multiple",
     "demonstration_test_time",
+    "dixon_mood",
     "group_sequential_design",
     "growth_demonstration_probability",
     "growth_test_time",
@@ -626,6 +629,7 @@ for _fn in (
     "mtbf_demonstration_plan",
     "mtbf_pass_probability",
     "mtbf_test_time",
+    "neyer_next_level",
     "noninferiority_design",
     "pm2_continuous",
     "pm2_discrete",
@@ -633,8 +637,14 @@ for _fn in (
     "rmst_design",
     "sequential_demonstration_test",
     "sequential_mtbf_test",
+    "up_and_down_next_level",
 ):
     OUT_OF_SCOPE[f"surpyval.test_planning.{_fn}"] = _FUNCTION
+# The go/no-go fit returns a registered distribution (Normal, Logistic,
+# LogNormal or LogLogistic) fitted to left and right censored thresholds.
+OUT_OF_SCOPE["surpyval.test_planning.sensitivity_fit"] = (
+    _FUNCTION + " (returns a registered distribution's fit)"
+)
 
 # The Bayesian fits' building blocks: the likelihood, the posterior and the
 # priors (the model, BayesianParametric, is registered).
