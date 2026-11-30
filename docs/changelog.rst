@@ -45,6 +45,19 @@ v0.31 (unreleased)
 
 **Added.**
 
+- **Gönen and Heller's concordance probability, and Royston and
+  Sauerbrei's D and R²_D.** ``surpyval.metrics.gonen_heller_concordance``
+  gives the concordance of a proportional hazards model from its linear
+  predictors alone (no event times, so no dependence on the censoring and
+  no censoring weights), with Gönen and Heller's asymptotic standard error
+  and an interval, from a fitted ``CoxPH`` model or from ``Z``, ``beta``
+  and ``cov``. ``surpyval.metrics.royston_d(x, c, risk)`` gives the
+  prognostic separation D of any risk score, its standard error and
+  interval, and the explained variation R²_D with its interval. They agree
+  with R's ``CPE::phcpe(fit, CPE.SE = TRUE)`` (estimate to 1e-12, standard
+  error to 1e-10) and ``survival::royston`` (D, se(D) and R.D to 1e-9),
+  tied scores included.
+
 - **Robust bounds on the curves of ``AndersenGill``,
   ``PrenticeWilliamsPeterson`` and ``WeiLinWeissfeld``, and simulation
   from the first two.** ``RecurrentCoxModel.cif_cb(x, Z, stratum=...)``

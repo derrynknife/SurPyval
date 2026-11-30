@@ -311,11 +311,10 @@ order of how often it is asked for within each group; not a plan.
 
 **Measures of a prediction (`surpyval.metrics`, `diagnostics`).**
 
-- Gönen and Heller's concordance for a Cox model, which
-  needs no censoring weights; a measure of explained variation (Royston
-  and Sauerbrei's D and R²).
-- Built: D-calibration (`d_calibration`) and conformal lower bounds on
-  one unit's survival time (`conformal_lower_bound`).
+- Built: D-calibration (`d_calibration`), conformal lower bounds on
+  one unit's survival time (`conformal_lower_bound`), Gönen and Heller's
+  concordance for a Cox model (`gonen_heller_concordance`) and Royston and
+  Sauerbrei's D and R²_D (`royston_d`).
 - Decision-curve (net benefit) analysis is out of scope, as IDI and NRI
   are.
 
