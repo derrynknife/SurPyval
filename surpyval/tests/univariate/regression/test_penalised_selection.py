@@ -1,0 +1,566 @@
+"""Sure independence screening (``sure_screening``), stability selection
+(``stability_selection``) and the adaptive lasso (``penalty_path(...,
+adaptive=...)``).
+
+R could not be run where these were written, so the references are exact
+or independent:
+
+- screening by correlation (R ``SIS`` 1.5's ranking for a Cox model,
+  ``abs(cor(x, y[, 1]))``) against the squared correlations in exact
+  arithmetic, and by likelihood against a Breslow partial likelihood
+  maximised by Newton's method written out here;
+- the bounds on the expected number of false selections, and the third of
+  ``q``, ``cutoff`` and ``pfer`` from the other two, against Meinshausen
+  and Bühlmann's and Shah and Samworth's formulas (R ``stabs``'
+  ``stabsel_parameters``) in exact arithmetic;
+- each subsample's selection against the first ``q`` covariates to enter
+  that subsample's ``penalty_path``;
+- the adaptive lasso against the plain lasso on columns multiplied by the
+  initial coefficients (Zou 2006's algorithm), and against itself with
+  and without standardisation (the weights make it free of the
+  covariates' units).
+"""
+
+import math
+import warnings
+from fractions import Fraction
+
+import numpy as np
+import pytest
+
+from surpyval import (
+    CoxPH,
+    WeibullAFT,
+    penalty_path,
+    stability_selection,
+    sure_screening,
+)
+from surpyval.datasets import load_rossi_static
+from surpyval.univariate.regression.screening import default_d
+from surpyval.univariate.regression.stability_selection import (
+    pfer_bound,
+    stabsel_parameters,
+)
+
+COLS = ["fin", "age", "race", "wexp", "mar", "paro", "prio"]
+
+
+def _rossi():
+    df = load_rossi_static()
+    return df["week"].to_numpy(float), df[COLS], 1 - df["arrest"].to_numpy()
+
+
+# -- sure independence screening ---------------------------------------------
+
+
+def _exact_r2(z, x):
+    """The squared correlation of integer columns, exactly."""
+    z = [Fraction(int(v)) for v in z]
+    x = [Fraction(int(v)) for v in x]
+    n = len(z)
+    mz, mx = sum(z) / n, sum(x) / n
+    szx = sum((a - mz) * (b - mx) for a, b in zip(z, x))
+    szz = sum((a - mz) ** 2 for a in z)
+    sxx = sum((b - mx) ** 2 for b in x)
+    return szx * szx / (szz * sxx)
+
+
+def test_correlation_ranks_as_r_sis():
+    rng = np.random.default_rng(11)
+    N, p = 30, 12
+    x = rng.integers(1, 60, size=N)
+    Z = rng.integers(-5, 6, size=(N, p))
+    Z[:, 4] = x // 3 + rng.integers(-2, 3, size=N)  # a strong one
+    s = sure_screening(CoxPH.fit, x, Z, d=4, utility="correlation")
+    exact = [_exact_r2(Z[:, j], x) for j in range(p)]
+    np.testing.assert_allclose(
+        s.utility**2, [float(v) for v in exact], rtol=1e-13
+    )
+    # R's sort(decreasing = TRUE): largest first.
+    order = sorted(range(p), key=lambda j: -exact[j])
+    assert s.order.tolist() == order
+    assert s.kept_index.tolist() == order[:4] and s.kept_index[0] == 4
+    assert s.method == "correlation"
+
+
+def _breslow_max(x, z, event):
+    """The maximised Breslow partial log-likelihood of one covariate
+    (untied times), by Newton's method from 0."""
+    order = np.argsort(x)
+    x, z, event = x[order], z[order], event[order]
+    b = 0.0
+    for _ in range(100):
+        w = np.exp(b * z)
+        # The risk set of row k is rows k.. (ascending, no ties).
+        s0 = np.cumsum(w[::-1])[::-1]
+        s1 = np.cumsum((w * z)[::-1])[::-1]
+        s2 = np.cumsum((w * z * z)[::-1])[::-1]
+        score = np.sum(event * (z - s1 / s0))
+        info = np.sum(event * (s2 / s0 - (s1 / s0) ** 2))
+        step = score / info
+        b += step
+        if abs(step) < 1e-14:
+            break
+    w = np.exp(b * z)
+    s0 = np.cumsum(w[::-1])[::-1]
+    return float(np.sum(event * (b * z - np.log(s0))))
+
+
+def test_likelihood_utility_is_the_marginal_partial_likelihood():
+    rng = np.random.default_rng(5)
+    N, p = 60, 8
+    Z = rng.normal(size=(N, p))
+    x = rng.exponential(np.exp(-0.8 * Z[:, 2] + 0.5 * Z[:, 5]))
+    c = (rng.uniform(size=N) < 0.25).astype(int)
+    s = sure_screening(CoxPH.fit, x, Z, c=c, d=3, tie_method="breslow")
+    ref = [_breslow_max(x, Z[:, j], 1 - c) for j in range(p)]
+    np.testing.assert_allclose(s.utility, ref, rtol=1e-9)
+    assert s.kept_index.tolist() == list(np.argsort(ref)[::-1][:3])
+
+
+def test_default_d_is_sis_for_cox_and_names_follow_the_columns():
+    assert default_d(100, 200) == math.floor(100 / (4 * math.log(100))) == 5
+    assert default_d(432, 7) == 7
+    x, Z, c = _rossi()
+    s = sure_screening(CoxPH.fit, x, Z, c=c)
+    assert s.d == 7 and sorted(s.kept) == sorted(COLS)
+    table = s.table()
+    assert list(table.columns) == ["name", "utility", "rank", "kept"]
+    assert table["name"].tolist() == s.kept
+    assert "kept 7 of 7" in repr(s)
+    # Any likelihood fit that takes x and Z: the AFT's marginal fits.
+    aft = sure_screening(WeibullAFT.fit, x, Z, c=c, d=2)
+    single = [-WeibullAFT.fit(x, Z[[j]], c=c).neg_ll() for j in COLS]
+    np.testing.assert_allclose(aft.utility, single, rtol=1e-12)
+
+
+def test_screening_finds_the_signal_among_many_covariates():
+    rng = np.random.default_rng(1)
+    Z = rng.normal(size=(100, 200))
+    x = rng.exponential(np.exp(-(Z[:, 3] - Z[:, 7])))
+    s = sure_screening(CoxPH.fit, x, Z)
+    assert s.d == 5 and {3, 7} <= set(s.kept_index.tolist())
+
+
+def test_screening_refusals_and_warnings():
+    x, Z, c = _rossi()
+    with pytest.raises(ValueError, match="utility"):
+        sure_screening(CoxPH.fit, x, Z, c=c, utility="score")
+    with pytest.raises(ValueError, match="`d`"):
+        sure_screening(CoxPH.fit, x, Z, c=c, d=8)
+    with pytest.raises(ValueError, match="one row per unit"):
+        sure_screening(CoxPH.fit, x[:-1], Z, c=c)
+    flat = Z.assign(one=1.0)
+    with pytest.raises(ValueError, match="'one'"):
+        sure_screening(CoxPH.fit, x, flat, c=c)
+    # A column that separates the events: its marginal fit warns, and the
+    # screening says so once, with the count.
+    sep = Z.assign(sep=(x < np.median(x)).astype(float))
+    xx = x.copy()
+    cc = np.where(sep["sep"] == 1, 0, 1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        s = sure_screening(CoxPH.fit, xx, sep, c=cc, d=2)
+    ours = [w for w in caught if "marginal fits warned" in str(w.message)]
+    assert len(ours) == 1 and "1 of 8" in str(ours[0].message)
+    assert s.kept[0] == "sep"
+
+
+# -- stability selection: the bounds ------------------------------------------
+
+
+def _bound(q, p, cutoff, assumption, B):
+    q, p, c, B = Fraction(q), Fraction(p), Fraction(cutoff), Fraction(B)
+    if assumption == "none":
+        return q * q / ((2 * c - 1) * p)
+    if c <= Fraction(3, 4):
+        const = 2 * (2 * c - 1 - 1 / (2 * B))
+    else:
+        const = (1 + 1 / B) / (4 * (1 - c + 1 / (2 * B)))
+    return q * q / (p * const)
+
+
+@pytest.mark.parametrize(
+    "q, p, cutoff, assumption, B",
+    [
+        (5, 100, "0.75", "none", 50),
+        (8, 200, "0.9", "none", 100),
+        (5, 100, "0.75", "unimodal", 50),
+        (10, 100, "0.7", "unimodal", 50),
+        (8, 200, "0.9", "unimodal", 50),
+        (3, 7, "1", "unimodal", 5),
+    ],
+)
+def test_bounds_are_the_papers(q, p, cutoff, assumption, B):
+    got = pfer_bound(q, p, float(cutoff), assumption, B)
+    exact = _bound(q, p, Fraction(cutoff), assumption, B)
+    assert got == pytest.approx(float(exact), rel=1e-14)
+
+
+def test_the_third_parameter_follows_from_two_as_stabs():
+    p, B = 200, 50
+    # q from cutoff and pfer: the largest q whose bound is within pfer.
+    for assumption in ("none", "unimodal"):
+        q, c, bound = stabsel_parameters(p, None, 0.9, 1.0, assumption, B)
+        assert _bound(q, p, Fraction("0.9"), assumption, B) <= 1
+        assert _bound(q + 1, p, Fraction("0.9"), assumption, B) > 1
+        assert c == 0.9 and bound == pytest.approx(
+            float(_bound(q, p, Fraction("0.9"), assumption, B)), rel=1e-14
+        )
+    # MB: cutoff = (q^2 / (pfer p) + 1) / 2.
+    q, c, bound = stabsel_parameters(p, 10, None, 1.0, "none", B)
+    assert Fraction(c) == (Fraction(100, 200) + 1) / 2 and bound == 1.0
+    # Unimodal: the smallest multiple of 1/(2B) above 1/2 with a bound
+    # below pfer.
+    q, c, bound = stabsel_parameters(p, 10, None, 1.0, "unimodal", B)
+    grid = [Fraction(1, 2) + Fraction(k, 2 * B) for k in range(2, B + 1)]
+    want = next(g for g in grid if _bound(10, p, g, "unimodal", B) < 1)
+    assert Fraction(c).limit_denominator(1000) == want
+    with pytest.raises(ValueError, match="Give two"):
+        stabsel_parameters(p, 5, None, None, "none", B)
+    with pytest.raises(ValueError, match="Give two"):
+        stabsel_parameters(p, 5, 0.8, 1.0, "none", B)
+    with pytest.raises(ValueError, match="`cutoff`"):
+        stabsel_parameters(p, 5, 0.4, None, "none", B)
+    with pytest.raises(ValueError, match="`q`"):
+        stabsel_parameters(p, 0, 0.8, None, "none", B)
+    with pytest.raises(ValueError, match="unimodal bound does not hold"):
+        stabsel_parameters(10, 9, 0.6, None, "unimodal", 5)
+
+
+# -- stability selection: the subsamples and the selections -----------------
+
+
+def _simulated(seed=3, N=100, p=10):
+    rng = np.random.default_rng(seed)
+    Z = rng.normal(size=(N, p))
+    x = rng.exponential(np.exp(-(Z[:, 0] - Z[:, 1])))
+    return x, Z
+
+
+def test_pairs_are_complementary_and_seeded():
+    x, Z = _simulated()
+    kw = dict(q=2, cutoff=0.75, n_subsamples=6, n_penalties=15)
+    a = stability_selection(CoxPH.fit, x, Z, random_state=7, **kw)
+    b = stability_selection(CoxPH.fit, x, Z, random_state=7, **kw)
+    np.testing.assert_array_equal(a.selections, b.selections)
+    assert a.n_subsamples == 6 and a.sampling == "pairs"
+    assert a.assumption == "unimodal"
+    for k in range(0, 6, 2):
+        first, second = a.subsamples[k], a.subsamples[k + 1]
+        assert len(first) == 50 and len(second) == 50
+        assert set(first).isdisjoint(second)
+        assert set(first) | set(second) == set(range(100))
+    # The global generator, by default (principle 19).
+    np.random.seed(2)
+    c = stability_selection(CoxPH.fit, x, Z, **kw)
+    np.random.seed(2)
+    d = stability_selection(CoxPH.fit, x, Z, **kw)
+    np.testing.assert_array_equal(c.selections, d.selections)
+
+
+def test_each_subsample_selects_the_first_q_to_enter_its_path():
+    x, Z, c = _rossi()
+    q = 3
+    s = stability_selection(
+        CoxPH.fit,
+        x,
+        Z,
+        c=c,
+        q=q,
+        cutoff=0.75,
+        n_subsamples=4,
+        n_penalties=20,
+        random_state=1,
+    )
+    assert s.coefficient_names == COLS
+    for (
+        rows,
+        chosen,
+    ) in zip(s.subsamples, s.selections):
+        path = penalty_path(
+            CoxPH.fit,
+            x[rows],
+            Z.iloc[rows],
+            c=c[rows],
+            l1_ratio=1,
+            n_penalties=20,
+        )
+        union = np.logical_or.accumulate(path.coefficients != 0, axis=0)
+        within = union[union.sum(axis=1) <= q]
+        np.testing.assert_array_equal(chosen, within[-1])
+        assert chosen.sum() <= q
+    np.testing.assert_allclose(s.frequencies, s.selections.mean(axis=0))
+    np.testing.assert_allclose(s.path_frequencies[-1], s.frequencies)
+    # Each covariate's frequency along the path only grows.
+    assert np.all(np.diff(s.path_frequencies, axis=0) >= 0)
+    assert s.pfer == pytest.approx(float(_bound(3, 7, "0.75", "unimodal", 2)))
+    table = s.table()
+    assert table["name"].tolist() == COLS
+    assert table["selected"].tolist() == [n in s.selected for n in COLS]
+    assert "complementary pairs" in repr(s)
+
+
+def test_halves_use_the_mb_bound():
+    x, Z = _simulated()
+    s = stability_selection(
+        CoxPH.fit,
+        x,
+        Z,
+        q=2,
+        cutoff=0.8,
+        n_subsamples=5,
+        sampling="halves",
+        n_penalties=15,
+        random_state=4,
+    )
+    assert s.assumption == "none" and s.n_subsamples == 5
+    assert s.pfer == pytest.approx(4 / (0.6 * 10), rel=1e-14)
+    assert all(len(r) == 50 for r in s.subsamples)
+    with pytest.raises(ValueError, match="complementary pairs only"):
+        stability_selection(
+            CoxPH.fit,
+            x,
+            Z,
+            q=2,
+            cutoff=0.8,
+            sampling="halves",
+            assumption="unimodal",
+        )
+
+
+def test_noise_is_rarely_stable():
+    # Two real effects among 20 covariates: the stable set holds both and
+    # no noise covariate, within the bound's expectation of 0.33.
+    x, Z = _simulated(seed=8, N=150, p=20)
+    s = stability_selection(
+        CoxPH.fit,
+        x,
+        Z,
+        q=3,
+        cutoff=0.9,
+        n_subsamples=20,
+        n_penalties=30,
+        random_state=8,
+    )
+    assert s.pfer < 1
+    assert s.selected == ["coef_0", "coef_1"]
+
+
+def test_units_with_several_rows_go_in_together():
+    from surpyval.recurrent import ProportionalIntensityHPP
+
+    rng = np.random.default_rng(2)
+    units = 30
+    i = np.repeat(np.arange(units), 2)
+    Zu = rng.normal(size=(units, 4))
+    x = np.cumsum(rng.exponential(1.0, size=(units, 2)), axis=1).ravel()
+    s = stability_selection(
+        ProportionalIntensityHPP.fit,
+        x,
+        Zu[i],
+        i=i,
+        q=2,
+        cutoff=0.75,
+        n_subsamples=4,
+        n_penalties=10,
+        random_state=3,
+    )
+    assert [len(u) for u in s.subsamples] == [15] * 4
+    assert s.selections.shape == (4, 4)
+
+
+def test_stability_selection_refusals():
+    x, Z = _simulated()
+    with pytest.raises(ValueError, match="penalizer"):
+        stability_selection(CoxPH.fit, x, Z, q=2, cutoff=0.8, penalizer=1)
+    with pytest.raises(ValueError, match="sampling"):
+        stability_selection(CoxPH.fit, x, Z, q=2, cutoff=0.8, sampling="x")
+    with pytest.raises(ValueError, match="assumption"):
+        stability_selection(
+            CoxPH.fit, x, Z, q=2, cutoff=0.8, assumption="r-concave"
+        )
+    with pytest.raises(ValueError, match="l1_ratio"):
+        stability_selection(CoxPH.fit, x, Z, q=2, cutoff=0.8, l1_ratio=0)
+    with pytest.raises(ValueError, match="even"):
+        stability_selection(CoxPH.fit, x, Z, q=2, cutoff=0.8, n_subsamples=3)
+    with pytest.raises(ValueError, match="np.repeat"):
+        stability_selection(
+            CoxPH.fit, x, Z, n=np.full(100, 2), q=2, cutoff=0.8
+        )
+    with pytest.raises(ValueError, match="Give two"):
+        stability_selection(CoxPH.fit, x, Z, q=2, n_subsamples=2)
+
+
+# -- the adaptive lasso ------------------------------------------------------
+
+
+def test_adaptive_lasso_is_the_lasso_on_rescaled_columns():
+    x, Z, c = _rossi()
+    initial = CoxPH.fit(x, Z, c=c, penalizer=0.0)
+    b = initial.params
+    lams = [0.05, 0.02, 0.005, 0.001]
+    adaptive = penalty_path(
+        CoxPH.fit,
+        x,
+        Z,
+        c=c,
+        l1_ratio=1,
+        penalizers=lams,
+        adaptive=True,
+        standardise=False,
+    )
+    plain = penalty_path(
+        CoxPH.fit,
+        x,
+        Z * np.abs(b),
+        c=c,
+        l1_ratio=1,
+        penalizers=lams,
+        standardise=False,
+    )
+    np.testing.assert_array_equal(
+        adaptive.coefficients == 0, plain.coefficients == 0
+    )
+    np.testing.assert_allclose(
+        adaptive.coefficients, plain.coefficients * np.abs(b), atol=1e-7
+    )
+    # With a power: the columns times |b|**power.
+    squared = penalty_path(
+        CoxPH.fit,
+        x,
+        Z,
+        c=c,
+        l1_ratio=1,
+        penalizers=lams,
+        adaptive=b,
+        adaptive_power=2.0,
+        standardise=False,
+    )
+    plain2 = penalty_path(
+        CoxPH.fit,
+        x,
+        Z * b**2,
+        c=c,
+        l1_ratio=1,
+        penalizers=lams,
+        standardise=False,
+    )
+    np.testing.assert_allclose(
+        squared.coefficients, plain2.coefficients * b**2, atol=1e-7
+    )
+
+
+def test_adaptive_lasso_does_not_depend_on_the_units():
+    x, Z, c = _rossi()
+    standardised = penalty_path(
+        CoxPH.fit, x, Z, c=c, l1_ratio=1, n_penalties=8, adaptive=True
+    )
+    raw = penalty_path(
+        CoxPH.fit,
+        x,
+        Z,
+        c=c,
+        l1_ratio=1,
+        n_penalties=8,
+        adaptive=True,
+        standardise=False,
+    )
+    np.testing.assert_allclose(
+        standardised.penalizers, raw.penalizers, rtol=1e-5
+    )
+    np.testing.assert_allclose(
+        standardised.coefficients, raw.coefficients, atol=1e-6
+    )
+    # Age in decades instead of years: the same path, age's coefficient
+    # times 10.
+    decades = Z.assign(age=Z["age"] / 10)
+    scaled = penalty_path(
+        CoxPH.fit,
+        x,
+        decades,
+        c=c,
+        l1_ratio=1,
+        penalizers=standardised.penalizers,
+        adaptive=True,
+    )
+    expect = standardised.coefficients.copy()
+    expect[:, COLS.index("age")] *= 10
+    np.testing.assert_allclose(scaled.coefficients, expect, atol=1e-6)
+    assert np.all(standardised.coefficients[0] == 0)
+
+
+def test_adaptive_initial_estimates_and_refusals():
+    x, Z, c = _rossi()
+    initial = CoxPH.fit(x, Z, c=c, penalizer=0.0)
+    lams = [0.02, 0.005]
+    by_true = penalty_path(
+        CoxPH.fit, x, Z, c=c, l1_ratio=1, penalizers=lams, adaptive=True
+    )
+    by_model = penalty_path(
+        CoxPH.fit, x, Z, c=c, l1_ratio=1, penalizers=lams, adaptive=initial
+    )
+    by_array = penalty_path(
+        CoxPH.fit,
+        x,
+        Z,
+        c=c,
+        l1_ratio=1,
+        penalizers=lams,
+        adaptive=initial.params,
+    )
+    np.testing.assert_array_equal(by_true.coefficients, by_model.coefficients)
+    np.testing.assert_allclose(
+        by_true.coefficients, by_array.coefficients, atol=1e-12
+    )
+    # The weights multiply a penalty factor: 0 leaves prio unpenalised.
+    factor = np.ones(len(COLS))
+    factor[COLS.index("prio")] = 0
+    both = penalty_path(
+        CoxPH.fit,
+        x,
+        Z,
+        c=c,
+        l1_ratio=1,
+        n_penalties=3,
+        adaptive=True,
+        penalty_factor=factor,
+    )
+    first = both.coefficients[0]
+    assert first[COLS.index("prio")] != 0
+    assert np.all(np.delete(first, COLS.index("prio")) == 0)
+    with pytest.raises(ValueError, match="not 0"):
+        penalty_path(
+            CoxPH.fit,
+            x,
+            Z,
+            c=c,
+            l1_ratio=1,
+            penalizers=lams,
+            adaptive=np.r_[0.0, initial.params[1:]],
+        )
+    with pytest.raises(ValueError, match="one initial coefficient"):
+        penalty_path(
+            CoxPH.fit, x, Z, c=c, l1_ratio=1, penalizers=lams, adaptive=[1.0]
+        )
+    with pytest.raises(ValueError, match="without a penalty"):
+        penalty_path(
+            CoxPH.fit,
+            x,
+            Z,
+            c=c,
+            l1_ratio=1,
+            penalizers=lams,
+            adaptive=CoxPH.fit(x, Z, c=c),
+        )
+    with pytest.raises(ValueError, match="adaptive_power"):
+        penalty_path(
+            CoxPH.fit,
+            x,
+            Z,
+            c=c,
+            l1_ratio=1,
+            penalizers=lams,
+            adaptive=True,
+            adaptive_power=0,
+        )
