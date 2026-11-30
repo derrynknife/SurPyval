@@ -199,6 +199,12 @@ so on.
        PM2-Discrete plans with their steps after each corrective action
        period.
      - :doc:`Reliability Growth Planning`
+   * - Sensitivity (go/no-go) tests
+     - One-shot items tried once at a stress: the probit or logit fit of
+       the stress at which units respond, with likelihood-ratio bounds on
+       the all-fire level; the up-and-down (Bruceton) test with Dixon and
+       Mood's estimates, and Neyer's D-optimal test.
+     - :doc:`Sensitivity Testing`
    * - Discrete reliability growth
      - Growth of one-shot items from successes and trials by stage: the
        AMSAA discrete model, Lloyd-Lipow and Gompertz, with Wald,
@@ -400,6 +406,7 @@ Contents:
    Multivariate Modelling with SurPyval
    Test Planning with SurPyval
    Reliability Growth Planning
+   Sensitivity Testing
    Discrete Reliability Growth
    PyMC with SurPyval
    Torch with SurPyval

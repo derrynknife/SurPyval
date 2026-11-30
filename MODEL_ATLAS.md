@@ -329,9 +329,12 @@ order of how often it is asked for within each group; not a plan.
 
 **Test planning and data.**
 
-- Sensitivity (go/no-go) test designs, such as the up-and-down method.
 - Durations from a pair of date columns (dates are refused with a
-  message); DataFrames other than pandas.
+  message); DataFrames other than pandas. Built: sensitivity (go/no-go)
+  tests (`surpyval.test_planning`: the probit and logit fits of the
+  threshold stress, the up-and-down (Bruceton) test with Dixon and Mood's
+  estimates, and Neyer's D-optimal test); Langlie's test, 3pod and a
+  Robbins-Monro-Joseph phase are not.
 
 Out of scope, so not gaps: tuning, pipelines and general cross-validation
 tooling; boosted trees; networks and training loops; a sampler; physics of

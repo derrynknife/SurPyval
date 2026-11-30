@@ -55,6 +55,13 @@ Test planning: designing reliability tests before they are run.
   :func:`pm2_continuous` and :func:`pm2_discrete`, planned from the
   management strategy and the fix effectiveness, with the MTBF (or
   reliability) step after each corrective action period.
+- **Sensitivity (go/no-go) tests**: each unit tried once at a stress,
+  responding or not, to estimate the distribution of the stress at which
+  units respond. :func:`sensitivity_fit` (the probit or logit fit, with
+  the model's bounds); the up-and-down (Bruceton) test,
+  :func:`up_and_down_next_level` and Dixon and Mood's estimates
+  (:func:`dixon_mood`); and Neyer's D-optimal test
+  (:func:`neyer_next_level`).
 
 Every confidence level is given as ``alpha_ci``, the significance level,
 as everywhere in SurPyval: for a demonstration test it is the consumer's
@@ -130,6 +137,14 @@ from surpyval.test_planning.growth import (
     pm2_continuous,
     pm2_discrete,
 )
+from surpyval.test_planning.sensitivity import (
+    DixonMoodEstimate,
+    NeyerLevel,
+    dixon_mood,
+    neyer_next_level,
+    sensitivity_fit,
+    up_and_down_next_level,
+)
 from surpyval.test_planning.sequential import (
     SequentialDemonstrationTest,
     SequentialMTBFTest,
@@ -190,6 +205,13 @@ __all__ = [
     "idealised_growth_curve",
     "pm2_continuous",
     "pm2_discrete",
+    # Sensitivity (go/no-go) tests
+    "DixonMoodEstimate",
+    "NeyerLevel",
+    "dixon_mood",
+    "neyer_next_level",
+    "sensitivity_fit",
+    "up_and_down_next_level",
 ]
 
 # The power and sample-size functions of one design each, replaced in
