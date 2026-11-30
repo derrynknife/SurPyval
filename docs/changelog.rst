@@ -201,6 +201,32 @@ v0.31 (unreleased)
 
 **Fixed.**
 
+- **AMPM-Stein's bounds on the expected projection cover as stated.**
+  ``SteinProjection.projected_intensity_cb(target="expected")`` (and
+  ``projected_mtbf_cb``) took the percentiles of the bootstrap
+  replicates' projections. The projection's error is skewed to the low
+  side on the log scale, so its upper bound on the intensity sat too
+  low: 84.5% for a nominal 90% on 0.30's release run, a known limitation
+  of 0.30. The bounds now come from the replicates' errors on the log of
+  the intensity against the fitted model's own expected projection, as
+  the realised target's do; on the same fixed study the upper bound
+  covers 89.0% (it was 84.5%) and the two-sided 87.0% (86.8%). The
+  bounds on ``target="expected"`` move (the docs' example's lower bound
+  on the expected MTBF, from 29.5 to 20.0, five B modes seen); the
+  realised target, the AMPM and the discrete form are unchanged. The
+  calibration study is no longer an expected failure.
+
+- **MIL-HDBK-00189A TABLE XX's many-modes columns are explained.** The
+  re-run of its simulation (0.31's handbook check) reproduced the finite
+  forms but not the many-modes columns. The printed columns are those of
+  the many-modes forms with the modes not seen counted as ``exp[-(1 -
+  theta) N / (k T)]``, ``k = 50``, rather than eq. 7.8-16's ``exp[-(1 -
+  theta) N / T]`` (0.9789 and 0.9785 against the printed 0.9786 and
+  0.9784; the equations as printed give 0.9736 and 0.9755, within 0.0003
+  of the finite forms, as the handbook's ``k > 5 m`` rule says). The
+  package keeps the printed equations; nothing changes.
+  ``scripts/studies/maturity_table_xx.py`` runs the table.
+
 - **The Prentice-Cai joint survival estimate is 0 where nobody is at
   risk in both series.** ``Dabrowska.fit(..., estimator="prentice-cai")``
   carried its recursion on past the data there, and could rise above 0

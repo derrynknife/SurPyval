@@ -365,6 +365,34 @@ def test_bootstrap_bounds_are_seeded_and_consistent(which, target):
         assert low == pytest.approx(1 / two[1], rel=1e-14)
 
 
+@pytest.mark.parametrize("k", [None, 20])
+def test_stein_expected_target_is_the_fitted_models_mean(k):
+    # The expected target's bounds are the bootstrap of the error against
+    # the fitted model's expected projected intensity: the mean of the
+    # replicate systems' realised intensities. 20,000 replicates (their
+    # spread about 0.4 of the mean, so a standard error near 0.3%), checked
+    # to 1.5%, fixed before the run.
+    from surpyval.recurrent.maturity_projection import (
+        _stein_draws,
+        _stein_expected,
+    )
+
+    fit = ampm_stein_projection(X, MODES, FEF, c=C, k=k)
+    _, real = _stein_draws(fit, 20000, np.random.default_rng(869), True)
+    assert real.mean() == pytest.approx(_stein_expected(fit), rel=0.015)
+    # and the bounds are its errors' percentiles on the log scale
+    upper = fit.projected_intensity_cb(
+        0.1, "upper", target="expected", n_boot=300, random_state=3
+    )
+    est, _ = _stein_draws(fit, 300, np.random.default_rng(3), False)
+    with np.errstate(divide="ignore"):  # a replicate with no failure
+        error = np.log(est[:, 0]) - np.log(_stein_expected(fit))
+    assert upper == pytest.approx(
+        fit.projected_intensity * np.exp(-np.quantile(error, 0.1)),
+        rel=1e-12,
+    )
+
+
 def test_ampm_bounds_over_time():
     fit = _fits()[0]
     t = np.array([200.0, 400.0, 800.0, np.inf])
