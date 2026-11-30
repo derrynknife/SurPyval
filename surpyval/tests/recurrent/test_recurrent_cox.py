@@ -514,8 +514,7 @@ def test_prediction_refusals():
         "sf is not defined for the Prentice",
         lambda: total.sf(1.0, [0, 0], stratum=1),
     )
-    with pytest.raises(NotImplementedError, match="summary\\(\\)"):
-        ag.cif_cb([1.0], [0, 0])
+    # (cif_cb gives robust bounds: test_recurrent_cox_robust.py)
 
 
 def test_no_finite_maximum_is_said_and_has_no_errors():

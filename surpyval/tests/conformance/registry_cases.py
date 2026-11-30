@@ -1847,6 +1847,16 @@ def _recurrent():
                 # The unspecified baseline absorbs a constant.
                 intercept=True,
                 rtol=1e-6,
+                # Event histories from the step baseline; the marginal
+                # model draws none (it refuses, naming the others).
+                draw=(
+                    None
+                    if name == "WeiLinWeissfeld"
+                    else lambda m, s: m.time_terminated_simulation_data(
+                        60.0, [1.0], items=4, random_state=s
+                    ).x
+                ),
+                explicit_seed=name != "WeiLinWeissfeld",
             )
         )
     renewals = (
@@ -5387,6 +5397,17 @@ def _bounds(case):
                 label=f"cb[{bound_type}]",
             )
             for bound_type in ("log", "log-log", "plain")
+        ),
+        # The robust (items as clusters) bounds on the scaled cumulative
+        # baseline, on its log scale and plain.
+        "RecurrentCoxModel": tuple(
+            Bound(
+                "cif_cb",
+                point="cif",
+                kwargs={"bound_type": bound_type},
+                label=f"cif_cb[{bound_type}]",
+            )
+            for bound_type in ("log", "plain")
         ),
         # Each cause's own model's bounds, and the totals over the causes
         # (the causes' delta-method variances added, on the log scale).
