@@ -1599,6 +1599,17 @@ def _adpm_fit(
     return n, a
 
 
+def _adpm_theta(n: float, T: int, k: int | None) -> float:
+    """The discrete shrinkage at pseudo trials ``n`` (0 where ``n`` is
+    infinite): MIL-HDBK-189C section 6.3.6.7.2 (MIL-HDBK-00189A eq.
+    7.8-13), :math:`\\theta_k = 1 / [(n / T)(1 - 1/k) + 1]`, the Stein
+    factor with the beta population's mean and variance in place of the
+    chances' own; :math:`T / (n + T)` with many modes."""
+    if not np.isfinite(n):
+        return 0.0
+    return float(T / (n * (1.0 if k is None else 1 - 1 / k) + T))
+
+
 def _adpm_value(
     counts: np.ndarray,
     d: np.ndarray,
@@ -1612,8 +1623,10 @@ def _adpm_value(
     :math:`\\theta N_i / T`, the modes not seen
     :math:`\\exp[-(1 - \\theta) N / T]`; ``k`` modes: each shrunk to
     :math:`\\theta N_i / T + (1 - \\theta) N / (k T)`, the ``k - m`` not
-    seen each :math:`(1 - \\theta) N / (k T)`."""
-    theta = T / (n + T) if np.isfinite(n) else 0.0
+    seen each :math:`(1 - \\theta) N / (k T)`. The shrinkage is
+    :math:`\\theta = T / (n + T)` with many modes and :math:`T / [n (1 -
+    1/k) + T]` with ``k`` (:func:`_adpm_theta`)."""
+    theta = _adpm_theta(n, T, k)
     N = float(counts.sum())
     if k is None:
         shrunk = theta * counts / T
@@ -1666,7 +1679,9 @@ def adpm_stein_projection(
     each chance a :math:`\\mathrm{Beta}(a, n - a)` variate, and ``a`` and
     ``n`` maximise the beta-binomial likelihood of the ``k`` counts
     (``k - m`` of them 0). Each chance is shrunk towards the mean
-    :math:`N / (k T)`, and
+    :math:`N / (k T)` by :math:`\\theta_k = 1 / [(n / T)(1 - 1/k) + 1]`
+    (MIL-HDBK-189C section 6.3.6.7.2: Stein's factor with the beta
+    population's mean and variance), and
 
     .. math::
         r = \\prod_{\\mathrm{seen}} \\left\\{1 - (1 - d_i) \\left[\\theta
@@ -1721,7 +1736,7 @@ def adpm_stein_projection(
     ...     fef={"seal": 0.8, "igniter": 0.7, "fin": 0.6}, k=10,
     ... )
     >>> round(finite.theta, 3), round(finite.projected_reliability, 3)
-    (0.567, 0.897)
+    (0.593, 0.899)
     """
     _check_estimator(estimator)
     if not isinstance(failures, dict) or not failures:
@@ -1786,7 +1801,7 @@ def adpm_stein_projection(
             "is 0): they look like a test that has seen almost nothing of "
             "what is there."
         )
-    theta = T / (n + T)
+    theta = _adpm_theta(n, T, k_all)
     _, unseen, shrunk = _adpm_value(counts, np.zeros(m), T, n, k_all)
     projected_i = (1 - d_i) * shrunk
     if k_all is not None:  # (1 - a / n)^k, each mode's mean chance a / n
