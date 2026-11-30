@@ -1,9 +1,9 @@
 """Rank-based (Gehan and log-rank) semi-parametric AFT regression.
 
-No other package is used as a reference here (the R reference script,
-``scripts/reference/reference_r_rank_aft.R``, is checked by
-``test_against_r_rank_aft`` once its output exists). The estimator is
-checked from first principles instead:
+R's ``aftgee`` (``aftsrr``, ``scripts/reference/reference_r_rank_aft.R``)
+is compared in ``test_against_r_rank_aft`` where the two definitions
+agree (the smoothing held at aftgee's; its log-rank risk sets leave each
+event out). The estimator is also checked from first principles:
 
 - the Gehan estimate minimises a convex loss that is a linear programme:
   the exact LP minimiser (``scipy.optimize.linprog``) is found on small
@@ -371,23 +371,91 @@ def test_fit_from_df_and_serialisation():
 # -- R -----------------------------------------------------------------------
 
 
-@pytest.mark.skipif(
-    not REFERENCE.exists(),
-    reason="the R rank-AFT reference file has not been generated yet",
-)
-def test_against_r_rank_aft():  # pragma: no cover - needs the file
+def _held(ref):
+    """SurPyval's smoothed root with the smoothing held at aftgee's
+    (identity / n), and its sandwich standard errors."""
+    x = np.array(ref["x"], dtype=float)
+    Z = np.array(ref["Z"], dtype=float)
+    delta = np.array(ref["delta"], dtype=float)
+    Gamma = np.eye(Z.shape[1]) / len(x)
+    gamma, V, _, _, converged = ra._fit_gamma(
+        np.log(x),
+        delta,
+        Z,
+        np.ones(len(x)),
+        ref["rank_weights"],
+        # (solved to the last digits: the default 1e-5 of a smoothing
+        # standard deviation is coarse here, where the smoothing is wide)
+        1e-13,
+        2000,
+        Gamma=Gamma,
+        update=False,
+    )
+    assert converged
+    return gamma, np.sqrt(np.diag(V))
+
+
+def _smoothed_logrank_root(ref, own_pair):
+    """The induced-smoothed log-rank function written out pair by pair,
+    smoothing identity / n, solved; ``own_pair`` keeps each event in its
+    own risk set (RankAFT) or leaves out every pair with equal residuals
+    and covariates, which aftgee's 0 / 0 -> 0 does."""
+    from scipy.optimize import root
+    from scipy.special import ndtr
+
+    Y = np.log(np.array(ref["x"], dtype=float))
+    Z = np.array(ref["Z"], dtype=float)
+    d = np.array(ref["delta"]) == 1
+    r = np.sqrt(((Z[:, None, :] - Z[None, :, :]) ** 2).sum(-1) / len(Y))
+
+    def U(g):
+        e = Y - Z @ g
+        D = e[None, :] - e[:, None]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            H = ndtr(D / r)
+        H[np.isnan(H)] = 1.0 if own_pair else 0.0
+        S = H @ Z / H.sum(axis=1)[:, None]
+        return ((Z - S) * d[:, None]).sum(axis=0)
+
+    sol = root(U, np.array(ref["coef"]), tol=1e-12)
+    # (at the root to rounding: the function's terms are of order 1)
+    assert np.max(np.abs(U(sol.x))) < 1e-9 * d.sum()
+    return sol.x
+
+
+def test_against_r_rank_aft():
+    # aftgee 1.2.1's aftsrr(eqType = "is"), compared where the definitions
+    # agree (scripts/reference/reference_r_rank_aft.R says how they
+    # differ): the smoothing held at aftgee's, identity / n. Gehan: the
+    # coefficients to 1e-8 (aftgee solves to 1e-12), the closed-form
+    # sandwich standard errors (ISCF) to 5%. Log-rank: aftgee leaves each
+    # event out of its own risk set, so a written-out smoothed log-rank
+    # function reproduces aftgee's root with that convention and
+    # SurPyval's with its own.
     refs = json.loads(REFERENCE.read_text())
     for name, ref in refs["cases"].items():
-        model = RankAFT.fit(
-            np.array(ref["x"]),
-            np.array(ref["Z"]),
-            c=1 - np.array(ref["delta"]),
-            rank_weights=ref["rank_weights"],
-        )
-        # R reports the textbook slope; surpyval its negative.
-        np.testing.assert_allclose(
-            -model.beta, ref["coef"], rtol=1e-3, err_msg=name
-        )
-        np.testing.assert_allclose(
-            model.standard_errors(), ref["se"], rtol=5e-2, err_msg=name
-        )
+        gamma, se = _held(ref)
+        coef = np.array(ref["coef"])
+        if ref["rank_weights"] == "gehan":
+            # R reports the textbook slope, the same as gamma here.
+            np.testing.assert_allclose(
+                gamma, coef, rtol=1e-8, atol=0, err_msg=name
+            )
+            np.testing.assert_allclose(
+                se, ref["se"], rtol=5e-2, atol=0, err_msg=name
+            )
+        else:
+            np.testing.assert_allclose(
+                _smoothed_logrank_root(ref, own_pair=False),
+                coef,
+                rtol=1e-8,
+                atol=0,
+                err_msg=name,
+            )
+            np.testing.assert_allclose(
+                _smoothed_logrank_root(ref, own_pair=True),
+                gamma,
+                rtol=1e-8,
+                atol=0,
+                err_msg=name,
+            )

@@ -1,9 +1,9 @@
 """The built-in ``BirnbaumSaunders`` against independent references.
 
-The issue's reference is R's ``VGAM`` (``dbisa``, ``pbisa``, ``qbisa``),
-which is not installed where this was written; the R script that writes
-it, ``scripts/reference/reference_r_birnbaum_saunders.R``, is committed,
-and ``test_against_r_vgam`` skips until its output exists. Meanwhile:
+R's ``VGAM`` (``dbisa``, ``pbisa``, ``qbisa`` and a right-censored fit
+to ``lung``, ``scripts/reference/reference_r_birnbaum_saunders.R``) in
+``test_against_r_vgam``. R's ``bssn`` was not installed where the file
+was generated, so it is not a reference. Also:
 
 - the functions against ``scipy.stats.fatiguelife``, the same
   distribution (``fatiguelife(alpha, scale=beta)``), to ``rtol=1e-10``,
@@ -401,28 +401,36 @@ def test_in_fit_best():
     assert BS in distributions
 
 
-@pytest.mark.skipif(
-    not R_REFERENCE.exists(),
-    reason="the VGAM reference file has not been generated yet",
-)
-def test_against_r_vgam():  # pragma: no cover - needs the file
-    refs = json.loads(R_REFERENCE.read_text())
-    funcs = refs["functions"]
-    t = np.array(funcs["t"], dtype=float)
-    p = np.array(funcs["p"], dtype=float)
-    for k, (alpha, beta) in enumerate(funcs["params"]):
-        assert_allclose(BS.df(t, alpha, beta), funcs["pdf"][k], rtol=1e-10)
-        assert_allclose(BS.ff(t, alpha, beta), funcs["cdf"][k], rtol=1e-10)
-        assert_allclose(BS.sf(t, alpha, beta), funcs["sf"][k], rtol=1e-10)
-        assert_allclose(
-            BS.qf(p, alpha, beta), funcs["quantile"][k], rtol=1e-10
-        )
-    for name, ref in refs["fits"].items():
-        x = np.array(ref["x"], dtype=float)
-        c = np.array(ref["c"], dtype=int)
-        model = BS.fit(x, c=c)
-        assert -model.neg_ll() == pytest.approx(ref["loglik"], abs=1e-6)
-        assert np.all(
-            np.abs(model.params - np.array(ref["est"]))
-            < 0.01 * np.array(ref["se"])
-        ), name
+def test_against_r_vgam():
+    # Functions to 1e-10, but qbisa's lower quantile, the smaller root of a
+    # quadratic, cancels in R: its relative error is about eps * (beta /
+    # q)^2 (1.6e-10 at alpha = 8, p = 1e-6, against 60-digit arithmetic),
+    # so there the tolerance is 8 times that. The lung fit: 1e-6 in
+    # log-likelihood and a hundredth of a standard error (optim's own
+    # convergence).
+    refs = json.loads(R_REFERENCE.read_text())["references"]
+    eps = np.finfo(float).eps
+    for k in range(1, len(PARAMS) + 1):
+        ref = refs[f"functions_{k}"]
+        alpha, beta = ref["settings"]["shape"], ref["settings"]["scale"]
+        v = ref["values"]
+        t = np.array(v["t"], dtype=float)
+        p = np.array(v["p"], dtype=float)
+        assert_allclose(BS.df(t, alpha, beta), v["pdf"], rtol=1e-10)
+        assert_allclose(BS.ff(t, alpha, beta), v["cdf"], rtol=1e-10)
+        assert_allclose(BS.sf(t, alpha, beta), v["sf"], rtol=1e-10)
+        q = np.array(v["quantile"], dtype=float)
+        cancel = np.where(p < 0.5, 8 * eps * (beta / q) ** 2, 0.0)
+        rtol = np.maximum(1e-10, cancel)
+        got = BS.qf(p, alpha, beta)
+        assert np.all(np.abs(got - q) <= rtol * np.abs(q)), (k, got, q)
+    ref = refs["fit_lung"]
+    lung = json.loads((R_REFERENCE.parent / "fixtures.json").read_text())[
+        "lung"
+    ]["columns"]
+    model = BS.fit(np.array(lung["time"], dtype=float), c=lung["c"])
+    v = ref["values"]
+    assert -model.neg_ll() == pytest.approx(v["loglik"], abs=1e-6)
+    assert np.all(
+        np.abs(model.params - np.array(v["est"])) < 0.01 * np.array(v["se"])
+    )
