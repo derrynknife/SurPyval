@@ -1,0 +1,196 @@
+On-Demand Failure Regression
+============================
+
+Some items are not used for a length of time but called on: a relief
+valve lifts, a pump starts, a breaker opens, a squib fires, a dose is
+given. Each call is a *demand*, and each demand either works or fails.
+The data are counts: in each group of demands made under one set of
+conditions, how many failed. ``surv.BinomialRegression`` fits how the
+probability of failing on a demand depends on those conditions.
+
+In plain words
+--------------
+
+**One probability per demand, which the conditions move.** A valve may be
+more likely to stick when it is hot, when it is old, or if it is one
+design rather than another. The model gives every demand a probability of
+failing, ``p``, that depends on the covariates through a link: on the
+log-odds scale (``link="logit"``, the default), the normal scale
+(``"probit"``) or the log of the cumulative hazard per demand
+(``"cloglog"``). The failures in a group are then binomial: so many
+demands, each failing with that group's probability.
+
+**Without covariates it is the plain fraction.** With no covariates the
+fitted probability is the failures over the demands, as
+:data:`surpyval.Binomial` and :data:`surpyval.Bernoulli` give it. For
+counts from several sources that differ in ways no covariate captures,
+:doc:`Pooling Rates Across Sources` (``kind="probability"``) is the
+two-stage estimate instead.
+
+**Rare failures need care.** With no failure at all, or with a covariate
+level that has none, the best estimate of a probability is 0 and the fit
+has no maximum. It refuses then, and says what to use: the exact
+(Clopper-Pearson) bound of ``Bernoulli``, or merging the level with others.
+
+**Every kind of bound.** ``cb`` bounds the probability of a failure on a
+demand, the probability that a number of demands all work
+(``on="reliability"``) or the linear predictor, by the delta method
+(``"wald"``, the default), the profile likelihood (``"lr"``, the one to
+use with few failures) or the parametric bootstrap (``"bootstrap"``);
+``param_cb`` bounds each coefficient the same three ways.
+
+The model
+---------
+
+Row :math:`i` has :math:`y_i` failures out of :math:`m_i` demands and
+covariates :math:`z_i`, and
+
+.. math::
+
+    y_i \sim \text{Binomial}(m_i, p_i), \qquad
+    g(p_i) = \beta_0 + \beta' z_i,
+
+with :math:`g` the logit :math:`\log(p / (1 - p))`, the probit
+:math:`\Phi^{-1}(p)` or the complementary log-log :math:`\log(-\log(1 -
+p))`. It is the generalised linear model of binomial data (McCullagh and
+Nelder 1989, chapter 4), fitted by Fisher scoring, and gives what R's
+
+.. code-block:: r
+
+    glm(cbind(failures, demands - failures) ~ ., family = binomial(link))
+
+gives: the coefficients, ``vcov`` (the inverse Fisher information), the
+log-likelihood with its binomial constant, AIC, and the deviances. The
+reference tests check every one against R for each link. BIC takes the
+demands as its sample size, where R takes the rows: the rows change when
+the same demands are grouped differently.
+
+Under the cloglog link a coefficient is a log hazard ratio per demand:
+:math:`1 - p = \exp(-e^{\beta_0 + \beta' z})`, so a unit change of a
+covariate multiplies the cumulative hazard of a demand by
+:math:`e^\beta`.
+
+An example
+----------
+
+Relief valves of two types were demanded at several temperatures and
+ages, and the failures to lift were counted:
+
+.. jupyter-execute::
+
+    import pandas as pd
+    import surpyval as surv
+
+    valves = pd.DataFrame({
+        "temp": [20, 25, 30, 35, 40, 45, 20, 25, 30, 35, 40, 45],
+        "age": [1, 3, 5, 2, 4, 6, 2, 4, 1, 5, 3, 6],
+        "type": [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1],
+        "failures": [1, 2, 4, 3, 4, 7, 0, 1, 2, 3, 2, 5],
+        "demands": [120, 95, 140, 110, 80, 100, 130, 90, 150, 105, 85, 115],
+    })
+    model = surv.BinomialRegression.fit_from_df(
+        valves, Z_cols=["temp", "age", "type"]
+    )
+    model
+
+Each degree raises the odds of a failure by about 6.7% (a coefficient of
+0.0644 on the log-odds), with a 95% likelihood-ratio interval of 0.5% to
+13.7%. The age and the type are not clearly different from no effect.
+
+.. jupyter-execute::
+
+    import numpy as np
+
+    print(np.exp(model.params[1]))
+    print(np.exp(model.param_cb("temp", method="lr")))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert round(model.params[1], 4) == 0.0644, model.params
+    lr = np.exp(model.param_cb("temp", method="lr"))
+    assert np.allclose(lr, [1.0054, 1.1372], atol=1e-4), lr
+
+At 50 degrees, outside the data, a two-year-old valve of the first type
+fails 7.0% of demands, and one of the second type 4.2%:
+
+.. jupyter-execute::
+
+    hot = pd.DataFrame({"temp": [50, 50], "age": [2, 2], "type": [0, 1]})
+    print(model.failure_probability(hot))
+    print(model.cb(hot, method="lr"))
+    print(model.cb(hot, method="bootstrap", random_state=1))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    p = model.failure_probability(hot)
+    assert np.allclose(p, [0.0704, 0.0418], atol=1e-4), p
+    lr = model.cb(hot, method="lr")
+    assert np.allclose(lr[1], [0.0099, 0.1486], atol=1e-4), lr
+
+The likelihood-ratio interval of the second type runs from 1.0% to 14.9%:
+an extrapolation from 34 failures is not known well. The chance that a
+valve of that type works on all of a year's twelve demands at that
+temperature is, at the 95% lower bound, 0.21:
+
+.. jupyter-execute::
+
+    model.cb(hot, demands=12, on="reliability", bound="lower", method="lr")
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    low = model.cb(hot, demands=12, on="reliability", bound="lower",
+                   method="lr")
+    assert round(low[1], 2) == 0.21, low
+
+The links can be compared by their AIC; here they fit almost equally
+well, as they do whenever the probabilities are small, where the three
+links are nearly the same curve:
+
+.. jupyter-execute::
+
+    for link in ("logit", "probit", "cloglog"):
+        fit = surv.BinomialRegression.fit_from_df(
+            valves, Z_cols=["temp", "age", "type"], link=link
+        )
+        print(link, round(fit.aic(), 2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    aics = [
+        surv.BinomialRegression.fit_from_df(
+            valves, Z_cols=["temp", "age", "type"], link=link
+        ).aic()
+        for link in ("logit", "probit", "cloglog")
+    ]
+    assert np.allclose(aics, [41.47, 41.21, 41.50], atol=0.01), aics
+
+What it does not do
+-------------------
+
+- A probability of failing that grows with the time since the item was
+  last tested, :math:`q(t) = q_0 + (1 - q_0)(1 - e^{-\lambda t})`, is not
+  a link of a linear predictor, and is not fitted here.
+- With separation (a covariate level with no failures) the fit refuses;
+  a penalised (Firth) fit, which gives finite estimates there, is not
+  built.
+- Lives counted in demands or cycles with covariates (a discrete-time
+  hazard regression) share this likelihood, on rows of one unit and
+  period, but are not built yet.
+
+References
+----------
+
+McCullagh, P. and Nelder, J. A. (1989), *Generalized Linear Models*, 2nd
+edition, Chapman and Hall, chapter 4.
+
+Albert, A. and Anderson, J. A. (1984), "On the existence of maximum
+likelihood estimates in logistic regression models", *Biometrika* 71,
+1-10.

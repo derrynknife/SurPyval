@@ -155,6 +155,7 @@ _TAGGED_MODELS: dict[str, str] = {
     ),
     "NonParametricCounting": "surpyval.recurrent.nonparametric.mcf",
     "DiscreteGrowthModel": "surpyval.recurrent.discrete_growth",
+    "BinomialRegressionModel": "surpyval.univariate.binomial_regression",
     "JelinskiMorandaModel": "surpyval.recurrent.software.jelinski_moranda",
     "JointFrailtyModel": "surpyval.recurrent.joint_frailty",
     "LittlewoodVerrallModel": (

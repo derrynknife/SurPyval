@@ -113,6 +113,7 @@ Worked classifications:
 | PanelCountMCF (counts at inspections, no event times) | univariate | recurrent | single | recurrent | none | continuous | nonparametric |
 | PanelCountRegression (proportional means, panel counts) | univariate | recurrent | single | recurrent | with | continuous | semiparametric |
 | Bernoulli, Binomial, success-run | univariate | single_event | single | terminal | none | discrete | parametric |
+| Binomial regression: failures out of demands, logit, probit or cloglog link (`BinomialRegression`) | univariate | single_event | single | terminal | with | discrete | parametric |
 | Discrete reliability growth: Crow-AMSAA discrete, Lloyd-Lipow, Gompertz, modified Gompertz (successes and trials by stage) | univariate | recurrent | single | recurrent | none | discrete | parametric |
 | Maturity projections: AMPM, AMPM-Stein (failure modes with fix-effectiveness factors) | univariate | recurrent | single | recurrent | none | continuous | parametric |
 | Maturity projection: discrete AMPM-Stein (modes behind one-shot failures) | univariate | recurrent | single | recurrent | none | discrete | parametric |
@@ -218,11 +219,13 @@ Cells of the axes with nothing built yet, or only part:
 | Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines | multivariate / recurrent |
 | Joint models of several readings per item beyond the several-marker model (built: each marker its own path and effect, correlated random effects): failure modes with several markers, a combined health index | univariate / single_event / with / parametric |
 | Bayesian inference beyond the parametric distributions and the PH, AFT and accelerated-life regressions: Cox, recurrent events, degradation, competing risks, multi-state | the inference axis |
+| Discrete-time hazard regression with covariates (lives counted in landings, cycles, shots): logit and cloglog links on person-period rows, a free or smooth baseline, and discrete Weibull and geometric regressions; to be fitted by `BinomialRegression`'s engine (on-demand failures with covariates are built) | univariate / single_event / with / discrete |
 
-Not gaps, by choice: discrete time with covariates is logistic or binomial
-regression, out of scope for the package; and discrete time without
-covariates has no separate non-parametric estimator (for single trials it is
-the observed proportion).
+Not gaps, by choice: discrete time without covariates has no separate
+non-parametric estimator (for single trials it is the observed
+proportion). Discrete time with covariates was out of scope here as
+"logistic or binomial regression" until 30 Nov 2026, when the maintainer
+brought it in (DECISIONS.md, "Binomial regression").
 
 ## The inference axis
 
@@ -337,7 +340,7 @@ order of how often it is asked for within each group; not a plan.
 
 Out of scope, so not gaps: tuning, pipelines and general cross-validation
 tooling; boosted trees; networks and training loops; a sampler; physics of
-failure; discrete-time regression (logistic or binomial regression);
+failure;
 stress-strength interference (a calculation on two fitted models, done in
 the packages that use SurPyval's models).
 

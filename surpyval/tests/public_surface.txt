@@ -17,6 +17,8 @@ surpyval.Beta4
 surpyval.BetaGeometric
 surpyval.BirnbaumSaunders
 surpyval.Binomial
+surpyval.BinomialRegression
+surpyval.BinomialRegressionModel
 surpyval.BuckleyJames
 surpyval.BuckleyJamesModel
 surpyval.CauseSpecificMCF

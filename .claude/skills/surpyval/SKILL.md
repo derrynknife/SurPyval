@@ -466,6 +466,11 @@ pr = sp.pooled_rate([12, 4, 0, 9, 21], [8000, 5200, 1900, 4100, 9800],
                     alpha_ci=0.1)  # kind="probability" for events / trials
 pr.average; pr.predictive          # the mean across sources; a new source
 pr.sources; pr.heterogeneity; pr.update(2, 1000)  # shrunk; own data
+# Failures on demand with covariates (binomial regression, R's glm; link
+# "logit", "probit" or "cloglog"); bounds "wald", "lr" or "bootstrap":
+br = sp.BinomialRegression.fit([1, 2, 4, 3, 4, 7], [120, 95, 140, 110, 80, 100],
+                               [20, 25, 30, 35, 40, 45], link="cloglog")
+br.failure_probability(50); br.cb(50, demands=10, on="reliability", method="lr")
 # Relative survival: net survival beyond a population's own rates (a rate
 # table by attained age, and calendar year and stratum where given; ages,
 # years, times and rates in one unit). The cause of death is not needed.

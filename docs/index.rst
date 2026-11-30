@@ -384,6 +384,7 @@ Contents:
    Hazard Ratio
    Bayesian Fitting with SurPyval
    Pooling Rates Across Sources
+   On-Demand Failure Regression
    Regression Modelling with SurPyval
    Distributional Regression
    Mixture-Cure Regression
