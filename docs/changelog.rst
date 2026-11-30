@@ -3,6 +3,23 @@ Changelog
 v0.31 (unreleased)
 ------------------
 
+**Added.**
+
+- **Robust bounds on the curves of ``AndersenGill``,
+  ``PrenticeWilliamsPeterson`` and ``WeiLinWeissfeld``, and simulation
+  from the first two.** ``RecurrentCoxModel.cif_cb(x, Z, stratum=...)``
+  bounds the scaled cumulative baseline with each item a cluster (Lin,
+  Wei, Yang and Ying 2000): for the Andersen-Gill model, bounds on the
+  mean number of events that hold when the events are not a Poisson
+  process (95% bounds covered 92% to 96% of the time under gamma
+  frailties, where the model-based ones covered 76% to 88%). It refused
+  before. ``time_terminated_simulation_data(T, Z, items)`` and
+  ``time_terminated_simulation`` draw event histories from the fitted
+  step baselines (an event with probability equal to the step of
+  ``cif`` at each of its times), seeded by ``random_state``; the
+  Wei-Lin-Weissfeld model, which describes each event number only
+  marginally, refuses and says what to use.
+
 **Performance.**
 
 - **The joint frailty model's likelihood-ratio bounds are three to four

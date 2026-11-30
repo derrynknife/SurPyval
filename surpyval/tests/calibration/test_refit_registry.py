@@ -1530,6 +1530,27 @@ for _name in (
     )
 for _name in ("ProportionalIntensityHPP", "ProportionalIntensityNHPP"):
     PLANS[_name] = Plan(_pi_own, 42, 60, params=lambda m: np.asarray(m._mle))
+
+
+def _step_own(case, truth, n):
+    # Draws from a step baseline put the events of many items at its few
+    # event times, ties a continuous-time partial likelihood is not
+    # built for: Efron's handling (the fixture's) biases both the
+    # coefficient and the baseline, where Breslow's estimating equation
+    # is unbiased for the draws' law, an event with probability
+    # dLambda(t | Z) at each baseline time (DECISIONS.md, 29 Nov 2026).
+    draw = _pi_own(case, truth, n)
+    return lambda rng: {**draw(rng), "tie_method": "breslow"}
+
+
+PLANS["AndersenGill"] = Plan(
+    _step_own,
+    42,
+    60,
+    params=lambda m: np.asarray(m.params),
+    note="drawn from the fitted step baseline and refitted with "
+    "Breslow's ties (see _step_own)",
+)
 # Items simulated for a renewal model's MCF (the true one included).
 N_MCF = 5000
 _AT_BOUND = (
@@ -1767,18 +1788,19 @@ EXCLUDED: dict[str, str] = {
     "above; what the clusters change, the standard errors, is checked by "
     "its own study with dependent units (test_coverage_regression.py)",
     **dict.fromkeys(
-        (
-            "AndersenGill",
-            "PrenticeWilliamsPeterson",
-            "PrenticeWilliamsPeterson[gap]",
-            "WeiLinWeissfeld",
-        ),
-        "no simulation from the model: the baseline is a step function "
-        "with no shape beyond the data, and the conditional and marginal "
-        "models do not define a process to draw an item's history from. "
-        "Recovery from simulated processes is tested in "
-        "tests/recurrent/test_recurrent_cox.py",
+        ("PrenticeWilliamsPeterson", "PrenticeWilliamsPeterson[gap]"),
+        "the fixture's baselines per event number are each estimated "
+        "from at most three items, so their steps exceed 1 at its "
+        "covariates (an event certain, the expected count short of the "
+        "model's): the draws are not of the fitted model. Simulation and "
+        "refit are checked on a baseline from 300 items in "
+        "tests/recurrent/test_recurrent_cox_robust.py",
     ),
+    "WeiLinWeissfeld": "no simulation from the model: it specifies the "
+    "time to each event number only marginally, not how an item's events "
+    "follow one another, so it has no history to draw (it refuses, naming "
+    "the conditional models). Recovery from simulated processes is tested "
+    "in tests/recurrent/test_recurrent_cox.py",
     **dict.fromkeys(
         (
             "MultiState",
