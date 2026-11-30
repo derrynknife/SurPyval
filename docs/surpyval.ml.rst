@@ -220,7 +220,11 @@ say what it has learnt, all from the fitted model, without refitting:
   the trees. ``1/p`` is the chance a given covariate is the one split on
   at a node, whatever ``n_features_split`` is. It is a guide rather than a
   test: it assumes the covariates are interchangeable, which correlated
-  covariates are not. Ishwaran, Kogalur, Gorodeski, Minn and Lauer (2010),
+  covariates are not. The minimal depths and the threshold are those of
+  R's ``randomForestSRC`` (``max.subtree``) on the same trees, which
+  lowers its default threshold by 0.5 where that stays above the null
+  mean of the tree-averaged ``l_d``; SurPyval does not (see
+  ``DECISIONS.md``). Ishwaran, Kogalur, Gorodeski, Minn and Lauer (2010),
   "High-dimensional variable selection for survival data", *Journal of the
   American Statistical Association* 105(489), 205-217.
 - **How much each covariate matters, at each horizon**:

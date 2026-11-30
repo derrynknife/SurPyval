@@ -427,8 +427,14 @@ saved form.
 It is checked against a likelihood written out independently and
 maximised by a general optimiser, against ``WeibullPH`` in the limit of
 no cure, and by simulation (the coverage of its Wald intervals is in
-the calibration suite). It has not yet been compared with R's
-``flexsurvcure``.
+the calibration suite). It agrees with R's ``flexsurvcure``
+(``mixture = FALSE, link = "loglog"``, whose ``theta`` is the cure
+fraction :math:`e^{-\theta}` and whose coefficients are SurPyval's) to
+1e-9 in the log-likelihood and a few 1e-6 in the estimates, standard
+errors, survival, cure fraction and its Wald bounds, once
+``flexsurvcure`` is run to a tight tolerance (``control = list(reltol =
+1e-14)``): its default stops about 2e-6 short of the maximum, which moves
+the coefficients by about 2e-4.
 
 **What** ``susceptible=True`` **returns.** It is the life of a unit that
 does fail, :math:`(S(t) - e^{-\theta}) / (1 - e^{-\theta})`, not
