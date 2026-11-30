@@ -1794,13 +1794,23 @@ class _Lattices:
     def refined(self, err_s: float, err_z: float, tol: float) -> Any:
         """The next sizes ``(slices, across)``, growing the axis whose
         own shift moved the summaries most (or the other, where it can
-        grow no more); ``None`` where neither can."""
+        grow no more); ``None`` where neither can. Where both would grow
+        past ``POINTS_MAX``, the axis whose shift moved the summaries
+        most takes the points first, and the other grows only if they
+        leave it room."""
         ns, mz, k = self.ns, self.mz, self.k
         grow_s = 0.5 * err_s > 0.5 * tol or err_s >= err_z
         grow_z = 0.5 * err_z > 0.5 * tol or err_z > err_s
         ns_new = min(self.ns_max, 2 * ns - 1) if grow_s else ns
         mz_new = min(self.mz_max, 2 * mz - 1) if grow_z else mz
-        if ns_new * mz_new**k > POINTS_MAX:
+        if ns_new * mz_new**k > POINTS_MAX and grow_z and err_z > err_s:
+            # across the slices is the worse: it grows first, as far as
+            # the budget allows with the slices as they are
+            cap = int((POINTS_MAX / ns) ** (1.0 / k)) // 2 * 2 - 1
+            mz_new = max(mz, min(mz_new, cap))
+            if ns_new * mz_new**k > POINTS_MAX:
+                ns_new = ns
+        elif ns_new * mz_new**k > POINTS_MAX:
             cap = int((POINTS_MAX / ns_new) ** (1.0 / k)) // 2 * 2 - 1
             mz_new = max(mz, cap)
         if ns_new == ns and mz_new == mz:

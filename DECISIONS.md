@@ -13,6 +13,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-11-30
+
+### Bayesian grid: the peak search's scales and the renewal grid's budget (30 Nov 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `find_mode` with a `scale` checks it against the posterior's own curvature where the search stopped (`start_scales`) and, where they differ by `SCALE_MISMATCH` = 1e3 or more in any coordinate, searches again from there in the curvature's units, keeping the higher peak. | proposed | The scale is the maximum-likelihood standard error, which means nothing where the estimate runs off towards infinity (a gamma process on rounded readings: 5e-9 against a posterior spread of 0.2), and the search then stops where it starts. A factor of 1e3 leaves fits whose scales are about right untouched, so their numbers do not move. | done |
+| The renewal fits' sliced grid, when both axes would grow past `POINTS_MAX`, gives the points first to the axis whose own shift moved the summaries most. | proposed | Before, the slices always grew first, and could leave the worse axis no room, refusing a fit a smaller lattice holds to its tolerance. Where the budget does not bind, nothing changes. | done |
+
 ## 2026-11-28
 
 ### The release run: the longest calibration study runs weekly (28 Nov 2026)

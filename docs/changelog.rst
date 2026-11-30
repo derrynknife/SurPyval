@@ -201,6 +201,32 @@ v0.31 (unreleased)
 
 **Fixed.**
 
+- **A Bayesian fit whose maximum-likelihood estimate runs off towards
+  infinity no longer refuses a proper posterior.** The grid's and the
+  Laplace approximation's peak search worked in units of the estimate's
+  standard errors, which mean nothing there: readings off a coarse gauge
+  taken as exact (every increment 0 or exactly one step) have a gamma
+  process likelihood that grows without end (alpha of 1e14, standard
+  errors of 5e-9 on the log scale), and the search stopped near its
+  start, so the grid was refused as "too wide" although log-normal
+  priors made the posterior proper. Where the posterior's own curvature
+  where the search stopped is a thousand times the scale's or more (or
+  less), the search is made again in its units. The posterior then
+  agrees with a brute-force integration to 0.15% of its 95% width
+  (a new test). Fits whose scales are right are unchanged.
+- **The Bayesian renewal fits refine their grid where it is short.**
+  ``GeneralizedRenewal``, ``ARA`` and ``ARI``'s ``fit_bayes`` grid,
+  sliced along the repair parameter, doubled its slices first when both
+  axes needed points past its budget, and left the axis across the
+  slices, the worse, no room: a Kijima I fit of 16 failures near perfect
+  repair was refused, its offset lattices 1.25% of the 95% width apart.
+  The worse axis now takes the budget first; that fit holds to 0.26%,
+  within 0.05% of the 95% width of a lattice of ten times the points.
+  This fixes the two calibration studies 0.30 released as known
+  limitations (a refused Kijima I fit, and a gauge study's refused
+  replicate, which was the fit ignoring the gauge, not a flat
+  posterior).
+
 - **The Prentice-Cai joint survival estimate is 0 where nobody is at
   risk in both series.** ``Dabrowska.fit(..., estimator="prentice-cai")``
   carried its recursion on past the data there, and could rise above 0
