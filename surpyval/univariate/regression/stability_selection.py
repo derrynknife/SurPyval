@@ -31,7 +31,11 @@ covariate's frequency is unimodal:
             & \\pi_{thr} > \\frac34
     \\end{cases}
 
-with ``B`` pairs. These are R ``stabs``' defaults (``sampling.type =
+with ``B`` pairs, for :math:`\\theta = q / p \\le 1/\\sqrt{3}` and a
+cutoff above :math:`\\min(\\frac12 + \\theta^2, \\frac12 + \\frac{1}{2B} +
+\\frac34 \\theta^2)` or above 3/4 (their Theorem 2; past :math:`1/\\sqrt3`
+the unimodal bound is refused and ``"none"`` named). These are R
+``stabs``' defaults (``sampling.type =
 "SS"``, ``assumption = "unimodal"``, 50 pairs); its r-concave bound is not
 offered. Of ``q``, ``cutoff`` and ``pfer`` two are given and the third
 follows, as ``stabs::stabsel_parameters``.
@@ -74,12 +78,17 @@ def unimodal_constant(cutoff: float, B: int) -> float:
 
 
 def _unimodal_valid(cutoff: float, B: int, theta: float) -> bool:
-    """Whether the unimodal bound holds at ``cutoff`` for ``theta = q /
-    p`` (``stabs``' check in ``um_const``)."""
+    """Whether Shah and Samworth's unimodal bound (their Theorem 2) holds
+    at ``cutoff`` for ``theta = q / p``: ``theta`` at most ``1 /
+    sqrt(3)``, and a cutoff above 3/4 or above ``1/2 + min(theta**2,
+    1/(2B) + 3 theta**2 / 4)`` (an open interval, as ``stabs``'
+    ``optimal_cutoff``)."""
     if cutoff > 1 or unimodal_constant(cutoff, B) <= 0:
         return False
+    if theta**2 > 1.0 / 3.0:
+        return False
     if cutoff <= 0.75:
-        return cutoff >= 0.5 + min(theta**2, 1.0 / (2 * B) + 0.75 * theta**2)
+        return cutoff > 0.5 + min(theta**2, 1.0 / (2 * B) + 0.75 * theta**2)
     return True
 
 
@@ -95,16 +104,25 @@ def pfer_bound(
     if assumption == "none":
         return q**2 / ((2.0 * cutoff - 1.0) * p)
     if not _unimodal_valid(cutoff, B, q / p):
+        theta = q / p
+        if theta**2 > 1.0 / 3.0:
+            raise ValueError(
+                "The unimodal bound holds for q of at most p / sqrt(3) "
+                "(Shah and Samworth's Theorem 2), {} of p={} covariates; "
+                "got q={}. Lower q, or use assumption='none'.".format(
+                    int(np.floor(p / np.sqrt(3.0))), p, q
+                )
+            )
         raise ValueError(
             "The unimodal bound does not hold at cutoff={!r} for q={} of "
-            "p={} covariates and {} pairs: it needs a cutoff of at least "
+            "p={} covariates and {} pairs: it needs a cutoff above "
             "{:.4g} and above {:.4g}. Raise the cutoff, lower q, draw more "
             "pairs (n_subsamples), or use assumption='none'.".format(
                 cutoff,
                 q,
                 p,
                 B,
-                0.5 + min((q / p) ** 2, 1 / (2 * B) + 0.75 * (q / p) ** 2),
+                0.5 + min(theta**2, 1 / (2 * B) + 0.75 * theta**2),
                 0.5 + 1 / (4 * B),
             )
         )
@@ -154,6 +172,9 @@ def stabsel_parameters(
         if assumption == "none":
             c = min(1.0, (q**2 / (pfer * p) + 1.0) / 2.0)
         else:
+            if (q / p) ** 2 > 1.0 / 3.0:
+                # Refused at every cutoff, saying why
+                pfer_bound(q, p, 1.0, assumption, B)
             grid = 0.5 + np.arange(2, B + 1) / (2.0 * B)
             ok = [
                 float(c)
@@ -402,7 +423,8 @@ def stability_selection(
         independent random halves (Meinshausen and Bühlmann).
     assumption : str, optional
         The bound's assumption: ``"unimodal"`` (Shah and Samworth's
-        tighter bound, the default for pairs, as ``stabs``) or ``"none"``
+        tighter bound, the default for pairs, as ``stabs``; it needs ``q``
+        at most ``p / sqrt(3)``) or ``"none"``
         (Meinshausen and Bühlmann's, the only one for halves).
     l1_ratio : float, optional
         The fits' ``l1_ratio``, above 0 (a ridge fit selects every

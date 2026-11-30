@@ -225,7 +225,15 @@ def test_the_third_parameter_follows_from_two_as_stabs():
     with pytest.raises(ValueError, match="`q`"):
         stabsel_parameters(p, 0, 0.8, None, "none", B)
     with pytest.raises(ValueError, match="unimodal bound does not hold"):
+        stabsel_parameters(10, 3, 0.55, None, "unimodal", 5)
+    # Theorem 2's interval of cutoffs is open at its lower end (here 3/4)
+    with pytest.raises(ValueError, match="unimodal bound does not hold"):
+        stabsel_parameters(4, 2, 0.75, None, "unimodal", 2)
+    # and it needs q / p at most 1 / sqrt(3)
+    with pytest.raises(ValueError, match="q of at most p / sqrt"):
         stabsel_parameters(10, 9, 0.6, None, "unimodal", 5)
+    with pytest.raises(ValueError, match="q of at most p / sqrt"):
+        stabsel_parameters(10, 6, None, 2.0, "unimodal", 50)
 
 
 # -- stability selection: the subsamples and the selections -----------------
@@ -361,7 +369,7 @@ def test_units_with_several_rows_go_in_together():
         Zu[i],
         i=i,
         q=2,
-        cutoff=0.75,
+        cutoff=0.8,
         n_subsamples=4,
         n_penalties=10,
         random_state=3,
