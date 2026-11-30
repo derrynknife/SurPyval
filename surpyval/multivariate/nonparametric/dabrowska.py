@@ -221,9 +221,15 @@ def _volterra(e: dict) -> npt.NDArray:
         return np.zeros((K, L))
     lam1 = e["D1"] * _inv(e["Y1"])
     lam2 = e["D2"] * _inv(e["Y2"])
-    # The local hazards a/Y, b/Y, c/Y; 0 where nobody is at risk in both
-    # (then a = b = c = 0 too)
+    # The local hazards a/Y, b/Y, c/Y (where nobody is at risk in both,
+    # a = b = c = 0 and the estimate is set to 0 below)
     iY = _inv(e["Y"])
+    # A corner where nobody is at risk in both series (Y = 0, past the data
+    # where nothing is known): 0, as for Dabrowska's and as R's mhazard.
+    # With no censoring that is the empirical answer; carrying the
+    # recursion on there could exceed a margin that has reached 0. No cell
+    # with Y > 0 depends on such a corner (Y only falls with i and j).
+    live = e["Y"] > 0
     Q = (e["C"] - e["A"] * lam2[None, :] - e["B"] * lam1[:, None]) * iY + lam1[
         :, None
     ] * lam2[None, :]
@@ -237,11 +243,13 @@ def _volterra(e: dict) -> npt.NDArray:
         j = d - i
         b1, b2 = a1[i - 1], a2[j - 1]
         prev = P[i - 1, j - 1]
-        P[i, j] = (
+        P[i, j] = np.where(
+            live[i - 1, j - 1],
             b1 * P[i - 1, j]
             + b2 * P[i, j - 1]
             - b1 * b2 * prev
-            + Q[i - 1, j - 1] * prev
+            + Q[i - 1, j - 1] * prev,
+            0.0,
         )
     return P[1:, 1:]
 
@@ -1083,8 +1091,11 @@ class Dabrowska:
             - ``'prentice-cai'`` (or ``'volterra'``; Prentice and Cai
               1992): the two Kaplan-Meier margins and the covariance of
               the two series' failure counts, accumulated through a
-              Volterra integral equation. Same data as Dabrowska's (each
-              lifetime its own censoring time). Bounds: bootstrap.
+              Volterra integral equation; 0 where nobody is at risk in
+              both series. Same data as Dabrowska's (each lifetime its
+              own censoring time). R's ``mhazard`` calls it
+              ``"prentice-cai"``; its ``"volterra"`` is a different
+              estimate. Bounds: bootstrap.
             - ``'lin-ying'`` (Lin and Ying 1993): the fraction of units
               seen past both times, divided by the chance follow-up lasts
               past the later one. Only for *common* censoring (one

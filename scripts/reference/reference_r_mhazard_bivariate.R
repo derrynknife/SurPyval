@@ -1,22 +1,29 @@
-# Reference results from R for the Prentice-Cai (Volterra) and Lin-Ying
-# bivariate survival estimators, surpyval.multivariate.Dabrowska.fit(...,
-# estimator="prentice-cai" / "lin-ying").
+# Reference results from R for the Prentice-Cai bivariate survival
+# estimator, surpyval.multivariate.Dabrowska.fit(...,
+# estimator="prentice-cai").
 #
 # Writes surpyval/tests/reference/data/mhazard_bivariate_r.json, which
-# surpyval/tests/multivariate/test_bivariate_estimators.py reads when it is
-# present (the test is skipped until then). For each data set: its rows,
-# the software and its version, and the estimate of each estimator on the
-# grid R returns.
+# surpyval/tests/multivariate/test_bivariate_estimators.py reads. For each
+# data set: its rows, the software and its version, the call, and the
+# estimate on the grid of the two series' failure times. Generated with
+# R 4.3.3 and mhazard 0.2.3.
 #
 #     Rscript scripts/reference/reference_r_mhazard_bivariate.R
 #
-# Needs mhazard and jsonlite. NOT RUN YET: written against the npSurv2
-# documentation of mhazard 0.2.3 (estimator = "volterra" and "lin-ying");
-# check the call on the first run. The data are made here with a fixed
-# seed and rounded, so the stored rows are the rows R used.
+# Needs mhazard and jsonlite. The data are made here with a fixed seed
+# and rounded, so the stored rows are the rows R used.
 #
-# Every data set has common censoring (one follow-up time per pair), so
-# that Lin-Ying's estimator applies to it:
+# mhazard's estimator names: its "prentice-cai" is Prentice and Cai's
+# (1992) estimate, the margins times the covariance factor solved from
+# its Volterra equation, which is SurPyval's "prentice-cai". Its
+# "volterra" is a different estimate (the joint survival solved from the
+# double-failure hazard alone), which SurPyval does not offer. mhazard
+# 0.2.3 has no Lin-Ying estimator, so Lin-Ying is checked only against
+# the brute-force implementation in the test.
+#
+# Every data set has common censoring (one follow-up time per pair), as
+# Lin-Ying's estimator needs, so the same rows serve both should a
+# reference for it appear:
 #
 # * continuous: 40 pairs, Gaussian-copula dependent exponential lives;
 # * ties: 80 pairs, the same rounded up to whole numbers;
@@ -61,21 +68,14 @@ sets <- list(
 out <- list()
 for (name in names(sets)) {
     s <- sets[[name]]
-    base <- npSurv2(s$x1, s$x2, s$d1, s$d2, estimator = "dabrowska")
-    sf <- list()
-    for (est in c("volterra", "lin-ying")) {
-        r <- npSurv2(s$x1, s$x2, s$d1, s$d2, newT1 = base$T1,
-                     newT2 = base$T2, estimator = est)
-        key <- if (est == "volterra") "prentice-cai" else est
-        sf[[key]] <- unname(split(r$Fhat_est, row(r$Fhat_est)))
-    }
+    r <- npSurv2(s$x1, s$x2, s$d1, s$d2, estimator = "prentice-cai")
     out[[name]] <- list(
         software = "R mhazard",
         version = as.character(packageVersion("mhazard")),
-        call = "npSurv2(x1, x2, d1, d2, newT1, newT2, estimator)$Fhat_est",
+        call = "npSurv2(x1, x2, d1, d2, estimator = 'prentice-cai')$Fhat_est",
         x1 = s$x1, x2 = s$x2, d1 = s$d1, d2 = s$d2,
-        t1 = base$T1, t2 = base$T2,
-        sf = sf
+        t1 = r$T1, t2 = r$T2,
+        sf = list(`prentice-cai` = unname(split(r$Fhat_est, row(r$Fhat_est))))
     )
 }
 path <- file.path("surpyval", "tests", "reference", "data",

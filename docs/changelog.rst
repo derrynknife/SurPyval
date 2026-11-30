@@ -201,6 +201,30 @@ v0.31 (unreleased)
 
 **Fixed.**
 
+- **The Prentice-Cai joint survival estimate is 0 where nobody is at
+  risk in both series.** ``Dabrowska.fit(..., estimator="prentice-cai")``
+  carried its recursion on past the data there, and could rise above 0
+  where a margin had reached 0 (up to 0.05 on a 40-pair data set); it is
+  now 0, as Dabrowska's estimate and R's ``mhazard`` give it. Elsewhere
+  it is unchanged, and it now agrees with ``mhazard::npSurv2(estimator =
+  "prentice-cai")`` to 2e-15 on three data sets (a new reference test).
+  The docs called the ``"volterra"`` alias R's name; ``mhazard``'s
+  ``"volterra"`` is a different estimate (from the double-failure hazard
+  alone), so a call ported from R with it does not give R's numbers.
+
+- **New reference checks against R.** ``BirnbaumSaunders``'s density,
+  distribution and quantile functions agree with ``VGAM``'s ``dbisa``,
+  ``pbisa`` and ``qbisa`` to 2.3e-13 (relative), and its censored fit to
+  ``lung`` with a likelihood written with them to 1e-12 in
+  log-likelihood (VGAM's lower quantile itself loses up to 1.6e-10 to
+  cancellation). ``RankAFT`` agrees with ``aftgee::aftsrr(eqType =
+  "is")`` where the two are defined alike: with the smoothing held at
+  aftgee's, the Gehan coefficients to 2e-15 and its closed-form standard
+  errors to 0.9%. aftgee leaves each event out of its own log-rank risk
+  set, which moves the log-rank coefficients by up to 1.1% on ``lung``,
+  and smooths with a fixed covariance (identity over n), so its default
+  fits differ from ``RankAFT``'s; see ``DECISIONS.md``.
+
 - **``stability_selection``'s unimodal bound now holds only where Shah and
   Samworth's theorem gives it.** It was given for any ``q``; it now needs
   ``q / p`` at most ``1 / sqrt(3)`` and refuses above it, naming

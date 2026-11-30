@@ -104,6 +104,12 @@ Rscript scripts/reference/reference_r_screening_selection.R
 # survival and discSurv (in R_LIBS_USER); prints the values
 # test_discrete_time_regression.py holds
 Rscript scripts/reference/reference_r_discrete_time_regression.R
+# mhazard for the Prentice-Cai joint survival estimate
+Rscript scripts/reference/reference_r_mhazard_bivariate.R
+# VGAM for the Birnbaum-Saunders
+Rscript scripts/reference/reference_r_birnbaum_saunders.R
+# aftgee for RankAFT
+Rscript scripts/reference/reference_r_rank_aft.R
 # flexsurvcure (in R_LIBS_USER) for the promotion-time cure model
 Rscript scripts/reference/reference_r_promotion_time_cure.R
 # randomForestSRC (in R_LIBS_USER) for the forests' minimal depth

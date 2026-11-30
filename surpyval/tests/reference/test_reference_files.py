@@ -64,6 +64,7 @@ EXPECTED_SOURCES = {
     "r_logrank_extensions",
     "r_sample_size",
     "r_spef",
+    "r_birnbaum_saunders",
     "py_lifelines",
     "py_sksurv",
 }
