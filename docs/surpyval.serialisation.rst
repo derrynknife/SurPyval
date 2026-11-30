@@ -452,6 +452,10 @@ with its own ``schema``.
      - ``"model": "BinomialRegressionModel"``
      - ``link``, ``params``, ``parameter_names``, ``failures``, ``demands``, ``Z``
      - --
+   * - ``DiscreteTimeRegressionModel``
+     - ``"model": "DiscreteTimeRegressionModel"``
+     - ``link``, ``baseline``, ``params``, ``parameter_names``, ``x``, ``c``, ``n``, ``tl``, ``Z``, ``columns``
+     - ``feature_names``
    * - ``NonParametricCounting``
      - ``"model": "NonParametricCounting"``
      - ``x``, ``mcf_hat``, ``var``, ``origin``

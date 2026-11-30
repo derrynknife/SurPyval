@@ -94,4 +94,7 @@ Rscript scripts/reference/reference_r_group_sequential.R
 # SIS, stabs and glmnet (in R_LIBS_USER) for sure_screening,
 # stability_selection and the adaptive lasso
 Rscript scripts/reference/reference_r_screening_selection.R
+# survival and discSurv (in R_LIBS_USER); prints the values
+# test_discrete_time_regression.py holds
+Rscript scripts/reference/reference_r_discrete_time_regression.R
 "${1:-python}" scripts/reference/reference_python.py

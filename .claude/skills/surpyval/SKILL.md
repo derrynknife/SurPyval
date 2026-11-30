@@ -475,6 +475,12 @@ pr.sources; pr.heterogeneity; pr.update(2, 1000)  # shrunk; own data
 br = sp.BinomialRegression.fit([1, 2, 4, 3, 4, 7], [120, 95, 140, 110, 80, 100],
                                [20, 25, 30, 35, 40, 45], link="cloglog")
 br.failure_probability(50); br.cb(50, demands=10, on="reliability", method="lr")
+# Lives counted in whole units (landings, cycles, shots) with covariates:
+# hazard per count, link "cloglog" (grouped PH, default), "logit", "probit";
+# baseline "free" (Kaplan-Meier without Z), "constant" (geometric) or "log":
+dt = sp.DiscreteTimeRegression.fit([3, 5, 2, 8, 4, 6, 1, 7], [1, 0, 1, 0, 1, 0, 1, 0],
+                                   c=[0, 0, 0, 1, 0, 0, 0, 1], tl=0, baseline="log")
+dt.sf(4, [1]); dt.hf(4, [1]); dt.cb(4, [1], method="lr")  # also "bootstrap"
 # Relative survival: net survival beyond a population's own rates (a rate
 # table by attained age, and calendar year and stratum where given; ages,
 # years, times and rates in one unit). The cause of death is not needed.

@@ -45,6 +45,8 @@ surpyval.CustomDistribution
 surpyval.DCalibration
 surpyval.DegradationAnalysis
 surpyval.DestructiveDegradation
+surpyval.DiscreteTimeRegression
+surpyval.DiscreteTimeRegressionModel
 surpyval.DiscreteWeibull
 surpyval.Discretize
 surpyval.DiscretizedFitter

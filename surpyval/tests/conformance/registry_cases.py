@@ -55,6 +55,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     X_COP3,
     X_CR,
     X_DESTR,
+    X_DREG,
     X_JF,
     X_JOINT,
     X_MS,
@@ -78,6 +79,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     cr_data,
     cure_data,
     destructive_data,
+    discrete_reg_data,
     equivalence_data,
     exact_event_data,
     frailty_recurrent_data,
@@ -3990,6 +3992,86 @@ def _relative():
     ]
 
 
+def _discrete_time():
+    """The discrete-time hazard regression: lives in whole counts with
+    covariates, a regression of times (DECISIONS.md, 30 Nov 2026), so in
+    the battery, unlike the binomial regression of failures on demand."""
+
+    def starve(d):
+        # A covariate level with no failures (every unit with z0 = 1
+        # censored): the likelihood has no finite maximum, and the fit
+        # refuses.
+        c = np.where(d["Z"][:, 0] == 1.0, 1, d["c"])
+        return sp.DiscreteTimeRegression.fit(**{**d, "c": c})
+
+    return [
+        replace(
+            regression(
+                "DiscreteTimeRegression",
+                sp.DiscreteTimeRegression,
+                data=discrete_reg_data,
+                x=X_DREG,
+                model_class="surpyval.DiscreteTimeRegressionModel",
+                coefficients=_beta,
+                intercept=True,
+                rtol=1e-6,
+                exclude={
+                    "units": "the counts are whole numbers; rescaling "
+                    "leaves the lattice (as the discrete distributions)",
+                    # (the property's relative tolerance, not the bound)
+                    "cb_centre[param_cb[wald]]": "alpha_8's estimate, "
+                    "0.0215, is 0.03 standard errors from 0, so the Wald "
+                    "interval at alpha_ci = 1 - 1e-6 (the estimate +- "
+                    "9.4e-7, centred on it exactly) is wider than the "
+                    "check's relative 1e-5 of it; the other case checks "
+                    "the same param_cb",
+                },
+            ),
+            continuous=False,
+            starve=starve,
+        ),
+        replace(
+            regression(
+                "DiscreteTimeRegression[logit,constant]",
+                sp.DiscreteTimeRegression,
+                data=discrete_reg_data,
+                x=X_DREG,
+                fitters=(),
+                model_class="surpyval.DiscreteTimeRegressionModel",
+                fit=_fit(
+                    sp.DiscreteTimeRegression,
+                    link="logit",
+                    baseline="constant",
+                ),
+                paths={
+                    "fit_from_df": lambda d: (
+                        sp.DiscreteTimeRegression.fit_from_df(
+                            pd.DataFrame(d["Z"], columns=["z0", "z1"]).assign(
+                                x=d["x"], c=d["c"], n=d["n"]
+                            ),
+                            x_col="x",
+                            c_col="c",
+                            n_col="n",
+                            Z_cols=["z0", "z1"],
+                            link="logit",
+                            baseline="constant",
+                        )
+                    )
+                },
+                coefficients=_beta,
+                intercept=True,
+                rtol=1e-6,
+                exclude={
+                    "units": "the counts are whole numbers; rescaling "
+                    "leaves the lattice (as the discrete distributions)",
+                },
+            ),
+            continuous=False,
+            starve=starve,
+        ),
+    ]
+
+
 CASES: list[Case] = (
     _univariate()
     + _regression_family()
@@ -4023,6 +4105,7 @@ CASES: list[Case] = (
     + _bayes_multistate()
     + _panel_count()
     + _relative()
+    + _discrete_time()
 )
 
 # Fits whose optimum moves by more than 1e-4 (relative) when the data are
@@ -5903,6 +5986,24 @@ _FAST_BOUNDS += ("Weibull[bayes]", "Exponential[bayes]")
 # gives its class: a vine has no joint sf or CDF (they refuse, saying to
 # estimate them from draws), so no cb on them.
 _OWN_BOUNDS = {"VineCopula[D=3]": (_PARAM_CB,)}
+# The discrete-time regression: the delta method, the likelihood ratio
+# (a profile with log H, or the linear predictor, held) and the case
+# bootstrap, on sf, ff, Hf and hf, and on each parameter.
+_DISCRETE_TIME_BOUNDS = tuple(
+    Bound(
+        method,
+        kind=kind,
+        on=("sf", "ff", "Hf", "hf") if kind == "function" else (),
+        kwargs={"method": how, **(_BOOT if how == "bootstrap" else {})},
+        wald=how == "wald",
+        rtol=1e-8 if how != "lr" else 1e-6,
+        label=f"{method}[{how}]",
+    )
+    for method, kind in (("cb", "function"), ("param_cb", "param"))
+    for how in ("wald", "lr", "bootstrap")
+)
+_OWN_BOUNDS["DiscreteTimeRegression"] = _DISCRETE_TIME_BOUNDS
+_OWN_BOUNDS["DiscreteTimeRegression[logit,constant]"] = _DISCRETE_TIME_BOUNDS
 
 
 def _with_options(case):

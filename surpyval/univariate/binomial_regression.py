@@ -832,54 +832,17 @@ class BinomialRegressionModel(SerialisableMixin):
         return lo, hi
 
     def _profile(self, a: npt.NDArray, crit: float) -> tuple[float, float]:
-        """The values of ``a @ bs`` at which twice the profile
-        log-likelihood's fall from its maximum is ``crit``: the
-        coefficients held to ``a'b = t`` by writing them as ``t a / a'a``
-        plus a free part orthogonal to ``a``, a fit with an offset."""
-        from scipy.linalg import null_space
-        from scipy.optimize import brentq
-
-        y, m, X = self.failures, self.demands, self._X
-        t_hat = float(a @ self._bs)
-        se = float(np.sqrt(a @ self._cov_s @ a))
-        if not (np.isfinite(se) and se > 0):
-            se = 1.0
-        N = null_space(a[None, :])
-        XN = X @ N
-        along = X @ a / float(a @ a)
-        ll_hat = _log_likelihood(y, m, self.link, X @ self._bs)
-        start = {"u": N.T @ self._bs}
-
-        def gap(t: float) -> float:
-            u, ll, _ = _fit_glm(
-                y, m, XN, self.link, offset=t * along, start=start["u"]
-            )
-            if np.all(np.isfinite(u)):
-                start["u"] = u
-            out = 2.0 * (ll_hat - ll) - crit
-            return out if np.isfinite(out) else np.inf
-
-        ends = []
-        for side in (-1.0, 1.0):
-            start["u"] = N.T @ self._bs
-            step, inner = se, t_hat
-            for _ in range(_MAX_DOUBLINGS):
-                if gap(t_hat + side * step) >= 0:
-                    break
-                inner = t_hat + side * step
-                step *= 2.0
-            else:
-                ends.append(side * np.inf)
-                continue
-            outer = t_hat + side * step
-            start["u"] = N.T @ self._bs
-            lo, hi = sorted((inner, outer))
-            ends.append(
-                brentq(
-                    gap, lo, hi, xtol=1e-14 * (1.0 + abs(t_hat)), rtol=1e-15
-                )
-            )
-        return ends[0], ends[1]
+        """The likelihood-ratio bounds on ``a @ bs`` (see :func:`_profile`)."""
+        return _profile(
+            self.failures,
+            self.demands,
+            self._X,
+            self.link,
+            self._bs,
+            self._cov_s,
+            a,
+            crit,
+        )
 
     def _bootstrap(self, n_boot: int, random_state: Any) -> npt.NDArray:
         """``n_boot`` parametric bootstrap refits, in the fit's own
@@ -979,6 +942,61 @@ class BinomialRegressionModel(SerialisableMixin):
             "degrees of freedom\n"
             f"{table}"
         )
+
+
+def _profile(
+    y: npt.NDArray,
+    m: npt.NDArray,
+    X: npt.NDArray,
+    link: str,
+    bs: npt.NDArray,
+    cov_s: npt.NDArray,
+    a: npt.NDArray,
+    crit: float,
+) -> tuple[float, float]:
+    """The values of ``a @ bs`` at which twice the profile
+    log-likelihood's fall from its maximum is ``crit``: the
+    coefficients held to ``a'b = t`` by writing them as ``t a / a'a``
+    plus a free part orthogonal to ``a``, a fit with an offset."""
+    from scipy.linalg import null_space
+    from scipy.optimize import brentq
+
+    t_hat = float(a @ bs)
+    se = float(np.sqrt(a @ cov_s @ a))
+    if not (np.isfinite(se) and se > 0):
+        se = 1.0
+    N = null_space(a[None, :])
+    XN = X @ N
+    along = X @ a / float(a @ a)
+    ll_hat = _log_likelihood(y, m, link, X @ bs)
+    start = {"u": N.T @ bs}
+
+    def gap(t: float) -> float:
+        u, ll, _ = _fit_glm(y, m, XN, link, offset=t * along, start=start["u"])
+        if np.all(np.isfinite(u)):
+            start["u"] = u
+        out = 2.0 * (ll_hat - ll) - crit
+        return out if np.isfinite(out) else np.inf
+
+    ends = []
+    for side in (-1.0, 1.0):
+        start["u"] = N.T @ bs
+        step, inner = se, t_hat
+        for _ in range(_MAX_DOUBLINGS):
+            if gap(t_hat + side * step) >= 0:
+                break
+            inner = t_hat + side * step
+            step *= 2.0
+        else:
+            ends.append(side * np.inf)
+            continue
+        outer = t_hat + side * step
+        start["u"] = N.T @ bs
+        lo, hi = sorted((inner, outer))
+        ends.append(
+            brentq(gap, lo, hi, xtol=1e-14 * (1.0 + abs(t_hat)), rtol=1e-15)
+        )
+    return ends[0], ends[1]
 
 
 def _saturated(y: npt.NDArray, m: npt.NDArray) -> float:

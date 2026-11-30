@@ -45,6 +45,23 @@ v0.31 (unreleased)
 
 **Added.**
 
+- **Lives counted in whole units with covariates:
+  ``DiscreteTimeRegression``.** For lives counted in landings, cycles,
+  shots or inspection blocks, the hazard of failing on each count depends
+  on covariates through a cloglog (grouped proportional hazards, the
+  default), logit or probit link, with a free baseline (one hazard per
+  count: without covariates, the Kaplan-Meier estimate), a constant one (a
+  geometric life) or ``alpha + gamma log k``. Right censoring and delayed
+  entry (``tl``) are taken. The fitted ``DiscreteTimeRegressionModel``
+  gives ``sf``, ``ff``, ``Hf``, ``hf`` and ``df`` at any count and
+  covariates, ``random``, and ``cb`` (on ``sf``, ``ff``, ``Hf`` or
+  ``hf``) and ``param_cb`` by the Wald, likelihood-ratio and case
+  bootstrap methods. It is fitted by ``BinomialRegression``'s engine on
+  person-period rows and reproduces R's ``glm`` on those rows
+  (``discSurv::dataLong``) for each link and baseline, and
+  ``survival::survfit``'s Kaplan-Meier estimate. See
+  :doc:`Discrete-Time Hazard Regression`.
+
 - **Failures on demand with covariates: ``BinomialRegression``.** Each
   row's failures out of its demands, with covariates on the probability
   that a demand fails through a logit, probit or cloglog link: the

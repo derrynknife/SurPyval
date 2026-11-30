@@ -181,9 +181,9 @@ What it does not do
 - With separation (a covariate level with no failures) the fit refuses;
   a penalised (Firth) fit, which gives finite estimates there, is not
   built.
-- Lives counted in demands or cycles with covariates (a discrete-time
-  hazard regression) share this likelihood, on rows of one unit and
-  period, but are not built yet.
+- Lives counted in demands or cycles with covariates share this
+  likelihood, on rows of one unit and count: see
+  :doc:`Discrete-Time Hazard Regression`.
 
 References
 ----------

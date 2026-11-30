@@ -591,6 +591,14 @@ def _build(name):
             [100, 100, 100, 80],
             [[10.0, 0], [20, 1], [30, 0], [15, 1]],
         ),
+        "discrete_time_regression": lambda: (
+            surpyval.DiscreteTimeRegression.fit(
+                [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2],
+                [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1],
+                [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0],
+                tl=[0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0],
+            )
+        ),
         "mcf": lambda: NonParametricCounting.fit(
             np.array([5.0, 12.0, 20.0, 8.0, 15.0, 25.0]),
             np.array([1, 1, 1, 2, 2, 2]),
@@ -785,6 +793,7 @@ CASES = [
     "shared_frailty",
     "discrete_growth",
     "binomial_regression",
+    "discrete_time_regression",
     "mcf",
     "panel_count_mcf",
     "panel_count_regression",
