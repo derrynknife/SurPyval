@@ -45,6 +45,19 @@ v0.31 (unreleased)
 
 **Added.**
 
+- **Gönen and Heller's concordance probability, and Royston and
+  Sauerbrei's D and R²_D.** ``surpyval.metrics.gonen_heller_concordance``
+  gives the concordance of a proportional hazards model from its linear
+  predictors alone (no event times, so no dependence on the censoring and
+  no censoring weights), with Gönen and Heller's asymptotic standard error
+  and an interval, from a fitted ``CoxPH`` model or from ``Z``, ``beta``
+  and ``cov``. ``surpyval.metrics.royston_d(x, c, risk)`` gives the
+  prognostic separation D of any risk score, its standard error and
+  interval, and the explained variation R²_D with its interval. They agree
+  with R's ``CPE::phcpe(fit, CPE.SE = TRUE)`` (estimate to 1e-12, standard
+  error to 1e-10) and ``survival::royston`` (D, se(D) and R.D to 1e-9),
+  tied scores included.
+
 - **Robust bounds on the curves of ``AndersenGill``,
   ``PrenticeWilliamsPeterson`` and ``WeiLinWeissfeld``, and simulation
   from the first two.** ``RecurrentCoxModel.cif_cb(x, Z, stratum=...)``
@@ -58,7 +71,11 @@ v0.31 (unreleased)
   step baselines (an event with probability equal to the step of
   ``cif`` at each of its times), seeded by ``random_state``; the
   Wei-Lin-Weissfeld model, which describes each event number only
-  marginally, refuses and says what to use.
+  marginally, refuses and says what to use. The robust standard errors
+  agree to 2e-9 with the infinitesimal jackknife of R's ``coxph`` and ``survfit``
+  on the bladder recurrences (every model, both tie methods); R's own
+  ``survfit`` standard error for a ``cluster(id)`` fit is a different
+  quantity (the baseline's part model-based; see ``DECISIONS.md``).
 
 - **Sensitivity (go/no-go) tests**, in ``surpyval.test_planning``, for
   one-shot items each tried once at a stress. ``sensitivity_fit`` is the
