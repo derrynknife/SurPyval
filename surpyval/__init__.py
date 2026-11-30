@@ -374,6 +374,10 @@ _LAZY = {
         "surpyval.univariate.binomial_regression",
     ),
     **dict.fromkeys(
+        ("DiscreteTimeRegression", "DiscreteTimeRegressionModel"),
+        "surpyval.univariate.discrete_time_regression",
+    ),
+    **dict.fromkeys(
         (
             "pseudo_cif",
             "pseudo_regression",
@@ -610,6 +614,10 @@ if TYPE_CHECKING:
         ParametricCompetingRisksRegression,
         gray_test,
         rmtl_diff,
+    )
+    from surpyval.univariate.discrete_time_regression import (
+        DiscreteTimeRegression,
+        DiscreteTimeRegressionModel,
     )
     from surpyval.univariate.equivalence import (
         Equivalence,

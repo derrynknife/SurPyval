@@ -229,6 +229,21 @@ def reg_data():
     return {"x": x, "Z": np.column_stack([z0, z1]), "c": c, "n": n}
 
 
+def discrete_reg_data():
+    """``reg_data``'s lives counted in whole units, ``ceil(x / 2)``: counts
+    1 to 9, no failure on count 5 and every unit at risk failing on count
+    9 (a free baseline's hazard of 0 and of 1). For
+    ``DiscreteTimeRegression``."""
+    d = reg_data()
+    d["x"] = np.ceil(d["x"] / 2.0)
+    return d
+
+
+#: Counts at which ``DiscreteTimeRegression`` is queried (one past the
+#: data, where a free baseline's curve holds).
+X_DREG = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 7.0, 8.0, 12.0])
+
+
 def tail_censored_reg_data():
     """``reg_data`` with follow-up ending at 13.6: the 5 units still at
     risk then are censored. A model whose additive part is a
