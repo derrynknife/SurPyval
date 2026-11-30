@@ -94,6 +94,27 @@ v0.31 (unreleased)
   fit), and the probit fit agrees with R's ``glm`` on Wu and Tian's test.
   See :doc:`Sensitivity Testing`.
 
+- **The maturity projections' finite-number-of-modes forms and moments
+  estimates.** ``ampm_projection``, ``ampm_stein_projection`` and
+  ``adpm_stein_projection`` take ``k``, the number of modes in the
+  population (seen or not), for the finite forms of MIL-HDBK-189C section
+  6.3: ``k`` modes with gamma rates (beta chances), fitted by maximum
+  likelihood to the first occurrences (Lomax, the modes not seen censored),
+  the negative binomial counts or the beta-binomial counts, each Stein
+  estimate shrinking towards the mean ``N / (k T)``. Where the data are not
+  spread enough for ``k`` modes the call refuses, naming the condition
+  (for the Stein models ``k > N^2 / sum N_i (N_i - 1)``) and the least
+  ``k`` meeting it. The two Stein functions also take
+  ``estimator="moments"``, the method-of-moments shrinkage. The bootstrap
+  bounds take the same ``k`` and estimator. Each estimate equals a general
+  optimiser's maximum of its likelihood, and at ``k = 10**6`` the
+  many-modes result to 1e-4. In simulated tests of finite populations two
+  checks set in advance were missed and are documented: the AMPM's mean
+  projection was 21% high on tests seeing about 15 modes (as is the
+  many-modes form's), and the discrete moments projection 0.012 low. ``k``
+  defaults to ``None``, the many-modes form, whose results do not change.
+  See :doc:`counting/maturity_projection`.
+
 **Fixed.**
 
 - **A location-scale fit to left and right censored data with one

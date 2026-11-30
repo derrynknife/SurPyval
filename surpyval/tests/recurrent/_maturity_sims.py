@@ -81,3 +81,77 @@ def discrete_truth(n=30.0, c=0.5, trials=40):
 
     value, _ = integrate.quad(g, 0, 1, limit=200)
     return float(np.exp(-value))
+
+
+# -- finite populations (the finite-k forms) ----------------------------------
+
+
+def finite_continuous_test(
+    rng, k=40, shape=0.25, beta=0.02, lam_a=0.02, end=300.0
+):
+    """``k`` B modes with gamma rates (``shape``, scale ``beta``), as
+    :func:`continuous_test` otherwise."""
+    rates = rng.gamma(shape, beta, k)
+    counts = rng.poisson(rates * end)
+    d = rng.choice(FACTORS, k)
+    seen = np.flatnonzero(counts)
+    x, modes = [], []
+    for j in seen:
+        x += list(rng.uniform(0, end, counts[j]))
+        modes += [f"b{j}"] * int(counts[j])
+    n_a = int(rng.poisson(lam_a * end))
+    x += list(rng.uniform(0, end, n_a))
+    a_modes = [f"a{i}" for i in range(n_a)]
+    modes += a_modes
+    x.append(end)
+    modes.append(None)
+    c = [0] * (len(x) - 1) + [1]
+    fef = {f"b{j}": float(d[j]) for j in seen}
+    realised = (
+        lam_a
+        + np.sum(rates[counts == 0])
+        + np.sum((1 - d[seen]) * rates[seen])
+    )
+    return x, modes, c, fef, a_modes, float(realised)
+
+
+def finite_continuous_truth(
+    k=40, shape=0.25, beta=0.02, lam_a=0.02, end=300.0
+):
+    """The expected intensity once the B modes seen by ``end`` are fixed:
+    ``lam_a + lam_b - MU (lam_b - h(end))``, ``h(t) = lam_b (1 + beta
+    t)^-(shape + 1)``."""
+    lam_b = k * shape * beta
+    h = lam_b * (1 + beta * end) ** -(shape + 1)
+    return lam_a + lam_b - MU * (lam_b - h)
+
+
+def finite_discrete_test(rng, k=30, n=30.0, a=0.5, trials=40):
+    """``k`` modes with ``Beta(a, n - a)`` chances, as
+    :func:`discrete_test` otherwise."""
+    p = rng.beta(a, n - a, k)
+    failed = rng.binomial(trials, p)
+    d = rng.choice(FACTORS, k)
+    seen = np.flatnonzero(failed)
+    realised = np.prod(1 - p[failed == 0]) * np.prod(
+        1 - (1 - d[seen]) * p[seen]
+    )
+    failures = {int(j): int(failed[j]) for j in seen}
+    return failures, {int(j): float(d[j]) for j in seen}, float(realised)
+
+
+def finite_discrete_truth(k=30, n=30.0, a=0.5, trials=40):
+    """The expected reliability once the modes seen are fixed: each of the
+    ``k`` modes independently contributes ``E[(1 - p)^(T + 1) + (1 - (1 -
+    p)^T)(1 - (1 - MU) p)]`` over its beta chance."""
+    from scipy import special
+
+    def kept(p):
+        q = (1 - p) ** trials
+        return q * (1 - p) + (1 - q) * (1 - (1 - MU) * p)
+
+    # the beta density's powers as quad's algebraic weight
+    value, _ = integrate.quad(
+        kept, 0, 1, weight="alg", wvar=(a - 1, n - a - 1), limit=200
+    )
+    return float((value / special.beta(a, n - a)) ** k)
