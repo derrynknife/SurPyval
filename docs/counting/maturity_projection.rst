@@ -54,8 +54,7 @@ observed failures alone would suggest, because part of the rate is in
 modes not seen yet (about 27% by the AMPM).
 
 These are the many-modes forms, the ones the handbook recommends for
-complex systems. The finite-number-of-modes forms and the
-method-of-moments estimates are not built.
+complex systems. The finite forms and the moments estimates are below.
 
 *Checked against the handbook:* MIL-HDBK-189C's TABLE XV (56 failures in
 400 hours), analysed by the AMPM with every BC and BD mode a B mode at the
@@ -74,6 +73,76 @@ to 1e-7; and, for the discrete model, the exact beta-binomial likelihood of
 (20,000 modes with gamma rates, or with beta chances, every seen mode
 fixed): the projections average within 6% (continuous) and 0.01
 (discrete reliability) of the true unseen part.
+
+A finite number of modes, and moments estimates
+-----------------------------------------------
+
+Each function also takes ``k``, the number of modes in the population,
+seen or not (for the AMPM, the B modes; for AMPM-Stein with ``a_modes``,
+the B modes too). With ``k`` the modes are that many, their rates a gamma
+sample (their chances a beta sample), and the modes not seen are the rest
+of the ``k`` (MIL-HDBK-189C sections 6.3.4.7 and 6.3.6; MIL-HDBK-00189A
+section 7.7.5). Each model is then fitted by maximum likelihood to the
+same data as before: the AMPM to the first occurrences, each a Lomax
+variate with the ``k - m`` modes not seen censored at the end of the test;
+AMPM-Stein to the negative binomial counts of all ``k`` modes; the
+discrete form to their beta-binomial counts. Each Stein estimate shrinks a
+mode's rate towards the mean, ``N / (k T)``, rather than towards 0, so the
+modes not seen share ``(k - m)`` of it.
+
+.. code:: python
+
+    ampm_projection(x, modes, fef, c=c, k=8).projected_mtbf           # 54.31
+    ampm_stein_projection(x, modes, fef, c=c, k=20).projected_mtbf    # 51.57
+
+The handbook says ``k`` cannot be judged from the data, so the choice is
+an engineering one: the number of failure modes the design could have. As
+``k`` grows each result tends to the many-modes one (at ``k = 10**6``
+within 1e-4), and the many-modes form stays the default.
+
+A finite ``k`` needs more spread in the data than the many-modes form.
+The Stein models need the counts more spread than one rate (or chance)
+for every mode would give, :math:`k > N^2 / \sum N_i (N_i - 1)` (for the
+discrete form, times :math:`1 - 1/T`); the AMPM needs the first
+occurrences to thin out more than its many-modes condition. Where the
+data fall short, the call refuses and names the least ``k`` that would
+do.
+
+``estimator="moments"`` (AMPM-Stein and the discrete form) estimates the
+shrinkage by the method of moments instead (MIL-HDBK-00189A section
+7.7.6; MIL-HDBK-189C section 6.3.6.7.2): the counts' mean and mean square
+matched to the population's, so for AMPM-Stein :math:`\beta T = [\sum N_i
+(N_i - 1) - N^2 / k] / N`, with many modes :math:`\sum N_i (N_i - 1) /
+N`. It needs no search and exists under the same conditions. The AMPM has
+no moments estimate in the handbook, so it takes no ``estimator``.
+
+The bounds below take the same ``k`` and estimator: each simulated test
+is drawn from the ``k`` modes of the fitted population and estimated the
+same way. With ``k`` modes the discrete form's realised bounds draw each
+mode not seen, so they take time in proportion to ``k``, and its maximum
+likelihood fit, a search in two parameters, makes its bounds the slowest
+(about ten seconds for 1,000 replicates).
+
+*Checked against:* the maximum of each finite-``k`` likelihood found by a
+general optimiser (to 1e-6, or 1e-7 for AMPM-Stein); the moments
+estimates against their equations in exact arithmetic, and the fitted
+beta-binomial's mean and variance against the counts'; each finite form at
+``k = 10**6`` against the many-modes form; and simulated tests of finite
+populations (40 B modes with gamma rates, about 15 seen; 30 modes with
+beta chances in 40 trials; 200 tests each). AMPM-Stein's projections
+averaged within 1% (maximum likelihood) and 3% (moments) of the realised
+intensity, and the discrete maximum likelihood projection within 0.007 of
+the realised reliability. Two did not meet the check set in advance, and
+are kept as known misses: the AMPM averaged 21% above the realised
+intensity (its median was close; the many-modes AMPM is as high on such
+small tests, a small-sample bias of its maximum likelihood fit), and the
+discrete moments estimate 0.012 below the realised reliability (it
+shrinks less than the maximum likelihood one, so it is conservative).
+The bootstrap bounds on the same designs (100 tests of 200 replicates;
+the discrete maximum likelihood form 50 tests of 100), two-sided 90%,
+covered their realised and expected targets in 98% and 93% of tests
+(AMPM), 95% and 90% (AMPM-Stein), 85% and 85% (discrete, moments) and
+88% and 86% (discrete, maximum likelihood).
 
 Bounds
 ------

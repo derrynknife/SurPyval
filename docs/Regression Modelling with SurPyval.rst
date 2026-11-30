@@ -5278,6 +5278,92 @@ factor per column (0 leaves a column unpenalised), as glmnet's
 no standard errors or bounds (choosing the penalty from the same data is
 one more reason for that). Cross-validation is not offered.
 
+**The adaptive lasso.** ``penalty_path(..., adaptive=True)`` multiplies each
+column's penalty by one over the size of its unpenalised coefficient (Zou
+2006; Zhang and Lu 2007 for the Cox model), so a strong effect is shrunk
+less than a weak one and the lasso's bias on large coefficients falls.
+``adaptive=`` also takes a penalised model (a ridge fit, for more
+covariates than the unpenalised fit takes) or an array of initial
+coefficients, and ``adaptive_power=`` the power of the weights (1 by
+default). With ``standardise=True`` the weights are of the standardised
+coefficients, so the path does not depend on the covariates' units. It is
+glmnet's ``penalty.factor = 1 / abs(b * sd(x))`` (glmnet rescales the
+factors to sum to the number of columns, which changes its penalties'
+labels, not the path).
+
+.. jupyter-execute::
+
+    adaptive = penalty_path(CoxPH.fit, rossi['week'], rossi[cols],
+                            c=rossi['censored'], l1_ratio=1.0,
+                            n_penalties=10, adaptive=True)
+    pd.Series(adaptive.best('bic').params, index=cols).round(4)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.all(adaptive.coefficients[0] == 0)
+    assert adaptive.best('bic').maximum == 'verified'
+
+**Many covariates: sure independence screening.** With more covariates
+than units, ``sure_screening`` ranks each covariate by the maximised
+partial likelihood of the Cox model with it alone and keeps the ``d``
+strongest (Fan, Feng and Wu 2010), by default ``floor(n / (4 log n))`` as
+R's ``SIS``; a penalised fit then chooses among them. ``utility=
+"correlation"`` ranks by the absolute correlation of each covariate with
+the time, censored or not, which is what R ``SIS`` 1.5 does for a Cox
+model; the likelihood, the paper's choice, is the default. The iterated
+screening (ISIS) is not offered.
+
+.. jupyter-execute::
+
+    from surpyval import sure_screening
+
+    rng = np.random.default_rng(1)
+    wide = rng.normal(size=(100, 200))       # 200 covariates, 100 units
+    t_wide = rng.exponential(np.exp(-(wide[:, 3] - wide[:, 7])))
+    screen = sure_screening(CoxPH.fit, t_wide, wide)
+    screen.table().head(6)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert screen.d == 5 and {3, 7} <= set(screen.kept_index.tolist())
+
+**How stable is the selection?** ``stability_selection`` fits the lasso path
+on many halves of the units and records how often each covariate is among
+the first ``q`` to enter (Meinshausen and Bühlmann 2010). Those selected in
+at least a fraction ``cutoff`` of the halves are the stable set, and the
+expected number of noise covariates in it is at most ``pfer``: give two of
+``q``, ``cutoff`` and ``pfer`` and the third follows. The halves are drawn
+as complementary pairs, a half and the other half, with Shah and
+Samworth's (2013) bound under unimodality by default (50 pairs, as R's
+``stabs``); ``sampling="halves"`` and ``assumption="none"`` give
+Meinshausen and Bühlmann's original. ``random_state`` seeds the halves.
+
+.. jupyter-execute::
+
+    from surpyval import stability_selection
+
+    stable = stability_selection(
+        CoxPH.fit, rossi['week'], rossi[cols], c=rossi['censored'],
+        q=3, cutoff=0.75, n_subsamples=20, n_penalties=30, random_state=1)
+    print(stable)
+    stable.table().round(2)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert stable.q == 3 and stable.n_subsamples == 20
+    assert set(stable.selected) <= set(cols)
+
+The frequencies are statistics of the data, not estimates with standard
+errors, and the bound is on the expected count of false selections, not a
+statement about any one covariate. As with the path, a model refitted on
+the chosen covariates is a fit after a selection.
+
 The coefficients of these models are log hazard, odds or time ratios, which
 have no unit, so the penalty does not depend on the unit of time. Lin and
 Ying's are rates, and their penalty is made not to depend on it (above);

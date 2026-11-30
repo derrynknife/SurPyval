@@ -224,8 +224,10 @@ surpyval.RoystonParmarModel
 surpyval.RoystonParmarPH
 surpyval.RoystonParmarPO
 surpyval.RoystonParmarRegression
+surpyval.Screening
 surpyval.SecondaryClock
 surpyval.SemiParametricRegressionModel
+surpyval.StabilitySelection
 surpyval.StepSchedule
 surpyval.StepValuedError
 surpyval.SurpyvalData
@@ -389,7 +391,9 @@ surpyval.metrics.ConformalLowerBound
 surpyval.metrics.DCalibration
 surpyval.metrics.DynamicAccuracy
 surpyval.metrics.DynamicCalibration
+surpyval.metrics.GonenHellerConcordance
 surpyval.metrics.PredictionScores
+surpyval.metrics.RoystonD
 surpyval.metrics.Score
 surpyval.metrics.TimeScores
 surpyval.metrics.auc_td
@@ -402,8 +406,10 @@ surpyval.metrics.d_calibration
 surpyval.metrics.dynamic_auc
 surpyval.metrics.dynamic_brier
 surpyval.metrics.dynamic_calibration
+surpyval.metrics.gonen_heller_concordance
 surpyval.metrics.integrated_brier_score
 surpyval.metrics.pit_values
+surpyval.metrics.royston_d
 surpyval.metrics.score_predictions
 surpyval.metrics.survival_probability
 surpyval.ml.RandomSurvivalForest
@@ -534,7 +540,9 @@ surpyval.rmtl_diff
 surpyval.round_sig
 surpyval.score_predictions
 surpyval.sf_diff
+surpyval.stability_selection
 surpyval.success_run
+surpyval.sure_screening
 surpyval.survival_probability
 surpyval.test_planning.AcceleratedTestPlan
 surpyval.test_planning.DemonstrationPlan
@@ -818,7 +826,9 @@ surpyval.univariate.regression.RankAFTModel
 surpyval.univariate.regression.RoystonParmarPH
 surpyval.univariate.regression.RoystonParmarPO
 surpyval.univariate.regression.RoystonParmarRegression
+surpyval.univariate.regression.Screening
 surpyval.univariate.regression.SemiParametricRegressionModel
+surpyval.univariate.regression.StabilitySelection
 surpyval.univariate.regression.StepSchedule
 surpyval.univariate.regression.StepValuedError
 surpyval.univariate.regression.WeibullAFT
@@ -838,6 +848,8 @@ surpyval.univariate.regression.kinds.PROPORTIONAL_ODDS
 surpyval.univariate.regression.kinds.TIME_SCALING
 surpyval.univariate.regression.penalty_path
 surpyval.univariate.regression.plot_coefficients
+surpyval.univariate.regression.stability_selection
+surpyval.univariate.regression.sure_screening
 surpyval.utils.coerce_xcnt_x
 surpyval.utils.dates_to_durations
 surpyval.utils.format_truncation

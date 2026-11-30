@@ -419,6 +419,26 @@ OUT_OF_SCOPE: dict[str, str] = {
         "what penalty_path fitted (one penalised model per penalty), not a "
         "model"
     ),
+    "surpyval.sure_screening": _FUNCTION,
+    "surpyval.univariate.regression.sure_screening": _FUNCTION,
+    "surpyval.Screening": (
+        "what sure_screening ranked and kept (the covariates' marginal "
+        "utilities), not a model"
+    ),
+    "surpyval.univariate.regression.Screening": (
+        "what sure_screening ranked and kept (the covariates' marginal "
+        "utilities), not a model"
+    ),
+    "surpyval.stability_selection": _FUNCTION,
+    "surpyval.univariate.regression.stability_selection": _FUNCTION,
+    "surpyval.StabilitySelection": (
+        "what stability_selection found (selection frequencies over "
+        "subsamples), not a model"
+    ),
+    "surpyval.univariate.regression.StabilitySelection": (
+        "what stability_selection found (selection frequencies over "
+        "subsamples), not a model"
+    ),
     "surpyval.LikelihoodContour": _RESULT,
     "surpyval.univariate.parametric.ParametricBootstrap": _RESULT,
     "surpyval.univariate.parametric.LikelihoodContourPlot": (

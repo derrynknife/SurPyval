@@ -100,7 +100,9 @@ from .royston_parmar_regression import (
     RoystonParmarPO,
     RoystonParmarRegression,
 )
+from .screening import Screening, sure_screening
 from .semi_parametric_regression_model import SemiParametricRegressionModel
+from .stability_selection import StabilitySelection, stability_selection
 from .tvc_path import CovariatePath
 from .tvc_schedule import StepSchedule, StepValuedError
 
@@ -151,6 +153,11 @@ __all__ = [
     # The coefficient path of a penalised fit, and the penalty by AIC/BIC
     "penalty_path",
     "PenaltyPath",
+    # Screening and stability selection of the covariates
+    "sure_screening",
+    "Screening",
+    "stability_selection",
+    "StabilitySelection",
     # Result classes that hold to_dict / from_dict / to_json / from_json
     "ParametricRegressionModel",
     "SemiParametricRegressionModel",

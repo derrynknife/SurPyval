@@ -60,6 +60,37 @@ v0.31 (unreleased)
   refuses and names the exact bound to use. See :doc:`On-Demand Failure
   Regression`.
 
+- **Gönen and Heller's concordance probability, and Royston and
+  Sauerbrei's D and R²_D.** ``surpyval.metrics.gonen_heller_concordance``
+  gives the concordance of a proportional hazards model from its linear
+  predictors alone (no event times, so no dependence on the censoring and
+  no censoring weights), with Gönen and Heller's asymptotic standard error
+  and an interval, from a fitted ``CoxPH`` model or from ``Z``, ``beta``
+  and ``cov``. ``surpyval.metrics.royston_d(x, c, risk)`` gives the
+  prognostic separation D of any risk score, its standard error and
+  interval, and the explained variation R²_D with its interval. They agree
+  with R's ``CPE::phcpe(fit, CPE.SE = TRUE)`` (estimate to 1e-12, standard
+  error to 1e-10) and ``survival::royston`` (D, se(D) and R.D to 1e-9),
+  tied scores included.
+
+- **Choosing covariates when there are many: the adaptive lasso, sure
+  independence screening and stability selection.**
+  ``penalty_path(..., adaptive=True)`` is the adaptive lasso (Zou 2006;
+  Zhang and Lu 2007 for Cox): each column's penalty is divided by the
+  size of its unpenalised (or a given ridge) coefficient, standardised,
+  with ``adaptive_power`` the power. ``sure_screening(CoxPH.fit, x, Z)``
+  ranks the covariates by the partial likelihood of each alone and keeps
+  the strongest (Fan, Feng and Wu 2010; ``d`` defaults to R ``SIS``'s
+  ``n / (4 log n)``, and ``utility="correlation"`` gives ``SIS`` 1.5's own
+  ranking for a Cox model). ``stability_selection`` refits the lasso path
+  on halves of the units and reports how often each covariate is among
+  the first ``q`` to enter, the stable set at a ``cutoff``, and the bound
+  on the expected number of false selections (Meinshausen and Bühlmann
+  2010; complementary pairs with Shah and Samworth's unimodal bound by
+  default, as R ``stabs``), seeded by ``random_state``. Any penalised
+  fit that ``penalty_path`` takes works with each. See "Penalised
+  regression" in :doc:`Regression Modelling with SurPyval`.
+
 - **Robust bounds on the curves of ``AndersenGill``,
   ``PrenticeWilliamsPeterson`` and ``WeiLinWeissfeld``, and simulation
   from the first two.** ``RecurrentCoxModel.cif_cb(x, Z, stratum=...)``
@@ -73,7 +104,11 @@ v0.31 (unreleased)
   step baselines (an event with probability equal to the step of
   ``cif`` at each of its times), seeded by ``random_state``; the
   Wei-Lin-Weissfeld model, which describes each event number only
-  marginally, refuses and says what to use.
+  marginally, refuses and says what to use. The robust standard errors
+  agree to 2e-9 with the infinitesimal jackknife of R's ``coxph`` and ``survfit``
+  on the bladder recurrences (every model, both tie methods); R's own
+  ``survfit`` standard error for a ``cluster(id)`` fit is a different
+  quantity (the baseline's part model-based; see ``DECISIONS.md``).
 
 - **Sensitivity (go/no-go) tests**, in ``surpyval.test_planning``, for
   one-shot items each tried once at a stress. ``sensitivity_fit`` is the
@@ -91,6 +126,27 @@ v0.31 (unreleased)
   package ``gonogo`` (exactly in the search, within 2e-5 on the probit
   fit), and the probit fit agrees with R's ``glm`` on Wu and Tian's test.
   See :doc:`Sensitivity Testing`.
+
+- **The maturity projections' finite-number-of-modes forms and moments
+  estimates.** ``ampm_projection``, ``ampm_stein_projection`` and
+  ``adpm_stein_projection`` take ``k``, the number of modes in the
+  population (seen or not), for the finite forms of MIL-HDBK-189C section
+  6.3: ``k`` modes with gamma rates (beta chances), fitted by maximum
+  likelihood to the first occurrences (Lomax, the modes not seen censored),
+  the negative binomial counts or the beta-binomial counts, each Stein
+  estimate shrinking towards the mean ``N / (k T)``. Where the data are not
+  spread enough for ``k`` modes the call refuses, naming the condition
+  (for the Stein models ``k > N^2 / sum N_i (N_i - 1)``) and the least
+  ``k`` meeting it. The two Stein functions also take
+  ``estimator="moments"``, the method-of-moments shrinkage. The bootstrap
+  bounds take the same ``k`` and estimator. Each estimate equals a general
+  optimiser's maximum of its likelihood, and at ``k = 10**6`` the
+  many-modes result to 1e-4. In simulated tests of finite populations two
+  checks set in advance were missed and are documented: the AMPM's mean
+  projection was 21% high on tests seeing about 15 modes (as is the
+  many-modes form's), and the discrete moments projection 0.012 low. ``k``
+  defaults to ``None``, the many-modes form, whose results do not change.
+  See :doc:`counting/maturity_projection`.
 
 **Fixed.**
 

@@ -201,3 +201,12 @@ The comparison of two scores' C on the same subjects is
 .. autofunction:: surpyval.metrics.concordance.compare_concordance
 
 .. autoclass:: surpyval.metrics.concordance.ConcordanceComparison
+
+Measures of a proportional hazards score that need no censoring weights:
+Gönen and Heller's concordance probability, and Royston and Sauerbrei's D
+(prognostic separation) with :math:`R^2_D` (explained variation) of any risk
+score (see "A concordance free of censoring, and D" on the
+:doc:`regression analysis` page):
+
+.. automodule:: surpyval.metrics.separation
+   :members: gonen_heller_concordance, GonenHellerConcordance, royston_d, RoystonD

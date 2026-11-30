@@ -32,6 +32,8 @@ Rscript scripts/reference/reference_r_metric_inference.R
 Rscript scripts/reference/reference_r_competing_metrics.R
 Rscript scripts/reference/reference_r_pseudo.R
 Rscript scripts/reference/reference_r_cox_curve.R
+# Prints the values test_recurrent_cox_bounds.py holds
+Rscript scripts/reference/reference_r_recurrent_cox_bounds.R
 Rscript scripts/reference/reference_r_competing_entry.R
 # cmprsk (in R_LIBS_USER) for the Fine-Gray model's two covariances
 Rscript scripts/reference/reference_r_fine_gray_variance.R
