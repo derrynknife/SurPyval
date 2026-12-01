@@ -56,6 +56,7 @@ from surpyval.multivariate.nonparametric.lin_ying import (
     check_common_censoring,
 )
 from surpyval.serialisation import SerialisableMixin
+from surpyval.utils.deprecation import REMOVED_IN_NEXT
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci
@@ -919,7 +920,20 @@ def _check_estimator(estimator: str) -> str:
     if key not in _ESTIMATORS:
         raise ValueError(
             "'estimator' must be 'dabrowska' (the default), 'prentice-cai' "
-            f"(or 'volterra') or 'lin-ying', not {estimator!r}."
+            f"or 'lin-ying', not {estimator!r}."
+        )
+    if key == "volterra":
+        # An alias of "prentice-cai" since v0.30, which R's mhazard's
+        # "volterra" (another estimate) is not: a FutureWarning, as a call
+        # ported from R gets different numbers, not an error.
+        warnings.warn(
+            "Dabrowska.fit: estimator='volterra' is deprecated and will be "
+            f"removed in v{REMOVED_IN_NEXT}; use estimator='prentice-cai' "
+            "(the same estimate; the result is unchanged). It is not R "
+            "mhazard's 'volterra', a different estimate (from the "
+            "double-failure hazard alone), which SurPyval does not offer.",
+            FutureWarning,
+            stacklevel=caller_stacklevel(),
         )
     return _ESTIMATORS[key]
 
@@ -1088,9 +1102,10 @@ class Dabrowska:
               Kaplan-Meier margins times a cross-ratio factor at each
               pair of failure times. Bounds: Wald (influence function)
               and bootstrap.
-            - ``'prentice-cai'`` (or ``'volterra'``; Prentice and Cai
-              1992): the two Kaplan-Meier margins and the covariance of
-              the two series' failure counts, accumulated through a
+            - ``'prentice-cai'`` (Prentice and Cai 1992; ``'volterra'``
+              is a deprecated alias, removed in v0.32): the two
+              Kaplan-Meier margins and the covariance of the two series'
+              failure counts, accumulated through a
               Volterra integral equation; 0 where nobody is at risk in
               both series. Same data as Dabrowska's (each lifetime its
               own censoring time). R's ``mhazard`` calls it
