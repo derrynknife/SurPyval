@@ -4968,32 +4968,40 @@ _QUANTILE_REGRESSION_BOUNDS = (
 
 
 def _parameter_bounds(case):
-    """``parameter_cb`` of a distributional regression, at the first
-    covariate row, on its second parameter (an Exponential's only one):
-    positive in every family, so above 0 as a "summary" is."""
+    """``param_cb(name, Z=row)`` of a distributional regression, at the
+    first covariate row, on its second parameter (an Exponential's only
+    one): positive in every family, so above 0 as a "summary" is."""
     names = list(_DISTRIBUTIONAL_PARAMETERS[case.name])
     row = np.asarray(case.Z, dtype=float)[:1]
-    query = ((names[min(1, len(names) - 1)], row),)
-    out = [Bound("parameter_cb", kind="summary", query=query)]
+    query = ((names[min(1, len(names) - 1)],),)
+    out = [
+        Bound(
+            "param_cb",
+            kind="summary",
+            query=query,
+            kwargs={"Z": row},
+            label="param_cb[Z]",
+        )
+    ]
     if case.name in _REGRESSION_LR_X:
         out += [
             Bound(
-                "parameter_cb",
+                "param_cb",
                 kind="summary",
                 query=query,
-                kwargs={"method": "lr"},
-                label="parameter_cb[lr]",
+                kwargs={"Z": row, "method": "lr"},
+                label="param_cb[Z, lr]",
                 wald=False,
                 nan_ok=True,
                 rtol=1e-3,
                 slow=True,
             ),
             Bound(
-                "parameter_cb",
+                "param_cb",
                 kind="summary",
                 query=query,
-                kwargs={"method": "bootstrap", **_BOOT},
-                label="parameter_cb[bootstrap]",
+                kwargs={"Z": row, "method": "bootstrap", **_BOOT},
+                label="param_cb[Z, bootstrap]",
                 wald=False,
                 slow=True,
             ),
@@ -5324,7 +5332,7 @@ def _bounds(case):
         ),
         "RoystonParmarModel": (Bound("cb", on=_ON_SURVIVAL),),
         # Net survival's pointwise bounds on each scale; neither is cut at
-        # 1 (net survival can exceed it), nor the "normal" one at 0, where
+        # 1 (net survival can exceed it), nor the "plain" one at 0, where
         # its bound on Hf, -log of it, is NaN (documented).
         "RelativeSurvival": tuple(
             Bound(
@@ -5332,10 +5340,10 @@ def _bounds(case):
                 on=_ON_SURVIVAL,
                 kwargs={"bound_type": bound_type},
                 in_range=False,
-                nan_ok=bound_type == "normal",
+                nan_ok=bound_type == "plain",
                 label=f"cb[{bound_type}]",
             )
-            for bound_type in ("log", "normal")
+            for bound_type in ("log", "plain")
         ),
         # The delta method on log H, and Wald bounds on each parameter
         # (a baseline rate's on the log scale).
