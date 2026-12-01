@@ -181,6 +181,19 @@ def test_cause_specific_proportional_intensity():
     )
 
 
+def test_cause_specific_andersen_gill():
+    d = _arrays(with_Z=True, with_e=True)
+    fitter = rc.CauseSpecificAndersenGill
+    got = fitter.fit(_data(d))
+    ref = fitter.fit(d["x"], d["Z"], i=d["i"], c=d["c"], e=d["e"])
+    _same(got, ref)
+    assert got.event_types == ref.event_types
+    for cause in got.event_types:
+        np.testing.assert_array_equal(
+            got.models[cause].params, ref.models[cause].params
+        )
+
+
 def test_every_recurrent_fit_takes_a_surpyval_data():
     # The checklist: every public recurrent fitter with a fit has the
     # entry. CountingProcess is the abstract base of the intensity
@@ -198,6 +211,7 @@ def test_every_recurrent_fit_takes_a_surpyval_data():
         "ARA",
         "ARI",
         "AndersenGill",
+        "CauseSpecificAndersenGill",
         "CauseSpecificMCF",
         "CauseSpecificNHPP",
         "CauseSpecificProportionalIntensity",
