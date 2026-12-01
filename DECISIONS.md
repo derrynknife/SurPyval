@@ -13,6 +13,16 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-01
+
+### Sampling stays with PyMC (1 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| No likelihood bridge to Stan or NumPyro: an exact posterior that needs a sampler goes through PyMC (`surpyval.pymc`) alone. `log_likelihood_fn` and `from_draws` stay sampler-agnostic. | maintainer | One sampler bridge to keep working and documented; PyMC covers the models that need one. | closed (1 Dec 2026) |
+
+---
+
 ## 2026-11-30
 
 ### Minimal depth without stumps, the joint model's comparison with JM, the centring check, two maintainer decisions (30 Nov 2026)
@@ -161,7 +171,7 @@ Design decisions made while working on the open issues, with the reason for each
 | `cox_nll(risk, target, ties="efron", reduction="mean")` takes the network's log relative hazard and a `Targets`; Efron (default, as `CoxPH`) and Breslow ties. The exact and Kalbfleisch-Prentice methods are refused, saying why. | proposed | They sum over orderings of the ties, with no cheap differentiable form; the other two match `CoxPH` exactly. | done |
 | `reduction="mean"` divides by the number of failures (the sum of `n` over failed rows); `"sum"` is `CoxPH`'s negative log partial likelihood. No `"none"`. | proposed | The partial likelihood has no per-row terms. DeepSurv divides by the number of events. | done |
 | `discrete_time_nll(logits, index, c, n)`: intervals counted from 0, a unit censored in interval k survived through it (pycox's logistic hazard convention), so interval k is the discrete time k + 1. Only failed and right-censored rows. | proposed | Matches `DiscreteWeibull` and `Geometric` (support from 1) and the usual training convention. | done |
-| The Stan or NumPyro likelihood bridge (part b) is not built. | proposed | Left for a follow-up. | open |
+| The Stan or NumPyro likelihood bridge (part b) is not built. | proposed | Left for a follow-up. | closed (1 Dec 2026): not to be built; see "Sampling stays with PyMC" |
 ### The Bayesian process fits' mean life under a stress profile (27 Nov 2026)
 
 | Decision | By | Reason | Status |
