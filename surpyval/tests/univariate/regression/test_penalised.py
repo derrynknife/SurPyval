@@ -1,8 +1,8 @@
-"""Penalised (ridge, lasso, elastic-net) regression: ``fit_penalised`` on
-``CoxPH`` and the parametric families.
+"""Penalised (ridge, lasso, elastic-net) regression: ``fit(...,
+penalizer=)`` on ``CoxPH`` and the parametric families.
 
 The Cox references are R's glmnet 5.0 (R 4.4.3) on the Rossi data, whose
-objective ``fit_penalised`` minimises: the negative partial
+objective ``fit(..., penalizer=)`` minimises: the negative partial
 log-likelihood over the number of units plus the penalty on the
 coefficients of the covariates divided by their standard deviations
 (divisor ``n``), with ``alpha`` the ``l1_ratio``. They were computed with
@@ -133,7 +133,7 @@ def _rossi():
 def test_cox_matches_glmnet(setting):
     ties, lam, alpha = setting
     x, c, Z = _rossi()
-    model = CoxPH.fit_penalised(
+    model = CoxPH.fit(
         x, Z, c=c, penalizer=lam, l1_ratio=alpha, tie_method=ties
     )
     assert model.maximum == "verified"
@@ -146,9 +146,7 @@ def test_cox_matches_glmnet(setting):
 def test_cox_ridge_matches_lifelines():
     x, c, Z = _rossi()
     sd = Z.std(0, ddof=1)
-    model = CoxPH.fit_penalised(
-        x, Z / sd, c=c, penalizer=0.05, standardise=False
-    )
+    model = CoxPH.fit(x, Z / sd, c=c, penalizer=0.05, standardise=False)
     # lifelines stops its Newton steps at its default precision: it is
     # within 7e-5 (relative) of this fit, which glmnet run to a 1e-20
     # threshold matches to 1e-6 (test_cox_matches_glmnet).
@@ -159,8 +157,8 @@ def test_standardise_is_the_same_as_scaling_by_hand():
     # standardise=True divides by the count-weighted sd with divisor N.
     x, c, Z = _rossi()
     sd = Z.std(0)
-    auto = CoxPH.fit_penalised(x, Z, c=c, penalizer=0.05, l1_ratio=0.5)
-    hand = CoxPH.fit_penalised(
+    auto = CoxPH.fit(x, Z, c=c, penalizer=0.05, l1_ratio=0.5)
+    hand = CoxPH.fit(
         x, Z / sd, c=c, penalizer=0.05, l1_ratio=0.5, standardise=False
     )
     np.testing.assert_allclose(auto.params, hand.params / sd, atol=1e-9)
@@ -170,13 +168,13 @@ def test_standardise_is_the_same_as_scaling_by_hand():
 def test_zero_penalty_is_the_unpenalised_fit():
     x, c, Z = _rossi()
     np.testing.assert_allclose(
-        CoxPH.fit_penalised(x, Z, c=c, penalizer=0.0).params,
+        CoxPH.fit(x, Z, c=c, penalizer=0.0).params,
         CoxPH.fit(x, Z, c=c).params,
         rtol=1e-7,
     )
     y = x[:200]
     np.testing.assert_allclose(
-        WeibullPH.fit_penalised(y, Z[:200], c=c[:200], penalizer=0.0).params,
+        WeibullPH.fit(y, Z[:200], c=c[:200], penalizer=0.0).params,
         WeibullPH.fit(y, Z[:200], c=c[:200]).params,
         rtol=1e-5,
     )
@@ -188,11 +186,11 @@ def test_per_coefficient_penalty_and_units():
     x, c, Z = _rossi()
     pen = np.full(7, 0.1)
     pen[1] = 0.0  # age
-    model = CoxPH.fit_penalised(x, Z, c=c, penalizer=pen, l1_ratio=1.0)
+    model = CoxPH.fit(x, Z, c=c, penalizer=pen, l1_ratio=1.0)
     assert model.params[1] != 0
     Z2 = Z.copy()
     Z2[:, 1] *= 52.0  # age in weeks
-    model2 = CoxPH.fit_penalised(x, Z2, c=c, penalizer=pen, l1_ratio=1.0)
+    model2 = CoxPH.fit(x, Z2, c=c, penalizer=pen, l1_ratio=1.0)
     np.testing.assert_allclose(model2.params[1] * 52.0, model.params[1])
     np.testing.assert_allclose(
         np.delete(model2.params, 1), np.delete(model.params, 1), atol=1e-9
@@ -204,10 +202,8 @@ def test_counts_equal_repetition():
     n = 1 + np.arange(x.size) % 3
     rep = np.repeat(np.arange(x.size), n)
     for fitter in (CoxPH, WeibullAFT):
-        counted = fitter.fit_penalised(
-            x, Z, c=c, n=n, penalizer=0.03, l1_ratio=0.7
-        )
-        expanded = fitter.fit_penalised(
+        counted = fitter.fit(x, Z, c=c, n=n, penalizer=0.03, l1_ratio=0.7)
+        expanded = fitter.fit(
             x[rep], Z[rep], c=c[rep], penalizer=0.03, l1_ratio=0.7
         )
         np.testing.assert_allclose(
@@ -235,7 +231,7 @@ def test_parametric_optimality_conditions(l1_ratio):
     c = (t > 15).astype(int)
     x = np.minimum(t, 15)
     lam = 0.04
-    model = WeibullAFT.fit_penalised(
+    model = WeibullAFT.fit(
         x, Z, c=c, penalizer=lam, l1_ratio=l1_ratio, standardise=False
     )
     assert model.maximum == "verified"
@@ -267,23 +263,23 @@ def test_parametric_optimality_conditions(l1_ratio):
 
 def test_effective_df_and_information_criteria():
     x, c, Z = _rossi()
-    lasso = CoxPH.fit_penalised(x, Z, c=c, penalizer=0.05, l1_ratio=1.0)
+    lasso = CoxPH.fit(x, Z, c=c, penalizer=0.05, l1_ratio=1.0)
     assert lasso.penalty.effective_df == pytest.approx(
         np.sum(lasso.params != 0)
     )
-    ridge = CoxPH.fit_penalised(x, Z, c=c, penalizer=0.05)
+    ridge = CoxPH.fit(x, Z, c=c, penalizer=0.05)
     assert 0 < ridge.penalty.effective_df < 7
     assert ridge.aic() == pytest.approx(
         2 * ridge.penalty.effective_df + 2 * ridge.neg_ll()
     )
-    weibull = WeibullAFT.fit_penalised(x, Z, c=c, penalizer=0.05)
+    weibull = WeibullAFT.fit(x, Z, c=c, penalizer=0.05)
     assert 2 < weibull.penalty.effective_df < 9
 
 
 def test_no_inference_and_saving():
     x, c, Z = _rossi()
     for fitter in (CoxPH, WeibullAFT):
-        model = fitter.fit_penalised(x, Z, c=c, penalizer=0.05, l1_ratio=1)
+        model = fitter.fit(x, Z, c=c, penalizer=0.05, l1_ratio=1)
         with pytest.raises(ValueError, match="fitted with a penalty"):
             model.covariance()
         with pytest.raises(ValueError, match="fitted with a penalty"):
@@ -300,7 +296,7 @@ def test_no_inference_and_saving():
         model.cb([10.0], Z[:1])
     with pytest.raises(ValueError, match="fitted with a penalty"):
         model.param_cb("alpha", method="lr")
-    cox = CoxPH.fit_penalised(x, Z, c=c)
+    cox = CoxPH._fit_penalised(x, Z, c=c)
     with pytest.raises(ValueError, match="fitted with a penalty"):
         cox.robust_summary()
 
@@ -308,13 +304,13 @@ def test_no_inference_and_saving():
 def test_refusals():
     x, c, Z = _rossi()
     with pytest.raises(ValueError, match="penalizer"):
-        CoxPH.fit_penalised(x, Z, c=c, penalizer=-1)
+        CoxPH.fit(x, Z, c=c, penalizer=-1)
     with pytest.raises(ValueError, match="one per covariate"):
-        CoxPH.fit_penalised(x, Z, c=c, penalizer=[0.1, 0.2])
+        CoxPH.fit(x, Z, c=c, penalizer=[0.1, 0.2])
     with pytest.raises(ValueError, match="l1_ratio"):
-        WeibullAFT.fit_penalised(x, Z, c=c, l1_ratio=2)
+        WeibullAFT._fit_penalised(x, Z, c=c, l1_ratio=2)
     with pytest.raises(ValueError, match="standardise"):
-        WeibullAFT.fit_penalised(x, Z, c=c, standardise="yes")
+        WeibullAFT._fit_penalised(x, Z, c=c, standardise="yes")
     import autograd.numpy as anp
 
     def linear(Z, *params):
@@ -329,18 +325,18 @@ def test_refusals():
         phi_param_map=lambda Z: {f"beta_{i}": i for i in range(Z.shape[1])},
     )
     with pytest.raises(ValueError, match="custom phi"):
-        custom.fit_penalised(x, Z[:, :1], c=c)
+        custom._fit_penalised(x, Z[:, :1], c=c)
 
 
 def test_from_a_dataframe():
     df = rossi_with_censoring()
-    model = CoxPH.fit_penalised(
+    model = CoxPH.fit(
         x=df["week"], Z=df[COLS], c=df["censored"], penalizer=0.05
     )
     assert model.feature_names == COLS or model.feature_names is None
     np.testing.assert_allclose(
         model.params,
-        CoxPH.fit_penalised(
+        CoxPH.fit(
             df["week"].to_numpy(),
             df[COLS].to_numpy(float),
             c=df["censored"].to_numpy(),
@@ -439,7 +435,7 @@ def _rossi_start_stop():
 def test_stratified_cox_matches_glmnet(setting):
     ties, lam, alpha = setting
     x, c, Z, wexp = _rossi_strata()
-    model = CoxPH.fit_penalised(
+    model = CoxPH.fit(
         x,
         Z,
         c=c,
@@ -457,7 +453,7 @@ def test_stratified_cox_matches_glmnet(setting):
 
 def test_stratified_zero_penalty_is_the_stratified_fit():
     x, c, Z, wexp = _rossi_strata()
-    pen = CoxPH.fit_penalised(x, Z, c=c, strata=wexp, penalizer=0.0)
+    pen = CoxPH.fit(x, Z, c=c, strata=wexp, penalizer=0.0)
     fit = CoxPH.fit(x, Z, c=c, strata=wexp)
     np.testing.assert_allclose(pen.params, fit.params, rtol=1e-7)
     # The same baseline in each stratum, and the same predictions.
@@ -474,9 +470,9 @@ def test_stratified_penalty_scale_is_over_every_stratum():
     # N is the units over all the strata, and the covariates are
     # standardised over all the rows, not within each stratum.
     x, c, Z, wexp = _rossi_strata()
-    model = CoxPH.fit_penalised(x, Z, c=c, strata=wexp, penalizer=0.05)
+    model = CoxPH.fit(x, Z, c=c, strata=wexp, penalizer=0.05)
     np.testing.assert_allclose(model.penalty.scale, Z.std(0))
-    hand = CoxPH.fit_penalised(
+    hand = CoxPH.fit(
         x, Z / Z.std(0), c=c, strata=wexp, penalizer=0.05, standardise=False
     )
     np.testing.assert_allclose(model.params, hand.params / Z.std(0))
@@ -487,7 +483,7 @@ def test_penalised_cox_polish_reaches_a_stationary_point():
     # rounding, so the polish must judge it by the gradient: the answer
     # is stationary to rounding, not to where L-BFGS-B stopped.
     x, c, Z, wexp = _rossi_strata()
-    model = CoxPH.fit_penalised(
+    model = CoxPH.fit(
         x, Z / Z.std(0), c=c, strata=wexp, penalizer=0.05, standardise=False
     )
     N = float(x.size)
@@ -501,7 +497,7 @@ def test_start_stop_cox_matches_glmnet(setting):
     # Delayed entry: each row enters the risk sets at its start.
     ties, lam, alpha = setting
     start, stop, c, Z = _rossi_start_stop()
-    model = CoxPH.fit_penalised(
+    model = CoxPH.fit(
         stop,
         Z,
         c=c,
@@ -520,15 +516,15 @@ def test_cox_truncation_as_t_or_data():
     # t (and data holding the truncation) with no upper bound is tl.
     x, c, Z = _rossi()
     tl = np.where(np.arange(x.size) % 3 == 0, 0.5 * x, -np.inf)
-    by_tl = CoxPH.fit_penalised(x, Z, c=c, tl=tl, penalizer=0.05)
+    by_tl = CoxPH.fit(x, Z, c=c, tl=tl, penalizer=0.05)
     t = np.column_stack([tl, np.full(x.size, np.inf)])
-    by_t = CoxPH.fit_penalised(x, Z, c=c, t=t, penalizer=0.05)
+    by_t = CoxPH.fit(x, Z, c=c, t=t, penalizer=0.05)
     data = sp.SurpyvalData(x=x, c=c, tl=tl, Z=Z)
-    by_data = CoxPH.fit_penalised(data, penalizer=0.05)
+    by_data = CoxPH.fit(data, penalizer=0.05)
     np.testing.assert_array_equal(by_t.params, by_tl.params)
     np.testing.assert_array_equal(by_data.params, by_tl.params)
     assert not np.allclose(
-        by_tl.params, CoxPH.fit_penalised(x, Z, c=c, penalizer=0.05).params
+        by_tl.params, CoxPH.fit(x, Z, c=c, penalizer=0.05).params
     )
 
 
@@ -537,13 +533,13 @@ def test_cox_refuses_right_truncation():
     tr = x + 10.0
     match = "parametric penalised fit"
     with pytest.raises(ValueError, match=match):
-        CoxPH.fit_penalised(x, Z, c=c, tr=tr)
+        CoxPH._fit_penalised(x, Z, c=c, tr=tr)
     with pytest.raises(ValueError, match=match):
-        CoxPH.fit_penalised(x, Z, c=c, t=np.column_stack([0 * x, tr]))
+        CoxPH._fit_penalised(x, Z, c=c, t=np.column_stack([0 * x, tr]))
     with pytest.raises(ValueError, match=match):
-        CoxPH.fit_penalised(sp.SurpyvalData(x=x, c=c, tr=tr, Z=Z))
+        CoxPH._fit_penalised(sp.SurpyvalData(x=x, c=c, tr=tr, Z=Z))
     with pytest.raises(ValueError, match="once"):
-        CoxPH.fit_penalised(
+        CoxPH._fit_penalised(
             x, Z, c=c, tl=0 * x, t=np.column_stack([0 * x, tr])
         )
 
@@ -597,7 +593,7 @@ def test_parametric_truncated_optimality_conditions(which, l1_ratio):
     lo = kwargs.get("tl", np.full(x.size, -np.inf))
     hi = kwargs.get("tr", np.full(x.size, np.inf))
     lam = 0.04
-    model = WeibullAFT.fit_penalised(
+    model = WeibullAFT.fit(
         x,
         Z,
         c=c,
@@ -642,7 +638,7 @@ def test_tiny_penalty_is_the_truncated_fit(fitter, which):
     x, Z, c, tl, tr = _truncated_data()
     kwargs = _truncation_kwargs(which, tl, tr)
     fit = fitter.fit(x, Z, c=c, **kwargs)
-    pen = fitter.fit_penalised(x, Z, c=c, penalizer=1e-8, **kwargs)
+    pen = fitter.fit(x, Z, c=c, penalizer=1e-8, **kwargs)
     assert pen.maximum == "verified"
     assert pen.neg_ll() == pytest.approx(fit.neg_ll(), rel=1e-10)
     assert pen.neg_ll() <= fit.neg_ll() + 1e-9
@@ -657,19 +653,17 @@ def test_takes_weights_from_arrays_or_data():
     w = np.linspace(0.5, 2.0, x.size)
     data = sp.SurpyvalData(x=x, c=c, Z=Z, w=w)
     for fitter in (CoxPH, WeibullPH):
-        given = fitter.fit_penalised(x, Z, c=c, w=w, penalizer=0.05)
-        held = fitter.fit_penalised(data, penalizer=0.05)
+        given = fitter.fit(x, Z, c=c, w=w, penalizer=0.05)
+        held = fitter.fit(data, penalizer=0.05)
         assert given.weighted and held.weighted
         np.testing.assert_allclose(held.params, given.params, atol=1e-9)
 
 
 def test_refuses_robust_errors_and_tests():
     x, c, Z = _rossi()
-    cox = CoxPH.fit_penalised(x, Z, c=c, penalizer=0.05)
-    stratified = CoxPH.fit_penalised(
-        x, Z[:, 1:], c=c, strata=Z[:, 0], penalizer=0.05
-    )
-    weibull = WeibullPH.fit_penalised(x, Z, c=c, penalizer=0.05)
+    cox = CoxPH.fit(x, Z, c=c, penalizer=0.05)
+    stratified = CoxPH.fit(x, Z[:, 1:], c=c, strata=Z[:, 0], penalizer=0.05)
+    weibull = WeibullPH.fit(x, Z, c=c, penalizer=0.05)
     for model in (cox, stratified):
         with pytest.raises(ValueError, match="fitted with a penalty"):
             model.robust_covariance()
@@ -692,13 +686,11 @@ def test_refuses_robust_errors_and_tests():
 def test_information_criteria_count_the_effective_df(kind):
     x, c, Z = _rossi()
     if kind == "cox":
-        model = CoxPH.fit_penalised(x, Z, c=c, penalizer=0.05)
+        model = CoxPH.fit(x, Z, c=c, penalizer=0.05)
     elif kind == "stratified":
-        model = CoxPH.fit_penalised(
-            x, Z[:, 1:], c=c, strata=Z[:, 0], penalizer=0.05
-        )
+        model = CoxPH.fit(x, Z[:, 1:], c=c, strata=Z[:, 0], penalizer=0.05)
     else:
-        model = WeibullPH.fit_penalised(x, Z, c=c, penalizer=0.05)
+        model = WeibullPH.fit(x, Z, c=c, penalizer=0.05)
     k = model.penalty.effective_df
     n_events = float(np.sum(c == 0))
     nll = model.neg_ll()
@@ -715,10 +707,8 @@ def test_time_unit_does_not_change_the_coefficients():
     # does not depend on the unit of time (weeks or days here).
     x, c, Z = _rossi()
     for fitter in (CoxPH, WeibullPH, WeibullAFT):
-        weeks = fitter.fit_penalised(x, Z, c=c, penalizer=0.03, l1_ratio=0.5)
-        days = fitter.fit_penalised(
-            7 * x, Z, c=c, penalizer=0.03, l1_ratio=0.5
-        )
+        weeks = fitter.fit(x, Z, c=c, penalizer=0.03, l1_ratio=0.5)
+        days = fitter.fit(7 * x, Z, c=c, penalizer=0.03, l1_ratio=0.5)
         np.testing.assert_array_equal(
             weeks.params[-7:] == 0, days.params[-7:] == 0
         )
@@ -747,11 +737,11 @@ def test_zero_penalty_keeps_the_tie_method(tie_method):
     x, Z, c = _small()
     x = np.round(x, 1)
     assert np.unique(x[c == 0]).size < np.sum(c == 0)  # there are ties
-    pen = CoxPH.fit_penalised(x, Z, c=c, penalizer=0.0, tie_method=tie_method)
+    pen = CoxPH.fit(x, Z, c=c, penalizer=0.0, tie_method=tie_method)
     fit = CoxPH.fit(x, Z, c=c, tie_method=tie_method)
     np.testing.assert_allclose(pen.params, fit.params, rtol=1e-5)
     if tie_method == "efron":
-        default = CoxPH.fit_penalised(x, Z, c=c, penalizer=0.0)
+        default = CoxPH.fit(x, Z, c=c, penalizer=0.0)
         np.testing.assert_array_equal(default.params, pen.params)
     # The tie methods give different answers on these data.
     if tie_method == "breslow":
@@ -763,7 +753,7 @@ def test_unknown_tie_method_is_refused_by_name():
     """audit R-C: an unknown ``tie_method`` raises, naming it."""
     x, Z, c = _small()
     with pytest.raises(ValueError, match="'tie_method'.*'nope'"):
-        CoxPH.fit_penalised(x, Z, c=c, tie_method="nope")
+        CoxPH._fit_penalised(x, Z, c=c, tie_method="nope")
 
 
 def _mixed_censoring_data():
@@ -816,7 +806,7 @@ def test_parametric_optimality_conditions_every_censoring_and_counts(
     xl, xr, Z, c, n = _mixed_censoring_data()
     X = np.column_stack([xl, xr])
     lam = 0.04
-    model = WeibullAFT.fit_penalised(
+    model = WeibullAFT.fit(
         X, Z, c=c, n=n, penalizer=lam, l1_ratio=l1_ratio, standardise=False
     )
     assert model.maximum == "verified"
@@ -845,7 +835,7 @@ def test_parametric_optimality_conditions_every_censoring_and_counts(
     assert np.all(np.abs(g[2:][~nonzero]) <= l1 + 1e-6)
     assert b[0] > 0 and b[1] < 0
     rep = np.repeat(np.arange(n.size), n)
-    expanded = WeibullAFT.fit_penalised(
+    expanded = WeibullAFT.fit(
         X[rep],
         Z[rep],
         c=c[rep],
@@ -874,11 +864,11 @@ def test_interval_from_zero_is_taken_by_the_penalised_fit():
     c_left = c.copy()
     c_left[first] = -1
     for l1_ratio in (0.0, 0.5, 1.0):
-        model = WeibullAFT.fit_penalised(
+        model = WeibullAFT.fit(
             X, Z, c=c, penalizer=0.04, l1_ratio=l1_ratio, standardise=False
         )
         assert model.maximum == "verified"
-        same = WeibullAFT.fit_penalised(
+        same = WeibullAFT.fit(
             left,
             Z,
             c=c_left,
@@ -897,7 +887,7 @@ def test_summary_of_a_penalised_fit_has_estimates_without_inference():
     shows the estimates, with nan standard errors, bounds and p-values."""
     x, Z, c = _small()
     for fitter in (CoxPH, WeibullAFT):
-        model = fitter.fit_penalised(x, Z, c=c, penalizer=0.1)
+        model = fitter.fit(x, Z, c=c, penalizer=0.1)
         table = model.summary()
         if table.index.nlevels > 1:
             table = table.loc["coefficients"]
@@ -928,7 +918,7 @@ def test_penalised_round_trip_keeps_the_penalty_and_refusals(fitter):
     import pickle
 
     x, Z, c = _small()
-    model = fitter.fit_penalised(x, Z, c=c, penalizer=0.1, l1_ratio=0.5)
+    model = fitter.fit(x, Z, c=c, penalizer=0.1, l1_ratio=0.5)
     text = json.dumps(model.to_dict(), allow_nan=False)
     restored = [
         sp.from_dict(json.loads(text)),
@@ -964,14 +954,12 @@ def test_zero_and_huge_per_coefficient_penalties():
     on its own column (the objective in it is the unpenalised
     likelihood)."""
     x, Z, c = _small()
-    cox = CoxPH.fit_penalised(x, Z, c=c, penalizer=[0.0, 50.0], l1_ratio=1.0)
+    cox = CoxPH.fit(x, Z, c=c, penalizer=[0.0, 50.0], l1_ratio=1.0)
     assert cox.params[1] == 0
     np.testing.assert_allclose(
         cox.params[0], CoxPH.fit(x, Z[:, :1], c=c).params[0], rtol=1e-5
     )
-    weibull = WeibullPH.fit_penalised(
-        x, Z, c=c, penalizer=[0.0, 50.0], l1_ratio=1.0
-    )
+    weibull = WeibullPH.fit(x, Z, c=c, penalizer=[0.0, 50.0], l1_ratio=1.0)
     assert weibull.params[3] == 0
     np.testing.assert_allclose(
         weibull.params[:3],
@@ -989,10 +977,10 @@ def test_stratified_counts_equal_repetition_and_with_entry():
     strata = np.arange(x.size) % 2
     n = 1 + np.arange(x.size) % 3
     rep = np.repeat(np.arange(x.size), n)
-    counted = CoxPH.fit_penalised(
+    counted = CoxPH.fit(
         x, Z, c=c, n=n, strata=strata, penalizer=0.05, l1_ratio=0.5
     )
-    expanded = CoxPH.fit_penalised(
+    expanded = CoxPH.fit(
         x[rep],
         Z[rep],
         c=c[rep],
@@ -1004,9 +992,7 @@ def test_stratified_counts_equal_repetition_and_with_entry():
         counted.params, expanded.params, rtol=1e-6, atol=1e-9
     )
     tl = np.where(np.arange(x.size) % 4 == 0, 0.3 * x, 0.0)
-    model = CoxPH.fit_penalised(
-        x, Z, c=c, strata=strata, tl=tl, penalizer=0.05
-    )
+    model = CoxPH.fit(x, Z, c=c, strata=strata, tl=tl, penalizer=0.05)
     assert model.maximum == "verified"
     assert np.isfinite(model.penalty.effective_df)
     assert 0 < model.penalty.effective_df < 2
@@ -1050,7 +1036,7 @@ def test_shared_helper_without_a_hessian_reaches_the_glmnet_answer():
         np.testing.assert_allclose(
             fit.coefficients, ref, rtol=1e-6, atol=1e-10
         )
-        exact = CoxPH.fit_penalised(
+        exact = CoxPH.fit(
             x, Z, c=c, penalizer=lam, l1_ratio=alpha, tie_method="breslow"
         )
         assert exact.res.hessian == "exact"
@@ -1066,7 +1052,7 @@ def test_both_model_classes_share_the_penalised_mixin(fitter):
     )
 
     x, c, Z = _rossi()
-    model = fitter.fit_penalised(x, Z[:, :3], c=c, penalizer=0.1)
+    model = fitter.fit(x, Z[:, :3], c=c, penalizer=0.1)
     plain = fitter.fit(x, Z[:, :3], c=c)
     for m in (model, plain):
         assert isinstance(m, PenalisedModelMixin)

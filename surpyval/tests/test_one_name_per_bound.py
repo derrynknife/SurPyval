@@ -1,4 +1,5 @@
-"""One name per interval scale and per bound (v0.30).
+"""One name per interval scale and per bound (v0.30; the old names removed
+in v0.31).
 
 The scales of the confidence bounds had two names each: ``"exp"`` on the
 Kaplan-Meier, multi-state and competing-risks models and ``"log-log"`` on
@@ -6,9 +7,10 @@ the Cox curve for the same log(-log) scale, ``"normal"`` and ``"plain"``
 for the estimate itself; ``sf_diff`` had ``"linear"`` and
 ``"arcsine-sqrt"``. The names are now R's ``conf.type`` names. A few bound
 methods had names of their own (``R_cb``, ``parameter_cb``,
-``bootstrap_ci``), and seven functions took the level as ``alpha``. Every
-old spelling still works until v0.31, with a ``FutureWarning`` naming the
-new one, and gives the same numbers to the last digit.
+``bootstrap_ci``), and seven functions took the level as ``alpha``. v0.30
+deprecated the old spellings; since v0.31 each is refused with the error
+Python (or the option's own check) would raise, naming the new one and
+the release.
 """
 
 import warnings
@@ -30,12 +32,9 @@ def _quiet(call):
         return call()
 
 
-def _old(call, match):
-    with pytest.warns(FutureWarning, match=match) as caught:
-        out = call()
-    # It points at the caller's line, not inside the package
-    assert caught[0].filename == __file__
-    return out
+def _gone(call, match, error=ValueError):
+    with pytest.raises(error, match=match):
+        call()
 
 
 @pytest.fixture(scope="module")
@@ -45,12 +44,12 @@ def km():
 
 @pytest.mark.parametrize("old, new", [("exp", "log-log"), ("normal", "plain")])
 def test_kaplan_meier_cb_scale(km, old, new):
-    got = _old(
+    _gone(
         lambda: km.cb(Q, bound_type=old),
-        f"KaplanMeier.cb: bound_type='{old}' is deprecated .* v0.31; use "
-        f"bound_type='{new}'",
+        f"KaplanMeier.cb: bound_type='{old}' is not accepted: it was "
+        f"removed in v0.31; use bound_type='{new}'",
     )
-    assert_array_equal(got, _quiet(lambda: km.cb(Q, bound_type=new)))
+    _quiet(lambda: km.cb(Q, bound_type=new))
 
 
 def test_the_default_is_log_log(km):
@@ -62,19 +61,21 @@ def test_the_default_is_log_log(km):
 
 @pytest.mark.parametrize("old, new", [("exp", "log-log"), ("normal", "plain")])
 def test_band_and_quantile_cb_scale(km, old, new):
-    got = _old(lambda: km.band(bound_type=old), "KaplanMeier.band")
-    assert_array_equal(got, _quiet(lambda: km.band(bound_type=new)))
-    got = _old(lambda: km.quantile_cb(0.3, bound_type=old), "quantile_cb")
-    assert_array_equal(
-        got, _quiet(lambda: km.quantile_cb(0.3, bound_type=new))
+    _gone(lambda: km.band(bound_type=old), f"KaplanMeier.band.*'{new}'")
+    _gone(
+        lambda: km.quantile_cb(0.3, bound_type=old),
+        f"quantile_cb.*'{new}'",
     )
 
 
-def test_r_cb_is_cb_reversed_with_a_warning(km):
-    got = _old(lambda: km.R_cb(Q), r"R_cb is deprecated .* cb\(x, on='sf'\)")
-    assert_array_equal(got, np.fliplr(_quiet(lambda: km.cb(Q, on="sf"))))
-    got = _old(lambda: km.R_cb(Q, bound="upper"), "R_cb")
-    assert_array_equal(got, _quiet(lambda: km.cb(Q, bound="upper")))
+def test_r_cb_is_gone(km):
+    assert not hasattr(km, "R_cb")
+    _gone(
+        lambda: km.R_cb(Q),
+        r"no attribute 'R_cb': it was removed in v0.31; call "
+        r"cb\(x, on='sf'\)",
+        AttributeError,
+    )
 
 
 def test_plot_data_does_not_warn(km):
@@ -88,14 +89,14 @@ def test_plot_data_does_not_warn(km):
 def test_sf_diff_transform(old, new):
     a = sp.KaplanMeier.fit(X, c=C)
     b = sp.KaplanMeier.fit(X * 1.3, c=C)
-    got = _old(
+    _gone(
         lambda: sp.sf_diff(a, b, 5.0, transform=old),
-        f"sf_diff: transform='{old}' is deprecated",
+        f"sf_diff: transform='{old}' is not accepted: it was removed in "
+        f"v0.31; use transform='{new}'",
     )
-    want = _quiet(lambda: sp.sf_diff(a, b, 5.0, transform=new))
-    assert got["statistic"] == want["statistic"]
-    assert got["p_value"] == want["p_value"]
-    assert got["transform"] == new
+    assert _quiet(lambda: sp.sf_diff(a, b, 5.0, transform=new))[
+        "transform"
+    ] == (new)
 
 
 def test_competing_risks_cif_scale():
@@ -104,11 +105,9 @@ def test_competing_risks_cif_scale():
     )
     model = sp.CompetingRisks.fit(X, e)
     for old, new in (("exp", "log-log"), ("normal", "plain")):
-        got = _old(
-            lambda: model.cb(Q, "a", bound_type=old), "CompetingRisks.cb"
-        )
-        assert_array_equal(
-            got, _quiet(lambda: model.cb(Q, "a", bound_type=new))
+        _gone(
+            lambda: model.cb(Q, "a", bound_type=old),
+            f"CompetingRisks.cb.*'{new}'",
         )
 
 
@@ -117,16 +116,8 @@ def test_mcf_exp_was_the_log_scale():
     x = [1, 3, 5, 2, 6, 4, 7, 9]
     i = [1, 1, 1, 2, 2, 3, 3, 3]
     model = sp.NonParametricCounting.fit(x, i=i)
-    got = _old(
-        lambda: model.mcf_cb(4.0, bound_type="exp"), "use bound_type='log'"
-    )
-    assert_array_equal(
-        got, _quiet(lambda: model.mcf_cb(4.0, bound_type="log"))
-    )
-    got = _old(lambda: model.mcf_cb(4.0, bound_type="normal"), "'plain'")
-    assert_array_equal(
-        got, _quiet(lambda: model.mcf_cb(4.0, bound_type="plain"))
-    )
+    _gone(lambda: model.mcf_cb(4.0, bound_type="exp"), "use bound_type='log'")
+    _gone(lambda: model.mcf_cb(4.0, bound_type="normal"), "'plain'")
     assert_array_equal(
         _quiet(lambda: model.mcf_cb(4.0)),
         _quiet(lambda: model.mcf_cb(4.0, bound_type="log")),
@@ -136,11 +127,10 @@ def test_mcf_exp_was_the_log_scale():
 def test_cox_curve_scale():
     Z = np.array([[0.0], [1.0]] * 6)
     model = _quiet(lambda: sp.CoxPH.fit(X, Z, c=C))
-    got = _old(
+    _gone(
         lambda: model.cb(Q, [1.0], bound_type="normal"),
-        "bound_type='normal' is deprecated",
+        "bound_type='normal' is not accepted.*'plain'",
     )
-    assert_array_equal(got, model.cb(Q, [1.0], bound_type="plain"))
 
 
 def test_an_unknown_scale_is_still_refused(km):
@@ -159,12 +149,13 @@ def buckley_james():
 
 def test_buckley_james_param_cb(buckley_james):
     m = buckley_james
-    old = _old(
+    _gone(
         lambda: m.bootstrap_ci(0.1, n_boot=30, random_state=1),
-        r"BuckleyJamesModel.bootstrap_ci is deprecated .* param_cb",
+        r"no attribute 'bootstrap_ci': it was removed in v0.31; call "
+        r"param_cb\(",
+        AttributeError,
     )
     new = _quiet(lambda: m.param_cb(alpha_ci=0.1, n_boot=30, random_state=1))
-    assert_array_equal(old, new)
     # one coefficient, and one side at alpha is the two-sided end at 2 alpha
     name = m.parameter_names[0]
     assert_array_equal(
@@ -182,14 +173,15 @@ def test_quantile_regression_param_cb():
     t = np.exp(1.0 + 0.5 * z + 0.3 * rng.normal(size=200))
     c = (t > 20).astype(int)
     m = sp.QuantileRegression.fit(np.minimum(t, 20), z, c=c)
-    old = _old(
+    _gone(
         lambda: m.bootstrap_ci(0.5, 0.1, n_boot=30, random_state=1),
-        r"QuantileRegressionModel.bootstrap_ci is deprecated",
+        r"no attribute 'bootstrap_ci': it was removed in v0.31; call "
+        r"param_cb\(.*tau=tau\)",
+        AttributeError,
     )
     new = _quiet(
         lambda: m.param_cb(alpha_ci=0.1, n_boot=30, random_state=1, tau=0.5)
     )
-    assert_array_equal(old, new)
     upper = m.param_cb(
         "Intercept", 0.05, "upper", n_boot=30, random_state=1, tau=0.5
     )
@@ -202,11 +194,13 @@ def test_distributional_param_cb_with_rows():
     x = 10 * np.exp(-0.5 * load) * rng.weibull(1.2 * np.exp(load))
     m = sp.WeibullDistributional.fit(x, load)
     rows = [[0.0], [1.0]]
-    old = _old(
+    _gone(
         lambda: m.parameter_cb("beta", rows),
-        r"parameter_cb is deprecated .* param_cb\(name, Z=Z",
+        r"no attribute 'parameter_cb': it was removed in v0.31; call "
+        r"param_cb\(name, Z=Z",
+        AttributeError,
     )
-    assert_array_equal(old, _quiet(lambda: m.param_cb("beta", Z=rows)))
+    assert np.shape(_quiet(lambda: m.param_cb("beta", Z=rows))) == (2, 2)
     # without Z it is the fitted parameter's bound, as before
     name = m.parameter_names[0]
     assert np.shape(m.param_cb(name)) == (2,)
@@ -214,19 +208,41 @@ def test_distributional_param_cb_with_rows():
 
 def test_diagnose_alpha():
     m = sp.CoxPH.fit(X, np.array([[0.0], [1.0]] * 6), c=C)
-    with pytest.warns(FutureWarning, match="'alpha' is deprecated .* v0.31"):
-        old = m.diagnose(alpha=0.01)
-    new = _quiet(lambda: m.diagnose(alpha_ci=0.01))
-    assert old.table.equals(new.table)
+    _gone(
+        lambda: m.diagnose(alpha=0.01),
+        "unexpected keyword argument 'alpha': it was removed in v0.31; use "
+        "'alpha_ci'",
+        TypeError,
+    )
+    _quiet(lambda: m.diagnose(alpha_ci=0.01))
 
 
-def test_concordance_alpha():
+@pytest.mark.parametrize(
+    "call",
+    [
+        "compare_concordance",
+        "compare_predictions",
+        "calibration_curve",
+        "falls",
+        "diagnose",
+    ],
+)
+def test_alpha_is_gone(call):
+    from surpyval.diagnostics import registry
+    from surpyval.diagnostics.aalen_additive import falls
+    from surpyval.diagnostics.calibration import calibration_curve
     from surpyval.metrics import compare_concordance
+    from surpyval.recurrent.prediction import compare_predictions
 
-    a, b = -X, -np.sqrt(X) + 0.1 * C
-    with pytest.warns(FutureWarning, match="use 'alpha_ci'"):
-        old = compare_concordance(X, C, a, b, alpha=0.1)
-    new = _quiet(lambda: compare_concordance(X, C, a, b, alpha_ci=0.1))
-    assert str(old) == str(new)
-    with pytest.raises(ValueError, match="pass 'alpha_ci' only"):
-        compare_concordance(X, C, a, b, alpha=0.1, alpha_ci=0.1)
+    f = {
+        "compare_concordance": compare_concordance,
+        "compare_predictions": compare_predictions,
+        "calibration_curve": calibration_curve,
+        "falls": falls,
+        "diagnose": registry.diagnose,
+    }[call]
+    _gone(
+        lambda: f(None, alpha=0.1),
+        "'alpha': it was removed in v0.31; use 'alpha_ci'",
+        TypeError,
+    )

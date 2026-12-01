@@ -10,8 +10,8 @@ estimator accepts arbitrary combinations of observed, censored, and truncated
 data** through one consistent input convention (the "xcnt" data model). Fit a
 model, then call `sf`/`ff`/`hf`/`Hf`/`df`/`qf` on it.
 
-This skill describes SurPyval 0.30. Check the installed version with
-`surpyval.__version__`; a note marked **0.22** to **0.30** says the release
+This skill describes SurPyval 0.31. Check the installed version with
+`surpyval.__version__`; a note marked **0.22** to **0.31** says the release
 whose behaviour it describes, which earlier versions do not share.
 Import as `import surpyval` (commonly `import surpyval as sp`). Every code
 block below runs as written (`surpyval/tests/test_skill.py` executes them).
@@ -46,10 +46,11 @@ always `random_state`, bootstrap sizes `n_boot`, times `x` and probabilities
 `TypeError`. **0.30:** the scale of a pointwise bound, `bound_type=`, has R's
 `conf.type` names everywhere: `"log-log"` (the default of the non-parametric,
 Cox, competing-risks and multi-state curves), `"log"` (the MCF's default),
-`"plain"`, `"logit"`, `"arcsine"`; `"exp"` and `"normal"` warn until 0.31. A
-model's coefficient bounds are `param_cb` (Buckley-James and quantile
-regression too; `bootstrap_ci` warns), and `diagnose`, `compare_concordance`,
-`compare_predictions` and `calibration_curve` take `alpha_ci`.
+`"plain"`, `"logit"`, `"arcsine"`; `"exp"` and `"normal"` are refused since
+0.31. A model's coefficient bounds are `param_cb` (Buckley-James and quantile
+regression too; `bootstrap_ci` is removed in 0.31), and `diagnose`,
+`compare_concordance`, `compare_predictions` and `calibration_curve` take
+`alpha_ci`.
 
 `sp.fit_best(x, ...)` fits the continuous candidates and returns the best by
 AIC (or `metric="bic"`, `"aic_c"`, `"neg_ll"`). **0.23:** a mixture is a

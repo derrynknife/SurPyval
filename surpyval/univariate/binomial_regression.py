@@ -1073,6 +1073,7 @@ class BinomialRegression_:
         demands: npt.ArrayLike,
         Z: Any = None,
         link: str = "logit",
+        w: Any = None,
     ) -> BinomialRegressionModel:
         """Fit the probability of failing on a demand to each row's
         failures and demands.
@@ -1089,6 +1090,10 @@ class BinomialRegression_:
             None fits the intercept alone.
         link : str, optional
             ``"logit"`` (the default), ``"probit"`` or ``"cloglog"``.
+        w : array like, optional
+            Weights: refused (not built), naming the models that take
+            them; rows alike are one row with their failures and demands
+            added.
 
         Returns
         -------
@@ -1118,6 +1123,10 @@ class BinomialRegression_:
         >>> model.params.round(4)
         array([-2.2086,  0.0327])
         """
+        if w is not None:
+            from surpyval.utils.weights import refuse_unsupported_weights
+
+            raise refuse_unsupported_weights(self)
         if link not in LINKS:
             raise ValueError(
                 f"link must be one of {LINKS}, got {link!r}: logit is the "
@@ -1150,9 +1159,11 @@ class BinomialRegression_:
         demands_col: str = "demands",
         Z_cols: str | list[str] | None = None,
         link: str = "logit",
+        w_col: str | None = None,
     ) -> BinomialRegressionModel:
         """Fit from a DataFrame: the failures, demands and covariate
-        columns by name (``Z_cols``, none by default), as :meth:`fit`.
+        columns by name (``Z_cols``, none by default), as :meth:`fit`
+        (which refuses weights, so ``w_col`` is refused too).
 
         Examples
         --------
@@ -1165,6 +1176,10 @@ class BinomialRegression_:
         >>> model.parameter_names
         ['intercept', 'temp']
         """
+        if w_col is not None:
+            from surpyval.utils.weights import refuse_unsupported_weights
+
+            raise refuse_unsupported_weights(self, "fit_from_df", "w_col")
         for name, col in (
             ("failures_col", failures_col),
             ("demands_col", demands_col),

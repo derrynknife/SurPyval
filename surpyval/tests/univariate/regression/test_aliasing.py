@@ -361,8 +361,8 @@ def test_lin_ying_and_buckley_james(fitter, kind):
             model.p_values[3]
         )
     else:
-        ci = model.bootstrap_ci(n_boot=10, random_state=0)
-        ref_ci = ref.bootstrap_ci(n_boot=10, random_state=0)
+        ci = model.param_cb(n_boot=10, random_state=0)
+        ref_ci = ref.param_cb(n_boot=10, random_state=0)
         np.testing.assert_allclose(ci[:3], ref_ci, rtol=1e-10)
         assert np.isnan(ci[3]).all()
 

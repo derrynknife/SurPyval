@@ -12,8 +12,9 @@ l1_ratio=0.5)``, ``fit(..., firth=True)``.
 :func:`penalty_argument` decorates a ``fit`` with those arguments. Without
 them the fit is the fit it was; with them it is the penalised twin's,
 called with every argument the caller gave, so a penalised call gives the
-twin's model to the last digit. :func:`penalised_entry` keeps the twin's
-old public name working, with a ``FutureWarning``, until v0.31.
+twin's model to the last digit. :func:`penalised_entry` declares the
+twin's old public name, deprecated in v0.30 and removed in v0.31: using it
+raises the ``AttributeError`` Python would, naming what to call.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ import inspect
 from collections.abc import Callable
 from typing import Any, TypeVar
 
-from surpyval.utils.deprecation import REMOVED_IN, RenamedAttribute
+from surpyval.utils.removed_names import RemovedName, removed_message
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -243,39 +244,31 @@ def _only_with_penalty(
     return ""
 
 
-def penalised_entry(new: str, advice: str) -> RenamedAttribute:
+def penalised_entry(new: str, advice: str) -> RemovedName:
     """
     The old public name of a penalised fit, now the private ``new``:
     ``fit_penalised`` and its kin, deprecated in v0.30 because the penalty
-    is an argument of the fit. Declare it on the class under the old name,
-    ``fit_penalised = penalised_entry("_fit_penalised", "call fit(...,
-    penalizer=0.1)")``. Calling it warns with a ``FutureWarning`` that
-    says what to call, and runs the private method, so the model is the
-    same to the last digit until v0.31 removes it.
+    is an argument of the fit, and removed in v0.31. Declare it on the
+    class under the old name, ``fit_penalised = penalised_entry(
+    "_fit_penalised", "call fit(..., penalizer=...)")``. Reading it raises
+    an ``AttributeError`` that names the fitter as users write it and
+    says what to call.
     """
-    return _PenalisedEntry(new, REMOVED_IN, FutureWarning, advice=advice)
+    return _PenalisedEntry(advice, "0.31")
 
 
-class _PenalisedEntry(RenamedAttribute):
-    """A :class:`RenamedAttribute` that names the fitter as users write it
+class _PenalisedEntry(RemovedName):
+    """A :class:`RemovedName` that names the fitter as users write it
     (``WeibullPH``, not its class ``ProportionalHazardsFitter``)."""
 
     def __get__(self, obj: Any, owner: type | None = None) -> Any:
         owner = type(obj) if owner is None else owner
-        if obj is None and self.new not in dir(owner):
-            return self
-        import warnings
-
-        from surpyval.utils.warnings import caller_stacklevel
-
         who = _owner_name(owner if obj is None else obj)
-        warnings.warn(
-            f"{who}.{self.old} is deprecated and will be removed in "
-            f"v{self.removed_in}; {self.advice}.",
-            self.category,
-            stacklevel=caller_stacklevel(),
+        raise AttributeError(
+            removed_message(
+                f"{who} has no attribute {self.name!r}", self.entry
+            )
         )
-        return getattr(owner if obj is None else obj, self.new)
 
 
-__all__ = ["penalty_argument", "penalised_entry", "REMOVED_IN"]
+__all__ = ["penalty_argument", "penalised_entry"]

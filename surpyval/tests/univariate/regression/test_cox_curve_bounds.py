@@ -7,7 +7,7 @@ import inspect
 import numpy as np
 import pandas as pd
 import pytest
-from numpy.testing import assert_allclose, assert_array_equal
+from numpy.testing import assert_allclose
 from scipy.stats import norm
 
 import surpyval as sp
@@ -121,13 +121,12 @@ def test_one_sided_and_transformed(model):
     assert_allclose(ff, 1 - two[:, ::-1], atol=1e-15)
     Hf = model.cb(TIMES, ROW, on="Hf", alpha_ci=0.1)
     assert_allclose(Hf, -np.log(two[:, ::-1]), atol=1e-12)
-    # The names used until v0.30 are accepted, with a warning
-    with pytest.warns(FutureWarning, match="bound_type='exp' is deprecated"):
-        old = model.cb(TIMES, ROW, bound_type="exp")
-    assert_array_equal(old, model.cb(TIMES, ROW, bound_type="log-log"))
-    with pytest.warns(FutureWarning, match="use bound_type='plain'"):
-        old = model.cb(TIMES, ROW, bound_type="normal")
-    assert_array_equal(old, model.cb(TIMES, ROW, bound_type="plain"))
+    # The names used until v0.30 were removed in v0.31: each is refused,
+    # naming the new one
+    with pytest.raises(ValueError, match="use bound_type='log-log'"):
+        model.cb(TIMES, ROW, bound_type="exp")
+    with pytest.raises(ValueError, match="use bound_type='plain'"):
+        model.cb(TIMES, ROW, bound_type="normal")
 
 
 def test_rows_pair_with_times_and_missing_values_give_nan(model):
@@ -182,7 +181,7 @@ def test_refusals(model, rossi):
     with pytest.raises(ValueError, match="Refit the model"):
         restored.cb(10.0, ROW)
     x, c, Z = rossi
-    penalised = sp.CoxPH.fit_penalised(x, Z, c=c, penalizer=0.1)
+    penalised = sp.CoxPH.fit(x, Z, c=c, penalizer=0.1)
     with pytest.raises(ValueError):
         penalised.cb(10.0, ROW)
 

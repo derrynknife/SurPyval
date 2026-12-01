@@ -106,10 +106,10 @@ def test_single_covariate():
     assert np.allclose(m.beta, beta, atol=0.08)
 
 
-def test_bootstrap_ci_brackets_estimate():
+def test_bootstrap_bounds_bracket_estimate():
     x, Z, c, beta = _aft_data(2000, 7)
     m = BuckleyJames.fit(x, Z, c=c)
-    ci = m.bootstrap_ci(n_boot=120, random_state=0)
+    ci = m.param_cb(n_boot=120, random_state=0)
     assert ci.shape == (2, 2)
     assert np.all(ci[:, 0] <= m.beta) and np.all(m.beta <= ci[:, 1])
     assert np.all(ci[:, 0] <= ci[:, 1])
@@ -176,8 +176,8 @@ def test_buckley_james_bootstrap_equals_expanded_data():
         np.repeat(x, n), np.repeat(Z, n, axis=0), c=np.repeat(c, n)
     )
     np.testing.assert_allclose(
-        a.bootstrap_ci(random_state=3, n_boot=50),
-        b.bootstrap_ci(random_state=3, n_boot=50),
+        a.param_cb(random_state=3, n_boot=50),
+        b.param_cb(random_state=3, n_boot=50),
     )
 
 
@@ -241,6 +241,6 @@ def test_760_the_fit_does_not_depend_on_the_row_order():
     b = BuckleyJames.fit(x[order], Z[order], c=c[order], n=n[order])
     np.testing.assert_array_equal(a.beta, b.beta)
     np.testing.assert_array_equal(
-        a.bootstrap_ci(n_boot=20, random_state=1),
-        b.bootstrap_ci(n_boot=20, random_state=1),
+        a.param_cb(n_boot=20, random_state=1),
+        b.param_cb(n_boot=20, random_state=1),
     )

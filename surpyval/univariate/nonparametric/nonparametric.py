@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import numbers
-import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -13,6 +12,7 @@ from surpyval.distribution import NonParametricDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.record_predict import PredictsRecordsMixin
+from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import axis_label
@@ -328,7 +328,7 @@ class NonParametric(
           containing x, the last one);
         - outside ``[lower, upper]``, NaN.
 
-        ``cb`` (and ``R_cb`` and ``bootstrap_cb``) follow the same rule,
+        ``cb`` (and ``bootstrap_cb``) follow the same rule,
         collapsing onto the estimate's initial value before the first
         observed value and carrying the bounds at the last one. ``band``
         is unchanged: it is defined only between the first and last
@@ -410,8 +410,8 @@ class NonParametric(
         the step ``sf`` has a value there (#665); below the first value
         the step estimate is exactly ``start`` (``sf`` 1), so its bounds
         collapse onto it, as ``sf`` gives (the interpolated forms are NaN
-        there, as their ``sf`` is). ``cb``, ``R_cb`` and ``bootstrap_cb``
-        all go through here so that they agree outside the data:
+        there, as their ``sf`` is). ``cb`` and ``bootstrap_cb``
+        go through here so that they agree outside the data:
         ``bootstrap_cb`` used to carry its step convention past the last
         value (#452)."""
         first, last = float(self.x[0]), float(self.x[-1])
@@ -991,7 +991,7 @@ class NonParametric(
         )
         _check_bound(bound)
         _check_interp(interp)
-        # Bounded here too (``R_cb`` is) so that 'ff' and 'Hf' start at
+        # Bounded here too so that 'ff' and 'Hf' start at
         # 0.0, not at -log(1) = -0.0.
         return self._bounds_within_support(
             x,
@@ -1045,42 +1045,13 @@ class NonParametric(
 
         return cb
 
-    @keeps_query_shape
-    def R_cb(
-        self,
-        x: npt.ArrayLike,
-        bound: str = "two-sided",
-        interp: str = "step",
-        alpha_ci: float = 0.05,
-        bound_type: str = "log-log",
-        dist: str = "z",
-    ) -> npt.NDArray:
-        r"""
-        Deprecated in v0.30, and removed in v0.31: call
-        ``cb(x, on="sf")``, which takes the same arguments and returns a
-        two-sided result as ``[lower, upper]``, where this returns
-        ``[upper, lower]``.
-
-        Confidence bounds of the survival function. Outside the data they
-        are those of ``cb`` (1 below the first value for the step
-        estimate, NaN with a warning above the last). With a support set
-        (see ``set_support``) they are 1 from ``lower`` to the first
-        value, the bounds at the last value from there to ``upper``, and
-        NaN outside.
-        """
-        from surpyval.utils.deprecation import REMOVED_IN
-        from surpyval.utils.warnings import caller_stacklevel
-
-        warnings.warn(
-            f"{self._display_name()}.R_cb is deprecated and will be removed "
-            f"in v{REMOVED_IN}; call cb(x, on='sf'), which takes the "
-            "same arguments. Its two-sided columns are [lower, upper]; "
-            "R_cb's are [upper, lower].",
-            FutureWarning,
-            stacklevel=caller_stacklevel(),
-        )
-        bound_type = self._scale_name("R_cb", bound_type)
-        return self._survival_cb(x, bound, interp, alpha_ci, bound_type, dist)
+    #: Removed in v0.31 (deprecated in v0.30).
+    R_cb = RemovedName(
+        "call cb(x, on='sf'), which takes the same arguments; its "
+        "two-sided columns are [lower, upper], where R_cb's were "
+        "[upper, lower]",
+        "0.31",
+    )
 
     def _display_name(self) -> str:
         """The estimator's name as a user writes it (``KaplanMeier``)."""

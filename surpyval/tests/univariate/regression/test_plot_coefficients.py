@@ -285,7 +285,7 @@ def test_penalised_model_has_estimates_and_no_intervals():
     import warnings
 
     x, Z, c = _small()
-    model = sp.CoxPH.fit_penalised(x, Z, c=c, penalizer=0.1)
+    model = sp.CoxPH.fit(x, Z, c=c, penalizer=0.1)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         out = sp.plot_coefficients(model)

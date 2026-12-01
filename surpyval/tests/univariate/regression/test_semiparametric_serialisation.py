@@ -177,12 +177,12 @@ def test_buckley_james_round_trip():
     assert np.allclose(model.beta, restored.beta)
 
 
-def test_buckley_james_bootstrap_ci_survives_round_trip():
+def test_buckley_james_bootstrap_bounds_survive_round_trip():
     x, Z, c = _semipar_data(seed=5)
     model = BuckleyJames.fit(x, Z, c=c)
     restored = BuckleyJamesModel.from_dict(model.to_dict())
-    ci1 = model.bootstrap_ci(n_boot=50, random_state=1)
-    ci2 = restored.bootstrap_ci(n_boot=50, random_state=1)
+    ci1 = model.param_cb(n_boot=50, random_state=1)
+    ci2 = restored.param_cb(n_boot=50, random_state=1)
     assert np.allclose(ci1, ci2)
 
 

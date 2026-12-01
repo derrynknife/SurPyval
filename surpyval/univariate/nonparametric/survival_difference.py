@@ -17,8 +17,8 @@ if TYPE_CHECKING:
 #: The same names as ``cb``'s ``bound_type`` (v0.30; "linear" and
 #: "arcsine-sqrt" until then).
 TRANSFORMS = ("log-log", "log", "plain", "arcsine", "logit")
-#: The names of the transforms until v0.30.
-_RENAMED = {"linear": "plain", "arcsine-sqrt": "arcsine"}
+#: The names of the transforms until v0.30, removed in v0.31.
+_REMOVED = {"linear": "plain", "arcsine-sqrt": "arcsine"}
 
 
 def _at(model: NonParametric, name: str, x: float) -> tuple[float, float]:
@@ -168,9 +168,11 @@ def sf_diff(
     """
     from scipy.stats import chi2, norm
 
-    from surpyval.utils.deprecation import renamed_value
+    from surpyval.utils.removed_names import removed_value
 
-    transform = renamed_value("sf_diff", "transform", transform, _RENAMED)
+    transform = removed_value(
+        "sf_diff", "transform", transform, _REMOVED, "0.31"
+    )
     check_option("transform", transform, TRANSFORMS)
     check_alpha_ci(alpha_ci)
     try:

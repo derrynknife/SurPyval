@@ -305,7 +305,7 @@ def test_exact_ties_and_penalised_fits_refuse_weights(data):
             *args, w=data["w"], tie_method="exact"
         )
     with pytest.raises(ValueError, match="does not take weights"):
-        CompetingRisksProportionalHazards.fit_penalised(*args, w=data["w"])
+        CompetingRisksProportionalHazards._fit_penalised(*args, w=data["w"])
 
 
 # -- saving, DataFrames and SurpyvalData --------------------------------

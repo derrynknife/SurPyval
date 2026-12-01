@@ -12,6 +12,9 @@ changelog:
 - :class:`RemovedName`, a removed attribute of a class;
 - :func:`removed_arguments`, a function's or method's keyword arguments
   (``NHPPProportionalIntensity.fit(dist=)``);
+- :func:`removed_value`, an option's old spelling
+  (``KaplanMeier.cb(bound_type="exp")``, removed in v0.31), which raises
+  the ``ValueError`` an unknown value would, naming the new spelling;
 - :data:`REMOVED_TOP_LEVEL`, the package's own old names (read by
   ``surpyval.__getattr__``), with :func:`from_import` so that
   ``from surpyval import RecurrentEventData`` keeps the message.
@@ -38,6 +41,8 @@ __all__ = [
     "raise_removed",
     "removed_arguments",
     "removed_message",
+    "removed_value",
+    "SURVIVAL_SCALE_REMOVED",
 ]
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -170,6 +175,50 @@ def removed_arguments(
         return wrapper  # type: ignore[return-value]
 
     return decorate
+
+
+#: The old names of the survival-scale bounds (log(-log) and the
+#: estimate itself), deprecated in v0.30 for R's names and removed in v0.31.
+SURVIVAL_SCALE_REMOVED: dict[str, str] = {"exp": "log-log", "normal": "plain"}
+
+
+def removed_value(
+    where: str,
+    argument: str,
+    value: Any,
+    renames: dict[str, str],
+    removed_in: str,
+) -> Any:
+    """
+    ``value`` of the option ``argument``, or, for a removed spelling (a key
+    of ``renames``), the ``ValueError`` an unknown value raises, naming the
+    spelling that replaced it and the release that removed it. Any other
+    value is returned as it is, for the option's own check.
+
+    Examples
+    --------
+    >>> from surpyval.utils.removed_names import removed_value
+    >>> removed_value("KaplanMeier.cb", "bound_type", "plain",
+    ...               {"normal": "plain"}, "0.31")
+    'plain'
+    >>> removed_value("KaplanMeier.cb", "bound_type", "normal",
+    ...               {"normal": "plain"}, "0.31")
+    Traceback (most recent call last):
+    ...
+    ValueError: KaplanMeier.cb: bound_type='normal' is not accepted: it was removed in v0.31; use bound_type='plain' (the same scale and the same result)
+    """  # noqa: E501
+    if not isinstance(value, str) or value not in renames:
+        return value
+    raise ValueError(
+        removed_message(
+            f"{where}: {argument}={value!r} is not accepted",
+            (
+                f"use {argument}={renames[value]!r} (the same scale and the "
+                "same result)",
+                removed_in,
+            ),
+        )
+    )
 
 
 try:

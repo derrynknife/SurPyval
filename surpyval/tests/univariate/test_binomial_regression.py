@@ -292,3 +292,16 @@ def test_summary_and_repr(model):
         warnings.simplefilter("error")
         text = repr(model)
     assert "Binomial Regression" in text and model.link in text
+
+
+def test_weights_are_refused_naming_the_models_that_take_them():
+    from surpyval.utils.weights import WeightedRefusal
+
+    with pytest.raises(WeightedRefusal) as caught:
+        sp.BinomialRegression.fit([3, 6], [100, 100], w=[1.0, 2.0])
+    message = str(caught.value)
+    assert message.startswith("BinomialRegression.fit does not take weights")
+    assert "WeibullPH" in message
+    df = pd.DataFrame({"failures": [3, 6], "demands": [100, 100], "w": [1, 2]})
+    with pytest.raises(WeightedRefusal, match=r"fit_from_df .*\(w_col\)"):
+        sp.BinomialRegression.fit_from_df(df, w_col="w")

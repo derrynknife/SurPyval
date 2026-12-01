@@ -344,3 +344,29 @@ def test_refusals(small):
         ParametricPanelMultiState.fit(transitions=TM, clock="back", **small)
     with pytest.raises(ValueError, match="transitions"):
         ParametricPanelMultiState.fit(**small)
+
+
+@pytest.mark.parametrize(
+    "fitter, spells",
+    [
+        ("ParametricPanelMultiState", "ParametricMultiState"),
+        (
+            "ParametricPanelMultiStateRegression",
+            "ParametricMultiStateRegression",
+        ),
+    ],
+)
+@pytest.mark.parametrize("method", ["fit_bayes", "fit_bayes_from_df"])
+def test_no_bayesian_fit_to_visits(fitter, spells, method):
+    # The spell models' fit_bayes, inherited, read visits as spells (the
+    # states as events) and failed far from the cause, or fitted the wrong
+    # likelihood; it refuses, naming what to use.
+    import surpyval.multistate as ms
+
+    cls = getattr(ms, fitter)
+    with pytest.raises(NotImplementedError) as caught:
+        getattr(cls, method)([0.0, 1.0, 2.0], ["a", "a", "b"], [1, 1, 1])
+    message = str(caught.value)
+    assert message.startswith(f"{fitter} has no {method}: ")
+    assert f"Use {fitter}.fit (or fit_from_df)" in message
+    assert f"{spells}.fit_bayes on the spells" in message

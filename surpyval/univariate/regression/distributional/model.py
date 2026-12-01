@@ -10,6 +10,7 @@ import numpy.typing as npt
 
 from surpyval.serialisation import stamp_schema
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -660,31 +661,10 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             name, Z, alpha_ci, bound, method, n_boot, random_state
         )
 
-    def parameter_cb(
-        self,
-        name: str,
-        Z: npt.ArrayLike | pd.DataFrame,
-        alpha_ci: float = 0.05,
-        bound: str = "two-sided",
-        method: str = "wald",
-        n_boot: int = 200,
-        random_state: Any = None,
-    ) -> npt.NDArray:
-        """Deprecated in v0.30, removed in v0.31: call
-        ``param_cb(name, Z=Z, ...)``, which gives the same bounds."""
-        from surpyval.utils.deprecation import REMOVED_IN
-        from surpyval.utils.warnings import caller_stacklevel
-
-        warnings.warn(
-            f"{type(self).__name__}.parameter_cb is deprecated and will be "
-            f"removed in v{REMOVED_IN}; call param_cb(name, Z=Z, ...), "
-            "which gives the same bounds.",
-            FutureWarning,
-            stacklevel=caller_stacklevel(),
-        )
-        return self._parameter_at_rows_cb(
-            name, Z, alpha_ci, bound, method, n_boot, random_state
-        )
+    #: Removed in v0.31 (deprecated in v0.30).
+    parameter_cb = RemovedName(
+        "call param_cb(name, Z=Z, ...), which gives the same bounds", "0.31"
+    )
 
     def _parameter_at_rows_cb(
         self,

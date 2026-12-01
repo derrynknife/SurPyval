@@ -374,9 +374,7 @@ def test_simulated_data_as_rows():
     np.testing.assert_array_equal(
         R.CrowAMSAA.fit(rows).params, R.CrowAMSAA.fit(simulated).params
     )
-    assert model.data == SurpyvalData.from_items(
-        CASES["plain"]
-    )
+    assert model.data == SurpyvalData.from_items(CASES["plain"])
 
 
 def test_refusals_say_what_to_do():

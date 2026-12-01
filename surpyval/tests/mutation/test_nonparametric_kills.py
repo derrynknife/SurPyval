@@ -728,9 +728,10 @@ def test_cb_of_a_missing_query_is_nan(bound):
     assert_allclose(got[1], model.cb([3.0], bound=bound)[0])
 
 
-def test_R_cb_defaults_are_those_of_cb():
-    # R_cb is cb(on='sf') with the columns as [upper, lower] (documented),
-    # with the same defaults. Kills nonparametric.py:803 (alpha_ci = 1.05).
+def test_survival_cb_defaults_are_those_of_cb():
+    # The plot's bounds are cb(on='sf') with the columns as [upper,
+    # lower], with the same defaults. Kills nonparametric.py:803
+    # (alpha_ci = 1.05).
     model = _fit()
     assert_allclose(model._survival_cb([2, 5]), np.fliplr(model.cb([2, 5])))
 
@@ -794,7 +795,7 @@ def test_plot_draws_the_estimate_its_bounds_and_the_censored_items(
     interp, alpha_ci
 ):
     # What plot draws, not only how many artists: the curve at the model's
-    # own times, the band between the R_cb bounds at alpha_ci, as steps for
+    # own times, the band between the survival bounds at alpha_ci, as steps for
     # the step curve, in the curve's colour, and a tick on the curve at
     # each censored item. Kills most of the 122 surviving mutants of plot
     # and get_plot_data (the data, the bounds' options, the censoring

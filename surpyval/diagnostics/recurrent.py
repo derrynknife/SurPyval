@@ -1270,7 +1270,7 @@ IMPERFECT_REPAIR = register(
             AdviceRule(
                 "repair",
                 _perfect_repair,
-                ("EventHistoryData.to_gaps",),
+                ("SurpyvalData.to_gaps",),
                 when=lambda row, ctx: _repair_is("perfect")(row, ctx)
                 and not _ari(ctx),
                 on=("warn",),

@@ -618,7 +618,8 @@ def test_a_fit_with_a_state_argument_is_given_the_states():
     data = _illness_death()
     Fitter().fit(data)
     assert seen["state"].tolist() == data.s.tolist()
-    assert list(seen["i"]) == list(data.i) and seen["tl"].tolist() == [0, 3, 0, 0]
+    assert list(seen["i"]) == list(data.i)
+    assert seen["tl"].tolist() == [0, 3, 0, 0]
     assert seen["e"].tolist() == data.e.tolist()
     with pytest.raises(TypeError, match="leave out 'state'"):
         Fitter().fit(data, state=data.s)

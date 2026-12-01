@@ -10,12 +10,12 @@ import surpyval as sp
 # R: f <- survfit(Surv(time, status) ~ 1, data = lung, conf.type = ct,
 #    conf.int = level); quantile(f, c(.25, .5, .75))
 _R_LUNG = {
-    ("exp", 0.05): ([144, 284, 457], [194, 361, 643]),
-    ("exp", 0.10): ([145, 285, 473], [186, 353, 641]),
+    ("log-log", 0.05): ([144, 284, 457], [194, 361, 643]),
+    ("log-log", 0.10): ([145, 285, 473], [186, 353, 641]),
     ("log", 0.05): ([145, 285, 460], [197, 363, 654]),
     ("log", 0.10): ([153, 285, 473], [189, 353, 641]),
-    ("normal", 0.05): ([145, 284, 457], [197, 361, 643]),
-    ("normal", 0.10): ([147, 285, 460], [186, 353, 641]),
+    ("plain", 0.05): ([145, 284, 457], [197, 361, 643]),
+    ("plain", 0.10): ([147, 285, 460], [186, 353, 641]),
 }
 
 # R's aml data (survival::aml), status 1 a death
@@ -55,7 +55,7 @@ def test_median_cb_matches_r_on_aml():
     # R conf.type = "log-log" (the default here) and "plain"
     np.testing.assert_array_equal(model.median_cb(), [13, 34])
     np.testing.assert_array_equal(
-        model.median_cb(bound_type="normal"), [18, 34]
+        model.median_cb(bound_type="plain"), [18, 34]
     )
     np.testing.assert_array_equal(model.median_cb(alpha_ci=0.1), [18, 34])
     # R's conf.type = "log" gives 48 for the upper end: its upper survival

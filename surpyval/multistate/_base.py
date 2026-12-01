@@ -14,23 +14,23 @@ from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
 def check_bound_args(
     alpha_ci: float, bound: str, bound_type: str, owner: Any = None
 ) -> str:
-    """Check a bound's arguments and return ``bound_type`` by its name
-    since v0.30: ``"log-log"`` or ``"plain"`` (``"exp"`` and ``"normal"``
-    until then, still accepted with a warning naming ``owner``'s method,
-    the caller)."""
+    """Check a bound's arguments and return ``bound_type``: ``"log-log"``
+    or ``"plain"`` (the old ``"exp"`` and ``"normal"``, removed in v0.31,
+    are refused naming ``owner``'s method, the caller, and the new
+    name)."""
     import sys
 
-    from surpyval.utils.deprecation import (
-        SURVIVAL_SCALE_RENAMES,
-        renamed_value,
+    from surpyval.utils.removed_names import (
+        SURVIVAL_SCALE_REMOVED,
+        removed_value,
     )
 
     check_alpha_ci(alpha_ci)
     check_option("bound", bound, BOUNDS)
     method = sys._getframe(1).f_code.co_name
     where = method if owner is None else f"{type(owner).__name__}.{method}"
-    bound_type = renamed_value(
-        where, "bound_type", bound_type, SURVIVAL_SCALE_RENAMES
+    bound_type = removed_value(
+        where, "bound_type", bound_type, SURVIVAL_SCALE_REMOVED, "0.31"
     )
     check_option("bound_type", bound_type, ("log-log", "plain"))
     return bound_type

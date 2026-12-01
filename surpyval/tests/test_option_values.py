@@ -71,7 +71,7 @@ def test_non_parametric_refuses_an_unknown_interp(fitter):
     model = getattr(sp, fitter).fit(X, c=C)
     calls = {
         name: getattr(model, name)
-        for name in ("sf", "ff", "Hf", "hf", "df", "cb", "R_cb")
+        for name in ("sf", "ff", "Hf", "hf", "df", "cb")
     }
     for name, f in calls.items():
         with pytest.raises(ValueError, match="'interp' must be one of"):

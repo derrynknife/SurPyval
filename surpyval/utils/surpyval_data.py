@@ -2609,7 +2609,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             same = n is None and np.array_equal(rows, np.arange(len(self.c)))
             out._rows_as_given = self._rows_as_given if same else False
         if self.time_varying_covariates is not None:
-            if self.ids is not None:
+            if self.ids is not None and out.ids is not None:
                 out.time_varying_covariates = {
                     i: self.time_varying_covariates[i]
                     for i in dict.fromkeys(out.ids.tolist())
@@ -3468,7 +3468,7 @@ def accepts_surpyval_data(method: F) -> F:
         per_row = [
             name
             for name in _PER_ROW_ARGUMENTS
-            if np.ndim(bound.arguments.get(name)) >= 1
+            if np.ndim(bound.arguments.get(name, 0.0)) >= 1
         ]
         if per_row:
             # One per row in the order the caller gave the rows: the rows

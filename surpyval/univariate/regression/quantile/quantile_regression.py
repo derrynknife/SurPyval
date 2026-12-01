@@ -60,6 +60,7 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import bootstrap_quantile
+from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -612,29 +613,12 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             out = out.reshape(-1)
         return out if name is None else out[names.index(name)]
 
-    def bootstrap_ci(
-        self,
-        tau: float,
-        alpha_ci: float = 0.05,
-        n_boot: int = 200,
-        random_state: Any = None,
-    ) -> npt.NDArray:
-        """Deprecated in v0.30, removed in v0.31: call
-        ``param_cb(alpha_ci=..., n_boot=..., random_state=..., tau=tau)``,
-        which gives the same bounds."""
-        from surpyval.utils.deprecation import REMOVED_IN
-
-        warnings.warn(
-            "QuantileRegressionModel.bootstrap_ci is deprecated and will be "
-            f"removed in v{REMOVED_IN}; call param_cb(alpha_ci=..., "
-            "n_boot=..., random_state=..., tau=tau), which gives the same "
-            "bounds.",
-            FutureWarning,
-            stacklevel=caller_stacklevel(),
-        )
-        return self.param_cb(
-            None, alpha_ci, "two-sided", n_boot, random_state, tau=tau
-        )
+    #: Removed in v0.31 (deprecated in v0.30).
+    bootstrap_ci = RemovedName(
+        "call param_cb(alpha_ci=..., n_boot=..., random_state=..., "
+        "tau=tau), which gives the same bounds",
+        "0.31",
+    )
 
     @keeps_query_shape
     def quantile_cb(

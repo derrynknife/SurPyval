@@ -221,7 +221,7 @@ def test_weighted_and_penalised_fits_rebuild_without_their_fit(rossi):
     assert rebuilt.weighted is False
     assert_allclose(rebuilt.sf(T, [1, 30]), weighted.sf(T, [1, 30]))
 
-    penalised = sp.WeibullPH.fit_penalised(x, Z, c=c, penalizer=0.05)
+    penalised = sp.WeibullPH.fit(x, Z, c=c, penalizer=0.05)
     rebuilt = penalised.with_params(penalised._estimates())
     assert rebuilt.penalty is None
     assert_allclose(rebuilt.sf(T, [1, 30]), penalised.sf(T, [1, 30]))

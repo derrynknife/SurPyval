@@ -511,7 +511,7 @@ def test_tests_bootstrap_and_penalised_fit():
     )
     assert np.all(np.isfinite(boot))
     assert_allclose(boot, wald, atol=0.04)
-    penalised = sp.WeibullZeroInflated.fit_penalised(x, Z, c=c, penalizer=0.05)
+    penalised = sp.WeibullZeroInflated.fit(x, Z, c=c, penalizer=0.05)
     assert penalised.fit_route == "joint"
     assert np.all(
         np.abs(penalised.params[3:]) <= np.abs(model.params[3:]) + 1e-6

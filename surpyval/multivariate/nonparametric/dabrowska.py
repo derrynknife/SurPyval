@@ -56,7 +56,7 @@ from surpyval.multivariate.nonparametric.lin_ying import (
     check_common_censoring,
 )
 from surpyval.serialisation import SerialisableMixin
-from surpyval.utils.deprecation import REMOVED_IN_NEXT
+from surpyval.utils.deprecation import REMOVED_IN
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci
@@ -928,7 +928,7 @@ def _check_estimator(estimator: str) -> str:
         # ported from R gets different numbers, not an error.
         warnings.warn(
             "Dabrowska.fit: estimator='volterra' is deprecated and will be "
-            f"removed in v{REMOVED_IN_NEXT}; use estimator='prentice-cai' "
+            f"removed in v{REMOVED_IN}; use estimator='prentice-cai' "
             "(the same estimate; the result is unchanged). It is not R "
             "mhazard's 'volterra', a different estimate (from the "
             "double-failure hazard alone), which SurPyval does not offer.",
