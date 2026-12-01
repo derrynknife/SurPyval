@@ -15,28 +15,23 @@ perturbation raises the negative log-likelihood), but on the edge of the
 valid spreads with no pair at +-1: the curvature's own spread is about
 1.4e-10, an exact linear combination of the level and the rate. That
 edge is not held, so the maximum cannot be certified: it ends
-unverified.
+unverified. Whether the gradient and Hessian checks passed there was
+down to the last digits of the platform's arithmetic (on the 0.30
+release run x86-64 Linux called it verified, macOS not); an answer
+is now also refused certification wherever a varying parameter's
+spread, given all the others', moves no item's marker by 1% of the
+noise though no single other explains it: here the three move it by
+1.7e-4 to 5.4e-4, far inside that on every platform.
 The fit takes about two minutes, so it runs with the calibration
 studies; nothing in it is random."""
 
-import sys
 import warnings
-
-import pytest
 
 from surpyval import JointPH, Weibull
 from surpyval.degradation import QuadraticPath
 from surpyval.tests.conformance.registry_fixtures import joint_data
 
 
-@pytest.mark.xfail(
-    sys.platform.startswith("linux"),
-    strict=True,
-    reason="on the 0.30 release run (x86-64 Linux) the fit reached the same "
-    "-log L, 479.3549, but was marked 'verified' on the unheld rank-one "
-    "edge it cannot certify (macOS: 'unverified'); released as a known "
-    "limitation",
-)
 def test_quadratic_with_every_parameter_varying_reaches_the_maximum():
     data = joint_data()
     with warnings.catch_warnings():
@@ -51,3 +46,30 @@ def test_quadratic_with_every_parameter_varying_reaches_the_maximum():
     # a maximum on the rank-one edge, which is not held: uncertified
     assert every.maximum == "unverified"
     assert every.neg_ll() <= common.neg_ll() + 1e-4
+
+
+def test_a_search_verified_on_the_unheld_edge_is_not_certified(monkeypatch):
+    """The 0.30 release run's case, made on every platform: the search's
+    answer called verified (as the gradient and Hessian checks did
+    there), the answer on the rank-one edge is still refused
+    certification, with the reason."""
+    from surpyval.univariate.joint import joint_ph
+
+    handled = joint_ph._on_an_edge
+
+    def verified(*args):
+        fit_model, (u, value, cov_u, _), kept, path_u = handled(*args)
+        return fit_model, (u, value, cov_u, "verified"), kept, path_u
+
+    monkeypatch.setattr(joint_ph, "_on_an_edge", verified)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        every = JointPH(Weibull, QuadraticPath, varying=("a", "b", "c")).fit(
+            **joint_data()
+        )
+    assert abs(every.neg_ll() - 479.3549) < 1e-3
+    assert every.maximum == "unverified"
+    assert any(
+        "edge of the valid spreads that is not held" in str(w.message)
+        for w in caught
+    )

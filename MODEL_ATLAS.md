@@ -6,7 +6,7 @@
 > under "Gaps" and "Remaining gaps" below. Keep it as a map for placing new
 > models consistently and for seeing what the full landscape looks like; do
 > not treat a gap as work that is scheduled. Last brought up to date with
-> `dev` on 30 Nov 2026 (the unreleased v0.31).
+> `dev` on 1 Dec 2026 (the unreleased v0.31).
 
 Every model is fully specified by picking one value on each of the orthogonal
 axes below.
@@ -218,7 +218,7 @@ Cells of the axes with nothing built yet, or only part:
 
 | Gap | Cell |
 |-----|------|
-| Recurrent events with competing failure modes and covariates, semi-parametric (the parametric one, `CauseSpecificProportionalIntensity`, is built) | univariate / recurrent / competing / recurrent / with / continuous / semiparametric |
+| Recurrent events with competing failure modes and covariates, with a baseline left unspecified (Andersen-Gill per mode). Built: the per-mode mean cumulative function (`CauseSpecificMCF`), the per-mode NHPP (`CauseSpecificNHPP`) and the per-mode regression with a constant or power-law baseline (`CauseSpecificProportionalIntensity`); only its Cox-baseline form is missing | univariate / recurrent / competing / recurrent / with / continuous / semiparametric |
 | Multi-state: hidden Markov (misclassified states) for panel data; a semi-Markov ("clock reset") Cox model per transition (the Markov and parametric semi-Markov models are built) | `multi_state` |
 | Copulas for more than two lifetimes beyond the Gaussian, Student-t and C-/D-vines: regular vines, vines with censoring in more than two series or with truncation, exchangeable Archimedean | multivariate, more than two series |
 | Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines | multivariate / recurrent |
@@ -326,10 +326,11 @@ order of how often it is asked for within each group; not a plan.
 
 **Bridges (`surpyval.torch`, `surpyval.pymc`).**
 
-- A bridge to a sampler other than PyMC (`log_likelihood_fn` and
-  `from_draws` already work with any). Built: the Cox partial likelihood
-  and a discrete-time hazard likelihood as losses (`cox_nll`,
-  `discrete_time_nll`).
+- No gap left. Built: the Cox partial likelihood and a discrete-time
+  hazard likelihood as losses (`cox_nll`, `discrete_time_nll`). Sampling
+  goes through PyMC alone: a bridge to Stan or NumPyro is out of scope
+  (`log_likelihood_fn` and `from_draws` work with any sampler a user
+  wires up).
 
 **Test planning and data.**
 
@@ -342,7 +343,8 @@ order of how often it is asked for within each group; not a plan.
   estimates, and Neyer's D-optimal test).
 
 Out of scope, so not gaps: tuning, pipelines and general cross-validation
-tooling; boosted trees; networks and training loops; a sampler; physics of
+tooling; boosted trees; networks and training loops; a sampler, or a
+bridge to one other than PyMC; physics of
 failure;
 stress-strength interference (a calculation on two fitted models, done in
 the packages that use SurPyval's models).

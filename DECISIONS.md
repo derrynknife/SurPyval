@@ -13,6 +13,16 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-01
+
+### Sampling stays with PyMC (1 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| No likelihood bridge to Stan or NumPyro: an exact posterior that needs a sampler goes through PyMC (`surpyval.pymc`) alone. `log_likelihood_fn` and `from_draws` stay sampler-agnostic. | maintainer | One sampler bridge to keep working and documented; PyMC covers the models that need one. | closed (1 Dec 2026) |
+
+---
+
 ## 2026-11-30
 
 ### Bayesian grid: the peak search's scales and the renewal grid's budget (30 Nov 2026)
@@ -168,7 +178,7 @@ Design decisions made while working on the open issues, with the reason for each
 | `cox_nll(risk, target, ties="efron", reduction="mean")` takes the network's log relative hazard and a `Targets`; Efron (default, as `CoxPH`) and Breslow ties. The exact and Kalbfleisch-Prentice methods are refused, saying why. | proposed | They sum over orderings of the ties, with no cheap differentiable form; the other two match `CoxPH` exactly. | done |
 | `reduction="mean"` divides by the number of failures (the sum of `n` over failed rows); `"sum"` is `CoxPH`'s negative log partial likelihood. No `"none"`. | proposed | The partial likelihood has no per-row terms. DeepSurv divides by the number of events. | done |
 | `discrete_time_nll(logits, index, c, n)`: intervals counted from 0, a unit censored in interval k survived through it (pycox's logistic hazard convention), so interval k is the discrete time k + 1. Only failed and right-censored rows. | proposed | Matches `DiscreteWeibull` and `Geometric` (support from 1) and the usual training convention. | done |
-| The Stan or NumPyro likelihood bridge (part b) is not built. | proposed | Left for a follow-up. | open |
+| The Stan or NumPyro likelihood bridge (part b) is not built. | proposed | Left for a follow-up. | closed (1 Dec 2026): not to be built; see "Sampling stays with PyMC" |
 ### The Bayesian process fits' mean life under a stress profile (27 Nov 2026)
 
 | Decision | By | Reason | Status |
@@ -3349,3 +3359,10 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | A conformance-battery case (unlike `BinomialRegression`): it models times in the xcnt data model, so the battery's properties apply, with `units` excluded (whole counts; rescaling leaves the lattice, as for the discrete distributions). Two cases: cloglog with a free baseline, and logit with a constant one. The free case's `param_cb[wald]` was excluded from the centring check (its `alpha_8` is 0.03 standard errors from 0, beyond a purely relative tolerance) until the check was fixed for estimates near 0 (30 Nov 2026, above); it now runs. | proposed | Its sf, hazard, censoring and truncation are those of a model of times. | done |
 | Checked against R 4.3.3 (`scripts/reference/reference_r_discrete_time_regression.R`): `glm` on person-period rows for each link and baseline (coefficients 1e-9, `vcov` 1e-7, `logLik` and AIC 1e-11, the survival at new rows 1e-9), the LR bounds on a coefficient by `uniroot` on offset refits (1e-8), `survival::survfit`'s Kaplan-Meier with delayed entry (1e-12), and `discSurv::dataLong`'s rows. R's `glm` stops on the deviance's relative change, leaving coefficients good to about 1e-8, so the script takes three more Fisher scoring steps from its answer. `coxph(ties="exact")` is the conditional logistic likelihood, not the grouped PH model's, so it is not a reference. | proposed | | done |
 | Time-varying covariates (natural on person-period rows) are not taken yet: one covariate row per unit. | proposed | Left as a follow-up. | gap |
+
+### Certifying joint fits and the panel multi-state regression's study (30 Nov 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A joint fit's search answer is certified only off every edge of the valid spreads it cannot hold: where a varying parameter's spread given every other varying parameter's (`1 / sqrt((D^-1)_kk)` times its reach, order-free) moves no item's marker by `_NO_SPREAD` (1%) of the noise, while neither its own spread nor its spread given any single other is that small (those edges are held, and their handling stands), `maximum` is `"unverified"` with a warning, whatever the gradient and Hessian checks said. That edge (one parameter a linear combination of several, no pair at +-1) is not held as a new nested model. | proposed | The 0.30 release run's quadratic fit passed the checks on x86-64 Linux and failed them on macOS (and on this container's x86-64 Linux: its largest gradient 9.8e-4 standard errors, against 1e-4): along a direction the readings do not resolve they read the last digits of the arithmetic. 1% is the package's rule for a spread invisible in the readings (a spread at 0, a pair at +-1); that fit's three parts moved the marker by 1.7e-4 to 5.4e-4 of the noise, 18 to 60 times inside it, so the label no longer depends on the platform. (1e-6, `_AT_THE_EDGE`, was tried first and does not catch it.) Holding the general rank-deficient edge (a reduced-rank spread) is a larger change, left until a fit needs it. | done |
+| The panel multi-state regression study checks the reported standard errors against the spread of the estimates on the scale its Wald bounds are formed on (the log of each scale and shape, each coefficient as it is), with the bias checked on both scales; the rule (1 +- 0.25) and design are unchanged, and the xfails are gone. | proposed | On the forward design (seed 70741, 200 replicates) the old rule's 1.7581 reproduced exactly; the healthy -> dead scale's estimate has skewness 11 (one replicate at 518) and its profile likelihood is asymmetric (7.2 against 2.4 at -+1.96 se on one replicate), so the root-mean-square se and the sd on that scale are both made by a few replicates. The information is not wrong: the Hessian is the same at steps 1e-4 to 1e-2, and at the truth the inverse of the mean observed information gives that parameter's spread as 1.008 times the score's covariance does (0.91 to 1.03 for all twelve). On the log scale the ratio is 0.979 and every other check passes (coverage of that parameter 0.865 at 90%, 0.910 at 95%, within the rule). The target was chosen after 90 of the 200 replicates had been looked at (log-scale ratio 0.987 there), on the reason above, and before the rest ran. | done |
