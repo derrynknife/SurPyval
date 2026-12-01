@@ -1,7 +1,7 @@
 Changelog
 ==
-v0.31 (unreleased)
-------------------
+v0.31 (2 December 2026)
+-----------------------
 
 **Upgrading from 0.30.** The names 0.30 deprecated are removed (see
 **Removed**): run your code or tests on 0.30 with
