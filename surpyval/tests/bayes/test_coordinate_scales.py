@@ -388,3 +388,22 @@ def test_a_posterior_that_overflows_on_the_users_scale_is_refused(seed):
     x, z1, z0 = _non_centred(seed, 1000.0)
     with pytest.raises(ValueError, match="Centre the covariates"):
         quietly(sp.WeibullPH.fit_bayes, x, np.column_stack([z1, z0]))
+
+
+def test_a_scale_far_from_the_posteriors_is_searched_again():
+    """A scale from a maximum-likelihood fit whose estimate ran off
+    towards infinity (a standard error of 5e-9 on a log scale, where the
+    posterior's spread is 0.2) made the search stop where it started:
+    its gradient, divided by the scale, was below the tolerance
+    everywhere. The search is made again in the posterior's own units
+    where they are 1e3 times the scale's or more."""
+    from surpyval.bayes.engines.grid import find_mode
+
+    peak, sd = np.array([0.5, 2.0]), np.array([0.2, 0.3])
+
+    def log_post(x):
+        return -0.5 * np.sum(((np.atleast_2d(x) - peak) / sd) ** 2, axis=1)
+
+    mode, cov, _ = find_mode(log_post, [np.zeros(2)], np.full(2, 5e-9))
+    np.testing.assert_allclose(mode, peak, atol=1e-6)
+    np.testing.assert_allclose(np.sqrt(np.diag(cov)), sd, rtol=1e-4)
