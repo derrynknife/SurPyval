@@ -498,7 +498,7 @@ def central_jacobian(
     return np.column_stack(cols)
 
 
-def _lr_gradient_in(
+def lr_gradient_in(
     model: Any,
     theta: npt.NDArray,
     free: list[int],
@@ -862,7 +862,7 @@ class _PsiBoundSearch:
             return None
         if not np.isfinite(self.nll_of(u)):
             return None
-        return _lr_gradient_in(
+        return lr_gradient_in(
             self.model, self.theta_of(u), self.free, self.free_coords
         )
 
@@ -2514,7 +2514,7 @@ class LikelihoodRatioMixin:
             u = scale * z
             th = theta.copy()
             th[free] = [c.from_u(v) for c, v in zip(free_coords, u)]
-            g = _lr_gradient_in(self, th, free, free_coords)
+            g = lr_gradient_in(self, th, free, free_coords)
             if g is None or not np.isfinite(obj(u)):
                 return central_gradient(obj_z, z)
             return g * scale

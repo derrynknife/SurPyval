@@ -99,7 +99,9 @@ def _vector(values: Any, name: str, nrow: int | None = None) -> npt.NDArray:
     return out
 
 
-def _times(values: Any, name: str, nrow: int | None = None) -> npt.NDArray:
+def numeric_column(
+    values: Any, name: str, nrow: int | None = None
+) -> npt.NDArray:
     try:
         out = np.asarray(_vector(values, name, nrow), dtype=float)
     except (TypeError, ValueError) as error:
@@ -120,7 +122,7 @@ def _times(values: Any, name: str, nrow: int | None = None) -> npt.NDArray:
 def _flags(c: Any, nrow: int) -> npt.NDArray:
     if c is None:
         return np.zeros(nrow, dtype=int)
-    raw = _times(c, "c", nrow)
+    raw = numeric_column(c, "c", nrow)
     if not np.isin(raw, (0, 1)).all():
         raise ValueError(
             "`c` must be 0 (the row ends in an event) or 1 (it does not: "
@@ -203,13 +205,13 @@ def rows_from_event_times(
     >>> rows["xr"]
     array([ 5.,  9., 12.,  7., 12.])
     """
-    x = _times(x, "x")
+    x = numeric_column(x, "x")
     nrow = x.shape[0]
     if nrow == 0:
         raise ValueError("`x` is empty; there are no rows to fit.")
     Z, i, c = _covariates(Z, nrow), _items(i, nrow), _flags(c, nrow)
     if n is not None:
-        counts = _times(n, "n", nrow)
+        counts = numeric_column(n, "n", nrow)
         if not np.all(counts == 1):
             raise ValueError(
                 "`n` must be 1 on every row: each row is one event or one "
@@ -247,16 +249,16 @@ def rows_from_event_times(
     }
 
 
-def _checked_rows(
+def checked_rows(
     i: Any, xl: Any, xr: Any, c: Any, Z: Any
 ) -> dict[str, npt.NDArray]:
     """Start-stop rows as given to ``fit_tvc``, checked and sorted by
     item and time."""
-    xr = _times(xr, "xr")
+    xr = numeric_column(xr, "xr")
     nrow = xr.shape[0]
     if nrow == 0:
         raise ValueError("`xr` is empty; there are no rows to fit.")
-    xl = _times(xl, "xl", nrow)
+    xl = numeric_column(xl, "xl", nrow)
     Z, i, c = _covariates(Z, nrow), _items(i, nrow), _flags(c, nrow)
     if (xr <= xl).any():
         raise ValueError(
@@ -919,7 +921,7 @@ class RecurrentCoxModel(SerialisableMixin):
         """Each item's event times in ``(0, T]`` drawn from the fitted
         model, and an end-of-observation row at ``T``, as an ``xicn``
         dict with items 1 to ``items``."""
-        from surpyval.recurrent.simulation import _open_uniforms
+        from surpyval.recurrent.simulation import open_uniforms
         from surpyval.utils.rng import as_generator
 
         if self.kind == WLW:
@@ -1012,7 +1014,7 @@ class RecurrentCoxModel(SerialisableMixin):
             else:
                 break  # no baseline for a later event number
             who = np.flatnonzero(active)
-            target = -np.log(_open_uniforms(rng, who.size))
+            target = -np.log(open_uniforms(rng, who.size))
             if gap:
                 at = np.full(who.size, -1)
             else:
@@ -1156,9 +1158,9 @@ class RecurrentCoxModel(SerialisableMixin):
         >>> model.cif(12, [1]).round(2)
         np.float64(3.11)
         """
-        from surpyval.recurrent.simulation import _fit_mcf
+        from surpyval.recurrent.simulation import fit_mcf
 
-        return _fit_mcf(self._simulate_xicn(T, Z, items, random_state))
+        return fit_mcf(self._simulate_xicn(T, Z, items, random_state))
 
     # -- checks and pictures ------------------------------------------------
 
@@ -1364,7 +1366,7 @@ def _strata_of(cox: Any) -> list | None:
     return sorted(int(label) for label in labels)
 
 
-def _fit_layout(
+def fit_layout(
     kind: str,
     rows: dict[str, npt.NDArray],
     max_events: int | None,
@@ -1419,7 +1421,7 @@ def _fit_layout(
     return model
 
 
-def _frame_names(Z: Any) -> list[str] | None:
+def frame_names(Z: Any) -> list[str] | None:
     if isinstance(Z, pd.DataFrame):
         return [str(name) for name in Z.columns]
     return None
@@ -1449,7 +1451,7 @@ class _RecurrentCoxFitter(FitterRepr):
         options: dict,
     ) -> RecurrentCoxModel:
         kind = self._resolve_kind(options)
-        return _fit_layout(
+        return fit_layout(
             kind, rows, max_events, tie_method, tol, center, names
         )
 
@@ -1699,7 +1701,7 @@ class AndersenGill(_StartStopFrame):
         """
         rows = rows_from_event_times(x, Z, i, c, n)
         return self._fit_rows(
-            rows, _frame_names(Z), None, tie_method, tol, center, {}
+            rows, frame_names(Z), None, tie_method, tol, center, {}
         )
 
     @dataframe_covariates
@@ -1753,9 +1755,9 @@ class AndersenGill(_StartStopFrame):
         >>> AndersenGill.fit_tvc(i, xl, xr, c, Z).params.round(4)
         array([0.6931])
         """
-        rows = _checked_rows(i, xl, xr, c, Z)
+        rows = checked_rows(i, xl, xr, c, Z)
         return self._fit_rows(
-            rows, _frame_names(Z), None, tie_method, tol, center, {}
+            rows, frame_names(Z), None, tie_method, tol, center, {}
         )
 
 
@@ -1892,7 +1894,7 @@ class PrenticeWilliamsPeterson(_StartStopFrame):
         rows = rows_from_event_times(x, Z, i, c, n)
         return self._fit_rows(
             rows,
-            _frame_names(Z),
+            frame_names(Z),
             max_events,
             tie_method,
             tol,
@@ -1965,10 +1967,10 @@ class PrenticeWilliamsPeterson(_StartStopFrame):
         >>> model.params.round(4)
         array([1.363])
         """
-        rows = _checked_rows(i, xl, xr, c, Z)
+        rows = checked_rows(i, xl, xr, c, Z)
         return self._fit_rows(
             rows,
-            _frame_names(Z),
+            frame_names(Z),
             max_events,
             tie_method,
             tol,
@@ -2087,5 +2089,5 @@ class WeiLinWeissfeld(_RecurrentCoxFitter):
         """
         rows = rows_from_event_times(x, Z, i, c, n)
         return self._fit_rows(
-            rows, _frame_names(Z), max_events, tie_method, tol, center, {}
+            rows, frame_names(Z), max_events, tie_method, tol, center, {}
         )
