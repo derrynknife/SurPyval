@@ -1356,10 +1356,9 @@ of the trend:
     assert np.allclose(ag.cif(ages, [0]), parametric.cif(ages, [0]), rtol=0.05)
 
 What it cannot do is forecast: the baseline is a step function that stops
-at the last breakdown, so for month 48 use the parametric model. Bounds on
-the curve itself are not offered either (``cif_cb`` says so and points to
-the alternatives); the robust interval of the rate ratio is in
-``summary()``.
+at the last breakdown, so for month 48 use the parametric model. The curve
+has robust bounds, each truck a cluster (``ag.cif_cb(ages, [1])``), and the
+robust interval of the rate ratio is in ``summary()``.
 
 A medical example: one trial, three questions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1535,18 +1534,108 @@ proportional-hazards tests, read here as a screen, since they take the rows
 as independent), and its residuals are row by row. Not available yet, each
 a refusal or an absent method rather than a wrong answer:
 
-- **Bounds on the curve** (``cif_cb``): the robust variance is of the
-  coefficients only. ``model.cox.cb(x, Z, on="Hf")`` gives the model-based
-  bound.
-- **Simulation and forecasts**: the baseline has no shape beyond the data.
-  Use the parametric models above.
+- **Forecasts**: the baseline has no shape beyond the data. Use the
+  parametric models above. (``cif_cb`` gives robust bounds on the curve,
+  and ``time_terminated_simulation_data`` draws histories from the step
+  baseline, for the Andersen-Gill and Prentice-Williams-Peterson models.)
 - **Counted failures** (``c = 2``) and left-censored rows: the partial
   likelihood needs each event's time. ``ProportionalIntensityNHPP`` takes
   them.
 - **Weights** and **penalised** fits.
-- **Several failure modes**: fit one model per mode, to that mode's events
-  with the other modes' rows flagged ``c = 1`` (as
-  ``CauseSpecificProportionalIntensity`` does for the parametric models).
+- **Several failure modes**: ``CauseSpecificAndersenGill``, below.
+
+Several failure modes without a baseline shape
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``CauseSpecificAndersenGill`` is to ``AndersenGill`` what
+``CauseSpecificProportionalIntensity`` is to the parametric regressions:
+each failure mode has its own baseline, left unspecified, and its own
+coefficients,
+
+.. math::
+    \lambda_k(t \mid Z) = \lambda_{0k}(t)\, e^{\beta_k' Z(t)},
+
+and each mode is fitted by ``AndersenGill`` to its own failures, every
+item at risk of that mode over its whole record: another mode's failure is,
+for this mode, a time at which nothing happened (Cook and Lawless 2007,
+ch. 6). It takes the arguments of ``AndersenGill`` (``fit``,
+``fit_tvc`` and their ``_from_df`` forms) with the mode of each failure,
+``e`` or ``e_col``, as ``CauseSpecificProportionalIntensity`` does. Back to
+the pumps of `Several failure modes, each with its own covariate effects`_:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import CauseSpecificAndersenGill
+
+    cox_modes = CauseSpecificAndersenGill.fit_from_df(
+        log, x_col="month", Z_cols="abrasive", e_col="mode",
+        i_col="pump", c_col="c",
+    )
+    print(cox_modes)
+    print(cox_modes.coefficients()[["coef", "exp(coef)", "se(coef)",
+                                    "naive se(coef)", "p"]].round(3))
+
+The rate ratios are close to the power-law model's: the effect of the
+fluid did not depend on the baseline's shape. ``se(coef)`` is the robust
+standard error, each pump a cluster, so it holds when a pump's failures,
+of one mode or of both, are more alike than the covariates explain;
+``naive se(coef)`` is the model-based one, for comparison. Each mode's
+model is an ``AndersenGill`` fit, in ``cox_modes.models[mode]``, and
+``covariance()`` is the robust covariance of every mode's coefficients
+together (R's ``coxph(... + strata(mode) + cluster(id))`` on the modes'
+rows stacked).
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _cox = cox_modes.coefficients()
+    for _mode in ("seal", "trip"):
+        assert abs(_cox.loc[(_mode, "abrasive"), "coef"]
+                   - table.loc[(_mode, "abrasive"), "coef"]) < 0.1
+    assert _cox.loc[("seal", "abrasive"), "exp(coef) lower 95%"] > 1.0
+    assert (_cox.loc[("trip", "abrasive"), "exp(coef) lower 95%"] < 1.0
+            < _cox.loc[("trip", "abrasive"), "exp(coef) upper 95%"])
+
+``cif(x, Z, mode)`` is a mode's expected number of failures by age ``x``,
+``total_cif(x, Z)`` that of every mode, each with robust bounds
+(``cif_cb``, ``total_cif_cb``):
+
+.. jupyter-execute::
+
+    ages = np.array([12.0, 24.0, 48.0])
+    print("seals, abrasive   :", cox_modes.cif(ages, [1], "seal").round(2))
+    print("every mode        :", cox_modes.total_cif(ages, [1]).round(2))
+    print(cox_modes.total_cif_cb(ages, [1]).round(2))
+
+The modes are fitted to the same pumps, so the bounds on the total do not
+add the modes' variances as though their estimates were independent: each
+pump's influences on the two modes' curves are added before they are
+squared (the infinitesimal jackknife of the total). A model with one mode
+gives that mode's bounds.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _lo, _hi = cox_modes.total_cif_cb(ages, [1]).T
+    _point = cox_modes.total_cif(ages, [1])
+    assert np.all(_lo < _point) and np.all(_point < _hi)
+    assert np.allclose(_point, modes.total_cif(ages, [1]), rtol=0.15)
+
+The rest follows ``AndersenGill``: ``time_terminated_simulation_data(T, Z,
+items)`` draws histories with each failure's mode (each mode from its own
+step baseline), ``time_terminated_simulation`` their mean cumulative
+function; ``aic`` and ``bic`` are from the summed partial
+log-likelihoods; ``to_dict`` keeps the coefficients, the covariances and
+every curve, and, as for a restored ``AndersenGill`` model, the robust
+bounds on the curves need the data and are refused after a restore. There
+are no likelihood-ratio or bootstrap bounds (the baselines have no
+likelihood; refit to the pumps drawn with replacement for a bootstrap),
+no forecasts beyond the last failure, and no counted failures (``c = 2``):
+use ``CauseSpecificProportionalIntensity`` for those. The fits are checked
+against R's ``coxph(Surv(start, stop, event == k) ~ ... + cluster(id))``
+for each mode.
 
 Recurrent events that end in a terminal event
 ---------------------------------------------
