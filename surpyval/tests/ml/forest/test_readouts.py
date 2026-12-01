@@ -164,6 +164,38 @@ def test_minimal_depth_hand_worked():
     assert out["split_fraction"].tolist() == [0.5, 0.5, 0.5]
 
 
+def test_a_tree_with_no_split_is_left_out_of_minimal_depth():
+    from surpyval.ml.forest.readouts import (
+        minimal_depth,
+        minimal_depth_threshold,
+    )
+
+    # Tree 1 as in the hand-worked case above: minimal depths 1, 3, 0;
+    # one split node at each of depths 0, 1, 2 and p = 3, so the null
+    # P(0) = 1/3, P(1) = 2/9, P(2) = 4/27, P(3) = 8/27, mean 38/27.
+    t1 = _split(2, _split(0, _split(2, LEAF, LEAF), LEAF), LEAF)
+    # Tree 2 has no split: every covariate would sit at depth 0, the
+    # root's, the most important, though the tree used none of them.
+    model = SimpleNamespace(
+        trees=[SimpleNamespace(_root=t1), SimpleNamespace(_root=LEAF)],
+        feature_labels=["Z0", "Z1", "Z2"],
+    )
+    out = minimal_depth(model)
+    assert out["minimal_depth"].tolist() == [1.0, 3.0, 0.0]
+    assert out["split_fraction"].tolist() == [0.5, 0.0, 0.5]
+    assert minimal_depth_threshold(model) == pytest.approx(38 / 27, abs=1e-15)
+    assert out["selected"].tolist() == [True, False, True]
+
+    alone = SimpleNamespace(
+        trees=[SimpleNamespace(_root=LEAF)] * 2, feature_labels=["Z0"]
+    )
+    with pytest.warns(UserWarning, match="none of the 2 trees splits"):
+        out = minimal_depth(alone)
+    assert np.isnan(out["minimal_depth"]).all()
+    assert np.isnan(out.attrs["threshold"])
+    assert not out["selected"].any()
+
+
 def test_minimal_depth_of_fitted_models(forest):
     out = forest.minimal_depth()
     # Every stump splits at the root on the feature with the effect
