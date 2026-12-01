@@ -111,7 +111,7 @@ def test_rows_are_the_histories(name):
     histories = CASES[name]
     history = EventHistoryData.from_items(histories)
     rows = SurpyvalData.from_items(histories)
-    assert rows.i == [
+    assert list(rows.i) == [
         h.id for h in histories for _ in range(len(h._rows()[0]))
     ]
     assert history.to_surpyval_data() == rows
@@ -156,7 +156,7 @@ def test_rows_by_hand():
     ]
     assert data.c.tolist() == [2, 0, 2, 1, 0, 0, 1]
     assert data.n.tolist() == [1, 1, 2, 1, 1, 1, 1]
-    assert data.i == ["A"] * 4 + ["B"] * 3
+    assert list(data.i) == ["A"] * 4 + ["B"] * 3
     assert data.tl.tolist() == [0.5] + [-np.inf] * 6
     assert data.a.tolist() == [0] * 7
     assert data.n_items == 2
@@ -172,7 +172,7 @@ def test_from_histories_by_hand():
     )
     assert data.x.tolist() == [420, 1310, 2050, 2600, 980, 2400, 2900, 3100]
     assert data.c.tolist() == [0, 0, 0, 1, 0, 0, 1, 1]
-    assert data.i == ["M1"] * 4 + ["M2"] * 3 + ["M3"]
+    assert list(data.i) == ["M1"] * 4 + ["M2"] * 3 + ["M3"]
     assert data.tl.tolist() == [-np.inf] * 4 + [100] + [-np.inf] * 3
     assert data.Z[:, 0].tolist() == [1, 1, 1, 1, 0, 0, 0, 2]
     assert data.covariate_names == ["z"]
@@ -228,14 +228,18 @@ def test_first_events_and_gaps_by_hand():
     assert first.x.tolist() == [5, 4, 8]
     assert first.c.tolist() == [0, 0, 1]
     assert first.tl.tolist() == [2, -np.inf, -np.inf]
-    assert first.ids == ["A", "B", "C"]
+    assert list(first.ids) == ["A", "B", "C"]
     gaps = data.to_gaps()
     assert gaps.x.tolist() == [5, 4, 3, 4, 6, 8]
     assert gaps.c.tolist() == [0, 0, 1, 0, 1, 1]
     assert gaps.tl.tolist() == [2] + [-np.inf] * 5
-    assert gaps.ids == [("A", 1), ("A", 2), ("A", 3), ("B", 1), ("B", 2)] + [
-        ("C", 1)
-    ]
+    assert list(gaps.ids) == [
+        ("A", 1),
+        ("A", 2),
+        ("A", 3),
+        ("B", 1),
+        ("B", 2),
+    ] + [("C", 1)]
 
 
 def test_terminal_event_ends_the_history():
@@ -337,7 +341,7 @@ def test_observation_windows_become_gaps():
     rows = history.to_surpyval_data()
     assert rows.x.tolist() == [1, 2, 3, 7, 9, 8, 10]
     assert rows.c.tolist() == [0, 0, 1, 0, 1, 0, 1]
-    assert rows.i == [1, 1, 1, 1, 1, 2, 2]
+    assert list(rows.i) == [1, 1, 1, 1, 1, 2, 2]
     assert rows.tl.tolist() == [0, -np.inf, -np.inf, 5, -np.inf, 0, -np.inf]
     assert rows._event_history("test") == history
     expected = R.CrowAMSAA.fit(**arrays, windows=windows)
@@ -352,7 +356,7 @@ def test_observation_windows_become_gaps():
     rows = quiet.to_surpyval_data()
     assert rows.x.tolist() == [1, 3, 9, 4]
     assert rows.c.tolist() == [0, 1, 1, 1]
-    assert rows.i == [1, 1, 1, 2]
+    assert list(rows.i) == [1, 1, 1, 2]
     assert rows.tl.tolist() == [0, -np.inf, 5, 0]
     assert rows._event_history("test") == quiet
     # One failure in 3 + 4 + 4 hours of watching
@@ -370,7 +374,7 @@ def test_simulated_data_as_rows():
     np.testing.assert_array_equal(
         R.CrowAMSAA.fit(rows).params, R.CrowAMSAA.fit(simulated).params
     )
-    assert model.data.to_surpyval_data() == SurpyvalData.from_items(
+    assert model.data == SurpyvalData.from_items(
         CASES["plain"]
     )
 
@@ -440,7 +444,7 @@ def test_event_log_from_a_dataframe():
     columns = dict(i_col="machine", x_col="hours", e_col="part")
     ends = {"M1": 2600, "M2": 2900, "M3": 3100}
     data = SurpyvalData.from_dataframe(log, **columns, ends=ends)
-    assert data.i == ["M1", "M1", "M1", "M2", "M2", "M3"]
+    assert list(data.i) == ["M1", "M1", "M1", "M2", "M2", "M3"]
     assert data.x.tolist() == [420, 1310, 2600, 980, 2900, 3100]
     assert data.c.tolist() == [0, 0, 1, 0, 1, 1]
     assert data.e.tolist() == ["seal", "bearing", None, "seal", None, None]
@@ -513,7 +517,7 @@ def test_inspections_that_found_nothing_hold_as_rows():
     rows = _round_trip(history, R.CrowAMSAA)
     assert rows.n.tolist() == [2, 0, 1, 0, 3, 1]
     assert rows.c.tolist() == [2, 2, 1, 2, 2, 1]
-    assert rows.i == [1, 1, 1, 2, 2, 2]
+    assert list(rows.i) == [1, 1, 1, 2, 2, 2]
     assert rows.n_items == 2
     # The fit of the rows is the fit of the arrays
     np.testing.assert_array_equal(
@@ -609,7 +613,7 @@ def test_watched_stretch_with_no_failure_as_the_fits_build_it():
     windows = {1: [(0, 3), (5, 9)], 2: [(0, 4)], 3: [(2, 8)]}
     history = handle_xicn(**arrays, windows=windows)
     rows = _round_trip(history)
-    assert rows.i == [1, 1, 1, 1, 2, 3]
+    assert list(rows.i) == [1, 1, 1, 1, 2, 3]
     assert rows.c.tolist() == [0, 1, 0, 1, 1, 1]
     assert rows.tl.tolist() == [0, -np.inf, 5, -np.inf, 0, 2]
     np.testing.assert_array_equal(

@@ -425,7 +425,7 @@ def test_710_polish_takes_the_exact_gradient():
     x = np.array([3, 9, 20, 35, 56, 4, 11, 25, 44, 70.0])
     i = np.array([1, 1, 1, 1, 1, 2, 2, 2, 2, 2])
     model = ARI.fit(x, i, baseline=CoxLewis)
-    neg_ll = ARI.create_negll_func(model.data, CoxLewis, 1)
+    neg_ll = ARI.create_negll_func(event_data(model), CoxLewis, 1)
     bounds = [(0, 1), *CoxLewis.bounds]
     off = model._mle + np.array([0.0, 0.05, 0.001])
     polished = RenewalFitMixin._polish_unverified(

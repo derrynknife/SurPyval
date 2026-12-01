@@ -33,6 +33,7 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.utils.ids import plain_ids
 from surpyval.utils.warnings import (
     MaskedCauseWarning,
     ignoring_warnings,
@@ -307,7 +308,7 @@ def _rows_with_zero_counts(data: Any, what: str) -> Any:
     ids = np.asarray(data.i)
     # Items in the order of ``ids``, each item's rows in time order
     order: list = []
-    for item in data.ids:
+    for item in plain_ids(data.ids):
         rows = np.flatnonzero(ids == item)
         keys = [_row_key((lower[r], upper[r], c[r])) for r in rows]
         order += [
@@ -339,7 +340,7 @@ def _rows_with_zero_counts(data: Any, what: str) -> Any:
         **extra,
     )
     if data.attributes is not None:
-        by_item = dict(zip(data.ids, data.attributes))
+        by_item = dict(zip(plain_ids(data.ids), data.attributes))
         out.attributes = [by_item[item] for item in ordered_ids.tolist()]
     if data.time_varying_covariates is not None:
         out.time_varying_covariates = dict(data.time_varying_covariates)
@@ -423,7 +424,7 @@ def event_history_from_rows(data: Any, what: str) -> Any:
         history = handle_xicn(**arrays, unit=data.unit)
     if data.Z is not None:
         history.covariate_names = data.covariate_names
-    ids = list(data.ids)
+    ids = plain_ids(data.ids)
     order = [_plain(k) for k in history.ids]
     if history.window_map is not None:
         order = list(

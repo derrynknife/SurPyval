@@ -64,6 +64,7 @@ from typing import Any, SupportsFloat, cast
 
 import numpy as np
 
+from surpyval.utils.ids import plain_ids
 from surpyval.utils.removed_names import RemovedName
 
 __all__ = [
@@ -1357,7 +1358,7 @@ class Items:
     ...     P2: 3*200, 900 | (100, inf]
     ... ''')
     >>> data = fleet.surpyval_data()
-    >>> data.i
+    >>> data.i.tolist()
     ['P1', 'P1', 'P1', 'P1', 'P2', 'P2', 'P2', 'P2']
     >>> data.a
     array([0, 0, 0, 0, 0, 0, 0, 0])
@@ -1608,7 +1609,7 @@ class Items:
         names = data.covariate_names
         Z = None if data.Z is None else np.asarray(data.Z, dtype=float)
         rows: dict = {}
-        for k, i in enumerate(data.ids):
+        for k, i in enumerate(plain_ids(data.ids)):
             rows.setdefault(i, []).append(k)
         tvc = data.time_varying_covariates or {}
         items = []

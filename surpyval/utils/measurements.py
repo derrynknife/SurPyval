@@ -18,6 +18,8 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.utils.ids import plain_ids
+
 # The parts of a SurpyvalData's ``without`` that drop its measurements:
 # the old name and the two new ones, one meaning.
 MEASUREMENT_PARTS = ("markers", "m", "measurements")
@@ -707,7 +709,7 @@ def _windows(data: Any) -> dict:
     tl = np.asarray(data.tl, dtype=float)
     start = np.where(np.isfinite(tl), tl, 0.0)
     out: dict = {}
-    for i, a, b in zip(data.ids, start.tolist(), end.tolist()):
+    for i, a, b in zip(plain_ids(data.ids), start.tolist(), end.tolist()):
         if i in out:
             a, b = min(a, out[i][0]), max(b, out[i][1])
         out[i] = (a, b)

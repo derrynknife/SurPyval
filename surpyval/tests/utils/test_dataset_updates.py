@@ -34,7 +34,7 @@ def test_the_monthly_refresh_is_two_lines():
             ],
             counts={"CV-4": 5},
         ).extend_running(760)
-    assert refreshed.ids == ["CV-1", "CV-2", "CV-3", "CV-4"]
+    assert list(refreshed.ids) == ["CV-1", "CV-2", "CV-3", "CV-4"]
     assert refreshed.c.tolist() == [0, 1, 0, 1]
     assert refreshed.x.tolist() == [560.0, 760.0, 300.0, 760.0]
     assert refreshed.n.tolist() == [1, 3, 2, 5]  # counts kept and given
@@ -63,7 +63,7 @@ def test_update_checks_its_records():
 
 
 def test_drop():
-    assert FLEET.drop("CV-1").ids == ["CV-2", "CV-3"]
+    assert list(FLEET.drop("CV-1").ids) == ["CV-2", "CV-3"]
     assert FLEET.drop(["CV-1", "CV-3"]).n.tolist() == [3]
     with pytest.raises(KeyError, match="No items 'X', 'Y' in the data"):
         FLEET.drop(["X", "CV-1", "Y"])
@@ -116,10 +116,10 @@ def test_histories_update_drop_and_extend():
             ItemHistory("M3", right_censored=1, attributes={"p": "N"}),
         ]
     )
-    assert updated.ids == ["M1", "M2", "M3"]
+    assert list(updated.ids) == ["M1", "M2", "M3"]
     assert updated.item("M2").observed.tolist() == [1.5, 4.0]
     assert updated.attributes == [{"p": "N"}, {"p": "S"}, {"p": "N"}]
-    assert data.drop("M1").ids == ["M2"]
+    assert list(data.drop("M1").ids) == ["M2"]
     on = data.extend_running(5)
     assert [h.right_censored for h in on.to_items()] == [5.0, 5.0]
     assert data.extend_running({"M1": 2.5}).item("M1").right_censored == 3.0

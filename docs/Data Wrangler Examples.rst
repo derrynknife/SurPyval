@@ -358,7 +358,7 @@ a table:
     :hide-code:
     :hide-output:
 
-    assert fleet.ids == ["P1", "P2", "P3", "P4", "P5"]
+    assert list(fleet.ids) == ["P1", "P2", "P3", "P4", "P5"]
     assert data.c.tolist() == [0, -1, 2, 1, 0, 1], data.c
 
 One dataset, several analyses

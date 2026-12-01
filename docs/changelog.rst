@@ -378,10 +378,15 @@ v0.31 (unreleased)
 - ``surpyval.from_dict`` and ``surpyval.from_json`` read a saved
   ``EventHistoryData`` as the ``SurpyvalData`` it converts to (one holding
   changes of state, which those rows cannot hold, is read as it was saved).
-- A recurrent model's ``data.i`` is now a list, one unit per row, as on
-  every ``SurpyvalData`` (it was a numpy array): compare it element by
-  element through ``np.asarray(data.i)``. ``data.i == unit`` on the list is
-  a single ``False``, not a mask.
+- **``SurpyvalData.i`` (and ``ids``) is a numpy array**, as every other
+  per-row field is; it was a list. Whole-number ids are an integer array,
+  text or tuples an object array holding each id as given. So
+  ``data.i == unit`` is a mask (on the list it was a single ``False``),
+  ``data.i + 1`` adds to each id, and ``data.i[mask]`` selects; code that
+  used it as a list (``data.i.index(u)``, ``data.i + [u]``, ``if data.i:``,
+  ``json.dumps(data.i)``) needs ``data.i.tolist()``. ``data.item_ids``
+  stays a list of plain values, ``to_dict`` still writes the ids as a
+  list, and data saved or pickled before reads as before.
 
 **Removed.**
 

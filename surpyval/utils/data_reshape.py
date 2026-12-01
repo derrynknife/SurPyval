@@ -980,7 +980,7 @@ class ReshapeMixin(ReadOnlyArrays):
         ...     ItemLifetime("B", observed=7, attributes={"site": "S"}),
         ...     ItemLifetime("C", right_censored=9, attributes={"site": "N"}),
         ... ])
-        >>> {site: part.ids for site, part in data.groupby("site").items()}
+        >>> {k: part.item_ids for k, part in data.groupby("site").items()}
         {'N': ['A', 'C'], 'S': ['B']}
         """
         levels = self._levels(name)
@@ -1083,7 +1083,7 @@ class ReshapeMixin(ReadOnlyArrays):
         >>> later = data.update([
         ...     data.item("A").fail(6), ItemLifetime("C", right_censored=2)
         ... ])
-        >>> later.ids, later.c.tolist(), later.n.tolist()
+        >>> later.ids.tolist(), later.c.tolist(), later.n.tolist()
         (['A', 'B', 'C'], [0, 1, 1], [1, 3, 1])
         """
         from surpyval.utils.item_history import checked_id, item_id
@@ -1169,7 +1169,7 @@ class ReshapeMixin(ReadOnlyArrays):
         >>> data = SurpyvalData.from_items([
         ...     ItemLifetime("A", observed=5), ItemLifetime("B", observed=7)
         ... ])
-        >>> data.drop("A").ids
+        >>> data.drop("A").item_ids
         ['B']
         """
         have = getattr(self, "ids", None)

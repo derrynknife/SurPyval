@@ -36,7 +36,7 @@ def test_one_row_per_item_with_a_status_column():
         Z_cols=["load"],
         tl_col="installed",
     )
-    assert data.ids == ["P1", "P2", "P3", "P4"]
+    assert list(data.ids) == ["P1", "P2", "P3", "P4"]
     assert data.c.tolist() == [0, 1, 0, 1]
     assert list(data.e) == ["seal", None, "bearing", None]
     assert data.covariate_names == ["load"]
@@ -206,14 +206,14 @@ def test_a_log_with_ends_per_item():
             Z_cols=["load"],
             ends={"M1": 2600, "M2": 2900},
         )
-    assert data.ids == ["M1", "M2"]
+    assert list(data.ids) == ["M1", "M2"]
     with_m3 = EventHistoryData.from_dataframe(
         LOG,
         i_col="machine",
         x_col="hours",
         ends={"M1": 2600, "M2": 2900, "M3": 3100},
     )
-    assert with_m3.ids == ["M1", "M2", "M3"]
+    assert list(with_m3.ids) == ["M1", "M2", "M3"]
     assert with_m3.item("M3") == ItemHistory("M3", right_censored=3100)
     assert data.item("M1").right_censored == 2600
     assert list(data.item("M1").observed_event_types) == [

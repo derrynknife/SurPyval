@@ -45,6 +45,7 @@ from typing import Any, TypeVar
 
 import numpy as np
 
+from surpyval.utils.ids import plain_ids
 from surpyval.utils.surpyval_data import (
     _NO_MARKERS,
     SurpyvalData,
@@ -284,7 +285,7 @@ def _lost(
         # row ended, and a range (xl, xr) starts after that.
         ranged = layout.lo < layout.hi
         if ranged.any():
-            ids = list(data.ids)  # type: ignore[arg-type]
+            ids = plain_ids(data.ids)  # type: ignore[arg-type]
             units = list(dict.fromkeys(ids[r] for r in np.flatnonzero(ranged)))
             lost.append(
                 (
@@ -366,7 +367,7 @@ class _Layout:
     whether its covariates change."""
 
     def __init__(self, data: SurpyvalData) -> None:
-        ids = list(data.ids)  # type: ignore[arg-type]
+        ids = plain_ids(data.ids)  # type: ignore[arg-type]
         x = np.asarray(data.x, dtype=float)
         self.lo, self.hi = (x[:, 0], x[:, 1]) if x.ndim == 2 else (x, x)
         c = np.asarray(data.c)
@@ -517,7 +518,7 @@ def terminal_notes(
     """
     c = np.asarray(c)
     k = len(c)
-    units = list(range(k)) if ids is None else list(ids)
+    units = list(range(k)) if ids is None else plain_ids(ids)
     last: dict = {}
     for r, unit in enumerate(units):
         last[unit] = r
@@ -749,7 +750,7 @@ def _joint_lost(data: SurpyvalData, layout: _Layout) -> list:
         )
     odd = (layout.lo < layout.hi) | ~np.isin(np.asarray(data.c), (0, 1))
     if odd.any():
-        ids = list(data.ids)  # type: ignore[arg-type]
+        ids = plain_ids(data.ids)  # type: ignore[arg-type]
         units = list(dict.fromkeys(ids[r] for r in np.flatnonzero(odd)))
         lost.append(
             (

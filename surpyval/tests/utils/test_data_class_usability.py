@@ -42,8 +42,8 @@ def test_one_name_for_ids():
     assert ItemLifetime(id="X", observed=1).id == "X"
     assert LIVES[0].clone(id="B9").id == "B9"
     data = EventHistoryData.from_items(HISTORIES)
-    assert data.ids == ["M1", "M2"]
-    assert SurpyvalData.from_items(LIVES).ids == ["B7", "B8"]
+    assert list(data.ids) == ["M1", "M2"]
+    assert list(SurpyvalData.from_items(LIVES).ids) == ["B7", "B8"]
     # The old name, items, was removed in v0.26
     with pytest.raises(AttributeError, match="use 'ids'"):
         data.items

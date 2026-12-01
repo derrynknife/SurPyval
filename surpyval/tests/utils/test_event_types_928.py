@@ -144,9 +144,9 @@ def test_tuple_ids_survive_slicing_and_json():
     gaps = EventHistoryData.from_items(
         [ItemHistory("A", [5, 9], right_censored=12)]
     ).to_gaps()
-    assert gaps[0].ids == [("A", 1)]
+    assert list(gaps[0].ids) == [("A", 1)]
     saved = SurpyvalData.from_json(gaps.to_json())
-    assert saved.ids == gaps.ids
+    assert list(saved.ids) == list(gaps.ids)
     assert saved.item(("A", 1)) == gaps.item(("A", 1))
 
 

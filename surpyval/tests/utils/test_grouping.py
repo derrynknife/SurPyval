@@ -57,7 +57,7 @@ def test_a_fit_does_not_refuse_attributes():
 def test_groupby_an_attribute_and_a_covariate():
     arms = TRIAL.groupby("arm")
     assert list(arms) == ["drug", "placebo"]
-    assert arms["drug"].ids == [0, 2, 4, 6]
+    assert list(arms["drug"].ids) == [0, 2, 4, 6]
     assert arms["drug"].attributes == [{"arm": "drug"}] * 4
     # One line per group, as the docs promise
     km = {
@@ -78,13 +78,16 @@ def test_groupby_an_attribute_and_a_covariate():
     )
     with pytest.raises(ValueError, match="Items 'B', 'C' have no attribute"):
         mixed.groupby("site")
-    assert mixed.select(where={"site": "N"}).ids == ["A"]
+    assert list(mixed.select(where={"site": "N"}).ids) == ["A"]
 
 
 def test_select_by_name():
-    assert TRIAL.select(where={"arm": "placebo"}).ids == [1, 3, 5, 7]
-    assert TRIAL.select(where={"arm": "placebo", "age": 40}).ids == [7]
-    assert TRIAL.select(ids=[1, 2, 3], where={"arm": "placebo"}).ids == [1, 3]
+    assert list(TRIAL.select(where={"arm": "placebo"}).ids) == [1, 3, 5, 7]
+    assert list(TRIAL.select(where={"arm": "placebo", "age": 40}).ids) == [7]
+    assert list(TRIAL.select(ids=[1, 2, 3], where={"arm": "placebo"}).ids) == [
+        1,
+        3,
+    ]
     with pytest.raises(ValueError, match="No items are left"):
         TRIAL.select(where={"arm": "x"})
 
@@ -169,4 +172,4 @@ def test_groupby_a_covariate_not_recorded_names_the_items():
     )
     with pytest.raises(ValueError, match="Items 'A' have no value of the"):
         data.groupby("z")
-    assert data.select(where={"z": 1.0}).ids == ["B"]
+    assert list(data.select(where={"z": 1.0}).ids) == ["B"]

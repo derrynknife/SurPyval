@@ -1111,7 +1111,7 @@ class RecurrentCoxModel(SerialisableMixin):
         ...     12, [1], items=2, random_state=1
         ... )
         >>> data.x, data.i, data.c
-        (array([ 3.,  8.,  9., 12.,  2.,  3.,  6.,  9., 12.]), [1, 1, 1, 1, 2, 2, 2, 2, 2], array([0, 0, 0, 1, 0, 0, 0, 0, 1]))
+        (array([ 3.,  8.,  9., 12.,  2.,  3.,  6.,  9., 12.]), array([1, 1, 1, 1, 2, 2, 2, 2, 2]), array([0, 0, 0, 1, 0, 0, 0, 0, 1]))
         """  # noqa: E501
         from surpyval.utils.recurrent_utils import handle_xicn
 
