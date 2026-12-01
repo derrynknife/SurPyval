@@ -1283,7 +1283,6 @@ class CauseSpecificAndersenGill(SerialisableMixin):
         """
         out = {
             "model": _NAME,
-            "parameterization": "Semi-Parametric",
             "event_types": to_native(list(self.event_types)),
             "models": [self.models[k].to_dict() for k in self.event_types],
             "joint_covariance": np.asarray(self._joint, dtype=float).tolist(),
