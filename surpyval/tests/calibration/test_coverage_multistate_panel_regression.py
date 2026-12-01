@@ -13,15 +13,30 @@ are seen at 0 and every 1 time unit until a uniform (5, 10) end; deaths
 are timed exactly, from a state not seen (``exact_entry``).
 
 Checked over 200 replicates per design: the bias of each of the twelve
-parameters against its spread and the reported standard errors against
-that spread (``check_bias``); the 90% and 95% Wald bounds, on the log of
-each scale and shape and on each coefficient itself, from the joint
-fit's covariance. The seed, replicates, sizes and slack (0.01, the
-suite's rule) were fixed before any run.
+parameters against its spread (``check_bias``); the reported standard
+errors against that spread on the scale the Wald bounds are formed on
+(the log of each scale and shape, each coefficient itself; the bias is
+checked there too); the 90% and 95% Wald bounds from the joint fit's
+covariance. The seed, replicates, sizes and slack (0.01, the suite's
+rule) were fixed before any run.
+
+The standard errors were first checked against the spread on each
+parameter's own scale. There the healthy -> dead scale's ratio was 1.76
+(forward) and 1.27 (reset) on the 0.30 release run: few units move
+healthy -> dead, and the scale (25) is far past the follow-up (5 to 10),
+so its estimate is strongly right-skewed (skewness 11 over the forward
+design's replicates, one at 518; a handful with standard errors near
+100 make the root-mean-square standard error), and its likelihood is
+not quadratic in it (one replicate's profile rises by 7.2 at 1.96
+standard errors below the estimate and 2.4 above). The information is
+right: at the truth the inverse of the mean observed information gives
+that parameter's spread as 1.008 times the score's (0.91 to 1.03 for
+the twelve), and the Hessian does not change with the step. On the log
+scale, the bounds' scale, the forward design's ratio is 0.979, the
+property the bounds rest on; see ``DECISIONS.md``.
 """
 
 import os
-import sys
 import warnings
 
 import numpy as np
@@ -93,39 +108,33 @@ def bounds(est, se, level):
     return lower, upper
 
 
-#: Misses on the 0.30 release run (x86-64 Linux), released as known
-#: limitations (the maintainer's decision, 28 Nov 2026), to be fixed: the
-#: standard error of the healthy -> dead scale (parameter 4) overstates
-#: its spread over the replicates.
-_RELEASE_MISSES = {
-    "forward": "se / sd of the healthy -> dead scale 1.7581 (rule 1 +- "
-    "0.25) on x86-64 Linux",
-    "reset": "se / sd of the healthy -> dead scale 1.2652 (rule 1 +- "
-    "0.25) on x86-64 Linux",
-}
-
-
-@pytest.mark.parametrize(
-    "clock",
-    [
-        pytest.param(
-            clock,
-            marks=pytest.mark.xfail(
-                sys.platform.startswith("linux"),
-                strict=True,
-                reason=_RELEASE_MISSES[clock],
-            ),
+def on_the_bounds_scale(est, se):
+    """The estimates and standard errors on the scale of the Wald bounds:
+    the log of a scale or shape (its standard error over the estimate,
+    the delta method's), a coefficient as it is."""
+    with np.errstate(all="ignore"):
+        return (
+            np.where(POSITIVE, np.log(est), est),
+            np.where(POSITIVE, se / np.abs(est), se),
         )
-        for clock in CLOCKS
-    ],
-)
+
+
+@pytest.mark.parametrize("clock", CLOCKS)
 def test_recovery_and_coverage(clock):
     with process_pool(max_workers=min(os.cpu_count() or 1, 4)) as pool:
         out = list(pool.map(_one, [(clock, r) for r in range(REPS)]))
     est = np.array([o[0] for o in out])
     se = np.array([o[1] for o in out])
     label = f"ParametricPanelMultiStateRegression, Weibull PH ({clock})"
-    check_bias(est, TRUTH, label, standard_errors=se)
+    check_bias(est, TRUTH, label)
+    est_b, se_b = on_the_bounds_scale(est, se)
+    truth_b, _ = on_the_bounds_scale(TRUTH, TRUTH)
+    check_bias(
+        est_b,
+        truth_b,
+        f"{label} (log scales and shapes)",
+        standard_errors=se_b,
+    )
     for level in (0.90, 0.95):
         lower, upper = bounds(est, se, level)
         check_coverage(
