@@ -742,7 +742,7 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
         Example
         -------
 
-        >>> from surpyval import Weibull, handle_xicn
+        >>> from surpyval import Weibull
         >>> from surpyval.recurrent import GeneralizedRenewal
         >>> import numpy as np
         >>>
@@ -750,9 +750,7 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
         >>> c = np.array([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 , 1])
         >>> i = np.array([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3])
         >>>
-        >>> recurrent_data = handle_xicn(x, i, c)
-        >>>
-        >>> model = GeneralizedRenewal.fit(recurrent_data)
+        >>> model = GeneralizedRenewal.fit(x, i, c)
         >>> model
         Generalized Renewal SurPyval Model
         ==================================

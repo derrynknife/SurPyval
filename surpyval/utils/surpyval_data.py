@@ -19,6 +19,7 @@ from surpyval.serialisation import (
 )
 from surpyval.utils import xcnt_handler
 from surpyval.utils.data_reshape import LIFETIME_PARTS, ReshapeMixin
+from surpyval.utils.ids import id_array, plain_ids
 from surpyval.utils.item_history import missing_type
 from surpyval.utils.measurements import MeasurementsMixin
 from surpyval.utils.notation import Items, Observations
@@ -288,7 +289,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             multi-state refuse data with more than one state in ``s``.
         i : array-like, optional
             Each row's unit (item) id; the same argument as ``ids``
-            (``data.i`` and ``data.ids`` are the same list). A unit may
+            (``data.i`` and ``data.ids`` are the same array). A unit may
             have several rows, in time order: stretches of its own clock,
             ``(tl, x]``, each with its covariates fixed (still running at
             ``x``, ``c == 1``, then the next row from ``x``), or repeated
@@ -615,26 +616,32 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             self._rows_as_given = None
 
     @property
-    def ids(self) -> list | None:
-        """Each row's unit (item) id; None where the data has none.
+    def ids(self) -> np.ndarray | None:
+        """Each row's unit (item) id, a numpy array as every per-row field
+        is (an object array where the ids are text, tuples or of mixed
+        kinds); None where the data has none.
 
         Set after construction, they are one per row in the order the
         rows were given, as ``Z`` in :meth:`add_covariates` is: rows the
         constructor grouped and sorted are put back as given first."""
-        return self.__dict__.get("ids")
+        held = self.__dict__.get("ids")
+        if held is not None and not isinstance(held, np.ndarray):
+            held = id_array(held)  # pickled before v0.31, as a list
+            self.__dict__["ids"] = held
+        return held
 
     @ids.setter
-    def ids(self, value: list | None) -> None:
+    def ids(self, value: Any) -> None:
         self._set_ids("ids", value)
 
-    def _set_ids(self, name: str, value: list | None) -> None:
+    def _set_ids(self, name: str, value: Any) -> None:
         if value is None or self._rows_as_given is None:
-            self.__dict__["ids"] = value
+            self.__dict__["ids"] = None if value is None else id_array(value)
             return
         listed = _kind_ids(name, value, self._given_count(name, "ids"))
         check_unit_ids(listed)
         self._restore_given_rows()
-        self.__dict__["ids"] = listed
+        self.__dict__["ids"] = id_array(listed)
         self.a, self.a_inferred = terminal_flags(
             None, self.c, self.x, self.tl, listed, False
         )
@@ -1288,7 +1295,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         ...     e_col="mode", Z_cols=["load"],
         ... )
         >>> data.c, data.ids
-        (array([0, 1, 0]), ['B7', 'B8', 'B9'])
+        (array([0, 1, 0]), array(['B7', 'B8', 'B9'], dtype=object))
         >>> data.item("B9").event_type, data.covariate_names
         ('crack', ['load'])
 
@@ -1333,7 +1340,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         ...     log, i_col="machine", x_col="hours", e_col="part",
         ...     ends={"M1": 2600, "M2": 2900, "M3": 3100},
         ... )
-        >>> data.i, data.c.tolist()
+        >>> data.i.tolist(), data.c.tolist()
         (['M1', 'M1', 'M1', 'M2', 'M2', 'M3'], [0, 0, 1, 0, 1, 1])
         """
         from surpyval.utils.dataframe import as_pandas as _as_pandas
@@ -1831,7 +1838,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         >>> gaps = data.to_gaps()
         >>> gaps.x, gaps.c
         (array([5., 4., 3., 4., 6.]), array([0, 0, 1, 0, 1]))
-        >>> gaps.ids
+        >>> gaps.ids.tolist()
         [('A', 1), ('A', 2), ('A', 3), ('B', 1), ('B', 2)]
         """
         return self._event_history("to_gaps").to_gaps()
@@ -1989,7 +1996,9 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         self._refuse_measurement_records(f"item({id!r})")
         key = item_id(id)
         if self.ids is not None:
-            matches = [k for k, i in enumerate(self.ids) if i == key]
+            matches = [
+                k for k, i in enumerate(plain_ids(self.ids)) if i == key
+            ]
             if not matches:
                 raise KeyError(f"No item {key!r} in the data.")
             return self._item_at(matches[0], self._prepared())
@@ -2158,7 +2167,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         n = np.asarray(self.n)
         if self.ids is not None and units_with_several_rows(self):
             first: dict = {}
-            for k, unit in enumerate(self.ids):
+            for k, unit in enumerate(plain_ids(self.ids)):
                 first.setdefault(unit, k)
             if getattr(self, "s", None) is None:
                 several = set(units_with_several_rows(self))
@@ -2178,16 +2187,16 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         row; a unit with several rows appears once here."""
         if self.ids is None:
             return None
-        return list(dict.fromkeys(self.ids))
+        return list(dict.fromkeys(self.ids.tolist()))
 
     @property
-    def i(self) -> list | None:
+    def i(self) -> np.ndarray | None:
         """Each row's unit (item) id, as ``ids``: the two names are one
-        list, and setting either sets both."""
+        array, and setting either sets both."""
         return self.ids
 
     @i.setter
-    def i(self, value: list | None) -> None:
+    def i(self, value: Any) -> None:
         self._set_ids("i", value)
 
     @property
@@ -2320,7 +2329,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             if self.e is not None and kind != "right_censored":
                 extra[f"{kind}_event_types"] = list(self.e[mask])
             if self.ids is not None:
-                extra[f"{kind}_ids"] = [self.ids[k] for k in rows]
+                extra[f"{kind}_ids"] = [plain_ids(self.ids)[k] for k in rows]
             if self.w is not None:
                 extra[f"{kind}_weights"] = self.w[mask].astype(float)
             if self.attributes is not None:
@@ -2603,7 +2612,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             if self.ids is not None:
                 out.time_varying_covariates = {
                     i: self.time_varying_covariates[i]
-                    for i in dict.fromkeys(out.ids or [])
+                    for i in dict.fromkeys(out.ids.tolist())
                 }
             else:
                 # Keyed by row: the rows kept, numbered afresh
@@ -2907,7 +2916,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             if self.a_inferred is not None:
                 data["a_inferred"] = [bool(v) for v in self.a_inferred]
         if self.ids is not None:
-            data["ids"] = [label(v) for v in self.ids]
+            data["ids"] = [label(v) for v in plain_ids(self.ids)]
         if self.attributes is not None:
             data["attributes"] = _attributes_json(self.attributes)
         if self.time_varying_covariates is not None:
@@ -4142,7 +4151,7 @@ def units_with_several_rows(data: Any) -> list:
     if ids is None:
         return []
     seen: dict = {}
-    for unit in ids:
+    for unit in plain_ids(ids):
         seen[unit] = seen.get(unit, 0) + 1
     return [unit for unit, count in seen.items() if count > 1]
 
@@ -4224,7 +4233,7 @@ def terminal_flags(
         # answer without building the units row by row, which took a
         # second per million rows of every fit.
         return None, None
-    units = list(range(k)) if ids is None else list(ids)
+    units = list(range(k)) if ids is None else plain_ids(ids)
     rows_of: dict = {}
     for r, unit in enumerate(units):
         rows_of.setdefault(unit, []).append(r)

@@ -84,6 +84,7 @@ from surpyval.utils.event_history_data import (
     refuses_unmodelled_data,
 )
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
+from surpyval.utils.model_data import RecurrentData
 from surpyval.utils.no_maximum import combined_maximum
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
@@ -332,7 +333,9 @@ class CauseSpecificProportionalIntensity(SerialisableMixin):
 
     # Populated by the fit classmethods; declared for the type checker.
     df: Any
-    data: Any
+    #: The fitted histories as a SurpyvalData with units i
+    #: (``_event_data`` keeps what the fits work on).
+    data = RecurrentData()
     event_types: list
     models: dict
     baseline: Any
@@ -370,7 +373,7 @@ class CauseSpecificProportionalIntensity(SerialisableMixin):
         """
         Fit from prepared :class:`EventHistoryData` carrying event-type
         marks ``e`` and covariates ``Z``, as built by
-        ``surpyval.handle_xicn``. :meth:`fit` builds one from its arrays
+        ``handle_xicn``. :meth:`fit` builds one from its arrays
         and calls this.
 
         Parameters
@@ -391,7 +394,7 @@ class CauseSpecificProportionalIntensity(SerialisableMixin):
 
         Examples
         --------
-        >>> from surpyval import handle_xicn
+        >>> from surpyval import SurpyvalData
         >>> from surpyval.recurrent import (
         ...     HPP, CauseSpecificProportionalIntensity,
         ... )
@@ -401,7 +404,7 @@ class CauseSpecificProportionalIntensity(SerialisableMixin):
         >>> e = ["a", "b", None, "a", None, "a", "a", "b", "a", None,
         ...      "a", "a", "b", None]
         >>> harsh = [0] * 5 + [1] * 9
-        >>> data = handle_xicn(x, i, c, e=e, Z=harsh)
+        >>> data = SurpyvalData(x, c, i=i, e=e, Z=harsh)
         >>> model = CauseSpecificProportionalIntensity.fit(
         ...     data, baseline=HPP
         ... )

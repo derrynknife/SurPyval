@@ -33,6 +33,7 @@ from surpyval.bayes.prior import NormalOnScale
 from surpyval.recurrent import HPP, CrowAMSAA
 from surpyval.recurrent.bayes import BayesianRecurrence
 from surpyval.tests.bayes import kit
+from surpyval.utils.model_data import event_data
 
 TIMES = [15, 42, 60, 98, 130, 171, 205, 260, 310, 345, 390]
 X = TIMES + [400]
@@ -454,7 +455,7 @@ def test_loo_and_waic_are_per_system():
     only = CrowAMSAA.fit(np.asarray(x)[first], c=np.asarray(c)[first])
     from surpyval.recurrent.bayes import RecurrenceTarget
 
-    held = RecurrenceTarget(CrowAMSAA, only.data, only)
+    held = RecurrenceTarget(CrowAMSAA, event_data(only), only)
     ll = held.log_lik(rest.posterior.points)
     exact = float(np.log(rest.posterior.weights @ np.exp(ll)))
     assert loo.pointwise[0] == pytest.approx(exact, abs=5e-3)

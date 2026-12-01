@@ -11,6 +11,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.ids import plain_ids
+
 
 def check_landmarks(at: Any, horizon: Any) -> tuple[npt.NDArray, float]:
     """The landmark times, sorted and distinct, and the horizon."""
@@ -165,7 +167,7 @@ class Lives:
         self.schedules = None
         tvc = getattr(life, "time_varying_covariates", None)
         if tvc:
-            self.schedules = [tvc[u] for u in self.ids]
+            self.schedules = [tvc[u] for u in plain_ids(self.ids)]
             width = self.schedules[0].p
             names += [f"time_varying_{j}" for j in range(width)]
         self.readings = _measurements(getattr(life, "m", None), self.ids)
@@ -383,8 +385,10 @@ def landmark(
     >>> life = SurpyvalData(x=[1.5, 6, 4], c=[0, 0, 1], Z=[[1], [0], [1]],
     ...                     i=["a", "b", "c"])
     >>> data = landmark(life, at=2, horizon=3)
-    >>> data.i, data.x, data.c, data.tl
-    (['b', 'c'], array([5., 4.]), array([1, 1]), array([2., 2.]))
+    >>> data.i
+    array(['b', 'c'], dtype=object)
+    >>> data.x, data.c, data.tl
+    (array([5., 4.]), array([1, 1]), array([2., 2.]))
 
     Stacked over two landmarks, the landmark becomes a covariate:
 

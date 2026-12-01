@@ -15,6 +15,8 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.utils.ids import plain_ids
+
 # The rows a repr shows before "... k more rows".
 REPR_ROWS = 10
 
@@ -96,7 +98,7 @@ def columns_of(data: Any, shown: int, recurrent: bool) -> dict:
     attributes = getattr(data, "attributes", None)
     if attributes:
         if recurrent:
-            by_item = dict(zip(data.ids, attributes))
+            by_item = dict(zip(plain_ids(data.ids), attributes))
             rows = [by_item.get(plain(v)) for v in data.i[:shown]]
         else:
             rows = attributes[:shown]

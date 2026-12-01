@@ -1409,19 +1409,12 @@ def handle_xicn(
 
     Examples
     --------
-    >>> from surpyval import handle_xicn
+    >>> from surpyval.utils.recurrent_utils import handle_xicn
     >>> data = handle_xicn([2, 5, 8, 3, 9], i=[1, 1, 1, 2, 2],
     ...                    c=[0, 0, 1, 0, 1])
     >>> data.item_ids
     [1, 2]
     """
-    from surpyval.utils.event_history_data import warn_built_by_user
-
-    warn_built_by_user(
-        "surpyval.handle_xicn",
-        "SurpyvalData(x, c, n, i=i, tl=tl, tr=tr, Z=Z, e=e), or pass the "
-        "arrays to the fit (CrowAMSAA.fit(x, i=i, c=c, windows=...))",
-    )
     x = coerce_xcnt_x(x, recurrent=True)
 
     if x.shape[0] == 0:

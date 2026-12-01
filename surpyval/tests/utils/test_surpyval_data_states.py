@@ -385,7 +385,13 @@ def test_refusals_name_the_rows_and_the_fix(kwargs, match):
 def test_i_and_ids_are_one_argument_and_one_list():
     by_i = SurpyvalData([1, 2, 3], i=["a", "b", "c"])
     by_ids = SurpyvalData([1, 2, 3], ids=["a", "b", "c"])
-    assert by_i.i == by_i.ids == by_ids.i == by_ids.ids == ["a", "b", "c"]
+    assert (
+        list(by_i.i)
+        == list(by_i.ids)
+        == list(by_ids.i)
+        == list(by_ids.ids)
+        == ["a", "b", "c"]
+    )
     assert by_i.i is by_i.ids
     assert by_i.to_dict() == by_ids.to_dict()
     with pytest.raises(TypeError, match="same argument"):
@@ -393,9 +399,9 @@ def test_i_and_ids_are_one_argument_and_one_list():
     # Setting either sets both
     data = SurpyvalData([1, 2, 3], c=[0, 1, 0], group_and_sort=False)
     data.i = ["x", "y", "z"]
-    assert data.ids == ["x", "y", "z"]
+    assert list(data.ids) == ["x", "y", "z"]
     data.ids = ["p", "q", "r"]
-    assert data.i == ["p", "q", "r"]
+    assert list(data.i) == ["p", "q", "r"]
     assert {"i", "ids", "s"} <= set(dir(data))
     with pytest.raises(ValueError, match="'i' must hold one id per entry"):
         SurpyvalData([1, 2, 3], i=["a", "b"])
@@ -405,7 +411,7 @@ def test_repeated_ids_with_and_without_states():
     # Without states a unit's several rows are stretches or events, read
     # with the terminal flags a (test_terminal_flag.py)
     assert SurpyvalData([3, 5, 7], i=["A", "A", "B"]).n_items == 2
-    assert _illness_death().i == ["A", "A", "B", "C"]
+    assert list(_illness_death().i) == ["A", "A", "B", "C"]
     with pytest.raises(ValueError, match="all be of one kind"):
         _illness_death(i=["A", "A", 1, "C"])
 
@@ -414,11 +420,11 @@ def test_subsets_and_reshapes_carry_states_and_units():
     data = _illness_death()
     part = data[1:]
     assert part.s.tolist() == ["ill", "well", "well"]
-    assert part.i == ["A", "B", "C"]
+    assert list(part.i) == ["A", "B", "C"]
     well = data[data.s == "well"]
-    assert well.i == ["A", "B", "C"] and set(well.s) == {"well"}
+    assert list(well.i) == ["A", "B", "C"] and set(well.s) == {"well"}
     unit = data.select(ids="A")
-    assert unit.i == ["A", "A"] and unit.s.tolist() == ["well", "ill"]
+    assert list(unit.i) == ["A", "A"] and unit.s.tolist() == ["well", "ill"]
     assert data.drop("A").s.tolist() == ["well", "well"]
     assert data.select(where=lambda r: r.value > 3.5).s.tolist() == [
         "ill",
@@ -426,17 +432,24 @@ def test_subsets_and_reshapes_carry_states_and_units():
         "well",
     ]
     cut = data.censor_at(4)
-    assert cut.s.tolist() == data.s.tolist() and cut.i == data.i
+    assert cut.s.tolist() == data.s.tolist() and list(cut.i) == list(data.i)
     assert cut.c.tolist() == [0, 1, 1, 0]
     assert cut.e.tolist() == ["ill", None, None, "dead"]
     by_unit = data.censor_at({"A": 4})
-    assert by_unit.i == data.i and by_unit.c.tolist() == [0, 1, 1, 0]
+    assert list(by_unit.i) == list(data.i) and by_unit.c.tolist() == [
+        0,
+        1,
+        1,
+        0,
+    ]
     entered = data.enter_at(lambda r: 0.5)
     assert entered.tl.tolist() == [0.5, 3.0, 0.5, 0.5]
     assert entered.s.tolist() == data.s.tolist()
     extended = data.extend_running(9)
     assert extended.x.tolist() == [3.0, 5.0, 9.0, 4.0]
-    assert extended.s.tolist() == data.s.tolist() and extended.i == data.i
+    assert extended.s.tolist() == data.s.tolist() and list(extended.i) == list(
+        data.i
+    )
     assert data.without("event_types").s.tolist() == data.s.tolist()
     assert data.without("states").s is None
     assert data.without("states").e.tolist() == data.e.tolist()
@@ -495,7 +508,7 @@ def test_dataframe_round_trip():
     )
     assert read.s.tolist() == [1, 2, 1] and read.e.tolist() == [2, 3, None]
     assert [type(v) for v in read.e[:2]] == [int, int]
-    assert read.c.tolist() == [0, 0, 1] and read.i == [1, 1, 2]
+    assert read.c.tolist() == [0, 0, 1] and list(read.i) == [1, 1, 2]
 
 
 def test_dict_and_json_round_trip_keep_the_states_types():
@@ -510,7 +523,7 @@ def test_dict_and_json_round_trip_keep_the_states_types():
     assert again.s.tolist() == ["1", 1, "1"]
     assert [type(v) for v in again.s] == [str, int, str]
     assert again.e.tolist() == [None, "1", 2]
-    assert again.i == [7, 7, 8] and again.c.tolist() == [1, 0, 0]
+    assert list(again.i) == [7, 7, 8] and again.c.tolist() == [1, 0, 0]
     assert sp.from_dict(json.loads(json.dumps(out))).s.tolist() == [
         "1",
         1,
@@ -530,7 +543,7 @@ def test_old_dict_loads_as_before():
     }
     old["non_finite"]["inf"].append("/t/1/1")
     data = SurpyvalData.from_dict(old)
-    assert data.s is None and data.i == ["a", "b"]
+    assert data.s is None and list(data.i) == ["a", "b"]
     assert data.to_dict() == old
 
 
@@ -605,7 +618,7 @@ def test_a_fit_with_a_state_argument_is_given_the_states():
     data = _illness_death()
     Fitter().fit(data)
     assert seen["state"].tolist() == data.s.tolist()
-    assert seen["i"] == data.i and seen["tl"].tolist() == [0, 3, 0, 0]
+    assert list(seen["i"]) == list(data.i) and seen["tl"].tolist() == [0, 3, 0, 0]
     assert seen["e"].tolist() == data.e.tolist()
     with pytest.raises(TypeError, match="leave out 'state'"):
         Fitter().fit(data, state=data.s)

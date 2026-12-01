@@ -397,7 +397,7 @@ def test_repr_summary_and_dict_of_named_measurements():
     d = data.to_dict()
     assert "markers" not in d and d["schema"] == 4
     again = SurpyvalData.from_json(json.dumps(d))
-    assert again.m == data.m and again.ids == data.ids
+    assert again.m == data.m and list(again.ids) == list(data.ids)
 
 
 def test_dict_of_one_measurement_with_a_unit_label_is_under_m():
@@ -453,7 +453,7 @@ def test_without_drops_the_measurements_under_each_name():
     data = _data()
     for part in ("m", "measurements", "markers"):
         out = data.without(part)
-        assert out.m is None and out.ids == data.ids
+        assert out.m is None and list(out.ids) == list(data.ids)
     plain = SurpyvalData.from_items(_items())
     assert plain.without("m").markers is None
     assert plain.without("measurements").markers is None
@@ -556,7 +556,7 @@ def test_extend_running_and_update_of_data_with_markers():
     assert data.extend_running(100).x.tolist() == [50.0, 100.0, 100.0]
     assert data.extend_running(100).markers == data.markers
     updated = data.update([ItemLifetime("D", observed=5)])
-    assert updated.ids == ["A", "B", "C", "D"]
+    assert list(updated.ids) == ["A", "B", "C", "D"]
     named = _data().extend_running(100)
     assert named.m == _data().m
 
@@ -679,7 +679,7 @@ def test_reshapes_of_units_with_several_rows_keep_m_by_unit(states, named):
     one = (lambda m: m["vib"]) if named else (lambda m: m[None])
     for part in ("m", "markers", "measurements"):
         out = data.without(part)
-        assert out.m is None and out.ids == data.ids
+        assert out.m is None and list(out.ids) == list(data.ids)
         assert out.x.tolist() == data.x.tolist()
     assert one(data.select(ids=[2]).m) == {2: {1.0: 2.0, 2.5: 2.2}}
     # Cut at 2.2: unit 2 keeps the reading at 1, not the one at 2.5

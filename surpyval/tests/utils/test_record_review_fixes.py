@@ -10,25 +10,12 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval import (
-    EventHistoryData,
-    ItemHistory,
-    ItemLifetime,
-    StepSchedule,
-    SurpyvalData,
-)
+from surpyval import ItemHistory, ItemLifetime, StepSchedule, SurpyvalData
 from surpyval import recurrent as rc
+from surpyval.utils.event_history_data import EventHistoryData
 
 # These tests check EventHistoryData itself, reading its ids and tl as
 # they are there (before model.data becomes a SurpyvalData).
-pytestmark = [
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.ids changes meaning:FutureWarning"
-    ),
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.tl changes meaning:FutureWarning"
-    ),
-]
 
 
 STEPS = StepSchedule.from_changepoints([0, 3], [[0.0], [1.0]])
@@ -95,7 +82,7 @@ def test_surpyval_data_slices_keep_ids_and_schedules():
         ]
     )
     part = data[0:30]
-    assert part.ids == list(range(30))
+    assert list(part.ids) == list(range(30))
     assert set(part.time_varying_covariates) == set(range(30))
     with pytest.raises(ValueError, match="time-varying covariates"):
         sp.Weibull.fit(part)
@@ -128,7 +115,7 @@ def test_event_history_slices_keep_covariates_schedules_and_states():
         ]
     )
     part = data[0:3]
-    assert part.ids == ["A"]
+    assert list(part.ids) == ["A"]
     assert part.Z.tolist() == [[1.0]] * 3
     assert set(part.time_varying_covariates) == {"A"}
     assert set(part.states) == {"A"}
@@ -150,7 +137,7 @@ def test_json_keeps_event_types_and_ids():
     )
     again = SurpyvalData.from_json(data.to_json())
     assert list(again.e) == ["x", None]
-    assert again.ids == ["A", "B"]
+    assert list(again.ids) == ["A", "B"]
     plain = SurpyvalData([1, 2, 3], c=[0, 0, 1], e=["a", "b", None])
     assert list(SurpyvalData.from_json(plain.to_json()).e) == ["a", "b", None]
 
@@ -211,11 +198,12 @@ def test_numpy_ids_mix_with_plain_ones():
     data = SurpyvalData.from_items(
         [ItemLifetime(np.int64(1), observed=3), ItemLifetime(2, observed=4)]
     )
-    assert data.ids == [1, 2] and type(data.ids[0]) is int
+    assert data.ids.tolist() == [1, 2] and type(data.ids.tolist()[0]) is int
+    assert data.item_ids == [1, 2] and type(data.item_ids[0]) is int
     data = SurpyvalData.from_items(
         [ItemLifetime(np.str_("a"), observed=3), ItemLifetime("b", observed=4)]
     )
-    assert data.ids == ["a", "b"]
+    assert list(data.ids) == ["a", "b"]
     with pytest.raises(ValueError, match="one kind"):
         SurpyvalData.from_items(
             [ItemLifetime("1", observed=3), ItemLifetime(2, observed=4)]

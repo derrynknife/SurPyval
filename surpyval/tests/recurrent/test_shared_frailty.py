@@ -28,6 +28,7 @@ from surpyval.recurrent.shared_frailty import (
     frailty_moments,
     mixed_poisson_log_moment,
 )
+from surpyval.utils.recurrent_utils import handle_xicn
 
 SEED = 468_113
 
@@ -505,7 +506,7 @@ def test_lognormal_forecast_against_simulation(fleet):
 def test_entry_points_agree(fleet):
     rows, _ = fleet
     model = CrowAMSAA.fit(**rows, frailty="gamma")
-    data = surpyval.handle_xicn(rows["x"], rows["i"], rows["c"], tl=rows["tl"])
+    data = handle_xicn(rows["x"], rows["i"], rows["c"], tl=rows["tl"])
     for other in (
         CrowAMSAA.fit(data, frailty="gamma"),
         CrowAMSAA._fit_from_recurrent_data(data, frailty="gamma"),

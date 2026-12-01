@@ -8,18 +8,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from surpyval import EventHistoryData, ItemHistory, ItemLifetime, SurpyvalData
+from surpyval import ItemHistory, ItemLifetime, SurpyvalData
+from surpyval.utils.event_history_data import EventHistoryData
 
 # These tests check EventHistoryData itself, reading its ids and tl as
 # they are there (before model.data becomes a SurpyvalData).
-pytestmark = [
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.ids changes meaning:FutureWarning"
-    ),
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.tl changes meaning:FutureWarning"
-    ),
-]
 
 
 LIVES = [
@@ -49,8 +42,8 @@ def test_one_name_for_ids():
     assert ItemLifetime(id="X", observed=1).id == "X"
     assert LIVES[0].clone(id="B9").id == "B9"
     data = EventHistoryData.from_items(HISTORIES)
-    assert data.ids == ["M1", "M2"]
-    assert SurpyvalData.from_items(LIVES).ids == ["B7", "B8"]
+    assert list(data.ids) == ["M1", "M2"]
+    assert list(SurpyvalData.from_items(LIVES).ids) == ["B7", "B8"]
     # The old name, items, was removed in v0.26
     with pytest.raises(AttributeError, match="use 'ids'"):
         data.items

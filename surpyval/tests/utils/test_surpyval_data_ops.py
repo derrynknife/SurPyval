@@ -7,13 +7,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from surpyval import (
-    EventHistoryData,
-    ItemLifetime,
-    StepSchedule,
-    SurpyvalData,
-    Weibull,
-)
+from surpyval import ItemLifetime, StepSchedule, SurpyvalData, Weibull
+from surpyval.utils.event_history_data import EventHistoryData
 
 inf = np.inf
 
@@ -75,7 +70,7 @@ def test_concat_keeps_ids_event_types_covariates_and_attributes():
         counts=[3],
     )
     out = a + b
-    assert out.ids == ["A", "B", "C"]
+    assert list(out.ids) == ["A", "B", "C"]
     assert list(out.e) == ["wear", None, "crack"]
     assert out.covariate_names == ["load"]
     np.testing.assert_array_equal(out.Z[:, 0], [1.0, 2.0, 0.5])
@@ -279,10 +274,10 @@ def test_rescale_time_divides_every_time():
     np.testing.assert_array_equal(days.tl, [1, -inf])
     assert days.unit == "days"
     assert data.unit == "hours"  # unchanged
-    assert days.ids == ["A", "B"]
+    assert list(days.ids) == ["A", "B"]
 
     tvc = SurpyvalData([48, 96], i=["A", "B"]).rescale_time(24)
-    assert tvc.ids == ["A", "B"]
+    assert list(tvc.ids) == ["A", "B"]
     with_tvc = SurpyvalData.from_items(
         [ItemLifetime("A", observed=96, time_varying_covariates=schedule)]
     ).rescale_time(24)
@@ -356,8 +351,8 @@ def test_resample_moves_an_items_rows_together():
         for unit, k in zip(boot.ids, boot.n):
             counts.setdefault(unit, set()).add(int(k))
         # All of an item's rows, each counted the times it was drawn
-        assert boot.ids.count("P1") in (0, 3)
-        assert boot.ids.count("Q") in (0, 2)
+        assert list(boot.ids).count("P1") in (0, 3)
+        assert list(boot.ids).count("Q") in (0, 2)
         assert all(len(k) == 1 for k in counts.values())
         assert sum(next(iter(k)) for k in counts.values()) == 2
 

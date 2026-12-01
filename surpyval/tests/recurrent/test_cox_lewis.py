@@ -8,6 +8,7 @@ from scipy.optimize import minimize
 from surpyval.recurrent import CoxLewis, CrowAMSAA, ProportionalIntensityNHPP
 from surpyval.tests._helpers import no_warnings
 from surpyval.tests.conformance.registry import recurrent_data
+from surpyval.utils.model_data import as_event_history, event_data
 
 
 @pytest.mark.parametrize(
@@ -125,7 +126,7 @@ def test_cif_and_likelihood_are_differentiable(beta):
     # beta x -> 0); and the NHPP likelihood has autograd's gradient.
     from autograd import grad, jacobian
 
-    from surpyval import handle_xicn
+    from surpyval.utils.recurrent_utils import handle_xicn
 
     x = np.array([0.0, 1e-3, 0.5, 2.0, 10.0, 50.0])
     alpha = 0.3
@@ -240,8 +241,8 @@ def _mcf_least_squares(data):
 
 def _sample():
     model = no_warnings(CoxLewis.fit, **recurrent_data())
-    return model.time_terminated_simulation_data(
-        60.0, items=40, random_state=1
+    return as_event_history(
+        model.time_terminated_simulation_data(60.0, items=40, random_state=1)
     )
 
 
@@ -263,7 +264,7 @@ def test_least_squares_fit_of_the_fixture():
     # 4.67), stopped by BFGS's "precision loss".
     d = recurrent_data()
     mse = no_warnings(CoxLewis.fit, **d, how="MSE")
-    best = _mcf_least_squares(mse.data)
+    best = _mcf_least_squares(event_data(mse))
     np.testing.assert_allclose(mse.params, best.x, rtol=1e-3)
     np.testing.assert_allclose(mse.params, [-1.856, -0.0305], atol=2e-3)
 

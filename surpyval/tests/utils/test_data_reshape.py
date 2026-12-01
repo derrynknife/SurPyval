@@ -6,20 +6,13 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval import EventHistoryData, ItemHistory, ItemLifetime, SurpyvalData
+from surpyval import ItemHistory, ItemLifetime, SurpyvalData
 from surpyval import recurrent as rc
+from surpyval.utils.event_history_data import EventHistoryData
 from surpyval.utils.warnings import MaskedCauseWarning
 
 # These tests check EventHistoryData itself, reading its ids and tl as
 # they are there (before model.data becomes a SurpyvalData).
-pytestmark = [
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.ids changes meaning:FutureWarning"
-    ),
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.tl changes meaning:FutureWarning"
-    ),
-]
 
 
 LIVES = [
@@ -41,7 +34,7 @@ def test_without_drops_parts_and_keeps_counts():
     plain = DATA.without("covariates", "event_types")
     assert plain.Z is None and plain.e is None
     assert plain.n.tolist() == [2, 1, 3, 1, 1]
-    assert plain.ids == ["A", "B", "C", "D", "E"]
+    assert list(plain.ids) == ["A", "B", "C", "D", "E"]
     np.testing.assert_allclose(
         sp.Weibull.fit(plain).params,
         sp.Weibull.fit(DATA.x, DATA.c, DATA.n).params,
@@ -74,7 +67,7 @@ def test_for_event_type_censors_the_other_modes():
     assert seal.e is None
     bearing = DATA.for_event_type("bearing")
     # E failed of a seal at an unknown age before 3: left out
-    assert bearing.ids == ["A", "B", "C", "D"]
+    assert list(bearing.ids) == ["A", "B", "C", "D"]
     with pytest.raises(ValueError, match="No failures of type 'gear'"):
         DATA.for_event_type("gear")
     with pytest.raises(ValueError, match="no event types"):
@@ -89,9 +82,9 @@ def test_relabel_merges_modes():
 
 
 def test_select_by_id_and_by_record():
-    assert DATA.select(ids=["B", "C"]).ids == ["B", "C"]
+    assert list(DATA.select(ids=["B", "C"]).ids) == ["B", "C"]
     site1 = DATA.select(where=lambda item: item.covariates[0] == 1)
-    assert site1.ids == ["A", "C", "E"] and site1.n.tolist() == [2, 3, 1]
+    assert list(site1.ids) == ["A", "C", "E"] and site1.n.tolist() == [2, 3, 1]
     with pytest.raises(KeyError, match="'X'"):
         DATA.select(ids=["X"])
     with pytest.raises(ValueError, match="No items are left"):
@@ -118,7 +111,7 @@ def test_enter_at_keeps_items_known_to_reach_the_age():
     later = DATA.enter_at(4.5)
     # A (5), B (7), C (9) reached 4.5; D failed in [4, 8], maybe before;
     # E failed before 3
-    assert later.ids == ["A", "B", "C"]
+    assert list(later.ids) == ["A", "B", "C"]
     assert later.item("A").left_truncation == 4.5
     np.testing.assert_allclose(later.tl, 4.5)
 
@@ -294,7 +287,7 @@ def _varied(seed=0, n=60):
 def _same(a, b):
     for u, v in zip(a.to_xcnt(), b.to_xcnt()):
         np.testing.assert_array_equal(u, v)
-    assert a.ids == b.ids
+    assert list(a.ids) == list(b.ids)
     assert (a.e is None) == (b.e is None)
     if a.e is not None:
         assert list(a.e) == list(b.e)
@@ -423,12 +416,12 @@ def test_issue_932_real_line_data_takes_a_cut_off_below_zero():
 
 
 def test_issue_932_select_takes_one_id_and_keeps_the_order():
-    assert DATA.select(ids="A").ids == ["A"]
-    assert DATA.select(ids=["D", "A"]).ids == ["A", "D"]
+    assert list(DATA.select(ids="A").ids) == ["A"]
+    assert list(DATA.select(ids=["D", "A"]).ids) == ["A", "D"]
     numbered = SurpyvalData.from_items(
         [ItemLifetime(k, observed=k + 1) for k in range(3)]
     )
-    assert numbered.select(ids=1).ids == [1]
+    assert list(numbered.select(ids=1).ids) == [1]
     with pytest.raises(KeyError, match="No items 'X', 'Y' in the data"):
         DATA.select(ids=["X", "A", "Y"])
     with pytest.raises(ValueError, match="select takes the ids"):
@@ -440,8 +433,8 @@ def test_issue_932_select_takes_one_id_and_keeps_the_order():
             ItemLifetime(("A", 2), observed=2),
         ]
     )
-    assert gaps.select(ids=("A", 1)).ids == [("A", 1)]
-    assert DATA.select(ids=("A", "B")).ids == ["A", "B"]
+    assert list(gaps.select(ids=("A", 1)).ids) == [("A", 1)]
+    assert list(DATA.select(ids=("A", "B")).ids) == ["A", "B"]
 
 
 def test_issue_932_without_takes_a_list():
@@ -470,7 +463,11 @@ def test_issue_932_data_without_ids_says_so_when_selected_by_id():
 
 def test_issue_932_ids_on_the_constructor():
     data = SurpyvalData([9, 1, 5], c=[0, 1, 0], ids=["c", "a", "b"])
-    assert data.ids == ["c", "a", "b"] and data.x.tolist() == [9.0, 1.0, 5.0]
+    assert list(data.ids) == ["c", "a", "b"] and data.x.tolist() == [
+        9.0,
+        1.0,
+        5.0,
+    ]
     assert data.item("a") == ItemLifetime("a", right_censored=1.0)
     assert data.select(ids="b").x.tolist() == [5.0]
     with pytest.raises(ValueError, match="one id per entry"):
@@ -536,7 +533,7 @@ def test_issue_937_cut_offs_per_item():
     assert by_record.x.tolist() == [500.0, 1000.0, 700.0]
     assert by_record.c.tolist() == [0, 1, 1]
     entered = data.enter_at({"P1": 200, "P3": 1000})
-    assert entered.ids == ["P1", "P2"] and entered.tl.tolist() == [
+    assert list(entered.ids) == ["P1", "P2"] and entered.tl.tolist() == [
         200.0,
         -np.inf,
     ]

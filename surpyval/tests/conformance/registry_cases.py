@@ -116,6 +116,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     zi_reg_data,
 )
 from surpyval.univariate import competing_risks as cr
+from surpyval.utils.recurrent_utils import handle_xicn
 
 
 # ---------------------------------------------------------------------------
@@ -1577,7 +1578,7 @@ def _panel_multistate():
 # ---------------------------------------------------------------------------
 def _recurrent_data_path(fitter, **fixed):
     def run(d):
-        data = sp.handle_xicn(d["x"], d["i"], d["c"], d["n"])
+        data = handle_xicn(d["x"], d["i"], d["c"], d["n"])
         return fitter.fit(data, **fixed)
 
     return run
@@ -3256,7 +3257,7 @@ def _bayes_recurrence_data_path(fitter, priors=None):
     """The fixture as an event-history container."""
 
     def run(d):
-        data = sp.handle_xicn(d["x"], d["i"], d["c"], d["n"])
+        data = handle_xicn(d["x"], d["i"], d["c"], d["n"])
         return fitter.fit_bayes(
             data, priors=None if priors is None else priors(d)
         )
@@ -3457,7 +3458,7 @@ def _bayes_renewal_fit(fitter, kw, d):
 
 
 def _bayes_renewal_data_path(fitter, kw, d):
-    data = sp.handle_xicn(d["x"], d["i"], d["c"], d["n"])
+    data = handle_xicn(d["x"], d["i"], d["c"], d["n"])
     return fitter.fit_bayes(data, **kw)
 
 

@@ -91,6 +91,7 @@ from surpyval.univariate.regression.frailty.families import (
     whole_counts,
 )
 from surpyval.utils.covariates import coefficient_names
+from surpyval.utils.model_data import RecurrentData
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
@@ -656,7 +657,6 @@ def fit_shared_frailty(
 
     Examples
     --------
-    >>> import surpyval
     >>> from surpyval.recurrent import CrowAMSAA
     >>> from surpyval.recurrent.shared_frailty import fit_shared_frailty
     >>> import numpy as np
@@ -666,7 +666,8 @@ def fit_shared_frailty(
     ... )
     >>> i = np.repeat(np.arange(1, 7), counts + 1)
     >>> c = (x == 60).astype(int)
-    >>> data = surpyval.handle_xicn(x, i, c)
+    >>> from surpyval.utils.recurrent_utils import handle_xicn
+    >>> data = handle_xicn(x, i, c)
     >>> model = fit_shared_frailty(CrowAMSAA, data, "gamma")
     >>> model.parameter_names
     ['alpha', 'beta', 'theta']
@@ -901,7 +902,9 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     feature_names: list | None
     maximum: str
     how: str
-    data: Any
+    #: The fitted histories as a SurpyvalData with units i
+    #: (``_event_data`` keeps what the fits work on).
+    data = RecurrentData()
     cluster_ids: list | None
     cluster_events: npt.NDArray | None
     cluster_exposure: npt.NDArray | None

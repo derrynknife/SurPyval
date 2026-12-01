@@ -56,7 +56,7 @@ from surpyval.utils.linalg import (
     log_transformed_cb,
     wald_bound_on_support,
 )
-from surpyval.utils.model_data import event_data
+from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.no_maximum import combined_maximum
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
@@ -194,7 +194,9 @@ class CauseSpecificNHPP(SerialisableMixin):
 
     # Populated by the fit classmethods; declared for the type checker.
     df: Any
-    data: Any
+    #: The fitted histories as a SurpyvalData with units i
+    #: (``_event_data`` keeps what the fits work on).
+    data = RecurrentData()
     event_types: list
     models: dict
     dist: Any
@@ -370,7 +372,7 @@ class CauseSpecificNHPP(SerialisableMixin):
     def _end_of_observation(self) -> float | None:
         """The latest time any fitted item was observed to; a restored
         model's saved one; ``None`` without either."""
-        data = getattr(self, "data", None)
+        data = event_data(self)
         if data is not None:
             return float(np.max(data.x))
         return getattr(self, "_end", None)

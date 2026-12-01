@@ -11,6 +11,7 @@ from surpyval import (
     StepSchedule,
     SurpyvalData,
 )
+from surpyval.utils.event_history_data import EventHistoryData
 
 RNG = np.random.default_rng(2)
 LIFE = RNG.weibull(2, 80) * 900
@@ -159,7 +160,7 @@ def test_issue_940_predict_given_each_items_age():
         "M", [100], right_censored=300, covariates={"site": 1.0, "load": 0.5}
     )
     frame = model.predict(
-        sp.EventHistoryData.from_items([history]), times=[400.0], given="age"
+        EventHistoryData.from_items([history]), times=[400.0], given="age"
     )
     assert frame["age"].iloc[0] == 300.0
     assert frame["sf"].iloc[0] == pytest.approx(

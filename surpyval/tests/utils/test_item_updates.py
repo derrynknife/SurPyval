@@ -5,12 +5,12 @@ import pytest
 
 from surpyval import (
     CovariatePath,
-    EventHistoryData,
     ItemHistory,
     ItemLifetime,
     StepSchedule,
     SurpyvalData,
 )
+from surpyval.utils.event_history_data import EventHistoryData
 
 # -- ItemLifetime ------------------------------------------------------------
 

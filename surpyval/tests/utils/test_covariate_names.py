@@ -6,13 +6,8 @@ import pandas as pd
 import pytest
 
 import surpyval as sp
-from surpyval import (
-    EventHistoryData,
-    ItemHistory,
-    ItemLifetime,
-    StepSchedule,
-    SurpyvalData,
-)
+from surpyval import ItemHistory, ItemLifetime, StepSchedule, SurpyvalData
+from surpyval.utils.event_history_data import EventHistoryData
 
 
 def _lives(k=40, seed=3):

@@ -1092,7 +1092,7 @@ class RecurrentCoxModel(SerialisableMixin):
 
         Returns
         -------
-        EventHistoryData
+        SurpyvalData
             The histories as ``x``, ``i``, ``c`` and ``n``: each item's
             event times (``c = 0``) and an end-of-observation row at
             ``T`` (``c = 1``), items numbered from 1, ready for this
@@ -1115,7 +1115,8 @@ class RecurrentCoxModel(SerialisableMixin):
         """  # noqa: E501
         from surpyval.utils.recurrent_utils import handle_xicn
 
-        return handle_xicn(**self._simulate_xicn(T, Z, items, random_state))
+        data = handle_xicn(**self._simulate_xicn(T, Z, items, random_state))
+        return data.to_surpyval_data()
 
     def time_terminated_simulation(
         self,

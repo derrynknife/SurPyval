@@ -41,6 +41,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.ids import plain_ids
 from surpyval.utils.model_data import event_data
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import caller_stacklevel
@@ -821,7 +822,7 @@ def _frailty_forecast(
         _, age_arr = data.item_observation_windows()
         age_arr = np.asarray(age_arr, dtype=float)
         units = np.asarray(data.ids)
-        labels = [model._item_cluster[item] for item in list(data.ids)]
+        labels = [model._item_cluster[item] for item in plain_ids(data.ids)]
         if model.regression:
             Z = np.asarray(data.Z, dtype=float)[first]
     else:

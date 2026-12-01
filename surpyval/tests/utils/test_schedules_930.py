@@ -53,7 +53,7 @@ def test_the_issue_example_clones_updates_and_reshapes():
     )
     censored = data.censor_at(9)
     assert censored.item("c").time_varying_covariates == GOOD
-    assert data.without("covariates").ids == ["a", "c"]
+    assert list(data.without("covariates").ids) == ["a", "c"]
     h = ItemHistory("h", observed=[3, 7], time_varying_covariates=GOOD)
     assert h.clone() == h
     assert h.add_failure(9).time_varying_covariates == GOOD

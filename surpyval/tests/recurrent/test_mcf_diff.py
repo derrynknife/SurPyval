@@ -10,17 +10,10 @@ import pytest
 from numpy.testing import assert_allclose
 
 from surpyval.recurrent import MCFDiffResult, NonParametricCounting, mcf_diff
+from surpyval.utils.model_data import event_data
 
 # These tests check the EventHistoryData the fits work on, reading its
 # ids and tl as they are there (before model.data becomes a SurpyvalData).
-pytestmark = [
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.ids changes meaning:FutureWarning"
-    ),
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.tl changes meaning:FutureWarning"
-    ),
-]
 
 
 A = dict(x=[2, 5, 9, 10, 4, 10], i=[1, 1, 1, 1, 2, 2], c=[0, 0, 0, 1, 0, 1])
@@ -50,7 +43,7 @@ def _direct(model_a, model_b, weight, variance):
     grid = np.union1d(model_a.x, model_b.x)
     parts = []
     for model in (model_a, model_b):
-        data = model.data
+        data = event_data(model)
         entry, exit_ = data.item_observation_windows()
         window_map = data.window_map or {}
         owner = [window_map[k][0] if k in window_map else k for k in data.ids]

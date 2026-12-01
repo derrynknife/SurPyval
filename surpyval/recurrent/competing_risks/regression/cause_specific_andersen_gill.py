@@ -1193,7 +1193,7 @@ class CauseSpecificAndersenGill(SerialisableMixin):
 
         Returns
         -------
-        EventHistoryData
+        SurpyvalData
             ``x``, ``i``, ``c``, ``n`` and the type ``e`` of each event
             (``None`` on the end rows), items numbered from 1, ready for
             :meth:`fit`.
@@ -1216,7 +1216,8 @@ class CauseSpecificAndersenGill(SerialisableMixin):
         """
         from surpyval.utils.recurrent_utils import handle_xicn
 
-        return handle_xicn(**self._simulate_xicn(T, Z, items, random_state))
+        data = handle_xicn(**self._simulate_xicn(T, Z, items, random_state))
+        return data.to_surpyval_data()
 
     def time_terminated_simulation(
         self,

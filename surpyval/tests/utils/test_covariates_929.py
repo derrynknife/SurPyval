@@ -8,7 +8,8 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval import EventHistoryData, ItemHistory, ItemLifetime, SurpyvalData
+from surpyval import ItemHistory, ItemLifetime, SurpyvalData
+from surpyval.utils.event_history_data import EventHistoryData
 
 NAMED = SurpyvalData.from_items(
     [ItemLifetime("a", observed=5, covariates={"p": 1.0, "q": 2.0})]
@@ -148,7 +149,7 @@ def _same(a, b):
     assert a.covariate_names == b.covariate_names
     for item in a.ids:
         assert a.item(item) == b.item(item)
-        k_a, k_b = a.ids.index(item), b.ids.index(item)
+        k_a, k_b = list(a.ids).index(item), list(b.ids).index(item)
         assert a.n[k_a] == b.n[k_b]
 
 

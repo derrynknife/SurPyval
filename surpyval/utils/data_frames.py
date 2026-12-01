@@ -25,6 +25,7 @@ from surpyval.utils.dataframe import (
     frame_column,
     require_frame,
 )
+from surpyval.utils.ids import plain_ids
 
 
 def _flags(df: Any, c_col: Any, event_col: Any) -> np.ndarray | None:
@@ -375,7 +376,7 @@ def lifetime_to_frame(data: Any) -> Any:
         )
     columns: dict = {}
     if data.ids is not None:
-        columns["id"] = list(data.ids)
+        columns["id"] = plain_ids(data.ids)
     x = np.asarray(data.x, dtype=float)
     if x.ndim == 2:
         columns["xl"] = x[:, 0]
@@ -842,6 +843,6 @@ def history_to_frame(data: Any) -> Any:
     _covariate_columns(columns, data)
     attributes = getattr(data, "attributes", None)
     if attributes:
-        by_item = dict(zip(data.ids, attributes))
+        by_item = dict(zip(plain_ids(data.ids), attributes))
         _attribute_columns(columns, [by_item.get(_plain(v)) for v in data.i])
     return pd.DataFrame(columns)

@@ -111,7 +111,7 @@ def test_rows_giving_both_are_left_out_of_every_per_row_array():
     assert message.startswith("2 rows (rows 2, 4) were left out")
     assert "both an exact time in 'x' and a range in 'xl' / 'xr'" in message
     assert "Give each row either 'x' or 'xl' and 'xr'" in message
-    assert data.ids == ["u", "v", "y"]
+    assert list(data.ids) == ["u", "v", "y"]
     assert data.n.tolist() == [1, 2, 4]
     assert data.c.tolist() == [0, 1, 2]
     assert data.tl.tolist() == [0, 0, 0]
@@ -234,7 +234,7 @@ def test_from_dataframe_reads_blank_ends_as_infinite_as_it_does_alone():
         data = SurpyvalData.from_dataframe(
             df, x_col="x", xl_col="xl", xr_col="xr", c_col="c", i_col="unit"
         )
-    assert data.ids == ["a", "b", "c", "e", "f", "g"]
+    assert list(data.ids) == ["a", "b", "c", "e", "f", "g"]
     assert data.c.tolist() == [0, 1, 2, 1, 0, 0]
     rest = df.drop(index=3)
     pure = SurpyvalData.from_dataframe(
@@ -350,7 +350,7 @@ def test_states_without_c_ignore_the_rows_left_out():
             e=["b", None, "b"],
             i=[1, 2, 3],
         )
-    assert data.ids == [2, 3] and data.c.tolist() == [1, 0]
+    assert list(data.ids) == [2, 3] and data.c.tolist() == [1, 0]
 
 
 def test_states_without_c_through_from_dataframe():

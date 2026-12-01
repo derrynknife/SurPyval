@@ -13,6 +13,8 @@ import pytest
 
 import surpyval as sp
 from surpyval import recurrent
+from surpyval.utils.event_history_data import EventHistoryData
+from surpyval.utils.recurrent_utils import handle_xicn
 from surpyval.utils.units import (
     axis_label,
     normalise_unit,
@@ -309,7 +311,7 @@ def test_issue_945_fit_data_takes_the_units_unit():
 
 
 def test_issue_945_histories_carry_a_unit():
-    data = sp.EventHistoryData.from_items(
+    data = EventHistoryData.from_items(
         [
             sp.ItemHistory("M1", [1, 2], right_censored=3, unit="days"),
             sp.ItemHistory("M2", [1.5], right_censored=3, unit="day"),
@@ -322,21 +324,21 @@ def test_issue_945_histories_carry_a_unit():
         data[0:2],
         data.to_first_events(),
         data.to_gaps(),
-        sp.EventHistoryData.from_json(data.to_json()),
+        EventHistoryData.from_json(data.to_json()),
     ):
         assert other.unit == "days"
     assert data.item("M1").unit == "days"
     assert sp.recurrent.CrowAMSAA.fit(data).unit == "days"
     assert sp.recurrent.NonParametricCounting.fit(data).unit == "days"
-    assert sp.handle_xicn([1, 2, 3], unit="h").unit == "h"
+    assert handle_xicn([1, 2, 3], unit="h").unit == "h"
     assert (
-        sp.EventHistoryData.from_histories(
+        EventHistoryData.from_histories(
             observed={"A": [1]}, right_censored={"A": 2}, unit="km"
         ).unit
         == "km"
     )
     with pytest.raises(ValueError, match="in different units"):
-        sp.EventHistoryData.from_items(
+        EventHistoryData.from_items(
             [
                 sp.ItemHistory("M1", [1], right_censored=3, unit="days"),
                 sp.ItemHistory("M2", [1], right_censored=3, unit="hours"),

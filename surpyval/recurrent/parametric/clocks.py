@@ -1023,7 +1023,7 @@ def _checked_against_limit(fitter: Any, data: Any, fit: Any) -> Any:
 
 def _estimated(model: Any, what: str) -> dict:
     info = getattr(model, "change_point", None)
-    if not info or not info.get("estimated") or not hasattr(model, "data"):
+    if not info or not info.get("estimated") or event_data(model) is None:
         raise ValueError(
             "{} is for a model fitted with its change point estimated: "
             "ChangePoint(model).fit(x) with no tau. This model's tau was "

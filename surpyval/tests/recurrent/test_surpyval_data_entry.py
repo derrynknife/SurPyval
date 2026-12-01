@@ -21,6 +21,7 @@ import surpyval as sp
 from surpyval import SurpyvalData
 from surpyval import recurrent as rc
 from surpyval.tests.conformance.registry_fixtures import recurrent_data
+from surpyval.utils.recurrent_utils import handle_xicn
 
 X_QUERY = np.array([1.0, 5.0, 12.0, 25.0, 40.0, 55.0])
 
@@ -969,7 +970,7 @@ def test_fit_from_df_a_col_on_every_entry():
 
 def test_event_history_data_entry_unchanged():
     d = _arrays()
-    history = sp.handle_xicn(d["x"], d["i"], d["c"], d["n"])
+    history = handle_xicn(d["x"], d["i"], d["c"], d["n"])
     _same(
         rc.CrowAMSAA.fit(history),
         rc.CrowAMSAA.fit(d["x"], i=d["i"], c=d["c"]),

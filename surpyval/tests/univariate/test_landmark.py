@@ -73,7 +73,7 @@ def test_landmark_keeps_units_at_risk_and_cuts_at_the_horizon():
         covariate_names=["z"],
     )
     data = landmark(life, at=2, horizon=3)
-    assert data.i == ["b", "c", "d"]
+    assert list(data.i) == ["b", "c", "d"]
     assert_allclose(data.x, [5, 4, 5])
     # b fails at 6, after the horizon 5: censored there
     assert_allclose(data.c, [1, 1, 1])
@@ -129,7 +129,7 @@ def test_measurements_last_reading_at_or_before_the_landmark():
     life = SurpyvalData(x=[5, 6, 7], c=[0, 0, 1], i=["a", "b", "c"], m=m)
     with pytest.warns(UserWarning, match="1 at L = 2"):
         data = landmark(life, at=2, horizon=3)
-    assert data.i == ["a", "b"]
+    assert list(data.i) == ["a", "b"]
     assert data.covariate_names == ["wear"]
     assert_allclose(data.Z[:, 0], [3.0, 2.0])
 
@@ -180,7 +180,7 @@ def test_stretches_are_time_varying_covariates():
     for L in (0.5, 1, 2, 2.5):
         a = landmark(rows, at=L, horizon=3)
         b = landmark(steps, at=L, horizon=3)
-        assert a.i == b.i
+        assert list(a.i) == list(b.i)
         assert_allclose(a.Z, b.Z)
         assert_allclose(a.x, b.x)
         assert_allclose(a.c, b.c)

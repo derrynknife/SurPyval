@@ -37,7 +37,7 @@ def test_counts_are_identical_items():
         ItemLifetime("D", observed=7),
     ]
     data = SurpyvalData.from_items(items, counts=[3, 10, 2, 0])
-    assert data.ids == ["A", "B", "C"]
+    assert list(data.ids) == ["A", "B", "C"]
     np.testing.assert_array_equal(data.n, [3, 10, 2])
     repeated = SurpyvalData(
         [5, 5, 5] + [9] * 10 + [[2, 4]] * 2, c=[0] * 3 + [1] * 10 + [2] * 2

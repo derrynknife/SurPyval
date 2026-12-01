@@ -21,6 +21,7 @@ from scipy.stats import chi2
 import surpyval as sp
 from surpyval import recurrent as rc
 from surpyval.recurrent.renewal.renewal_model import RenewalModel
+from surpyval.utils.model_data import event_data
 
 
 def _trucks():
@@ -54,7 +55,7 @@ def _kijima(q, seed=1):
 def _renewal_log_likelihood(model):
     # A renewal process: the distribution fitted to the times between
     # failures, the last gap of each system censored.
-    data = model.data
+    data = event_data(model)
     fit = sp.Weibull.fit(data.interarrival_times, data.c, data.n)
     return -fit.neg_ll()
 

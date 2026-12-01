@@ -6,7 +6,8 @@ import pandas as pd
 import pytest
 
 import surpyval as sp
-from surpyval import EventHistoryData, ItemHistory, ItemLifetime, SurpyvalData
+from surpyval import ItemHistory, ItemLifetime, SurpyvalData
+from surpyval.utils.event_history_data import EventHistoryData
 
 X = [1.0, 2.0, 3.0, 4.0, 5.0]
 EVENT = np.array([True, False, True, False, False])

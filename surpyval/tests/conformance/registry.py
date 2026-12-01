@@ -345,7 +345,6 @@ OUT_OF_SCOPE: dict[str, str] = {
     # data, schedules and result records
     "surpyval.SurpyvalData": _DATA,
     "surpyval.NevadaTable": _DATA,
-    "surpyval.EventHistoryData": _DATA,
     "surpyval.ItemHistory": _DATA,
     "surpyval.ItemLifetime": _DATA,
     "surpyval.Measurements": _DATA,
@@ -488,7 +487,6 @@ OUT_OF_SCOPE["surpyval.degradation.SplinePath"] = (
 # date and skipped by the completeness scan (DATED_DATA_FUNCTIONS).
 for _fn in (
     "round_sig",
-    "handle_xicn",
     "fit_best",
     "forecast",
     "from_dict",

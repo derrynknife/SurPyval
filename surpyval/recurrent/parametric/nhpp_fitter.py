@@ -203,7 +203,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         ----------
 
         data: EventHistoryData
-            The recurrent event data, as built by ``surpyval.handle_xicn``.
+            The recurrent event data, as ``handle_xicn`` builds it.
             :meth:`fit` builds one from its arrays and calls this.
         how: str, optional
             Specifies the fitting method to use, either 'MLE' for Maximum

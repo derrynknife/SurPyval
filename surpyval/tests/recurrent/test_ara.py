@@ -11,6 +11,7 @@ from surpyval.recurrent import (  # noqa: E402
     GeneralizedRenewal,
 )
 from surpyval.recurrent.renewal.ara import ara_virtual_ages  # noqa: E402
+from surpyval.utils.model_data import event_data  # noqa: E402
 
 X = np.array([1, 3, 6, 9, 10, 1.4, 3, 6.7, 8.9, 11, 1, 2])
 C = np.array([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1])
@@ -88,7 +89,7 @@ def test_777_starts_where_the_lifetime_fit_runs_off():
     from surpyval.recurrent.renewal.fit_mixin import RenewalFitMixin
 
     x = np.array([1.87, 5.28, 5.82, 8.2, 10.77, 11.18, 14.6, 19.4])
-    data = ARA.fit(x).data
+    data = event_data(ARA.fit(x))
     neg_ll = ARA.create_negll_func(data, ExpoWeibull, 2)
     life = RenewalFitMixin._initial_dist_params(data, ExpoWeibull)
     assert not any(
