@@ -6,10 +6,16 @@
 # with each item a cluster.
 #
 # Writes surpyval/tests/reference/data/r_recurrent_cause_cox.json, with
-# the data, the software, its version, the call and the values of each
+# the fixture, the software, its version, the call and the values of each
 # entry. Generated with R 4.3.3, survival 3.5.8 and jsonlite 1.8.8.
 #
+#     python scripts/reference/make_fixtures.py
 #     Rscript scripts/reference/reference_r_recurrent_cause_cox.R
+#
+# Run from the repository root, after make_fixtures.py. The data are
+# simulated here (seed 20261201) and kept as the shared fixture
+# "recurrent_types"; the script stops if its draws differ from the
+# fixture.
 #
 # Re-running reproduces the file byte for byte: the data are drawn from
 # R's default generator (Mersenne-Twister, Inversion) after a fixed
@@ -113,6 +119,14 @@ for (i in seq_len(n_items)) {
     ))
 }
 rownames(rows) <- NULL
+fx <- fromJSON(file.path(data_dir, "fixtures.json"))
+kept <- as.data.frame(fx$recurrent_types$columns, stringsAsFactors = FALSE)
+for (col in c("id", "start", "stop", "event", "x1", "x2", "x3")) {
+    stopifnot(isTRUE(all.equal(as.numeric(kept[[col]]),
+                               as.numeric(rows[[col]]), tolerance = 0)))
+}
+stopifnot(identical(is.na(kept$type), is.na(rows$type)),
+          all(kept$type == rows$type, na.rm = TRUE))
 type_names <- c("a", "b")
 for (k in type_names) {
     rows[[paste0("ev_", k)]] <- as.integer(rows$event == 1 &
@@ -244,6 +258,7 @@ for (ties in c("efron", "breslow")) {
     }
     values$jackknife_relative_change <- change
     refs[[paste0("fixed_", ties)]] <- list(
+        fixture = "recurrent_types",
         software = "R survival",
         version = as.character(packageVersion("survival")),
         call = paste0(
@@ -271,6 +286,7 @@ for (k in type_names) {
     values[[paste0("loglik_", k)]] <- fit$loglik[2]
 }
 refs[["tvc_efron"]] <- list(
+    fixture = "recurrent_types",
     software = "R survival",
     version = as.character(packageVersion("survival")),
     call = paste0(
@@ -284,8 +300,6 @@ refs[["tvc_efron"]] <- list(
 out <- list(
     generator = "scripts/reference/reference_r_recurrent_cause_cox.R",
     R = R.version.string,
-    data = as.list(rows[, c("id", "start", "stop", "event", "type", "x1",
-                            "x2", "x3")]),
     references = refs
 )
 text <- toJSON(out, auto_unbox = TRUE, digits = NA, na = "null",

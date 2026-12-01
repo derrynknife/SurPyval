@@ -107,7 +107,8 @@ NOT_SWEPT = {
     "metrics/test_concordance_estimate.py",
     "plot": "draws the bounds of a swept method",
     "plot_partial_effects": "draws the bounds of cb, a swept method (#876)",
-    "plot_parameter": "draws the bounds of parameter_cb, a swept method",
+    "plot_parameter": "draws the bounds of param_cb(name, Z=...), a swept "
+    "method",
     "get_plot_data": "collects the bounds of a swept method for plot",
     "diagnose": "checks of the model's assumptions: alpha_ci is the level "
     "each check's test is judged at, not an interval's; checked in "
@@ -360,7 +361,7 @@ def _call(case, spec, model, side, alpha, fname, event, k):
             rows.append(out.rul_interval)
         elif isinstance(out, dict):  # rmst
             rows.append((out["lower"], out["upper"]))
-        elif spec.method == "parameter_cb":  # one covariate row a call
+        elif "Z" in spec.kwargs:  # param_cb at one covariate row a call
             rows.append(np.asarray(out, float)[0])
         else:
             rows.append(out)
@@ -426,6 +427,11 @@ def _estimate(case, spec, fname, event):
             out.append(model.sf_at_usage(*args))
         elif spec.method == "quantile_cb_at_usage":
             out.append(model.qf_at_usage(*args))
+        elif spec.method == "param_cb" and "Z" in spec.kwargs:
+            # (the distribution's parameter at a covariate row)
+            (name,) = args
+            k = list(model.distribution.parameter_names).index(name)
+            out.append(model.parameters_at(spec.kwargs["Z"])[0, k])
         elif spec.method == "param_cb":
             out.append(model.params[model.parameter_names.index(args[0])])
         elif spec.method == "sojourn_cb":
@@ -449,10 +455,6 @@ def _estimate(case, spec, fname, event):
             event, name = args
             fit = model.models[event]
             out.append(fit.params[fit.parameter_names.index(name)])
-        elif spec.method == "parameter_cb":
-            name, row = args
-            k = list(model.distribution.parameter_names).index(name)
-            out.append(model.parameters_at(row)[0, k])
         else:
             # (a regression's mean_cb is at the covariates of its query)
             out.append(model.mean(*args))

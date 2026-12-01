@@ -25,8 +25,8 @@ from scipy.special import ndtri as z
 from surpyval.univariate.parametric._likelihood_ratio import (
     LikelihoodRatioMixin,
     LRPath,
-    _lr_gradient_in,
     central_gradient,
+    lr_gradient_in,
     lr_walk,
     warn_unsettled,
 )
@@ -583,7 +583,7 @@ class LikelihoodRegion(LikelihoodRatioMixin):
                 with np.errstate(all="ignore"):
                     finite = np.isfinite(self._lr_neg_ll(th))
                 g = (
-                    _lr_gradient_in(self, th, others, others_coords)
+                    lr_gradient_in(self, th, others, others_coords)
                     if finite
                     else None
                 )

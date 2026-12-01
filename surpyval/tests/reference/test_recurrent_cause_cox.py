@@ -1,7 +1,8 @@
 """``CauseSpecificAndersenGill`` against R's ``coxph(... + cluster(id))``
 fitted to each event type's events, every item at risk of each type over
 its whole window (``scripts/reference/reference_r_recurrent_cause_cox.R``
-wrote the data and the values, R 4.3.3, survival 3.5.8).
+simulated the data, kept as the shared fixture ``recurrent_types``, and
+wrote the values, R 4.3.3, survival 3.5.8).
 
 Tolerances, set from R's precision before comparing: R's fits converged
 to ``eps = 1e-14`` and SurPyval's to ``tol = 1e-10``, so the
@@ -31,7 +32,7 @@ ONE_SE = float(norm.sf(1.0))
 
 
 def _rows():
-    df = pd.DataFrame(_load(SOURCE)["data"])
+    df = pd.DataFrame(_load("fixtures")["recurrent_types"]["columns"])
     df["c"] = 1 - df["event"]
     return df
 

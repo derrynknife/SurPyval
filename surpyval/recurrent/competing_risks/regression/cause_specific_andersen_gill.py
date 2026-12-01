@@ -44,10 +44,10 @@ from surpyval.recurrent.competing_risks.regression import (
 from surpyval.recurrent.regression.recurrent_cox import (
     ANDERSEN_GILL,
     RecurrentCoxModel,
-    _checked_rows,
-    _fit_layout,
-    _frame_names,
-    _times,
+    checked_rows,
+    fit_layout,
+    frame_names,
+    numeric_column,
     rows_from_event_times,
 )
 from surpyval.serialisation import (
@@ -98,7 +98,7 @@ def _marked_failures(c: Any, e: Any, nrow: int) -> tuple[npt.NDArray, list]:
     in order; a failure row without a mark warns and counts towards no
     type, as :class:`CauseSpecificProportionalIntensity` reads one."""
     marks = _cspi._marks(e, nrow)
-    flags = np.zeros(nrow) if c is None else _times(c, "c", nrow)
+    flags = np.zeros(nrow) if c is None else numeric_column(c, "c", nrow)
     failed = flags == 0
     unmarked = failed & np.array([m is None for m in marks], dtype=bool)
     if unmarked.any():
@@ -122,7 +122,7 @@ def _flags_for(c: Any, marks: npt.NDArray, cause: Any) -> npt.NDArray:
     """The flags of one type's fit: 0 on its own events, 1 elsewhere (an
     event of another type is a time at which nothing happened)."""
     nrow = marks.shape[0]
-    flags = np.zeros(nrow) if c is None else _times(c, "c", nrow)
+    flags = np.zeros(nrow) if c is None else numeric_column(c, "c", nrow)
     if not np.isin(flags, (0, 1)).all():
         # AndersenGill's own refusal of other codes
         return flags
@@ -267,7 +267,7 @@ class CauseSpecificAndersenGill(SerialisableMixin):
                     raise ValueError(
                         f"Event type {cause!r} has no events left to fit."
                     )
-                models[cause] = _fit_layout(
+                models[cause] = fit_layout(
                     ANDERSEN_GILL, rows, None, tie_method, tol, center, names
                 )
                 items[cause] = pd.factorize(rows["i"], sort=False)[1]
@@ -371,7 +371,7 @@ class CauseSpecificAndersenGill(SerialisableMixin):
         >>> model.models["a"].params.round(4), alone.params.round(4)
         (array([0.9163]), array([0.9163]))
         """
-        nrow = _times(x, "x").shape[0]
+        nrow = numeric_column(x, "x").shape[0]
         marks, types = _marked_failures(c, e, nrow)
 
         def rows_of(cause: Any) -> dict:
@@ -380,7 +380,7 @@ class CauseSpecificAndersenGill(SerialisableMixin):
             )
 
         return cls._fit_rows(
-            rows_of, types, _frame_names(Z), tie_method, tol, center
+            rows_of, types, frame_names(Z), tie_method, tol, center
         )
 
     @classmethod
@@ -450,8 +450,8 @@ class CauseSpecificAndersenGill(SerialisableMixin):
         >>> model.models["seal"].params.round(4)
         array([1.0986])
         """
-        nrow = _times(xr, "xr").shape[0]
-        if n is not None and not np.all(_times(n, "n", nrow) == 1):
+        nrow = numeric_column(xr, "xr").shape[0]
+        if n is not None and not np.all(numeric_column(n, "n", nrow) == 1):
             raise ValueError(
                 "`n` must be 1 on every row: each row is one interval of "
                 "one item, ending in at most one event. Give each event a "
@@ -460,10 +460,10 @@ class CauseSpecificAndersenGill(SerialisableMixin):
         marks, types = _marked_failures(c, e, nrow)
 
         def rows_of(cause: Any) -> dict:
-            return _checked_rows(i, xl, xr, _flags_for(c, marks, cause), Z)
+            return checked_rows(i, xl, xr, _flags_for(c, marks, cause), Z)
 
         return cls._fit_rows(
-            rows_of, types, _frame_names(Z), tie_method, tol, center
+            rows_of, types, frame_names(Z), tie_method, tol, center
         )
 
     @classmethod
@@ -1249,11 +1249,11 @@ class CauseSpecificAndersenGill(SerialisableMixin):
         >>> round(float(mcf.mcf(60)), 1), model.total_cif(60, [1]).round(1)
         (3.5, np.float64(3.5))
         """
-        from surpyval.recurrent.simulation import _fit_mcf
+        from surpyval.recurrent.simulation import fit_mcf
 
         draws = self._simulate_xicn(T, Z, items, random_state)
         draws.pop("e")
-        return _fit_mcf(draws)
+        return fit_mcf(draws)
 
     # -- saving ------------------------------------------------------------
 

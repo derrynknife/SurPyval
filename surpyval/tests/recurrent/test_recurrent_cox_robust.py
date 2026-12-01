@@ -123,7 +123,7 @@ def _cif(beta, curves, stratum, t, z):
 
 def _jackknife_se(model, kind, t, z, stratum, ties="efron", gaps=False):
     df = _bladder(gaps)
-    rows = rcm._checked_rows(
+    rows = rcm.checked_rows(
         df["id"].values,
         df["start"].values,
         df["stop"].values,

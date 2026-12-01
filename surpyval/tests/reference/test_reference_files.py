@@ -42,6 +42,7 @@ EXPECTED_SOURCES = {
     "r_competing_entry",
     "r_fine_gray_variance",
     "r_parametric_competing_regression",
+    "r_recurrent_cause_cox",
     "r_recurrent_cox",
     "r_multistate",
     "r_multistate_parametric",
