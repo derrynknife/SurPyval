@@ -487,7 +487,6 @@ OUT_OF_SCOPE["surpyval.degradation.SplinePath"] = (
 # date and skipped by the completeness scan (DATED_DATA_FUNCTIONS).
 for _fn in (
     "round_sig",
-    "handle_xicn",
     "fit_best",
     "forecast",
     "from_dict",
