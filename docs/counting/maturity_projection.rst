@@ -137,10 +137,18 @@ finite forms; its simulation of the discrete form (MIL-HDBK-00189A section
 tests; the factors' law, not given beyond its mean of 0.8, as Beta(4, 1)),
 the finite forms average 0.9738 (moments) and 0.9754 (maximum likelihood)
 against the handbook's 0.9738 and 0.9756, with the realised reliability
-0.9761 against its 0.9763. Its many-modes columns (0.9786 and 0.9784) were
-not reproduced: here they are within 0.0003 of the finite forms (0.9735
-and 0.9753), as its own rule (``k`` above five times the modes seen) says
-they should be.
+0.9761 against its 0.9763. Its many-modes columns (0.9786 and 0.9784) are
+not those of its own equations 7.8-16 and 7.8-25: here those average
+0.9736 and 0.9755 (3,000 tests), within 0.0003 of the finite forms, as
+the handbook's rule (``k`` above five times the modes seen) says they
+should be. Counting the modes not seen as :math:`\exp[-(1 - \theta) N /
+(k T)]`, the finite form's share of one mode with ``k = 50``, in place of
+:math:`\exp[-(1 - \theta) N / T]` gives 0.9789 and 0.9785, the printed
+columns' 0.0048 and 0.0028 above the finite forms (0.0051 and 0.0029
+here; 0.0051 and 0.0029 again with another seed): the table was computed
+with that slip, and the package keeps the printed equations, which are
+the finite forms' limit. ``scripts/studies/maturity_table_xx.py`` runs
+it.
 
 Two of the handbook's printed formulas are taken as misprints:
 MIL-HDBK-189C's finite-``k`` moments projection raises
@@ -217,8 +225,17 @@ There are two things a bound can be about, chosen with ``target``:
   the bounds come from the simulated projections' errors (on the log of
   the intensity, or of minus the log of the reliability).
 - ``target="expected"``: the model's projected quantity, its average over
-  tests like this one, the quantity the AMPM's formula estimates. These
-  are the percentiles of the simulated projections.
+  tests like this one, the quantity the AMPM's formula estimates. For the
+  AMPM and the discrete form these are the percentiles of the simulated
+  projections. For AMPM-Stein they come, as the realised bounds do, from
+  the simulated projections' errors on the log of the intensity, each
+  against the fitted model's own expected value: its projection's error
+  is skewed to the low side on that scale (in the calibration design, its
+  10th percentile 0.36 below 0 against a 90th 0.30 above), so the
+  percentiles put the upper bound too low (84.5% for a nominal 90% in the
+  study's 400 tests), where the bootstrap of the error matched the
+  simulated tests' own error to about 0.01 at the 5th, 10th, 90th and
+  95th percentiles (1,000 tests of another seed).
 
 The two behave differently as a test goes on. The Stein models learn each
 seen mode's rate from its repeats, so their realised bounds close up
