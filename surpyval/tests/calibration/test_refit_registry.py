@@ -1344,6 +1344,24 @@ for _name in ("RoystonParmarPH", "RoystonParmarPO"):
         note="each refit places its own knots, so its spline coefficients "
         "are of a different basis: the covariate coefficients only",
     )
+# Lives in whole counts: the model's own random at each fixture row.
+# With the free baseline (one coefficient per count) a count no refit has
+# at risk is left out of that refit, so only the covariate coefficients
+# are held to the bias rule; with the constant baseline every parameter.
+PLANS["DiscreteTimeRegression"] = Plan(
+    _regression(own_random=True),
+    _REG_N,
+    _REG_REPS,
+    params=lambda m: np.asarray(m.beta, dtype=float),
+    note="the free baseline's per-count coefficients change with the "
+    "counts each refit reaches: the covariate coefficients only",
+)
+PLANS["DiscreteTimeRegression[logit,constant]"] = Plan(
+    _regression(own_random=True),
+    _REG_N,
+    _REG_REPS,
+    params=lambda m: np.asarray(m.params, dtype=float),
+)
 for _base in reg.DISTRIBUTIONAL_BASELINES:
     # The model's own random: each row's distribution's quantile function
     PLANS[_base + "Distributional"] = Plan(
@@ -1550,6 +1568,55 @@ PLANS["AndersenGill"] = Plan(
     params=lambda m: np.asarray(m.params),
     note="drawn from the fitted step baseline and refitted with "
     "Breslow's ties (see _step_own)",
+)
+
+
+def _cause_step_own(case, truth, n):
+    # The model's own simulation, n / 3 items at each of the fixture's
+    # covariate values (as _pi_own), each event with its type; refitted
+    # with Breslow's ties for the reason _step_own gives.
+    levels = np.unique(case.data()["Z"])
+
+    def draw(rng):
+        parts = []
+        for k, z in enumerate(levels):
+            d = truth.time_terminated_simulation_data(
+                T_REC, Z=[z], items=n // len(levels), random_state=rng
+            )
+            parts.append(
+                (
+                    d.x,
+                    d.i + 1000 * k,
+                    d.c,
+                    d.n,
+                    np.asarray(d.e, dtype=object),
+                    np.full(d.x.size, z),
+                )
+            )
+        x, i, c, counts, e, Z = (np.concatenate(p) for p in zip(*parts))
+        return {
+            "x": x,
+            "i": i,
+            "c": c,
+            "n": counts,
+            "e": e,
+            "Z": Z[:, None],
+            "tie_method": "breslow",
+        }
+
+    return draw
+
+
+PLANS["CauseSpecificAndersenGill"] = Plan(
+    _cause_step_own,
+    42,
+    60,
+    params=lambda m: np.concatenate(
+        [np.asarray(m.models[e].params) for e in m.event_types]
+    ),
+    note="each type drawn from its own fitted step baseline (the model's "
+    "time_terminated_simulation_data) and refitted with Breslow's ties "
+    "(see _step_own)",
 )
 # Items simulated for a renewal model's MCF (the true one included).
 N_MCF = 5000
