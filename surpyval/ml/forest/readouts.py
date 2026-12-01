@@ -394,8 +394,12 @@ def minimal_depth_threshold(model: Any) -> float:
     means = []
     for tree in trees:
         split_nodes, deepest = _split_nodes_by_depth(tree._root)
+        if deepest == 0:
+            # A tree with no split says nothing about any covariate: left
+            # out, as of the minimal depths themselves.
+            continue
         means.append(float(null_minimal_depth_mean(split_nodes, deepest, p)))
-    return float(np.mean(means))
+    return float(np.mean(means)) if means else float("nan")
 
 
 def minimal_depth(model: Any) -> pd.DataFrame:
@@ -404,7 +408,23 @@ def minimal_depth(model: Any) -> pd.DataFrame:
     See :meth:`~surpyval.ml.forest.forest.RandomSurvivalForest.minimal_depth`.
     """
     depths, used = tree_minimal_depths(model)
-    mean_depth = depths.mean(axis=0)
+    # A tree with no split (its root a leaf) would put every covariate at
+    # depth 0, the root's, as if each were the most important; it is left
+    # out of the mean (Ishwaran et al., 2010, define the minimal depth
+    # from the splits; randomForestSRC's max.subtree leaves such trees out)
+    split = used.any(axis=1)
+    if split.any():
+        mean_depth = depths[split].mean(axis=0)
+    else:
+        warnings.warn(
+            f"none of the {len(depths)} trees splits (each is a single "
+            "leaf), so no covariate has a minimal depth: every value is "
+            "nan. Fit with more data per tree or a smaller "
+            "min_leaf_failures so the trees can split.",
+            UserWarning,
+            stacklevel=3,
+        )
+        mean_depth = np.full(depths.shape[1], np.nan)
     threshold = minimal_depth_threshold(model)
     out = pd.DataFrame(
         {

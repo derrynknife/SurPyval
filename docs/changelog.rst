@@ -199,7 +199,27 @@ v0.31 (unreleased)
   ``randomForestSRC`` sometimes lowers by 0.5, a rule SurPyval does not
   take; see ``DECISIONS.md``). New reference tests.
 
+**Deprecated.**
+
+- ``Dabrowska.fit(..., estimator="volterra")``, an alias of
+  ``"prentice-cai"``, warns with a ``FutureWarning`` and is removed in
+  v0.32: use ``estimator="prentice-cai"`` (the same estimate). R
+  ``mhazard``'s ``"volterra"`` is a different estimate, so a call ported
+  from R under that name would silently give other numbers.
+
 **Fixed.**
+
+- **A tree with no split no longer counts in the minimal depth.**
+  ``RandomSurvivalForest.minimal_depth()`` counted a tree with no split
+  (a single leaf) with every covariate at depth 0, the root's, as if
+  each were the most important, which lowered every covariate's mean and
+  the selection threshold. Such a tree uses no covariate, so it is now
+  left out of the mean, as ``randomForestSRC``'s ``max.subtree`` leaves
+  it out (agreeing to 1e-13 on a forest with 6 such trees of 50), and of
+  the threshold (where ``randomForestSRC`` counts it as a tree with one
+  split; see ``DECISIONS.md``). Forests where every tree splits are
+  unchanged. If no tree splits, every minimal depth is ``nan``, with a
+  warning.
 
 - **The Prentice-Cai joint survival estimate is 0 where nobody is at
   risk in both series.** ``Dabrowska.fit(..., estimator="prentice-cai")``
