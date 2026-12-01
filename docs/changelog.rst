@@ -199,6 +199,14 @@ v0.31 (unreleased)
   ``randomForestSRC`` sometimes lowers by 0.5, a rule SurPyval does not
   take; see ``DECISIONS.md``). New reference tests.
 
+**Deprecated.**
+
+- ``Dabrowska.fit(..., estimator="volterra")``, an alias of
+  ``"prentice-cai"``, warns with a ``FutureWarning`` and is removed in
+  v0.32: use ``estimator="prentice-cai"`` (the same estimate). R
+  ``mhazard``'s ``"volterra"`` is a different estimate, so a call ported
+  from R under that name would silently give other numbers.
+
 **Fixed.**
 
 - **A Bayesian fit whose maximum-likelihood estimate runs off towards
@@ -226,6 +234,44 @@ v0.31 (unreleased)
   limitations (a refused Kijima I fit, and a gauge study's refused
   replicate, which was the fit ignoring the gauge, not a flat
   posterior).
+
+- **AMPM-Stein's bounds on the expected projection cover as stated.**
+  ``SteinProjection.projected_intensity_cb(target="expected")`` (and
+  ``projected_mtbf_cb``) took the percentiles of the bootstrap
+  replicates' projections. The projection's error is skewed to the low
+  side on the log scale, so its upper bound on the intensity sat too
+  low: 84.5% for a nominal 90% on 0.30's release run, a known limitation
+  of 0.30. The bounds now come from the replicates' errors on the log of
+  the intensity against the fitted model's own expected projection, as
+  the realised target's do; on the same fixed study the upper bound
+  covers 89.0% (it was 84.5%) and the two-sided 87.0% (86.8%). The
+  bounds on ``target="expected"`` move (the docs' example's lower bound
+  on the expected MTBF, from 29.5 to 20.0, five B modes seen); the
+  realised target, the AMPM and the discrete form are unchanged. The
+  calibration study is no longer an expected failure.
+
+- **MIL-HDBK-00189A TABLE XX's many-modes columns are explained.** The
+  re-run of its simulation (0.31's handbook check) reproduced the finite
+  forms but not the many-modes columns. The printed columns are those of
+  the many-modes forms with the modes not seen counted as ``exp[-(1 -
+  theta) N / (k T)]``, ``k = 50``, rather than eq. 7.8-16's ``exp[-(1 -
+  theta) N / T]`` (0.9789 and 0.9785 against the printed 0.9786 and
+  0.9784; the equations as printed give 0.9736 and 0.9755, within 0.0003
+  of the finite forms, as the handbook's ``k > 5 m`` rule says). The
+  package keeps the printed equations; nothing changes.
+  ``scripts/studies/maturity_table_xx.py`` runs the table.
+
+- **A tree with no split no longer counts in the minimal depth.**
+  ``RandomSurvivalForest.minimal_depth()`` counted a tree with no split
+  (a single leaf) with every covariate at depth 0, the root's, as if
+  each were the most important, which lowered every covariate's mean and
+  the selection threshold. Such a tree uses no covariate, so it is now
+  left out of the mean, as ``randomForestSRC``'s ``max.subtree`` leaves
+  it out (agreeing to 1e-13 on a forest with 6 such trees of 50), and of
+  the threshold (where ``randomForestSRC`` counts it as a tree with one
+  split; see ``DECISIONS.md``). Forests where every tree splits are
+  unchanged. If no tree splits, every minimal depth is ``nan``, with a
+  warning.
 
 - **The Prentice-Cai joint survival estimate is 0 where nobody is at
   risk in both series.** ``Dabrowska.fit(..., estimator="prentice-cai")``

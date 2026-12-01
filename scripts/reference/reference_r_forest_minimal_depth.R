@@ -16,15 +16,18 @@
 # variable split on, left subtree before right) and SurPyval's own routines
 # are run on those same trees. Stored from max.subtree():
 #
+# * stumps: the 0-based indices of the trees with no split (the root a
+#   leaf);
 # * order: each tree's first-order minimal depth of each variable
 #   (max.order = 0), a variable the tree never splits on at the tree's
-#   depth;
-# * mean_order: their mean over the trees (max.order = 1, order[, 1]);
+#   depth, null for a stump;
+# * mean_order: their mean over the trees but the stumps (max.order = 1,
+#   order[, 1]);
 # * nodes_at_depth: per tree, the split nodes at depths 0, 1, ... (the
 #   l_d of Ishwaran et al. 2010, nodes.at.depth with the root's 1 on top);
 # * first_moment: per tree, the mean of the null minimal-depth
-#   distribution (parseDepthOrder(., 0)), and threshold_lib, their mean
-#   over the trees;
+#   distribution (parseDepthOrder(., 0); a stump's as a tree with one
+#   split), and threshold_lib, their mean over the trees;
 # * threshold_con: the mean of the null distribution of the tree-averaged
 #   l_d (parseDepthOrder(., 1), what conservative = TRUE reports);
 # * threshold: max.subtree's default (conservative = FALSE) threshold,
@@ -38,7 +41,10 @@
 # * pbc: randomForestSRC's pbc data, complete cases, 17 variables,
 #   ntree = 50, nodesize = 15, mtry = 3;
 # * noise: 300 units, 10 uniform covariates with no effect, exponential
-#   lives censored at an exponential time, ntree = 50, nodesize = 10.
+#   lives censored at an exponential time, ntree = 50, nodesize = 10;
+# * stumps: 30 units, 4 uniform covariates (the first with an effect)
+#   and few events, each tree grown on 8 units drawn without replacement,
+#   nodesize = 3, so that some trees cannot split (6 of the 50).
 
 suppressPackageStartupMessages({
     library(randomForestSRC)
@@ -54,11 +60,12 @@ parse_depth_order <- getFromNamespace("parseDepthOrder", "randomForestSRC")
 one <- function(fit, call) {
     na <- fit$forest$nativeArray
     trees <- lapply(sort(unique(na$treeID)), function(b) {
-        as.integer(na$parmID[na$treeID == b])
+        I(as.integer(na$parmID[na$treeID == b]))
     })
-    if (any(vapply(trees, function(t) t[1] == 0, logical(1)))) {
-        stop("a tree is a stump: max.subtree leaves stumps out")
-    }
+    # a tree with no split (its root a leaf): max.subtree leaves it out of
+    # the mean minimal depth, but its threshold counts it, from
+    # nodes.at.depth's root of 1, as a tree with one split
+    stump <- vapply(trees, function(t) t[1] == 0, logical(1))
     m0 <- max.subtree(fit, max.order = 0)
     m1 <- max.subtree(fit, max.order = 1)
     # max.subtree's result drops its "mean" and "terminal" entries, which
@@ -69,7 +76,8 @@ one <- function(fit, call) {
     nodes <- rbind(1, m0$nodes.at.depth)
     nodes_at_depth <- lapply(seq_len(ncol(nodes)), function(b) {
         l <- nodes[, b]
-        as.integer(l[seq_len(sum(l > 0, na.rm = TRUE))])
+        if (stump[b]) return(I(integer(0)))
+        I(as.integer(l[seq_len(sum(l > 0, na.rm = TRUE))]))
     })
     lib <- parse_depth_order(m0, 0)$first.moment
     list(
@@ -78,6 +86,7 @@ one <- function(fit, call) {
         call = call,
         xvar_names = fit$xvar.names,
         trees = trees,
+        stumps = I(which(stump) - 1L),
         order = unname(t(m0$order)),
         mean_order = unname(m1$order[, 1]),
         nodes_at_depth = nodes_at_depth,
@@ -100,6 +109,14 @@ cens <- rexp(n, 0.05)
 noise$time <- pmin(life, cens)
 noise$status <- as.integer(life <= cens)
 
+set.seed(20261201)
+n <- 30
+stumps <- as.data.frame(matrix(runif(n * 4), n, 4))
+life <- rexp(n, 0.1 * exp(2 * stumps$V1))
+cens <- rexp(n, 0.5)
+stumps$time <- pmin(life, cens)
+stumps$status <- as.integer(life <= cens)
+
 refs <- list(
     veteran = one(
         rfsrc(Surv(time, status) ~ ., data = veteran, ntree = 50,
@@ -115,6 +132,11 @@ refs <- list(
         rfsrc(Surv(time, status) ~ ., data = noise, ntree = 50,
               nodesize = 10, seed = -13),
         "rfsrc(Surv(time, status) ~ ., data = noise, ntree = 50, nodesize = 10, seed = -13)"
+    ),
+    stumps = one(
+        rfsrc(Surv(time, status) ~ ., data = stumps, ntree = 50,
+              nodesize = 3, samptype = "swor", sampsize = 8, seed = -14),
+        "rfsrc(Surv(time, status) ~ ., data = stumps, ntree = 50, nodesize = 3, samptype = \"swor\", sampsize = 8, seed = -14)"
     )
 )
 
@@ -123,6 +145,7 @@ out <- list(
     r_version = paste(R.version$major, R.version$minor, sep = "."),
     references = refs
 )
-writeLines(toJSON(out, auto_unbox = TRUE, digits = NA, pretty = TRUE),
+writeLines(toJSON(out, auto_unbox = TRUE, digits = NA, na = "null",
+                  pretty = TRUE),
            out_path)
 cat("wrote", out_path, "\n")
