@@ -661,12 +661,6 @@ class CauseSpecificAndersenGill(SerialisableMixin):
         )
         return np.array(found, dtype=int)
 
-    @property
-    def params(self) -> npt.NDArray:
-        """Every type's coefficients, the types in ``event_types`` order:
-        one row per type, one column per covariate."""
-        return np.array([self.models[k].params for k in self.event_types])
-
     def neg_ll(self) -> float:
         """
         The negative partial log-likelihood of the whole model: the sum of
@@ -822,6 +816,29 @@ class CauseSpecificAndersenGill(SerialisableMixin):
         True
         """
         return np.array(self._joint, dtype=float)
+
+    def standard_errors(self) -> npt.NDArray:
+        """
+        The robust standard errors of every type's coefficients, in the
+        order of :meth:`covariance` (the square roots of its diagonal;
+        ``nan`` for an aliased coefficient).
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import CauseSpecificAndersenGill
+        >>> x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
+        >>> i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
+        >>> c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
+        >>> e = ["a", "b", None, "a", None, "a", "a", "b", "a", None,
+        ...      "a", "a", "b", None]
+        >>> harsh = [0] * 5 + [1] * 9
+        >>> model = CauseSpecificAndersenGill.fit(x, harsh, i=i, c=c, e=e)
+        >>> model.standard_errors().round(3)
+        array([0.141, 0.707])
+        """
+        var = np.diag(self._joint)
+        with np.errstate(invalid="ignore"):
+            return np.sqrt(np.where(var >= 0, var, np.nan))
 
     def coefficients(self, alpha_ci: float = 0.05) -> pd.DataFrame:
         """

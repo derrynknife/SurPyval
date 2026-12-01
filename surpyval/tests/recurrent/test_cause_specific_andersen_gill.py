@@ -136,7 +136,6 @@ def test_shapes(fitted):
     assert fitted.total_cif_cb([10.0, 20.0], [0.5], bound="lower").shape == (
         2,
     )
-    assert fitted.params.shape == (2, 1)
 
 
 def test_dataframe_and_surpyval_data_entry(data, fitted):
@@ -153,7 +152,7 @@ def test_dataframe_and_surpyval_data_entry(data, fitted):
         df, x_col="x", Z_cols="load", e_col="e", i_col="i", c_col="c"
     )
     assert framed.feature_names == ["load"]
-    np.testing.assert_array_equal(framed.params, fitted.params)
+    np.testing.assert_array_equal(framed.covariance(), fitted.covariance())
     assert list(framed.coefficients().index.get_level_values(1)) == [
         "load",
         "load",
@@ -169,7 +168,7 @@ def test_dataframe_and_surpyval_data_entry(data, fitted):
             e=data["e"],
         )
         from_data = CauseSpecificAndersenGill.fit(sd)
-    np.testing.assert_array_equal(from_data.params, fitted.params)
+    np.testing.assert_array_equal(from_data.covariance(), fitted.covariance())
 
 
 def test_start_stop_with_constant_covariates_is_fit(data, fitted):
@@ -182,7 +181,10 @@ def test_start_stop_with_constant_covariates_is_fit(data, fitted):
     model = CauseSpecificAndersenGill.fit_tvc(
         i[keep], xl[keep], x[keep], c[keep], Z[keep], e=e[keep]
     )
-    np.testing.assert_allclose(model.params, fitted.params, rtol=1e-12)
+    for k in fitted.event_types:
+        np.testing.assert_allclose(
+            model.models[k].params, fitted.models[k].params, rtol=1e-12
+        )
     np.testing.assert_allclose(
         model.covariance(), fitted.covariance(), rtol=1e-10
     )

@@ -1981,7 +1981,9 @@ def _recurrent():
             rows=("x", "Z", "i", "c", "n", "e"),
             covariates="Z",
             drops_missing_covariate=False,
-            coefficients=lambda m: m.params,
+            coefficients=lambda m: np.array(
+                [m.models[k].params for k in m.event_types]
+            ),
             # Each cause's unspecified baseline absorbs a constant.
             intercept=True,
             rtol=1e-6,
