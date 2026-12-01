@@ -416,6 +416,7 @@ def _build(name):
         WeiLinWeissfeld,
     )
     from surpyval.recurrent.competing_risks import (
+        CauseSpecificAndersenGill,
         CauseSpecificMCF,
         CauseSpecificNHPP,
         CauseSpecificProportionalIntensity,
@@ -565,6 +566,15 @@ def _build(name):
                 c=_recurrent_marked_data()[2],
                 e=_recurrent_marked_data()[3],
                 baseline=CrowAMSAA,
+            )
+        ),
+        "cause_specific_andersen_gill": lambda: (
+            CauseSpecificAndersenGill.fit(
+                _recurrent_marked_data()[0],
+                (np.asarray(_recurrent_marked_data()[1]) % 3).astype(float),
+                i=_recurrent_marked_data()[1],
+                c=_recurrent_marked_data()[2],
+                e=_recurrent_marked_data()[3],
             )
         ),
         "joint_frailty": lambda: JointFrailty.fit(
@@ -789,6 +799,7 @@ CASES = [
     "cause_specific_mcf",
     "cause_specific_nhpp",
     "cause_specific_proportional_intensity",
+    "cause_specific_andersen_gill",
     "joint_frailty",
     "shared_frailty",
     "discrete_growth",

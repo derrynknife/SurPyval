@@ -444,6 +444,10 @@ with its own ``schema``.
      - ``"model": "CauseSpecificProportionalIntensity"``
      - ``baseline``, ``event_types``, ``models``, ``covariances``
      - ``feature_names``
+   * - ``CauseSpecificAndersenGill``
+     - ``"model": "CauseSpecificAndersenGill"``
+     - ``event_types``, ``models``, ``joint_covariance``
+     - --
    * - ``DiscreteGrowthModel``
      - ``"model": "DiscreteGrowthModel"``
      - ``growth_model``, ``params``, ``method``, ``data``, ``cov``

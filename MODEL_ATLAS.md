@@ -112,6 +112,7 @@ Worked classifications:
 | CauseSpecificMCF | univariate | recurrent | competing | recurrent | none | continuous | nonparametric |
 | CauseSpecificNHPP | univariate | recurrent | competing | recurrent | none | continuous | parametric |
 | CauseSpecificProportionalIntensity | univariate | recurrent | competing | recurrent | with | continuous | parametric |
+| CauseSpecificAndersenGill (an Andersen-Gill model per failure mode; robust bounds per mode and on the total, simulation of marked histories) | univariate | recurrent | competing | recurrent | with | continuous | semiparametric |
 | PanelCountMCF (counts at inspections, no event times) | univariate | recurrent | single | recurrent | none | continuous | nonparametric |
 | PanelCountRegression (proportional means, panel counts) | univariate | recurrent | single | recurrent | with | continuous | semiparametric |
 | Bernoulli, Binomial, success-run | univariate | single_event | single | terminal | none | discrete | parametric |
@@ -218,7 +219,6 @@ Cells of the axes with nothing built yet, or only part:
 
 | Gap | Cell |
 |-----|------|
-| Recurrent events with competing failure modes and covariates, with a baseline left unspecified (Andersen-Gill per mode). Built: the per-mode mean cumulative function (`CauseSpecificMCF`), the per-mode NHPP (`CauseSpecificNHPP`) and the per-mode regression with a constant or power-law baseline (`CauseSpecificProportionalIntensity`); only its Cox-baseline form is missing | univariate / recurrent / competing / recurrent / with / continuous / semiparametric |
 | Multi-state: hidden Markov (misclassified states) for panel data; a semi-Markov ("clock reset") Cox model per transition (the Markov and parametric semi-Markov models are built) | `multi_state` |
 | Copulas for more than two lifetimes beyond the Gaussian, Student-t and C-/D-vines: regular vines, vines with censoring in more than two series or with truncation, exchangeable Archimedean | multivariate, more than two series |
 | Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines | multivariate / recurrent |

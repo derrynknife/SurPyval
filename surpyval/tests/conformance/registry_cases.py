@@ -1958,6 +1958,42 @@ def _recurrent():
             intercept=True,
         )
     )
+    out.append(
+        Case(
+            name="CauseSpecificAndersenGill",
+            fitters=("surpyval.recurrent.CauseSpecificAndersenGill",),
+            model_class="surpyval.recurrent.CauseSpecificAndersenGill",
+            # cif(x, Z, event) per cause; total_cif(x, Z) over the causes
+            interface=COUNTING_REGRESSION,
+            data=functools.partial(recurrent_data, True, True),
+            fit=_fit(rc.CauseSpecificAndersenGill),
+            functions=("total_cif",),
+            event_functions=("cif",),
+            events=("a", "b"),
+            x=X_REC,
+            Z=Z_REC,
+            # fit_tvc with the item's covariates on every row is fit
+            paths={
+                "fit_tvc": _recurrent_tvc_path(
+                    rc.CauseSpecificAndersenGill, marks=True
+                )
+            },
+            rows=("x", "Z", "i", "c", "n", "e"),
+            covariates="Z",
+            drops_missing_covariate=False,
+            coefficients=lambda m: np.array(
+                [m.models[k].params for k in m.event_types]
+            ),
+            # Each cause's unspecified baseline absorbs a constant.
+            intercept=True,
+            rtol=1e-6,
+            # Each cause's event histories from its step baseline, pooled
+            draw=lambda m, s: m.time_terminated_simulation_data(
+                60.0, [1.0], items=4, random_state=s
+            ).x,
+            explicit_seed=True,
+        )
+    )
     # The joint frailty model of recurrent and terminal events: the
     # recurrent part's cif / iif / mcf and the terminal event's survival
     # functions, at the query rows.
@@ -4287,6 +4323,7 @@ def _df_paths():
     paths["CauseSpecificProportionalIntensity"] = _col_df(
         rc.CauseSpecificProportionalIntensity
     )
+    paths["CauseSpecificAndersenGill"] = _col_df(rc.CauseSpecificAndersenGill)
     paths["DestructiveDegradation"] = lambda d: (
         dg.DestructiveDegradation.fit_from_df(
             pd.DataFrame(d), x_col="x", y_col="y", threshold=20.0
@@ -5502,6 +5539,22 @@ def _bounds(case):
             Bound("iif_cb", point="iif", per_cause=True),
             Bound("total_cif_cb", point="total_cif"),
             Bound("total_iif_cb", point="total_iif"),
+        ),
+        # Each cause's robust bounds (its AndersenGill model's), and the
+        # total's from the items' summed influences, on both scales.
+        "CauseSpecificAndersenGill": tuple(
+            Bound(
+                name,
+                point=point,
+                per_cause=per_cause,
+                kwargs={"bound_type": bound_type},
+                label=f"{name}[{bound_type}]",
+            )
+            for name, point, per_cause in (
+                ("cif_cb", "cif", True),
+                ("total_cif_cb", "total_cif", False),
+            )
+            for bound_type in ("log", "plain")
         ),
     }
     spec = fixed.get(case.name) or fixed.get(cls)

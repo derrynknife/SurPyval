@@ -21,6 +21,7 @@ surpyval.BinomialRegression
 surpyval.BinomialRegressionModel
 surpyval.BuckleyJames
 surpyval.BuckleyJamesModel
+surpyval.CauseSpecificAndersenGill
 surpyval.CauseSpecificMCF
 surpyval.CauseSpecificNHPP
 surpyval.CauseSpecificProportionalIntensity
@@ -479,6 +480,7 @@ surpyval.recurrent.AndersenGill
 surpyval.recurrent.BayesianCauseSpecific
 surpyval.recurrent.BayesianProportionalIntensity
 surpyval.recurrent.BayesianRecurrence
+surpyval.recurrent.CauseSpecificAndersenGill
 surpyval.recurrent.CauseSpecificMCF
 surpyval.recurrent.CauseSpecificNHPP
 surpyval.recurrent.CauseSpecificProportionalIntensity

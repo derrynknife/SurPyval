@@ -128,6 +128,31 @@ def cumulative_hazard_robust_se(
     item a cluster (``cluster``, one label per row of the Cox fit), at
     the times ``t`` paired with the covariate rows ``rows`` (``log_risk``
     their ``beta'(z - center)``)."""
+    _, influence, before = cumulative_hazard_influence(
+        cox, cluster, t, rows, stratum
+    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        se = np.exp(log_risk) * np.sqrt(np.sum(influence**2, axis=0))
+    se = np.where(before, 0.0, se)
+    return np.where(np.isnan(t + log_risk), np.nan, se)
+
+
+def cumulative_hazard_influence(
+    cox: Any,
+    cluster: npt.NDArray,
+    t: npt.NDArray,
+    rows: npt.NDArray,
+    stratum: Any,
+) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+    """Each item's influence on ``cox.Hf(t, z, stratum)`` divided by
+    :math:`e^{\\hat\\beta'(z - c)}`, the term squared and summed in
+    :func:`cumulative_hazard_robust_se`: the item labels (the unique
+    values of ``cluster``, sorted) and an array of one row per label and
+    one column per time in ``t`` (paired with the covariate rows
+    ``rows``), with whether each time is before the first event time
+    (where the curve and its bounds are 0). Influences of the same items
+    on several fits add, which is how a sum of curves fitted to the same
+    items gets its robust variance."""
     data = cox._fit_data
     beta = np.asarray(cox._coef(), dtype=float)
     mean = np.asarray(cox._fit_center, dtype=float)
@@ -182,7 +207,4 @@ def cumulative_hazard_robust_se(
     Psi = np.zeros((labels.size, times.size))
     np.add.at(Psi, item[take], psi)
     influence = Psi[:, which] + D @ qv.T  # items x queries
-    with np.errstate(over="ignore", invalid="ignore"):
-        se = np.exp(log_risk) * np.sqrt(np.sum(influence**2, axis=0))
-    se = np.where(before, 0.0, se)
-    return np.where(np.isnan(t + log_risk), np.nan, se)
+    return labels, np.where(before[None, :], 0.0, influence), before
