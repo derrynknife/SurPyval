@@ -26,6 +26,7 @@ from surpyval.recurrent.diagnostics import (
     _renewal_conditional_uniforms,
     cvm_statistic,
 )
+from surpyval.utils.model_data import as_event_history, event_data
 
 
 def _fit_each():
@@ -108,7 +109,9 @@ def _simulate_refit_residuals(truth, fitter, refit_kwargs, seed):
     data = truth.count_terminated_simulation_data(
         8, items=250, random_state=seed
     )
-    model = fitter._fit_from_recurrent_data(data, **refit_kwargs)
+    model = fitter._fit_from_recurrent_data(
+        as_event_history(data), **refit_kwargs
+    )
     return model.residuals("cumulative_hazard"), model
 
 
@@ -155,7 +158,9 @@ def _small_fit(truth, fitter, refit_kwargs, seed):
     data = truth.count_terminated_simulation_data(
         6, items=35, random_state=seed
     )
-    return fitter._fit_from_recurrent_data(data, **refit_kwargs)
+    return fitter._fit_from_recurrent_data(
+        as_event_history(data), **refit_kwargs
+    )
 
 
 def test_cvm_age_reduction_runs_and_matches_statistic():
@@ -170,8 +175,8 @@ def test_cvm_age_reduction_runs_and_matches_statistic():
     assert 0.0 < result.p_value <= 1.0
     assert result.n_systems == np.unique(model.data.i).size
     # the observed statistic is the CvM statistic of the compensator transforms
-    inc = model._fitter._rescaled_increments(model, model.data)
-    u, _ = _renewal_conditional_uniforms(model.data, inc)
+    inc = model._fitter._rescaled_increments(model, event_data(model))
+    u, _ = _renewal_conditional_uniforms(event_data(model), inc)
     assert np.isclose(result.statistic, cvm_statistic(u))
 
 

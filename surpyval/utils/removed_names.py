@@ -46,9 +46,22 @@ F = TypeVar("F", bound=Callable[..., Any])
 #: instead, release it was removed in)}``.
 REMOVED_TOP_LEVEL: dict[str, tuple[str, str]] = {
     "RecurrentEventData": (
-        "it became surpyval.EventHistoryData, itself deprecated in v0.30: "
+        "it became surpyval.EventHistoryData, itself removed in v0.31: "
         "use surpyval.SurpyvalData with each row's unit i",
         "0.26",
+    ),
+    "EventHistoryData": (
+        "use surpyval.SurpyvalData with each row's unit i, the one "
+        "container for several rows per unit: SurpyvalData(x, c, n, i=i, "
+        "tl=tl, tr=tr), or SurpyvalData.from_items, from_histories or "
+        "from_dataframe (the same arguments); surpyval.from_dict and "
+        "from_json read a saved EventHistoryData as a SurpyvalData",
+        "0.31",
+    ),
+    "handle_xicn": (
+        "build SurpyvalData(x, c, n, i=i, tl=tl, tr=tr, Z=Z, e=e), or pass "
+        "the arrays to the fit (CrowAMSAA.fit(x, i=i, c=c, windows=...))",
+        "0.31",
     ),
     "concordance_estimate": (
         "use surpyval.metrics.concordance_index(x, c, risk, weighting=..., "

@@ -276,6 +276,48 @@ v0.31 (unreleased)
   Neither library is imported to tell: an object is recognised by its
   module.
 
+**Changed.**
+
+- **A recurrent model's** ``data`` **and the simulations' data are a**
+  ``SurpyvalData``. ``model.data`` of every recurrent model (the
+  intensity and renewal fits, ``NonParametricCounting``, the
+  proportional-intensity and cause-specific models, the shared frailty
+  model and the Bayesian recurrence and renewal fits) and what
+  ``count_terminated_simulation_data`` and
+  ``time_terminated_simulation_data`` return are now a ``SurpyvalData``
+  with each row's unit ``i``, the one container for several rows per
+  unit, where they were an ``EventHistoryData``: one row per event in time
+  order, then the end of the unit's observation, observation windows as
+  gaps between a unit's rows. As v0.30's warning said, ``data.ids`` is now
+  one per row (each row's unit, as ``i``) and ``data.tl`` a unit's late
+  entry on its first row only; ``data.item_ids`` is the units once each,
+  as before. Fitting ``model.data`` again gives the same model to the last
+  digit. Nothing the models work out changes: the fits keep the histories
+  they work on, and every number is the same to the bit (each seeded
+  recurrent test's fitted models were compared with v0.30's). The rows
+  are built the first time ``data`` is read, so a fit, and a bootstrap's
+  refits, take no longer. A model pickled with v0.30 loads and reads the
+  same way.
+- ``surpyval.from_dict`` and ``surpyval.from_json`` read a saved
+  ``EventHistoryData`` as the ``SurpyvalData`` it converts to (one holding
+  changes of state, which those rows cannot hold, is read as it was saved).
+- A recurrent model's ``data.i`` is now a list, one unit per row, as on
+  every ``SurpyvalData`` (it was a numpy array): compare it element by
+  element through ``np.asarray(data.i)``. ``data.i == unit`` on the list is
+  a single ``False``, not a mask.
+
+**Removed.**
+
+- ``EventHistoryData``, deprecated in v0.30, is no longer public:
+  ``surpyval.EventHistoryData``, ``surpyval.handle_xicn`` and
+  ``Items.event_history_data()`` raise the error Python would, naming
+  what to use: ``SurpyvalData(x, c, n, i=i, tl=tl, tr=tr)``, or
+  ``SurpyvalData.from_items``, ``from_histories`` and ``from_dataframe``
+  (the same arguments), or the arrays passed to the fit; and
+  ``Items.surpyval_data()``. A recurrent fit still takes the arrays, a
+  ``SurpyvalData`` or an ``EventHistoryData`` as before. The warnings on
+  reading ``ids`` or ``tl`` of an ``EventHistoryData`` are gone with it.
+
 v0.30 (27 November 2026)
 ------------------------
 

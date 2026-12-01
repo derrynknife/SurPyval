@@ -15,7 +15,7 @@ window specifications are rejected.
 import numpy as np
 import pytest
 
-from surpyval import Weibull, handle_xicn
+from surpyval import Weibull
 from surpyval.recurrent import (
     ARA,
     ARI,
@@ -24,17 +24,10 @@ from surpyval.recurrent import (
     GeneralizedRenewal,
     NonParametricCounting,
 )
+from surpyval.utils.recurrent_utils import handle_xicn
 
 # These tests check the EventHistoryData the fits work on, reading its
 # ids and tl as they are there (before model.data becomes a SurpyvalData).
-pytestmark = [
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.ids changes meaning:FutureWarning"
-    ),
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.tl changes meaning:FutureWarning"
-    ),
-]
 
 
 # --- expansion into synthetic single-window sub-items -----------------------
@@ -267,13 +260,12 @@ def test_item_with_windows_and_no_failure_is_exposure():
     Item 1 fails twice in (0, 3] and (5, 9] (7 hours); item 2 is watched
     over (0, 4] and does not fail: the constant rate is 2 / 11, where
     leaving item 2 out gives 2 / 7. The MCF's first risk set holds both."""
-    import surpyval
     from surpyval import SurpyvalData
     from surpyval.recurrent import HPP, CrowAMSAA, NonParametricCounting
 
     arrays = dict(x=[1, 2], i=[1, 1], c=[0, 0])
     windows = {1: [(0, 3), (5, 9)], 2: [(0, 4)]}
-    data = surpyval.handle_xicn(**arrays, windows=windows)
+    data = handle_xicn(**arrays, windows=windows)
     assert data.x.tolist() == [1, 2, 3, 9, 4]
     assert data.c.tolist() == [0, 0, 1, 1, 1]
     assert [item for item, _ in data.window_map.values()] == [1, 1, 2]

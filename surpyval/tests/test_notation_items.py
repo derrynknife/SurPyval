@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 
 from surpyval import (
-    EventHistoryData,
     ItemHistory,
     ItemLifetime,
     StepSchedule,
@@ -16,6 +15,7 @@ from surpyval import (
     Weibull,
 )
 from surpyval.recurrent import CrowAMSAA, NonParametricCounting
+from surpyval.utils.event_history_data import EventHistoryData
 from surpyval.utils.notation import (
     IC,
     LC,
@@ -229,6 +229,13 @@ def test_events_are_kept_in_time_order_whatever_order_they_are_given():
     assert Item("A", RC(50), O(30), O(10)).text() == "A: 10, 30, 50+"
 
 
+def _event_history_data(items):
+    # What Items.event_history_data() gave (removed in v0.31).
+    return EventHistoryData.from_items(
+        [item.history for item in items.items], unit=items.unit
+    )
+
+
 def test_a_history_fits_as_its_event_history_data_does():
     items = Items.parse("""
         P1: 120, 310, [400, 450], 1000+
@@ -237,13 +244,13 @@ def test_a_history_fits_as_its_event_history_data_does():
         """)
     np.testing.assert_allclose(
         CrowAMSAA.fit(items).params,
-        CrowAMSAA.fit(items.event_history_data()).params,
+        CrowAMSAA.fit(_event_history_data(items)).params,
         rtol=1e-12,
     )
     exact = Items([item for item in items if item.id != "P1"])
     np.testing.assert_allclose(
         NonParametricCounting.fit(exact).mcf_hat,
-        NonParametricCounting.fit(exact.event_history_data()).mcf_hat,
+        NonParametricCounting.fit(_event_history_data(exact)).mcf_hat,
         rtol=1e-12,
     )
 
@@ -275,7 +282,7 @@ def test_the_bridge_is_the_item_history_records():
         ],
         unit="h",
     )
-    assert items.event_history_data() == expected
+    assert _event_history_data(items) == expected
     data = items.surpyval_data()
     assert data.unit == "hours" or data.unit == "h"
     np.testing.assert_array_equal(data.Z, [[0.0], [0.0], [1.0]])
@@ -285,8 +292,6 @@ def test_a_terminal_event_is_a_equal_1():
     data = Items([Item("A", O(100), O(800, terminal=True))]).surpyval_data()
     np.testing.assert_array_equal(data.a, [0, 1])
     assert not data.a_inferred.any()
-    with pytest.raises(ValueError, match="terminal flag"):
-        Items([Item("A", O(100), O(800, terminal=True))]).event_history_data()
 
 
 def test_items_of_one_lifetime_each_are_lifetime_data():
@@ -396,8 +401,6 @@ def test_readings_refusals():
                 Item("B", O(2), readings={"v": {0: 1.0}}),
             ]
         ).surpyval_data()
-    with pytest.raises(ValueError, match="no readings"):
-        Items([Item("A", O(1), readings={0: 1.0})]).event_history_data()
 
 
 def test_time_varying_covariates_pass_through_unexpanded():

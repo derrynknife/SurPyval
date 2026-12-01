@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval import EventHistoryData, ItemHistory, ItemLifetime, StepSchedule
+from surpyval import ItemHistory, ItemLifetime, StepSchedule
+from surpyval.utils.event_history_data import EventHistoryData
 
 PUMPS = EventHistoryData.from_items(
     [

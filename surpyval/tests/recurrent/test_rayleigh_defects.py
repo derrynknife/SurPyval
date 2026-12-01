@@ -17,7 +17,6 @@ import pytest
 from scipy.optimize import brentq
 from scipy.special import gammaln
 
-import surpyval as sp
 from surpyval.recurrent import (
     GoelOkumoto,
     RayleighDefects,
@@ -28,6 +27,7 @@ from surpyval.recurrent.parametric.parametric_recurrence import (
     ParametricRecurrenceModel,
 )
 from surpyval.recurrent.parametric.software_growth import limit_centroids
+from surpyval.utils.recurrent_utils import handle_xicn
 
 getcontext().prec = 50
 
@@ -95,7 +95,7 @@ def test_inverse_and_the_total():
 
 def test_likelihood_of_phase_counts_is_the_sum_written_out():
     data = phases_to_data(COUNTS)
-    events = sp.handle_xicn(**data, as_recurrent_data=True)
+    events = handle_xicn(**data, as_recurrent_data=True)
     for params in ([K, C], [150.0, 1.9]):
         mean = RayleighDefects.cif(
             data["x"][:, 1], *params
@@ -219,7 +219,7 @@ def test_counts_that_have_not_turned_down_are_refused():
 def test_the_rule_is_where_the_profile_likelihood_turns():
     for last, finite in ((34, True), (36, False)):
         data = phases_to_data([5, 15, 25, last])
-        events = sp.handle_xicn(**data, as_recurrent_data=True)
+        events = handle_xicn(**data, as_recurrent_data=True)
         split = events.split_for_nhpp_likelihood()
         seen, limit = limit_centroids(split, 2, 2)
         assert (seen < limit) == finite

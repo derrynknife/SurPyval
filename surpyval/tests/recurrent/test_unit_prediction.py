@@ -59,7 +59,7 @@ def _histories(model):
     data = model.data
     out = []
     for item in data.item_ids:
-        mask = data.i == item
+        mask = np.asarray(data.i) == item
         x, c = data.x[mask], data.c[mask]
         out.append((np.sort(x[c == 0]), float(x.max())))
     return out

@@ -28,19 +28,15 @@ every recurrent ``fit`` takes. Build it from the rows
 (``SurpyvalData.from_dataframe``); ``to_first_events`` and ``to_gaps``
 give lifetime data from it.
 
-``EventHistoryData`` is the older class for the same data. It is
-deprecated in v0.30 and removed in v0.31: building one yourself (its
-constructor, ``from_items``, ``from_histories``, ``from_dataframe``,
-``from_dict`` and ``from_json``, :func:`handle_xicn
-<surpyval.utils.recurrent_utils.handle_xicn>` and
-``Items.event_history_data()``) warns (``FutureWarning``) and names the
-``SurpyvalData`` call that does the same. Its ``to_surpyval_data()`` gives
-the same histories as a ``SurpyvalData``.
+A fitted recurrent model's ``data``, and what the simulations return, are
+a ``SurpyvalData`` with ``i``. ``EventHistoryData``, the older class for
+the same data, was deprecated in v0.30 and removed from the public
+interface in v0.31, with ``surpyval.handle_xicn`` and
+``Items.event_history_data()``: the fits still work on one inside, and
+``surpyval.from_dict`` / ``from_json`` read a saved one as a
+``SurpyvalData``.
 
 .. autoclass:: surpyval.utils.surpyval_data.SurpyvalData
-   :members:
-
-.. autoclass:: surpyval.utils.event_history_data.EventHistoryData
    :members:
 
 .. autoclass:: surpyval.utils.item_history.ItemHistory
@@ -84,8 +80,6 @@ deprecated and removed in the first release on or after 2027-04-12 (see
 .. autofunction:: surpyval.utils.fsli_handler
 
 .. autofunction:: surpyval.utils.xrd_handler
-
-.. autofunction:: surpyval.utils.recurrent_utils.handle_xicn
 
 .. autofunction:: surpyval.utils.fs_to_xcnt
 

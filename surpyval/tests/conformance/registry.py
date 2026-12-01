@@ -345,7 +345,6 @@ OUT_OF_SCOPE: dict[str, str] = {
     # data, schedules and result records
     "surpyval.SurpyvalData": _DATA,
     "surpyval.NevadaTable": _DATA,
-    "surpyval.EventHistoryData": _DATA,
     "surpyval.ItemHistory": _DATA,
     "surpyval.ItemLifetime": _DATA,
     "surpyval.Measurements": _DATA,

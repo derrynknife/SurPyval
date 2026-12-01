@@ -376,7 +376,9 @@ def test_a_refit_to_the_draws_recovers_the_model(truths):
         d = model.time_terminated_simulation_data(
             10.0, [z], items=600, random_state=10 + k
         )
-        parts.append((d.x, d.i + 1000 * k, d.c, np.full(d.x.size, z)))
+        parts.append(
+            (d.x, np.asarray(d.i) + 1000 * k, d.c, np.full(d.x.size, z))
+        )
     x, i, c, Z = (np.concatenate(p) for p in zip(*parts))
     refit = AndersenGill.fit(x, Z, i=i, c=c, tie_method="breslow")
     se = refit.standard_errors()

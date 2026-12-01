@@ -729,7 +729,7 @@ class ProportionalIntensityHPP(
         """
         Fit from a prepared
         :class:`~surpyval.utils.event_history_data.EventHistoryData`
-        (with covariates attached), as built by ``surpyval.handle_xicn``.
+        (with covariates attached), as ``handle_xicn`` builds it.
         :meth:`fit` builds one from its arrays and calls this.
 
         Parameters

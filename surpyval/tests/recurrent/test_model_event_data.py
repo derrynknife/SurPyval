@@ -30,14 +30,15 @@ def rows():
 
 
 def test_event_data_is_the_data_the_fit_worked_on(model):
-    assert event_data(model) is model.data
+    assert event_data(model) is model.__dict__["_event_data"]
+    assert event_data(model).to_surpyval_data().equals(model.data, rtol=0)
     assert event_data(sp.CrowAMSAA.from_params([2.0, 1.5])) is None
 
 
 def test_rows_read_as_the_fits_read_them(model, rows):
-    assert as_event_history(rows).equals(model.data, rtol=0)
+    assert as_event_history(rows).equals(as_event_history(model.data), rtol=0)
     assert as_event_history(None) is None
-    assert as_event_history(model.data) is model.data
+    assert as_event_history(event_data(model)) is event_data(model)
 
 
 def test_item_windows_take_the_rows(model, rows):

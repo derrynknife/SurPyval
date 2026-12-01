@@ -18,12 +18,12 @@ import numpy as np
 import pytest
 
 import surpyval as surv
-from surpyval import handle_xicn
 from surpyval.recurrent import HPP, CoxLewis, CrowAMSAA, Duane
 from surpyval.recurrent.competing_risks import (
     CauseSpecificMCF,
     CauseSpecificNHPP,
 )
+from surpyval.utils.recurrent_utils import handle_xicn
 
 # --- marks in handle_xicn ---------------------------------------------------
 
@@ -129,12 +129,12 @@ def _simulate_two_cause_marks(paramsA, paramsB, T, items, seed):
     )
     xs, ii, cc, ee = [], [], [], []
     for item in range(items):
-        for xv in dA.x[(dA.i == item) & (dA.c == 0)]:
+        for xv in dA.x[(np.asarray(dA.i) == item) & (dA.c == 0)]:
             xs.append(xv)
             ii.append(item)
             cc.append(0)
             ee.append("A")
-        for xv in dB.x[(dB.i == item) & (dB.c == 0)]:
+        for xv in dB.x[(np.asarray(dB.i) == item) & (dB.c == 0)]:
             xs.append(xv)
             ii.append(item)
             cc.append(0)
@@ -338,7 +338,7 @@ def _simulate_marks(truth, T, items, seed):
         )
         seen = d.c == 0
         xs.extend(d.x[seen])
-        ii.extend(d.i[seen])
+        ii.extend(np.asarray(d.i)[seen])
         cc.extend([0] * int(seen.sum()))
         ee.extend([cause] * int(seen.sum()))
         ids = np.unique(d.i)

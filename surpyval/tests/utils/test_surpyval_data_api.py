@@ -18,6 +18,7 @@ from surpyval.utils.deprecation import (
     DATA_FUNCTIONS_REMOVED_AFTER,
     DATED_DATA_FUNCTIONS,
 )
+from surpyval.utils.event_history_data import EventHistoryData
 
 X = sp.Weibull.random(40, 10, 2, random_state=1)
 C = (X > 14).astype(int)
@@ -619,7 +620,7 @@ def test_issue_933_a_wrong_length_Z_is_named():
 
 
 def test_issue_933_to_histories_names_the_dict_form():
-    data = sp.EventHistoryData.from_items(
+    data = EventHistoryData.from_items(
         [sp.ItemHistory("A", [5], right_censored=12, observed_event_types="x")]
     )
     with pytest.raises(

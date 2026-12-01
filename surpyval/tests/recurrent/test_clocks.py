@@ -41,6 +41,8 @@ from surpyval.recurrent import (
     compare_predictions,
 )
 from surpyval.recurrent.parametric.nhpp_fitter import NHPPFitter
+from surpyval.utils.model_data import as_event_history
+from surpyval.utils.recurrent_utils import handle_xicn
 
 BASES = [
     (GoelOkumoto, [80.0, 0.03]),
@@ -64,7 +66,7 @@ EFFORT_SEED, CHANGE_SEED, TEST_SEED = 5361, 5362, 5363
 
 
 def _data(x=X, c=C):
-    return sp.handle_xicn(x, c=c, as_recurrent_data=True)
+    return handle_xicn(x, c=c, as_recurrent_data=True)
 
 
 # -- the effort over time -----------------------------------------------
@@ -153,7 +155,7 @@ def test_effort_likelihood_of_counts_is_the_sum_written_out():
     weeks = np.arange(6.0)
     hours = np.array([40.0, 120, 160, 160, 80, 40])
     counts = np.array([6, 15, 14, 9, 3, 1])
-    data = sp.handle_xicn(
+    data = handle_xicn(
         np.column_stack([weeks, weeks + 1]),
         c=[2] * 6,
         n=counts,
@@ -197,7 +199,9 @@ def test_steady_effort_fits_as_the_calendar_model():
     """At 2 of effort a unit of time, the detection rate is per unit of
     effort: half the calendar model's. The same maximised likelihood."""
     truth = GoelOkumoto.from_params([80.0, 0.03])
-    d = truth.time_terminated_simulation_data(100.0, random_state=EFFORT_SEED)
+    d = as_event_history(
+        truth.time_terminated_simulation_data(100.0, random_state=EFFORT_SEED)
+    )
     plain = GoelOkumoto._fit_from_recurrent_data(d)
     doubled = EffortClock(
         GoelOkumoto, ([50.0, 100.0], [100.0, 100.0])
@@ -245,8 +249,10 @@ def test_effort_recovery_from_simulated_data():
         [20.0, 40, 80, 120, 120, 80, 60, 40, 20, 20],
     )
     clock = EffortClock(GoelOkumoto, table)
-    d = clock.from_params(truth).time_terminated_simulation_data(
-        100.0, random_state=EFFORT_SEED
+    d = as_event_history(
+        clock.from_params(truth).time_terminated_simulation_data(
+            100.0, random_state=EFFORT_SEED
+        )
     )
     model = clock._fit_from_recurrent_data(d)
     assert model.maximum == "verified"
@@ -417,7 +423,7 @@ def test_a_fit_at_the_models_limit_is_refused():
     steps = ChangePoint(HPP).fit(NTDS)
     assert steps.change_point["tau"] == 105.0
     limit = ChangePoint(GoelOkumoto, tau=105.0)._limit_log_likelihood(
-        sp.handle_xicn(NTDS, as_recurrent_data=True), 0.5
+        handle_xicn(NTDS, as_recurrent_data=True), 0.5
     )
     closed = 20 * np.log(20 / 105) + 6 * np.log(6 / 145) - 26
     assert limit == pytest.approx(closed, rel=1e-10)
@@ -467,8 +473,8 @@ def changed_data():
     not, and the model without a change has no fit; see
     ``test_a_change_with_no_growth_overall``)."""
     truth = ChangePoint(GoelOkumoto, tau=40.0).from_params([80.0, 0.006, 4.0])
-    return truth.time_terminated_simulation_data(
-        200.0, random_state=CHANGE_SEED
+    return as_event_history(
+        truth.time_terminated_simulation_data(200.0, random_state=CHANGE_SEED)
     )
 
 
@@ -543,7 +549,9 @@ def test_a_change_with_no_growth_overall():
     estimated, and the test of no change says there is nothing to test
     against."""
     truth = ChangePoint(GoelOkumoto, tau=40.0).from_params([80.0, 0.006, 4.0])
-    d = truth.time_terminated_simulation_data(100.0, random_state=CHANGE_SEED)
+    d = as_event_history(
+        truth.time_terminated_simulation_data(100.0, random_state=CHANGE_SEED)
+    )
     with pytest.raises(ValueError, match="no reliability growth"):
         GoelOkumoto._fit_from_recurrent_data(d)
     model = ChangePoint(GoelOkumoto)._fit_from_recurrent_data(d)

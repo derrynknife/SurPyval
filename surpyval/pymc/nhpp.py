@@ -61,6 +61,7 @@ def event_data(
     from surpyval.recurrent import CrowAMSAA
     from surpyval.recurrent.bayes import zero_event_data
     from surpyval.utils.event_history_data import EventHistoryData
+    from surpyval.utils.model_data import event_data as kept_data
     from surpyval.utils.no_maximum import quiet_maximum_warnings
     from surpyval.utils.warnings import ignoring_warnings
 
@@ -75,7 +76,7 @@ def event_data(
         with ignoring_warnings(), quiet_maximum_warnings():
             with np.errstate(all="ignore"):
                 mle = CrowAMSAA.fit(x, i=i, c=c, n=n, t=t, tl=tl, tr=tr)
-        return mle.data, mle
+        return kept_data(mle), mle
     except ValueError as err:
         data = zero_event_data(x, i, c, n, t, tl, tr, None)
         if data is None:

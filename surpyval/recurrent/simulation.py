@@ -347,8 +347,11 @@ class RecurrenceSimulationMixin:
         Returns
         -------
 
-        EventHistoryData
-            The simulated recurrence data in xicn format.
+        SurpyvalData
+            The simulated histories, one row per event and an end of
+            observation row per item, each row's unit in ``i`` (items
+            numbered from 1): ready to fit, or to read as ``x``, ``i``,
+            ``c`` and ``n``.
 
         Raises
         ------
@@ -377,7 +380,7 @@ class RecurrenceSimulationMixin:
         from surpyval.utils.recurrent_utils import handle_xicn
 
         xicn = self._simulate_count_xicn(events, items, random_state)
-        return handle_xicn(**xicn)
+        return handle_xicn(**xicn).to_surpyval_data()
 
     def time_terminated_simulation_data(
         self,
@@ -414,15 +417,18 @@ class RecurrenceSimulationMixin:
         Returns
         -------
 
-        EventHistoryData
-            The simulated recurrence data in xicn format.
+        SurpyvalData
+            The simulated histories, one row per event and an end of
+            observation row per item, each row's unit in ``i`` (items
+            numbered from 1): ready to fit, or to read as ``x``, ``i``,
+            ``c`` and ``n``.
         """
         from surpyval.utils.recurrent_utils import handle_xicn
 
         xicn = self._simulate_time_xicn(
             T, items, tol, max_events, random_state
         )
-        return handle_xicn(**xicn)
+        return handle_xicn(**xicn).to_surpyval_data()
 
     def count_terminated_simulation(
         self, events: int, items: int = 1, random_state: "int | None" = None

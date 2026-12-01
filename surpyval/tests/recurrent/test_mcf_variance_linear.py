@@ -14,21 +14,14 @@ import time
 import numpy as np
 import pytest
 
-from surpyval import handle_xicn
 from surpyval.recurrent import CauseSpecificMCF, NonParametricCounting
 from surpyval.recurrent.nonparametric.mcf import _lawless_nadeau_var
 from surpyval.univariate.competing_risks.labels import label_mask
+from surpyval.utils.model_data import event_data
+from surpyval.utils.recurrent_utils import handle_xicn
 
 # These tests check the EventHistoryData the fits work on, reading its
 # ids and tl as they are there (before model.data becomes a SurpyvalData).
-pytestmark = [
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.ids changes meaning:FutureWarning"
-    ),
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.tl changes meaning:FutureWarning"
-    ),
-]
 
 
 def _by_items(data, x, r, d, counted=None):
@@ -125,7 +118,7 @@ def test_windowed_items_are_one_cluster():
     model = NonParametricCounting.fit(
         np.array(xs), i=np.array(ii), c=np.zeros(len(xs), int), windows=windows
     )
-    _check(model.data)
+    _check(event_data(model))
 
 
 def test_ties_and_a_single_item():

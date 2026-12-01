@@ -7,13 +7,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from surpyval import (
-    EventHistoryData,
-    ItemLifetime,
-    StepSchedule,
-    SurpyvalData,
-    Weibull,
-)
+from surpyval import ItemLifetime, StepSchedule, SurpyvalData, Weibull
+from surpyval.utils.event_history_data import EventHistoryData
 
 inf = np.inf
 

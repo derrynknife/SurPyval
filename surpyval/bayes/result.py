@@ -49,6 +49,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
+from surpyval.utils.model_data import event_data
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 METHODS = ("auto", "grid", "conjugate", "laplace")
@@ -1394,7 +1395,7 @@ class BayesianResult(SerialisableMixin):
             raise ValueError(f"weight must be in (0, 1]; got {weight}.")
         if not float(widen) >= 1:
             raise ValueError(f"widen must be at least 1; got {widen}.")
-        if self.data is not None and param is None and widen == 1:
+        if event_data(self) is not None and param is None and widen == 1:
             spec = PriorSpec(self.priors.single, self.priors.joint)
             for k, v in self.fixed.items():
                 if k not in spec.single:

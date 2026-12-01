@@ -44,6 +44,7 @@ from surpyval.bayes.target import (
     register_target,
 )
 from surpyval.utils.event_history_data import EventHistoryData
+from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -305,7 +306,7 @@ class RenewalTarget(Target):
                 f"fit_bayes covers {', '.join(FAMILIES)}; got {family}."
             )
         self.mle = mle
-        self.data = mle.data
+        self.data = event_data(mle)
         self.family_name = family
         self.fitter = getattr(recurrent, family)
         self.life = mle.model.dist
@@ -641,7 +642,7 @@ def _is_renewal_fit(model: Any) -> bool:
     return (
         isinstance(model, RenewalModel)
         and getattr(model, "how", None) == "MLE"
-        and getattr(model, "data", None) is not None
+        and event_data(model) is not None
         and model._family() in FAMILIES
     )
 
@@ -793,6 +794,10 @@ class BayesianRenewal(BayesianResult):
     """
 
     model_tag = "BayesianRenewal"
+
+    #: The fitted histories as a SurpyvalData with units i
+    #: (``_event_data`` keeps what the fits work on).
+    data = RecurrentData()
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)

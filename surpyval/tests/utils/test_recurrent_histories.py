@@ -4,19 +4,13 @@ fitters taking an EventHistoryData as ``x``."""
 import numpy as np
 import pytest
 
-from surpyval import EventHistoryData, SurpyvalData, handle_xicn
+from surpyval import SurpyvalData
 from surpyval import recurrent as rc
+from surpyval.utils.event_history_data import EventHistoryData
+from surpyval.utils.recurrent_utils import handle_xicn
 
 # These tests check EventHistoryData itself, reading its ids and tl as
 # they are there (before model.data becomes a SurpyvalData).
-pytestmark = [
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.ids changes meaning:FutureWarning"
-    ),
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.tl changes meaning:FutureWarning"
-    ),
-]
 
 
 RNG = np.random.default_rng(4)

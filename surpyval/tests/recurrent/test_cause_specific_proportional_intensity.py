@@ -35,6 +35,7 @@ from surpyval.recurrent import (
     ProportionalIntensityHPP,
     ProportionalIntensityNHPP,
 )
+from surpyval.utils.recurrent_utils import handle_xicn
 
 CSPI = CauseSpecificProportionalIntensity
 
@@ -849,7 +850,7 @@ def test_dataframe_forms_are_the_array_fits(simulated, fitted):
 
 def test_event_history_data_and_row_order(simulated, fitted):
     d = simulated
-    data = surpyval.handle_xicn(d["x"], d["i"], d["c"], e=d["e"], Z=d["Z"])
+    data = handle_xicn(d["x"], d["i"], d["c"], e=d["e"], Z=d["Z"])
     from_data = CSPI.fit(data, baseline=CrowAMSAA)
     order = np.random.default_rng(5).permutation(d["x"].size)
     shuffled = CSPI.fit(
@@ -1203,11 +1204,11 @@ def test_fit_refusals():
     counted[0] = 2
     with pytest.raises(ValueError):
         fit(c=counted)
-    data = surpyval.handle_xicn(d["x"], d["i"], d["c"], e=d["e"])
+    data = handle_xicn(d["x"], d["i"], d["c"], e=d["e"])
     # (the data wrapper's own refusal, a TypeError as on every fitter)
     with pytest.raises((TypeError, ValueError), match="covariates"):
         CSPI._fit_from_recurrent_data(data, baseline=HPP)
-    data = surpyval.handle_xicn(d["x"], d["i"], d["c"], Z=d["Z"])
+    data = handle_xicn(d["x"], d["i"], d["c"], Z=d["Z"])
     with pytest.raises(ValueError, match="event-type marks"):
         CSPI._fit_from_recurrent_data(data, baseline=HPP)
     # Covariates that change within an item belong to fit_tvc

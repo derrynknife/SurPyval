@@ -29,7 +29,7 @@ from surpyval.utils.event_history_data import (
 )
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.model_data import event_data
+from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -140,7 +140,9 @@ class NonParametricCounting(
     mcf_hat: npt.NDArray
     #: ``None`` on simulated models, which carry no variance.
     var: npt.NDArray | None
-    data: EventHistoryData
+    #: The fitted histories as a SurpyvalData with units i
+    #: (``_event_data`` keeps what the fits work on).
+    data = RecurrentData()
     #: Where observation begins: the MCF is 0 from here to the first event
     #: and undefined (NaN) before it. That is time 0 unless an item enters
     #: earlier (a negative ``tl``), which makes negative times observed.
@@ -671,7 +673,7 @@ class NonParametricCounting(
         """
         Fit the MCF from a prepared
         :class:`~surpyval.utils.event_history_data.EventHistoryData`,
-        as built by ``surpyval.handle_xicn``. :meth:`fit` builds one from
+        as ``handle_xicn`` builds it. :meth:`fit` builds one from
         its arrays and calls this; the same restrictions on censoring and
         truncation apply.
 

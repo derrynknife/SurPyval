@@ -64,6 +64,8 @@ from typing import Any, SupportsFloat, cast
 
 import numpy as np
 
+from surpyval.utils.removed_names import RemovedName
+
 __all__ = [
     "Truncation",
     "SurvivalObservation",
@@ -1677,45 +1679,12 @@ class Items:
             )
         return out
 
-    def event_history_data(self) -> Any:
-        """The histories as an
-        :class:`~surpyval.utils.event_history_data.EventHistoryData`, a
-        bridge while that class remains: :meth:`surpyval_data` is the
-        primary form, which every recurrent fitter takes. Terminal flags
-        and readings, which it has no place for, are refused.
-
-        .. deprecated:: 0.30
-            Removed in v0.31, with ``EventHistoryData``: use
-            :meth:`surpyval_data`."""
-        from surpyval.utils.event_history_data import (
-            EventHistoryData,
-            warn_built_by_user,
-        )
-
-        warn_built_by_user(
-            "Items.event_history_data()", "Items.surpyval_data()"
-        )
-
-        ended = [
-            repr(item.id)
-            for item in self.items
-            if any(ev.terminal for ev in item.events)
-        ]
-        if ended:
-            raise ValueError(
-                "EventHistoryData has no terminal flag, and items "
-                + ", ".join(ended[:5])
-                + " end at a terminal event: use surpyval_data(), which "
-                "keeps it (a)."
-            )
-        if any(item.readings for item in self.items):
-            raise ValueError(
-                "EventHistoryData has no readings: use surpyval_data(), "
-                "which keeps them (m)."
-            )
-        return EventHistoryData.from_items(
-            [item.history for item in self.items], unit=self.unit
-        )
+    # Removed in v0.31 with EventHistoryData (deprecated in v0.30).
+    event_history_data = RemovedName(
+        "use Items.surpyval_data(), the histories as a SurpyvalData with "
+        "units i, which every recurrent fit takes",
+        "0.31",
+    )
 
     def __repr__(self) -> str:
         head = f"Items, {_plural(len(self.items), 'item')}"

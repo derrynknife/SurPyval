@@ -10,9 +10,9 @@ one distinct time, every censoring kind and both truncations.
 import numpy as np
 from hypothesis import find, given, settings
 
-import surpyval as sp
 from surpyval.tests.properties import strategies as gen
 from surpyval.utils.data_formats import xcnt_handler
+from surpyval.utils.recurrent_utils import handle_xicn
 
 
 @given(data=gen.xcnt())
@@ -22,7 +22,7 @@ def test_xcnt_is_valid(data):
 
 @given(data=gen.xicn())
 def test_xicn_is_valid(data):
-    sp.handle_xicn(**data)
+    handle_xicn(**data)
 
 
 @given(case=gen.invalid_xcnt())

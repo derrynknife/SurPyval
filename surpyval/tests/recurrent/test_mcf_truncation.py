@@ -13,21 +13,14 @@ which shares this risk set).
 import numpy as np
 import pytest
 
-from surpyval import EventHistoryData
 from surpyval.recurrent.competing_risks import CauseSpecificMCF
 from surpyval.recurrent.nonparametric import NonParametricCounting
+from surpyval.utils.event_history_data import EventHistoryData
+from surpyval.utils.model_data import event_data
 from surpyval.utils.recurrent_utils import handle_xicn
 
 # These tests check the EventHistoryData the fits work on, reading its
 # ids and tl as they are there (before model.data becomes a SurpyvalData).
-pytestmark = [
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.ids changes meaning:FutureWarning"
-    ),
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.tl changes meaning:FutureWarning"
-    ),
-]
 
 
 def _delayed_entry_data():
@@ -173,7 +166,7 @@ def test_cause_specific_mcf_scalar_truncation_broadcasts():
     e = ["a", None, "a", None]
 
     model = CauseSpecificMCF.fit(x, i, c=c, e=e, tl=2.0)
-    assert np.all(model.data.tl == 2.0)
+    assert np.all(event_data(model).tl == 2.0)
 
 
 def test_mcf_cb_rejects_t_distribution():

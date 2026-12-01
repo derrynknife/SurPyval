@@ -112,16 +112,11 @@ from surpyval.utils import round_sig
 from .fit_best import fit_best
 from .forecasting import forecast
 
-from surpyval.utils.event_history_data import (  # isort: skip
-    EventHistoryData,
-)
-
 from surpyval.utils.surpyval_data import SurpyvalData  # isort: skip
 from surpyval.utils.nevada import NevadaTable  # isort: skip
 from surpyval.utils.measurements import Measurements  # isort: skip
 from surpyval.utils.item_history import ItemHistory  # isort: skip
 from surpyval.utils.item_lifetime import ItemLifetime  # isort: skip
-from surpyval.utils.recurrent_utils import handle_xicn  # isort: skip
 
 # Package-level readers for serialised models: `surpyval.from_json` /
 # `surpyval.from_dict` restore a model of the right class from any
@@ -501,13 +496,11 @@ __all__ = [
     "xcnt_to_xrd",
     "xrd_handler",
     "xrd_to_xcnt",
-    "EventHistoryData",
     "ItemHistory",
     "ItemLifetime",
     "Measurements",
     "SurpyvalData",
     "NevadaTable",
-    "handle_xicn",
     # Model selection, forecasting and serialisation
     "fit_best",
     "forecast",

@@ -160,8 +160,8 @@ v0.23 and raise a `TypeError` naming the new one.
 
 Recurrent-event fitters (`surpyval.recurrent`) use a **different, longer-format**
 convention — one row per event, keyed by which item it belongs to. Do not use the
-single-event `x/c/n/t` shape here; use `x/i/c/n` (handled internally by
-`sp.handle_xicn`):
+single-event `x/c/n/t` shape here; use `x/i/c/n` (as arrays, or a
+`SurpyvalData(x, c, n, i=i)`):
 
 - **`x`** — the time of each event (or of a censoring).
 - **`i`** — the **item id**: which unit/system this row belongs to (the column that
@@ -634,17 +634,19 @@ its data, so data-dependent methods (bootstrap bounds, residuals) raise.
   (`RC` = end of watching, `/ Truncation(tl)` = late entry, `3 * O(x)` three
   failures at once, `terminal=True` → `a = 1`); `.surpyval_data()` gives
   SurpyvalData with `i`/`a` (the primary form; recurrent fits take the `Items`
-  as is), `.event_history_data()` only as a bridge. `readings={"vib": {0: 1.2}}`
+  as is). `readings={"vib": {0: 1.2}}`
   → `Measurements` (one `{age: value}` series → `markers`);
   `time_varying_covariates=StepSchedule.from_changepoints(...)` passed through.
   Text: `Items.parse("P1: 120, 310, [400, 450], 1000+ | (0, inf]")`, one line
   per item; `data.to_notation()` on data with ids gives the `Items` back
-  (`.surpyval_data() == data`, else refused). `EventHistoryData` is being phased out: build new data as
+  (`.surpyval_data() == data`, else refused). `SurpyvalData` with `i` is the one container for
+  repeated events (`EventHistoryData` and `sp.handle_xicn` were removed in 0.31): build it as
   `SurpyvalData(..., i=..., a=...)`, `Items`, `SurpyvalData.from_items([ItemHistory(...)])`,
   `SurpyvalData.from_histories(observed={id: [ages]}, right_censored={id: age})` or
   `SurpyvalData.from_dataframe(log, i_col=, x_col=, ends={id: age})`; `data.to_first_events()` /
-  `data.to_gaps()` give lifetimes from repeated events; `model.data.to_surpyval_data()` converts
-  the `EventHistoryData` a recurrent model or simulation hands back.
+  `data.to_gaps()` give lifetimes from repeated events. A recurrent model's `model.data` and a
+  `*_simulation_data(...)` result are a `SurpyvalData` too: `i` and `ids` are one per row, `tl` is
+  on a unit's first row only, and `data.item_ids` lists the units once each.
 
 **Note:** distributions are singletons — `sp.Weibull` is an *instance*, so you call
 `sp.Weibull.fit()` / `sp.Weibull.from_params([10, 3])` directly; you never

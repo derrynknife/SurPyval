@@ -30,7 +30,7 @@ from surpyval.utils.linalg import (
     scale_free_hessian,
     wald_bound_on_support,
 )
-from surpyval.utils.model_data import event_data
+from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.recurrent_data import notes_text
@@ -1248,6 +1248,10 @@ class RenewalModel(
     >>> model.mcf(np.array([20.0, 60.0]), items=1000, random_state=0).round(3)
     array([1.296, 4.56 ])
     """
+
+    #: The fitted histories as a SurpyvalData with units i
+    #: (``_event_data`` keeps what the fits work on).
+    data = RecurrentData()
 
     # What the fit made of the data it was given (from a SurpyvalData:
     # how the terminal flags a were read), shown by the repr; empty

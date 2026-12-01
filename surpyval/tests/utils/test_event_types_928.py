@@ -8,13 +8,9 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval import (
-    EventHistoryData,
-    ItemHistory,
-    ItemLifetime,
-    SurpyvalData,
-    handle_xicn,
-)
+from surpyval import ItemHistory, ItemLifetime, SurpyvalData
+from surpyval.utils.event_history_data import EventHistoryData
+from surpyval.utils.recurrent_utils import handle_xicn
 from surpyval.utils.warnings import MaskedCauseWarning
 
 

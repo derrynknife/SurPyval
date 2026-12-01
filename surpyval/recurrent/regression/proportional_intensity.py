@@ -27,7 +27,7 @@ from surpyval.univariate.regression._penalised import PenalisedModelMixin
 from surpyval.univariate.regression.regression_data import named_covariates
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
-from surpyval.utils.model_data import event_data
+from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.recurrent_data import notes_text
 from surpyval.utils.shapes import keeps_query_shape
@@ -148,7 +148,9 @@ class ProportionalIntensityModel(
     _rate_names: list
     bounds: tuple
     name: str
-    data: Any
+    #: The fitted histories as a SurpyvalData with units i
+    #: (``_event_data`` keeps what the fits work on).
+    data = RecurrentData()
     how: str
     res: Any
     #: Whether the model was fitted to covariates that change over time
@@ -916,7 +918,8 @@ class ProportionalIntensityModel(
         """
         Simulate count-terminated recurrence data and return the raw events.
         Like :meth:`count_terminated_simulation` but yields the simulated
-        ``EventHistoryData`` rather than the fitted MCF.
+        data (a ``SurpyvalData`` with units ``i``) rather than the fitted
+        MCF.
         """
         self._sim_Z = self._unit_covariates(Z)
         return super().count_terminated_simulation_data(
@@ -937,7 +940,8 @@ class ProportionalIntensityModel(
         """
         Simulate time-terminated recurrence data and return the raw events.
         Like :meth:`time_terminated_simulation` but yields the simulated
-        ``EventHistoryData`` rather than the fitted MCF.
+        data (a ``SurpyvalData`` with units ``i``) rather than the fitted
+        MCF.
         """
         self._sim_Z = self._unit_covariates(Z)
         return super().time_terminated_simulation_data(

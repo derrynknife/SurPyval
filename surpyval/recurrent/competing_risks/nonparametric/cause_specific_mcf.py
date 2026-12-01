@@ -47,6 +47,7 @@ from surpyval.utils.event_history_data import (
     accepts_event_history_data,
     refuses_unmodelled_data,
 )
+from surpyval.utils.model_data import RecurrentData
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -120,7 +121,9 @@ class CauseSpecificMCF(SerialisableMixin):
 
     # Populated by the fit classmethods; declared for the type checker.
     df: Any
-    data: Any
+    #: The fitted histories as a SurpyvalData with units i
+    #: (``_event_data`` keeps what the fits work on).
+    data = RecurrentData()
     event_types: list
     models: dict
     x: np.ndarray

@@ -17,9 +17,7 @@ from surpyval.recurrent import (  # noqa: E402
     ProportionalIntensityHPP,
     ProportionalIntensityNHPP,
 )
-from surpyval.utils.event_history_data import (  # noqa: E402
-    EventHistoryData,
-)
+from surpyval.utils.surpyval_data import SurpyvalData  # noqa: E402
 
 
 def _fit():
@@ -56,13 +54,13 @@ def test_regression_data_simulators_return_recurrent_data():
     count = model.count_terminated_simulation_data(
         5, Z=np.array([1.0]), items=12, random_state=0
     )
-    assert isinstance(count, EventHistoryData)
+    assert isinstance(count, SurpyvalData)
     assert len(count.x) == 12 * (5 + 1)
 
     timed = model.time_terminated_simulation_data(
         T=20, Z=np.array([1.0]), items=12, random_state=0
     )
-    assert isinstance(timed, EventHistoryData)
+    assert isinstance(timed, SurpyvalData)
     assert (timed.c == 1).any()
 
 

@@ -8,7 +8,8 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval import EventHistoryData, ItemHistory, ItemLifetime, SurpyvalData
+from surpyval import ItemHistory, ItemLifetime, SurpyvalData
+from surpyval.utils.event_history_data import EventHistoryData
 
 NAMED = SurpyvalData.from_items(
     [ItemLifetime("a", observed=5, covariates={"p": 1.0, "q": 2.0})]

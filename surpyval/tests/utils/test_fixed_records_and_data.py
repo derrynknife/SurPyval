@@ -9,24 +9,11 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval import (
-    EventHistoryData,
-    ItemHistory,
-    ItemLifetime,
-    StepSchedule,
-    SurpyvalData,
-)
+from surpyval import ItemHistory, ItemLifetime, StepSchedule, SurpyvalData
+from surpyval.utils.event_history_data import EventHistoryData
 
 # These tests check EventHistoryData itself, reading its ids and tl as
 # they are there (before model.data becomes a SurpyvalData).
-pytestmark = [
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.ids changes meaning:FutureWarning"
-    ),
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.tl changes meaning:FutureWarning"
-    ),
-]
 
 
 READ_ONLY = "read-only"

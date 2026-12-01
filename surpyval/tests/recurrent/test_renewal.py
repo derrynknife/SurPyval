@@ -7,7 +7,7 @@ import warnings
 import numpy as np
 import pytest
 
-from surpyval import LogNormal, handle_xicn
+from surpyval import LogNormal
 from surpyval.recurrent import (
     ARA,
     ARI,
@@ -22,6 +22,8 @@ from surpyval.tests._helpers import (
     REPAIR_FLEET_I,
     REPAIR_FLEET_X,
 )
+from surpyval.utils.model_data import event_data
+from surpyval.utils.recurrent_utils import handle_xicn
 
 # --- simulation ---------------------------------------------------------
 
@@ -159,7 +161,7 @@ def test_renewal_event_at_time_zero_is_a_clear_error():
 
 def test_renewal_rejects_negative_times():
     # Without a tl, times count from the start of the item's life.
-    from surpyval import EventHistoryData
+    from surpyval.utils.event_history_data import EventHistoryData
 
     with pytest.raises(ValueError, match="cannot be negative"):
         GeneralizedRenewal._fit_from_recurrent_data(
@@ -409,7 +411,7 @@ def test_710_polish_takes_the_exact_gradient():
     x, i, c = _kijima_i_sample(0)
     model = GeneralizedRenewal.fit(x, i, c, kijima="ii")
     neg_ll = GeneralizedRenewal.create_negll_func(
-        model.data, Weibull, kijima="ii"
+        event_data(model), Weibull, kijima="ii"
     )
     bounds = [(0, None), *Weibull.bounds]
     off = model._mle * np.array([1.0, 1.01, 0.99])
