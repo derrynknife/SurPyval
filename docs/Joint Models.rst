@@ -453,7 +453,15 @@ A fit held on this edge says so:
 Only a pair is held: one parameter a multiple of one other. A spread of
 three or more parameters can also sit on the edge without any pair at
 +-1 (its correlation matrix singular in a direction mixing them all);
-such a fit is not held, and can end unverified with the warning.
+such a fit is not held, and it is never certified: where a varying
+parameter's spread, given all the others' (the part of it no
+combination of them explains), moves no item's marker by 1% of the
+noise at any reading age, though no single other parameter explains
+it, ``maximum`` is ``"unverified"``, with a warning naming the
+parameters, even if the gradient and Hessian checks pass. At that edge they read the last digits of the arithmetic, so
+they could pass on one platform and fail on another. Compare the fit
+with fewer varying parameters (the curvature common, say): where it is
+no worse, use it.
 
 Within about 1e-10 of a singular spread the grid's nodes, placed by the
 inverse of the integrand's curvature, need a matrix too ill-conditioned

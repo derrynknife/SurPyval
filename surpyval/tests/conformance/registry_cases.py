@@ -4019,13 +4019,6 @@ def _discrete_time():
                 exclude={
                     "units": "the counts are whole numbers; rescaling "
                     "leaves the lattice (as the discrete distributions)",
-                    # (the property's relative tolerance, not the bound)
-                    "cb_centre[param_cb[wald]]": "alpha_8's estimate, "
-                    "0.0215, is 0.03 standard errors from 0, so the Wald "
-                    "interval at alpha_ci = 1 - 1e-6 (the estimate +- "
-                    "9.4e-7, centred on it exactly) is wider than the "
-                    "check's relative 1e-5 of it; the other case checks "
-                    "the same param_cb",
                 },
             ),
             continuous=False,

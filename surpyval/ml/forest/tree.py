@@ -1111,7 +1111,9 @@ class SurvivalTree(RegressionDataFrameMixin, SerialisableMixin):
         depth (its deepest leaf). As for the forest's
         :meth:`~surpyval.ml.forest.forest.RandomSurvivalForest.minimal_depth`
         with one tree, so ``split_fraction`` is 1 or 0; ``selected`` and the
-        threshold (``result.attrs["threshold"]``) are those of one tree."""
+        threshold (``result.attrs["threshold"]``) are those of one tree.
+        A tree with no split has no minimal depths: every value is
+        ``nan``, with a warning."""
         return minimal_depth(self)
 
     def minimal_depth_threshold(self) -> float:

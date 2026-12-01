@@ -1294,16 +1294,18 @@ class RandomSurvivalForest(RegressionDataFrameMixin, SerialisableMixin):
         in a tree is the depth of its shallowest split, the root being at
         depth 0 (Ishwaran et al., 2010). A tree that never splits on the
         covariate gives it the depth of the tree (its deepest leaf), as
-        randomForestSRC's ``max.subtree`` does. Smaller is more
-        important. Unlike the permutation importance it needs no
-        out-of-bag rows, so it is also available for a forest restored
-        with ``from_dict``.
+        randomForestSRC's ``max.subtree`` does. A tree with no split (its
+        root a leaf) uses no covariate, so it is left out of the mean and
+        of the threshold. Smaller is more important. Unlike the
+        permutation importance it needs no out-of-bag rows, so it is also
+        available for a forest restored with ``from_dict``.
 
         Returns
         -------
         pandas.DataFrame
             One row per covariate (:attr:`feature_labels`):
-            ``minimal_depth``, the mean over the trees, and
+            ``minimal_depth``, the mean over the trees that split (``nan``,
+            with a warning, if none does), and
             ``split_fraction``, the share of the trees that split on it at
             all, and ``selected``, whether the mean is below the
             threshold. The threshold itself is ``result.attrs["threshold"]``

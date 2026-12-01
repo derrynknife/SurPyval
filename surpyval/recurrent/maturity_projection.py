@@ -1018,9 +1018,19 @@ class SteinProjection:
         are the estimate less the percentiles of the replicates' errors, on
         the log of the intensity. It closes up as the test lengthens.
         ``target="expected"`` bounds the model's expected projected
-        intensity over tests like this one (the percentiles of the
-        replicates' estimates), which stays as wide as the spread of the
-        mode population's total.
+        intensity over tests like this one, which stays as wide as the
+        spread of the mode population's total. The bounds come from the
+        replicates' errors on the log of the intensity, as for the
+        realised target, each against the fitted model's own expected
+        value, :math:`\\lambda_A + \\lambda_B - \\bar d \\lambda_B \\beta T /
+        (1 + \\beta T)` (:math:`\\bar d` the mean factor of the B modes seen;
+        with ``k`` modes, :math:`\\lambda_A + \\lambda_B - \\bar d
+        [\\lambda_B - h(T)]`, :math:`h(T) = \\lambda_B (1 + \\beta
+        T)^{-(a + 1)}` and ``a`` each mode's gamma shape). The
+        projection's error is skewed to the low side on that scale, so the
+        percentiles of the replicates' estimates (the plain percentile
+        bootstrap) put the upper bound too low (84.5% for a nominal 90% in
+        the calibration study).
 
         Held fixed: the assessed factors themselves (not perturbed: they
         are a judgement, not a result of the test), the A-mode list and the
@@ -1045,6 +1055,10 @@ class SteinProjection:
         est, real = _stein_draws(
             self, int(n_boot), as_generator(random_state), target == "realised"
         )
+        if real is None:
+            # the expected target's value in the fitted model, the same
+            # for every replicate: the bootstrap of the error on the log
+            real = np.full_like(est, _stein_expected(self))
         point = np.array([self.projected_intensity])
         return _boot_bounds(point, est, real, tail, bound, (), "log")
 
@@ -2203,6 +2217,24 @@ def _stein_rho(
     mean = N / (k * T)
     seen = float(np.sum((1 - d) * (theta * counts / T + (1 - theta) * mean)))
     return n_a / T + seen + (k - m) * (1 - theta) * mean
+
+
+def _stein_expected(fit: SteinProjection) -> float:
+    """The fitted model's expected projected intensity over tests like
+    this one, the ``target="expected"`` quantity in the bootstrap's world:
+    the A modes, the B modes' total, less the mean factor's share of what
+    the seen modes carry, :math:`\\lambda_B \\beta T / (1 + \\beta T)` with
+    many modes and :math:`\\lambda_B - h(T)` with ``k``."""
+    b = (fit.modes["kind"] == "B").to_numpy()
+    mean_fef = float(np.mean(fit.modes["fef"].to_numpy(dtype=float)[b]))
+    lam_b = float(fit.modes["failures"].to_numpy()[b].sum()) / fit.T
+    y = fit.theta / (1 - fit.theta)  # beta T
+    if fit.k is None:
+        seen = lam_b * fit.theta
+    else:
+        shape = lam_b * fit.T / (fit.k * y)
+        seen = -lam_b * np.expm1(-(shape + 1) * np.log1p(y))
+    return float(fit.lambda_A + lam_b - mean_fef * seen)
 
 
 def _stein_draws(

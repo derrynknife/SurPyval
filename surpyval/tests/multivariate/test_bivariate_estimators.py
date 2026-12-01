@@ -21,6 +21,7 @@ References:
 
 import itertools
 import json
+import re
 import warnings
 from pathlib import Path
 
@@ -322,7 +323,27 @@ def test_independently_censored_data_are_refused_by_lin_ying():
 def test_unknown_estimator():
     with pytest.raises(ValueError, match="'estimator' must be"):
         Dabrowska.fit(Q, estimator="kaplan-meier")
-    assert Dabrowska.fit(Q, estimator="volterra").estimator == "Prentice-Cai"
+
+
+def test_volterra_is_a_deprecated_alias_of_prentice_cai():
+    # Not R mhazard's "volterra" (a different estimate): deprecated in
+    # v0.31 with a FutureWarning, removed in v0.32. From v0.32 this
+    # fails while the alias is still accepted.
+    if _release(sp.__version__) >= (0, 32):
+        with pytest.raises(ValueError, match="'estimator' must be"):
+            Dabrowska.fit(Q, estimator="volterra")
+        return
+    with pytest.warns(FutureWarning, match="removed in v0.32") as caught:
+        model = Dabrowska.fit(Q, estimator="volterra")
+    assert caught[0].filename == __file__
+    assert "estimator='prentice-cai'" in str(caught[0].message)
+    assert model.estimator == "Prentice-Cai"
+    expected = Dabrowska.fit(Q, estimator="prentice-cai")
+    np.testing.assert_array_equal(model.sf(Q), expected.sf(Q))
+
+
+def _release(version):
+    return tuple(int(p) for p in re.findall(r"\d+", version)[:2])
 
 
 # ----------------------------------------------------------------------
