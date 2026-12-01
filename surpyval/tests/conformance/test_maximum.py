@@ -1340,6 +1340,15 @@ def _search_recurrence(model, data, name=""):
     return [search.in_covariate_units(coefs, Z)]
 
 
+def _search_cause_specific_cox(model, data):
+    """Each cause's Andersen-Gill fit, as ``RecurrentCoxModel``'s."""
+    return [
+        s
+        for cause in model.event_types
+        for s in (_search_recurrent_cox(model.models[cause], data) or [])
+    ]
+
+
 def _search_cause_specific_nhpp(model, data):
     return [
         s
@@ -1607,6 +1616,8 @@ SEARCHES: dict[str, Callable] = {
     "CauseSpecificNHPP": _search_cause_specific_nhpp,
     # (each cause's own proportional-intensity model, as above)
     "CauseSpecificProportionalIntensity": _search_cause_specific_nhpp,
+    # (each cause's own Andersen-Gill model)
+    "CauseSpecificAndersenGill": _search_cause_specific_cox,
     "CopulaModel": _search_copula,
     # (a copula of more than two series)
     "MultivariateCopulaModel": _search_copula,

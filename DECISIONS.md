@@ -13,7 +13,24 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-01
+
+### Sampling stays with PyMC (1 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| No likelihood bridge to Stan or NumPyro: an exact posterior that needs a sampler goes through PyMC (`surpyval.pymc`) alone. `log_likelihood_fn` and `from_draws` stay sampler-agnostic. | maintainer | One sampler bridge to keep working and documented; PyMC covers the models that need one. | closed (1 Dec 2026) |
+
+---
+
 ## 2026-11-30
+
+### Bayesian grid: the peak search's scales and the renewal grid's budget (30 Nov 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `find_mode` with a `scale` checks it against the posterior's own curvature where the search stopped (`start_scales`) and, where they differ by `SCALE_MISMATCH` = 1e3 or more in any coordinate, searches again from there in the curvature's units, keeping the higher peak. | proposed | The scale is the maximum-likelihood standard error, which means nothing where the estimate runs off towards infinity (a gamma process on rounded readings: 5e-9 against a posterior spread of 0.2), and the search then stops where it starts. A factor of 1e3 leaves fits whose scales are about right untouched, so their numbers do not move. | done |
+| The renewal fits' sliced grid, when both axes would grow past `POINTS_MAX`, gives the points first to the axis whose own shift moved the summaries most. | proposed | Before, the slices always grew first, and could leave the worse axis no room, refusing a fit a smaller lattice holds to its tolerance. Where the budget does not bind, nothing changes. | done |
 
 ### Minimal depth without stumps, the joint model's comparison with JM, the centring check, two maintainer decisions (30 Nov 2026)
 
@@ -161,7 +178,7 @@ Design decisions made while working on the open issues, with the reason for each
 | `cox_nll(risk, target, ties="efron", reduction="mean")` takes the network's log relative hazard and a `Targets`; Efron (default, as `CoxPH`) and Breslow ties. The exact and Kalbfleisch-Prentice methods are refused, saying why. | proposed | They sum over orderings of the ties, with no cheap differentiable form; the other two match `CoxPH` exactly. | done |
 | `reduction="mean"` divides by the number of failures (the sum of `n` over failed rows); `"sum"` is `CoxPH`'s negative log partial likelihood. No `"none"`. | proposed | The partial likelihood has no per-row terms. DeepSurv divides by the number of events. | done |
 | `discrete_time_nll(logits, index, c, n)`: intervals counted from 0, a unit censored in interval k survived through it (pycox's logistic hazard convention), so interval k is the discrete time k + 1. Only failed and right-censored rows. | proposed | Matches `DiscreteWeibull` and `Geometric` (support from 1) and the usual training convention. | done |
-| The Stan or NumPyro likelihood bridge (part b) is not built. | proposed | Left for a follow-up. | open |
+| The Stan or NumPyro likelihood bridge (part b) is not built. | proposed | Left for a follow-up. | closed (1 Dec 2026): not to be built; see "Sampling stays with PyMC" |
 ### The Bayesian process fits' mean life under a stress profile (27 Nov 2026)
 
 | Decision | By | Reason | Status |
@@ -3349,6 +3366,16 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 |---|---|---|---|
 | A joint fit's search answer is certified only off every edge of the valid spreads it cannot hold: where a varying parameter's spread given every other varying parameter's (`1 / sqrt((D^-1)_kk)` times its reach, order-free) moves no item's marker by `_NO_SPREAD` (1%) of the noise, while neither its own spread nor its spread given any single other is that small (those edges are held, and their handling stands), `maximum` is `"unverified"` with a warning, whatever the gradient and Hessian checks said. That edge (one parameter a linear combination of several, no pair at +-1) is not held as a new nested model. | proposed | The 0.30 release run's quadratic fit passed the checks on x86-64 Linux and failed them on macOS (and on this container's x86-64 Linux: its largest gradient 9.8e-4 standard errors, against 1e-4): along a direction the readings do not resolve they read the last digits of the arithmetic. 1% is the package's rule for a spread invisible in the readings (a spread at 0, a pair at +-1); that fit's three parts moved the marker by 1.7e-4 to 5.4e-4 of the noise, 18 to 60 times inside it, so the label no longer depends on the platform. (1e-6, `_AT_THE_EDGE`, was tried first and does not catch it.) Holding the general rank-deficient edge (a reduced-rank spread) is a larger change, left until a fit needs it. | done |
 | The panel multi-state regression study checks the reported standard errors against the spread of the estimates on the scale its Wald bounds are formed on (the log of each scale and shape, each coefficient as it is), with the bias checked on both scales; the rule (1 +- 0.25) and design are unchanged, and the xfails are gone. | proposed | On the forward design (seed 70741, 200 replicates) the old rule's 1.7581 reproduced exactly; the healthy -> dead scale's estimate has skewness 11 (one replicate at 518) and its profile likelihood is asymmetric (7.2 against 2.4 at -+1.96 se on one replicate), so the root-mean-square se and the sd on that scale are both made by a few replicates. The information is not wrong: the Hessian is the same at steps 1e-4 to 1e-2, and at the truth the inverse of the mean observed information gives that parameter's spread as 1.008 times the score's covariance does (0.91 to 1.03 for all twelve). On the log scale the ratio is 0.979 and every other check passes (coverage of that parameter 0.865 at 90%, 0.910 at 95%, within the rule). The target was chosen after 90 of the 200 replicates had been looked at (log-scale ratio 0.987 there), on the reason above, and before the rest ran. | done |
+
+### Failure modes with covariates and no baseline shape: `CauseSpecificAndersenGill` (1 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Built, as the maintainer asked (1 Dec 2026): a class of its own, `CauseSpecificAndersenGill` (`recurrent/competing_risks/regression`, exported from `surpyval.recurrent` and the top level), not a `baseline="cox"` option of `CauseSpecificProportionalIntensity`. | proposed | Nearly every method of `CauseSpecificProportionalIntensity` assumes a parametric per-type model: its `neg_ll`, `aic` and `bic` are full likelihoods, `summary` lists baseline parameters, `iif`, the `_tvc` predictions and their `cb_tvc` bounds need an intensity, its Wald bounds come from a parameter covariance through the delta method, and `to_dict` saves `ProportionalIntensityModel`s. A Cox baseline has a partial likelihood, no intensity, robust bounds by item influence and `RecurrentCoxModel`s, so an option would have branched every method. The alternative (one class, `baseline="cox"`) is a rename away if the maintainer prefers it. | proposed |
+| Each type is `AndersenGill`'s fit (`_fit_layout`) of the same rows with the rows of another type's events flagged `c = 1`, each item at risk over its whole window: the same independence argument as `CauseSpecificProportionalIntensity` (Cook and Lawless 2007, ch. 6). Arguments are `AndersenGill`'s with `e` where `CauseSpecificProportionalIntensity` has it (`fit(x, Z, i, c, n, e, ...)`, `fit_tvc(i, xl, xr, c, Z, n, e, ...)`, `e_col` after `Z_cols`); predictions take the type after `Z`; `total_` sums over the types. An event row without a type warns and counts towards no type, as there. | principle 21 | No third vocabulary. | done |
+| The total's robust variance (`total_cif_cb`) is the sum over the items of the square of each item's influences on the types' curves, added (`_robust_baseline.cumulative_hazard_influence`, split out of the single-type robust standard error), not the sum of the types' variances that `CauseSpecificProportionalIntensity` uses. `covariance()` is the joint robust covariance of every type's coefficients from the items' dfbetas likewise. | proposed | The robust reading allows an item's events to be correlated across types (a shared frailty), so the types' estimates are not independent; the parametric model's rule assumes independent Poisson processes. Checked against R: the stacked fit `coxph(... + strata(type) + cluster(id))` for the covariance, and the jackknife of the total from R's estimates for the bounds. | done |
+| `summary()` is `coefficients()` (the stacked per-type `RecurrentCoxModel.summary`, robust and naive standard errors). Simulation pools each type's draws from its own step baseline, the types one after another from one generator, with each event's type in `e`; `time_terminated_simulation` is the MCF of every type's events. | proposed | The model has no parameters but the coefficients; the per-type draws are `AndersenGill`'s. | done |
+| Not built, each refused or absent: likelihood-ratio and bootstrap bounds (`method="wald"` only, as `AndersenGill`), the robust bounds of a restored model (it keeps no rows), forecasts and `iif` (a step baseline), counted failures (`c = 2`), weights, penalties and a formula interface. | principle 2 | As the single-type model. | gap |
 
 ### A recurrent model's data becomes a SurpyvalData; EventHistoryData leaves the public interface (1 Dec 2026)
 

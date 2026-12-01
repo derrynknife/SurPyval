@@ -45,6 +45,28 @@ v0.31 (unreleased)
 
 **Added.**
 
+- **Failure modes of a repairable system with covariates and no baseline
+  shape: ``CauseSpecificAndersenGill``.** Each failure mode gets its own
+  Andersen-Gill model, a baseline left unspecified and coefficients of
+  its own, fitted to that mode's events with every item at risk over its
+  whole record (``surpyval.recurrent``, and at the top level). It takes
+  ``AndersenGill``'s arguments with the mode ``e`` of each failure:
+  ``fit``, ``fit_tvc`` (covariates that change over time), their
+  ``_from_df`` forms and a ``SurpyvalData`` with ``e``. The coefficients
+  have robust standard errors with each item a cluster
+  (``coefficients()``, and ``covariance()`` for every mode's together);
+  ``cif(x, Z, mode)`` and ``total_cif(x, Z)`` have robust bounds, the
+  total's from each item's influences on every mode added before they
+  are squared, since a unit's failures of one mode may be correlated with
+  its failures of another. Histories with each failure's mode are drawn
+  by ``time_terminated_simulation_data``; ``to_dict`` / ``to_json`` save
+  the model. Checked against R's ``coxph(... + cluster(id))`` per mode
+  and on the modes' rows stacked: the coefficients, both covariances and
+  the joint one, and the curves' robust standard errors (worked out from
+  R's estimates by the infinitesimal jackknife), under Efron's and
+  Breslow's ties. It is the semi-parametric form of
+  ``CauseSpecificProportionalIntensity``.
+
 - **Joint models checked against R's ``JM`` for failure modes and spline
   paths.** A joint model's chance of each failure mode for a running item
   (``predict(...).cif(x, mode)``) agrees to 1e-6 with R code that works
@@ -208,6 +230,32 @@ v0.31 (unreleased)
   from R under that name would silently give other numbers.
 
 **Fixed.**
+
+- **A Bayesian fit whose maximum-likelihood estimate runs off towards
+  infinity no longer refuses a proper posterior.** The grid's and the
+  Laplace approximation's peak search worked in units of the estimate's
+  standard errors, which mean nothing there: readings off a coarse gauge
+  taken as exact (every increment 0 or exactly one step) have a gamma
+  process likelihood that grows without end (alpha of 1e14, standard
+  errors of 5e-9 on the log scale), and the search stopped near its
+  start, so the grid was refused as "too wide" although log-normal
+  priors made the posterior proper. Where the posterior's own curvature
+  where the search stopped is a thousand times the scale's or more (or
+  less), the search is made again in its units. The posterior then
+  agrees with a brute-force integration to 0.15% of its 95% width
+  (a new test). Fits whose scales are right are unchanged.
+- **The Bayesian renewal fits refine their grid where it is short.**
+  ``GeneralizedRenewal``, ``ARA`` and ``ARI``'s ``fit_bayes`` grid,
+  sliced along the repair parameter, doubled its slices first when both
+  axes needed points past its budget, and left the axis across the
+  slices, the worse, no room: a Kijima I fit of 16 failures near perfect
+  repair was refused, its offset lattices 1.25% of the 95% width apart.
+  The worse axis now takes the budget first; that fit holds to 0.26%,
+  within 0.05% of the 95% width of a lattice of ten times the points.
+  This fixes the two calibration studies 0.30 released as known
+  limitations (a refused Kijima I fit, and a gauge study's refused
+  replicate, which was the fit ignoring the gauge, not a flat
+  posterior).
 
 - **A joint fit on an edge of the items' spreads that is not held is no
   longer called a verified maximum on some platforms.** Where one varying

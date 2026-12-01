@@ -462,3 +462,23 @@ def test_a_coarse_grid_is_raised_and_states_its_error(at_end):
         np.abs(coarse.param_cri("rho") - fine.param_cri("rho"))
         <= error * width
     )
+
+
+def test_a_refinement_past_the_points_budget_goes_to_the_worse_axis():
+    """Where both axes would grow past ``POINTS_MAX``, the axis whose
+    own shift moved the summaries most takes the points first. Before,
+    the slices doubled first (their shift moved the summaries by 0.51%
+    of the 95% width, just past half the allowance) and left the points
+    across the slices (2.5 times as far off) no room to grow, so a fit
+    was refused that a lattice of 121 slices of 47 x 47 points holds to
+    its tolerance (a Kijima I fit of 16 failures with ``q`` near 0)."""
+    from surpyval.recurrent.renewal.bayes import POINTS_MAX, _Lattices
+
+    lattice = _Lattices.__new__(_Lattices)
+    lattice.ns, lattice.mz, lattice.k = 121, 37, 2
+    lattice.ns_max, lattice.mz_max = 481, 61
+    ns, mz = lattice.refined(0.0051, 0.0125, 0.005)
+    assert (ns, mz) == (121, 47)
+    assert ns * mz**2 <= POINTS_MAX
+    # the slices the worse: they grow first, as before
+    assert lattice.refined(0.0125, 0.0051, 0.005)[0] == 241

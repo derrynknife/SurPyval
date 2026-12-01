@@ -153,6 +153,10 @@ _TAGGED_MODELS: dict[str, str] = {
         "surpyval.recurrent.competing_risks.regression"
         ".cause_specific_proportional_intensity"
     ),
+    "CauseSpecificAndersenGill": (
+        "surpyval.recurrent.competing_risks.regression"
+        ".cause_specific_andersen_gill"
+    ),
     "NonParametricCounting": "surpyval.recurrent.nonparametric.mcf",
     "DiscreteGrowthModel": "surpyval.recurrent.discrete_growth",
     "BinomialRegressionModel": "surpyval.univariate.binomial_regression",
