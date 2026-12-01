@@ -250,7 +250,7 @@ def test_diagnose_raises_no_deprecation_warning():
 
 def test_a_penalised_fit_is_refused_alike():
     x, Z, c = _tied_data()
-    model = _quiet(sp.CoxPH.fit_penalised, x, Z, c=c, penalizer=0.1)
+    model = _quiet(sp.CoxPH._fit_penalised, x, Z, c=c, penalizer=0.1)
     with pytest.raises(ValueError) as by_diagnose:
         model.diagnose()
     with pytest.raises(ValueError) as by_table:

@@ -138,9 +138,9 @@ def test_a_row_with_a_missing_covariate_drops_its_entry_with_it():
 
 def test_the_penalised_fit_takes_entry_cause_by_cause():
     x, Z, e, tl = _data()
-    model = CRPH.fit_penalised(x, Z, e, tl=tl, penalizer=0.05)
+    model = CRPH.fit(x, Z, e, tl=tl, penalizer=0.05)
     c_a = np.where(e == "a", 0, 1)
-    cox = sp.CoxPH.fit_penalised(x, Z, c_a, tl=tl, penalizer=0.05)
+    cox = sp.CoxPH.fit(x, Z, c_a, tl=tl, penalizer=0.05)
     assert_array_equal(model.betas[model.event_idx_map["a"]], cox.beta)
 
 

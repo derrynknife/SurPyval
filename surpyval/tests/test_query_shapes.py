@@ -112,7 +112,6 @@ def test_nonparametric_bounds_of_a_2d_query_are_the_flat_bounds():
     np.testing.assert_allclose(got[0, 0], [0.38700001, 0.98139297])
     _assert_shape_in_shape_out(model.cb, GRID, (2,))
     _assert_shape_in_shape_out(lambda q: model.cb(q, bound="lower"), GRID)
-    _assert_shape_in_shape_out(model.R_cb, GRID, (2,))
     _assert_shape_in_shape_out(model.smoothed_hf, GRID)
     _assert_shape_in_shape_out(
         lambda q: model.band(q, method="nair"), GRID, (2,)

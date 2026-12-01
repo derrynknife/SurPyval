@@ -1,10 +1,10 @@
 """The second wave of penalised (ridge, lasso, elastic-net) fits: the
-Fine-Gray model (``FineGray.fit_penalised``), Lin and Ying's additive
-hazards model (``AdditiveHazards.fit_penalised``), the semi-parametric
-proportional odds model (``ProportionalOdds.fit_penalised``), the
-parametric shared-frailty models (``WeibullFrailty.fit_penalised``, ...)
+Fine-Gray model (``FineGray.fit(..., penalizer=)``), Lin and Ying's additive
+hazards model (``AdditiveHazards.fit(..., penalizer=)``), the semi-parametric
+proportional odds model (``ProportionalOdds.fit(..., penalizer=)``), the
+parametric shared-frailty models (``WeibullFrailty.fit(..., penalizer=)``, ...)
 and the parametric fits with time-varying covariates
-(``fit_tvc_penalised`` of the PH, PO and AFT families).
+(``fit_tvc(..., penalizer=)`` of the PH, PO and AFT families).
 
 The references are R's glmnet 4.1.8 (R 4.3.3, survival 3.5.8, cmprsk
 2.2.11; threshold 1e-30), printed by
@@ -159,9 +159,7 @@ def _refuses_inference(model, *calls):
 def test_fine_gray_matches_glmnet_on_the_weighted_rows(setting):
     lam, alpha = setting
     x, Z, e = _pbc()
-    model = FineGray.fit_penalised(
-        x, Z, e, event="dead", penalizer=lam, l1_ratio=alpha
-    )
+    model = FineGray.fit(x, Z, e, event="dead", penalizer=lam, l1_ratio=alpha)
     assert model.maximum == "verified"
     ref = np.asarray(GLMNET_FINE_GRAY[setting])
     np.testing.assert_array_equal(model.beta == 0, ref == 0)
@@ -171,7 +169,7 @@ def test_fine_gray_matches_glmnet_on_the_weighted_rows(setting):
 def test_fine_gray_no_penalty_is_the_fit():
     x, Z, e = _pbc()
     plain = FineGray.fit(x, Z, e, event="dead")
-    zero = FineGray.fit_penalised(x, Z, e, event="dead", penalizer=0.0)
+    zero = FineGray.fit(x, Z, e, event="dead", penalizer=0.0)
     np.testing.assert_allclose(zero.beta, plain.beta, rtol=1e-7)
     assert zero.neg_ll() == pytest.approx(plain.neg_ll(), rel=1e-12)
     np.testing.assert_allclose(
@@ -185,16 +183,14 @@ def test_fine_gray_stratified_no_penalty_is_the_stratified_fit():
     x, Z, e = _pbc()
     strata = (Z[:, 0] > 50).astype(int)
     plain = FineGray.fit(x, Z, e, event="dead", strata=strata)
-    zero = FineGray.fit_penalised(
-        x, Z, e, event="dead", strata=strata, penalizer=0.0
-    )
+    zero = FineGray.fit(x, Z, e, event="dead", strata=strata, penalizer=0.0)
     np.testing.assert_allclose(zero.beta, plain.beta, rtol=1e-7)
     np.testing.assert_allclose(
         zero.cif([5.0], Z[:1], stratum=1),
         plain.cif([5.0], Z[:1], stratum=1),
         rtol=1e-7,
     )
-    lasso = FineGray.fit_penalised(
+    lasso = FineGray.fit(
         x, Z, e, event="dead", strata=strata, penalizer=0.02, l1_ratio=1
     )
     assert lasso.maximum == "verified" and lasso.is_stratified
@@ -202,9 +198,7 @@ def test_fine_gray_stratified_no_penalty_is_the_stratified_fit():
 
 def test_fine_gray_refusals_saving_and_criteria():
     x, Z, e = _pbc()
-    model = FineGray.fit_penalised(
-        x, Z, e, event="dead", penalizer=0.02, l1_ratio=1
-    )
+    model = FineGray.fit(x, Z, e, event="dead", penalizer=0.02, l1_ratio=1)
     _refuses_inference(
         model,
         lambda: model.covariance(robust=False),
@@ -226,15 +220,15 @@ def test_fine_gray_refusals_saving_and_criteria():
     with pytest.raises(ValueError, match=REFUSED):
         restored.covariance()
     with pytest.raises(ValueError, match="does not take weights"):
-        FineGray.fit_penalised(x, Z, e, event="dead", w=np.ones(x.size))
+        FineGray._fit_penalised(x, Z, e, event="dead", w=np.ones(x.size))
     with pytest.raises(ValueError, match="FineGray"):
-        FineGray.fit_penalised(x, Z, e, event="dead", tl=x / 2)
+        FineGray._fit_penalised(x, Z, e, event="dead", tl=x / 2)
 
 
 def test_fine_gray_penalty_path_chooses_by_bic():
     x, Z, e = _pbc()
     path = penalty_path(
-        FineGray.fit_penalised,
+        FineGray._fit_penalised,
         x,
         Z,
         e,
@@ -253,9 +247,7 @@ def test_fine_gray_penalty_path_chooses_by_bic():
 def test_lin_ying_matches_glmnet_on_the_quadratic(setting):
     lam, alpha = setting
     x, Z, c = _rossi()
-    model = AdditiveHazards.fit_penalised(
-        x, Z, c=c, penalizer=lam, l1_ratio=alpha
-    )
+    model = AdditiveHazards.fit(x, Z, c=c, penalizer=lam, l1_ratio=alpha)
     assert model.maximum == "verified"
     ref = np.asarray(GLMNET_LIN_YING[setting])
     np.testing.assert_array_equal(model.beta == 0, ref == 0)
@@ -270,7 +262,7 @@ def test_lin_ying_ridge_is_its_closed_form():
     )
 
     x, Z, c = _rossi()
-    model = AdditiveHazards.fit_penalised(x, Z, c=c, penalizer=0.3)
+    model = AdditiveHazards.fit(x, Z, c=c, penalizer=0.3)
     sums = _estimating_equations(*_validate(x, Z, c, None))
     s, tau, N = model.penalty.scale, model.time_scale, x.size
     assert tau == pytest.approx(x.mean())
@@ -282,7 +274,7 @@ def test_lin_ying_ridge_is_its_closed_form():
 def test_lin_ying_no_penalty_is_the_fit():
     x, Z, c = _rossi()
     plain = AdditiveHazards.fit(x, Z, c=c)
-    zero = AdditiveHazards.fit_penalised(x, Z, c=c, penalizer=0.0)
+    zero = AdditiveHazards.fit(x, Z, c=c, penalizer=0.0)
     np.testing.assert_allclose(zero.beta, plain.beta, rtol=1e-9)
     np.testing.assert_allclose(zero.H0, plain.H0, rtol=1e-9, atol=1e-12)
     np.testing.assert_allclose(
@@ -295,10 +287,8 @@ def test_lin_ying_penalty_does_not_depend_on_the_unit_of_time(l1_ratio):
     # Weeks to days: the coefficients, rates per unit of time, are divided
     # by 7 and the fit is otherwise the same, for every l1_ratio.
     x, Z, c = _rossi()
-    weeks = AdditiveHazards.fit_penalised(
-        x, Z, c=c, penalizer=0.02, l1_ratio=l1_ratio
-    )
-    days = AdditiveHazards.fit_penalised(
+    weeks = AdditiveHazards.fit(x, Z, c=c, penalizer=0.02, l1_ratio=l1_ratio)
+    days = AdditiveHazards.fit(
         7 * x, Z, c=c, penalizer=0.02, l1_ratio=l1_ratio
     )
     np.testing.assert_allclose(7 * days.beta, weeks.beta, rtol=1e-9)
@@ -309,9 +299,7 @@ def test_lin_ying_penalty_does_not_depend_on_the_unit_of_time(l1_ratio):
 
 def test_lin_ying_refusals_saving_and_path():
     x, Z, c = _rossi()
-    model = AdditiveHazards.fit_penalised(
-        x, Z, c=c, penalizer=0.02, l1_ratio=1
-    )
+    model = AdditiveHazards.fit(x, Z, c=c, penalizer=0.02, l1_ratio=1)
     _refuses_inference(model, model.diagnose)
     assert np.all(np.isnan(model.summary()["se(coef)"]))
     assert "Penalty" in repr(model)
@@ -326,10 +314,10 @@ def test_lin_ying_refusals_saving_and_path():
     with pytest.raises(ValueError, match=REFUSED):
         restored.covariance()
     with pytest.raises(ValueError, match="does not take weights"):
-        AdditiveHazards.fit_penalised(x, Z, c=c, w=np.ones(x.size))
+        AdditiveHazards._fit_penalised(x, Z, c=c, w=np.ones(x.size))
     # A path has the coefficients, but nothing to choose by
     path = penalty_path(
-        AdditiveHazards.fit_penalised, x, Z, c=c, l1_ratio=1, n_penalties=4
+        AdditiveHazards._fit_penalised, x, Z, c=c, l1_ratio=1, n_penalties=4
     )
     assert np.all(path.coefficients[0] == 0)
     assert np.all(np.isnan(path.bic)) and not path.likelihood
@@ -375,9 +363,7 @@ def _po_optimality(model, x, Z, c, tl=None):
 @pytest.mark.parametrize("l1_ratio", [0.0, 0.5, 1.0])
 def test_proportional_odds_optimality_conditions(l1_ratio):
     x, Z, c = _rossi()
-    model = ProportionalOdds.fit_penalised(
-        x, Z, c=c, penalizer=0.02, l1_ratio=l1_ratio
-    )
+    model = ProportionalOdds.fit(x, Z, c=c, penalizer=0.02, l1_ratio=l1_ratio)
     assert model.maximum == "verified"
     nonzero = _po_optimality(model, x, Z, c)
     if l1_ratio == 1.0:
@@ -387,7 +373,7 @@ def test_proportional_odds_optimality_conditions(l1_ratio):
 def test_proportional_odds_with_delayed_entry():
     x, Z, c = _rossi()
     tl = np.where(np.arange(x.size) % 3 == 0, np.minimum(4.0, x / 2), 0.0)
-    model = ProportionalOdds.fit_penalised(
+    model = ProportionalOdds.fit(
         x, Z, c=c, tl=tl, penalizer=0.01, l1_ratio=0.5
     )
     assert model.maximum == "verified"
@@ -397,7 +383,7 @@ def test_proportional_odds_with_delayed_entry():
 def test_proportional_odds_no_penalty_is_the_fit():
     x, Z, c = _rossi()
     plain = ProportionalOdds.fit(x, Z, c=c)
-    zero = ProportionalOdds.fit_penalised(x, Z, c=c, penalizer=0.0)
+    zero = ProportionalOdds.fit(x, Z, c=c, penalizer=0.0)
     np.testing.assert_allclose(zero.beta, plain.beta, rtol=1e-7)
     assert zero.neg_ll() == pytest.approx(plain.neg_ll(), rel=1e-12)
     assert zero.aic() == pytest.approx(plain.aic(), rel=1e-12)
@@ -408,9 +394,7 @@ def test_proportional_odds_no_penalty_is_the_fit():
 
 def test_proportional_odds_refusals_and_saving():
     x, Z, c = _rossi()
-    model = ProportionalOdds.fit_penalised(
-        x, Z, c=c, penalizer=0.02, l1_ratio=1
-    )
+    model = ProportionalOdds.fit(x, Z, c=c, penalizer=0.02, l1_ratio=1)
     _refuses_inference(
         model,
         lambda: model.param_cb("coef_0"),
@@ -429,7 +413,7 @@ def test_proportional_odds_refusals_and_saving():
     with pytest.raises(ValueError, match=REFUSED):
         restored.covariance()
     with pytest.raises(ValueError, match="does not take weights"):
-        ProportionalOdds.fit_penalised(x, Z, c=c, w=np.ones(x.size))
+        ProportionalOdds._fit_penalised(x, Z, c=c, w=np.ones(x.size))
 
 
 # -- parametric shared frailty -----------------------------------------------
@@ -467,9 +451,7 @@ def test_frailty_optimality_conditions(family, l1_ratio):
     # coefficients.
     x, Z, groups = _frailty_data()
     fitter = sp.Frailty(sp.Weibull, family=family)
-    model = fitter.fit_penalised(
-        x, Z, groups=groups, penalizer=0.05, l1_ratio=l1_ratio
-    )
+    model = fitter.fit(x, Z, groups=groups, penalizer=0.05, l1_ratio=l1_ratio)
     assert model.maximum == "verified" and model.theta > 0
     data = model._fit_data
     from surpyval.univariate.regression.frailty.frailty_fitter import (
@@ -514,7 +496,7 @@ def test_frailty_no_penalty_is_the_fit():
     # penalised one's is tighter: its likelihood is at least as high).
     x, Z, groups = _frailty_data()
     plain = WeibullFrailty.fit(x, Z, groups=groups)
-    zero = WeibullFrailty.fit_penalised(x, Z, groups=groups, penalizer=0.0)
+    zero = WeibullFrailty.fit(x, Z, groups=groups, penalizer=0.0)
     np.testing.assert_allclose(zero.params, plain.params, atol=1e-5)
     assert zero.neg_ll() <= plain.neg_ll() + 1e-9
     assert zero.neg_ll() == pytest.approx(plain.neg_ll(), rel=1e-9)
@@ -528,10 +510,10 @@ def test_frailty_at_theta_zero_is_the_penalised_ph_fit(l1_ratio):
     # baseline, so the fit is WeibullPH.fit_penalised's.
     x, Z, groups = _no_frailty_data()
     assert WeibullFrailty.fit(x, Z, groups=groups).theta < 1e-12
-    model = WeibullFrailty.fit_penalised(
+    model = WeibullFrailty.fit(
         x, Z, groups=groups, penalizer=0.05, l1_ratio=l1_ratio
     )
-    ph = WeibullPH.fit_penalised(x, Z, penalizer=0.05, l1_ratio=l1_ratio)
+    ph = WeibullPH.fit(x, Z, penalizer=0.05, l1_ratio=l1_ratio)
     assert model.theta == 0.0 and model.maximum == "verified"
     np.testing.assert_allclose(model.params[:-1], ph.params, rtol=1e-7)
     np.testing.assert_array_equal(model.beta == 0, ph.params[2:] == 0)
@@ -546,9 +528,7 @@ def test_frailty_at_theta_zero_is_the_penalised_ph_fit(l1_ratio):
 
 def test_frailty_refusals_and_saving():
     x, Z, groups = _frailty_data()
-    model = WeibullFrailty.fit_penalised(
-        x, Z, groups=groups, penalizer=0.05, l1_ratio=1
-    )
+    model = WeibullFrailty.fit(x, Z, groups=groups, penalizer=0.05, l1_ratio=1)
     _refuses_inference(
         model,
         lambda: model.param_cb("coef_0"),
@@ -568,9 +548,9 @@ def test_frailty_refusals_and_saving():
     with pytest.raises(ValueError, match=REFUSED):
         restored.covariance()
     with pytest.raises(ValueError, match="no Z was given"):
-        WeibullFrailty.fit_penalised(x, None, groups=groups)
+        WeibullFrailty._fit_penalised(x, None, groups=groups)
     with pytest.raises(ValueError, match="does not take weights"):
-        WeibullFrailty.fit_penalised(x, Z, groups=groups, w=1.0)
+        WeibullFrailty._fit_penalised(x, Z, groups=groups, w=1.0)
 
 
 # -- parametric fits with time-varying covariates ----------------------------
@@ -643,8 +623,8 @@ def test_tvc_does_not_depend_on_how_rows_are_split(fitter, data, l1_ratio):
     # the scale (each subject's time-averaged covariates).
     rows = data()
     kw = dict(penalizer=0.03, l1_ratio=l1_ratio)
-    whole = fitter.fit_tvc_penalised(*rows, **kw)
-    parts = fitter.fit_tvc_penalised(*_split(*rows), **kw)
+    whole = fitter._fit_tvc_penalised(*rows, **kw)
+    parts = fitter._fit_tvc_penalised(*_split(*rows), **kw)
     assert whole.maximum == parts.maximum == "verified"
     assert whole.is_tvc and whole.penalty is not None
     np.testing.assert_allclose(parts.params, whole.params, rtol=1e-7)
@@ -659,7 +639,7 @@ def test_tvc_no_penalty_is_the_fit_tvc(fitter, data):
     # penalised one's is tighter: its likelihood is at least as high).
     rows = data()
     plain = fitter.fit_tvc(*rows)
-    zero = fitter.fit_tvc_penalised(*rows, penalizer=0.0)
+    zero = fitter.fit_tvc(*rows, penalizer=0.0)
     np.testing.assert_allclose(zero.params, plain.params, atol=1e-5)
     assert zero.neg_ll() <= plain.neg_ll() + 1e-9
     assert zero.neg_ll() == pytest.approx(plain.neg_ll(), rel=1e-10)
@@ -672,9 +652,7 @@ def test_tvc_optimality_conditions(fitter, data):
     # 0 in the baseline's parameters, the penalty's subgradient in the
     # coefficients.
     i, xl, xr, c, Z = data()
-    model = fitter.fit_tvc_penalised(
-        i, xl, xr, c, Z, penalizer=0.03, l1_ratio=0.5
-    )
+    model = fitter.fit_tvc(i, xl, xr, c, Z, penalizer=0.03, l1_ratio=0.5)
     N = np.unique(i).size
     params = np.asarray(model.params, dtype=float)
     g = np.asarray(
@@ -719,14 +697,14 @@ def test_tvc_timeline_is_the_start_stop_fit(fitter, data):
         rows_Z.append(Z[at[-1]])
         rows_c.append(c[at[-1]])
     kw = dict(penalizer=0.03, l1_ratio=1)
-    timeline = fitter.fit_tvc_timeline_penalised(
+    timeline = fitter._fit_tvc_timeline_penalised(
         np.array(rows_i),
         np.array(rows_x),
         np.array(rows_Z),
         np.array(rows_c),
         **kw,
     )
-    start_stop = fitter.fit_tvc_penalised(i, xl, xr, c, Z, **kw)
+    start_stop = fitter._fit_tvc_penalised(i, xl, xr, c, Z, **kw)
     assert handle_tvc is not None
     np.testing.assert_allclose(timeline.params, start_stop.params, rtol=1e-9)
 
@@ -734,7 +712,7 @@ def test_tvc_timeline_is_the_start_stop_fit(fitter, data):
 @pytest.mark.parametrize("fitter, data", TVC)
 def test_tvc_refusals_and_saving(fitter, data):
     i, xl, xr, c, Z = data()
-    model = fitter.fit_tvc_penalised(i, xl, xr, c, Z, penalizer=0.03)
+    model = fitter.fit_tvc(i, xl, xr, c, Z, penalizer=0.03)
     _refuses_inference(model)
     k = model.penalty.effective_df
     assert model.aic() == pytest.approx(2 * k + 2 * model.neg_ll())
@@ -743,13 +721,13 @@ def test_tvc_refusals_and_saving(fitter, data):
     with pytest.raises(ValueError, match=REFUSED):
         restored.covariance()
     with pytest.raises(ValueError, match="does not take weights"):
-        fitter.fit_tvc_penalised(i, xl, xr, c, Z, w=1.0)
+        fitter._fit_tvc_penalised(i, xl, xr, c, Z, w=1.0)
 
 
 def test_tvc_additive_hazards_is_refused_with_the_reason():
     i, xl, xr, c, Z = _switch_data()
     with pytest.raises(ValueError, match="depend on the unit of time"):
-        WeibullAH.fit_tvc_penalised(i, xl, xr, c, Z)
+        WeibullAH._fit_tvc_penalised(i, xl, xr, c, Z)
 
 
 def test_aft_tvc_refuses_a_gap_as_fit_tvc_does():
@@ -757,4 +735,4 @@ def test_aft_tvc_refuses_a_gap_as_fit_tvc_does():
     xl = xl.copy()
     xl[1] = xl[1] + 0.01
     with pytest.raises(ValueError, match="gap"):
-        WeibullAFT.fit_tvc_penalised(i, xl, xr, c, Z)
+        WeibullAFT._fit_tvc_penalised(i, xl, xr, c, Z)

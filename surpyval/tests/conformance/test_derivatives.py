@@ -290,8 +290,11 @@ def _hpp(model, label=""):
     # The fit searches log(rate), then the coefficients, on the fitter's
     # own likelihood (``_neg_ll`` is the same in the rate itself, but not
     # differentiable).
+    from surpyval.utils.model_data import event_data
+
     fitter = getattr(model, "_fitter", model.dist)
-    f = fitter.create_negll_func(model.data)
+    # The histories the fit worked on (model.data is their rows, v0.31)
+    f = fitter.create_negll_func(event_data(model))
     at = np.asarray(model.res.x, dtype=float)
     return [(label + " (search space)", f, at, _autograd(f), None)]
 

@@ -285,7 +285,7 @@ def _lost(
         # row ended, and a range (xl, xr) starts after that.
         ranged = layout.lo < layout.hi
         if ranged.any():
-            ids = plain_ids(data.ids)  # type: ignore[arg-type]
+            ids = plain_ids(data.ids)
             units = list(dict.fromkeys(ids[r] for r in np.flatnonzero(ranged)))
             lost.append(
                 (
@@ -367,7 +367,7 @@ class _Layout:
     whether its covariates change."""
 
     def __init__(self, data: SurpyvalData) -> None:
-        ids = plain_ids(data.ids)  # type: ignore[arg-type]
+        ids = plain_ids(data.ids)
         x = np.asarray(data.x, dtype=float)
         self.lo, self.hi = (x[:, 0], x[:, 1]) if x.ndim == 2 else (x, x)
         c = np.asarray(data.c)
@@ -750,7 +750,7 @@ def _joint_lost(data: SurpyvalData, layout: _Layout) -> list:
         )
     odd = (layout.lo < layout.hi) | ~np.isin(np.asarray(data.c), (0, 1))
     if odd.any():
-        ids = plain_ids(data.ids)  # type: ignore[arg-type]
+        ids = plain_ids(data.ids)
         units = list(dict.fromkeys(ids[r] for r in np.flatnonzero(odd)))
         lost.append(
             (

@@ -146,28 +146,26 @@ def transformed_survival(scale: str, R: float, var_log: float) -> tuple:
 
 
 def scale_name(where: str, bound_type: Any) -> Any:
-    """``bound_type`` with the scale names used until v0.30 (``"exp"`` for
-    log(-log), ``"normal"`` for the estimate itself) replaced by R's
-    (``"log-log"``, ``"plain"``), with a ``FutureWarning`` naming
-    ``where``, the method called. Any other value is returned unchanged,
-    for the method's own check.
+    """``bound_type`` as given, for the method's own check, or, for a
+    scale name removed in v0.31 (``"exp"`` for log(-log), ``"normal"`` for
+    the estimate itself), a ``ValueError`` naming ``where``, the method
+    called, and R's name that replaced it (``"log-log"``, ``"plain"``).
 
     Examples
     --------
-    >>> import warnings
     >>> from surpyval.univariate.nonparametric._scales import scale_name
-    >>> with warnings.catch_warnings():
-    ...     warnings.simplefilter("ignore")
-    ...     scale_name("KaplanMeier.cb", "normal")
-    'plain'
     >>> scale_name("KaplanMeier.cb", "logit")
     'logit'
+    >>> scale_name("KaplanMeier.cb", "normal")  # doctest: +ELLIPSIS
+    Traceback (most recent call last):
+    ...
+    ValueError: KaplanMeier.cb: bound_type='normal' is not accepted: ...
     """
-    from surpyval.utils.deprecation import (
-        SURVIVAL_SCALE_RENAMES,
-        renamed_value,
+    from surpyval.utils.removed_names import (
+        SURVIVAL_SCALE_REMOVED,
+        removed_value,
     )
 
-    return renamed_value(
-        where, "bound_type", bound_type, SURVIVAL_SCALE_RENAMES
+    return removed_value(
+        where, "bound_type", bound_type, SURVIVAL_SCALE_REMOVED, "0.31"
     )

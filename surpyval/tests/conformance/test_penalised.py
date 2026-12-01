@@ -115,7 +115,7 @@ def _tvc_case(fitter):
     return PenalisedCase(
         f"{fitter}.fit_tvc_penalised",
         _start_stop,
-        lambda d, **kw: getattr(sp, fitter).fit_tvc_penalised(
+        lambda d, **kw: getattr(sp, fitter)._fit_tvc_penalised(
             d["i"], d["xl"], d["xr"], d["c"], d["Z"], **kw
         ),
         times=("xl", "xr"),
@@ -128,7 +128,7 @@ CASES = [
     PenalisedCase(
         "FineGray.fit_penalised",
         _competing,
-        lambda d, **kw: sp.FineGray.fit_penalised(
+        lambda d, **kw: sp.FineGray._fit_penalised(
             d["x"], d["Z"], d["e"], event="a", **kw
         ),
         predict=lambda m, d: m.cif([2.0, 5.0], d["Z"][:2]),
@@ -136,7 +136,7 @@ CASES = [
     PenalisedCase(
         "AdditiveHazards.fit_penalised",
         _additive,
-        lambda d, **kw: sp.AdditiveHazards.fit_penalised(
+        lambda d, **kw: sp.AdditiveHazards._fit_penalised(
             d["x"], d["Z"], c=d["c"], **kw
         ),
         rates=True,
@@ -145,7 +145,7 @@ CASES = [
     PenalisedCase(
         "ProportionalOdds.fit_penalised",
         _survival,
-        lambda d, **kw: sp.ProportionalOdds.fit_penalised(
+        lambda d, **kw: sp.ProportionalOdds._fit_penalised(
             d["x"], d["Z"], c=d["c"], **kw
         ),
         predict=lambda m, d: m.sf([2.0, 5.0], d["Z"][:2]),
@@ -153,7 +153,7 @@ CASES = [
     PenalisedCase(
         "WeibullFrailty.fit_penalised",
         _frailty,
-        lambda d, **kw: sp.WeibullFrailty.fit_penalised(
+        lambda d, **kw: sp.WeibullFrailty._fit_penalised(
             d["x"], d["Z"], groups=d["groups"], **kw
         ),
         predict=lambda m, d: m.sf([5.0, 10.0], d["Z"][0]),

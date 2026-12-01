@@ -3,6 +3,37 @@ Changelog
 v0.31 (unreleased)
 ------------------
 
+**Upgrading from 0.30.** The names 0.30 deprecated are removed (see
+**Removed**): run your code or tests on 0.30 with
+``-W error::FutureWarning -W error::DeprecationWarning`` first, and each
+old name fails with the line to change. On 0.31 a removed name raises
+the error Python would, naming its replacement. Three changes need no
+warning to break code, so read them under **Changed**: a recurrent
+model's ``data`` is a ``SurpyvalData`` (``data.ids`` is one per row),
+``SurpyvalData.i`` is a numpy array (not a list), and
+``EventHistoryData`` and ``handle_xicn`` are gone from the public
+interface. Some results change on purpose; in short, with the details
+in the entries below:
+
+- *Wrong answers corrected*: covariates added to a ``SurpyvalData``
+  after it was built (``add_covariates``, ``fit(data, Z=Z)``) went to
+  other rows and gave wrong coefficients; Polars and Arrow durations and
+  dates were read in their storage ticks; the Prentice-Cai joint survival
+  estimate could be above 0 where nobody is at risk in both series. Each
+  is fixed (**Fixed**).
+- *Bounds and selections that move*: AMPM-Stein's bounds on the expected
+  projection (the docs' lower bound on the expected MTBF from 29.5 to
+  20.0); the forests' minimal depths and threshold where a tree has no
+  split; ``stability_selection``'s cutoff from ``pfer`` (one step of
+  ``1 / (2B)`` higher at most), and its unimodal bound, refused above
+  ``q / p = 1 / sqrt(3)``; the discrete maturity projection's
+  finite-``k`` shrinkage (the example's, from 0.897 to 0.899).
+- *Calls now refused that gave an answer*: a distribution's ``fit`` with
+  ``heuristic``, ``rr``, ``on_d_is_0`` or ``turnbull_estimator`` and a
+  method other than ``how="MPP"`` (it ignored them, with a warning, in
+  0.30); ``fit_bayes`` of the panel multi-state models (it read the
+  visits as spells).
+
 **Performance.**
 
 - **The joint frailty model's likelihood-ratio bounds are three to four
@@ -107,8 +138,9 @@ v0.31 (unreleased)
   on the linear predictor) and ``param_cb`` by the Wald,
   likelihood-ratio (profile) and parametric bootstrap methods. A fit with
   no finite maximum (no failures, or a covariate level without any)
-  refuses and names the exact bound to use. See :doc:`On-Demand Failure
-  Regression`.
+  refuses and names the exact bound to use. Weights (``w``, ``w_col``)
+  are refused, naming the models that take them. See :doc:`On-Demand
+  Failure Regression`.
 
 - **Gönen and Heller's concordance probability, and Royston and
   Sauerbrei's D and R²_D.** ``surpyval.metrics.gonen_heller_concordance``
@@ -401,6 +433,19 @@ v0.31 (unreleased)
   Neither library is imported to tell: an object is recognised by its
   module.
 
+- **The panel multi-state models refuse** ``fit_bayes``**.**
+  ``ParametricPanelMultiState`` and
+  ``ParametricPanelMultiStateRegression`` inherited the spell models'
+  ``fit_bayes`` and ``fit_bayes_from_df``, which take the spells between
+  exactly known moves: given visits, they read the states seen as events
+  and the units as states, and failed far from the cause (an
+  ``OutsideSupportError`` about the Weibull's support, or a missing
+  argument) or fitted the wrong likelihood. Both now raise a
+  ``NotImplementedError`` saying that there is no Bayesian fit to states
+  seen at visits, and naming ``fit`` (the maximum-likelihood fit to the
+  visits, with ``cb``) or, where each move's time is known, the spell
+  model's ``fit_bayes``.
+
 **Changed.**
 
 - **A recurrent model's** ``data`` **and the simulations' data are a**
@@ -438,6 +483,42 @@ v0.31 (unreleased)
 
 **Removed.**
 
+What 0.30 deprecated is gone. Each old name now raises the error Python
+would (``AttributeError``, ``TypeError``, or the ``ValueError`` of an
+unknown option), with the release that removed it and what to use instead
+in the message.
+
+- ``fit_penalised``, ``fit_tvc_penalised``,
+  ``fit_tvc_timeline_penalised`` (every regression with a penalised fit)
+  and ``CoxPH.fit_firth``: call ``fit`` (or ``fit_tvc``,
+  ``fit_tvc_timeline``) with ``penalizer=`` (the old methods' default was
+  0.1; ``l1_ratio`` and ``standardise`` as before), or
+  ``CoxPH.fit(..., firth=True)``. ``penalty_path`` takes the fit itself.
+- The bound scales' old names: ``bound_type="exp"`` and ``"normal"``
+  (``"log-log"`` and ``"plain"``; on ``NonParametricCounting.mcf_cb``
+  ``"exp"`` is ``"log"``), ``RelativeSurvival.cb``'s ``"normal"``
+  (``"plain"``), and ``sf_diff``'s ``transform="linear"`` and
+  ``"arcsine-sqrt"`` (``"plain"`` and ``"arcsine"``).
+- ``NonParametric.R_cb``: call ``cb(x, on="sf")``, whose two-sided
+  columns are ``[lower, upper]`` (``R_cb``'s were ``[upper, lower]``).
+- ``parameter_cb(name, Z, ...)`` of the distributional, mixture-cure and
+  zero-inflated regressions: call ``param_cb(name, Z=Z, ...)``.
+- ``bootstrap_ci`` of ``BuckleyJamesModel`` and
+  ``QuantileRegressionModel``: call ``param_cb(...)`` (with ``tau=`` for
+  quantile regression).
+- ``alpha=`` on ``diagnose``, ``compare_concordance``,
+  ``compare_predictions``, ``calibration_curve`` and
+  ``surpyval.diagnostics.aalen_additive.falls``: pass ``alpha_ci=``.
+- A distribution's ``fit`` given ``heuristic``, ``rr``, ``on_d_is_0`` or
+  ``turnbull_estimator`` (other than at its default) with a method other
+  than ``how="MPP"``, which only probability plotting reads, is refused
+  (v0.30 ignored them with a ``FutureWarning``): drop the option, or fit
+  with ``how="MPP"``.
+- Development: ``REMOVED_IN`` is now ``"0.32"`` (for the names deprecated
+  in 0.31, such as ``estimator="volterra"``) and ``REMOVED_IN_NEXT``
+  ``"0.33"``; ``surpyval.utils.deprecation.SURVIVAL_SCALE_RENAMES`` is
+  gone, and ``surpyval.utils.removed_names.removed_value`` refuses an
+  option's removed spelling, naming the new one.
 - ``EventHistoryData``, deprecated in v0.30, is no longer public:
   ``surpyval.EventHistoryData``, ``surpyval.handle_xicn`` and
   ``Items.event_history_data()`` raise the error Python would, naming

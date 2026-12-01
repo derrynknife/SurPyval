@@ -6032,7 +6032,7 @@ _FAST_BOUNDS += ("Weibull[bayes]", "Exponential[bayes]")
 # The bounds of a case whose model's family has fewer than ``_bounds``
 # gives its class: a vine has no joint sf or CDF (they refuse, saying to
 # estimate them from draws), so no cb on them.
-_OWN_BOUNDS = {"VineCopula[D=3]": (_PARAM_CB,)}
+_OWN_BOUNDS: dict[str, tuple[Bound, ...]] = {"VineCopula[D=3]": (_PARAM_CB,)}
 # The discrete-time regression: the delta method, the likelihood ratio
 # (a profile with log H, or the linear predictor, held) and the case
 # bootstrap, on sf, ff, Hf and hf, and on each parameter.
@@ -6200,6 +6200,8 @@ def _starve(case):
         "CoxFrailtyModel",
         "CoxMixedEffectsModel",
         "RecurrentCoxModel",
+        # (each failure mode's Andersen-Gill fit)
+        "CauseSpecificAndersenGill",
         "MultiStateProportionalHazards",
         # (each transition's regression: a group with no events)
         "ParametricMultiStateRegression",

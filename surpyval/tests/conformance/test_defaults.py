@@ -48,9 +48,9 @@ def _entry_points(fitter):
             inspect.getattr_static(owner, name, None),
             (RenamedAttribute, RemovedName),
         ):
-            # a deprecated old name (fit_penalised, v0.30), whose defaults
-            # are its own until it goes, or a removed one's hint
-            # (fit_from_surpyval_data, removed in v0.30)
+            # a deprecated old name, whose defaults are its own until it
+            # goes, or a removed one's hint (fit_penalised, removed in
+            # v0.31)
             continue
         method = getattr(fitter, name)
         if not callable(method):

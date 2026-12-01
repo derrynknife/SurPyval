@@ -1192,14 +1192,16 @@ def _finite_coverage(reps, n_boot, seed, discrete_mle_reps, discrete_mle_boot):
                 continue
             for target, truth in (("realised", real), ("expected", expected)):
 
-                def cb(target, estimator=estimator, boot=boot, rep=rep):
+                def discrete_cb(
+                    target, estimator=estimator, boot=boot, rep=rep
+                ):
                     return adpm_stein_projection(
                         failures, 40, fef=fef, k=30, estimator=estimator
                     ).projected_reliability_cb(
                         alpha, target=target, n_boot=boot, random_state=rep
                     )
 
-                record(f"discrete_{estimator}", target, cb, truth)
+                record(f"discrete_{estimator}", target, discrete_cb, truth)
     return {k: (float(np.mean(v)), len(v)) for k, v in hits.items()}
 
 

@@ -526,7 +526,7 @@ def test_a_family_plugs_in_by_listing_its_checks():
         assert d.family == "Toy" and not d.ok
         assert d.table["verdict"].tolist() == ["fail"]
         assert d.advice == ["Fix z."]
-        assert registry.diagnose(_Toy(), alpha=0.005).ok
+        assert registry.diagnose(_Toy(), alpha_ci=0.005).ok
         with pytest.raises(ValueError, match="draw"):
             d.plot()
     finally:

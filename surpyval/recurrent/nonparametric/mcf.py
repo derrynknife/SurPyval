@@ -402,8 +402,8 @@ class NonParametricCounting(
             ``"log"`` (the default) for bounds on the log scale,
             :math:`\\hat{M} e^{\\pm z \\sqrt{V} / \\hat{M}}`, which stay
             positive; or ``"plain"`` for Wald bounds
-            :math:`\\hat{M} \\pm z \\sqrt{V}`. (``"exp"`` and ``"normal"``
-            are still accepted, with a warning, until v0.31.)
+            :math:`\\hat{M} \\pm z \\sqrt{V}`. (``"exp"`` and ``"normal"``,
+            the old names of these, were removed in v0.31.)
         dist : str, optional
             Only ``"z"``, the normal critical value.
 
@@ -426,13 +426,14 @@ class NonParametricCounting(
         check_option("bound", bound, BOUNDS)
         check_option("interp", interp, _MCF_INTERP)
         check_alpha_ci(alpha_ci)
-        from surpyval.utils.deprecation import renamed_value
+        from surpyval.utils.removed_names import removed_value
 
-        bound_type = renamed_value(
+        bound_type = removed_value(
             f"{type(self).__name__}.mcf_cb",
             "bound_type",
             bound_type,
             {"exp": "log", "normal": "plain"},
+            "0.31",
         )
         return self._within_support(
             x,

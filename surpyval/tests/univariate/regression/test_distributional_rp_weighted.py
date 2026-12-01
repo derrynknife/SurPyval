@@ -113,7 +113,7 @@ def test_distributional_refusals(data):
     with pytest.raises(WeightedRefusal, match="pseudo-likelihood"):
         model.bic()
     with pytest.raises(ValueError, match="w"):
-        sp.WeibullDistributional.fit_penalised(
+        sp.WeibullDistributional._fit_penalised(
             data["x"], data["Z"], c=data["c"], w=data["w"]
         )
 

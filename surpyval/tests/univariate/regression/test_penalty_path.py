@@ -336,7 +336,7 @@ def _rossi():
 def test_default_path_is_glmnets(l1_ratio):
     x, Z, c = _rossi()
     path = penalty_path(
-        CoxPH.fit_penalised,
+        CoxPH._fit_penalised,
         x,
         Z,
         c=c,
@@ -367,13 +367,13 @@ def test_default_path_is_glmnets(l1_ratio):
 def test_each_fit_is_fit_penalised_at_its_penalty():
     x, Z, c = _rossi()
     path = penalty_path(
-        CoxPH.fit_penalised, x, Z, c=c, l1_ratio=0.5, penalizers=[0.01, 0.1]
+        CoxPH._fit_penalised, x, Z, c=c, l1_ratio=0.5, penalizers=[0.01, 0.1]
     )
     np.testing.assert_array_equal(path.penalizers, [0.1, 0.01])
     for lam, coefs, model in zip(
         path.penalizers, path.coefficients, path.models
     ):
-        direct = CoxPH.fit_penalised(x, Z, c=c, penalizer=lam, l1_ratio=0.5)
+        direct = CoxPH.fit(x, Z, c=c, penalizer=lam, l1_ratio=0.5)
         np.testing.assert_array_equal(coefs, direct.params)
         assert model.aic() == direct.aic()
     assert path.coefficient_names == COLS
@@ -381,7 +381,7 @@ def test_each_fit_is_fit_penalised_at_its_penalty():
 
 def test_criteria_count_the_effective_df_and_choose_the_smallest():
     x, Z, c = _rossi()
-    path = penalty_path(CoxPH.fit_penalised, x, Z, c=c, l1_ratio=1)
+    path = penalty_path(CoxPH._fit_penalised, x, Z, c=c, l1_ratio=1)
     np.testing.assert_allclose(
         path.aic, 2 * path.effective_df + 2 * path.neg_ll
     )
@@ -414,7 +414,7 @@ def test_penalty_factor_leaves_a_column_unpenalised():
     factor = np.ones(len(COLS))
     factor[COLS.index("prio")] = 0
     path = penalty_path(
-        CoxPH.fit_penalised,
+        CoxPH._fit_penalised,
         x,
         Z,
         c=c,
@@ -431,12 +431,12 @@ def test_penalty_factor_leaves_a_column_unpenalised():
 def test_other_models_take_a_path():
     x, Z, c = _rossi()
     aft = penalty_path(
-        WeibullAFT.fit_penalised, x, Z, c=c, l1_ratio=1, n_penalties=4
+        WeibullAFT._fit_penalised, x, Z, c=c, l1_ratio=1, n_penalties=4
     )
     assert aft.coefficients.shape == (4, len(COLS))
     assert np.all(aft.coefficients[0] == 0)
     hpp = penalty_path(
-        ProportionalIntensityHPP.fit_penalised,
+        ProportionalIntensityHPP._fit_penalised,
         x,
         Z.to_numpy(float),
         i=np.arange(x.size),
@@ -448,7 +448,7 @@ def test_other_models_take_a_path():
     e = np.where(c == 0, "arrest", None).astype(object)
     e[(c == 0) & (Z["fin"].to_numpy() == 1)] = "other"
     cr = penalty_path(
-        CompetingRisksProportionalHazards.fit_penalised,
+        CompetingRisksProportionalHazards._fit_penalised,
         x,
         Z.to_numpy(float),
         e,
@@ -462,15 +462,15 @@ def test_other_models_take_a_path():
 def test_refusals():
     x, Z, c = _rossi()
     with pytest.raises(ValueError, match="penalizers"):
-        penalty_path(CoxPH.fit_penalised, x, Z, c=c, penalizer=0.1)
+        penalty_path(CoxPH._fit_penalised, x, Z, c=c, penalizer=0.1)
     with pytest.raises(ValueError, match="n_penalties"):
-        penalty_path(CoxPH.fit_penalised, x, Z, c=c, n_penalties=1)
+        penalty_path(CoxPH._fit_penalised, x, Z, c=c, n_penalties=1)
     with pytest.raises(ValueError, match="min_ratio"):
-        penalty_path(CoxPH.fit_penalised, x, Z, c=c, min_ratio=2)
+        penalty_path(CoxPH._fit_penalised, x, Z, c=c, min_ratio=2)
     with pytest.raises(ValueError, match="penalizers"):
-        penalty_path(CoxPH.fit_penalised, x, Z, c=c, penalizers=[-1])
+        penalty_path(CoxPH._fit_penalised, x, Z, c=c, penalizers=[-1])
     with pytest.raises(ValueError, match="penalty_factor"):
-        penalty_path(CoxPH.fit_penalised, x, Z, c=c, penalty_factor=[[1.0]])
+        penalty_path(CoxPH._fit_penalised, x, Z, c=c, penalty_factor=[[1.0]])
 
 
 def test_plot_draws_every_coefficient():
@@ -478,7 +478,7 @@ def test_plot_draws_every_coefficient():
 
     matplotlib.use("Agg")
     x, Z, c = _rossi()
-    path = penalty_path(CoxPH.fit_penalised, x, Z, c=c, n_penalties=4)
+    path = penalty_path(CoxPH._fit_penalised, x, Z, c=c, n_penalties=4)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         ax = path.plot()

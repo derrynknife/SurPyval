@@ -515,7 +515,7 @@ def test_tests_bootstrap_and_the_rest_of_the_family():
     # weights, a penalty and the restricted mean come with the family
     weighted = sp.WeibullMixtureCure.fit(x, Z, c=c, w=np.full(600, 2.0))
     assert_allclose(weighted.params, model.params, rtol=1e-4)
-    penalised = sp.WeibullMixtureCure.fit_penalised(x, Z, c=c, penalizer=0.05)
+    penalised = sp.WeibullMixtureCure.fit(x, Z, c=c, penalizer=0.05)
     assert np.all(
         np.abs(penalised.params[3:]) <= np.abs(model.params[3:]) + 1e-6
     )

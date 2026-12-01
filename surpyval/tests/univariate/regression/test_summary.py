@@ -301,7 +301,7 @@ def test_662_semi_parametric_summaries_are_tables():
     boot = bj.summary(n_boot=20, random_state=0)
     np.testing.assert_allclose(
         boot[["coef lower 95%", "coef upper 95%"]],
-        bj.bootstrap_ci(n_boot=20, random_state=0),
+        bj.param_cb(n_boot=20, random_state=0),
     )
     rp = sp.RoystonParmar.fit(x, c=c, df=2)
     table = rp.summary()

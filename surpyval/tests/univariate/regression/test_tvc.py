@@ -433,9 +433,9 @@ def test_every_cox_tvc_route_marks_the_model_alike(route):
     elif route == "weighted":
         model = CoxPH.fit_tvc(**rows, w=w)
     elif route == "penalised":
-        model = CoxPH.fit_tvc_penalised(**rows, penalizer=0.1)
+        model = CoxPH.fit_tvc(**rows, penalizer=0.1)
     else:
-        model = CoxPH.fit_tvc_penalised(**rows, penalizer=0.1, w=w)
+        model = CoxPH.fit_tvc(**rows, penalizer=0.1, w=w)
     expected = np.lexsort((rows["xl"], rows["i"]))
     assert model.is_tvc
     np.testing.assert_array_equal(model.tvc_row_order, expected)

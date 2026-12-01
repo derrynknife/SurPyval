@@ -45,7 +45,7 @@ def _greenwood(x, c, t):
 
 
 @pytest.mark.parametrize(
-    "transform", ["log-log", "log", "linear", "arcsine-sqrt", "logit"]
+    "transform", ["log-log", "log", "plain", "arcsine", "logit"]
 )
 @pytest.mark.parametrize("t", [12.0, 23.0, 30.0])
 def test_every_transform_against_klein_et_al_formulae(aml, transform, t):
@@ -53,14 +53,14 @@ def test_every_transform_against_klein_et_al_formulae(aml, transform, t):
     # the delta-method variances written out from Greenwood's sum.
     s1, g1 = _greenwood(X[:11], C[:11], t)
     s2, g2 = _greenwood(X[11:], C[11:], t)
-    if transform == "linear":
+    if transform == "plain":
         num, den = s1 - s2, g1 * s1**2 + g2 * s2**2
     elif transform == "log":
         num, den = np.log(s1) - np.log(s2), g1 + g2
     elif transform == "log-log":
         num = np.log(-np.log(s1)) - np.log(-np.log(s2))
         den = g1 / np.log(s1) ** 2 + g2 / np.log(s2) ** 2
-    elif transform == "arcsine-sqrt":
+    elif transform == "arcsine":
         num = np.arcsin(np.sqrt(s1)) - np.arcsin(np.sqrt(s2))
         den = g1 * s1 / (4 * (1 - s1)) + g2 * s2 / (4 * (1 - s2))
     else:
@@ -171,7 +171,7 @@ def test_weighted_fits_use_the_robust_variance_whatever_the_weight_scale():
 
 
 @pytest.mark.parametrize(
-    "transform", ["log-log", "log", "linear", "arcsine-sqrt", "logit"]
+    "transform", ["log-log", "log", "plain", "arcsine", "logit"]
 )
 def test_each_transform_is_its_delta_method_scale(aml, transform):
     # The transforms are the scales of the pointwise bounds: g(S) and the
@@ -181,9 +181,9 @@ def test_each_transform_is_its_delta_method_scale(aml, transform):
             return np.log(-np.log(s)), v / np.log(s) ** 2
         if transform == "log":
             return np.log(s), v
-        if transform == "linear":
+        if transform == "plain":
             return s, v * s**2
-        if transform == "arcsine-sqrt":
+        if transform == "arcsine":
             return np.arcsin(np.sqrt(s)), v * s / (4 * (1 - s))
         return np.log(s / (1 - s)), v / (1 - s) ** 2
 

@@ -2,9 +2,11 @@
 
 ``fit(..., penalizer=, l1_ratio=, standardise=)`` (and ``fit_tvc``,
 ``fit_tvc_timeline``) and ``CoxPH.fit(..., firth=True)`` give the model the
-penalised methods gave, to the last digit; those methods still work, with a
-``FutureWarning`` naming the argument, until v0.31. Without a penalty the
-fit is the fit it was.
+penalised methods gave, to the last digit (their private twins,
+``_fit_penalised`` and the rest, which the fit calls with the penalty).
+The old public names (deprecated in v0.30) were removed in v0.31: reading
+one raises an ``AttributeError`` naming the call to make. Without a penalty
+the fit is the fit it was.
 """
 
 import warnings
@@ -35,11 +37,9 @@ def _quiet(call):
         return call()
 
 
-def _old(call, match):
-    with pytest.warns(FutureWarning, match=match) as caught:
-        out = call()
-    assert caught[0].filename == __file__
-    return out
+def _old(call):
+    """The private twin's model: what the removed public name gave."""
+    return _quiet(call)
 
 
 def _same(a, b):
@@ -54,9 +54,7 @@ def _same(a, b):
 def test_fit_with_a_penalizer_is_fit_penalised(fitter, penalty):
     f = getattr(sp, fitter)
     old = _old(
-        lambda: f.fit_penalised(X, Z, c=C, **penalty),
-        rf"{fitter}.fit_penalised is deprecated .* v0.31; call fit\(\.\.\., "
-        r"penalizer=\.\.\.\); its default was penalizer=0.1",
+        lambda: f._fit_penalised(X, Z, c=C, **penalty),
     )
     new = _quiet(lambda: f.fit(X, Z, c=C, **penalty))
     _same(old, new)
@@ -64,7 +62,7 @@ def test_fit_with_a_penalizer_is_fit_penalised(fitter, penalty):
 
 
 def test_the_default_penalizer_of_the_old_method_is_kept():
-    old = _old(lambda: sp.CoxPH.fit_penalised(X, Z, c=C), "penalizer=0.1")
+    old = _old(lambda: sp.CoxPH._fit_penalised(X, Z, c=C))
     _same(old, sp.CoxPH.fit(X, Z, c=C, penalizer=0.1))
 
 
@@ -72,8 +70,7 @@ def test_penalizer_zero_is_the_penalised_fit_at_zero():
     # Every old call maps to one new call: fit_penalised(penalizer=0) is a
     # penalised model with a zero penalty, and so is fit(penalizer=0).
     old = _old(
-        lambda: sp.WeibullPH.fit_penalised(X, Z, c=C, penalizer=0.0),
-        "fit_penalised",
+        lambda: sp.WeibullPH._fit_penalised(X, Z, c=C, penalizer=0.0),
     )
     new = sp.WeibullPH.fit(X, Z, c=C, penalizer=0.0)
     _same(old, new)
@@ -91,8 +88,9 @@ def test_without_a_penalty_the_fit_is_unchanged(fitter):
 
 def test_firth():
     old = _old(
-        lambda: sp.CoxPH.fit_firth(X[:120], Z[:120], c=C[:120], profile=False),
-        r"CoxPH.fit_firth is deprecated .* call fit\(\.\.\., firth=True\)",
+        lambda: sp.CoxPH._fit_firth(
+            X[:120], Z[:120], c=C[:120], profile=False
+        ),
     )
     new = _quiet(
         lambda: sp.CoxPH.fit(
@@ -120,8 +118,7 @@ def test_fit_tvc_with_a_penalizer(fitter):
     i, xl, xr, c, Zt = _tvc_rows()
     f = getattr(sp, fitter)
     old = _old(
-        lambda: f.fit_tvc_penalised(i, xl, xr, c, Zt, penalizer=0.1),
-        r"fit_tvc_penalised is deprecated .* call fit_tvc\(",
+        lambda: f._fit_tvc_penalised(i, xl, xr, c, Zt, penalizer=0.1),
     )
     new = _quiet(lambda: f.fit_tvc(i, xl, xr, c, Zt, penalizer=0.1))
     _same(old, new)
@@ -140,7 +137,7 @@ def test_fit_tvc_timeline_with_a_penalizer(fitter):
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            old = f.fit_tvc_timeline_penalised(i, x, Zt, c, penalizer=0.1)
+            old = f._fit_tvc_timeline_penalised(i, x, Zt, c, penalizer=0.1)
     except ValueError as error:
         pytest.skip(f"the timeline rows are refused: {error}")
     new = _quiet(lambda: f.fit_tvc_timeline(i, x, Zt, c, penalizer=0.1))
@@ -152,10 +149,9 @@ def test_other_families():
     e = np.where(C == 1, None, rng.choice(["a", "b"], size=C.size))
     x_cr = X
     old = _old(
-        lambda: sp.FineGray.fit_penalised(
+        lambda: sp.FineGray._fit_penalised(
             x_cr, Z, e, event="a", penalizer=0.1, l1_ratio=1
         ),
-        "FineGray.fit_penalised",
     )
     new = _quiet(
         lambda: sp.FineGray.fit(
@@ -164,8 +160,7 @@ def test_other_families():
     )
     assert_array_equal(old.beta, new.beta)
     old = _old(
-        lambda: sp.AdditiveHazards.fit_penalised(X, Z, c=C, penalizer=0.1),
-        "AdditiveHazards.fit_penalised",
+        lambda: sp.AdditiveHazards._fit_penalised(X, Z, c=C, penalizer=0.1),
     )
     new = _quiet(lambda: sp.AdditiveHazards.fit(X, Z, c=C, penalizer=0.1))
     assert_array_equal(old.beta, new.beta)
@@ -174,10 +169,9 @@ def test_other_families():
 def test_options_only_the_penalised_fit_takes():
     # AdditiveHazards.fit has no tol; its penalised fit does
     old = _old(
-        lambda: sp.AdditiveHazards.fit_penalised(
+        lambda: sp.AdditiveHazards._fit_penalised(
             X, Z, c=C, penalizer=0.1, tol=1e-8
         ),
-        "fit_penalised",
     )
     new = sp.AdditiveHazards.fit(X, Z, c=C, penalizer=0.1, tol=1e-8)
     assert_array_equal(old.beta, new.beta)
@@ -216,8 +210,35 @@ def test_penalty_path_takes_the_fit():
         )
     )
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore", FutureWarning)
+        warnings.simplefilter("error", FutureWarning)
         old = penalty_path(
-            sp.CoxPH.fit_penalised, X, Z, c=C, l1_ratio=1.0, n_penalties=4
+            sp.CoxPH._fit_penalised, X, Z, c=C, l1_ratio=1.0, n_penalties=4
         )
     assert_array_equal(path.coefficients, old.coefficients)
+
+
+@pytest.mark.parametrize(
+    "fitter, name, advice",
+    [
+        ("CoxPH", "fit_penalised", r"call fit\(\.\.\., penalizer=\.\.\.\)"),
+        (
+            "WeibullPH",
+            "fit_penalised",
+            r"call fit\(.*; its default was penalizer=0\.1",
+        ),
+        ("CoxPH", "fit_firth", r"call fit\(\.\.\., firth=True\)"),
+        ("WeibullAFT", "fit_tvc_penalised", r"call fit_tvc\("),
+        ("CoxPH", "fit_tvc_timeline_penalised", r"call fit_tvc_timeline\("),
+        ("FineGray", "fit_penalised", r"call fit\(\.\.\., penalizer="),
+        ("AdditiveHazards", "fit_penalised", r"call fit\(\.\.\., penalizer="),
+    ],
+)
+def test_the_old_names_are_gone_with_a_hint(fitter, name, advice):
+    f = getattr(sp, fitter)
+    assert not hasattr(f, name)
+    with pytest.raises(
+        AttributeError,
+        match=rf"^{fitter} has no attribute '{name}': it was removed in "
+        rf"v0.31; {advice}",
+    ):
+        getattr(f, name)

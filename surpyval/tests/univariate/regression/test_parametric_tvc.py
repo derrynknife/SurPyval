@@ -528,7 +528,7 @@ def test_every_parametric_tvc_fit_keeps_its_rows_alike(name, penalised):
         n=60, adds_hazard=name.endswith("AH")
     )
     if penalised:
-        model = fitter.fit_tvc_penalised(ident, xl, xr, c, Zs, penalizer=0.1)
+        model = fitter.fit_tvc(ident, xl, xr, c, Zs, penalizer=0.1)
     else:
         model = fitter.fit_tvc(i=ident, xl=xl, xr=xr, c=c, Z=Zs)
     rows = model._tvc_fit_rows
