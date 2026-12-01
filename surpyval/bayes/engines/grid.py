@@ -58,6 +58,10 @@ REPLACE_AT = 15.0
 #: ``u`` within a few standard deviations, growing exponentially beyond,
 #: so the cells are fine at the centre and coarse in a long tail.
 STRETCH = 3.0
+#: How many times larger or smaller than the posterior's own curvature
+#: (where the peak search stopped) a search's scale may be before the
+#: search is made again in the curvature's units (:func:`find_mode`).
+SCALE_MISMATCH = 1e3
 
 
 def grid_z_of(u: npt.NDArray) -> npt.NDArray:
@@ -412,12 +416,21 @@ def find_mode(
     """
     unit = None if scale is None else np.asarray(scale, dtype=float).ravel()
     if unit is not None:
-        u_mode, u_cov, value = find_mode(
-            lambda u: log_post(np.atleast_2d(u) * unit),
-            [np.asarray(s, dtype=float) / unit for s in starts],
-        )
-        cov_out: npt.NDArray = u_cov * unit[:, None] * unit[None, :]
-        return u_mode * unit, cov_out, value
+        found = _scaled_search(log_post, starts, unit)
+        # A scale is a guess (a maximum-likelihood standard error, which
+        # means nothing where the estimate ran off towards infinity):
+        # where the posterior's own curvature where the search stopped is
+        # SCALE_MISMATCH times larger or smaller in any coordinate, the
+        # search's steps and tolerances were wrong for it, and it is
+        # searched again from there in the curvature's units.
+        own = start_scales(log_post, found[0])
+        with np.errstate(all="ignore"):
+            ratio = np.abs(np.log(own / unit))
+        if np.any(np.isfinite(ratio) & (ratio > np.log(SCALE_MISMATCH))):
+            again = _scaled_search(log_post, [found[0]], own)
+            if again[2] >= found[2]:
+                return again
+        return found
 
     def neg(x: npt.NDArray) -> float:
         v = float(log_post(x[None, :])[0])
@@ -469,6 +482,19 @@ def find_mode(
         cov = (vecs / vals) @ vecs.T
         h = np.clip(0.2 * np.sqrt(np.diag(cov)), 1e-5, 1.0)
     return x, cov, -best[0]
+
+
+def _scaled_search(
+    log_post: LogPost, starts: list[npt.NDArray], unit: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray, float]:
+    """:func:`find_mode` in the coordinates divided by ``unit``, the peak
+    and covariance carried back to the coordinates' own units."""
+    u_mode, u_cov, value = find_mode(
+        lambda u: log_post(np.atleast_2d(u) * unit),
+        [np.asarray(s, dtype=float) / unit for s in starts],
+    )
+    cov: npt.NDArray = u_cov * unit[:, None] * unit[None, :]
+    return u_mode * unit, cov, value
 
 
 def _lattice(
