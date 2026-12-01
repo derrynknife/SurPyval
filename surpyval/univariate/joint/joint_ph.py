@@ -2228,6 +2228,13 @@ def _fit(
                 model, arrays, (u, value, cov_u, maximum), kept_warnings
             )
         )
+        if maximum == "verified":
+            # an edge of the spreads that is not held is not certified
+            with collecting_warnings() as edge_warnings:
+                maximum = _certified_off_the_edges(
+                    fit_model, arrays, u, path_names
+                )
+            kept_warnings += list(edge_warnings)
         for caught in kept_warnings:
             warnings.warn_explicit(
                 caught.message,
@@ -2727,6 +2734,92 @@ def _on_an_edge(
             path_u = edge_u
         fit_model = edge_model
     return fit_model, answer, kept, path_u
+
+
+def _unexplained_spreads(
+    model: Model, arrays: JointArrays, theta: dict
+) -> npt.NDArray:
+    """How far the part of each varying parameter's spread between items
+    that the others' spreads do not explain moves an item's marker, in
+    the noise sds of its readings, ``(q,)``: its sd given every other
+    varying parameter, ``1 / sqrt((D^-1)_kk)`` for the spread ``D = L
+    L^T``, times :func:`_spread_reach`'s reach. 0 where ``D`` is
+    singular in that parameter. Unlike a Cholesky diagonal it does not
+    depend on the order of the parameters, and it is near 0 on every
+    edge of the valid spreads: a spread of 0, a correlation of +-1, or
+    one parameter a linear combination of several others with no pair
+    at +-1."""
+    from scipy.linalg import solve_triangular
+
+    L = np.asarray(theta["L"], dtype=float)
+    reach = np.asarray(_spread_reach(model, arrays, theta), dtype=float)
+    # a 0 on the diagonal (a spread exactly on an edge) as the least
+    # positive number: the parameters it ties then come out at 0
+    L = L + np.diag(np.where(np.diag(L) == 0.0, np.finfo(float).tiny, 0.0))
+    with np.errstate(all="ignore"):
+        L_inv = solve_triangular(L, np.eye(L.shape[0]), lower=True)
+        given = 1.0 / np.sqrt(np.sum(L_inv**2, axis=0))
+    return np.where(np.isfinite(given), given, 0.0) * reach
+
+
+def _certified_off_the_edges(
+    model: Model, arrays: JointArrays, u: Any, path_names: list
+) -> str:
+    """``"verified"`` for a verified search's answer ``u`` of ``model``
+    (after its edges are handled, :func:`_on_an_edge`) unless the items'
+    spread there is in effect on an edge of the valid spreads that the
+    fit has no way to hold: a varying parameter whose spread, given all
+    the others', moves no item's marker by :data:`_NO_SPREAD` of the
+    noise (:func:`_unexplained_spreads`; invisible in the readings, the
+    rule a spread at 0 and a correlation of +-1 are held by), while
+    neither its own spread nor its spread given any one other varying
+    parameter is that small: one parameter a linear combination of
+    several. Then ``"unverified"``, with a warning. Only a spread of 0
+    and a correlation of +-1 are held (:func:`_on_the_boundary`,
+    :func:`_on_the_edge`), and what they decided stands; on the other
+    edges the gradient and the Hessian are worked out along a direction
+    the readings do not resolve, so whether they pass is down to the
+    platform's rounding and is not a certificate."""
+    layout = model.layout
+    if layout.q < 3:
+        return "verified"
+    theta = _theta_of(layout, u)
+    try:
+        moved = _unexplained_spreads(model, arrays, theta)
+        reach = np.asarray(_spread_reach(model, arrays, theta), dtype=float)
+    except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+        return "verified"
+    L = np.asarray(theta["L"], dtype=float)
+    D = L @ L.T
+    sd = np.sqrt(np.diag(D))
+    on_it = []
+    for k in range(layout.q):
+        # a parameter no reading depends on has no reach: not judged;
+        # a spread at 0, or a pair at +-1, is an edge the fit holds
+        if not (reach[k] > 0 and moved[k] < _NO_SPREAD <= sd[k] * reach[k]):
+            continue
+        given_one = [
+            sd[k] * reach[k] * np.sqrt(max(0.0, 1.0 - r * r))
+            for j in range(layout.q)
+            if j != k and sd[j] > 0
+            for r in [float(np.clip(D[k, j] / (sd[k] * sd[j]), -1, 1))]
+        ]
+        if min(given_one, default=0.0) >= _NO_SPREAD:
+            on_it.append(k)
+    if not on_it:
+        return "verified"
+    names = ", ".join(repr(path_names[layout.varying[k]]) for k in on_it)
+    warn_unverified(
+        "The joint fit",
+        "the items' spread is on an edge of the valid spreads that is not "
+        "held: the part of the spread of the path parameter(s) "
+        f"{names} that the other varying parameters' do not explain moves "
+        f"no item's marker by {_NO_SPREAD:g} of the noise sd, though no "
+        "one other explains it (a linear combination of several)",
+        "fit with fewer varying parameters (varying=(...)), and compare "
+        "the two",
+    )
+    return "unverified"
 
 
 def _closest_pair(model: Model, arrays: JointArrays, theta: dict) -> Any:

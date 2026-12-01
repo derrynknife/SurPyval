@@ -201,6 +201,37 @@ v0.31 (unreleased)
 
 **Fixed.**
 
+- **A joint fit on an edge of the items' spreads that is not held is no
+  longer called a verified maximum on some platforms.** Where one varying
+  path parameter is in effect a linear combination of several others (no
+  pair of them correlated near +-1), ``JointPH.fit`` cannot hold the
+  edge as it holds a spread of 0 or a correlation of +-1, and its
+  gradient and Hessian checks there are worked out within a few units of
+  the last place of the spread the edge sends to 0: one quadratic-path
+  fit reached the same maximum, 479.3549, everywhere, but was
+  ``"verified"`` on x86-64 Linux and ``"unverified"`` on macOS. A fit
+  where a varying parameter's spread, given all the others', moves no
+  item's marker by 1% of the readings' noise (the rule by which a spread
+  at 0 or a correlation of +-1 is held), though no single other
+  parameter explains it, is now ``"unverified"`` on every platform, with
+  a warning naming the parameters and suggesting a fit with fewer
+  varying ones (that fit's parts moved the marker by 2e-4 to 5e-4 of the
+  noise). Fits off such an edge, and those held on a spread of 0 or a
+  correlation of +-1, are unchanged.
+
+- **The panel multi-state regression's standard errors are checked on
+  the scale of its bounds.** 0.30 listed its healthy -> dead scale's
+  standard error, 1.76 times the spread of its estimates in the
+  calibration study, as a known limitation. The standard errors are
+  right: the information matrix agrees with the spread of the score at
+  the true values (1.008), and on the log scale, where the Wald bounds
+  are formed, the standard error is 0.979 times the spread. The scale's
+  estimate is very right-skewed (few healthy -> dead moves, and a scale
+  far past the follow-up), so on its own scale a few large estimates
+  with large standard errors dominate both. The study now checks the
+  standard errors on the bounds' scale (the log of each scale and
+  shape) and no longer expects a failure; nothing in the model changed.
+
 - **The Prentice-Cai joint survival estimate is 0 where nobody is at
   risk in both series.** ``Dabrowska.fit(..., estimator="prentice-cai")``
   carried its recursion on past the data there, and could rise above 0
