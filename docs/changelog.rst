@@ -1,5 +1,15 @@
 Changelog
 ==
+v0.32 (unreleased)
+------------------
+
+**Maintenance.**
+
+- Every internal recurrent fit (``_fit_from_recurrent_data`` and the
+  Bayes targets) reads a ``SurpyvalData`` with units as the public
+  ``fit`` does, in one place, so a model's ``data`` or a simulation's
+  can be refitted as it is.
+
 v0.31 (2 December 2026)
 -----------------------
 
