@@ -21,6 +21,14 @@ from surpyval.degradation import SplinePath
 from surpyval.tests.conformance.registry_fixtures import joint_causes_data
 from surpyval.univariate.joint import joint_ph as jp
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/degradation/",
+    "surpyval/univariate/joint/",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+)
+
 HELD = 985.8987
 
 

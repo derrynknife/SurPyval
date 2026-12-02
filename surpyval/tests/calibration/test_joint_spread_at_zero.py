@@ -16,6 +16,14 @@ from surpyval import JointPH, Weibull
 from surpyval.degradation import LinearPath
 from surpyval.tests.conformance.registry_fixtures import joint_markers_data
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/degradation/",
+    "surpyval/univariate/joint/",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+)
+
 
 def test_two_markers_with_a_rate_common_in_fact():
     data = joint_markers_data()

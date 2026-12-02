@@ -31,6 +31,18 @@ from surpyval.recurrent import ARA, GeneralizedOneRenewal
 from surpyval.tests._helpers import random_right_censoring
 from surpyval.tests.calibration._montecarlo import check_bias
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/recurrent/renewal/",
+    "surpyval/univariate/parametric/distributions/lognormal.py",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+    "surpyval/univariate/regression/additive_hazards/",
+    "surpyval/univariate/regression/buckley_james/",
+    "surpyval/univariate/regression/frailty/",
+    "surpyval/univariate/regression/proportional_hazards/",
+)
+
 # --- univariate MLE with truncation and interval censoring ---------------
 
 

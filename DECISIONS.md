@@ -21,6 +21,105 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | `test_options.py` keeps its property tests as they are (one test function a property; ids, marks and xfails unchanged). The root conftest's `_shared_unit` reads a (case, bound) pair from the test id (a module in `SHARED_BY_PARAMETER`, the parametrize id): `--shard` places a unit's tests in one part, balanced by their summed recorded times, and under `--dist loadgroup` (now in CI) a scheduler of its own (`pytest_xdist_make_scheduler`) runs them in one worker. | proposed | The bounds were already cached in the process, but under `--dist load` and the time-balanced shards the tests of a pair landed in different workers and parts and each computed them again. Folding the properties into one test a pair (subtests) would have lost the per-property xfail and `slow` marks and the property in the test id. `xdist_group` marks were the first choice, but xdist 3.8 groups by renaming the test, which pytest 9.2 ignores, so they grouped nothing; the controller sees only test ids, hence the id rule. Without `--dist loadgroup` (a plain `-n auto`) the results are the same, only slower. | done |
 
+### One likelihood-ratio search engine: the map and the proposed interface (2 Dec 2026)
+
+The likelihood-ratio searches live in three modules:
+`univariate/parametric/_likelihood_ratio.py` (3,693 lines: the coordinates,
+the walk, `_PsiBoundSearch` and `LikelihoodRatioMixin`, which `Parametric`
+inherits), `univariate/parametric/_likelihood_ratio_extended.py` (762:
+`ExtendedLikelihoodRatio`, the searches over every fitted parameter of an
+offset, limited-failure, zero-inflated or hazard-ratio model) and
+`univariate/regression/_likelihood_ratio.py` (1,518: `LikelihoodRegion`,
+the searches over any likelihood given as a function, and
+`RegressionLikelihoodRatio`, a parametric regression's). Both of the
+others subclass the mixin and override its hooks, so the engine today is
+the mixin, configured by overriding about twenty `_lr_*` methods.
+
+**Who reaches in, and for what.**
+
+| Caller | Through | Internals it reads |
+|---|---|---|
+| `Parametric` (`parametric.py`) | inherits `LikelihoodRatioMixin` | `_param_cb_lr`, `_cb_lr`, `_summary_cb_lr`, `_lr_extended`; imports `_LN_MAX`, `_LN_TINY`, `central_gradient`, `central_jacobian` (numerics that are not likelihood-ratio ones) |
+| `ExtendedLikelihoodRatio` | subclass of the mixin | `_LR_RESOLVED`, `_LR_UNREACHABLE`, `_LRCoord`, `_LRPath`, `_PsiBoundSearch` (subclassed as `_OffsetStartSearch`); overrides `_lr_param_side`, `_lr_full_neg_ll`, `_lr_limits`, `_lr_function`, `_lr_supremum_nll`, `_cb_lr`, `_summary_cb_lr` and six more |
+| `LikelihoodRegion`, `RegressionLikelihoodRatio` | subclass of the mixin | `LRPath`, `lr_walk`, `central_gradient`, `lr_gradient_in`, `warn_unsettled`; the mixin's `_lr_coords`, `_lr_region`, `_lr_trace`, `_lr_band`, `_lr_crossing`, `_lr_wald_factor`, `_profile_neg_ll`, `_lr_neg_ll`; its own `param_sides` in place of `_lr_param_side` |
+| regression `_inference`, `_prediction`, `_tvc_evaluation` | `param_cb_lr`, `cb_lr`, `quantile_cb_lr`, `mean_cb_lr`, `window_cb_lr`, `cb_tvc_lr`, `lr_search` | none beyond the functions |
+| `DistributionalRegression._parameter_lr` | `lr_search`, `critical_value` | `search._side_by_side`, `search.center` |
+| `FrailtyModel`, `ProportionalOdds`, `CoxPH` (NPMLE), `IntervalCoxPH`, `SharedFrailty` (the recurrent frailty models), `JointFrailty` | build a `LikelihoodRegion(neg_ll, params, names, bounds, held, cov, point)` and call `profile_interval` | `is_lr`, `LR_NAMES`; each keeps its region on itself (`_lr_search` or `_lr_region`) with its own copy of the keep-while-the-point-is-the-same check |
+| `likelihood_contour.py` | the model | `_LRPath`, `_lr_coords`, `_lr_ray_excess`, `_lr_wald_factor`, `_lr_crossing`, `_lr_param_side`, `_profile_neg_ll` |
+| `equivalence.py` | `central_jacobian` | none |
+| distributions (`GeneralizedF`) | hooks the mixin looks up with `getattr` | `_lr_limit_nlls`, `_lr_search_sd`, `_lr_profile_starts` |
+| tests (`test_likelihood_ratio_cost.py`, `_edges.py`) | monkeypatch | `_PsiBoundSearch.solve`, `.extreme_far`, `_lr_raw_neg_ll`, `_profile_neg_ll`, `_lr_trace`, `_lr_start`, the module's `minimize` and `_lean_neg_ll` |
+
+Outside the three modules, other models search a profile likelihood of
+their own (`Equivalence._k_lr_bound`, `DiscreteTimeRegression`,
+`BinomialRegression`, the competing-risks `likelihood_extreme`, Fine-Gray,
+`LittlewoodVerrall._alpha_lr`, `DiscreteGrowth`, the renewal model): not
+in this item's scope; the engine is meant to be able to take them later.
+
+**What is written twice or more.**
+
+- *Two profile minimisers*: the mixin's `_profile_neg_ll` (every start,
+  L-BFGS-B, three-point differences or the exact gradient,
+  `gtol` 1e-9, `maxiter` 1000, Nelder-Mead as a last resort, valleys
+  followed for an offset) and `LikelihoodRegion._probe_neg_ll` (the
+  path's starts, two-point differences or the exact gradient, `gtol` 1e-8,
+  `maxiter` 300, or a quick 25-iteration search that stops below a
+  level). Each has its own exact-gradient wrapper.
+- *Two ways to one side of a parameter's interval*: the mixin's walk
+  (`_lr_param_side`: the profile walked out from the estimate, the crossing
+  solved by `brentq`) and `LikelihoodRegion.param_sides` (probes at two and
+  four Wald half-widths, a walk only where they stay below `crit`, else the
+  band's region search `_PsiBoundSearch` on the parameter, and a walk again
+  where its answer is beyond the probe). `ExtendedLikelihoodRatio` wraps
+  the first with closed edges, corners and limits.
+- *The Wald scale* is read from `hess_inv` in seven places (`_wald_sd`,
+  `_PsiBoundSearch._wald_scale`, `_lr_param_side`'s first step,
+  `_lr_wald_factor`, `_lr_trace`, `LikelihoodRegion._wald_u`, `_lr_path`
+  and `_probe_neg_ll`), each with its own fallback.
+- *The critical value* `z(1 - tail) ** 2` is computed in six places (three
+  in the mixin, `_cb_lr_one_param`, and a `critical_value` in each of the
+  other two modules).
+- The coordinates' ends (`_LN_MAX`, `_LN_TINY`, `_FLOAT_MAX`) are defined
+  in two modules; the "bound could not be found" warning has four
+  wordings; the keep-the-searches-while-the-point-is-the-same check is
+  written in each of the six `LikelihoodRegion` callers.
+
+**Proposed interface.** One engine, `surpyval/_likelihood_ratio/`
+(package-private, beside `_parameter_bounds.py`), with the searches as
+they are and a small problem object in place of the mixin's hooks:
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The engine takes a *problem*: `params` (the maximum, the full vector), `names`, `neg_ll(theta)` (may be `nan` or `inf`), `neg_ll_grad(theta)` or `None`, the declared bounds and the data-derived limits of each parameter, `held` (fixed at fit time or aliased), `covariance` (the Wald scale only; `None` to go without), and the optional `support(theta) >= 0`, `supremum_nll`, `family_limits`, `profile_starts`, `search_sd` and `follows_valleys`. `Parametric`, `ExtendedLikelihoodRatio` and `LikelihoodRegion` each build one; nothing in the engine reads a model. | proposed | The twenty overridden hooks are the problem described piecemeal; written as one object, each caller's differences are in one place, and the engine can be tested on closed-form likelihoods. | open |
+| The engine keeps its caches (the likelihoods, sides, profiles, walks' points, regions and bands now in the model's `__dict__` under `_lr_` keys) on itself; the model keeps the engine under one `_lr_` attribute, so pickling still drops it. | proposed | One place to clear, key and size them. | open |
+| Its entry points: `side(idx, crit, direction)` (value and how it ended: root, edge, limit, not found, unsettled, outside, with where), `profile(idx, value, path)`, `extreme(psi_of, ...)` and `band(...)`, the region's `trace` and `crossing` (for the contour), and `critical_value(alpha_ci, bound)`. The warnings stay with the callers, which word them, unchanged. | proposed | Callers keep their public API and their messages; only the searches move. | open |
+| Moves go family by family: the plain parametric searches first, then `LikelihoodRegion` (regression, frailty, Cox, proportional odds, the recurrent frailty models), then `ExtendedLikelihoodRatio`. Each move is a pull request whose `snapshot.py record --lr` compares bit-exact with the one before it; a path that must change is shown within the search's deviance tolerance, with its cases listed here. Merging the two profile minimisers and the two side searches changes paths, so it comes after the moves, each as its own change with its cases. | proposed | Moves that change nothing can be proved; changes of path need their own evidence. | open |
+| Guard rails before the moves: `snapshot.py record --lr` (every registry likelihood-ratio bound at `alpha_ci` 0.01, 0.05 and 0.2, every side, with each call's seconds) and budgets on the likelihoods each search asks for, and on its seconds, at 80, 95 and 99%, two-sided and one-sided, on fast fixtures of each family (`tests/univariate/parametric/test_likelihood_ratio_cost.py`). | proposed | #1073's gradient made 95% bounds faster and 99% ones three times slower, which no test saw. | open |
+| Reuse across levels (warm starts from the previous level's solution) comes after the moves, as its own change, measured on users' calls and on the option sweep. | proposed | It changes paths; measured apart from the moves. | open |
+
+### Every calibration study in the release run (2 Dec 2026, later)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| No weekly calibration: every calibration study runs in the release run, before each version is published, in the duration-based groups of `.github/calibration_plan.py`, including the two that ran weekly (`test_coverage_joint_marker_causes.py`, in a job of its own at GitHub's 355-minute limit; `test_coverage_multistate_panel_cycles.py`, its own job, two fits at a time) and the eight calibration-marked files outside `surpyval/tests/calibration`. `calibration-weekly.yml` is deleted. The longer release is accepted. Supersedes the earlier 2 Dec rule and the 28 Nov "longest study runs weekly" rows. | maintainer | "I just need to be patient": a version is published only once every study has passed on its code. | done |
+| Within one release, a later run (a fix pushed to `dev` during an open release pull request) re-runs only the studies whose code (declared `MODULES`, own file, the test modules they import) changed since the anchor: the latest commit of the same release pull request at which every calibration study passed. The first run of a release runs every study; a change to shared calibration machinery (`_montecarlo.py`, the conftests, the plan, the calibration workflows, the requirements, the shared package code in `SHARED`) or to a package file no study declares runs every study; an anchor that cannot be found or verified (no `calibration-covered-<sha>` artifact on a run of this pull request since it opened, or a commit outside the history tested) runs every study. The plan job prints which studies it skipped and the commit whose pass covers them. `publish.yml` is unchanged: it needs every job of the release run green, the plan job (which verified the anchor) and the `covered` job included. | maintainer | A fix to one model should not cost a release another 20 runner-hours; every study has still passed on the code released, through the anchor's pass for those whose code did not change. | done |
+| A run is the release pull request's when it is on the pull request's branch and started after it opened, as `publish.yml` matches it, not by the run's `pull_requests` field. | proposed | GitHub leaves that field empty on the release runs once the pull request is merged (every 0.31 run reads `[]`), so it cannot tell one release from the next. | done |
+| A run records its commit as an anchor (the `covered` job) only when every calibration job of it passed: a run that skipped studies passes them on through its own anchor, so anchors chain. | proposed | The anchor must mean "every study passed here"; the plan job of the run that set it verified the anchor before. | done |
+
+### Calibration off the release's critical path (2 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Every calibration study runs in `calibration-weekly.yml` on `dev` (weekly, and by hand). The release run re-runs only the studies whose code changed since the commit the latest weekly run tested, and requires that weekly run to have passed and to be at most 8 days old. | maintainer | On the 0.31 release run the 43 calibration jobs took about 20 runner-hours, the longest over two hours, and set the release's length; the test suite took about 1.5 hours. | changed (2 Dec 2026, later): no weekly calibration; every study runs in the release run (see "Every calibration study in the release run") |
+| A study's code is its own file, the test modules it imports, what it declares in `MODULES` (paths: a directory with `/`, a pattern with `*`, or a file), and the shared code in `.github/calibration_plan.py`'s `SHARED` (the data model and utilities, the parametric fitting and likelihood-ratio and bootstrap machinery, the Monte Carlo rules, the test configuration and the dependencies), whose change re-runs every study. `surpyval/tests/test_calibration_plan.py` fails when a study declares no `MODULES`, when a class or function it names (or names in a string, as `getattr(sp, name)` reads it), or a base class of one, is defined outside what it declares, and when a calibration test is in no group or in two. A change to `pyproject.toml` that is only its version re-runs nothing. | proposed | The declarations are checked against what each study uses, so a new study must declare its modules and a declaration cannot leave out the model it fits. What a model calls in turn is the declaration's to cover (declare the model's package), and the shared code covers what nearly every model is built on; selecting too much costs time, selecting too little would release a model whose calibration changed unchecked. Every release bumps the version, which changes no result. | done; since 2 Dec (later) it chooses the studies a fix re-runs within one release, against the release's own anchor |
+| The gate is the release run's `calibration / plan` job (in `.github/workflows/calibration.yml`), which `publish.yml` already requires to have passed with every other job; `publish.yml` is unchanged. It is strict: the latest completed weekly run (scheduled, or by hand on `dev`) must be a success; a failed, cancelled or timed-out one fails the gate, which says to fix `dev` and run the weekly workflow by hand, rather than falling back to an older green run. | proposed | One place for the rule. A fall-back would let a weekly failure pass unseen whenever the failing study's code did not change since an older green run. | changed (2 Dec 2026, later): no weekly gate; the plan job checks the release's own anchor instead |
+| The weekly run records the commit it tested as the name of an artifact (`calibration-tested-<sha>`), and every group of a run tests the commit its plan job resolved. | proposed | A scheduled run starts from the default branch's copy of the workflow and checks out `dev`, so the run's own commit is `main`'s, not the one tested; and groups that start hours apart would otherwise test different heads of `dev`. | changed (2 Dec 2026, later): the weekly run is gone; a release run whose calibration jobs all pass records its commit (`calibration-covered-<sha>`) |
+| The two studies that ran weekly only (`test_coverage_joint_marker_causes.py`, `test_coverage_multistate_panel_cycles.py`) stay weekly only (never re-run in the release run), and now gate a release through the weekly run's pass. This changes the 28 Nov row under which the first did not gate a release. | maintainer (follows the 2 Dec rule) | Over five hours, or too large, for the release run; every study now runs weekly and the weekly run gates. | changed (2 Dec 2026, later): both are back in the release run, each in a group of its own |
+| The calibration-marked tests outside `surpyval/tests/calibration` (eight files: the Bayesian accuracy check, recurrent prediction, two diagnostics studies, four joint-model recoveries) join the weekly run (group `marked-elsewhere`, `-m calibration`) and the selection, with their code listed in the plan's `ELSEWHERE`. | proposed | They carry the mark but no job ran them: the calibration jobs passed only the calibration and scenario directories, and the test suite does not pass `--run-calibration`. | done; they run in the release run (group `marked-elsewhere`), there being no weekly run |
+| The calibration groups are split by the 0.31 release run's measured times (run 46812779135) so that a group's studies, not their grouping, set its length: the GeneralizedF bounds, the panel multi-state regression's reset clock, the link selection's cumulative link, the joint-frailty recovery and the new Bayesian and other 0.30 studies have groups of their own. Each group's time limit is about twice its time and each test's about twice the longest's (at least 45 minutes). Three single studies still take over an hour (the panel regression's reset clock 89 minutes, the GeneralizedF likelihood-ratio coverage 82, the Cox NPMLE 76; the joint model's exponential weight, 64, now runs on every core): no grouping splits one study, and their replicates are not split across jobs (that would change the design). | proposed | Which group a test runs in changes no result: every seed is per study. | done |
+| Three studies that ran their replicates one at a time on a worker now run them on every core (`process_pool`), with no other change: the joint model's weight (64 and 36 minutes on the 0.31 release run), the gauge's simulation-based calibration (45) and the parametric competing-risks diagnostics (47, 28, 19; their replicates' data and bootstrap seeds still drawn in turn from each design's one generator, then fitted in the pool). Their first replicates' outputs, one at a time against the pool, are identical bit for bit (in the pull request). Profiling the other slowest studies found none that fits the same data twice: the Cox NPMLE's time is its fit (about 85 s a replicate on a busy local core; its four Wald bounds under 2 ms), the panel regression's reset clock is one fit and its standard errors a replicate, and the GeneralizedF's is its likelihood-ratio searches, one per parameter on one fit. Speeding those is the library's work (the searches are moving to one engine), not the studies'. | proposed | The replicates' numbers depend on their own seeds only, so where they run changes nothing; the release run's longest jobs were these studies run on one core of four. | done |
+| The scenario cards run in every release run, whatever changed, and weekly. | proposed | They are end-to-end checks, not calibration studies, and take seconds. | done (no weekly run since 2 Dec, later) |
+
 ---
 
 ## 2026-12-01
@@ -60,8 +159,8 @@ Design decisions made while working on the open issues, with the reason for each
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
-| `test_coverage_joint_marker_causes.py` (200 fits of a joint model of several markers with failure modes) leaves the release run for `calibration-weekly.yml` (weekly on `dev`, and by hand), and does not gate a release; its earlier pass is accepted for 0.30. `publish.yml` reads only `actions.yml`'s runs, unchanged. | maintainer | Over five hours on a runner: it reached the per-test limit at 150 and at 300 minutes on the 0.30 release runs, and GitHub's limit for a job is six. | done |
-| `test_coverage_multistate_panel_cycles.py` (the panel multi-state model with a way back, bound 3) goes to the same weekly workflow, two fits at a time. | proposed | Each fit takes minutes and over 5 GB; four at once stopped the 16 GB runner within minutes on the 0.30 release run, so it cannot run in the release run as it is. | done |
+| `test_coverage_joint_marker_causes.py` (200 fits of a joint model of several markers with failure modes) leaves the release run for `calibration-weekly.yml` (weekly on `dev`, and by hand), and does not gate a release; its earlier pass is accepted for 0.30. `publish.yml` reads only `actions.yml`'s runs, unchanged. | maintainer | Over five hours on a runner: it reached the per-test limit at 150 and at 300 minutes on the 0.30 release runs, and GitHub's limit for a job is six. | superseded (2 Dec 2026): it runs in the release run again, in a job of its own at GitHub's limit (see "Every calibration study in the release run") |
+| `test_coverage_multistate_panel_cycles.py` (the panel multi-state model with a way back, bound 3) goes to the same weekly workflow, two fits at a time. | proposed | Each fit takes minutes and over 5 GB; four at once stopped the 16 GB runner within minutes on the 0.30 release run, so it cannot run in the release run as it is. | superseded (2 Dec 2026): back in the release run, a job of its own, two fits at a time (see "Every calibration study in the release run") |
 | A calibration study of a niche model new in a release that misses its rule on the release run does not hold the release: it is a strict xfail giving its numbers, with a follow-up issue, and the changelog lists it under known limitations. A miss on a core, widely used model is still reported before releasing. No seed, size or tolerance changes. | maintainer | Each such study is a new model's first check at scale; the release need not wait for its fix, and the xfail keeps the miss in view. | done |
 
 ---

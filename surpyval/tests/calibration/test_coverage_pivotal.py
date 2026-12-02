@@ -34,6 +34,10 @@ from surpyval.tests.calibration._montecarlo import (
     process_pool,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = ("surpyval/univariate/parametric/distributions/weibull.py",)
+
 REPS = 1000
 SEED = 13112026
 ALPHA, BETA = 100.0, 1.5

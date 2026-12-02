@@ -3,8 +3,27 @@ Changelog
 v0.32 (unreleased)
 ------------------
 
-**Maintenance**
+**Maintenance.**
 
+- The likelihood-ratio searches have guard rails before they move behind
+  one engine: ``scripts/refactor/snapshot.py record --lr`` records every
+  likelihood-ratio bound of the conformance registry at 80, 95 and 99%,
+  two-sided and one-sided, to compare before and after a change to the
+  searches; and the searches of each family (a parametric profile and
+  band, a regression's, a likelihood given as a function with and
+  without its gradient, a zero-inflated model's) are held, at each of
+  those levels, within budgets on the likelihoods they ask for and on
+  their time.
+- Every calibration study runs in the release run, before each version
+  is published, including the two that had moved to a weekly run and the
+  calibration-marked tests outside the calibration studies, which no job
+  ran; the groups are split by the 0.31 release run's times. A later run
+  of the same release (after a fix) re-runs only the studies whose
+  declared code (``MODULES``, checked by a test against what each study
+  uses) changed since every study last passed.
+  Three studies that ran their replicates one at a time (the joint
+  model's weight, the gauge's calibration, the competing-risks
+  diagnostics) run them on every core, with the same numbers.
 - The option sweeps' property tests of one case's bound
   (``test_options.py``) run in one ``--shard`` part and, with
   ``--dist loadgroup`` (now in CI), in one worker, so each bound is

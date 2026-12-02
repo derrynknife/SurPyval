@@ -50,6 +50,14 @@ from surpyval.tests.calibration._montecarlo import (
     process_pool,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/univariate/parametric/distributions/generalized_f.py",
+    "surpyval/univariate/parametric/distributions/gompertz.py",
+    "surpyval/univariate/parametric/distributions/inverse_gaussian.py",
+)
+
 N = 200
 STUDIES = {
     "Gompertz": ([0.1, 0.01], 40.0, 211),

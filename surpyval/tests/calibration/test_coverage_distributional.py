@@ -38,6 +38,14 @@ import surpyval as sp
 from surpyval.tests._helpers import random_right_censoring
 from surpyval.tests.calibration._montecarlo import check_coverage, process_pool
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/univariate/regression/_fit_skeleton.py",
+    "surpyval/univariate/regression/distributional/",
+    "surpyval/univariate/regression/regression_data.py",
+)
+
 N = 200
 ALPHA = (10.0, -0.5, 0.3)
 BETA = (1.5, 0.4)

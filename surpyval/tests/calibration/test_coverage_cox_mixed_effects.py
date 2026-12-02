@@ -31,6 +31,10 @@ from surpyval.tests.calibration._montecarlo import (
     process_pool,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = ("surpyval/univariate/regression/frailty/",)
+
 G, PER = 40, 5
 BETA, SD = 0.6, 0.7
 REPS, REPS_SIZE = 400, 1000
