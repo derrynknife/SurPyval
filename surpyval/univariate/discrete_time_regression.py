@@ -807,11 +807,11 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
 
     def aic_c(self) -> float:
         """The small-sample AIC, ``AIC + 2k(k + 1) / (N - k - 1)``, with
-        ``N`` the unit-counts at risk (the trials)."""
-        k, N = self._k(), self._design.trials
-        if N - k - 1 <= 0:
-            return np.inf
-        return float(self.aic() + 2.0 * k * (k + 1) / (N - k - 1))
+        ``N`` the unit-counts at risk (the trials); ``nan`` where
+        ``N <= k + 1``, where it is undefined, as on every other model."""
+        from surpyval.univariate.information_criteria import corrected_aic
+
+        return corrected_aic(self.aic(), self._k(), self._design.trials)
 
     def bic(self) -> float:
         """The Bayesian criterion, ``k log N - 2 log L``, with ``N`` the

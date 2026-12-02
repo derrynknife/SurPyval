@@ -696,11 +696,11 @@ class JelinskiMorandaModel(SerialisableMixin):
 
     def aic_c(self) -> float:
         """The small-sample AIC, with the failures as the sample size:
-        ``aic() + 12 / (n - 3)`` (``inf`` with three failures or
-        fewer)."""
-        if self.n <= 3:
-            return float(np.inf)
-        return self.aic() + 12.0 / (self.n - 3.0)
+        ``aic() + 12 / (n - 3)`` (``nan`` with three failures or fewer,
+        where it is undefined, as on every other model)."""
+        from surpyval.univariate.information_criteria import corrected_aic
+
+        return corrected_aic(self.aic(), 2, self.n)
 
     def bic(self) -> float:
         """The Bayesian criterion, ``2 log(n) + 2 neg_ll()``, with the
