@@ -654,13 +654,16 @@ _NAMED: tuple[Group, ...] = (
         job_timeout=355,
         release=False,
     ),
-    # The calibration-marked tests elsewhere in the suite.
+    # The calibration-marked tests elsewhere in the suite, which no job
+    # ran before: 13 tests, of which 12 passed in 100 minutes on one busy
+    # local core (2 December 2026), the four-dimension joint fleet's still
+    # running then. Not yet timed on a runner, so the limits are wide.
     Group(
         "marked-elsewhere",
         tuple(ELSEWHERE),
         options="-m calibration",
-        job_timeout=120,
-        test_timeout=3600,
+        job_timeout=180,
+        test_timeout=7200,
     ),
     # The likelihood-ratio sweeps of the slow conformance families, in
     # three groups of about equal time: 11, 10 and 19 minutes.
