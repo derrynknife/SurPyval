@@ -31,6 +31,10 @@ v0.32 (unreleased)
   odds and recurrent frailty models) read it, its gradient and its
   parameters' bounds from ``RegionProblem``. Every likelihood-ratio
   bound is unchanged to the bit.
+- An offset, limited-failure, zero-inflated or hazard-ratio model's
+  likelihood-ratio searches (``ExtendedLikelihoodRatio``) read its
+  likelihood, bounds and functions from ``ExtendedProblem``. Every
+  likelihood-ratio bound is unchanged to the bit.
 - Every calibration study runs in the release run, before each version
   is published, including the two that had moved to a weekly run and the
   calibration-marked tests outside the calibration studies, which no job

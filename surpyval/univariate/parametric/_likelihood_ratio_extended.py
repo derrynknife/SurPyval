@@ -43,6 +43,7 @@ from scipy.special import ndtri as z
 from surpyval._likelihood_ratio.search import (
     _LR_RESOLVED,
     _LR_UNREACHABLE,
+    LikelihoodProblem,
     _LRCoord,
     _LRPath,
     _PsiBoundSearch,
@@ -124,6 +125,48 @@ class _OffsetStartSearch(_PsiBoundSearch):
         return psi_hat if want_lower else np.nan, upper
 
 
+class ExtendedProblem(LikelihoodProblem):
+    """The likelihood an ``ExtendedLikelihoodRatio``'s searches move
+    over: the model's, as a function of the vector ``phi`` of every
+    fitted parameter (``gamma``, the core parameters, ``lfp_p``, ``f0``),
+    with its known hazard ratio, within their declared bounds; and the
+    model's own functions at ``phi`` for a band. Read from ``searches``
+    as they are when asked."""
+
+    def __init__(self, searches: ExtendedLikelihoodRatio) -> None:
+        self.searches = searches
+
+    def full_neg_ll(self, theta: npt.NDArray) -> float:
+        e = self.searches
+        core, gamma, p, f0 = e._split(np.asarray(theta, dtype=float))
+        return float(
+            e.dist._neg_ll_func(e.surv_data, *core, gamma, f0, p, hr=e.hr)
+        )
+
+    def declared_bounds(self) -> list[tuple[Any, Any]]:
+        return self.searches._bounds
+
+    def limits(self) -> list[tuple[float, float]]:
+        # The offset's upper bound is already the data's (``_offset_upper``)
+        return [
+            (-np.inf if lo is None else lo, np.inf if hi is None else hi)
+            for lo, hi in self.searches._bounds
+        ]
+
+    def function(self, name: str) -> Callable[..., Any]:
+        """The model's own function ``name`` at ``phi``, ``f(x, *phi)``,
+        of the time itself (``gamma`` is in ``phi``: the mixin's searches
+        subtract the searches' ``gamma``, 0)."""
+        e = self.searches
+
+        def f(x: npt.NDArray, *phi: Any) -> Any:
+            with np.errstate(all="ignore"):
+                value = getattr(e._at(onp.asarray(phi)), name)(x)
+                return onp.atleast_1d(onp.asarray(value, dtype=onp.float64))
+
+        return f
+
+
 class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
     """The likelihood-ratio searches of a fitted offset, limited-failure
     or zero-inflated :class:`Parametric` model ``model``, over the vector
@@ -196,16 +239,21 @@ class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
     def _user_fixed_idx(self) -> set:
         return self._held
 
-    def _lr_lean_data(self) -> None:
-        return None
-
     def _lr_extended(self) -> None:
         # These are the searches over every fitted parameter already (a
         # hazard ratio, ``self.hr``, is in their likelihood and functions)
         return None
 
-    def _lr_plain(self) -> bool:
-        return False
+    def _lr_problem(self) -> ExtendedProblem:
+        """The likelihood the searches move over (``ExtendedProblem``),
+        kept (dropped when the searches pickle, as every ``_lr_``
+        attribute is). The mixin's hooks (``_lr_full_neg_ll``,
+        ``_lr_lean_data``, ``_lr_declared_bounds``, ``_lr_limits``,
+        ``_lr_plain``, ``_lr_function``) ask it."""
+        kept = self.__dict__.get("_lr_problem_kept")
+        if kept is None:
+            kept = self.__dict__["_lr_problem_kept"] = ExtendedProblem(self)
+        return kept
 
     def _split(self, phi: npt.NDArray) -> tuple[npt.NDArray, Any, Any, Any]:
         """``(core, gamma, p, f0)`` of the vector ``phi``."""
@@ -214,24 +262,6 @@ class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
         p = 1.0 if self._p_idx is None else phi[self._p_idx]
         f0 = 0.0 if self._f0_idx is None else phi[self._f0_idx]
         return core, gamma, p, f0
-
-    def _lr_full_neg_ll(self, theta: npt.NDArray) -> float:
-        core, gamma, p, f0 = self._split(np.asarray(theta, dtype=float))
-        return float(
-            self.dist._neg_ll_func(
-                self.surv_data, *core, gamma, f0, p, hr=self.hr
-            )
-        )
-
-    def _lr_declared_bounds(self) -> list[tuple[Any, Any]]:
-        return self._bounds
-
-    def _lr_limits(self) -> list[tuple[float, float]]:
-        # The offset's upper bound is already the data's (``_offset_upper``)
-        return [
-            (-np.inf if lo is None else lo, np.inf if hi is None else hi)
-            for lo, hi in self._bounds
-        ]
 
     def _at(self, phi: npt.NDArray) -> Any:
         """The model at ``phi`` (the copy ``_scratch``, set there)."""
@@ -244,18 +274,6 @@ class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
         # (``mean`` keeps what it computed)
         s.__dict__.pop("_mean", None)
         return s
-
-    def _lr_function(self, name: str) -> Callable[..., Any]:
-        """The model's own function ``name`` at ``phi``, ``f(x, *phi)``,
-        of the time itself (``gamma`` is in ``phi``: the mixin's searches
-        subtract this object's ``gamma``, 0)."""
-
-        def f(x: npt.NDArray, *phi: Any) -> Any:
-            with np.errstate(all="ignore"):
-                value = getattr(self._at(onp.asarray(phi)), name)(x)
-                return onp.atleast_1d(onp.asarray(value, dtype=onp.float64))
-
-        return f
 
     def _wald_covariance(self) -> npt.NDArray:
         """The scale the searches start from (``hess_inv``): the inverse
