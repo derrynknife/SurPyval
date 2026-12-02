@@ -18,6 +18,12 @@ from scipy.special import ndtri as z
 
 import surpyval as surv
 from surpyval import ParametricDistribution
+from surpyval._likelihood_ratio.search import (
+    _LN_MAX,
+    _LN_TINY,
+    central_gradient,
+    central_jacobian,
+)
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
@@ -68,13 +74,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from . import _hazard_ratio as _hr
-from ._likelihood_ratio import (
-    _LN_MAX,
-    _LN_TINY,
-    LikelihoodRatioMixin,
-    central_gradient,
-    central_jacobian,
-)
+from ._likelihood_ratio import LikelihoodRatioMixin
 from .probability_plotting import (
     adjust_heuristic,
     curve_plot_data,

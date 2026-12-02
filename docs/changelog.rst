@@ -14,6 +14,13 @@ v0.32 (unreleased)
   without its gradient, a zero-inflated model's) are held, at each of
   those levels, within budgets on the likelihoods they ask for and on
   their time.
+- The machinery every family's likelihood-ratio searches share (the
+  search coordinates, the walk out along a profile, the region search
+  of a band, the finite differences) moves, as it is, from the univariate
+  parametric module into one package-private engine,
+  ``surpyval/_likelihood_ratio/search.py``, which the parametric,
+  extended and regression searches all import from. Every
+  likelihood-ratio bound is unchanged to the bit.
 
 v0.31 (2 December 2026)
 -----------------------

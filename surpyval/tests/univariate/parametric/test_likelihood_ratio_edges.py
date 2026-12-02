@@ -22,6 +22,7 @@ from scipy.stats import poisson
 
 import surpyval as surv
 import surpyval.univariate.parametric._likelihood_ratio as likelihood_ratio
+from surpyval._likelihood_ratio import search
 from surpyval.tests._helpers import (
     fresh_conformance_fit,
     neg_ll_at,
@@ -837,9 +838,10 @@ def test_lr_band_is_nan_with_a_warning_when_every_search_fails(monkeypatch):
         x = np.array([np.nan, np.nan])
         fun = np.nan
 
-    monkeypatch.setattr(
-        _likelihood_ratio, "minimize", lambda *a, **k: Failed()
-    )
+    # Every search fails: the profiles' (the mixin's) and the band's
+    # (the engine's ``_PsiBoundSearch``)
+    for module in (_likelihood_ratio, search):
+        monkeypatch.setattr(module, "minimize", lambda *a, **k: Failed())
     with pytest.warns(RuntimeWarning, match="could not be found"):
         band = model.cb([5.0, 10.0], method="lr")
     assert np.isnan(band).all()

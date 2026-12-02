@@ -40,17 +40,17 @@ import numpy.typing as npt
 from scipy.optimize import brentq
 from scipy.special import ndtri as z
 
-from surpyval.utils.validation import BOUNDS, CB_ON, check_option
-from surpyval.utils.warnings import caller_stacklevel
-
-from ._likelihood_ratio import (
+from surpyval._likelihood_ratio.search import (
     _LR_RESOLVED,
     _LR_UNREACHABLE,
-    LikelihoodRatioMixin,
     _LRCoord,
     _LRPath,
     _PsiBoundSearch,
 )
+from surpyval.utils.validation import BOUNDS, CB_ON, check_option
+from surpyval.utils.warnings import caller_stacklevel
+
+from ._likelihood_ratio import LikelihoodRatioMixin
 
 #: A profile deviance at the closed edge of ``lfp_p`` or ``f0`` below this
 #: means the estimate is on the edge (``ExtendedLikelihoodRatio``): the
