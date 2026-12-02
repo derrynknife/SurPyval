@@ -26,8 +26,15 @@ refits a p-value is at most 0.1 for exactly 5 of 50 ranks):
   estimate with the entry times, the model's incidence conditioned the
   same way, latent times drawn beyond each unit's entry) must reject 10%
   (slack 0.01).
+
+Each design's replicates are drawn in turn from its one generator (the
+data, then the three bootstrap seeds), and fitted and bootstrapped on
+every core (``process_pool``, since 2 December 2026): a replicate's
+fit and refits take only its data and seeds, so its p-values are as
+they were when the replicates ran one at a time.
 """
 
+import os
 import warnings
 
 import numpy as np
@@ -35,7 +42,7 @@ import numpy as np
 import surpyval as sp
 from surpyval.diagnostics.competing_risks import incidence_bootstrap
 from surpyval.diagnostics.univariate import bootstrap
-from surpyval.tests.calibration._montecarlo import check_rate
+from surpyval.tests.calibration._montecarlo import check_rate, process_pool
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
 
 #: The code this study checks: a change to it re-runs the study in
@@ -65,13 +72,13 @@ def _data(rng, wrong):
     return np.minimum(first, cens), e.astype(object)
 
 
-def _p_values(rng, wrong):
-    x, e = _data(rng, wrong)
-    dist = sp.Weibull if wrong else {"a": sp.Weibull, "b": sp.LogNormal}
+def _p_values(x, e, seeds, dist, tl=None):
+    """The Anderson-Darling p-value of each cause and the incidence
+    test's, for one replicate's data and bootstrap seeds."""
+    entry = {} if tl is None else {"tl": tl}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = ParametricCompetingRisks.fit(x, e, dist=dist)
-        seeds = rng.integers(0, 2**63 - 1, size=3)
+        model = ParametricCompetingRisks.fit(x, e, **entry, dist=dist)
         gof = {
             k: bootstrap(model.models[k], N_BOOT, int(s))["p"]["AD"]
             for k, s in zip(("a", "b"), seeds)
@@ -80,16 +87,29 @@ def _p_values(rng, wrong):
     return gof, incidence
 
 
-def _rates(seed, wrong):
-    rng = np.random.default_rng(seed)
+def _count(replicates, dist):
+    """How often each cause's tests reject at ``ALPHA``, the replicates
+    (data, seeds, entry times) on every core."""
     gof = {"a": 0, "b": 0}
     incidence = {"a": 0, "b": 0}
-    for _ in range(REPS):
-        g, i = _p_values(rng, wrong)
-        for k in ("a", "b"):
-            gof[k] += g[k] <= ALPHA
-            incidence[k] += i[k] <= ALPHA
+    x, e, seeds, tl = zip(*replicates)
+    with process_pool(max_workers=min(os.cpu_count() or 1, 4)) as pool:
+        out = pool.map(_p_values, x, e, seeds, [dist] * len(x), tl)
+        for g, i in out:
+            for k in ("a", "b"):
+                gof[k] += g[k] <= ALPHA
+                incidence[k] += i[k] <= ALPHA
     return gof, incidence
+
+
+def _rates(seed, wrong):
+    rng = np.random.default_rng(seed)
+    replicates = []
+    for _ in range(REPS):
+        x, e = _data(rng, wrong)
+        replicates.append((x, e, rng.integers(0, 2**63 - 1, size=3), None))
+    dist = sp.Weibull if wrong else {"a": sp.Weibull, "b": sp.LogNormal}
+    return _count(replicates, dist)
 
 
 def test_parametric_competing_risks_checks_size():
@@ -135,22 +155,11 @@ def _entry_data(rng):
 
 def test_parametric_competing_risks_checks_size_with_delayed_entry():
     rng = np.random.default_rng(291)
-    gof = {"a": 0, "b": 0}
-    incidence = {"a": 0, "b": 0}
+    replicates = []
     for _ in range(REPS):
         x, e, tl = _entry_data(rng)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            model = ParametricCompetingRisks.fit(
-                x, e, tl=tl, dist={"a": sp.Weibull, "b": sp.LogNormal}
-            )
-            seeds = rng.integers(0, 2**63 - 1, size=3)
-            for k, s in zip(("a", "b"), seeds):
-                p = bootstrap(model.models[k], N_BOOT, int(s))["p"]["AD"]
-                gof[k] += p <= ALPHA
-            p = incidence_bootstrap(model, N_BOOT, int(seeds[2]))["p"]
-        for k in ("a", "b"):
-            incidence[k] += p[k] <= ALPHA
+        replicates.append((x, e, rng.integers(0, 2**63 - 1, size=3), tl))
+    gof, incidence = _count(replicates, {"a": sp.Weibull, "b": sp.LogNormal})
     for k in ("a", "b"):
         check_rate(
             gof[k], REPS, ALPHA, f"cause {k} AD size, entry", side="upper"

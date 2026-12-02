@@ -333,19 +333,27 @@ _NAMED: tuple[Group, ...] = (
             _c("test_coverage_distributional.py"),
         ),
     ),
-    # 52 minutes: the competing-risks size study with delayed entry, 47
-    # minutes on its own worker, is most of it.
+    # 52 minutes in one group, of which the parametric competing-risks
+    # studies 47, 28 and 19 minutes (one at a time on a worker each).
+    # Their replicates now run on every core (process_pool), so those
+    # have a group of their own without xdist: about 24 minutes (94
+    # core-minutes on four), the others about 10.
+    Group(
+        "diagnostics-competing-risks",
+        (_c("test_size_parametric_competing_risks_diagnostics.py"),),
+        workers="0",
+        test_timeout=3000,
+        job_timeout=55,
+    ),
     Group(
         "diagnostics-size",
         (
-            _c("test_size_parametric_competing_risks_diagnostics.py"),
             _c("test_size_distributional_diagnostics.py"),
             _c("test_size_bayes_diagnostics.py"),
             _c("test_diagnose_aalen.py"),
             _c("test_coverage_competing_risks_interval.py"),
         ),
-        test_timeout=5700,
-        job_timeout=105,
+        job_timeout=50,
     ),
     # 12 minutes; its replicates on every core.
     Group(
@@ -412,14 +420,16 @@ _NAMED: tuple[Group, ...] = (
         workers="0",
     ),
     # The joint model with a weight on its accumulated exposure: two
-    # studies of 200 fits, each fit fitted twice, one study a worker.
-    # 65 minutes: the exponential weight's 64 (the window's 36).
+    # studies of 200 fits, each fit fitted twice. 65 minutes with one
+    # study a worker (the exponential weight's 64, the window's 36); the
+    # replicates now run on every core (process_pool), so without
+    # xdist: about 25 minutes (100 core-minutes on four).
     Group(
         "joint-weight",
         (_c("test_coverage_joint_weight.py"),),
-        workers="2",
-        test_timeout=7500,
-        job_timeout=130,
+        workers="0",
+        test_timeout=3000,
+        job_timeout=70,
     ),
     # 7 and 14 minutes.
     Group("joint-causes", (_c("test_coverage_joint_causes.py"),)),
@@ -551,13 +561,13 @@ _NAMED: tuple[Group, ...] = (
     # The Laplace and simulation-based calibration of the Bayesian fits:
     # 68 minutes on two workers in one group, of which the gauge study
     # 45, the renewal studies 61 (four of 12 to 19) and the rest about
-    # 30, so three groups.
+    # 30, so three groups. The gauge study's repetitions now run on
+    # every core (process_pool), without xdist: about 12 minutes.
     Group(
         "new-bayes-gauge",
         (_c("test_sbc_process_bayes_gauge.py"),),
-        workers="1",
-        test_timeout=5700,
-        job_timeout=100,
+        workers="0",
+        job_timeout=50,
     ),
     Group(
         "new-bayes-renewal",

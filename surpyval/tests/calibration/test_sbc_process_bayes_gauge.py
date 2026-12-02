@@ -27,6 +27,8 @@ The readings are simulated from the process's definition (independent
 gamma increments, then rounded), not with the package's simulators.
 """
 
+import os
+
 import numpy as np
 import pytest
 from scipy import stats
@@ -34,6 +36,7 @@ from scipy import stats
 import surpyval as sp
 from surpyval.degradation import GammaProcess
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration._montecarlo import process_pool
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -71,35 +74,51 @@ def _pit(model, col, value):
     return float(w @ (model.posterior.points[:, col] < value))
 
 
+def _one(r, seed=SEED):
+    """Repetition ``r``'s PIT values (alpha, alpha with the gauge
+    ignored, B10), or why a fit was refused."""
+    rng = np.random.default_rng(seed + r)
+    truth = (
+        float(2.0 * np.exp(0.3 * rng.standard_normal())),
+        float(4.0 * np.exp(0.3 * rng.standard_normal())),
+    )
+    x, y, i = _readings(truth, rng)
+    try:
+        model = GammaProcess.fit_bayes(
+            x, y, i, THRESHOLD, y0=0.0, gauge=GAUGE, priors=PRIORS
+        )
+        naive = GammaProcess.fit_bayes(
+            x, y, i, THRESHOLD, y0=0.0, priors=PRIORS
+        )
+    except ValueError as err:
+        return None, str(err)[:160]
+    col = model.parameter_names.index("alpha")
+    exact = sp.degradation.GammaProcessModel(*truth, THRESHOLD)
+    b10 = model._life(None, None).quantile(0.1)
+    w = model.posterior.weights
+    pits = (
+        _pit(model, col, truth[0]),
+        _pit(naive, col, truth[0]),
+        float(w @ (b10 < exact.qf(0.1))),
+    )
+    return pits, None
+
+
 def run(reps=REPS, seed=SEED):
     """The PIT values of the checked quantities, by name, and the
-    refused fits."""
+    refused fits. The repetitions run on every core; each one's values
+    are its own seed's (``seed + r``) alone."""
     pits: dict = {"alpha": [], "b10": [], "alpha (gauge ignored)": []}
     refused = []
-    for r in range(reps):
-        rng = np.random.default_rng(seed + r)
-        truth = (
-            float(2.0 * np.exp(0.3 * rng.standard_normal())),
-            float(4.0 * np.exp(0.3 * rng.standard_normal())),
-        )
-        x, y, i = _readings(truth, rng)
-        try:
-            model = GammaProcess.fit_bayes(
-                x, y, i, THRESHOLD, y0=0.0, gauge=GAUGE, priors=PRIORS
-            )
-            naive = GammaProcess.fit_bayes(
-                x, y, i, THRESHOLD, y0=0.0, priors=PRIORS
-            )
-        except ValueError as err:
-            refused.append((r, str(err)[:160]))
+    with process_pool(max_workers=min(os.cpu_count() or 1, 4)) as pool:
+        out = list(pool.map(_one, range(reps), [seed] * reps))
+    for r, (values, error) in enumerate(out):
+        if values is None:
+            refused.append((r, error))
             continue
-        col = model.parameter_names.index("alpha")
-        pits["alpha"].append(_pit(model, col, truth[0]))
-        pits["alpha (gauge ignored)"].append(_pit(naive, col, truth[0]))
-        exact = sp.degradation.GammaProcessModel(*truth, THRESHOLD)
-        b10 = model._life(None, None).quantile(0.1)
-        w = model.posterior.weights
-        pits["b10"].append(float(w @ (b10 < exact.qf(0.1))))
+        pits["alpha"].append(values[0])
+        pits["alpha (gauge ignored)"].append(values[1])
+        pits["b10"].append(values[2])
     return {k: np.asarray(v) for k, v in pits.items()}, refused
 
 

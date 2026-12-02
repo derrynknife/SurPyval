@@ -21,6 +21,9 @@ v0.32 (unreleased)
   test holds the declarations to what the study uses. The groups are
   split by the 0.31 release run's times, and the calibration-marked tests
   outside the calibration studies, which no job ran, run weekly too.
+  Three studies that ran their replicates one at a time (the joint
+  model's weight, the gauge's calibration, the competing-risks
+  diagnostics) run them on every core, with the same numbers.
 
 v0.31 (2 December 2026)
 -----------------------

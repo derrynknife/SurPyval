@@ -44,8 +44,15 @@ within 0.41 sd, se / sd within 0.25 of 1):
   -0.12, 0.15, -0.16, 0.25, 0.05, 0.16; se / sd 0.93, 0.97, 1.01, 0.97,
   0.98, 1.03, 0.98, 1.02, 0.94. Every maximum verified; the true
   weight's AIC lower in 98.5%.
+
+The replicates run on every core (``process_pool``) since 2 December
+2026, the 0.31 release run having taken 64 minutes over the exponential
+weight's one at a time; each replicate's numbers are its seed's alone,
+and the first replicates' were checked identical, bit for bit, both
+ways.
 """
 
+import os
 import warnings
 
 import numpy as np
@@ -55,6 +62,7 @@ from surpyval import JointPH, Weibull
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
+    process_pool,
 )
 from surpyval.tests.univariate.joint._fleet import simulate_links
 
@@ -109,7 +117,9 @@ def replicate(seed, weight):
 @pytest.mark.parametrize("name", sorted(WEIGHTS))
 def test_joint_model_with_a_weight_recovers_and_covers(name):
     weight, first = WEIGHTS[name]
-    runs = [replicate(first + r, weight) for r in range(REPS)]
+    seeds = [first + r for r in range(REPS)]
+    with process_pool(max_workers=min(os.cpu_count() or 1, 4)) as pool:
+        runs = list(pool.map(replicate, seeds, [weight] * REPS))
     names = runs[0]["names"]
     verified = np.mean([r["maximum"] == "verified" for r in runs])
     wins = np.mean([r["weight_wins"] for r in runs])
