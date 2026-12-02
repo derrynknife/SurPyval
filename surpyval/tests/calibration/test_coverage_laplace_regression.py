@@ -27,6 +27,20 @@ from scipy import stats
 
 import surpyval as sp
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/univariate/parametric/distributions/lognormal.py",
+    "surpyval/univariate/parametric/distributions/normal.py",
+    "surpyval/univariate/regression/_fit_skeleton.py",
+    "surpyval/univariate/regression/_penalised_fit.py",
+    "surpyval/univariate/regression/_regression_fitter.py",
+    "surpyval/univariate/regression/accelerated_failure_time/",
+    "surpyval/univariate/regression/proportional_hazards/",
+    "surpyval/univariate/regression/regression_data.py",
+    "surpyval/univariate/regression/tvc_fit.py",
+)
+
 pytestmark = pytest.mark.calibration
 
 REPS = 300

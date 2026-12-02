@@ -59,9 +59,10 @@ where PyTorch is installed: it is not a dependency nor in
 ``requirements_dev.txt``, so these run in the release run's ``torch`` job
 and nowhere else unless you install it and ask.
 ``--run-calibration`` runs the statistical calibration studies (confidence
-interval coverage, test size and power, estimator bias; about 20 minutes on
-four cores), which the release pull request's full run also runs, on
-3.12. Each coverage check prints one line per cell (``-rP`` shows them for
+interval coverage, test size and power, estimator bias; hours on four
+cores now, so run a study, not all of them), which run weekly on ``dev``
+and, those whose code changed, in the release run (see "Calibration
+studies: weekly, and in the release when their code changed" below). Each coverage check prints one line per cell (``-rP`` shows them for
 passing tests), and the run ends with a "pooled calibration coverage"
 section: for every study and level, the mean coverage over its cells, the
 gap from nominal in points and how many cells fall below. A shortfall of a
@@ -454,10 +455,15 @@ in that release run (or locally when the maintainer asks for it).
    * - Pull request into ``main`` (the release)
      - lint, the conformance suite, the test suite across three
        interpreters (each split into six parts that run at once, with
-       the docstring examples; 3.12 measures coverage), the calibration
-       studies and scenario cards (on 3.12, in groups that run at
+       the docstring examples; 3.12 measures coverage), the check that
+       the latest weekly calibration run passed in the last eight days,
+       the calibration studies whose code changed since the commit it
+       tested and the scenario cards (on 3.12, in groups that run at
        once, chosen by the studies' measured times), the wheel check and
        the documentation build
+   * - Weekly on ``dev`` (Saturday 14:00 UTC), and by hand
+     - every calibration study and the scenario cards
+       (``.github/workflows/calibration-weekly.yml``)
    * - Merge into ``main``
      - none in this repository; Read the Docs rebuilds the hosted
        documentation
@@ -530,6 +536,40 @@ pushed:
 
       python scripts/check_all_pythons.py 3.11   # create .venvs/py3.11 once
       .venvs/py3.11/bin/python -m pytest surpyval/tests/univariate/parametric
+
+Calibration studies: weekly, and in the release when their code changed
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The calibration studies take about 20 runner-hours, so they are off the
+release's critical path (the maintainer's decision of 2 December 2026,
+``DECISIONS.md``). Every study runs weekly on ``dev``
+(``.github/workflows/calibration-weekly.yml``; by hand:
+``gh workflow run calibration-weekly.yml --ref dev``), and the run records
+the commit it tested. The release run's ``calibration / plan`` job fails
+unless the latest weekly run passed and is at most eight days old; it then
+re-runs only the studies whose code changed between the commit that run
+tested and the release, with the scenario cards. Before opening the
+release pull request, check that the latest weekly run is green and
+recent, or run it by hand on ``dev`` (it takes hours, the longest study
+over five) and fix what fails there.
+
+Both runs take their groups from ``.github/calibration_plan.py``
+(``python .github/calibration_plan.py since BASE HEAD`` prints the release
+run's choice, and why). A study's code is its own file, the test modules
+it imports, the shared code listed in ``SHARED`` (a change there re-runs
+every study), and what it declares in ``MODULES`` near its top, a tuple
+of paths: a directory ends in ``/``, a pattern has ``*``, any other is a
+file. A new study declares the packages of the models it checks;
+``surpyval/tests/test_calibration_plan.py`` fails when it declares
+nothing, when a class or function it uses (or a base class of one) is
+defined outside what it declares, and when one of its tests runs in no
+group or in two. A study not named in a group runs in ``rest``; one that
+takes long gets a group of its own, with its measured time and limits
+(``job_timeout`` about twice the group's time, ``test_timeout`` about
+twice its longest test's). A calibration-marked test outside
+``surpyval/tests/calibration`` is listed in the plan's ``ELSEWHERE`` with
+its code. Which group a study runs in changes no result: every seed is
+per study.
 
 Documentation
 -------------

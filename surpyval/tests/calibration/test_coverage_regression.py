@@ -40,6 +40,22 @@ from surpyval.tests.calibration._montecarlo import (
     process_pool,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/univariate/competing_risks/regression/",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+    "surpyval/univariate/regression/_fit_skeleton.py",
+    "surpyval/univariate/regression/_penalised_fit.py",
+    "surpyval/univariate/regression/_regression_fitter.py",
+    "surpyval/univariate/regression/accelerated_failure_time/",
+    "surpyval/univariate/regression/additive_hazards/",
+    "surpyval/univariate/regression/proportional_hazards/",
+    "surpyval/univariate/regression/proportional_odds/",
+    "surpyval/univariate/regression/regression_data.py",
+    "surpyval/univariate/regression/tvc_fit.py",
+)
+
 N = 200
 Z_CRIT = norm.ppf(0.975)
 

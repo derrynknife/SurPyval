@@ -14,6 +14,16 @@ v0.32 (unreleased)
   without its gradient, a zero-inflated model's) are held, at each of
   those levels, within budgets on the likelihoods they ask for and on
   their time.
+- The calibration studies run weekly on ``dev``, every one of them; the
+  release run needs the latest weekly run to have passed in the last
+  eight days and re-runs only the studies whose code changed since the
+  commit it tested. Each study declares that code (``MODULES``), and a
+  test holds the declarations to what the study uses. The groups are
+  split by the 0.31 release run's times, and the calibration-marked tests
+  outside the calibration studies, which no job ran, run weekly too.
+  Three studies that ran their replicates one at a time (the joint
+  model's weight, the gauge's calibration, the competing-risks
+  diagnostics) run them on every core, with the same numbers.
 
 v0.31 (2 December 2026)
 -----------------------

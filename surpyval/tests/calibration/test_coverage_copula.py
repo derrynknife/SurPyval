@@ -36,6 +36,16 @@ from surpyval import KaplanMeier, Weibull
 from surpyval import multivariate as mv
 from surpyval.tests.calibration._montecarlo import check_coverage
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/multivariate/parametric/copula/",
+    "surpyval/univariate/nonparametric/kaplan_meier.py",
+    "surpyval/univariate/nonparametric/nonparametric_fitter.py",
+    "surpyval/univariate/parametric/distributions/gumbel.py",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+)
+
 N = 200
 REPS = 200
 MARGINS = [Weibull.from_params([10.0, 2.0]), Weibull.from_params([20.0, 3.0])]

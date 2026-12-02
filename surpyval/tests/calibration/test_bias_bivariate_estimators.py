@@ -29,6 +29,15 @@ from surpyval.tests.multivariate.test_bivariate_estimators import (
     _simulate,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/multivariate/",
+    "surpyval/univariate/nonparametric/kaplan_meier.py",
+    "surpyval/univariate/nonparametric/nonparametric_fitter.py",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+)
+
 
 @pytest.mark.parametrize("N", [200, 400])
 def test_bias_common_censoring(N):
