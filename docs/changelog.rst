@@ -1,5 +1,15 @@
 Changelog
 ==
+v0.32 (unreleased)
+------------------
+
+**Maintenance**
+
+- The option sweeps' property tests of one case's bound
+  (``test_options.py``) run in one ``--shard`` part and, with
+  ``--dist loadgroup`` (now in CI), in one worker, so each bound is
+  computed once for all of them. Every check still runs on every case.
+
 v0.31 (2 December 2026)
 -----------------------
 

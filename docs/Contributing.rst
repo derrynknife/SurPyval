@@ -35,12 +35,17 @@ To run the tests as continuous integration does:
 
 .. code-block:: bash
 
-    python -m pytest -n auto --run-ml
+    python -m pytest -n auto --dist loadgroup --run-ml
     python -m pytest --doctest-modules surpyval --ignore=surpyval/tests
 
 The first line is the test suite (``-n auto`` spreads it over your cores, and
 ``--run-ml`` includes the slow survival tree and forest tests, which are
-skipped by default). The second executes the ``>>>`` examples in the
+skipped by default). ``--dist loadgroup`` runs the option sweeps'
+property tests of one case's bound (``test_options.py``, one parametrize
+id) in one worker (``_shared_unit`` in the root ``conftest.py``), so they
+read the bounds one of them computed rather than each worker computing
+them again; under the default ``--dist load`` the results are the same,
+only slower. The second executes the ``>>>`` examples in the
 docstrings and checks their printed output, so a docstring example is a
 tested promise like any other.
 
@@ -493,7 +498,9 @@ calibration studies have a per-test limit too (pytest-timeout), so a test
 that hangs fails with its name and stack instead of holding the release.
 The suite's six parts per interpreter are balanced by recorded test times
 when ``.github/test_durations.json`` exists, and split by a hash of the
-test id otherwise. Each release run records the times: download its
+test id otherwise; the option sweeps' tests of one case's bound always
+share a part.
+Each release run records the times: download its
 ``test-durations`` artifact (from the ``coverage`` job) and commit it as
 ``.github/test_durations.json`` to refresh the balance. A test added since
 counts as the median time, so the file only needs refreshing when the
@@ -501,7 +508,7 @@ parts drift apart. Locally:
 
 .. code-block:: bash
 
-    python -m pytest -n auto --shard=2/4 \
+    python -m pytest -n auto --dist loadgroup --shard=2/4 \
         --shard-durations=.github/test_durations.json \
         --store-durations=times.json
 

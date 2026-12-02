@@ -13,6 +13,16 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-02
+
+### The option sweeps compute each bound once (2 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `test_options.py` keeps its property tests as they are (one test function a property; ids, marks and xfails unchanged). The root conftest's `_shared_unit` reads a (case, bound) pair from the test id (a module in `SHARED_BY_PARAMETER`, the parametrize id): `--shard` places a unit's tests in one part, balanced by their summed recorded times, and under `--dist loadgroup` (now in CI) a scheduler of its own (`pytest_xdist_make_scheduler`) runs them in one worker. | proposed | The bounds were already cached in the process, but under `--dist load` and the time-balanced shards the tests of a pair landed in different workers and parts and each computed them again. Folding the properties into one test a pair (subtests) would have lost the per-property xfail and `slow` marks and the property in the test id. `xdist_group` marks were the first choice, but xdist 3.8 groups by renaming the test, which pytest 9.2 ignores, so they grouped nothing; the controller sees only test ids, hence the id rule. Without `--dist loadgroup` (a plain `-n auto`) the results are the same, only slower. | done |
+
+---
+
 ## 2026-12-01
 
 ### Sampling stays with PyMC (1 Dec 2026)
