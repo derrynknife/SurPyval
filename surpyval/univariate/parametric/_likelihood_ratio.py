@@ -38,6 +38,7 @@ from surpyval._likelihood_ratio.search import (
     _LR_MEMO_SIZE,
     _LR_NOISE,
     _LR_RESOLVED,
+    LikelihoodProblem,
     _lr_follow_valley,
     _lr_walk,
     _LRCoord,
@@ -109,6 +110,202 @@ def _lean_log_likelihood(dist: Any, lean: tuple, theta: Any) -> Any:
 _lean_ll_gradient = grad(_lean_log_likelihood, 2)
 
 
+class ParametricProblem(LikelihoodProblem):
+    """The likelihood a plain :class:`Parametric` model's searches move
+    over (``LikelihoodProblem``): the distribution's, on the model's data,
+    at its offset, zero inflation, limited failure proportion and hazard
+    ratio, read from ``model`` as they are when asked. Where the data and
+    the distribution allow it, the searches evaluate it lean, without the
+    distribution's guards (``lean_data``).
+
+    ``LikelihoodRatioMixin._lr_problem`` keeps one per model; its hooks
+    (``_lr_full_neg_ll``, ``_lr_lean_data`` and the rest) ask it. An offset,
+    limited-failure, zero-inflated or hazard-ratio model's searches are
+    ``ExtendedLikelihoodRatio``'s, which answer those hooks themselves.
+    """
+
+    def __init__(self, model: Any) -> None:
+        self.model = model
+        # The lean data and the data they are of (``lean_data``)
+        self._lean: tuple | None = None
+
+    def full_neg_ll(self, theta: npt.NDArray) -> float:
+        """The negative log-likelihood at ``theta`` where there is no lean
+        one (``_lr_lean_data``): the distribution's own. (A regression
+        model's searches supply theirs, ``RegressionLikelihoodRatio``.)"""
+        m = self.model
+        return float(
+            m.dist._neg_ll_func(
+                m.surv_data,
+                *theta,
+                m.gamma,
+                m.f0,
+                m.lfp_p,
+                hr=getattr(m, "hr", 1.0),
+            )
+        )
+
+    def lean_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray:
+        """The gradient of the log-likelihood at core parameters
+        ``theta``, autograd's through the lean likelihood
+        (``_lean_ll_gradient``), for the searches of a band
+        (``_PsiBoundSearch.dev_grad_u``); only where there is a lean
+        likelihood (``_lr_lean_data``)."""
+        m = self.model
+        return np.asarray(
+            _lean_ll_gradient(m.dist, self.lean_data(), theta),
+            dtype=float,
+        )
+
+    def declared_bounds(self) -> list[tuple[Any, Any]]:
+        """The declared ``(lower, upper)`` of each parameter the searches
+        move (``None`` for no bound): the distribution's."""
+        m = self.model
+        return list(m.dist.bounds)
+
+    def plain(self) -> bool:
+        """Whether the likelihood-ratio searches may evaluate the
+        distribution's formulas without their guards where the data or
+        query are inside its support and not missing (see
+        ``_lr_lean_data``): a continuous distribution of
+        ``ParametricFitter``'s, with a support that does not depend on its
+        parameters, and no offset, zero inflation or limited failure
+        population."""
+        m = self.model
+        from .parametric_fitter import ParametricFitter
+
+        dist = m.dist
+        if not isinstance(dist, ParametricFitter) or dist.discrete:
+            return False
+        if getattr(m, "hr", 1.0) != 1:
+            # The lean terms are the likelihood's without a hazard ratio
+            return False
+        lo, hi = (float(v) for v in dist.support)
+        return (
+            not (np.isnan(lo) or np.isnan(hi))
+            and m.gamma == 0
+            and m.f0 == 0
+            and m.lfp_p == 1
+        )
+
+    def function(self, name: str) -> Callable[..., Any]:
+        """The distribution's function ``name`` as the likelihood-ratio
+        band evaluates it, ``f(x, *theta)``: without its guards where
+        every ``x`` is inside the support (which they leave unchanged
+        there; see ``_lr_lean_data``), and as it is otherwise."""
+        m = self.model
+        full = getattr(m.dist, name)
+        if not self.plain():
+            return full
+        dist = m.dist
+        raw = _unguarded(dist, name)
+        lo, hi = (float(v) for v in dist.support)
+
+        def f(x: npt.NDArray, *theta: Any) -> Any:
+            # (False for a missing x, which takes the full path.)
+            if (x >= lo).all() and (x <= hi).all():
+                return raw(dist, x, *theta)
+            return full(x, *theta)
+
+        return f
+
+    def lean_data(self) -> tuple | None:
+        """The data of the lean likelihood the likelihood-ratio searches
+        evaluate (``_lean_neg_ll``), or ``None`` where they use the
+        distribution's own ``_neg_ll_func``.
+
+        The searches take thousands of evaluations, and most of each one's
+        time went on checks that cannot change its value on these data:
+        every observation inside the support, none missing (the guards of
+        ``_support_guarded`` and ``_array_inputs``), and no offset, zero
+        inflation or limited failure population (the terms they add are
+        exactly 0). The lean likelihood calls the distribution's own
+        formulas without them, on the same arrays, in the same order, so
+        its value is the same to the last bit, about 2.5 times as fast
+        (#519). Interval-censored and truncated windows are evaluated as
+        ``ll_interval_or_truncated`` evaluates them, with its tail forms
+        (``_window_log_likelihood``), from the data's part of it kept once
+        (``_window_inputs``) and with the functions unwrapped: a Weibull's
+        likelihood on six interval-censored units took 243 us, against 43
+        us on 1000 exact ones (#602). A discrete distribution, a support
+        that depends on the parameters (the Uniform's), or data outside
+        the support or missing take the full path.
+        """
+        m = self.model
+        data = m.surv_data
+        kept = self._lean
+        if kept is not None and kept[0] is data:
+            return kept[1]
+        lean = None
+        plain = self.plain()
+        if plain:
+            lo, hi = (float(v) for v in m.dist.support)
+            terms = []
+            for x, n in (
+                (data.x_o, data.n_o),
+                (data.x_r, data.n_r),
+                (data.x_l, data.n_l),
+            ):
+                x = np.atleast_1d(np.array(x))
+                inside = not np.any(np.isnan(x)) and not (
+                    np.any(x < lo) or np.any(x > hi)
+                )
+                plain = plain and inside
+                terms.append(
+                    None if x.size == 0 else (x - m.gamma, np.asarray(n))
+                )
+            windows: list[tuple | None] = []
+            for xl, xr, n in (
+                (data.x_il, data.x_ir, data.n_i),
+                (data.tl_unique, data.tr_unique, data.n_t_unique),
+            ):
+                if np.size(xl) == 0:
+                    windows.append(None)
+                    continue
+                # As ``ll_interval_or_truncated`` takes them (its
+                # ``_check_x_not_empty``), and its data part kept
+                xl = np.atleast_1d(np.array(xl))
+                inputs = m.dist._window_inputs(xl, xr, m.gamma, m.params)
+                safe = np.concatenate(inputs[-2:])
+                plain = plain and not (
+                    np.any(np.isnan(safe))
+                    or np.any(safe < lo)
+                    or np.any(safe > hi)
+                )
+                windows.append((inputs, n))
+            if plain:
+                lean = (*terms, *windows, (m.gamma, m.f0, m.lfp_p))
+        self._lean = (data, lean)
+        return lean
+
+    def limits(self) -> list[tuple[float, float]]:
+        """``(lower, upper)`` of each core parameter for the
+        likelihood-ratio searches: its declared bounds, and for a
+        parameter that is an edge of the support (the Uniform's and the
+        4-parameter Beta's ``a`` and ``b``) the data's extremes, beyond
+        which the likelihood is 0. The searches could not follow that
+        cliff: a Uniform band stalled at the estimate (#421)."""
+        m = self.model
+        limits = [
+            (-np.inf if lo is None else lo, np.inf if hi is None else hi)
+            for lo, hi in self.declared_bounds()
+        ]
+        support = np.asarray(
+            getattr(m.dist, "support", (0.0, 0.0)), dtype=float
+        )
+        if np.any(np.isnan(support)):
+            x = np.asarray(m.surv_data.x, dtype=float)
+            x = x[np.isfinite(x)]
+            i_lo, i_hi = m.dist.support_param_index
+            if np.isnan(support[0]):
+                lo, hi = limits[i_lo]
+                limits[i_lo] = (lo, min(hi, float(x.min())))
+            if np.isnan(support[1]):
+                lo, hi = limits[i_hi]
+                limits[i_hi] = (max(lo, float(x.max())), hi)
+        return limits
+
+
 class LikelihoodRatioMixin:
     """The likelihood-ratio bounds of a :class:`Parametric` model.
 
@@ -156,6 +353,15 @@ class LikelihoodRatioMixin:
         return {
             k: v for k, v in self.__dict__.items() if not k.startswith("_lr_")
         }
+
+    def _lr_problem(self) -> ParametricProblem:
+        """The likelihood the searches move over (``ParametricProblem``),
+        kept on the model (dropped when it pickles, as every ``_lr_``
+        attribute is)."""
+        kept = self.__dict__.get("_lr_problem_kept")
+        if kept is None:
+            kept = self.__dict__["_lr_problem_kept"] = ParametricProblem(self)
+        return kept
 
     def _lr_support(self) -> Callable[[npt.NDArray], npt.NDArray] | None:
         """A vector function of the core parameters that is ``>= 0`` where
@@ -307,30 +513,12 @@ class LikelihoodRatioMixin:
         return nll
 
     def _lr_full_neg_ll(self, theta: npt.NDArray) -> float:
-        """The negative log-likelihood at ``theta`` where there is no lean
-        one (``_lr_lean_data``): the distribution's own. (A regression
-        model's searches supply theirs, ``RegressionLikelihoodRatio``.)"""
-        return float(
-            self.dist._neg_ll_func(
-                self.surv_data,
-                *theta,
-                self.gamma,
-                self.f0,
-                self.lfp_p,
-                hr=getattr(self, "hr", 1.0),
-            )
-        )
+        """``ParametricProblem.full_neg_ll``."""
+        return self._lr_problem().full_neg_ll(theta)
 
     def _lr_lean_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray:
-        """The gradient of the log-likelihood at core parameters
-        ``theta``, autograd's through the lean likelihood
-        (``_lean_ll_gradient``), for the searches of a band
-        (``_PsiBoundSearch.dev_grad_u``); only where there is a lean
-        likelihood (``_lr_lean_data``)."""
-        return np.asarray(
-            _lean_ll_gradient(self.dist, self._lr_lean_data(), theta),
-            dtype=float,
-        )
+        """``ParametricProblem.lean_ll_gradient``."""
+        return self._lr_problem().lean_ll_gradient(theta)
 
     def _lr_neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
         """The exact gradient of the negative log-likelihood at core
@@ -345,123 +533,20 @@ class LikelihoodRatioMixin:
         return False
 
     def _lr_declared_bounds(self) -> list[tuple[Any, Any]]:
-        """The declared ``(lower, upper)`` of each parameter the searches
-        move (``None`` for no bound): the distribution's."""
-        return list(self.dist.bounds)
+        """``ParametricProblem.declared_bounds``."""
+        return self._lr_problem().declared_bounds()
 
     def _lr_plain(self) -> bool:
-        """Whether the likelihood-ratio searches may evaluate the
-        distribution's formulas without their guards where the data or
-        query are inside its support and not missing (see
-        ``_lr_lean_data``): a continuous distribution of
-        ``ParametricFitter``'s, with a support that does not depend on its
-        parameters, and no offset, zero inflation or limited failure
-        population."""
-        from .parametric_fitter import ParametricFitter
-
-        dist = self.dist
-        if not isinstance(dist, ParametricFitter) or dist.discrete:
-            return False
-        if getattr(self, "hr", 1.0) != 1:
-            # The lean terms are the likelihood's without a hazard ratio
-            return False
-        lo, hi = (float(v) for v in dist.support)
-        return (
-            not (np.isnan(lo) or np.isnan(hi))
-            and self.gamma == 0
-            and self.f0 == 0
-            and self.lfp_p == 1
-        )
+        """``ParametricProblem.plain``."""
+        return self._lr_problem().plain()
 
     def _lr_function(self, name: str) -> Callable[..., Any]:
-        """The distribution's function ``name`` as the likelihood-ratio
-        band evaluates it, ``f(x, *theta)``: without its guards where
-        every ``x`` is inside the support (which they leave unchanged
-        there; see ``_lr_lean_data``), and as it is otherwise."""
-        full = getattr(self.dist, name)
-        if not self._lr_plain():
-            return full
-        dist = self.dist
-        raw = _unguarded(dist, name)
-        lo, hi = (float(v) for v in dist.support)
-
-        def f(x: npt.NDArray, *theta: Any) -> Any:
-            # (False for a missing x, which takes the full path.)
-            if (x >= lo).all() and (x <= hi).all():
-                return raw(dist, x, *theta)
-            return full(x, *theta)
-
-        return f
+        """``ParametricProblem.function``."""
+        return self._lr_problem().function(name)
 
     def _lr_lean_data(self) -> tuple | None:
-        """The data of the lean likelihood the likelihood-ratio searches
-        evaluate (``_lean_neg_ll``), or ``None`` where they use the
-        distribution's own ``_neg_ll_func``.
-
-        The searches take thousands of evaluations, and most of each one's
-        time went on checks that cannot change its value on these data:
-        every observation inside the support, none missing (the guards of
-        ``_support_guarded`` and ``_array_inputs``), and no offset, zero
-        inflation or limited failure population (the terms they add are
-        exactly 0). The lean likelihood calls the distribution's own
-        formulas without them, on the same arrays, in the same order, so
-        its value is the same to the last bit, about 2.5 times as fast
-        (#519). Interval-censored and truncated windows are evaluated as
-        ``ll_interval_or_truncated`` evaluates them, with its tail forms
-        (``_window_log_likelihood``), from the data's part of it kept once
-        (``_window_inputs``) and with the functions unwrapped: a Weibull's
-        likelihood on six interval-censored units took 243 us, against 43
-        us on 1000 exact ones (#602). A discrete distribution, a support
-        that depends on the parameters (the Uniform's), or data outside
-        the support or missing take the full path.
-        """
-        data = self.surv_data
-        kept = self.__dict__.get("_lr_lean")
-        if kept is not None and kept[0] is data:
-            return kept[1]
-        lean = None
-        plain = self._lr_plain()
-        if plain:
-            lo, hi = (float(v) for v in self.dist.support)
-            terms = []
-            for x, n in (
-                (data.x_o, data.n_o),
-                (data.x_r, data.n_r),
-                (data.x_l, data.n_l),
-            ):
-                x = np.atleast_1d(np.array(x))
-                inside = not np.any(np.isnan(x)) and not (
-                    np.any(x < lo) or np.any(x > hi)
-                )
-                plain = plain and inside
-                terms.append(
-                    None if x.size == 0 else (x - self.gamma, np.asarray(n))
-                )
-            windows: list[tuple | None] = []
-            for xl, xr, n in (
-                (data.x_il, data.x_ir, data.n_i),
-                (data.tl_unique, data.tr_unique, data.n_t_unique),
-            ):
-                if np.size(xl) == 0:
-                    windows.append(None)
-                    continue
-                # As ``ll_interval_or_truncated`` takes them (its
-                # ``_check_x_not_empty``), and its data part kept
-                xl = np.atleast_1d(np.array(xl))
-                inputs = self.dist._window_inputs(
-                    xl, xr, self.gamma, self.params
-                )
-                safe = np.concatenate(inputs[-2:])
-                plain = plain and not (
-                    np.any(np.isnan(safe))
-                    or np.any(safe < lo)
-                    or np.any(safe > hi)
-                )
-                windows.append((inputs, n))
-            if plain:
-                lean = (*terms, *windows, (self.gamma, self.f0, self.lfp_p))
-        self.__dict__["_lr_lean"] = (data, lean)
-        return lean
+        """``ParametricProblem.lean_data``."""
+        return self._lr_problem().lean_data()
 
     def _lr_coords(self) -> tuple[list[_LRCoord], list[tuple[Any, Any]]]:
         """Each core parameter's likelihood-ratio search coordinate
@@ -636,30 +721,8 @@ class LikelihoodRatioMixin:
         return best
 
     def _lr_limits(self) -> list[tuple[float, float]]:
-        """``(lower, upper)`` of each core parameter for the
-        likelihood-ratio searches: its declared bounds, and for a
-        parameter that is an edge of the support (the Uniform's and the
-        4-parameter Beta's ``a`` and ``b``) the data's extremes, beyond
-        which the likelihood is 0. The searches could not follow that
-        cliff: a Uniform band stalled at the estimate (#421)."""
-        limits = [
-            (-np.inf if lo is None else lo, np.inf if hi is None else hi)
-            for lo, hi in self._lr_declared_bounds()
-        ]
-        support = np.asarray(
-            getattr(self.dist, "support", (0.0, 0.0)), dtype=float
-        )
-        if np.any(np.isnan(support)):
-            x = np.asarray(self.surv_data.x, dtype=float)
-            x = x[np.isfinite(x)]
-            i_lo, i_hi = self.dist.support_param_index
-            if np.isnan(support[0]):
-                lo, hi = limits[i_lo]
-                limits[i_lo] = (lo, min(hi, float(x.min())))
-            if np.isnan(support[1]):
-                lo, hi = limits[i_hi]
-                limits[i_hi] = (max(lo, float(x.max())), hi)
-        return limits
+        """``ParametricProblem.limits``."""
+        return self._lr_problem().limits()
 
     def _param_cb_lr(
         self, name: str, alpha_ci: float, bound: str

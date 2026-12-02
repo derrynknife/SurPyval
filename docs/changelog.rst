@@ -21,6 +21,11 @@ v0.32 (unreleased)
   ``surpyval/_likelihood_ratio/search.py``, which the parametric,
   extended and regression searches all import from. Every
   likelihood-ratio bound is unchanged to the bit.
+- A plain parametric model's likelihood-ratio searches read its
+  likelihood (full and lean), its parameters' bounds and the data's
+  limits from one object, ``ParametricProblem``, the first family on
+  the engine's ``LikelihoodProblem``. Every likelihood-ratio bound is
+  unchanged to the bit.
 - Every calibration study runs in the release run, before each version
   is published, including the two that had moved to a weekly run and the
   calibration-marked tests outside the calibration studies, which no job

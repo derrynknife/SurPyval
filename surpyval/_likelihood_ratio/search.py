@@ -1978,3 +1978,51 @@ class _PsiBoundSearch:
             self.unsettled.add(far_psi)
             return far_psi
         return np.nan
+
+
+class LikelihoodProblem:
+    """What a likelihood-ratio search moves over: the negative
+    log-likelihood of a fitted model as a function of its parameters,
+    with each parameter's declared bounds and the limits the data set.
+
+    A family's searches give one of these in place of answering the
+    ``_lr_*`` hooks on themselves (``DECISIONS.md``, "One likelihood-ratio
+    search engine"): ``ParametricProblem`` is a plain parametric model's.
+    The engine's own code (the memo of likelihoods, the guard against a
+    likelihood above the fit's, the coordinates, the walks and the region
+    searches) stays with the searches.
+    """
+
+    def full_neg_ll(self, theta: npt.NDArray) -> float:
+        """The negative log-likelihood at the parameters ``theta``."""
+        raise NotImplementedError
+
+    def lean_data(self) -> tuple | None:
+        """The data of a faster form of the same likelihood, to the bit,
+        or ``None`` for none."""
+        return None
+
+    def lean_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray:
+        """The gradient of the log-likelihood at ``theta`` through the
+        lean form (only where ``lean_data`` gives one)."""
+        raise NotImplementedError
+
+    def declared_bounds(self) -> list[tuple[Any, Any]]:
+        """Each parameter's declared ``(lower, upper)``, ``None`` for no
+        bound."""
+        raise NotImplementedError
+
+    def limits(self) -> list[tuple[float, float]]:
+        """Each parameter's ``(lower, upper)`` for the searches: its
+        declared bounds, narrowed where the data bound it."""
+        raise NotImplementedError
+
+    def plain(self) -> bool:
+        """Whether a function of the model may be evaluated without its
+        guards inside its support (``function``)."""
+        return False
+
+    def function(self, name: str) -> Callable[..., Any]:
+        """The model's function ``name`` as a band evaluates it,
+        ``f(x, *theta)``."""
+        raise NotImplementedError
