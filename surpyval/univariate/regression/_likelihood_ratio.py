@@ -22,13 +22,15 @@ import numpy.typing as npt
 from scipy.special import expit
 from scipy.special import ndtri as z
 
-from surpyval.univariate.parametric._likelihood_ratio import (
-    LikelihoodRatioMixin,
+from surpyval._likelihood_ratio.search import (
     LRPath,
     central_gradient,
     lr_gradient_in,
     lr_walk,
     warn_unsettled,
+)
+from surpyval.univariate.parametric._likelihood_ratio import (
+    LikelihoodRatioMixin,
 )
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option

@@ -1591,9 +1591,7 @@ class LifeAtUsage:
         >>> round(res["lower"], 1) < round(res["rmst"], 1) < res["upper"]
         True
         """
-        from surpyval.univariate.parametric._likelihood_ratio import (
-            central_jacobian,
-        )
+        from surpyval._likelihood_ratio.search import central_jacobian
 
         check_alpha_ci(alpha_ci)
         tau = _check_tau(tau)
