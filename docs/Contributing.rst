@@ -274,7 +274,24 @@ in place of all that, every likelihood-ratio bound the registry declares
 at each level of the option sweep (``alpha_ci`` of 0.01, 0.05 and 0.2)
 and each side, with each call's seconds beside it, which ``compare``
 leaves out: a change to the likelihood-ratio searches compares these.
-They take hours; ``--only`` records a few cases at a time.
+They take hours (about 11,000 s of work, an hour and a half on two
+cores), so record them with ``--parts``, which keeps each case's record
+in a directory as it finishes; if the run is stopped, the same command
+goes on where it left off, and writes the snapshot once every case is
+in. Record the baseline from the base commit in a worktree of its own
+(one BLAS thread is set by the script):
+
+.. code-block:: bash
+
+    git worktree add --detach ../base origin/<base branch>
+    python ../base/scripts/refactor/snapshot.py record /tmp/lr-before.json \
+        --lr -j 2 --parts /tmp/lr-before
+    python scripts/refactor/snapshot.py record /tmp/lr-after.json \
+        --lr -j 2 --parts /tmp/lr-after
+    python scripts/refactor/snapshot.py compare /tmp/lr-before.json \
+        /tmp/lr-after.json
+
+``--only`` records some cases alone (the ones a change can reach).
 
 Floats are stored exactly, so ``compare`` is bit-exact unless given
 ``--rtol``. A pure move or merge must compare clean. Splitting a function
