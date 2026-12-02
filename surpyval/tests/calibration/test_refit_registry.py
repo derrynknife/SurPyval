@@ -72,6 +72,18 @@ import pytest
 from surpyval.tests.calibration._montecarlo import Z_TOL, check_bias
 from surpyval.tests.conformance import registry as reg
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py). It refits every
+#: model the conformance registry can simulate from.
+MODULES = (
+    "surpyval/*.py",
+    "surpyval/degradation/",
+    "surpyval/diagnostics/",
+    "surpyval/multistate/",
+    "surpyval/recurrent/",
+    "surpyval/univariate/",
+)
+
 CASE_BY_NAME = reg.CASE_BY_NAME
 
 

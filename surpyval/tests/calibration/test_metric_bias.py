@@ -33,6 +33,10 @@ from surpyval import SurpyvalData
 from surpyval.metrics import auc_td, brier_score, dynamic_auc, dynamic_brier
 from surpyval.tests.calibration._montecarlo import Z_TOL
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = ("surpyval/metrics/",)
+
 LEVELS = np.array([0.0, 1.0, 2.0])
 RATE = 0.15 * np.exp(0.5 * LEVELS)  # event hazard per level
 CENSOR_RATE = 0.08

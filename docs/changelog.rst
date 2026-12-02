@@ -21,6 +21,20 @@ v0.32 (unreleased)
   ``surpyval/_likelihood_ratio/search.py``, which the parametric,
   extended and regression searches all import from. Every
   likelihood-ratio bound is unchanged to the bit.
+- Every calibration study runs in the release run, before each version
+  is published, including the two that had moved to a weekly run and the
+  calibration-marked tests outside the calibration studies, which no job
+  ran; the groups are split by the 0.31 release run's times. A later run
+  of the same release (after a fix) re-runs only the studies whose
+  declared code (``MODULES``, checked by a test against what each study
+  uses) changed since every study last passed.
+  Three studies that ran their replicates one at a time (the joint
+  model's weight, the gauge's calibration, the competing-risks
+  diagnostics) run them on every core, with the same numbers.
+- The option sweeps' property tests of one case's bound
+  (``test_options.py``) run in one ``--shard`` part and, with
+  ``--dist loadgroup`` (now in CI), in one worker, so each bound is
+  computed once for all of them. Every check still runs on every case.
 
 v0.31 (2 December 2026)
 -----------------------

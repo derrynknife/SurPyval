@@ -33,6 +33,10 @@ from surpyval.recurrent import (
 from surpyval.tests.calibration._montecarlo import check_coverage
 from surpyval.tests.recurrent import _maturity_sims as sims
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = ("surpyval/recurrent/maturity_projection.py",)
+
 REPS, N_BOOT, NOMINAL = 400, 400, 0.9
 TARGETS = ("realised", "expected")
 
