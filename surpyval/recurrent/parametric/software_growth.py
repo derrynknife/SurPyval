@@ -19,7 +19,10 @@ from typing import Any
 import numpy as np
 from scipy.optimize import minimize_scalar
 
-from surpyval.utils.event_history_data import EventHistoryData
+from surpyval.utils.event_history_data import (
+    EventHistoryData,
+    refuses_unmodelled_data,
+)
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -171,6 +174,7 @@ class GrowthNHPPFitter(NHPPFitter):
     #: Removed in v0.30: ``fit`` takes the data object itself.
     fit_from_recurrent_data = RemovedName("call fit(data)", "0.30")
 
+    @refuses_unmodelled_data
     def _fit_from_recurrent_data(
         self,
         data: EventHistoryData,

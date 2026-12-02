@@ -52,6 +52,10 @@ v0.32 (unreleased)
   (``test_options.py``) run in one ``--shard`` part and, with
   ``--dist loadgroup`` (now in CI), in one worker, so each bound is
   computed once for all of them. Every check still runs on every case.
+- Every internal recurrent fit (``_fit_from_recurrent_data`` and the
+  Bayes targets) reads a ``SurpyvalData`` with units as the public
+  ``fit`` does, in one place, so a model's ``data`` or a simulation's
+  can be refitted as it is.
 
 v0.31 (2 December 2026)
 -----------------------

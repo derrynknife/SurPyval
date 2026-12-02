@@ -2283,17 +2283,34 @@ def _refuse_what_fit_cannot_take(
 
 
 def refuses_unmodelled_data(method: F) -> F:
-    """Refuse, in a ``_fit_from_recurrent_data``, data that holds what the
-    fitter's ``fit`` has no argument for -- covariates (``Z``), event
-    types (``e``) -- or what no model uses yet (time-varying covariates,
-    #905; states, #887), as ``fit(data)`` does (#959): fitting it as if
-    they were not there would be a different model from the one the data
-    describes. What the fitter takes is read from its ``fit``, so the two
-    ways of fitting refuse the same data."""
+    """The one way recurrent data enters a fitter's internal fit (a
+    ``_fit_from_recurrent_data``, and every override of one): the data
+    (the method's first argument after ``self`` or ``cls``, or ``data=``)
+    is read by :func:`~surpyval.utils.model_data.as_event_history`, so a
+    ``SurpyvalData`` with units -- a model's ``data``, a simulation's --
+    is fitted as a public ``fit`` reads it, and an ``EventHistoryData`` as
+    it is.
+
+    Then data that holds what the fitter's ``fit`` has no argument for --
+    covariates (``Z``), event types (``e``) -- or what no model uses yet
+    (time-varying covariates, #905; states, #887) is refused, as
+    ``fit(data)`` does (#959): fitting it as if they were not there would
+    be a different model from the one the data describes. What the fitter
+    takes is read from its ``fit``, so the two ways of fitting refuse the
+    same data."""
+    from surpyval.utils.model_data import as_event_history
 
     @functools.wraps(method)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
-        data = kwargs.get("data", args[1] if len(args) > 1 else None)
+        if "data" in kwargs:
+            data = kwargs["data"] = as_event_history(
+                kwargs["data"], _entry_name(args, method)
+            )
+        elif len(args) > 1:
+            data = as_event_history(args[1], _entry_name(args, method))
+            args = (args[0], data, *args[2:])
+        else:
+            data = None
         fit = getattr(args[0], "fit", None) if args else None
         signature = inspect.signature(fit) if fit is not None else None
         names = set(signature.parameters) if signature is not None else set()
@@ -2302,7 +2319,15 @@ def refuses_unmodelled_data(method: F) -> F:
         _refuse_what_fit_cannot_take(data, names)
         return with_data_unit(method(*args, **kwargs), data)
 
+    wrapper.reads_event_history = True  # type: ignore[attr-defined]
     return wrapper  # type: ignore[return-value]
+
+
+def _entry_name(args: tuple, method: Callable) -> str:
+    """``Fitter.method``, naming the entry point in a refusal."""
+    owner = args[0] if args else None
+    name = owner.__name__ if isinstance(owner, type) else type(owner).__name__
+    return f"{name}.{method.__name__}"
 
 
 def _state_fields(changes: list) -> dict:
