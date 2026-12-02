@@ -43,6 +43,17 @@ import surpyval as sp
 from surpyval.recurrent import ARA, ARI, CrowAMSAA, GeneralizedRenewal
 from surpyval.tests.bayes import kit
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/bayes/",
+    "surpyval/recurrent/parametric/",
+    "surpyval/recurrent/renewal/",
+    "surpyval/univariate/parametric/distributions/beta.py",
+    "surpyval/univariate/parametric/distributions/exponential.py",
+    "surpyval/univariate/parametric/distributions/lognormal.py",
+)
+
 pytestmark = pytest.mark.calibration
 
 REPS = 300

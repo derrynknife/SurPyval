@@ -36,6 +36,10 @@ from surpyval.tests.calibration._montecarlo import (
     check_rate,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = ("surpyval/univariate/regression/additive_hazards/",)
+
 N = 300
 REPS = 500
 TEST_REPS = 200

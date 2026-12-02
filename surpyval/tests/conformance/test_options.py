@@ -213,7 +213,10 @@ def _functions(case, spec):
 
 # ---------------------------------------------------------------------------
 # Calling an uncertainty method; results are cached, as every invariant
-# reads the same sweep
+# reads the same sweep. The cache lives in one process: the root
+# conftest keeps the tests of one (case, bound) pair -- one parametrize
+# id -- in one --shard part, and in one worker under -n ... --dist
+# loadgroup (_shared_unit), so each bound is computed once.
 # ---------------------------------------------------------------------------
 _CACHE: dict = {}
 

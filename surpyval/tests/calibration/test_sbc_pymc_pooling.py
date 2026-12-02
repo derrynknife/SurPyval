@@ -36,6 +36,13 @@ from scipy import stats
 import surpyval as sp
 from surpyval.tests.bayes import kit
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/pymc/",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+)
+
 pytestmark = pytest.mark.calibration
 
 REPS = 200

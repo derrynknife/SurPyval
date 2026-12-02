@@ -5,6 +5,53 @@ v0.32 (unreleased)
 
 **Maintenance.**
 
+- The likelihood-ratio searches have guard rails before they move behind
+  one engine: ``scripts/refactor/snapshot.py record --lr`` records every
+  likelihood-ratio bound of the conformance registry at 80, 95 and 99%,
+  two-sided and one-sided, to compare before and after a change to the
+  searches; and the searches of each family (a parametric profile and
+  band, a regression's, a likelihood given as a function with and
+  without its gradient, a zero-inflated model's) are held, at each of
+  those levels, within budgets on the likelihoods they ask for and on
+  their time.
+- ``snapshot.py record --parts DIR`` keeps each case's record as it
+  finishes and goes on where a stopped run left off, so the hours of an
+  ``--lr`` snapshot can be recorded across runs.
+- The machinery every family's likelihood-ratio searches share (the
+  search coordinates, the walk out along a profile, the region search
+  of a band, the finite differences) moves, as it is, from the univariate
+  parametric module into one package-private engine,
+  ``surpyval/_likelihood_ratio/search.py``, which the parametric,
+  extended and regression searches all import from. Every
+  likelihood-ratio bound is unchanged to the bit.
+- A plain parametric model's likelihood-ratio searches read its
+  likelihood (full and lean), its parameters' bounds and the data's
+  limits from one object, ``ParametricProblem``, the first family on
+  the engine's ``LikelihoodProblem``. Every likelihood-ratio bound is
+  unchanged to the bit.
+- The likelihood-ratio searches over a likelihood given as a function
+  (``LikelihoodRegion``: the regression, frailty, Cox, proportional
+  odds and recurrent frailty models) read it, its gradient and its
+  parameters' bounds from ``RegionProblem``. Every likelihood-ratio
+  bound is unchanged to the bit.
+- An offset, limited-failure, zero-inflated or hazard-ratio model's
+  likelihood-ratio searches (``ExtendedLikelihoodRatio``) read its
+  likelihood, bounds and functions from ``ExtendedProblem``. Every
+  likelihood-ratio bound is unchanged to the bit.
+- Every calibration study runs in the release run, before each version
+  is published, including the two that had moved to a weekly run and the
+  calibration-marked tests outside the calibration studies, which no job
+  ran; the groups are split by the 0.31 release run's times. A later run
+  of the same release (after a fix) re-runs only the studies whose
+  declared code (``MODULES``, checked by a test against what each study
+  uses) changed since every study last passed.
+  Three studies that ran their replicates one at a time (the joint
+  model's weight, the gauge's calibration, the competing-risks
+  diagnostics) run them on every core, with the same numbers.
+- The option sweeps' property tests of one case's bound
+  (``test_options.py``) run in one ``--shard`` part and, with
+  ``--dist loadgroup`` (now in CI), in one worker, so each bound is
+  computed once for all of them. Every check still runs on every case.
 - Every internal recurrent fit (``_fit_from_recurrent_data`` and the
   Bayes targets) reads a ``SurpyvalData`` with units as the public
   ``fit`` does, in one place, so a model's ``data`` or a simulation's

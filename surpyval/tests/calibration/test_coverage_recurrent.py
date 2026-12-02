@@ -38,6 +38,14 @@ from surpyval.tests.calibration._montecarlo import (
     simulate_nhpp,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/recurrent/competing_risks/parametric/",
+    "surpyval/recurrent/intervention.py",
+    "surpyval/recurrent/parametric/",
+)
+
 SYSTEMS = 10
 T_END = 50.0
 

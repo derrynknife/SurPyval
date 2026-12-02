@@ -33,6 +33,13 @@ from surpyval.tests.calibration._montecarlo import (
     check_rate,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/degradation/",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+)
+
 
 def test_two_stage_band_coverage():
     rng = np.random.default_rng(701)

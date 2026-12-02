@@ -10,7 +10,9 @@ traced point; the answer is taken when it is at least as far out as
 every traced point, and otherwise the searches run as before.
 """
 
+import contextlib
 import functools
+import time
 import warnings
 
 import numpy as np
@@ -487,3 +489,284 @@ def test_walks_at_two_levels_share_their_steps(monkeypatch):
     after, got = _profile_calls(model, at_99, monkeypatch)
     np.testing.assert_array_equal(got, alone)
     assert after < fresh
+
+
+# ---------------------------------------------------------------------------
+# The cost of each search at each level: guards for moving the searches
+# behind one engine. The exact gradient once made the 95% bounds of a
+# joint frailty model faster and its 99% ones three times slower, and no
+# test saw it (the change was taken back out before 0.31). Each fixture
+# below is searched at 99%, 95% and 80%, two-sided and one-sided, on a
+# fresh fit (as a user's call is), and the likelihoods each call asks
+# for are held within half as many again as when the budgets were
+# recorded (2 Dec 2026): deterministic, and so tight enough to catch a
+# search that takes three times as many steps. Each fixture's calls
+# together are also held within two and a half times their seconds then
+# (on four shared cores, with one BLAS thread, as the release run has:
+# SciPy's L-BFGS-B calls BLAS on vectors of a few elements, and threads
+# made a Weibull's bound four times slower on a loaded machine): a
+# backstop for a search whose likelihoods grow dear, not the guard on
+# their number. Change a budget only with the
+# search it measures, and with the before and after in the change.
+# ---------------------------------------------------------------------------
+_RNG = np.random.default_rng(3)
+_X = np.round(10 * _RNG.weibull(2.0, 25), 3)
+_C = (_X > 14).astype(int)
+_X = np.minimum(_X, 14)
+_Z = np.round(_RNG.normal(size=(40, 1)), 3)
+_XR = np.round(np.exp(1 + 0.5 * _Z[:, 0]) * _RNG.weibull(1.5, 40), 3)
+_Y = np.round(_RNG.normal(3.0, 2.0, 30), 3)
+
+_LEVELS = [
+    (alpha, bound)
+    for alpha in (0.01, 0.05, 0.2)
+    for bound in ("two-sided", "lower", "upper")
+]
+
+
+def _normal_region(gradient):
+    """A ``LikelihoodRegion`` on the normal likelihood of ``_Y`` in its
+    mean and standard deviation, with or without its exact gradient."""
+    from surpyval.univariate.regression._likelihood_ratio import (
+        LikelihoodRegion,
+    )
+
+    n = _Y.size
+
+    def neg_ll(theta):
+        mu, s = theta
+        return float(
+            n * np.log(s)
+            + np.sum((_Y - mu) ** 2) / (2 * s * s)
+            + 0.5 * n * np.log(2 * np.pi)
+        )
+
+    def neg_ll_grad(theta):
+        mu, s = theta
+        return np.array(
+            [-np.sum(_Y - mu) / s**2, n / s - np.sum((_Y - mu) ** 2) / s**3]
+        )
+
+    mu = _Y.mean()
+    s = np.sqrt(np.mean((_Y - mu) ** 2))
+    return LikelihoodRegion(
+        neg_ll,
+        [mu, s],
+        ["mu", "sigma"],
+        [(None, None), (0, None)],
+        set(),
+        np.diag([s * s / n, s * s / (2 * n)]),
+        neg_ll_grad=neg_ll_grad if gradient else None,
+    )
+
+
+def _region_interval(region):
+    from surpyval.univariate.regression._likelihood_ratio import (
+        profile_interval,
+    )
+
+    def call(alpha, bound):
+        return [
+            profile_interval(region, name, alpha, bound)
+            for name in ("mu", "sigma")
+        ]
+
+    return call
+
+
+def _param_cb(model, names):
+    def call(alpha, bound):
+        return [
+            model.param_cb(name, alpha_ci=alpha, bound=bound, method="lr")
+            for name in names
+        ]
+
+    return call
+
+
+#: Each fixture: what it covers, and a function giving a fresh fit's
+#: call at ``(alpha, bound)``.
+_FIXTURES = {
+    # The plain parametric walk out along a profile (``_lr_param_side``)
+    "weibull-param": lambda: _param_cb(sp.Weibull.fit(x=_X, c=_C), ["beta"]),
+    # The plain parametric band: the extreme of sf over the region
+    # (``_PsiBoundSearch``)
+    "weibull-cb": lambda: functools.partial(
+        _cb_at, sp.Weibull.fit(x=_X, c=_C)
+    ),
+    # A regression's searches (``LikelihoodRegion.param_sides``)
+    "weibull-ph-param": lambda: _param_cb(
+        sp.WeibullPH.fit(x=_XR, Z=_Z), ["alpha", "beta", "coef_0"]
+    ),
+    # A likelihood given as a function, with and without its gradient
+    "normal-region": lambda: _region_interval(_normal_region(False)),
+    "normal-region-gradient": lambda: _region_interval(_normal_region(True)),
+    # The searches over every fitted parameter of a zero-inflated model
+    # (``ExtendedLikelihoodRatio``), the edge of f0 among them
+    "exponential-zi-param": lambda: _param_cb(
+        sp.Exponential.fit(x=np.r_[0.0, 0.0, _X], c=np.r_[0, 0, _C], zi=True),
+        ["failure_rate", "f0"],
+    ),
+}
+
+
+def _cb_at(model, alpha, bound):
+    return [model.cb(8.0, alpha_ci=alpha, bound=bound, method="lr")]
+
+
+#: The likelihoods and exact gradients each call asked for, in the
+#: order of ``_LEVELS`` (99%, 95%, 80%; two-sided, lower, upper), and
+#: each fixture's seconds over its nine calls, recorded on 2 Dec 2026.
+_BUDGETS = {
+    "exponential-zi-param": [
+        (1660, 0),
+        (751, 0),
+        (574, 0),
+        (1342, 0),
+        (676, 0),
+        (538, 0),
+        (1144, 0),
+        (1018, 0),
+        (655, 0),
+    ],
+    "normal-region": [
+        (567, 0),
+        (334, 0),
+        (337, 0),
+        (636, 0),
+        (313, 0),
+        (321, 0),
+        (633, 0),
+        (311, 0),
+        (295, 0),
+    ],
+    "normal-region-gradient": [
+        (422, 60),
+        (258, 30),
+        (257, 30),
+        (509, 68),
+        (271, 30),
+        (282, 30),
+        (430, 54),
+        (293, 26),
+        (251, 24),
+    ],
+    "weibull-cb": [
+        (3712, 0),
+        (4331, 0),
+        (4344, 0),
+        (4158, 0),
+        (3552, 0),
+        (3542, 0),
+        (3140, 0),
+        (3795, 0),
+        (3805, 0),
+    ],
+    "weibull-param": [
+        (1351, 0),
+        (823, 0),
+        (775, 0),
+        (1384, 0),
+        (595, 0),
+        (637, 0),
+        (1012, 0),
+        (691, 0),
+        (559, 0),
+    ],
+    "weibull-ph-param": [
+        (1636, 0),
+        (966, 0),
+        (992, 0),
+        (1871, 0),
+        (942, 0),
+        (886, 0),
+        (1604, 0),
+        (798, 0),
+        (794, 0),
+    ],
+}
+_SECONDS = {
+    "exponential-zi-param": 1.7,
+    "normal-region": 0.29,
+    "normal-region-gradient": 0.26,
+    "weibull-cb": 5.6,
+    "weibull-param": 1.51,
+    "weibull-ph-param": 2.23,
+}
+
+
+def _one_blas_thread():
+    """One BLAS thread where ``threadpoolctl`` is installed (it comes
+    with scikit-learn); the environment's threads otherwise."""
+    try:
+        from threadpoolctl import (  # type: ignore[import-untyped]
+            threadpool_limits,
+        )
+    except ImportError:  # pragma: no cover
+        return contextlib.nullcontext()
+    return threadpool_limits(limits=1, user_api="blas")
+
+
+def _counted_call(make, alpha, bound, monkeypatch):
+    """A fresh fit's call at ``(alpha, bound)``, its seconds, and the
+    likelihoods and gradients its searches asked for (every request,
+    whether or not it was kept from before)."""
+    from surpyval.univariate.parametric._likelihood_ratio import (
+        LikelihoodRatioMixin,
+    )
+
+    asked = {"nll": 0, "grad": 0}
+    neg_ll = LikelihoodRatioMixin._lr_raw_neg_ll
+    grad = LikelihoodRatioMixin._lr_neg_ll_gradient
+    from surpyval.univariate.regression._likelihood_ratio import (
+        LikelihoodRegion,
+    )
+
+    region_grad = LikelihoodRegion._lr_neg_ll_gradient
+
+    def count_nll(self, theta):
+        asked["nll"] += 1
+        return neg_ll(self, theta)
+
+    def count_grad(self, theta):
+        asked["grad"] += 1
+        return grad(self, theta)
+
+    def count_region_grad(self, theta):
+        asked["grad"] += 1
+        return region_grad(self, theta)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        call = make()
+        with monkeypatch.context() as patch:
+            patch.setattr(LikelihoodRatioMixin, "_lr_raw_neg_ll", count_nll)
+            patch.setattr(
+                LikelihoodRatioMixin, "_lr_neg_ll_gradient", count_grad
+            )
+            patch.setattr(
+                LikelihoodRegion, "_lr_neg_ll_gradient", count_region_grad
+            )
+            with _one_blas_thread():
+                start = time.perf_counter()
+                out = call(alpha, bound)
+                seconds = time.perf_counter() - start
+    return out, seconds, asked
+
+
+@pytest.mark.parametrize("fixture", sorted(_FIXTURES))
+def test_each_level_searches_within_its_budget(fixture, monkeypatch):
+    total = 0.0
+    over = []
+    for alpha, bound in _LEVELS:
+        out, seconds, asked = _counted_call(
+            _FIXTURES[fixture], alpha, bound, monkeypatch
+        )
+        total += seconds
+        assert np.isfinite(np.concatenate([np.ravel(v) for v in out])).all()
+        budget = _BUDGETS[fixture][_LEVELS.index((alpha, bound))]
+        for kind, recorded in zip(("nll", "grad"), budget):
+            if asked[kind] > 1.5 * recorded:
+                over.append((alpha, bound, kind, asked[kind], recorded))
+    assert not over, f"more likelihoods than budgeted: {over}"
+    assert total < 2.5 * _SECONDS[fixture], (total, _SECONDS[fixture])

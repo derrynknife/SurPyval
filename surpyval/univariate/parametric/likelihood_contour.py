@@ -246,7 +246,7 @@ def likelihood_contour(
     model: Any, alpha_ci: float = 0.05, n_points: int = 100
 ) -> LikelihoodContour:
     """The contour of :meth:`Parametric.likelihood_contour`, found."""
-    from ._likelihood_ratio import _LRPath
+    from surpyval._likelihood_ratio.search import _LRPath
 
     check_alpha_ci(alpha_ci)
     if (
