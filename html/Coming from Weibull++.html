@@ -1,0 +1,684 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coming from Weibull++ and other reliability tools &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="_static/thebelab.css" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="_static/copybutton.js?v=30646c52"></script>
+      <script src="_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Non-Parametric Estimation" href="Non-Parametric%20Estimation.html" />
+    <link rel="prev" title="Coming from R" href="Coming%20from%20R.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="index.html">
+            
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Coming from Weibull++ and other reliability tools</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#the-vocabulary">The vocabulary</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#a-weibull-by-maximum-likelihood">A Weibull by maximum likelihood</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#b10-life-with-bounds">B10 life with bounds</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#rank-regression">Rank regression</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#suspensions">Suspensions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#accelerated-life-inverse-power-law">Accelerated life: inverse power law</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#reliability-growth-crow-amsaa">Reliability growth: Crow-AMSAA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#mixed-weibull-and-the-three-parameter-weibull">Mixed Weibull and the three-parameter Weibull</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#differences-that-catch-people-out">Differences that catch people out</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-surpyval-adds">What SurPyval adds</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Coming from Weibull++ and other reliability tools</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/Coming from Weibull++.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="coming-from-weibull-and-other-reliability-tools">
+<h1>Coming from Weibull++ and other reliability tools<a class="headerlink" href="#coming-from-weibull-and-other-reliability-tools" title="Link to this heading"></a></h1>
+<p>This page is for reliability engineers who know Weibull++, Minitab’s
+reliability menus, or R’s <code class="docutils literal notranslate"><span class="pre">WeibullR</span></code> (and its predecessor <code class="docutils literal notranslate"><span class="pre">abrem</span></code>), and
+want to do the same analyses in SurPyval. It maps the vocabulary, shows six
+common analyses, and lists the settings that make two tools’ answers differ.</p>
+<p>The SurPyval code runs when this page is built. Its numbers were checked
+against R (<code class="docutils literal notranslate"><span class="pre">survival</span></code> 3.8.12 and <code class="docutils literal notranslate"><span class="pre">WeibullR</span></code> 1.2.4) and against closed
+forms; hidden checks stop the build if they drift. The examples use the
+Lieblein-Zelen ball bearing data, a classic public data set: 23 bearings
+tested to failure, in millions of revolutions (Lieblein and Zelen, 1956,
+<em>Journal of Research of the National Bureau of Standards</em>, 57, 273-316).</p>
+<section id="the-vocabulary">
+<h2>The vocabulary<a class="headerlink" href="#the-vocabulary" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 60.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Weibull++ / Minitab / WeibullR</p></th>
+<th class="head"><p>SurPyval</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>failure, time to failure</p></td>
+<td><p>a row with <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">0</span></code> (the default), at <code class="docutils literal notranslate"><span class="pre">x</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>suspension, survivor, right censored</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">1</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>interval data, inspection data (failed between two inspections)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">xl</span></code> / <code class="docutils literal notranslate"><span class="pre">xr</span></code>, or <code class="docutils literal notranslate"><span class="pre">x</span></code> as <code class="docutils literal notranslate"><span class="pre">[left,</span> <span class="pre">right]</span></code> with <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">2</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>left censored (failed before the first inspection)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">-1</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>grouped data, “number in state”, free-form data with quantities</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">n</span></code> (a count per row)</p></td>
+</tr>
+<tr class="row-odd"><td><p>eta, scale; beta, shape (Weibull)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alpha</span></code>, <code class="docutils literal notranslate"><span class="pre">beta</span></code> (same meaning: <span class="math notranslate nohighlight">\(R(t) = e^{-(t/\alpha)^\beta}\)</span>)</p></td>
+</tr>
+<tr class="row-even"><td><p>gamma, location, failure-free life (three-parameter Weibull)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">offset=True</span></code>, fitted as <code class="docutils literal notranslate"><span class="pre">model.gamma</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>log-mean, log-std (lognormal)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">mu</span></code>, <code class="docutils literal notranslate"><span class="pre">sigma</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>lambda, failure rate (exponential); MTTF</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">failure_rate</span></code>; <code class="docutils literal notranslate"><span class="pre">model.mean()</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>reliability, unreliability, failure rate at a time</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">model.sf(t)</span></code>, <code class="docutils literal notranslate"><span class="pre">model.ff(t)</span></code>, <code class="docutils literal notranslate"><span class="pre">model.hf(t)</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>conditional reliability (survive a mission, given an age)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">model.cs(mission,</span> <span class="pre">age)</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>B-life, B10, time at a given unreliability</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">model.qf(0.1)</span></code>, bounds <code class="docutils literal notranslate"><span class="pre">model.quantile_cb(0.1,</span> <span class="pre">...)</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>MLE</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">how=&quot;MLE&quot;</span></code> (the default)</p></td>
+</tr>
+<tr class="row-odd"><td><p>rank regression on X (RRX, Minitab’s “least squares, X on Y”,
+WeibullR’s <code class="docutils literal notranslate"><span class="pre">&quot;rr-xony&quot;</span></code>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">how=&quot;MPP&quot;,</span> <span class="pre">rr=&quot;x&quot;</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>rank regression on Y (RRY)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">how=&quot;MPP&quot;,</span> <span class="pre">rr=&quot;y&quot;</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>median ranks, exact (the beta-distribution medians)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">heuristic=&quot;Exact&quot;</span></code> (with <code class="docutils literal notranslate"><span class="pre">how=&quot;MPP&quot;</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p>median ranks, Benard’s approximation</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">heuristic=&quot;Median&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;Benard&quot;</span></code> (with <code class="docutils literal notranslate"><span class="pre">how=&quot;MPP&quot;</span></code>); also
+<code class="docutils literal notranslate"><span class="pre">&quot;Filliben&quot;</span></code>, Filliben’s approximation</p></td>
+</tr>
+<tr class="row-odd"><td><p>Kaplan-Meier, Johnson’s adjusted ranks for suspensions</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">heuristic=&quot;Kaplan-Meier&quot;</span></code>; the rank heuristics adjust ranks by
+Johnson’s method when there are suspensions</p></td>
+</tr>
+<tr class="row-even"><td><p>Fisher-matrix bounds</p></td>
+<td><p>Wald bounds, <code class="docutils literal notranslate"><span class="pre">model.cb(t)</span></code> and <code class="docutils literal notranslate"><span class="pre">quantile_cb</span></code> (the default,
+<code class="docutils literal notranslate"><span class="pre">method=&quot;wald&quot;</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>likelihood-ratio bounds</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">method=&quot;lr&quot;</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>bootstrap, Monte Carlo bounds</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code>; for a rank regression, <code class="docutils literal notranslate"><span class="pre">method=&quot;pivotal&quot;</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>confidence level 90%, two-sided</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alpha_ci=0.1</span></code> (<code class="docutils literal notranslate"><span class="pre">bound=&quot;two-sided&quot;</span></code>, the default)</p></td>
+</tr>
+<tr class="row-even"><td><p>one-sided lower bound at 90%</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alpha_ci=0.1,</span> <span class="pre">bound=&quot;lower&quot;</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>distribution wizard, Minitab’s distribution ID plot</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">sp.fit_best(x,</span> <span class="pre">c)</span></code> (by AIC), then <code class="docutils literal notranslate"><span class="pre">model.plot()</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>probability plot</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">model.plot()</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mixed Weibull</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">sp.MixtureModel.fit(x,</span> <span class="pre">c,</span> <span class="pre">dist=sp.Weibull,</span> <span class="pre">m=2)</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>competing failure modes</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">surpyval.univariate.competing_risks</span></code> (<a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html"><span class="doc">Competing Risks SurPyval Modelling</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>ALTA life-stress models (Arrhenius, Eyring, inverse power law,
+temperature-humidity, general log-linear)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">sp.AcceleratedLife(sp.Weibull,</span> <span class="pre">sp.life_models.InversePower)</span></code> and
+the other <code class="docutils literal notranslate"><span class="pre">sp.life_models</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>RGA: Crow-AMSAA (NHPP), Duane</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">surpyval.recurrent.CrowAMSAA</span></code>, <code class="docutils literal notranslate"><span class="pre">Duane</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>RGA: repairable systems, general renewal</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">surpyval.recurrent</span></code> (MCF, <code class="docutils literal notranslate"><span class="pre">GeneralizedRenewal</span></code>, <code class="docutils literal notranslate"><span class="pre">ARA</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ARI</span></code>); see <a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html"><span class="doc">Recurrent Event Modelling with SurPyval</span></a></p></td>
+</tr>
+<tr class="row-even"><td><p>degradation analysis</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">surpyval.degradation</span></code> (<a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html"><span class="doc">Degradation Modelling with SurPyval</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>test design, demonstration tests</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">surpyval.test_planning</span></code> (<a class="reference internal" href="Test%20Planning%20with%20SurPyval.html"><span class="doc">Test Planning with SurPyval</span></a>)</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="a-weibull-by-maximum-likelihood">
+<h2>A Weibull by maximum likelihood<a class="headerlink" href="#a-weibull-by-maximum-likelihood" title="Link to this heading"></a></h2>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
+
+<span class="n">bearings</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span>
+    <span class="mf">17.88</span><span class="p">,</span> <span class="mf">28.92</span><span class="p">,</span> <span class="mf">33.00</span><span class="p">,</span> <span class="mf">41.52</span><span class="p">,</span> <span class="mf">42.12</span><span class="p">,</span> <span class="mf">45.60</span><span class="p">,</span> <span class="mf">48.48</span><span class="p">,</span> <span class="mf">51.84</span><span class="p">,</span> <span class="mf">51.96</span><span class="p">,</span> <span class="mf">54.12</span><span class="p">,</span>
+    <span class="mf">55.56</span><span class="p">,</span> <span class="mf">67.80</span><span class="p">,</span> <span class="mf">68.64</span><span class="p">,</span> <span class="mf">68.64</span><span class="p">,</span> <span class="mf">68.88</span><span class="p">,</span> <span class="mf">84.12</span><span class="p">,</span> <span class="mf">93.12</span><span class="p">,</span> <span class="mf">98.64</span><span class="p">,</span> <span class="mf">105.12</span><span class="p">,</span>
+    <span class="mf">105.84</span><span class="p">,</span> <span class="mf">127.92</span><span class="p">,</span> <span class="mf">128.04</span><span class="p">,</span> <span class="mf">173.40</span><span class="p">,</span>
+<span class="p">])</span>
+<span class="n">mle</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">bearings</span><span class="p">)</span>
+<span class="n">mle</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>Parametric SurPyval Model
+=========================
+Distribution        : Weibull
+Fitted by           : MLE
+Data                : 23 units: 23 events at 22 unique times
+Parameters          :
+     alpha: 81.87833590859861
+      beta: 2.1020588965395346
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>R’s <code class="docutils literal notranslate"><span class="pre">survreg</span></code> gives <span class="math notranslate nohighlight">\(\eta = 81.8783\)</span> and <span class="math notranslate nohighlight">\(\beta = 2.10206\)</span>,
+the same to six digits. <code class="docutils literal notranslate"><span class="pre">WeibullR::MLEw2p</span></code> reports 81.8485 and 2.10462:
+its optimiser stops a little short of the maximum (its log-likelihood is
+-113.69134, against -113.69129 here and in <code class="docutils literal notranslate"><span class="pre">survreg</span></code>). Differences in
+the fourth digit between tools are usually this, not a different method.</p>
+</section>
+<section id="b10-life-with-bounds">
+<h2>B10 life with bounds<a class="headerlink" href="#b10-life-with-bounds" title="Link to this heading"></a></h2>
+<p>The B10 life is the time by which 10% have failed, <code class="docutils literal notranslate"><span class="pre">qf(0.1)</span></code>. Its 90%
+two-sided bounds, Fisher-matrix (Wald) and likelihood ratio:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s2">"B10:"</span><span class="p">,</span> <span class="n">mle</span><span class="o">.</span><span class="n">qf</span><span class="p">(</span><span class="mf">0.1</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Fisher matrix, 90% two-sided:"</span><span class="p">,</span> <span class="n">mle</span><span class="o">.</span><span class="n">quantile_cb</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">alpha_ci</span><span class="o">=</span><span class="mf">0.1</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Likelihood ratio, 90% two-sided:"</span><span class="p">,</span> <span class="n">mle</span><span class="o">.</span><span class="n">quantile_cb</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">alpha_ci</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"lr"</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Fisher matrix, 90</span><span class="si">% lo</span><span class="s2">wer:"</span><span class="p">,</span> <span class="n">mle</span><span class="o">.</span><span class="n">quantile_cb</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">alpha_ci</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">bound</span><span class="o">=</span><span class="s2">"lower"</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>B10: 28.069414952442372
+Fisher matrix, 90% two-sided: [19.38699452 40.64023718]
+</pre></div>
+</div>
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>Likelihood ratio, 90% two-sided: [18.07831568 38.68999484]
+Fisher matrix, 90% lower: 21.038252602644285
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>The Fisher-matrix interval, 19.39 to 40.64 million revolutions, is the one
+R gets from <code class="docutils literal notranslate"><span class="pre">survreg</span></code> with the delta method on log time (the same
+construction as Weibull++’s Fisher-matrix bounds), to five digits.
+<code class="docutils literal notranslate"><span class="pre">WeibullR</span></code> gives 19.42 to 40.65 (Fisher matrix) and 18.09 to 38.68
+(likelihood ratio), around its slightly different estimate. The bounds on
+reliability work the same way: <code class="docutils literal notranslate"><span class="pre">mle.cb(50,</span> <span class="pre">alpha_ci=0.1)</span></code> gives 0.5519 to
+0.8093 around <span class="math notranslate nohighlight">\(R(50) = 0.7015\)</span>, the Fisher-matrix bounds on
+<span class="math notranslate nohighlight">\(u = \beta(\ln t - \ln\eta)\)</span>.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p><strong>Which bound to quote.</strong> A two-sided 90% interval has 5% outside each
+end; a one-sided 90% lower bound has 10% below it, so it is higher (21.04
+here, against 19.39). A B-life is a “no worse than” claim, so it is often
+quoted as a one-sided lower bound. Reliafy, the app built on SurPyval,
+reports life bounds that way: 90% one-sided (lower on a life, upper on a
+probability of failure). SurPyval’s own default is 95% two-sided
+(<code class="docutils literal notranslate"><span class="pre">alpha_ci=0.05</span></code>), so state <code class="docutils literal notranslate"><span class="pre">alpha_ci</span></code> and <code class="docutils literal notranslate"><span class="pre">bound</span></code> when you compare
+with another tool.</p>
+</section>
+<section id="rank-regression">
+<h2>Rank regression<a class="headerlink" href="#rank-regression" title="Link to this heading"></a></h2>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">rrx</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">bearings</span><span class="p">,</span> <span class="n">how</span><span class="o">=</span><span class="s2">"MPP"</span><span class="p">,</span> <span class="n">rr</span><span class="o">=</span><span class="s2">"x"</span><span class="p">,</span> <span class="n">heuristic</span><span class="o">=</span><span class="s2">"Benard"</span><span class="p">)</span>
+<span class="n">rry</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">bearings</span><span class="p">,</span> <span class="n">how</span><span class="o">=</span><span class="s2">"MPP"</span><span class="p">,</span> <span class="n">rr</span><span class="o">=</span><span class="s2">"y"</span><span class="p">,</span> <span class="n">heuristic</span><span class="o">=</span><span class="s2">"Benard"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"RRX:"</span><span class="p">,</span> <span class="n">rrx</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"RRY:"</span><span class="p">,</span> <span class="n">rry</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>RRX: [80.97235179  2.24789256]
+RRY: [81.57757427  2.18122888]
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>These are the regressions on Benard’s median ranks, <span class="math notranslate nohighlight">\((i - 0.3) / (n
++ 0.4)\)</span> (<code class="docutils literal notranslate"><span class="pre">heuristic=&quot;Median&quot;</span></code> is the same formula). Weibull++ and
+<code class="docutils literal notranslate"><span class="pre">WeibullR::MRRw2p</span></code> regress on the <em>exact</em> median ranks instead, the
+median of each order statistic’s beta distribution, of which Benard’s
+formula is an approximation. SurPyval has those too, as
+<code class="docutils literal notranslate"><span class="pre">heuristic=&quot;Exact&quot;</span></code>, and with them RRX gives WeibullR’s 80.947 and
+2.2550:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">exact</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">bearings</span><span class="p">,</span> <span class="n">how</span><span class="o">=</span><span class="s2">"MPP"</span><span class="p">,</span> <span class="n">rr</span><span class="o">=</span><span class="s2">"x"</span><span class="p">,</span> <span class="n">heuristic</span><span class="o">=</span><span class="s2">"Exact"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"RRX, exact median ranks:"</span><span class="p">,</span> <span class="n">exact</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>RRX, exact median ranks: [80.94701638  2.25501242]
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>The two kinds of median rank differ by a few tenths of a percent for small
+samples, so the fits differ in the third or fourth figure. With
+suspensions, both adjust the failures’ ranks by Johnson’s method first, as
+Weibull++ and WeibullR do. <code class="docutils literal notranslate"><span class="pre">heuristic=&quot;Filliben&quot;</span></code> is a third
+approximation to the same medians.</p>
+<p>With RRX the time is regressed on the rank (the probability plot’s line
+is fitted horizontally), and with RRY the other way; the two give different answers whenever the points are not on a
+straight line.</p>
+<p>Rank regression comes from the probability plot; with censored data MLE
+is usually the better estimate, and it is SurPyval’s default. Some
+practitioners prefer rank regression for very small complete samples,
+because the MLE of <span class="math notranslate nohighlight">\(\beta\)</span> is biased upwards there; <code class="docutils literal notranslate"><span class="pre">mle.rba()</span></code>
+gives the MLE with the reduced-bias adjustment of the shape instead (2.020
+here, from 2.102). A rank regression’s bounds are <code class="docutils literal notranslate"><span class="pre">method=&quot;pivotal&quot;</span></code>,
+found by simulation.</p>
+</section>
+<section id="suspensions">
+<h2>Suspensions<a class="headerlink" href="#suspensions" title="Link to this heading"></a></h2>
+<p>Suppose the test had been stopped at 110 million revolutions, leaving five
+bearings unfailed. They are suspensions, <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">1</span></code> at 110:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">bearings</span> <span class="o">&gt;</span> <span class="mi">110</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">c</span> <span class="o">==</span> <span class="mi">1</span><span class="p">,</span> <span class="mf">110.0</span><span class="p">,</span> <span class="n">bearings</span><span class="p">)</span>
+<span class="n">suspended</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">suspended</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>[79.71094444  2.28898375]
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">survreg</span></code> gives 79.7109 and 2.28898 (<code class="docutils literal notranslate"><span class="pre">WeibullR</span></code>: 79.670 and 2.2909, the
+same small shortfall as before). Five identical suspensions could equally
+be one row with <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">=</span> <span class="pre">5</span></code>.</p>
+</section>
+<section id="accelerated-life-inverse-power-law">
+<h2>Accelerated life: inverse power law<a class="headerlink" href="#accelerated-life-inverse-power-law" title="Link to this heading"></a></h2>
+<p>A voltage endurance test at 20, 30 and 40 V, twelve units each, stopped at
+2,000 hours (simulated here). The inverse power law makes the Weibull’s
+scale <span class="math notranslate nohighlight">\(L(V) = 1 / (a V^n)\)</span>, with a common shape.</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">7</span><span class="p">)</span>
+<span class="n">volts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">([</span><span class="mf">20.0</span><span class="p">,</span> <span class="mf">30.0</span><span class="p">,</span> <span class="mf">40.0</span><span class="p">],</span> <span class="mi">12</span><span class="p">)</span>
+<span class="n">life</span> <span class="o">=</span> <span class="mf">5e6</span> <span class="o">*</span> <span class="n">volts</span> <span class="o">**</span> <span class="o">-</span><span class="mf">2.5</span> <span class="o">*</span> <span class="n">rng</span><span class="o">.</span><span class="n">weibull</span><span class="p">(</span><span class="mf">1.8</span><span class="p">,</span> <span class="n">volts</span><span class="o">.</span><span class="n">size</span><span class="p">)</span>
+<span class="n">t</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">life</span><span class="p">,</span> <span class="mf">2000.0</span><span class="p">)</span>
+<span class="n">ct</span> <span class="o">=</span> <span class="p">(</span><span class="n">life</span> <span class="o">&gt;</span> <span class="mf">2000.0</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+
+<span class="n">ipl</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">AcceleratedLife</span><span class="p">(</span><span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="p">,</span> <span class="n">sp</span><span class="o">.</span><span class="n">life_models</span><span class="o">.</span><span class="n">InversePower</span><span class="p">)</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">volts</span><span class="p">,</span> <span class="n">ct</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">ipl</span><span class="o">.</span><span class="n">parameter_names</span><span class="p">,</span> <span class="n">ipl</span><span class="o">.</span><span class="n">params</span><span class="p">)))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"B10 at 10 V:"</span><span class="p">,</span> <span class="n">ipl</span><span class="o">.</span><span class="n">qf</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="p">[</span><span class="mf">10.0</span><span class="p">]))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>{'alpha': np.float64(1.0), 'beta': np.float64(1.8414850021180222), 'a': np.float64(9.16787097077605e-08), 'n': np.float64(2.74599555811573)}
+B10 at 10 V: 5767.810161035231
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>The inverse power law Weibull is a Weibull regression on <span class="math notranslate nohighlight">\(\log V\)</span>,
+so R fits it as <code class="docutils literal notranslate"><span class="pre">survreg(Surv(t,</span> <span class="pre">1</span> <span class="pre">-</span> <span class="pre">ct)</span> <span class="pre">~</span> <span class="pre">log(volts),</span> <span class="pre">dist</span> <span class="pre">=</span>
+<span class="pre">&quot;weibull&quot;)</span></code>: the slope is <span class="math notranslate nohighlight">\(-n = -2.74600\)</span>, <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">scale</span></code> is
+<span class="math notranslate nohighlight">\(\beta = 1.84149\)</span>, and the B10 life at 10 V is 5,767.8 hours, the
+same as here. The <code class="docutils literal notranslate"><span class="pre">alpha</span></code> printed as 1 is a placeholder: the life model
+takes its place. Arrhenius (temperature in kelvin), Eyring, exponential,
+dual (temperature-humidity) and general log-linear models are in
+<code class="docutils literal notranslate"><span class="pre">sp.life_models</span></code>.</p>
+</section>
+<section id="reliability-growth-crow-amsaa">
+<h2>Reliability growth: Crow-AMSAA<a class="headerlink" href="#reliability-growth-crow-amsaa" title="Link to this heading"></a></h2>
+<p>Twelve failures of one system in a test stopped at 800 hours
+(time-terminated):</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span>
+
+<span class="n">failures</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">4.3</span><span class="p">,</span> <span class="mf">10.6</span><span class="p">,</span> <span class="mf">30.5</span><span class="p">,</span> <span class="mf">50.9</span><span class="p">,</span> <span class="mf">63.2</span><span class="p">,</span> <span class="mf">101.4</span><span class="p">,</span> <span class="mf">141.0</span><span class="p">,</span> <span class="mf">212.8</span><span class="p">,</span>
+                     <span class="mf">301.6</span><span class="p">,</span> <span class="mf">410.0</span><span class="p">,</span> <span class="mf">538.5</span><span class="p">,</span> <span class="mf">720.3</span><span class="p">])</span>
+<span class="n">T</span> <span class="o">=</span> <span class="mf">800.0</span>
+<span class="n">xg</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">failures</span><span class="p">,</span> <span class="n">T</span><span class="p">)</span>
+<span class="n">cg</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">12</span><span class="p">),</span> <span class="mi">1</span><span class="p">)</span>     <span class="c1"># the end of the test, a censored row</span>
+<span class="n">crow</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="n">xg</span><span class="p">,</span> <span class="n">i</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="mi">13</span><span class="p">),</span> <span class="n">c</span><span class="o">=</span><span class="n">cg</span><span class="p">)</span>
+<span class="n">alpha</span><span class="p">,</span> <span class="n">beta</span> <span class="o">=</span> <span class="n">crow</span><span class="o">.</span><span class="n">params</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"beta:"</span><span class="p">,</span> <span class="n">beta</span><span class="p">,</span> <span class="s2">" lambda:"</span><span class="p">,</span> <span class="n">alpha</span> <span class="o">**</span> <span class="o">-</span><span class="n">beta</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"instantaneous MTBF at 800 h:"</span><span class="p">,</span> <span class="n">crow</span><span class="o">.</span><span class="n">mtbf</span><span class="p">(</span><span class="n">T</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>beta: 0.4728117861217074  lambda: 0.5088222382287392
+instantaneous MTBF at 800 h: 141.000433203046
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>These are the closed-form maximum likelihood estimates of MIL-HDBK-189:
+<span class="math notranslate nohighlight">\(\hat\beta = n / \sum \ln(T / t_i) = 0.4728\)</span> and <span class="math notranslate nohighlight">\(\hat\lambda =
+n / T^{\hat\beta} = 0.5088\)</span>, and the instantaneous MTBF <span class="math notranslate nohighlight">\(T / (n
+\hat\beta) = 141.0\)</span> hours. SurPyval writes the expected number of failures
+as <span class="math notranslate nohighlight">\((t/\alpha)^\beta\)</span> rather than <span class="math notranslate nohighlight">\(\lambda t^\beta\)</span>, so
+<span class="math notranslate nohighlight">\(\lambda = \alpha^{-\beta}\)</span>. The handbook’s bias-corrected
+<span class="math notranslate nohighlight">\(\bar\beta = (n - 1)\hat\beta / n\)</span> for a time-terminated test is not
+applied; multiply by hand if your procedure calls for it.
+<code class="docutils literal notranslate"><span class="pre">crow.mtbf_cb(T,</span> <span class="pre">alpha_ci=0.2,</span> <span class="pre">bound=&quot;lower&quot;,</span> <span class="pre">method=&quot;crow&quot;)</span></code> gives
+Crow’s exact bound on the demonstrated MTBF.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+</section>
+<section id="mixed-weibull-and-the-three-parameter-weibull">
+<h2>Mixed Weibull and the three-parameter Weibull<a class="headerlink" href="#mixed-weibull-and-the-three-parameter-weibull" title="Link to this heading"></a></h2>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">mixed</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">MixtureModel</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">bearings</span><span class="p">,</span> <span class="n">dist</span><span class="o">=</span><span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="p">,</span> <span class="n">m</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"weights:"</span><span class="p">,</span> <span class="n">mixed</span><span class="o">.</span><span class="n">w</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"parameters:"</span><span class="p">,</span> <span class="n">mixed</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+
+<span class="n">w3</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">bearings</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"3-parameter: gamma"</span><span class="p">,</span> <span class="n">w3</span><span class="o">.</span><span class="n">gamma</span><span class="p">,</span> <span class="s2">"eta, beta"</span><span class="p">,</span> <span class="n">w3</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>weights: [0.41623768 0.58376232]
+parameters: [[ 53.33552336   3.95172876]
+ [100.66567616   2.49956382]]
+3-parameter: gamma 14.87590170254227 eta, beta [63.88007486  1.59429919]
+</pre></div>
+</div>
+</div>
+</div>
+<p>A mixture is fitted by the EM algorithm; with 23 points and no sign of two
+populations on the probability plot it is over-fitted here, and
+<code class="docutils literal notranslate"><span class="pre">mixed.aic()</span></code> against <code class="docutils literal notranslate"><span class="pre">mle.aic()</span></code> says so. The three-parameter MLE can
+run off to an unbounded likelihood when <span class="math notranslate nohighlight">\(\beta &lt; 1\)</span>;
+<code class="docutils literal notranslate"><span class="pre">how=&quot;MPS&quot;</span></code> (maximum product of spacings) is the robust choice for
+offsets.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+</section>
+<section id="differences-that-catch-people-out">
+<h2>Differences that catch people out<a class="headerlink" href="#differences-that-catch-people-out" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><strong>Confidence level and sidedness.</strong> Weibull++, Minitab and WeibullR each
+let you set the level, and a “90%” can be one- or two-sided. SurPyval
+takes <code class="docutils literal notranslate"><span class="pre">alpha_ci</span></code> (0.1 for 90%) and <code class="docutils literal notranslate"><span class="pre">bound</span></code>; its default is 95%
+two-sided.</p></li>
+<li><p><strong>The estimation method.</strong> Rank regression and MLE give different
+answers on the same data, and RRX and RRY differ too. Tools differ in
+their default; SurPyval’s is MLE (<code class="docutils literal notranslate"><span class="pre">how=&quot;MLE&quot;</span></code>). Match the method
+before comparing numbers.</p></li>
+<li><p><strong>Plotting positions.</strong> Exact median ranks, Benard’s approximation of
+them, Kaplan-Meier and Nelson-Aalen give slightly different points, and
+so slightly different regression lines. SurPyval’s default for
+<code class="docutils literal notranslate"><span class="pre">how=&quot;MPP&quot;</span></code> is Nelson-Aalen; pass <code class="docutils literal notranslate"><span class="pre">heuristic=&quot;Exact&quot;</span></code> for the exact
+median ranks Weibull++ and WeibullR use, or <code class="docutils literal notranslate"><span class="pre">heuristic=&quot;Median&quot;</span></code> for
+Benard’s approximation.</p></li>
+<li><p><strong>Ties and suspensions in rank regression.</strong> Tools differ in how they
+rank tied failures and adjust ranks for suspensions (Johnson’s method,
+Kaplan-Meier); with heavy censoring, rank regression results vary between
+tools more than MLE results do.</p></li>
+<li><p><strong>The censoring flag.</strong> <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">1</span></code> is a suspension. Data from a tool that
+marks failures with <code class="docutils literal notranslate"><span class="pre">F</span></code> and suspensions with <code class="docutils literal notranslate"><span class="pre">S</span></code> becomes
+<code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">(status</span> <span class="pre">==</span> <span class="pre">&quot;S&quot;).astype(int)</span></code>.</p></li>
+<li><p><strong>Nevada (warranty) tables.</strong> ReliaSoft treats a return as happening at
+the end of its period. SurPyval’s <code class="docutils literal notranslate"><span class="pre">NevadaTable</span></code> by default treats each
+return as interval censored within its period, because that is all the
+table tells you. To reproduce ReliaSoft’s numbers, read the table with
+<code class="docutils literal notranslate"><span class="pre">ages=&quot;end&quot;</span></code>:
+<code class="docutils literal notranslate"><span class="pre">sp.Weibull.fit(sp.NevadaTable(shipped,</span> <span class="pre">returns).to_data(ages=&quot;end&quot;))</span></code>.</p></li>
+</ul>
+</section>
+<section id="what-surpyval-adds">
+<h2>What SurPyval adds<a class="headerlink" href="#what-surpyval-adds" title="Link to this heading"></a></h2>
+<p>SurPyval is free and open source, and runs as a Python library, so an
+analysis is a script you can rerun, review and test. Beyond the reliability
+tools’ standard menus, it has the methods of biostatistics on the same data
+model: Kaplan-Meier, Nelson-Aalen and Turnbull estimates, Cox and other
+regression models with covariates, competing risks regression, frailty,
+joint models of condition readings and failures, and Bayesian fits with
+priors. Any mix of failures, suspensions, interval and left-censored data
+and truncation (units that came into the data set late, or only because
+they had failed) goes into the same <code class="docutils literal notranslate"><span class="pre">fit</span></code>.</p>
+<p>The commercial tools have strengths of their own: point-and-click data
+entry and reports, validated workflows for regulated industries, and
+support contracts. Use SurPyval where a scriptable, testable analysis is
+what you need, and check it against your tool on a shared data set, as
+this page does, when you move work across.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="Coming%20from%20R.html" class="btn btn-neutral float-left" title="Coming from R" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="Non-Parametric%20Estimation.html" class="btn btn-neutral float-right" title="Non-Parametric Estimation" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

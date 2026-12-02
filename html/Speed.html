@@ -1,0 +1,594 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Speed &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="_static/thebelab.css" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="_static/copybutton.js?v=30646c52"></script>
+      <script src="_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Changelog" href="changelog.html" />
+    <link rel="prev" title="Datasets" href="surpyval.datasets.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="index.html">
+            
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="surpyval.html">API</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Speed</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#how-these-were-measured">How these were measured</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#fit-times">Fit times</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#bounds">Bounds</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-the-time-goes-on">What the time goes on</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#making-a-fit-faster">Making a fit faster</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#where-it-scales-badly">Where it scales badly</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Speed</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/Speed.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="speed">
+<h1>Speed<a class="headerlink" href="#speed" title="Link to this heading"></a></h1>
+<p>How long does a fit take? This page gives measured times for the common
+models at 1,000 to 1,000,000 rows, says what the time goes on, and how to
+make a slow fit faster. The short answer: most fits of up to a million
+rows take seconds; a few things scale badly, and the table says which.</p>
+<section id="how-these-were-measured">
+<h2>How these were measured<a class="headerlink" href="#how-these-were-measured" title="Link to this heading"></a></h2>
+<p>The numbers come from <code class="docutils literal notranslate"><span class="pre">scripts/bench_speed.py</span></code> in the repository, which
+simulates each data set with a fixed seed and times the fit alone (the best
+of three runs for a fit under a second, one run otherwise). It is not run
+in CI; run it yourself to see your own machine:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="n">scripts</span><span class="o">/</span><span class="n">bench_speed</span><span class="o">.</span><span class="n">py</span>                  <span class="c1"># everything, about an hour</span>
+<span class="n">python</span> <span class="n">scripts</span><span class="o">/</span><span class="n">bench_speed</span><span class="o">.</span><span class="n">py</span> <span class="n">weibull</span> <span class="n">cox</span> <span class="n">km</span>   <span class="c1"># some of it</span>
+<span class="n">python</span> <span class="n">scripts</span><span class="o">/</span><span class="n">bench_speed</span><span class="o">.</span><span class="n">py</span> <span class="o">--</span><span class="nb">max</span><span class="o">-</span><span class="n">n</span> <span class="mi">10000</span>    <span class="c1"># small sizes only</span>
+</pre></div>
+</div>
+<p>The machine was an Apple M5 laptop (macOS 27.2, arm64) with Python 3.12.2,
+SurPyval 0.29 (the <code class="docutils literal notranslate"><span class="pre">dev</span></code> branch of 25 November 2026), NumPy 2.5.5, SciPy
+1.18.1, pandas 2.3.3 and autograd 1.9.1, with other work running on it at
+the same time. Read the times as orders of magnitude and for how they grow
+with <code class="docutils literal notranslate"><span class="pre">n</span></code>; a quiet machine is somewhat faster. The <code class="docutils literal notranslate"><span class="pre">Weibull.fit</span></code>,
+<code class="docutils literal notranslate"><span class="pre">fit_from_df</span></code>, <code class="docutils literal notranslate"><span class="pre">WeibullAFT.fit</span></code> and bootstrap rows were measured again
+later that day (pandas 3.1.1), after the bootstrap’s set-up was made one
+sort and every fit stopped indexing its rows one by one; the other rows
+are from before that, and the fits among them of ungrouped data without
+unit ids may now be up to a second per million rows quicker.</p>
+<p>The data: Weibull lives (scale 100, shape 2) with about 30% right censored;
+for the regressions, three covariates (one normal, one binary, one uniform)
+acting through proportional hazards. A dash means the size was not run:
+the script stops a model once one fit takes over a minute.</p>
+</section>
+<section id="fit-times">
+<h2>Fit times<a class="headerlink" href="#fit-times" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>n = 1,000</p></th>
+<th class="head"><p>10,000</p></th>
+<th class="head"><p>100,000</p></th>
+<th class="head"><p>1,000,000</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Weibull.fit</span></code> (MLE, censored)</p></td>
+<td><p>10 ms</p></td>
+<td><p>19 ms</p></td>
+<td><p>0.11 s</p></td>
+<td><p>1.3 s</p></td>
+</tr>
+<tr class="row-odd"><td><p>the same data, grouped with counts <code class="docutils literal notranslate"><span class="pre">n</span></code></p></td>
+<td><p>12 ms</p></td>
+<td><p>12 ms</p></td>
+<td><p>11 ms</p></td>
+<td><p>13 ms</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Weibull.fit_from_df</span></code></p></td>
+<td><p>10 ms</p></td>
+<td><p>20 ms</p></td>
+<td><p>0.11 s</p></td>
+<td><p>1.4 s</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">KaplanMeier.fit</span></code></p></td>
+<td><p>0.5 ms</p></td>
+<td><p>2.8 ms</p></td>
+<td><p>31 ms</p></td>
+<td><p>0.38 s</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CoxPH.fit</span></code>, 3 covariates, Efron ties</p></td>
+<td><p>3.5 ms</p></td>
+<td><p>15 ms</p></td>
+<td><p>0.11 s</p></td>
+<td><p>1.3 s</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CoxPH.fit</span></code>, no ties</p></td>
+<td><p>2.6 ms</p></td>
+<td><p>17 ms</p></td>
+<td><p>0.16 s</p></td>
+<td><p>1.9 s</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">WeibullAFT.fit</span></code>, 3 covariates</p></td>
+<td><p>42 ms</p></td>
+<td><p>73 ms</p></td>
+<td><p>0.40 s</p></td>
+<td><p>5.2 s</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Turnbull.fit</span></code>, everyone inspected on one schedule</p></td>
+<td><p>1.2 ms</p></td>
+<td><p>1.9 ms</p></td>
+<td><p>12 ms</p></td>
+<td><p>0.12 s</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Turnbull.fit</span></code>, each unit on its own schedule</p></td>
+<td><p>16 ms</p></td>
+<td><p>0.12 s</p></td>
+<td><p>2.3 s</p></td>
+<td><p>42 s</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CrowAMSAA.fit</span></code>, <code class="docutils literal notranslate"><span class="pre">n</span></code> failures over <code class="docutils literal notranslate"><span class="pre">n/10</span></code> systems</p></td>
+<td><p>1.4 ms</p></td>
+<td><p>7.9 ms</p></td>
+<td><p>83 ms</p></td>
+<td><p>1.1 s</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">RandomSurvivalForest</span></code>, 100 trees, Weibull leaves</p></td>
+<td><p>5.9 s</p></td>
+<td><p>33 s</p></td>
+<td><p>213 s</p></td>
+<td><p>–</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">RandomSurvivalForest</span></code>, 100 trees, non-parametric leaves</p></td>
+<td><p>2.3 s</p></td>
+<td><p>15 s</p></td>
+<td><p>126 s</p></td>
+<td><p>–</p></td>
+</tr>
+</tbody>
+</table>
+<p>The joint model is timed by the number of items, each with about ten
+readings (so 10,000 items is about 100,000 readings), with a linear path
+whose level and rate vary between items:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>100 items</p></th>
+<th class="head"><p>300</p></th>
+<th class="head"><p>1,000</p></th>
+<th class="head"><p>3,000</p></th>
+<th class="head"><p>10,000</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">WeibullJointPH.fit</span></code></p></td>
+<td><p>0.24 s</p></td>
+<td><p>0.47 s</p></td>
+<td><p>1.2 s</p></td>
+<td><p>3.5 s</p></td>
+<td><p>14 s</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="bounds">
+<h2>Bounds<a class="headerlink" href="#bounds" title="Link to this heading"></a></h2>
+<p>Each bound is on a fitted Weibull’s reliability at one time, <code class="docutils literal notranslate"><span class="pre">model.cb(50,</span>
+<span class="pre">method=...)</span></code>, timed on its first call (a model keeps what a bound has
+worked out, so a second call is quicker):</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Bound</p></th>
+<th class="head"><p>n = 1,000</p></th>
+<th class="head"><p>10,000</p></th>
+<th class="head"><p>100,000</p></th>
+<th class="head"><p>1,000,000</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald (Fisher matrix), the default</p></td>
+<td><p>3 ms</p></td>
+<td><p>3 ms</p></td>
+<td><p>1 ms</p></td>
+<td><p>1 ms</p></td>
+</tr>
+<tr class="row-odd"><td><p>likelihood ratio, <code class="docutils literal notranslate"><span class="pre">method=&quot;lr&quot;</span></code></p></td>
+<td><p>0.20 s</p></td>
+<td><p>0.64 s</p></td>
+<td><p>4.3 s</p></td>
+<td><p>64 s</p></td>
+</tr>
+<tr class="row-even"><td><p>bootstrap, <code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code>, 200 samples (the default)</p></td>
+<td><p>4.1 s</p></td>
+<td><p>6.9 s</p></td>
+<td><p>39 s</p></td>
+<td><p>550 s</p></td>
+</tr>
+<tr class="row-odd"><td><p>bootstrap, 50 samples</p></td>
+<td><p>1.5 s</p></td>
+<td><p>2.7 s</p></td>
+<td><p>15 s</p></td>
+<td><p>126 s</p></td>
+</tr>
+<tr class="row-even"><td><p>likelihood ratio, grouped data</p></td>
+<td><p>0.52 s</p></td>
+<td><p>0.52 s</p></td>
+<td><p>0.47 s</p></td>
+<td><p>0.52 s</p></td>
+</tr>
+<tr class="row-odd"><td><p>bootstrap, 200 samples, grouped data</p></td>
+<td><p>6.4 s</p></td>
+<td><p>8.8 s</p></td>
+<td><p>43 s</p></td>
+<td><p>470 s</p></td>
+</tr>
+</tbody>
+</table>
+<p>The first bound of a session takes about 0.3 s more than these, once,
+while the derivatives it needs are set up.</p>
+</section>
+<section id="what-the-time-goes-on">
+<h2>What the time goes on<a class="headerlink" href="#what-the-time-goes-on" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><strong>A parametric fit is an optimisation.</strong> Each step evaluates the
+log-likelihood and its gradient over every row, so the time grows in
+proportion to the number of <em>distinct</em> rows. The fixed cost (finding a
+start, setting up the gradient) is about 10 ms, which is why 1,000 and
+10,000 rows take about the same time.</p></li>
+<li><p><strong>A regression has more parameters</strong>, so more steps and a bigger
+Hessian: the Weibull AFT with three covariates is two to three times a
+plain Weibull at every size.</p></li>
+<li><p><strong>Cox is cheap.</strong> The partial likelihood needs one sort of the times and
+then running sums, so a million rows take a second or two; ties (Efron)
+do not slow it down.</p></li>
+<li><p><strong>Turnbull depends on the number of distinct interval endpoints</strong>, not
+the number of rows. When every unit is inspected on one schedule there
+are a few dozen intervals and a million rows take a tenth of a second;
+when each unit has its own inspection times, the number of intervals
+grows with <code class="docutils literal notranslate"><span class="pre">n</span></code> and so does the self-consistency iteration: 42 s at a
+million rows.</p></li>
+<li><p><strong>The likelihood-ratio bound</strong> solves for the edges of the region where
+the likelihood is within a chi-squared quantile of its peak, which takes
+several constrained re-fits. Its cost grows with <code class="docutils literal notranslate"><span class="pre">n</span></code> like a fit’s,
+times a few dozen.</p></li>
+<li><p><strong>The bootstrap</strong> re-fits the model <code class="docutils literal notranslate"><span class="pre">n_boot</span></code> times, so it costs
+<code class="docutils literal notranslate"><span class="pre">n_boot</span></code> fits of a simulated data set the size of the data, plus a
+set-up step that estimates the censoring distribution (so that each
+resample is censored as the data were). The set-up is one sort, 0.2 s
+at a million rows; the re-fits are the rest. Each simulated unit gets its
+own failure time, so grouping the data with <code class="docutils literal notranslate"><span class="pre">n</span></code> does not shorten the
+re-fits of the (unweighted) parametric bootstrap. A fit with sampling
+weights is resampled by cases instead, and grouped weighted data are
+resampled by row (each row drawn a multinomial number of times), so
+there each re-fit is only as big as the grouped data.</p></li>
+<li><p><strong>The random survival forest</strong> grows each tree by searching every
+candidate split of every chosen covariate at every node, and with
+<code class="docutils literal notranslate"><span class="pre">kind=&quot;weibull&quot;</span></code> fits a Weibull in each leaf. It runs in pure Python
+and NumPy, one tree at a time by default. Profiled on the data above,
+one tree takes about 0.4 s at 10,000 rows and 4 s at 100,000, and the
+split search is almost all of it (86% to 89%); the leaf fits are 3% to
+4%, and slicing the rows into each node’s children 5% to 7%. With
+Weibull leaves the search is scored by the Weibull likelihood of the
+two children of every candidate cut (at most 64 cuts per covariate per
+node), and solving for each child’s shape is about 60% of the whole
+fit: a few Newton steps per cut, each a pass over the node’s rows. It
+is already worked out for every cut at once from the node’s rows, not
+a new data set per cut. With <code class="docutils literal notranslate"><span class="pre">kind=&quot;non-parametric&quot;</span></code> the log-rank
+statistic of every cut comes from running sums over the covariate’s
+order, one sort per covariate per node (80% to 90% of a tree that takes
+0.17 s at 10,000 rows and 1.5 s at 100,000). So there is no cut being
+scored twice, and nothing left to remove that keeps the trees exactly
+as they are; what is left is the number of passes.</p></li>
+<li><p><strong>The limited-failure and zero-inflated bootstrap</strong> (<code class="docutils literal notranslate"><span class="pre">lfp=True</span></code> or
+<code class="docutils literal notranslate"><span class="pre">zi=True</span></code> with <code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code>) gives the bias-corrected and
+accelerated (BCa) interval, whose acceleration comes from the jackknife:
+the model is refitted once without each distinct row (a grouped row of
+<code class="docutils literal notranslate"><span class="pre">n</span></code> units counts once, weighted by <code class="docutils literal notranslate"><span class="pre">n</span></code>). That is one extra fit per
+distinct row, on top of the <code class="docutils literal notranslate"><span class="pre">n_boot</span></code> refits, and a limited-failure
+fit is a slow one (it tries several starts). For a Weibull with
+<code class="docutils literal notranslate"><span class="pre">lfp=True</span></code> and 50 bootstrap samples, the jackknife took 7.5 s of
+14 s at 91 distinct rows, 44 s of 51 s at 270 and 91 s of 98 s at 892:
+past about a hundred distinct rows it is most of the time, and it grows
+in proportion to them. Grouping identical rows with <code class="docutils literal notranslate"><span class="pre">n</span></code> shortens it
+in proportion. It is the
+exact jackknife; a shortcut from the scores (the infinitesimal
+jackknife) would change the bounds, so it is not used.</p></li>
+<li><p><strong>A fit’s own set-up.</strong> Before it searches, a fit validates, groups
+and sorts the rows (about a third of a second at a million rows) and,
+unless <code class="docutils literal notranslate"><span class="pre">init</span></code> is given, finds a start from a probability plot (about
+as long again). A start you give with <code class="docutils literal notranslate"><span class="pre">init</span></code> does not skip that: the
+default start is still tried after it, and the better of the two kept,
+so that a poor <code class="docutils literal notranslate"><span class="pre">init</span></code> cannot give a worse model than none would.</p></li>
+<li><p><strong>The joint model</strong> integrates over each item’s random effects (a
+quadrature grid per item), so its cost is per item and per reading.</p></li>
+</ul>
+</section>
+<section id="making-a-fit-faster">
+<h2>Making a fit faster<a class="headerlink" href="#making-a-fit-faster" title="Link to this heading"></a></h2>
+<ul>
+<li><p><strong>Group identical rows with</strong> <code class="docutils literal notranslate"><span class="pre">n</span></code>. A fit’s cost is per distinct row, so
+data recorded to the hour, the day or the cycle, with many units at each
+value, fits almost instantly once grouped: a million censored rows
+recorded to whole time units become about 500 distinct <code class="docutils literal notranslate"><span class="pre">(x,</span> <span class="pre">c)</span></code> rows,
+and the fit drops from 1.3 s to 13 ms. The answer is exactly the same:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
+
+<span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">life</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ceil</span><span class="p">(</span><span class="mi">100</span> <span class="o">*</span> <span class="n">rng</span><span class="o">.</span><span class="n">weibull</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">100_000</span><span class="p">))</span>   <span class="c1"># recorded to whole days</span>
+<span class="n">cens</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ceil</span><span class="p">(</span><span class="mi">160</span> <span class="o">*</span> <span class="n">rng</span><span class="o">.</span><span class="n">weibull</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">100_000</span><span class="p">))</span>
+<span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">life</span><span class="p">,</span> <span class="n">cens</span><span class="p">)</span>
+<span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">cens</span> <span class="o">&lt;</span> <span class="n">life</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+
+<span class="n">rows</span><span class="p">,</span> <span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="p">]),</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">grouped</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">rows</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">rows</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">),</span> <span class="n">counts</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">rows</span><span class="p">),</span> <span class="s2">"distinct rows:"</span><span class="p">,</span> <span class="n">grouped</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"ungrouped:"</span><span class="p">,</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="p">)</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>488 distinct rows: [100.24976681   2.02446661]
+ungrouped: [100.24976681   2.02446661]
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>Grouping changes nothing in the estimate or the bounds (<code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">=</span> <span class="pre">3</span></code> is the
+same as three identical rows), but it does not help a model whose rows
+differ in their covariates.</p>
+</li>
+<li><p><strong>Use fewer bootstrap samples, or none.</strong> <code class="docutils literal notranslate"><span class="pre">n_boot=50</span></code> takes a quarter
+of the default 200, and is enough to see whether the Wald bound is
+reasonable; for a reported interval keep 200 or more. With more than a
+few hundred failures the Wald bound is usually close to the
+likelihood-ratio and bootstrap bounds and costs almost nothing.</p></li>
+<li><p><strong>Prefer the likelihood-ratio bound to the bootstrap</strong> in small and
+medium samples: it is the better bound when the data are few, and it is
+about ten times quicker than 200 bootstrap re-fits. On grouped data
+it takes about half a second whatever the number of units.</p></li>
+<li><p><strong>``fit_from_df`` costs the same as ``fit``.</strong> It is a convenience, not a
+speed-up: the columns are read into the same arrays. Group the
+DataFrame first (<code class="docutils literal notranslate"><span class="pre">df.groupby([&quot;t&quot;,</span> <span class="pre">&quot;c&quot;]).size()</span></code>) and pass the counts
+as <code class="docutils literal notranslate"><span class="pre">n_col</span></code> to get the grouping speed-up.</p></li>
+<li><p><strong>Forests: fewer trees, shallower trees, more cores.</strong> <code class="docutils literal notranslate"><span class="pre">n_trees</span></code>,
+<code class="docutils literal notranslate"><span class="pre">max_depth</span></code> and <code class="docutils literal notranslate"><span class="pre">min_leaf_samples</span></code> cut the work in proportion;
+<code class="docutils literal notranslate"><span class="pre">kind=&quot;non-parametric&quot;</span></code> leaves are about twice as quick as Weibull
+leaves; <code class="docutils literal notranslate"><span class="pre">n_jobs</span></code> grows trees in parallel (with <code class="docutils literal notranslate"><span class="pre">n_jobs=4</span></code> 100 trees on 10,000 rows took 16 s, from 33 s; on 1,000 rows it saved nothing, as starting the workers costs what it saves).</p></li>
+<li><p><strong>Turnbull with many distinct inspection times</strong>: round the inspection
+times to the precision that matters (a day, a week), which shrinks the
+number of intervals.</p></li>
+<li><p><strong>Joint models</strong>: <code class="docutils literal notranslate"><span class="pre">integration=&quot;laplace&quot;</span></code> replaces the quadrature grid
+by Laplace’s approximation, much faster when three or more path
+parameters vary between items.</p></li>
+</ul>
+</section>
+<section id="where-it-scales-badly">
+<h2>Where it scales badly<a class="headerlink" href="#where-it-scales-badly" title="Link to this heading"></a></h2>
+<p>Said plainly:</p>
+<ul class="simple">
+<li><p><strong>Random survival forests are slow beyond tens of thousands of rows.</strong>
+100 trees take half a minute at 10,000 rows and three and a half minutes
+at 100,000; a million rows would take over half an hour on one core and
+was not run. Non-parametric leaves are about twice as
+quick, as the log-rank split needs no shape to be solved for at each
+cut. For a forest on that much data, subsample, or use a
+dedicated gradient-boosting or forest library and SurPyval to check the
+predictions (<code class="docutils literal notranslate"><span class="pre">surpyval.metrics</span></code>).</p></li>
+<li><p><strong>The limited-failure or zero-inflated bootstrap on many distinct
+rows</strong> adds one refit per distinct row for its jackknife (see above);
+group the data, or use the likelihood-ratio bound.</p></li>
+<li><p><strong>Turnbull on data where every unit has its own inspection times</strong> grows
+faster than <code class="docutils literal notranslate"><span class="pre">n</span></code>: 2.3 s at 100,000 rows, 42 s at a million.</p></li>
+<li><p><strong>The bootstrap on large data sets</strong> costs <code class="docutils literal notranslate"><span class="pre">n_boot</span></code> re-fits of the
+whole data set: 200 samples take 40 s at 100,000 rows and about nine
+minutes at a million (50 samples, two minutes). Grouping does not
+shorten the parametric bootstrap. At that size use the Wald bound, or
+the likelihood-ratio bound on grouped data (half a second at any size).
+(Before 25 November a set-up step made it far slower: 50 samples took
+22 minutes at a million rows.)</p></li>
+<li><p><strong>Likelihood-ratio bounds on a million ungrouped rows</strong> take about a
+minute; grouped, half a second.</p></li>
+</ul>
+<p>Everything else on this page fits a million rows in a few seconds or less.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="surpyval.datasets.html" class="btn btn-neutral float-left" title="Datasets" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="changelog.html" class="btn btn-neutral float-right" title="Changelog" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

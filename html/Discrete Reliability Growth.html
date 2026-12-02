@@ -1,0 +1,371 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Discrete Reliability Growth &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="_static/thebelab.css" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="_static/copybutton.js?v=30646c52"></script>
+      <script src="_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="PyMC with SurPyval" href="PyMC%20with%20SurPyval.html" />
+    <link rel="prev" title="Sensitivity Testing" href="Sensitivity%20Testing.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="index.html">
+            
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Discrete Reliability Growth</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#which-model">Which model?</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#fitting">Fitting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#how-sure">How sure?</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#checked-against">Checked against</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#references">References</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Discrete Reliability Growth</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/Discrete Reliability Growth.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="discrete-reliability-growth">
+<h1>Discrete Reliability Growth<a class="headerlink" href="#discrete-reliability-growth" title="Link to this heading"></a></h1>
+<p>Some items do not run for hours: they either work or they don’t, each
+time they are used. A missile launches or not; an airbag fires or not; a
+generator starts or not; a single-use medical device works first time or
+not. Their reliability is the chance of success on a trial, and their
+development is tested in stages (or <em>configurations</em>): a batch of trials,
+fixes for what failed, then another batch. If the fixes work, the share
+of successes rises from stage to stage.</p>
+<p>The models here fit that rise to the failures and trials of each stage,
+say how sure we can be of the reliability reached, and project the next
+stage. They live in <code class="docutils literal notranslate"><span class="pre">surpyval.recurrent</span></code>, beside the continuous growth
+models (<code class="xref py py-class docutils literal notranslate"><span class="pre">surpyval.CrowAMSAA</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">surpyval.Duane</span></code>); planning a
+programme before it starts is <a class="reference internal" href="Reliability%20Growth%20Planning.html"><span class="doc">Reliability Growth Planning</span></a>.</p>
+<section id="which-model">
+<h2>Which model?<a class="headerlink" href="#which-model" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="counting/discrete_growth.html#surpyval.recurrent.CrowAMSAADiscrete" title="surpyval.recurrent.CrowAMSAADiscrete"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrowAMSAADiscrete</span></code></a>, the AMSAA discrete
+model (MIL-HDBK-189C): Duane’s learning curve counted in trials. The
+expected number of failures in the first <code class="docutils literal notranslate"><span class="pre">T</span></code> trials is
+<span class="math notranslate nohighlight">\(\lambda T^\beta\)</span>; a <span class="math notranslate nohighlight">\(\beta\)</span> below 1 means failures thin out
+as testing goes on. Configurations may have any number of trials, and
+the next configuration is projected for the trials it will have.</p></li>
+<li><p><a class="reference internal" href="counting/discrete_growth.html#surpyval.recurrent.LloydLipow" title="surpyval.recurrent.LloydLipow"><code class="xref py py-class docutils literal notranslate"><span class="pre">LloydLipow</span></code></a>: the reliability climbs to a
+ceiling, the gap closing as one over the stage number,
+<span class="math notranslate nohighlight">\(R_k = R_\infty - \alpha / k\)</span>. Most of the gain comes early.</p></li>
+<li><p><a class="reference internal" href="counting/discrete_growth.html#surpyval.recurrent.GompertzGrowth" title="surpyval.recurrent.GompertzGrowth"><code class="xref py py-class docutils literal notranslate"><span class="pre">GompertzGrowth</span></code></a>: an S-shaped climb,
+<span class="math notranslate nohighlight">\(R(T) = a\, b^{c^T}\)</span>, from <span class="math notranslate nohighlight">\(a b\)</span> at stage 0 to the ceiling
+<code class="docutils literal notranslate"><span class="pre">a</span></code>. <a class="reference internal" href="counting/discrete_growth.html#surpyval.recurrent.ModifiedGompertzGrowth" title="surpyval.recurrent.ModifiedGompertzGrowth"><code class="xref py py-class docutils literal notranslate"><span class="pre">ModifiedGompertzGrowth</span></code></a> adds a floor,
+<span class="math notranslate nohighlight">\(d + a\, b^{c^T}\)</span>, for growth that starts slowly and then speeds
+up.</p></li>
+</ul>
+</section>
+<section id="fitting">
+<h2>Fitting<a class="headerlink" href="#fitting" title="Link to this heading"></a></h2>
+<p>Give the failures and trials of each stage. The fit is by maximum
+likelihood: each stage’s successes are binomial with that stage’s
+reliability.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAADiscrete</span><span class="p">,</span> <span class="n">LloydLipow</span>
+
+<span class="c1"># MIL-HDBK-189C's example: four configurations.</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAADiscrete</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">failures</span><span class="o">=</span><span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">],</span>
+                              <span class="n">trials</span><span class="o">=</span><span class="p">[</span><span class="mi">14</span><span class="p">,</span> <span class="mi">19</span><span class="p">,</span> <span class="mi">15</span><span class="p">,</span> <span class="mi">20</span><span class="p">])</span>
+<span class="n">model</span><span class="o">.</span><span class="n">params</span>                    <span class="c1"># lambda 0.595, beta 0.780</span>
+<span class="n">model</span><span class="o">.</span><span class="n">reliability</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">])</span> <span class="c1"># 0.667, 0.766, 0.794, 0.810</span>
+<span class="n">model</span><span class="o">.</span><span class="n">next_reliability</span><span class="p">(</span><span class="mi">20</span><span class="p">)</span>      <span class="c1"># a fifth configuration of 20 trials</span>
+</pre></div>
+</div>
+<p>These are the handbook’s numbers (its table X). The handbook’s own
+approximate lower bound on the last configuration is
+<code class="docutils literal notranslate"><span class="pre">model.handbook_lower_bound(alpha_ci)</span></code>.</p>
+<p>Lloyd-Lipow and Gompertz are traditionally fitted by least squares to
+the observed reliabilities; <code class="docutils literal notranslate"><span class="pre">method=&quot;least_squares&quot;</span></code> does that, and it
+is the only fit when you have reliabilities but not the counts behind
+them (<code class="docutils literal notranslate"><span class="pre">reliability=[...]</span></code>, as fractions). Least squares weighs every
+stage alike, however many trials it had; maximum likelihood weighs each
+by its trials, and gives likelihood-ratio bounds.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">GompertzGrowth</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">GompertzGrowth</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+    <span class="n">reliability</span><span class="o">=</span><span class="p">[</span><span class="mf">0.58</span><span class="p">,</span> <span class="mf">0.66</span><span class="p">,</span> <span class="mf">0.725</span><span class="p">,</span> <span class="mf">0.78</span><span class="p">,</span> <span class="mf">0.82</span><span class="p">,</span> <span class="mf">0.85</span><span class="p">],</span>
+    <span class="n">stage</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span>          <span class="c1"># months</span>
+<span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">params</span>           <span class="c1"># a 0.9422, b 0.6152, c 0.7321</span>
+<span class="n">model</span><span class="o">.</span><span class="n">reliability</span><span class="p">(</span><span class="mi">12</span><span class="p">)</span>  <span class="c1"># 0.931 at month 12</span>
+<span class="n">model</span><span class="o">.</span><span class="n">limit</span>            <span class="c1"># 0.942, the most this growth reaches</span>
+</pre></div>
+</div>
+<p>The stage is 1, 2, … by default; give <code class="docutils literal notranslate"><span class="pre">stage</span></code> for any other
+numbering (Gompertz takes any increasing time, such as months).</p>
+</section>
+<section id="how-sure">
+<h2>How sure?<a class="headerlink" href="#how-sure" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">model.reliability_cb(stage,</span> <span class="pre">alpha_ci=0.1)</span></code> gives two-sided bounds on
+the reliability at a stage (<code class="docutils literal notranslate"><span class="pre">bound=&quot;lower&quot;</span></code> for a one-sided bound, as a
+demonstration needs):</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">method=&quot;wald&quot;</span></code> (the default) uses the standard error from the fit, on
+the logit scale so the bounds stay between 0 and 1;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">method=&quot;lr&quot;</span></code>, for maximum likelihood fits, finds the reliabilities
+at which the profile likelihood has fallen by the chi-squared amount.
+It is the better bound with few trials or a reliability near 1.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code>, for data given as failures and trials, is the
+parametric bootstrap: the test is rerun <code class="docutils literal notranslate"><span class="pre">n_boot</span></code> times (1000 by
+default) with the fitted model as the truth, each rerun refitted, and
+the bounds are the percentiles of the refitted reliabilities. Give
+<code class="docutils literal notranslate"><span class="pre">random_state</span></code> to repeat it exactly.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">param_cb</span></code> gives bounds on the parameters, and
+<code class="docutils literal notranslate"><span class="pre">next_reliability_cb</span></code> on the projection (Wald or bootstrap).</p>
+<p>A fitted model saves with <code class="docutils literal notranslate"><span class="pre">model.to_dict()</span></code> (or <code class="docutils literal notranslate"><span class="pre">to_json</span></code>) and comes
+back with <code class="docutils literal notranslate"><span class="pre">surpyval.from_dict</span></code> (or <code class="docutils literal notranslate"><span class="pre">from_json</span></code>): its parameters,
+fitting method, data and covariance, so every bound is available again.</p>
+<p><em>Coverage.</em> In a simulation study (400 programmes each;
+<code class="docutils literal notranslate"><span class="pre">surpyval/tests/calibration/test_coverage_discrete_growth.py</span></code>), the 90%
+bounds on the last stage’s reliability covered the truth in these
+proportions:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Design</p></th>
+<th class="head"><p>Wald</p></th>
+<th class="head"><p>Likelihood ratio</p></th>
+<th class="head"><p>Bootstrap</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Lloyd-Lipow, 10 stages of 30 trials</p></td>
+<td><p>0.930</p></td>
+<td><p>0.933</p></td>
+<td><p>not run</p></td>
+</tr>
+<tr class="row-odd"><td><p>Gompertz, 10 stages of 30 trials</p></td>
+<td><p>0.930</p></td>
+<td><p>0.928</p></td>
+<td><p>not run</p></td>
+</tr>
+<tr class="row-even"><td><p>AMSAA discrete, 6 configurations of 25 trials</p></td>
+<td><p>0.873</p></td>
+<td><p>0.860</p></td>
+<td><p>0.885 (200 programmes of 200 replicates)</p></td>
+</tr>
+</tbody>
+</table>
+<p>Lloyd-Lipow and Gompertz bounds are a little wide at this size. The
+AMSAA discrete design has the fewest failures (about 20 a programme),
+and its first study came out a little low. A study of 4000 programmes of
+the same design puts the Wald and likelihood-ratio bounds at their
+nominal level (0.898 and 0.894, each with a standard error of 0.005), so
+the first figures were the 400-programme study’s own sampling error (its
+standard error is 0.015), and no small-sample correction is needed.</p>
+<p>The same study shows that <code class="docutils literal notranslate"><span class="pre">handbook_lower_bound</span></code>, the handbook’s
+approximate bound, is <em>not</em> conservative: as a 95% lower bound it
+covered the truth in 0.878 of programmes, where the one-sided Wald and
+likelihood-ratio bounds covered it in 0.958 and 0.950. Prefer
+<code class="docutils literal notranslate"><span class="pre">reliability_cb(...,</span> <span class="pre">bound=&quot;lower&quot;)</span></code>; the handbook bound is there to
+check a calculation against the handbook.</p>
+</section>
+<section id="checked-against">
+<h2>Checked against<a class="headerlink" href="#checked-against" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>MIL-HDBK-189C, section 6.2.4: the AMSAA discrete example’s estimates
+and configuration reliabilities, to the three figures printed.</p></li>
+<li><p>Lloyd-Lipow’s least squares has a closed form; the fit equals it to
+1e-12, and its covariance is ordinary least squares’.</p></li>
+<li><p>The Gompertz curves recover their parameters from noise-free
+reliabilities (to 1e-7 and 1e-5).</p></li>
+<li><p>Simulation: with 10 stages of 2000 trials, every model’s estimates fall
+within four standard errors of the truth, and the truth’s reliabilities
+within the fit’s bounds.</p></li>
+<li><p>The worked examples of a commercial growth package’s documentation:
+Lloyd-Lipow by least squares (<span class="math notranslate nohighlight">\(R_\infty = 0.8104\)</span>,
+<span class="math notranslate nohighlight">\(\alpha = 0.2207\)</span>) and by maximum likelihood
+(<span class="math notranslate nohighlight">\(R_\infty = 0.7157\)</span>), Gompertz (above) and modified Gompertz
+(<span class="math notranslate nohighlight">\(a = 0.6904, b = 0.0020, c = 0.4567, d = 0.3104\)</span>), all to the
+four figures printed.</p></li>
+</ul>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Department of Defense (2011). <em>MIL-HDBK-189C, Reliability Growth
+Management</em>, section 6.2.4.</p></li>
+<li><p>Lloyd, D. K. and Lipow, M. (1962). <em>Reliability: Management, Methods,
+and Mathematics</em>. Prentice-Hall.</p></li>
+<li><p>Virene, E. P. (1968). Reliability growth and its upper limit.
+<em>Proceedings of the Annual Symposium on Reliability</em>, 265-270.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="Sensitivity%20Testing.html" class="btn btn-neutral float-left" title="Sensitivity Testing" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="PyMC%20with%20SurPyval.html" class="btn btn-neutral float-right" title="PyMC with SurPyval" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

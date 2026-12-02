@@ -1,0 +1,669 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Discrete (Success/Fail) Reliability Growth &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Maturity Projection (AMPM, AMPM-Stein, discrete AMPM-Stein)" href="maturity_projection.html" />
+    <link rel="prev" title="Testing Effort and Change Points" href="clocks.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="../surpyval.html">API</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.nonparametric.html">Non-Parametric</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.parametric.html">Parametric</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.bayes.html">Bayesian Fitting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.regression.html">Regression Modelling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.ml.html">Machine Learning</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.competing_risks.html">Competing Risks</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../surpyval.counting.html">Recurrent Event Models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#recurrent-event-poisson-process-models">Recurrent Event (Poisson Process) Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#software-reliability-growth-models">Software Reliability Growth Models</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="../surpyval.counting.html#discrete-success-fail-reliability-growth">Discrete (Success/Fail) Reliability Growth</a><ul class="current">
+<li class="toctree-l4 current"><a class="current reference internal" href="#">Discrete (Success/Fail) Reliability Growth</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#maturity-projection">Maturity Projection</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#models-of-the-times-between-failures">Models of the Times Between Failures</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#non-parametric-models">Non-Parametric Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#panel-counts">Panel Counts</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#renewal-models">Renewal Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#competing-risks-marked-models">Competing Risks (Marked) Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#recurrent-event-regression-models">Recurrent Event Regression Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#trend-tests-and-diagnostics">Trend Tests and Diagnostics</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#interventions">Interventions</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.degradation.html">Degradation Analysis</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.multivariate.html">Multivariate Modelling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.test_planning.html">Test Planning</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../comparison_and_validation.html">Comparison Tests and Validation Metrics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.serialisation.html">Saving and Loading Models</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.utilities.html">Utilities</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.datasets.html">Datasets</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../surpyval.html">API</a></li>
+          <li class="breadcrumb-item"><a href="../surpyval.counting.html">Recurrent Event Models</a></li>
+      <li class="breadcrumb-item active">Discrete (Success/Fail) Reliability Growth</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/counting/discrete_growth.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="discrete-success-fail-reliability-growth">
+<h1>Discrete (Success/Fail) Reliability Growth<a class="headerlink" href="#discrete-success-fail-reliability-growth" title="Link to this heading"></a></h1>
+<p>Growth models for one-shot items tested in stages or configurations,
+fitted to the failures and trials of each: the AMSAA (Crow) discrete
+model, Lloyd-Lipow, and the Gompertz and modified Gompertz curves. Each
+fit returns a <a class="reference internal" href="#surpyval.recurrent.DiscreteGrowthModel" title="surpyval.recurrent.DiscreteGrowthModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">DiscreteGrowthModel</span></code></a>. A guide
+with worked examples is <a class="reference internal" href="../Discrete%20Reliability%20Growth.html"><span class="doc">Discrete Reliability Growth</span></a>.</p>
+<dl class="py data">
+<dt class="sig sig-object py" id="surpyval.recurrent.CrowAMSAADiscrete">
+<span class="sig-prename descclassname"><span class="pre">surpyval.recurrent.</span></span><span class="sig-name descname"><span class="pre">CrowAMSAADiscrete</span></span><a class="headerlink" href="#surpyval.recurrent.CrowAMSAADiscrete" title="Link to this definition"></a></dt>
+<dd><p>The AMSAA (Crow) discrete reliability growth tracking model for
+one-shot items (MIL-HDBK-189C, section 6.2.4).</p>
+<p>In plain words: Duane’s learning curve counted in trials. The expected
+number of failures in the first <code class="docutils literal notranslate"><span class="pre">T</span></code> trials is
+<span class="math notranslate nohighlight">\(\lambda T^\beta\)</span>; with <span class="math notranslate nohighlight">\(\beta &lt; 1\)</span> failures thin out as
+testing goes on. The system is tested in configurations, fixes going
+in between them, and configuration <code class="docutils literal notranslate"><span class="pre">i</span></code> (trials
+<span class="math notranslate nohighlight">\((T_{i-1}, T_i]\)</span>, <span class="math notranslate nohighlight">\(N_i\)</span> of them) fails on a trial with
+chance</p>
+<div class="math notranslate nohighlight">
+\[f_i = \frac{\lambda (T_i^\beta - T_{i-1}^\beta)}{N_i}.\]</div>
+<p><code class="docutils literal notranslate"><span class="pre">fit(failures,</span> <span class="pre">trials)</span></code>: the failures and trials of each
+configuration, in order, by maximum likelihood (the configurations are
+binomial; the handbook’s likelihood). Trial-by-trial data are
+configurations of one trial each.</p>
+<p>The handbook’s approximate lower bound on the last configuration’s
+reliability is <code class="xref py py-meth docutils literal notranslate"><span class="pre">handbook_lower_bound()</span></code>.</p>
+<p class="rubric">Examples</p>
+<p>MIL-HDBK-189C’s example (table IX): four configurations.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAADiscrete</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAADiscrete</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">failures</span><span class="o">=</span><span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">],</span> <span class="n">trials</span><span class="o">=</span><span class="p">[</span><span class="mi">14</span><span class="p">,</span> <span class="mi">19</span><span class="p">,</span> <span class="mi">15</span><span class="p">,</span> <span class="mi">20</span><span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="mi">3</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">params</span><span class="p">]</span>
+<span class="go">[0.595, 0.78]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">r</span><span class="p">),</span> <span class="mi">3</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">reliability</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">])]</span>
+<span class="go">[0.667, 0.766, 0.794, 0.81]</span>
+</pre></div>
+</div>
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.discrete_growth.CrowAMSAADiscrete_.fit">
+<span class="sig-prename descclassname"><span class="pre">CrowAMSAADiscrete_.</span></span><span class="sig-name descname"><span class="pre">fit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">failures</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trials</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stage</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">reliability</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#surpyval.recurrent.DiscreteGrowthModel" title="surpyval.recurrent.discrete_growth.DiscreteGrowthModel"><span class="pre">DiscreteGrowthModel</span></a></span></span><a class="headerlink" href="#surpyval.recurrent.discrete_growth.CrowAMSAADiscrete_.fit" title="Link to this definition"></a></dt>
+<dd><p>Fit the AMSAA discrete model to the <code class="docutils literal notranslate"><span class="pre">failures</span></code> and <code class="docutils literal notranslate"><span class="pre">trials</span></code>
+of each configuration, in order, by maximum likelihood. It takes
+no <code class="docutils literal notranslate"><span class="pre">stage</span></code> (its time is the cumulative trials) and no
+<code class="docutils literal notranslate"><span class="pre">reliability</span></code>; otherwise as the other growth models’ <code class="docutils literal notranslate"><span class="pre">fit</span></code>.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="surpyval.recurrent.LloydLipow">
+<span class="sig-prename descclassname"><span class="pre">surpyval.recurrent.</span></span><span class="sig-name descname"><span class="pre">LloydLipow</span></span><a class="headerlink" href="#surpyval.recurrent.LloydLipow" title="Link to this definition"></a></dt>
+<dd><p>Lloyd and Lipow’s (1962) reliability growth model for success/fail
+data in stages: <span class="math notranslate nohighlight">\(R_k = R_\infty - \alpha / k\)</span>.</p>
+<p>In plain words: the reliability climbs towards a ceiling,
+<span class="math notranslate nohighlight">\(R_\infty\)</span>, the gap closing as one over the stage number, so most
+of the gain comes in the first few stages. <code class="docutils literal notranslate"><span class="pre">alpha</span></code> is the gap at the
+first stage.</p>
+<p><code class="docutils literal notranslate"><span class="pre">fit(failures,</span> <span class="pre">trials,</span> <span class="pre">stage=None,</span> <span class="pre">*,</span> <span class="pre">reliability=None,</span>
+<span class="pre">method=None)</span></code>: the failures and trials of each stage (stages
+1, 2, … by default; <code class="docutils literal notranslate"><span class="pre">stage</span></code> gives others), fitted by maximum
+likelihood (the default) or, with <code class="docutils literal notranslate"><span class="pre">method=&quot;least_squares&quot;</span></code>, by
+least squares on the observed reliabilities, which has the closed
+form</p>
+<div class="math notranslate nohighlight">
+\[\hat\alpha = \frac{\sum\frac1k\sum R_k - K\sum\frac{R_k}{k}}
+                    {K\sum\frac1{k^2} - (\sum\frac1k)^2},\qquad
+\hat R_\infty = \frac{\sum R_k + \hat\alpha\sum\frac1k}{K}.\]</div>
+<p><code class="docutils literal notranslate"><span class="pre">reliability=</span></code> takes observed reliabilities alone (least squares).</p>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">LloydLipow</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">LloydLipow</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">failures</span><span class="o">=</span><span class="p">[</span><span class="mi">6</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="n">trials</span><span class="o">=</span><span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">round</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">limit</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="nb">round</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">next_reliability</span><span class="p">(),</span> <span class="mi">3</span><span class="p">)</span>
+<span class="go">(0.798, 0.735)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="surpyval.recurrent.GompertzGrowth">
+<span class="sig-prename descclassname"><span class="pre">surpyval.recurrent.</span></span><span class="sig-name descname"><span class="pre">GompertzGrowth</span></span><a class="headerlink" href="#surpyval.recurrent.GompertzGrowth" title="Link to this definition"></a></dt>
+<dd><p><span class="math notranslate nohighlight">\(R(T) = a b^{c^T}\)</span>.</p>
+<p>In plain words: an S-shaped climb from <span class="math notranslate nohighlight">\(a b\)</span> at stage 0 to the
+ceiling <code class="docutils literal notranslate"><span class="pre">a</span></code>; <code class="docutils literal notranslate"><span class="pre">c</span></code> sets the pace (small <code class="docutils literal notranslate"><span class="pre">c</span></code>, fast early growth).
+All three are in (0, 1).</p>
+<p><code class="docutils literal notranslate"><span class="pre">fit(failures,</span> <span class="pre">trials,</span> <span class="pre">stage=None,</span> <span class="pre">*,</span> <span class="pre">reliability=None,</span>
+<span class="pre">method=None)</span></code>: as <a class="reference internal" href="#surpyval.recurrent.LloydLipow" title="surpyval.recurrent.LloydLipow"><code class="xref py py-class docutils literal notranslate"><span class="pre">LloydLipow</span></code></a> takes them (stages 1, 2, … by
+default; the stage may be any increasing time, such as months), fitted
+by maximum likelihood or by least squares on the observed
+reliabilities (Levenberg-Marquardt, from a grid of starts).</p>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">GompertzGrowth</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">GompertzGrowth</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">reliability</span><span class="o">=</span><span class="p">[</span><span class="mf">0.58</span><span class="p">,</span> <span class="mf">0.66</span><span class="p">,</span> <span class="mf">0.725</span><span class="p">,</span> <span class="mf">0.78</span><span class="p">,</span> <span class="mf">0.82</span><span class="p">,</span> <span class="mf">0.85</span><span class="p">],</span>
+<span class="gp">... </span>    <span class="n">stage</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="mi">4</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">params</span><span class="p">]</span>
+<span class="go">[0.9422, 0.6152, 0.7321]</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The Gompertz reliability growth model</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="surpyval.recurrent.ModifiedGompertzGrowth">
+<span class="sig-prename descclassname"><span class="pre">surpyval.recurrent.</span></span><span class="sig-name descname"><span class="pre">ModifiedGompertzGrowth</span></span><a class="headerlink" href="#surpyval.recurrent.ModifiedGompertzGrowth" title="Link to this definition"></a></dt>
+<dd><p>The modified Gompertz reliability growth model:
+<span class="math notranslate nohighlight">\(R(T) = d + a b^{c^T}\)</span>.</p>
+<p>In plain words: the Gompertz curve lifted by <code class="docutils literal notranslate"><span class="pre">d</span></code>, for growth that
+starts slowly, speeds up and levels off (an S shape the Gompertz curve
+cannot bend to). It climbs from <span class="math notranslate nohighlight">\(d + a b\)</span> at stage 0 to the
+ceiling <span class="math notranslate nohighlight">\(a + d\)</span>; <code class="docutils literal notranslate"><span class="pre">b</span></code> and <code class="docutils literal notranslate"><span class="pre">c</span></code> are in (0, 1), and <code class="docutils literal notranslate"><span class="pre">d</span></code> in
+[0, 1) with <span class="math notranslate nohighlight">\(a + d \le 1\)</span>. Fitted as <a class="reference internal" href="#surpyval.recurrent.GompertzGrowth" title="surpyval.recurrent.GompertzGrowth"><code class="xref py py-class docutils literal notranslate"><span class="pre">GompertzGrowth</span></code></a>.</p>
+<p class="rubric">Examples</p>
+<p>Reliabilities on the curve with <code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">=</span> <span class="pre">0.6</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span> <span class="pre">=</span> <span class="pre">0.2</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">0.5</span></code>
+and <code class="docutils literal notranslate"><span class="pre">d</span> <span class="pre">=</span> <span class="pre">0.3</span></code> (to four decimals) give those parameters back, and the
+ceiling <code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">+</span> <span class="pre">d</span></code>:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">ModifiedGompertzGrowth</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">ModifiedGompertzGrowth</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">reliability</span><span class="o">=</span><span class="p">[</span><span class="mf">0.42</span><span class="p">,</span> <span class="mf">0.5683</span><span class="p">,</span> <span class="mf">0.7012</span><span class="p">,</span> <span class="mf">0.7907</span><span class="p">,</span> <span class="mf">0.8426</span><span class="p">,</span> <span class="mf">0.8706</span><span class="p">,</span> <span class="mf">0.8851</span><span class="p">],</span>
+<span class="gp">... </span>    <span class="n">stage</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">6</span><span class="p">],</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="mi">3</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">params</span><span class="p">]</span>
+<span class="go">[0.6, 0.2, 0.5, 0.3]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">round</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">limit</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+<span class="go">0.9</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">surpyval.recurrent.</span></span><span class="sig-name descname"><span class="pre">DiscreteGrowthModel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fitter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">_GrowthFitter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">params</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">_Data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cov</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">SerialisableMixin</span></code></p>
+<p>A fitted growth model of success/fail data by stage: returned by
+the <code class="docutils literal notranslate"><span class="pre">fit</span></code> of <a class="reference internal" href="#surpyval.recurrent.CrowAMSAADiscrete" title="surpyval.recurrent.CrowAMSAADiscrete"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrowAMSAADiscrete</span></code></a>, <a class="reference internal" href="#surpyval.recurrent.LloydLipow" title="surpyval.recurrent.LloydLipow"><code class="xref py py-class docutils literal notranslate"><span class="pre">LloydLipow</span></code></a>,
+<a class="reference internal" href="#surpyval.recurrent.GompertzGrowth" title="surpyval.recurrent.GompertzGrowth"><code class="xref py py-class docutils literal notranslate"><span class="pre">GompertzGrowth</span></code></a> and <a class="reference internal" href="#surpyval.recurrent.ModifiedGompertzGrowth" title="surpyval.recurrent.ModifiedGompertzGrowth"><code class="xref py py-class docutils literal notranslate"><span class="pre">ModifiedGompertzGrowth</span></code></a>.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.name">
+<span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.name" title="Link to this definition"></a></dt>
+<dd><p>The model.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.params">
+<span class="sig-name descname"><span class="pre">params</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.params" title="Link to this definition"></a></dt>
+<dd><p>The fitted parameters, in the order of <code class="docutils literal notranslate"><span class="pre">param_names</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.param_names">
+<span class="sig-name descname"><span class="pre">param_names</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.param_names" title="Link to this definition"></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple of str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.method">
+<span class="sig-name descname"><span class="pre">method</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.method" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">&quot;mle&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;least_squares&quot;</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.data">
+<span class="sig-name descname"><span class="pre">data</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.data" title="Link to this definition"></a></dt>
+<dd><p>One row per stage: <code class="docutils literal notranslate"><span class="pre">stage</span></code>, <code class="docutils literal notranslate"><span class="pre">trials</span></code> and <code class="docutils literal notranslate"><span class="pre">failures</span></code> (<code class="docutils literal notranslate"><span class="pre">nan</span></code>
+for data given as reliabilities), and the observed
+<code class="docutils literal notranslate"><span class="pre">reliability</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>pandas.DataFrame</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.cov">
+<span class="sig-name descname"><span class="pre">cov</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.cov" title="Link to this definition"></a></dt>
+<dd><p>The parameters’ covariance: the inverse observed information for
+a maximum likelihood fit; the residual variance times
+<span class="math notranslate nohighlight">\((J^T J)^{-1}\)</span> for least squares.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.log_likelihood">
+<span class="sig-name descname"><span class="pre">log_likelihood</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.log_likelihood" title="Link to this definition"></a></dt>
+<dd><p>The binomial log-likelihood at the fit (<code class="docutils literal notranslate"><span class="pre">nan</span></code> for data given as
+reliabilities).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">The</span> <span class="pre">model</span> <span class="pre">saves</span> <span class="pre">with</span> <span class="pre">:meth:`to_dict`</span> <span class="pre">(or</span> <span class="pre">``to_json``)</span> <span class="pre">and</span> <span class="pre">comes</span> <span class="pre">back</span></span></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">with</span> <span class="pre">:meth:`from_dict`</span> <span class="pre">or</span> <span class="pre">``surpyval.from_dict``.</span></span></dt>
+<dd></dd></dl>
+
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">LloydLipow</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">LloydLipow</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">failures</span><span class="o">=</span><span class="p">[</span><span class="mi">6</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="n">trials</span><span class="o">=</span><span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">method</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">param_names</span>
+<span class="go">('Lloyd-Lipow', 'mle', ('R_inf', 'alpha'))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">round</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">reliability</span><span class="p">(</span><span class="mi">6</span><span class="p">),</span> <span class="mi">3</span><span class="p">),</span> <span class="nb">round</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">log_likelihood</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+<span class="go">(0.725, -37.988)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span><span class="o">.</span><span class="n">param_cb</span><span class="p">()</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+<span class="go">       value  lower  upper</span>
+<span class="go">param</span>
+<span class="go">R_inf  0.798  0.523  0.934</span>
+<span class="go">alpha  0.437  0.169  1.130</span>
+</pre></div>
+</div>
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.from_dict">
+<em class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model_dict</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#surpyval.recurrent.DiscreteGrowthModel" title="surpyval.recurrent.discrete_growth.DiscreteGrowthModel"><span class="pre">DiscreteGrowthModel</span></a></span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.from_dict" title="Link to this definition"></a></dt>
+<dd><p>Rebuild a model from a <a class="reference internal" href="#surpyval.recurrent.DiscreteGrowthModel.to_dict" title="surpyval.recurrent.DiscreteGrowthModel.to_dict"><code class="xref py py-meth docutils literal notranslate"><span class="pre">to_dict()</span></code></a> dictionary.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.from_json">
+<em class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_json</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">PathLike</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.from_json" title="Link to this definition"></a></dt>
+<dd><p>Load a model from a JSON file written by <a class="reference internal" href="#surpyval.recurrent.DiscreteGrowthModel.to_json" title="surpyval.recurrent.DiscreteGrowthModel.to_json"><code class="xref py py-meth docutils literal notranslate"><span class="pre">to_json()</span></code></a>, or
+from the JSON text it returned (a string starting with <code class="docutils literal notranslate"><span class="pre">{</span></code>).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.handbook_lower_bound">
+<span class="sig-name descname"><span class="pre">handbook_lower_bound</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.handbook_lower_bound" title="Link to this definition"></a></dt>
+<dd><p>MIL-HDBK-189C’s approximate lower <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">-</span> <span class="pre">alpha_ci</span></code> bound on the
+last configuration’s reliability, for <a class="reference internal" href="#surpyval.recurrent.CrowAMSAADiscrete" title="surpyval.recurrent.CrowAMSAADiscrete"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrowAMSAADiscrete</span></code></a>
+(section 6.2.4.8.1):
+<span class="math notranslate nohighlight">\(1 - (1 - \hat R_K)\, \chi^2_{1-\alpha}(2n + 2) / (2n)\)</span>,
+<code class="docutils literal notranslate"><span class="pre">n</span></code> the total failures. It treats the last configuration’s chance
+of failure as a rate with <code class="docutils literal notranslate"><span class="pre">n</span></code> failures behind it, as the usual
+approximation to Crow’s bound on an MTBF does. It is not
+conservative: in 4000 simulated programmes (6 configurations of
+25 trials) a 95% bound covered the truth in 0.878 of them, where
+<code class="docutils literal notranslate"><span class="pre">reliability_cb(...,</span> <span class="pre">bound=&quot;lower&quot;)</span></code> covered it in 0.958 (Wald)
+and 0.950 (likelihood ratio). Use it to check a calculation
+against the handbook. The other models refuse it: use
+<a class="reference internal" href="#surpyval.recurrent.DiscreteGrowthModel.reliability_cb" title="surpyval.recurrent.DiscreteGrowthModel.reliability_cb"><code class="xref py py-meth docutils literal notranslate"><span class="pre">reliability_cb()</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.limit">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">limit</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></em><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.limit" title="Link to this definition"></a></dt>
+<dd><p>The reliability the growth tends to with ever more stages:
+<span class="math notranslate nohighlight">\(R_\infty\)</span> (Lloyd-Lipow), <code class="docutils literal notranslate"><span class="pre">a</span></code> (Gompertz), <code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">+</span> <span class="pre">d</span></code>
+(modified Gompertz); 1 for <a class="reference internal" href="#surpyval.recurrent.CrowAMSAADiscrete" title="surpyval.recurrent.CrowAMSAADiscrete"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrowAMSAADiscrete</span></code></a> with
+<span class="math notranslate nohighlight">\(\beta &lt; 1\)</span>, which grows without limit below 1.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.next_reliability">
+<span class="sig-name descname"><span class="pre">next_reliability</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">trials</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.next_reliability" title="Link to this definition"></a></dt>
+<dd><p>The projected reliability of the next stage: the stage after
+the last one fitted (the last stage plus one); for
+<a class="reference internal" href="#surpyval.recurrent.CrowAMSAADiscrete" title="surpyval.recurrent.CrowAMSAADiscrete"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrowAMSAADiscrete</span></code></a>, a next configuration of <code class="docutils literal notranslate"><span class="pre">trials</span></code>
+trials (by default as many as the last), <span class="math notranslate nohighlight">\(1 - \lambda
+((T_K + N)^\beta - T_K^\beta) / N\)</span>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.next_reliability_cb">
+<span class="sig-name descname"><span class="pre">next_reliability_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">trials</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'wald'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_boot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.next_reliability_cb" title="Link to this definition"></a></dt>
+<dd><p>Bounds on <a class="reference internal" href="#surpyval.recurrent.DiscreteGrowthModel.next_reliability" title="surpyval.recurrent.DiscreteGrowthModel.next_reliability"><code class="xref py py-meth docutils literal notranslate"><span class="pre">next_reliability()</span></code></a>: Wald bounds on its logit
+(<code class="docutils literal notranslate"><span class="pre">method=&quot;wald&quot;</span></code>, the default), or the parametric bootstrap’s
+percentiles (<code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code>, as for
+<a class="reference internal" href="#surpyval.recurrent.DiscreteGrowthModel.reliability_cb" title="surpyval.recurrent.DiscreteGrowthModel.reliability_cb"><code class="xref py py-meth docutils literal notranslate"><span class="pre">reliability_cb()</span></code></a>).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.param_cb">
+<span class="sig-name descname"><span class="pre">param_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">DataFrame</span></span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.param_cb" title="Link to this definition"></a></dt>
+<dd><p>Wald confidence bounds, two-sided at <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">-</span> <span class="pre">alpha_ci</span></code>, on each
+parameter, from <code class="docutils literal notranslate"><span class="pre">cov</span></code>: on the logit of a parameter in (0, 1)
+(a reliability, <code class="docutils literal notranslate"><span class="pre">b</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span></code>) and on the log of any other
+positive parameter, so the bounds stay in range.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.plot">
+<span class="sig-name descname"><span class="pre">plot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ax</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stages</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.plot" title="Link to this definition"></a></dt>
+<dd><p>Plot the observed reliability of each stage, the fitted curve
+with its two-sided Wald band, and the projection <code class="docutils literal notranslate"><span class="pre">stages</span></code> stages
+past the last. Returns the axes.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.reliability">
+<span class="sig-name descname"><span class="pre">reliability</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">stage</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.reliability" title="Link to this definition"></a></dt>
+<dd><p>The fitted reliability (chance of success on a trial) at
+<code class="docutils literal notranslate"><span class="pre">stage</span></code>, the same scale as the stages given to <code class="docutils literal notranslate"><span class="pre">fit</span></code>: for
+<a class="reference internal" href="#surpyval.recurrent.CrowAMSAADiscrete" title="surpyval.recurrent.CrowAMSAADiscrete"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrowAMSAADiscrete</span></code></a>, the configuration number (1, 2, …)
+of a fitted configuration.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.reliability_cb">
+<span class="sig-name descname"><span class="pre">reliability_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">stage</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'wald'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_boot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.reliability_cb" title="Link to this definition"></a></dt>
+<dd><p>Confidence bounds on the reliability at <code class="docutils literal notranslate"><span class="pre">stage</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">method=&quot;wald&quot;</span></code>: the delta method on the logit of the
+reliability, so the bounds stay in (0, 1):
+<span class="math notranslate nohighlight">\(\hat R / [\hat R + (1 - \hat R) e^{\pm z\,
+\mathrm{se}(\hat R) / (\hat R (1 - \hat R))}]\)</span>.
+<code class="docutils literal notranslate"><span class="pre">method=&quot;lr&quot;</span></code>: the likelihood-ratio bounds, the reliabilities at
+which the profile log-likelihood falls
+<span class="math notranslate nohighlight">\(\chi^2_{1}(1 - \alpha) / 2\)</span> below its maximum
+(<code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">-</span> <span class="pre">2</span> <span class="pre">alpha_ci</span></code> for a one-sided bound), maximum likelihood fits
+only. <code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code>: the parametric bootstrap. Each of
+<code class="docutils literal notranslate"><span class="pre">n_boot</span></code> replicates draws every stage’s failures from a binomial
+with that stage’s trials and its fitted chance of failure, refits
+the model by the same method, and gives the reliability at
+<code class="docutils literal notranslate"><span class="pre">stage</span></code>; the bounds are the percentiles of the replicates
+(<code class="docutils literal notranslate"><span class="pre">alpha_ci</span> <span class="pre">/</span> <span class="pre">2</span></code> and <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">-</span> <span class="pre">alpha_ci</span> <span class="pre">/</span> <span class="pre">2</span></code> two-sided). In plain
+words: how far the fitted reliability would move if the test were
+run again with the fitted model as the truth. It needs the
+failures and trials (not reliabilities alone). A replicate in
+which every trial succeeds is fitted as well (its reliability
+goes to its limit), so no replicate is dropped.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>stage</strong> (<em>array_like</em>) – As <a class="reference internal" href="#surpyval.recurrent.DiscreteGrowthModel.reliability" title="surpyval.recurrent.DiscreteGrowthModel.reliability"><code class="xref py py-meth docutils literal notranslate"><span class="pre">reliability()</span></code></a> takes it.</p></li>
+<li><p><strong>alpha_ci</strong> (<em>float</em><em>, </em><em>optional</em>) – One minus the confidence level, by default 0.05.</p></li>
+<li><p><strong>bound</strong> (<em>str</em><em>, </em><em>optional</em>) – <code class="docutils literal notranslate"><span class="pre">&quot;two-sided&quot;</span></code> (rows of lower and upper), <code class="docutils literal notranslate"><span class="pre">&quot;lower&quot;</span></code> or
+<code class="docutils literal notranslate"><span class="pre">&quot;upper&quot;</span></code>.</p></li>
+<li><p><strong>method</strong> (<em>str</em><em>, </em><em>optional</em>) – <code class="docutils literal notranslate"><span class="pre">&quot;wald&quot;</span></code> (the default), <code class="docutils literal notranslate"><span class="pre">&quot;lr&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;bootstrap&quot;</span></code>.</p></li>
+<li><p><strong>n_boot</strong> (<em>int</em><em>, </em><em>optional</em>) – Keyword only: the bootstrap’s replicates, by default 1000
+(<code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code> only).</p></li>
+<li><p><strong>random_state</strong> (<em>None</em><em>, </em><em>int</em><em> or </em><em>numpy.random.Generator</em><em>, </em><em>optional</em>) – Keyword only: the bootstrap’s seed (see the conventions on
+random draws); <code class="docutils literal notranslate"><span class="pre">None</span></code> draws from numpy’s global generator.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">(...,</span> <span class="pre">2)</span></code> for two-sided bounds, else the shape of
+<code class="docutils literal notranslate"><span class="pre">stage</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.to_dict">
+<span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.to_dict" title="Link to this definition"></a></dt>
+<dd><p>Serialise the model to a plain, JSON-serialisable dict: the model,
+its parameters, the fitting method, the data of each stage and the
+parameters’ covariance.</p>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">LloydLipow</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">LloydLipow</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">failures</span><span class="o">=</span><span class="p">[</span><span class="mi">6</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="n">trials</span><span class="o">=</span><span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">back</span> <span class="o">=</span> <span class="n">surpyval</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">back</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">back</span><span class="o">.</span><span class="n">reliability</span><span class="p">(</span><span class="mi">6</span><span class="p">),</span> <span class="mi">3</span><span class="p">)</span>
+<span class="go">('Lloyd-Lipow', 0.725)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.to_json">
+<span class="sig-name descname"><span class="pre">to_json</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">PathLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">with_data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.to_json" title="Link to this definition"></a></dt>
+<dd><p>Write <a class="reference internal" href="#surpyval.recurrent.DiscreteGrowthModel.to_dict" title="surpyval.recurrent.DiscreteGrowthModel.to_dict"><code class="xref py py-meth docutils literal notranslate"><span class="pre">to_dict()</span></code></a> to <code class="docutils literal notranslate"><span class="pre">fp</span></code> as strict JSON, or return it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>fp</strong> (<em>str</em><em> or </em><em>os.PathLike</em><em>, </em><em>optional</em>) – The file to write. Without it the JSON is returned as a
+string (as <code class="docutils literal notranslate"><span class="pre">pandas.DataFrame.to_json</span></code> does), which
+<code class="docutils literal notranslate"><span class="pre">from_json</span></code> also reads.</p></li>
+<li><p><strong>with_data</strong> (<em>bool</em><em>, </em><em>optional</em>) – Write <code class="docutils literal notranslate"><span class="pre">to_dict(with_data=True)</span></code>, which also stores the fitted
+data, for the models whose <code class="docutils literal notranslate"><span class="pre">to_dict</span></code> takes <code class="docutils literal notranslate"><span class="pre">with_data</span></code>
+(the univariate <code class="docutils literal notranslate"><span class="pre">Parametric</span></code> and <code class="docutils literal notranslate"><span class="pre">NonParametric</span></code>); a
+<code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for any other model. Defaults to <code class="code docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteGrowthModel.unit">
+<span class="sig-name descname"><span class="pre">unit</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#surpyval.recurrent.DiscreteGrowthModel.unit" title="Link to this definition"></a></dt>
+<dd><p>a label, set by
+<code class="docutils literal notranslate"><span class="pre">unit=</span></code> on <code class="docutils literal notranslate"><span class="pre">fit</span></code>, <code class="docutils literal notranslate"><span class="pre">fit_from_df</span></code> and <code class="docutils literal notranslate"><span class="pre">from_params</span></code>, shown
+in the <code class="docutils literal notranslate"><span class="pre">repr</span></code> and on plots and saved by <code class="docutils literal notranslate"><span class="pre">to_dict</span></code>. None is
+unknown. See <code class="xref py py-mod docutils literal notranslate"><span class="pre">surpyval.utils.units</span></code>. (Not <code class="docutils literal notranslate"><span class="pre">units</span></code>, which
+names the items measured: a degradation model’s unit ids.)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The unit of the data the model describes (#845)</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="clocks.html" class="btn btn-neutral float-left" title="Testing Effort and Change Points" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="maturity_projection.html" class="btn btn-neutral float-right" title="Maturity Projection (AMPM, AMPM-Stein, discrete AMPM-Stein)" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

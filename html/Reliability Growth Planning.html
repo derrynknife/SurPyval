@@ -1,0 +1,429 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reliability Growth Planning &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="_static/thebelab.css" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="_static/copybutton.js?v=30646c52"></script>
+      <script src="_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Sensitivity Testing" href="Sensitivity%20Testing.html" />
+    <link rel="prev" title="Test Planning with SurPyval" href="Test%20Planning%20with%20SurPyval.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="index.html">
+            
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Reliability Growth Planning</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#the-idealised-growth-curve">The idealised growth curve</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#will-the-test-demonstrate-the-requirement">Will the test demonstrate the requirement?</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#pm2-continuous">PM2-Continuous</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#the-steps">The steps</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#pm2-discrete">PM2-Discrete</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#planned-against-observed">Planned against observed</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#references">References</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Reliability Growth Planning</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/Reliability Growth Planning.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="reliability-growth-planning">
+<h1>Reliability Growth Planning<a class="headerlink" href="#reliability-growth-planning" title="Link to this heading"></a></h1>
+<p>A reliability growth programme tests a new design, finds what makes it
+fail, fixes those things and tests again. Before it starts, someone has to
+say how long it will run, how fast reliability must improve, what MTBF
+each test phase should show, and how likely the programme is to show the
+requirement at the end. Those are planning questions, answered before any
+failure is seen; once the test is running, the growth models
+(<code class="xref py py-class docutils literal notranslate"><span class="pre">surpyval.CrowAMSAA</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">surpyval.Duane</span></code> and
+<code class="docutils literal notranslate"><span class="pre">CrowAMSAA.projection</span></code>) measure what it is actually achieving, and the
+two go on one chart. For one-shot items, the growth models of success/fail data
+are in <a class="reference internal" href="Discrete%20Reliability%20Growth.html"><span class="doc">Discrete Reliability Growth</span></a>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">surpyval.test_planning</span></code> has the three planning models of MIL-HDBK-189C
+(the US Department of Defense handbook on reliability growth management,
+2011):</p>
+<ul class="simple">
+<li><p><strong>the idealised growth curve</strong>, which assumes the MTBF grows as a power
+of test time at a chosen growth rate (Duane’s pattern);</p></li>
+<li><p><strong>PM2-Continuous</strong>, planned from what management controls instead: the
+share of the failure intensity it will fix and how effective the fixes
+are;</p></li>
+<li><p><strong>PM2-Discrete</strong>, the same for one-shot items tested in trials.</p></li>
+</ul>
+<p>As everywhere in SurPyval, a confidence level is given as <code class="docutils literal notranslate"><span class="pre">alpha_ci</span></code>,
+the significance level (<code class="docutils literal notranslate"><span class="pre">alpha_ci=0.2</span></code> for 80% confidence).</p>
+<section id="the-idealised-growth-curve">
+<h2>The idealised growth curve<a class="headerlink" href="#the-idealised-growth-curve" title="Link to this heading"></a></h2>
+<p>The system starts at an initial MTBF, <code class="docutils literal notranslate"><span class="pre">M_I</span></code>, averaged over a first test
+phase of length <code class="docutils literal notranslate"><span class="pre">t_1</span></code>. The fixes at the end of that phase start the
+growth; from then on, with every fix in, the MTBF rises as a power of the
+total test time. The power is the <em>growth rate</em>, <code class="docutils literal notranslate"><span class="pre">alpha</span></code>: the slope of
+the cumulative MTBF against test time on log-log axes. Around 0.1 is slow,
+0.3 to 0.4 a vigorous programme with a strong fix process, and above 0.5
+is rarely seen.</p>
+<p>Give two of the growth rate, the final MTBF and the test time, and
+<a class="reference internal" href="surpyval.test_planning.html#surpyval.test_planning.idealised_growth_curve" title="surpyval.test_planning.idealised_growth_curve"><code class="xref py py-func docutils literal notranslate"><span class="pre">idealised_growth_curve()</span></code></a> solves for the
+third:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.test_planning</span><span class="w"> </span><span class="kn">import</span> <span class="n">idealised_growth_curve</span>
+
+<span class="c1"># 68 hours over the first 500, growing at 0.23 for 2800 hours.</span>
+<span class="n">curve</span> <span class="o">=</span> <span class="n">idealised_growth_curve</span><span class="p">(</span><span class="mf">68.0</span><span class="p">,</span> <span class="mf">500.0</span><span class="p">,</span> <span class="n">growth_rate</span><span class="o">=</span><span class="mf">0.23</span><span class="p">,</span>
+                               <span class="n">test_time</span><span class="o">=</span><span class="mf">2800.0</span><span class="p">)</span>
+<span class="n">curve</span><span class="o">.</span><span class="n">final_mtbf</span>                   <span class="c1"># 131.3 hours</span>
+<span class="n">curve</span><span class="o">.</span><span class="n">expected_failures</span><span class="p">(</span><span class="mf">2800.0</span><span class="p">)</span>    <span class="c1"># 27.7 failures</span>
+
+<span class="c1"># How long to reach 130 hours at that rate?</span>
+<span class="n">idealised_growth_curve</span><span class="p">(</span><span class="mf">68.0</span><span class="p">,</span> <span class="mf">500.0</span><span class="p">,</span> <span class="n">growth_rate</span><span class="o">=</span><span class="mf">0.23</span><span class="p">,</span>
+                       <span class="n">final_mtbf</span><span class="o">=</span><span class="mf">130.0</span><span class="p">)</span><span class="o">.</span><span class="n">test_time</span>   <span class="c1"># 2686 hours</span>
+
+<span class="c1"># What rate reaches 130 hours in 2800?</span>
+<span class="n">idealised_growth_curve</span><span class="p">(</span><span class="mf">68.0</span><span class="p">,</span> <span class="mf">500.0</span><span class="p">,</span> <span class="n">final_mtbf</span><span class="o">=</span><span class="mf">130.0</span><span class="p">,</span>
+                       <span class="n">test_time</span><span class="o">=</span><span class="mf">2800.0</span><span class="p">)</span><span class="o">.</span><span class="n">growth_rate</span>  <span class="c1"># 0.2268</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">curve.phase_mtbf(phase_ends)</span></code> gives the MTBF each test phase should
+average, the phase’s test time over its expected failures.</p>
+<p>The formula: for <span class="math notranslate nohighlight">\(t &gt; t_1\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[M(t) = \frac{M_I}{1 - \alpha}\left(\frac{t}{t_1}\right)^{\alpha},\]</div>
+<p>and the expected number of failures by <code class="docutils literal notranslate"><span class="pre">t</span></code> is
+<span class="math notranslate nohighlight">\((t_1 / M_I)(t / t_1)^{1-\alpha}\)</span>: a Crow-AMSAA process with shape
+<span class="math notranslate nohighlight">\(\beta = 1 - \alpha\)</span>, whose instantaneous MTBF is <span class="math notranslate nohighlight">\(M(t)\)</span>.</p>
+</section>
+<section id="will-the-test-demonstrate-the-requirement">
+<h2>Will the test demonstrate the requirement?<a class="headerlink" href="#will-the-test-demonstrate-the-requirement" title="Link to this heading"></a></h2>
+<p>Reaching an MTBF is not the same as demonstrating it. At the end of the
+test a Crow-AMSAA model is fitted to the failure times, and the
+requirement is demonstrated if the lower confidence bound on the final
+MTBF is at least the requirement. A system that grows exactly along the
+plan can still fail that, from bad luck in when its failures fell.</p>
+<p>The chance depends on just two numbers: how far the final MTBF is above
+the requirement, and how many failures the test is expected to see.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">curve</span><span class="o">.</span><span class="n">demonstration_probability</span><span class="p">(</span><span class="mf">100.0</span><span class="p">,</span> <span class="n">alpha_ci</span><span class="o">=</span><span class="mf">0.2</span><span class="p">)</span>   <span class="c1"># 0.523</span>
+</pre></div>
+</div>
+<p>So a plan that ends at 131 hours, 31% above a 100-hour requirement, has
+only about an even chance of demonstrating it at 80% confidence: the
+producer’s risk is 0.48. <code class="docutils literal notranslate"><span class="pre">curve.oc_curve(100.0,</span> <span class="pre">growth_rates)</span></code> gives the
+chance had the system grown at other rates (the operating characteristic
+of the growth test), and
+<a class="reference internal" href="surpyval.test_planning.html#surpyval.test_planning.growth_test_time" title="surpyval.test_planning.growth_test_time"><code class="xref py py-func docutils literal notranslate"><span class="pre">growth_test_time()</span></code></a> finds the test time that
+makes the chance what you want:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.test_planning</span><span class="w"> </span><span class="kn">import</span> <span class="n">growth_test_time</span>
+
+<span class="n">plan</span> <span class="o">=</span> <span class="n">growth_test_time</span><span class="p">(</span><span class="mf">48.0</span><span class="p">,</span> <span class="mf">500.0</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">100.0</span><span class="p">,</span>
+                        <span class="n">probability</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span> <span class="n">alpha_ci</span><span class="o">=</span><span class="mf">0.2</span><span class="p">)</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">test_time</span>    <span class="c1"># about 5270 hours</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">final_mtbf</span>   <span class="c1"># 139.0 hours</span>
+</pre></div>
+</div>
+<p>The chance is computed exactly: given <code class="docutils literal notranslate"><span class="pre">n</span></code> failures, the statistic
+<span class="math notranslate nohighlight">\(2\beta\sum\ln(T/t_i)\)</span> is chi-squared with <code class="docutils literal notranslate"><span class="pre">2n</span></code> degrees of freedom,
+and Crow’s exact lower bound on the MTBF is <span class="math notranslate nohighlight">\(n^2 \hat M(T) / z_n\)</span>,
+so</p>
+<div class="math notranslate nohighlight">
+\[P = \frac{1}{1 - e^{-\mu}}\sum_{n\ge1}\frac{e^{-\mu}\mu^n}{n!}
+    P\left(\chi^2_{2n}\ge\frac{2z_n}{\mu d}\right),\]</div>
+<p>with <span class="math notranslate nohighlight">\(\mu\)</span> the expected failures and <span class="math notranslate nohighlight">\(d\)</span> the final MTBF over
+the requirement (Broemm, Ellner and Woodworth, 2000). At <span class="math notranslate nohighlight">\(d = 1\)</span> it
+is the consumer’s risk, never more than <code class="docutils literal notranslate"><span class="pre">alpha_ci</span></code>.</p>
+<p><em>Checked against the handbook.</em> MIL-HDBK-189C’s SPLAN examples (section
+5.3) read these chances from printed tables by interpolation. The curves’
+final MTBFs and expected failures agree with its tables II and III to
+their rounding; the chances agree within 0.035 (0.51 against its 0.48 at
+the plan’s growth rate, for example). The exact sum agrees with a
+simulation of the test itself (fit, bound, compare; 20,000 tests) to
+within 0.01. So the handbook’s 5375 hours for a chance of 0.8 in example
+2 is, exactly, about 5270.</p>
+</section>
+<section id="pm2-continuous">
+<h2>PM2-Continuous<a class="headerlink" href="#pm2-continuous" title="Link to this heading"></a></h2>
+<p>The idealised curve needs a growth rate, which is hard to know in
+advance. PM2 plans from quantities management can set and track instead:</p>
+<ul class="simple">
+<li><p>the <strong>management strategy</strong>, <code class="docutils literal notranslate"><span class="pre">MS</span></code>: the share of the initial failure
+intensity that is in failure modes the programme will fix (B modes);
+the rest (A modes) it will not;</p></li>
+<li><p>the <strong>average fix effectiveness factor</strong>, <code class="docutils literal notranslate"><span class="pre">fef</span></code>: the share of a
+mode’s intensity its fix removes, on average (0.7 to 0.8 is usual);</p></li>
+<li><p>the initial MTBF, the goal MTBF and the test time.</p></li>
+</ul>
+<p>Testing finds the B modes, the common ones first. PM2 assumes new modes
+are found at a rate <span class="math notranslate nohighlight">\(h(t) = \lambda_B / (1 + \beta t)\)</span>, and works out
+the pace <span class="math notranslate nohighlight">\(\beta\)</span> that reaches the goal in the test time.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.test_planning</span><span class="w"> </span><span class="kn">import</span> <span class="n">pm2_continuous</span>
+
+<span class="n">plan</span> <span class="o">=</span> <span class="n">pm2_continuous</span><span class="p">(</span><span class="mf">25.0</span><span class="p">,</span> <span class="mf">90.0</span><span class="p">,</span> <span class="mf">30000.0</span><span class="p">,</span>
+                      <span class="n">management_strategy</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span> <span class="n">fef</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">growth_potential</span>       <span class="c1"># 104.2 hours: every B mode found and fixed</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">goal_to_potential</span>      <span class="c1"># 0.864</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">mtbf</span><span class="p">(</span><span class="mf">15000.0</span><span class="p">)</span>          <span class="c1"># MTBF were every mode seen so far fixed</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">expected_modes</span><span class="p">(</span><span class="mi">30000</span><span class="p">)</span>  <span class="c1"># how many fixes to expect</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">fraction_surfaced</span><span class="p">(</span><span class="mi">30000</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The <em>growth potential</em>, <span class="math notranslate nohighlight">\(M_I / (1 - MS \cdot fef)\)</span>, is the most the
+programme can reach; a goal at or above it is refused. The handbook’s rule
+of thumb is a goal of 0.6 to 0.8 of the potential; this example’s 0.86 is
+aggressive.</p>
+<section id="the-steps">
+<h3>The steps<a class="headerlink" href="#the-steps" title="Link to this heading"></a></h3>
+<p>A system under test does not improve continuously: fixes go in at
+corrective action periods between test phases, and only for modes seen
+some time (the <em>lag</em>) before. <code class="docutils literal notranslate"><span class="pre">plan.targets(phase_ends,</span> <span class="pre">lags)</span></code> gives the
+MTBF of each phase: the initial MTBF for the first, and after each
+period, the idealised MTBF at the period minus its lag.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">plan</span><span class="o">.</span><span class="n">targets</span><span class="p">([</span><span class="mf">5000.0</span><span class="p">,</span> <span class="mf">15000.0</span><span class="p">,</span> <span class="mf">30000.0</span><span class="p">],</span> <span class="n">lags</span><span class="o">=</span><span class="mf">2000.0</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Whether the goal will be demonstrated is judged, as in the handbook, by
+the operational test after the growth test: the system enters it at the
+goal less any degradation from the change of environment, and
+<code class="docutils literal notranslate"><span class="pre">plan.demonstration_probability(65.0,</span> <span class="pre">1000.0,</span> <span class="pre">alpha_ci=0.2,</span>
+<span class="pre">degradation=0.1)</span></code> is the chance a 1000-hour fixed-configuration test then
+demonstrates 65 hours at 80% confidence.</p>
+<p>The formula: with <span class="math notranslate nohighlight">\(\lambda_A = (1 - MS)/M_I\)</span> and
+<span class="math notranslate nohighlight">\(\lambda_B = MS/M_I\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\rho(t) = \lambda_A + (1 - \mu_d)(\lambda_B - h(t)) + h(t),\qquad
+\beta = \frac{1}{T}\frac{1 - M_I/M_G}{M_I/M_G - M_I/M_{GP}},\]</div>
+<p>and <span class="math notranslate nohighlight">\(M(t) = 1/\rho(t)\)</span>; the expected modes seen by <code class="docutils literal notranslate"><span class="pre">t</span></code> are
+<span class="math notranslate nohighlight">\((\lambda_B/\beta)\ln(1 + \beta t)\)</span>, and the share of the B-mode
+intensity in them <span class="math notranslate nohighlight">\(\beta t / (1 + \beta t)\)</span>.</p>
+<p><em>Checked.</em> MIL-HDBK-189C prints PM2-Continuous only as a figure, so the
+plan is checked against its own assumptions instead: many B modes with
+gamma-distributed rates, each first seen at an exponential time. Simulated
+(20,000 modes, 200 repetitions), the expected modes, the rate of new
+modes and the MTBF once the seen modes are fixed agree with PM2’s
+formulas within 3%, 3% and 1%.</p>
+</section>
+</section>
+<section id="pm2-discrete">
+<h2>PM2-Discrete<a class="headerlink" href="#pm2-discrete" title="Link to this heading"></a></h2>
+<p>For one-shot items (a missile, an airbag, an engine start) the test is in
+trials, and reliability is the chance a trial succeeds.
+<a class="reference internal" href="surpyval.test_planning.html#surpyval.test_planning.pm2_discrete" title="surpyval.test_planning.pm2_discrete"><code class="xref py py-func docutils literal notranslate"><span class="pre">pm2_discrete()</span></code></a> takes the initial and goal
+reliability, the trial at which the goal is to be reached, the management
+strategy (now the share of <span class="math notranslate nohighlight">\(-\ln R_I\)</span> in correctable modes) and the
+fix effectiveness:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.test_planning</span><span class="w"> </span><span class="kn">import</span> <span class="n">pm2_discrete</span>
+
+<span class="n">plan</span> <span class="o">=</span> <span class="n">pm2_discrete</span><span class="p">(</span><span class="mf">0.8987</span><span class="p">,</span> <span class="mf">0.9639</span><span class="p">,</span> <span class="mi">400</span><span class="p">,</span>
+                    <span class="n">management_strategy</span><span class="o">=</span><span class="mf">0.9</span><span class="p">,</span> <span class="n">fef</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">growth_potential</span>                 <span class="c1"># 0.9705</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">reliability</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mi">400</span><span class="p">])</span>       <span class="c1"># 0.8987 ... 0.9639</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">expected_modes</span><span class="p">(</span><span class="mi">400</span><span class="p">)</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">new_mode_probability</span><span class="p">(</span><span class="mi">400</span><span class="p">)</span>        <span class="c1"># chance of a new mode on trial 400</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">targets</span><span class="p">([</span><span class="mi">100</span><span class="p">,</span> <span class="mi">250</span><span class="p">,</span> <span class="mi">402</span><span class="p">],</span> <span class="n">lags</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The idealised reliability on trial <code class="docutils literal notranslate"><span class="pre">t</span></code> is
+<span class="math notranslate nohighlight">\(R(t) = R_A R_B^{1 - \mu_d (t-1)/(n+t-1)}\)</span>, with
+<span class="math notranslate nohighlight">\(R_A = R_I^{1-MS}\)</span>, <span class="math notranslate nohighlight">\(R_B = R_I^{MS}\)</span> and the beta shape
+<span class="math notranslate nohighlight">\(n\)</span> set so that <span class="math notranslate nohighlight">\(R(T_L) = R_G\)</span>. Checked against the exact
+expectations of its assumptions (a million modes with beta-distributed
+chances): agreement to 1e-5.</p>
+</section>
+<section id="planned-against-observed">
+<h2>Planned against observed<a class="headerlink" href="#planned-against-observed" title="Link to this heading"></a></h2>
+<p>Each plan’s <code class="docutils literal notranslate"><span class="pre">plot</span></code> draws the idealised curve with its phase steps, the
+requirement, and, given a fitted growth model, the instantaneous MTBF the
+test is actually showing:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">surv</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">surv</span><span class="o">.</span><span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">)</span>   <span class="c1"># cumulative test time</span>
+<span class="n">ax</span> <span class="o">=</span> <span class="n">curve</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">phase_ends</span><span class="o">=</span><span class="p">[</span><span class="mi">500</span><span class="p">,</span> <span class="mi">1500</span><span class="p">,</span> <span class="mi">2800</span><span class="p">],</span> <span class="n">model</span><span class="o">=</span><span class="n">model</span><span class="p">,</span>
+                <span class="n">requirement</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Department of Defense (2011). <em>MIL-HDBK-189C, Reliability Growth
+Management</em>, sections 5.2 to 5.6.</p></li>
+<li><p>Broemm, W. J., Ellner, P. M. and Woodworth, W. J. (2000). <em>AMSAA
+Reliability Growth Guide</em>. AMSAA TR-652.</p></li>
+<li><p>Crow, L. H. (1982). Confidence interval procedures for the Weibull
+process with applications to reliability growth. <em>Technometrics</em> 24,
+67-72.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="Test%20Planning%20with%20SurPyval.html" class="btn btn-neutral float-left" title="Test Planning with SurPyval" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="Sensitivity%20Testing.html" class="btn btn-neutral float-right" title="Sensitivity Testing" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

@@ -1,0 +1,992 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cox-Aalen &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Semi-Parametric Proportional Odds" href="proportional_odds.html" />
+    <link rel="prev" title="Non-Parametric Additive Hazards (Aalen)" href="aalen_additive.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="../surpyval.html">API</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.nonparametric.html">Non-Parametric</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.parametric.html">Parametric</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.bayes.html">Bayesian Fitting</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../surpyval.regression.html">Regression Modelling</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="../surpyval.regression.html#semi-parametric-models">Semi-Parametric Models</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="cox_ph.html">Cox Proportional Hazards</a></li>
+<li class="toctree-l4"><a class="reference internal" href="interval_cox.html">Interval-Censored Cox (Semi-Parametric PH)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="additive_hazards.html">Semi-Parametric Additive Hazards</a></li>
+<li class="toctree-l4"><a class="reference internal" href="aalen_additive.html">Non-Parametric Additive Hazards (Aalen)</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">Cox-Aalen</a></li>
+<li class="toctree-l4"><a class="reference internal" href="proportional_odds.html">Semi-Parametric Proportional Odds</a></li>
+<li class="toctree-l4"><a class="reference internal" href="buckley_james.html">Buckley-James</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rank_aft.html">Rank-based AFT (Gehan and log-rank)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="quantile_regression.html">Censored Quantile Regression</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.regression.html#parametric-models">Parametric Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.regression.html#which-family-a-model-is">Which Family a Model Is</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.regression.html#covariates-on-every-parameter">Covariates on Every Parameter</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.regression.html#correlated-observations">Correlated Observations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.regression.html#regression-on-a-probability-or-a-mean">Regression on a Probability or a Mean</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.regression.html#plotting">Plotting</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.ml.html">Machine Learning</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.competing_risks.html">Competing Risks</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.counting.html">Recurrent Event Models</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.degradation.html">Degradation Analysis</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.multivariate.html">Multivariate Modelling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.test_planning.html">Test Planning</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../comparison_and_validation.html">Comparison Tests and Validation Metrics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.serialisation.html">Saving and Loading Models</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.utilities.html">Utilities</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.datasets.html">Datasets</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../surpyval.html">API</a></li>
+          <li class="breadcrumb-item"><a href="../surpyval.regression.html">Regression Modelling</a></li>
+      <li class="breadcrumb-item active">Cox-Aalen</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/regression/cox_aalen.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="cox-aalen">
+<h1>Cox-Aalen<a class="headerlink" href="#cox-aalen" title="Link to this heading"></a></h1>
+<p>A model with two kinds of covariate. Some scale the hazard by a constant
+factor, as in Cox’s model, and are summarised by a hazard ratio. Others
+<em>add</em> to the hazard an amount that may change with time, as in Aalen’s
+additive model, and are summarised by a cumulative effect over time. The
+Cox-Aalen model (Scheike and Zhang 2002) has both: a unit’s hazard is its
+additive part (a baseline plus each additive covariate’s time-varying
+excess) multiplied by <code class="docutils literal notranslate"><span class="pre">exp(beta'Z)</span></code> for the multiplicative covariates.</p>
+<p><strong>When to use it.</strong> When a covariate’s effect is better described as an
+excess rate that comes and goes (an exposure that adds risk early and not
+later), while the others are well described by hazard ratios. With only
+the baseline additive it is Cox’s model, and with every covariate
+additive it is Aalen’s, so it sits between <code class="docutils literal notranslate"><span class="pre">CoxPH</span></code> and
+<code class="docutils literal notranslate"><span class="pre">AalenAdditive</span></code>; a covariate that fails Cox’s proportional-hazards check
+can be moved into the additive part and the others kept as hazard ratios.</p>
+<p><strong>Choosing the parts.</strong> <code class="docutils literal notranslate"><span class="pre">additive=</span></code> names the columns of <code class="docutils literal notranslate"><span class="pre">Z</span></code> (by
+position, or by name with <code class="docutils literal notranslate"><span class="pre">fit_from_df</span></code> or a DataFrame) that act
+additively; the rest act multiplicatively. The default, no additive
+columns, is Cox’s model.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoxAalen</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">CoxAalen</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">,</span> <span class="n">additive</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>     <span class="c1"># column 1 additive</span>
+<span class="n">model</span><span class="o">.</span><span class="n">summary</span><span class="p">()</span>                                    <span class="c1"># hazard ratios</span>
+<span class="n">model</span><span class="o">.</span><span class="n">cumulative_coefficients</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span>           <span class="c1"># additive effects</span>
+<span class="n">model</span><span class="o">.</span><span class="n">sf</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">]);</span> <span class="n">model</span><span class="o">.</span><span class="n">cb</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">])</span>
+</pre></div>
+</div>
+<p><strong>What it reports.</strong> <code class="docutils literal notranslate"><span class="pre">beta</span></code> (with <code class="docutils literal notranslate"><span class="pre">summary()</span></code>, <code class="docutils literal notranslate"><span class="pre">covariance()</span></code>,
+<code class="docutils literal notranslate"><span class="pre">robust_covariance()</span></code>, <code class="docutils literal notranslate"><span class="pre">standard_errors()</span></code> and Wald <code class="docutils literal notranslate"><span class="pre">param_cb</span></code>) for
+the multiplicative covariates; <code class="docutils literal notranslate"><span class="pre">cumulative_coefficients(t)</span></code> and its
+Wald bounds <code class="docutils literal notranslate"><span class="pre">cumulative_coefficients_cb</span></code> for the additive part, for a
+unit with every multiplicative covariate at 0; and the predictions
+<code class="docutils literal notranslate"><span class="pre">sf</span></code>, <code class="docutils literal notranslate"><span class="pre">ff</span></code>, <code class="docutils literal notranslate"><span class="pre">Hf</span></code>, <code class="docutils literal notranslate"><span class="pre">qf</span></code>, <code class="docutils literal notranslate"><span class="pre">random</span></code> with Wald bounds <code class="docutils literal notranslate"><span class="pre">cb</span></code> on the
+scales <code class="docutils literal notranslate"><span class="pre">CoxPH.cb</span></code> uses. There is no hazard rate <code class="docutils literal notranslate"><span class="pre">hf</span></code> (the additive
+part is a step function; <code class="docutils literal notranslate"><span class="pre">AalenAdditive.smoothed_coefficients</span></code> smooths
+one), no likelihood (no AIC, no likelihood-ratio bound; fit <code class="docutils literal notranslate"><span class="pre">CoxPH</span></code> for
+one when the additive part is the baseline alone) and no bootstrap (refit
+to resampled rows for one). Only observed and right-censored data, with
+left truncation (<code class="docutils literal notranslate"><span class="pre">tl</span></code>), are taken.</p>
+<p><strong>A negative additive hazard.</strong> Nothing keeps the additive part positive:
+a protective additive covariate can make the estimated additive hazard of
+some units negative, so their estimated cumulative hazard falls. As
+<code class="docutils literal notranslate"><span class="pre">AalenAdditive</span></code> does, the prediction is then the running maximum of the
+estimate from time 0, floored at 0, so survival stays in <span class="math notranslate nohighlight">\([0, 1]\)</span>
+and never rises; <code class="docutils literal notranslate"><span class="pre">cumulative_coefficients</span></code> reports the estimate as it
+is.</p>
+<p><strong>Where the fit stops.</strong> At each event time the additive part is a
+least-squares fit over the units at risk, so it needs enough of them to
+separate the additive covariates. Where they run out before the last
+event (for example, every unit with a binary additive covariate at 1 has
+left), the fit stops at the last time it can estimate, warns with that
+time and the number of events left out, and records it in
+<code class="docutils literal notranslate"><span class="pre">stopped_at</span></code>; every prediction after it (<code class="docutils literal notranslate"><span class="pre">sf</span></code>, <code class="docutils literal notranslate"><span class="pre">ff</span></code>, <code class="docutils literal notranslate"><span class="pre">Hf</span></code>,
+<code class="docutils literal notranslate"><span class="pre">qf</span></code>, <code class="docutils literal notranslate"><span class="pre">cb</span></code>, <code class="docutils literal notranslate"><span class="pre">cumulative_coefficients</span></code> and their bounds) is <code class="docutils literal notranslate"><span class="pre">nan</span></code>
+rather than a curve held flat, which would understate the risk. A fit
+that does not stop has <code class="docutils literal notranslate"><span class="pre">stopped_at</span></code> <code class="docutils literal notranslate"><span class="pre">nan</span></code> and holds its curves after
+the last event time, as the other semi-parametric models do.</p>
+<p><strong>How far to trust the bounds.</strong> The bounds are large-sample. Late in
+follow-up, with only a handful of units at risk, the pointwise bounds on
+the curves and the cumulative coefficients cover less often than stated
+(about 92% for a nominal 95% with 4 units at risk, in one simulation).
+Where the additive estimate falls and the prediction is held at its
+running maximum, <code class="docutils literal notranslate"><span class="pre">cb</span></code> places the raw estimate’s standard error about
+the held value; it does not allow for the holding.</p>
+<p><strong>The estimating equations.</strong> With additive covariates <span class="math notranslate nohighlight">\(X_i\)</span> (a
+leading 1) and multiplicative ones <span class="math notranslate nohighlight">\(Z_i\)</span>,
+<span class="math notranslate nohighlight">\(h_i(t) = \{X_i'\alpha(t)\} e^{\beta' Z_i}\)</span>. At each event time the
+increments of <span class="math notranslate nohighlight">\(A(t) = \int_0^t \alpha\)</span> are the weighted
+least-squares fit <span class="math notranslate nohighlight">\(d\hat A = (X'WX)^{-1} X' dN\)</span>, with
+<span class="math notranslate nohighlight">\(W\)</span> the at-risk counts times <span class="math notranslate nohighlight">\(e^{\beta' Z}\)</span>, and
+<span class="math notranslate nohighlight">\(\beta\)</span> solves the likelihood score with that <span class="math notranslate nohighlight">\(d\hat A\)</span> put
+in, <span class="math notranslate nohighlight">\(U(\beta) = \sum_t Z'\{I - WX(X'WX)^{-1}X'\} dN(t) = 0\)</span>, by
+Newton’s method. The variances, and how they reduce to Cox’s and Aalen’s,
+are in the module docstring below.</p>
+<p><strong>How it was checked.</strong> No other package was used as a reference. With
+the baseline alone additive the fit equals <code class="docutils literal notranslate"><span class="pre">CoxPH</span></code> with Breslow ties
+(coefficients, model-based and robust standard errors, predicted
+cumulative hazards and their bounds) to rounding, with tied times and
+with delayed entry; with every covariate additive it equals
+<code class="docutils literal notranslate"><span class="pre">AalenAdditive</span></code> (cumulative coefficients and their variances); the
+score written out again from the paper with explicit matrices is zero at
+the estimate, and the derivative Newton’s method uses matches its
+numerical derivative; and a seeded simulation (n = 400) recovers the
+hazard ratio and both cumulative coefficients with the stated coverage.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalen_">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">surpyval.univariate.regression.cox_aalen.cox_aalen.</span></span><span class="sig-name descname"><span class="pre">CoxAalen_</span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalen_" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">FitterRepr</span></code></p>
+<p>The Cox-Aalen model (Scheike and Zhang 2002): multiplicative Cox terms
+acting on an additive Aalen baseline with time-varying effects,</p>
+<div class="math notranslate nohighlight">
+\[h(x \mid Z) = \{X' \alpha(x)\}\, e^{\beta' Z_m}.\]</div>
+<p><code class="docutils literal notranslate"><span class="pre">additive</span></code> names the columns of <code class="docutils literal notranslate"><span class="pre">Z</span></code> in the additive part (with the
+baseline); the others are multiplicative. With none additive it is
+<code class="docutils literal notranslate"><span class="pre">CoxPH</span></code> (Breslow ties); with every column additive, <code class="docutils literal notranslate"><span class="pre">AalenAdditive</span></code>.
+<code class="docutils literal notranslate"><span class="pre">CoxAalen</span></code> is an instance of this class; its <code class="docutils literal notranslate"><span class="pre">fit</span></code> returns a
+<a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">CoxAalenModel</span></code></a>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalen_.fit">
+<span class="sig-name descname"><span class="pre">fit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tl</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">additive</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tol</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1e-10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_iter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">100</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel"><span class="pre">CoxAalenModel</span></a></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalen_.fit" title="Link to this definition"></a></dt>
+<dd><p>Fit the Cox-Aalen model.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>array like</em>) – The times of the events and censorings, at or above 0.</p></li>
+<li><p><strong>Z</strong> (<em>array like</em>) – The covariates, one row per observation (both parts). Rows with
+a missing or infinite covariate are dropped, with a warning. A
+constant column, or one that is a linear combination of the
+others, is aliased: its coefficient (or column of <code class="docutils literal notranslate"><span class="pre">A</span></code>) is
+<code class="docutils literal notranslate"><span class="pre">nan</span></code>, predictions take it as 0, and one warning names it.</p></li>
+<li><p><strong>c</strong> (<em>array like</em><em>, </em><em>optional</em>) – Censoring flags: 0 observed (an event), 1 right censored.
+Defaults to all observed.</p></li>
+<li><p><strong>n</strong> (<em>array like</em><em>, </em><em>optional</em>) – The count of each row. Defaults to 1 each.</p></li>
+<li><p><strong>tl</strong> (<em>array like</em><em>, </em><em>optional</em>) – Each row’s entry time (left truncation): it is at risk on
+<code class="docutils literal notranslate"><span class="pre">(tl,</span> <span class="pre">x]</span></code>. Defaults to 0.</p></li>
+<li><p><strong>additive</strong> (<em>int</em><em>, </em><em>str</em><em> or </em><em>list</em><em>, </em><em>optional</em>) – The columns of <code class="docutils literal notranslate"><span class="pre">Z</span></code> whose effects are additive and change with
+time, by position (or by name for a DataFrame <code class="docutils literal notranslate"><span class="pre">Z</span></code>). The
+others are multiplicative (hazard ratios). Defaults to none:
+the additive part is the baseline alone, Cox’s model.</p></li>
+<li><p><strong>tol</strong> (<em>float</em><em>, </em><em>optional</em>) – Newton’s method stops when a step moves every coefficient by
+less than <code class="docutils literal notranslate"><span class="pre">tol</span></code> (relative to their size, plus 1). Default
+1e-10.</p></li>
+<li><p><strong>max_iter</strong> (<em>int</em><em>, </em><em>optional</em>) – The most Newton steps. Default 100.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The fitted model; a warning is raised if Newton’s method did
+not converge.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel">CoxAalenModel</a></p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<p>A binary covariate doubling the hazard, and a second adding 0.1 to
+it for the first two time units only:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoxAalen</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">N</span> <span class="o">=</span> <span class="mi">2000</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">z</span><span class="p">,</span> <span class="n">a</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">binomial</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">N</span><span class="p">))</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">e</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">exponential</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="n">N</span><span class="p">)</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span> <span class="o">*</span> <span class="n">z</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">early</span> <span class="o">=</span> <span class="mf">0.1</span> <span class="o">+</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="n">a</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">t</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">e</span> <span class="o">&lt;</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">early</span><span class="p">,</span> <span class="n">e</span> <span class="o">/</span> <span class="n">early</span><span class="p">,</span> <span class="mi">2</span> <span class="o">+</span> <span class="p">(</span><span class="n">e</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">early</span><span class="p">)</span> <span class="o">/</span> <span class="mf">0.1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">t</span> <span class="o">&gt;</span> <span class="mi">8</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CoxAalen</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="mi">8</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">c_</span><span class="p">[</span><span class="n">z</span><span class="p">,</span> <span class="n">a</span><span class="p">],</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">,</span>
+<span class="gp">... </span>                     <span class="n">additive</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span><span class="o">.</span><span class="n">beta</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<span class="go">array([0.71])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span><span class="o">.</span><span class="n">cumulative_coefficients</span><span class="p">([</span><span class="mi">2</span><span class="p">,</span> <span class="mi">6</span><span class="p">])</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<span class="go">      baseline  coef_1</span>
+<span class="go">time</span>
+<span class="go">2.0       0.22    0.18</span>
+<span class="go">6.0       0.59    0.19</span>
+</pre></div>
+</div>
+<p>The truth is <code class="docutils literal notranslate"><span class="pre">beta</span> <span class="pre">=</span> <span class="pre">log</span> <span class="pre">2</span> <span class="pre">=</span> <span class="pre">0.69</span></code>, <code class="docutils literal notranslate"><span class="pre">A_0(t)</span> <span class="pre">=</span> <span class="pre">0.1</span> <span class="pre">t</span></code> and
+<code class="docutils literal notranslate"><span class="pre">A_1(t)</span> <span class="pre">=</span> <span class="pre">0.1</span> <span class="pre">min(t,</span> <span class="pre">2)</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalen_.fit_from_df">
+<span class="sig-name descname"><span class="pre">fit_from_df</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">df</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">x_col</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z_cols</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c_col</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_col</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tl_col</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">additive</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">formula</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tol</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1e-10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_iter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">100</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel"><span class="pre">CoxAalenModel</span></a></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalen_.fit_from_df" title="Link to this definition"></a></dt>
+<dd><p>Fit the Cox-Aalen model from a pandas DataFrame. See <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalen_.fit" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalen_.fit"><code class="xref py py-meth docutils literal notranslate"><span class="pre">fit()</span></code></a>;
+<code class="docutils literal notranslate"><span class="pre">Z_cols</span></code> or <code class="docutils literal notranslate"><span class="pre">formula</span></code> selects the covariates and <code class="docutils literal notranslate"><span class="pre">additive</span></code>
+names those (among them) whose effects are additive.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalen_.fitter_kind">
+<span class="sig-name descname"><span class="pre">fitter_kind</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'semi-parametric</span> <span class="pre">Cox-Aalen</span> <span class="pre">fitter'</span></em><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalen_.fitter_kind" title="Link to this definition"></a></dt>
+<dd><p>What the fitter fits, printed after its name.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">surpyval.univariate.regression.cox_aalen.cox_aalen.</span></span><span class="sig-name descname"><span class="pre">CoxAalenModel</span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">DiagnoseMixin</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">ConditionalSurvivalMixin</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">NoLikelihoodMixin</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">ConcordanceMixin</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">SerialisableMixin</span></code></p>
+<p>A fitted Cox-Aalen model, returned by <code class="xref py py-meth docutils literal notranslate"><span class="pre">CoxAalen.fit</span></code>: <code class="docutils literal notranslate"><span class="pre">h(t</span> <span class="pre">|</span> <span class="pre">Z)</span> <span class="pre">=</span> <span class="pre">{X'</span> <span class="pre">alpha(t)}</span> <span class="pre">exp(beta'</span> <span class="pre">Z_m)</span></code>, the
+additive covariates <code class="docutils literal notranslate"><span class="pre">X</span></code> (a leading 1, then the columns named by
+<code class="docutils literal notranslate"><span class="pre">additive</span></code>) with time-varying effects and the multiplicative ones
+<code class="docutils literal notranslate"><span class="pre">Z_m</span></code> (the other columns) with hazard ratios <code class="docutils literal notranslate"><span class="pre">exp(beta)</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">beta</span></code> (and <code class="docutils literal notranslate"><span class="pre">params</span></code>) are the multiplicative coefficients, one per
+entry of <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.parameter_names" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.parameter_names"><code class="xref py py-attr docutils literal notranslate"><span class="pre">parameter_names</span></code></a>; <code class="docutils literal notranslate"><span class="pre">A</span></code> holds the cumulative
+regression functions of the additive part at the event times <code class="docutils literal notranslate"><span class="pre">x</span></code>, a
+column per entry of <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.term_names" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.term_names"><code class="xref py py-attr docutils literal notranslate"><span class="pre">term_names</span></code></a> (the baseline first), for a
+unit with <code class="docutils literal notranslate"><span class="pre">Z_m</span> <span class="pre">=</span> <span class="pre">0</span></code>. See the module docstring for the estimating
+equations and the variances.</p>
+<p class="rubric">Examples</p>
+<p>On the Rossi recidivism data, with prior convictions acting on the
+hazard multiplicatively and financial aid additively:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoxAalen</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_rossi_static</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">df</span> <span class="o">=</span> <span class="n">load_rossi_static</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">df</span><span class="p">[</span><span class="s2">"censored"</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">df</span><span class="p">[</span><span class="s2">"arrest"</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CoxAalen</span><span class="o">.</span><span class="n">fit_from_df</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">df</span><span class="p">,</span> <span class="n">x_col</span><span class="o">=</span><span class="s2">"week"</span><span class="p">,</span> <span class="n">c_col</span><span class="o">=</span><span class="s2">"censored"</span><span class="p">,</span> <span class="n">Z_cols</span><span class="o">=</span><span class="p">[</span><span class="s2">"fin"</span><span class="p">,</span> <span class="s2">"prio"</span><span class="p">],</span>
+<span class="gp">... </span>    <span class="n">additive</span><span class="o">=</span><span class="p">[</span><span class="s2">"fin"</span><span class="p">],</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span><span class="o">.</span><span class="n">parameter_names</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">term_names</span>
+<span class="go">(['prio'], ['baseline', 'fin'])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span><span class="o">.</span><span class="n">summary</span><span class="p">()[[</span><span class="s2">"coef"</span><span class="p">,</span> <span class="s2">"exp(coef)"</span><span class="p">,</span> <span class="s2">"se(coef)"</span><span class="p">,</span> <span class="s2">"p"</span><span class="p">]]</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
+<span class="go">            coef  exp(coef)  se(coef)       p</span>
+<span class="go">covariate</span>
+<span class="go">prio       0.104     1.1096    0.0268  0.0001</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span><span class="o">.</span><span class="n">cumulative_coefficients</span><span class="p">([</span><span class="mi">26</span><span class="p">,</span> <span class="mi">52</span><span class="p">])</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
+<span class="go">      baseline     fin</span>
+<span class="go">time</span>
+<span class="go">26.0    0.1129 -0.0383</span>
+<span class="go">52.0    0.2627 -0.0872</span>
+</pre></div>
+</div>
+<p>Each prior conviction multiplies the hazard of arrest by about 1.11;
+by week 52 financial aid has taken about 0.087 from the cumulative
+hazard.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.A">
+<span class="sig-name descname"><span class="pre">A</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">npt.NDArray</span></em><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.A" title="Link to this definition"></a></dt>
+<dd><p>The cumulative regression functions at <code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">(len(x),</span> <span class="pre">q)</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.Hf">
+<span class="sig-name descname"><span class="pre">Hf</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NDArray</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.Hf" title="Link to this definition"></a></dt>
+<dd><p>The cumulative hazard at <code class="docutils literal notranslate"><span class="pre">x</span></code> of a unit with covariates <code class="docutils literal notranslate"><span class="pre">Z</span></code>
+(one row for every <code class="docutils literal notranslate"><span class="pre">x</span></code>, or one row per <code class="docutils literal notranslate"><span class="pre">x</span></code>): <code class="docutils literal notranslate"><span class="pre">e^{beta'Z_m}</span></code>
+times the running maximum from time 0, floored at 0, of the
+additive part <code class="docutils literal notranslate"><span class="pre">X'A(x)</span></code>. Nothing keeps the additive hazard
+positive, so its estimate can fall; as <code class="docutils literal notranslate"><span class="pre">AalenAdditive</span></code> does,
+the prediction is then held, so survival stays in [0, 1] and never
+rises. It is the estimate wherever the estimate is at its running
+maximum.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.additive">
+<span class="sig-name descname"><span class="pre">additive</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">npt.NDArray</span></em><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.additive" title="Link to this definition"></a></dt>
+<dd><p>The positions in <code class="docutils literal notranslate"><span class="pre">Z</span></code> of the additive and multiplicative columns.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.aic">
+<span class="sig-name descname"><span class="pre">aic</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.aic" title="Link to this definition"></a></dt>
+<dd><p>Raises <code class="xref py py-class docutils literal notranslate"><span class="pre">NoLikelihoodError</span></code>: there is no likelihood to
+penalise.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.aic_c">
+<span class="sig-name descname"><span class="pre">aic_c</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.aic_c" title="Link to this definition"></a></dt>
+<dd><p>Raises <code class="xref py py-class docutils literal notranslate"><span class="pre">NoLikelihoodError</span></code>: there is no likelihood to
+penalise.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.aliased">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">aliased</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">NDArray</span></em><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.aliased" title="Link to this definition"></a></dt>
+<dd><p>The columns of <code class="docutils literal notranslate"><span class="pre">Z</span></code> whose effects the data cannot determine:
+a constant column (which the baseline absorbs) or a linear
+combination of the others. Their entries of <code class="docutils literal notranslate"><span class="pre">beta</span></code> or columns of
+<code class="docutils literal notranslate"><span class="pre">A</span></code> are <code class="docutils literal notranslate"><span class="pre">nan</span></code>, and predictions take them as 0.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.beta">
+<span class="sig-name descname"><span class="pre">beta</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">npt.NDArray</span></em><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.beta" title="Link to this definition"></a></dt>
+<dd><p>The multiplicative coefficients (<code class="docutils literal notranslate"><span class="pre">params</span></code> and <code class="docutils literal notranslate"><span class="pre">coef</span></code> are the
+same array).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.bic">
+<span class="sig-name descname"><span class="pre">bic</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.bic" title="Link to this definition"></a></dt>
+<dd><p>Raises <code class="xref py py-class docutils literal notranslate"><span class="pre">NoLikelihoodError</span></code>: there is no likelihood to
+penalise.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.cb">
+<span class="sig-name descname"><span class="pre">cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">on</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'sf'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound_type</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'log-log'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'wald'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NDArray</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.cb" title="Link to this definition"></a></dt>
+<dd><p>Pointwise confidence bounds on a unit’s predicted <code class="docutils literal notranslate"><span class="pre">sf</span></code>, <code class="docutils literal notranslate"><span class="pre">ff</span></code> or
+<code class="docutils literal notranslate"><span class="pre">Hf</span></code>: the delta-method standard error of the cumulative hazard
+(see the module docstring), on the scale <code class="docutils literal notranslate"><span class="pre">bound_type</span></code> as for
+<code class="docutils literal notranslate"><span class="pre">CoxPH.cb</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;log-log&quot;</span></code>, the default, bounds <code class="docutils literal notranslate"><span class="pre">log</span> <span class="pre">H</span></code>;
+<code class="docutils literal notranslate"><span class="pre">&quot;log&quot;</span></code> bounds <code class="docutils literal notranslate"><span class="pre">log</span> <span class="pre">S</span></code>; <code class="docutils literal notranslate"><span class="pre">&quot;plain&quot;</span></code> bounds <code class="docutils literal notranslate"><span class="pre">S</span></code>). With the
+additive part the baseline alone these are <code class="docutils literal notranslate"><span class="pre">CoxPH</span></code>’s bounds
+(Breslow ties).</p>
+<p>Only Wald bounds are available: there is no likelihood for a
+likelihood-ratio bound and no bootstrap is built; refit the model
+to resampled rows for one.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.concordance">
+<span class="sig-name descname"><span class="pre">concordance</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tie_tol</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1e-08</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ties</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'therneau'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">weighting</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'harrell'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tau</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ci_method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'normal'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="../comparison_and_validation.html#surpyval.metrics.concordance.ConcordanceResult" title="surpyval.metrics.concordance.ConcordanceResult"><span class="pre">ConcordanceResult</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">float</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.concordance" title="Link to this definition"></a></dt>
+<dd><p>Harrell’s (or Uno’s) concordance index (C) of the model’s risk
+scores, with its standard error and confidence interval.</p>
+<p>The proportion of usable pairs of subjects – the one with the
+earlier time had the event – in which the model gives that
+subject the higher risk: 1 ranks every pair correctly, 0.5 is
+chance. With no arguments it scores the data the model was fitted
+to (each row counted <code class="docutils literal notranslate"><span class="pre">n</span></code> times); pass <code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span></code> and <code class="docutils literal notranslate"><span class="pre">Z</span></code>
+together to score other data, such as a test set. Two events
+at the same time are not a pair (<code class="docutils literal notranslate"><span class="pre">ties=&quot;therneau&quot;</span></code>, as R’s
+<code class="docutils literal notranslate"><span class="pre">concordance</span></code> and lifelines) unless <code class="docutils literal notranslate"><span class="pre">ties=&quot;harrell&quot;</span></code>; see
+<code class="xref py py-func docutils literal notranslate"><span class="pre">surpyval.metrics.concordance_index()</span></code> for the treatment of
+tied times and scores.</p>
+<p>The risk score, higher meaning an earlier event, is for each
+family:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">CoxPH</span></code>, the frailty models and <code class="docutils literal notranslate"><span class="pre">AdditiveHazards</span></code> (Lin-Ying):
+the linear predictor <span class="math notranslate nohighlight">\(\beta'Z\)</span> (the log hazard ratio, or
+the covariates’ additive hazard), as R’s <code class="docutils literal notranslate"><span class="pre">concordance</span></code> and
+lifelines use;</p></li>
+<li><p>the parametric families (PH, AFT, PO, AH and the accelerated
+life models): the cumulative hazard <span class="math notranslate nohighlight">\(H(t^* \mid Z)\)</span> at
+<span class="math notranslate nohighlight">\(t^*\)</span>, the median of the times scored. For every family
+whose covariates act through a linear predictor this ranks the
+rows exactly as the linear predictor does, with the sign that
+means a higher risk (<span class="math notranslate nohighlight">\(\beta'Z\)</span> for PH, AFT and AH,
+<span class="math notranslate nohighlight">\(-\beta'Z\)</span> for PO), and <span class="math notranslate nohighlight">\(t^*\)</span> does not matter; it
+can only matter for an accelerated life model whose life model
+sets a shape parameter;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">BuckleyJames</span></code>: <span class="math notranslate nohighlight">\(-\beta'Z\)</span>, since the model is linear in
+the log time;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ProportionalOdds</span></code>: <span class="math notranslate nohighlight">\(-\beta'Z\)</span>, the log of the odds of
+failure relative to the baseline’s.</p></li>
+</ul>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>array_like</em><em>, </em><em>optional</em>) – Observed times.</p></li>
+<li><p><strong>c</strong> (<em>array_like</em><em>, </em><em>optional</em>) – Censoring flags, 0 an event and 1 right censored.</p></li>
+<li><p><strong>Z</strong> (<em>array_like</em><em> or </em><em>DataFrame</em><em>, </em><em>optional</em>) – Covariates, one row per time (a DataFrame for a model fitted
+with <code class="docutils literal notranslate"><span class="pre">fit_from_df</span></code>).</p></li>
+<li><p><strong>tie_tol</strong> (<em>float</em><em>, </em><em>optional</em>) – Scores within this of each other are tied. Default <code class="docutils literal notranslate"><span class="pre">1e-8</span></code>.</p></li>
+<li><p><strong>ties</strong> (<em>{&quot;therneau&quot;</em><em>, </em><em>&quot;harrell&quot;}</em><em>, </em><em>optional</em>) – <code class="docutils literal notranslate"><span class="pre">&quot;therneau&quot;</span></code> (the default, as R’s <code class="docutils literal notranslate"><span class="pre">survival::concordance</span></code>
+and lifelines): two events at the same time are not a usable
+pair. <code class="docutils literal notranslate"><span class="pre">&quot;harrell&quot;</span></code> (Harrell’s original definition): they are,
+counting 1 if their scores are tied, else 0.5.</p></li>
+<li><p><strong>weighting</strong> (<em>{&quot;harrell&quot;</em><em>, </em><em>&quot;uno&quot;}</em><em>, </em><em>optional</em>) – <code class="docutils literal notranslate"><span class="pre">&quot;harrell&quot;</span></code> (default): every usable pair weighs 1. <code class="docutils literal notranslate"><span class="pre">&quot;uno&quot;</span></code>:
+Uno’s inverse-probability-of-censoring weighted C, each pair
+weighted by <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">G(t-)^2</span></code> (see
+<code class="xref py py-func docutils literal notranslate"><span class="pre">surpyval.metrics.concordance_index()</span></code>).</p></li>
+<li><p><strong>tau</strong> (<em>float</em><em>, </em><em>optional</em>) – Count only the pairs whose earlier time is at most <code class="docutils literal notranslate"><span class="pre">tau</span></code>.
+Default <code class="docutils literal notranslate"><span class="pre">None</span></code>, every pair.</p></li>
+<li><p><strong>alpha_ci</strong> (<em>float</em><em>, </em><em>optional</em>) – Keyword only: the significance level of the interval. Default
+<code class="docutils literal notranslate"><span class="pre">0.05</span></code>.</p></li>
+<li><p><strong>ci_method</strong> (<em>{&quot;normal&quot;</em><em>, </em><em>&quot;logit&quot;}</em><em>, </em><em>optional</em>) – Keyword only: the scale of the interval. Default <code class="docutils literal notranslate"><span class="pre">&quot;normal&quot;</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The concordance index, a <code class="docutils literal notranslate"><span class="pre">float</span></code> that carries its
+infinitesimal-jackknife standard error <code class="docutils literal notranslate"><span class="pre">se</span></code> and interval
+<code class="docutils literal notranslate"><span class="pre">ci</span></code> (<code class="xref py py-func docutils literal notranslate"><span class="pre">surpyval.metrics.concordance_index()</span></code>). With no
+data it scores the data the model was fitted to, each row
+repeated <code class="docutils literal notranslate"><span class="pre">n</span></code> times as its own subject (as R does with the
+rows repeated); the standard error treats the scores as fixed,
+as R’s does. A plain <code class="docutils literal notranslate"><span class="pre">nan</span></code> where a covariate is missing.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="../comparison_and_validation.html#surpyval.metrics.concordance.ConcordanceResult" title="surpyval.metrics.concordance.ConcordanceResult">ConcordanceResult</a></p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If only some of <code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span></code> and <code class="docutils literal notranslate"><span class="pre">Z</span></code> are given, or none are
+    and the model does not keep its training data (a model
+    restored with <code class="docutils literal notranslate"><span class="pre">from_dict</span></code>, or one fitted with time-varying
+    covariates, whose rows are intervals of a subject’s history).</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_lung</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">lung</span> <span class="o">=</span> <span class="n">load_lung</span><span class="p">()</span><span class="o">.</span><span class="n">dropna</span><span class="p">(</span><span class="n">subset</span><span class="o">=</span><span class="p">[</span><span class="s2">"ph.ecog"</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">lung</span><span class="p">[</span><span class="s2">"censored"</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">lung</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span>  <span class="c1"># status 1 is a death</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">CoxPH</span><span class="o">.</span><span class="n">fit_from_df</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">lung</span><span class="p">,</span> <span class="n">x_col</span><span class="o">=</span><span class="s2">"time"</span><span class="p">,</span> <span class="n">c_col</span><span class="o">=</span><span class="s2">"censored"</span><span class="p">,</span>
+<span class="gp">... </span>    <span class="n">Z_cols</span><span class="o">=</span><span class="p">[</span><span class="s2">"age"</span><span class="p">,</span> <span class="s2">"sex"</span><span class="p">,</span> <span class="s2">"ph.ecog"</span><span class="p">],</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">round</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">concordance</span><span class="p">(),</span> <span class="mi">4</span><span class="p">)</span>
+<span class="go">0.6371</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">round</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">concordance</span><span class="p">(</span><span class="n">ties</span><span class="o">=</span><span class="s2">"harrell"</span><span class="p">),</span> <span class="mi">4</span><span class="p">)</span>
+<span class="go">0.6369</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.concordance_estimate">
+<span class="sig-name descname"><span class="pre">concordance_estimate</span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.concordance_estimate" title="Link to this definition"></a></dt>
+<dd><p><a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.concordance" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.concordance"><code class="xref py py-meth docutils literal notranslate"><span class="pre">concordance()</span></code></a> gives the standard error and
+interval.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Removed in v0.30</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.covariance">
+<span class="sig-name descname"><span class="pre">covariance</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NDArray</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.covariance" title="Link to this definition"></a></dt>
+<dd><p>The covariance of <code class="docutils literal notranslate"><span class="pre">beta</span></code>: <code class="docutils literal notranslate"><span class="pre">I^{-1}</span> <span class="pre">Sigma</span> <span class="pre">I^{-T}</span></code> with
+<code class="docutils literal notranslate"><span class="pre">Sigma</span></code> the score’s predictable variation (see the module
+docstring); the inverse of Cox’s information when the additive
+part is the baseline alone.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.cs">
+<span class="sig-name descname"><span class="pre">cs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">given</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.cs" title="Link to this definition"></a></dt>
+<dd><p>Conditional survival: the probability that a unit with covariates
+<code class="docutils literal notranslate"><span class="pre">Z</span></code> that has survived to <code class="docutils literal notranslate"><span class="pre">given</span></code> survives a further <code class="docutils literal notranslate"><span class="pre">x</span></code>,</p>
+<div class="math notranslate nohighlight">
+\[R(x \mid given, Z) = \frac{R(given + x \mid Z)}{R(given \mid Z)}
+= e^{-(H(given + x \mid Z) - H(given \mid Z))},\]</div>
+<p>the univariate models’ <code class="docutils literal notranslate"><span class="pre">cs(x,</span> <span class="pre">given)</span></code> with the covariates of
+<a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.sf" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.sf"><code class="xref py py-meth docutils literal notranslate"><span class="pre">sf()</span></code></a> (#581).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>array like</em><em> or </em><em>scalar</em>) – The further durations.</p></li>
+<li><p><strong>given</strong> (<em>array like</em><em> or </em><em>scalar</em>) – The ages already survived, broadcast against <code class="docutils literal notranslate"><span class="pre">x</span></code> (one age
+per unit and one <code class="docutils literal notranslate"><span class="pre">x</span></code> for all, say).</p></li>
+<li><p><strong>Z</strong> (<em>array like</em><em> or </em><em>DataFrame</em>) – The covariates, paired with the times as <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.sf" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.sf"><code class="xref py py-meth docutils literal notranslate"><span class="pre">sf()</span></code></a> pairs them:
+one row per element of <code class="docutils literal notranslate"><span class="pre">x</span></code> / <code class="docutils literal notranslate"><span class="pre">given</span></code>, or a single row for
+all of them.</p></li>
+<li><p><strong>*args</strong> – Any further arguments of this model’s <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.Hf" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.Hf"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Hf()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">grid=True</span></code>
+for every time for every row; a Cox model’s <code class="docutils literal notranslate"><span class="pre">stratum</span></code>; a
+frailty model’s <code class="docutils literal notranslate"><span class="pre">group</span></code> or <code class="docutils literal notranslate"><span class="pre">frailty</span></code>).</p></li>
+<li><p><strong>**kwargs</strong> – Any further arguments of this model’s <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.Hf" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.Hf"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Hf()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">grid=True</span></code>
+for every time for every row; a Cox model’s <code class="docutils literal notranslate"><span class="pre">stratum</span></code>; a
+frailty model’s <code class="docutils literal notranslate"><span class="pre">group</span></code> or <code class="docutils literal notranslate"><span class="pre">frailty</span></code>).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>cs</strong> – The conditional survival probabilities.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>scalar or numpy array</p>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>The ratio is taken from the model’s cumulative hazard, which keeps
+it exact where <span class="math notranslate nohighlight">\(R(given)\)</span> underflows (a unit far into the
+tail). Where <span class="math notranslate nohighlight">\(R(given \mid Z) = 0\)</span> the conditional survival
+is undefined and <code class="docutils literal notranslate"><span class="pre">nan</span></code> is returned, as for the univariate
+models. A fleet’s expected failures over a horizon, built on this,
+are <code class="xref py py-func docutils literal notranslate"><span class="pre">surpyval.forecast()</span></code>.</p>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="kn">import</span> <span class="n">Weibull</span><span class="p">,</span> <span class="n">WeibullPH</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">seed</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Z</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">binomial</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mi">100</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">Weibull</span><span class="o">.</span><span class="n">random</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">Z</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">WeibullPH</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">Z</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Two units, aged 2 and 8, surviving one more unit of time:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">model</span><span class="o">.</span><span class="n">cs</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">8.0</span><span class="p">],</span> <span class="p">[[</span><span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">]])</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
+<span class="go">array([0.9362, 0.6843])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">sf</span><span class="p">([</span><span class="mf">3.0</span><span class="p">,</span> <span class="mf">9.0</span><span class="p">],</span> <span class="p">[[</span><span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">]])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="p">(</span><span class="n">s</span> <span class="o">/</span> <span class="n">model</span><span class="o">.</span><span class="n">sf</span><span class="p">([</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">8.0</span><span class="p">],</span> <span class="p">[[</span><span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">]]))</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
+<span class="go">array([0.9362, 0.6843])</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.cumulative_coefficients">
+<span class="sig-name descname"><span class="pre">cumulative_coefficients</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">npt.ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">terms</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">pd.DataFrame</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.cumulative_coefficients" title="Link to this definition"></a></dt>
+<dd><p>The cumulative regression functions of the additive part, <code class="docutils literal notranslate"><span class="pre">A_j(t)</span></code>,
+as a table: one row per time (the event times, or <code class="docutils literal notranslate"><span class="pre">x</span></code>), one
+column per term (<a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.term_names" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.term_names"><code class="xref py py-attr docutils literal notranslate"><span class="pre">term_names</span></code></a>), for a unit with every
+multiplicative covariate at 0. A step function, 0 before the first
+event time and held after the last.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.cumulative_coefficients_cb">
+<span class="sig-name descname"><span class="pre">cumulative_coefficients_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">terms</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NDArray</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.cumulative_coefficients_cb" title="Link to this definition"></a></dt>
+<dd><p>Pointwise Wald bounds on the cumulative regression functions,
+<code class="docutils literal notranslate"><span class="pre">A_j(t)</span> <span class="pre">+/-</span> <span class="pre">z</span> <span class="pre">se</span></code>, the standard error allowing for the
+estimated <code class="docutils literal notranslate"><span class="pre">beta</span></code> (see the module docstring).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.diagnose">
+<span class="sig-name descname"><span class="pre">diagnose</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">columns</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_boot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">options</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="../Model%20Diagnostics.html#surpyval.diagnostics.report.Diagnosis" title="surpyval.diagnostics.report.Diagnosis"><span class="pre">Diagnosis</span></a></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.diagnose" title="Link to this definition"></a></dt>
+<dd><p>Check the model’s assumptions, fit and influential points, and
+say what to do about any that fail.</p>
+<p>Runs the checks this kind of model calls for (for a Cox model:
+proportional hazards, the functional form of each continuous
+covariate, influence and outliers; see
+<a class="reference internal" href="../Model%20Diagnostics.html"><span class="doc">Model Diagnostics</span></a>) and returns a report: <code class="docutils literal notranslate"><span class="pre">d.table</span></code>,
+one row per check with its test, statistic, p-value, verdict
+(<code class="docutils literal notranslate"><span class="pre">&quot;ok&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;warn&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;fail&quot;</span></code>) and covariates; <code class="docutils literal notranslate"><span class="pre">d.advice</span></code>,
+plain-English remedies that each name the SurPyval feature that
+applies them; <code class="docutils literal notranslate"><span class="pre">d.plot()</span></code>, the visual checks (matplotlib is only
+imported then); <code class="docutils literal notranslate"><span class="pre">d.ok</span></code>, True if nothing failed;
+<code class="docutils literal notranslate"><span class="pre">d.raise_if_failed()</span></code> for pipelines; and <code class="docutils literal notranslate"><span class="pre">d.to_dict()</span></code>.</p>
+<p>A test fails when its p-value is below <code class="docutils literal notranslate"><span class="pre">alpha_ci</span></code>, and warns when
+it is below <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">*</span> <span class="pre">alpha_ci</span></code> (borderline) or could not be computed.
+Each row is judged at <code class="docutils literal notranslate"><span class="pre">alpha_ci</span></code> on its own, so with many rows
+some fail by chance even when every assumption holds.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>alpha_ci</strong> (<em>float</em><em>, </em><em>optional</em>) – The level each test is judged at. Default 0.05.</p></li>
+<li><p><strong>columns</strong> (<em>str</em><em> or </em><em>list</em><em> of </em><em>str</em><em>, </em><em>optional</em>) – The covariates to check, named as <code class="docutils literal notranslate"><span class="pre">summary()</span></code> names them
+(the DataFrame or formula columns, else <code class="docutils literal notranslate"><span class="pre">coef_0</span></code>, …); all
+of them by default. A joint (<code class="docutils literal notranslate"><span class="pre">GLOBAL</span></code>) test still covers
+every covariate.</p></li>
+<li><p><strong>n_boot</strong> (<em>int</em><em>, </em><em>optional</em>) – For the families whose tests resample (a univariate
+distribution’s bootstrap goodness-of-fit tests): the number of
+bootstrap refits; <code class="docutils literal notranslate"><span class="pre">None</span></code> is the family’s default. Other
+families ignore it.</p></li>
+<li><p><strong>random_state</strong> (<em>optional</em>) – The seed of those resamples (SurPyval’s one seed rule:
+<code class="docutils literal notranslate"><span class="pre">None</span></code> draws from numpy’s global generator).</p></li>
+<li><p><strong>**options</strong> – Options of the model’s family, named in
+<a class="reference internal" href="../Model%20Diagnostics.html"><span class="doc">Model Diagnostics</span></a>: for an accelerated life model,
+<code class="docutils literal notranslate"><span class="pre">use_stress</span></code>, the stress the model is to predict at (a
+number, or one per stress column), whose distance from the
+tested stresses the report screens. A family refuses an
+option it does not take.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>See <code class="xref py py-class docutils literal notranslate"><span class="pre">surpyval.diagnostics.Diagnosis</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="../Model%20Diagnostics.html#surpyval.diagnostics.report.Diagnosis" title="surpyval.diagnostics.report.Diagnosis">Diagnosis</a></p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><strong>NotImplementedError</strong> – For a model whose family’s diagnostics are not built yet,
+    saying what to check it with meanwhile; for an option of the
+    model the checks do not support yet; and for a kind of model
+    the checks do not cover by design (a discrete distribution, a
+    parametric regression with a custom link, …), saying what to
+    use instead.</p></li>
+<li><p><strong>ValueError</strong> – For a model the checks cannot be run on (one restored with
+    <code class="docutils literal notranslate"><span class="pre">from_dict</span></code>, which has no data), saying what to do.</p></li>
+</ul>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoxPH</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_rossi_static</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">df</span> <span class="o">=</span> <span class="n">load_rossi_static</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">df</span><span class="p">[</span><span class="s2">"censored"</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">df</span><span class="p">[</span><span class="s2">"arrest"</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CoxPH</span><span class="o">.</span><span class="n">fit_from_df</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">df</span><span class="p">,</span> <span class="n">x_col</span><span class="o">=</span><span class="s2">"week"</span><span class="p">,</span> <span class="n">c_col</span><span class="o">=</span><span class="s2">"censored"</span><span class="p">,</span> <span class="n">Z_cols</span><span class="o">=</span><span class="p">[</span><span class="s2">"fin"</span><span class="p">,</span> <span class="s2">"age"</span><span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">d</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">diagnose</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">d</span><span class="o">.</span><span class="n">ok</span>
+<span class="go">False</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">d</span><span class="o">.</span><span class="n">table</span><span class="p">[[</span><span class="s2">"check"</span><span class="p">,</span> <span class="s2">"transform"</span><span class="p">,</span> <span class="s2">"covariates"</span><span class="p">,</span> <span class="s2">"verdict"</span><span class="p">]]</span><span class="o">.</span><span class="n">head</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+<span class="go">                  check transform covariates verdict</span>
+<span class="go">0  proportional_hazards        km     (fin,)      ok</span>
+<span class="go">1  proportional_hazards        km     (age,)    fail</span>
+<span class="go">2  proportional_hazards        km (fin, age)    fail</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.ff">
+<span class="sig-name descname"><span class="pre">ff</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NDArray</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.ff" title="Link to this definition"></a></dt>
+<dd><p>Failure probability <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">-</span> <span class="pre">sf(x,</span> <span class="pre">Z)</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.from_dict">
+<em class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model_dict</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel"><span class="pre">CoxAalenModel</span></a></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.from_dict" title="Link to this definition"></a></dt>
+<dd><p>Rebuild a Cox-Aalen model from a <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_dict" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_dict"><code class="xref py py-meth docutils literal notranslate"><span class="pre">to_dict()</span></code></a> dictionary.</p>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_dict" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_dict"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_dict</span></code></a>, <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_json" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_json"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_json</span></code></a>, <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.from_json" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.from_json"><code class="xref py py-obj docutils literal notranslate"><span class="pre">from_json</span></code></a></p>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.from_json">
+<em class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_json</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">PathLike</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.from_json" title="Link to this definition"></a></dt>
+<dd><p>Load a model from a JSON file written by <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_json" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_json"><code class="xref py py-meth docutils literal notranslate"><span class="pre">to_json()</span></code></a>, or
+from the JSON text it returned (a string starting with <code class="docutils literal notranslate"><span class="pre">{</span></code>).</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.log_likelihood">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">log_likelihood</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></em><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.log_likelihood" title="Link to this definition"></a></dt>
+<dd><p>Raises <code class="xref py py-class docutils literal notranslate"><span class="pre">NoLikelihoodError</span></code> (an <code class="docutils literal notranslate"><span class="pre">AttributeError</span></code>, so
+<code class="docutils literal notranslate"><span class="pre">hasattr</span></code> is <code class="docutils literal notranslate"><span class="pre">False</span></code>): the model has no likelihood.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.maximum">
+<span class="sig-name descname"><span class="pre">maximum</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'not</span> <span class="pre">applicable'</span></em><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.maximum" title="Link to this definition"></a></dt>
+<dd><p>Fitted by estimating equations (a likelihood score with the
+additive increments put in), not by maximising a likelihood.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.neg_ll">
+<span class="sig-name descname"><span class="pre">neg_ll</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.neg_ll" title="Link to this definition"></a></dt>
+<dd><p>Raises <code class="xref py py-class docutils literal notranslate"><span class="pre">NoLikelihoodError</span></code>: the model has no
+likelihood.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.param_cb">
+<span class="sig-name descname"><span class="pre">param_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'wald'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">robust</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NDArray</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.param_cb" title="Link to this definition"></a></dt>
+<dd><p>Wald confidence bound(s) on a multiplicative coefficient, from
+<a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.covariance" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.covariance"><code class="xref py py-meth docutils literal notranslate"><span class="pre">covariance()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">robust</span></code> for <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.robust_covariance" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.robust_covariance"><code class="xref py py-meth docutils literal notranslate"><span class="pre">robust_covariance()</span></code></a>):
+for <code class="docutils literal notranslate"><span class="pre">name</span></code>, its <code class="docutils literal notranslate"><span class="pre">[lower,</span> <span class="pre">upper]</span></code> (or the one bound); for
+<code class="docutils literal notranslate"><span class="pre">None</span></code> (the default), every coefficient’s, one row each.</p>
+<p>Only Wald bounds are available: the model has no likelihood for a
+likelihood-ratio bound (with the baseline alone additive, fit
+<code class="docutils literal notranslate"><span class="pre">CoxPH</span></code> for one), and no bootstrap is built (refit the model to
+resampled rows for one).</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.parameter_names">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">parameter_names</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.parameter_names" title="Link to this definition"></a></dt>
+<dd><p>The multiplicative covariates’ names, one per entry of
+<code class="docutils literal notranslate"><span class="pre">beta</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.qf">
+<span class="sig-name descname"><span class="pre">qf</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">p</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NDArray</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.qf" title="Link to this definition"></a></dt>
+<dd><p>The quantile function: the first event time at which <code class="docutils literal notranslate"><span class="pre">ff(x,</span> <span class="pre">Z)</span></code>
+reaches <code class="docutils literal notranslate"><span class="pre">p</span></code>, <code class="docutils literal notranslate"><span class="pre">nan</span></code> where it never does. <code class="docutils literal notranslate"><span class="pre">Z</span></code> is paired with
+<code class="docutils literal notranslate"><span class="pre">p</span></code> as <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.sf" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.sf"><code class="xref py py-meth docutils literal notranslate"><span class="pre">sf()</span></code></a> pairs it with <code class="docutils literal notranslate"><span class="pre">x</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.random">
+<span class="sig-name descname"><span class="pre">random</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">NDArray</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">NDArray</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.random" title="Link to this definition"></a></dt>
+<dd><p>Draw <code class="docutils literal notranslate"><span class="pre">size</span></code> lifetimes for each covariate row of <code class="docutils literal notranslate"><span class="pre">Z</span></code>, by inverse
+transform on the step survival curve (see <code class="docutils literal notranslate"><span class="pre">AalenAdditiveModel</span></code>’s
+<code class="docutils literal notranslate"><span class="pre">random</span></code>); a draw beyond the last event time is <code class="docutils literal notranslate"><span class="pre">inf</span></code>.
+Returns the draws and the row each was drawn at.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.robust_covariance">
+<span class="sig-name descname"><span class="pre">robust_covariance</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NDArray</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.robust_covariance" title="Link to this definition"></a></dt>
+<dd><p>The robust covariance of <code class="docutils literal notranslate"><span class="pre">beta</span></code>: <code class="docutils literal notranslate"><span class="pre">I^{-1}</span> <span class="pre">B</span> <span class="pre">I^{-T}</span></code>, <code class="docutils literal notranslate"><span class="pre">B</span></code> the
+sum of the outer products of the score’s martingale residuals
+(for an intercept-only additive part, Lin and Wei’s).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.sf">
+<span class="sig-name descname"><span class="pre">sf</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NDArray</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.sf" title="Link to this definition"></a></dt>
+<dd><p>Survival <code class="docutils literal notranslate"><span class="pre">exp(-Hf(x,</span> <span class="pre">Z))</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.standard_errors">
+<span class="sig-name descname"><span class="pre">standard_errors</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">robust</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NDArray</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.standard_errors" title="Link to this definition"></a></dt>
+<dd><p>The standard errors of <code class="docutils literal notranslate"><span class="pre">beta</span></code>, from <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.covariance" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.covariance"><code class="xref py py-meth docutils literal notranslate"><span class="pre">covariance()</span></code></a> (or
+<a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.robust_covariance" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.robust_covariance"><code class="xref py py-meth docutils literal notranslate"><span class="pre">robust_covariance()</span></code></a>); <code class="docutils literal notranslate"><span class="pre">nan</span></code> where a variance is not
+positive.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.stopped_at">
+<span class="sig-name descname"><span class="pre">stopped_at</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">nan</span></em><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.stopped_at" title="Link to this definition"></a></dt>
+<dd><p>Where the fit stopped before the last event time (<code class="docutils literal notranslate"><span class="pre">X'WX</span></code>
+singular beyond it), else <code class="docutils literal notranslate"><span class="pre">nan</span></code>; every prediction beyond it is
+<code class="docutils literal notranslate"><span class="pre">nan</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.summary">
+<span class="sig-name descname"><span class="pre">summary</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">robust</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">pd.DataFrame</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.summary" title="Link to this definition"></a></dt>
+<dd><p>The multiplicative coefficients’ table, in the layout of
+<code class="docutils literal notranslate"><span class="pre">CoxPH</span></code>’s <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.summary" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.summary"><code class="xref py py-meth docutils literal notranslate"><span class="pre">summary()</span></code></a>: each coefficient, <code class="docutils literal notranslate"><span class="pre">exp(coef)</span></code> (its
+hazard ratio), the standard error (<code class="docutils literal notranslate"><span class="pre">robust</span></code> for the robust
+one), a two-sided <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">-</span> <span class="pre">alpha_ci</span></code> Wald interval, <code class="docutils literal notranslate"><span class="pre">z</span></code> and its
+p-value. The additive part is in <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.cumulative_coefficients" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.cumulative_coefficients"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cumulative_coefficients()</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.term_names">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">term_names</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.term_names" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">&quot;baseline&quot;</span></code>, then the
+additive covariates.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The names of the columns of <code class="docutils literal notranslate"><span class="pre">A</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_dict">
+<span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_dict" title="Link to this definition"></a></dt>
+<dd><p>Serialise the fitted model to a plain, JSON-serialisable dict: the
+event times, <code class="docutils literal notranslate"><span class="pre">A</span></code> and its covariances, <code class="docutils literal notranslate"><span class="pre">beta</span></code> and its
+covariances, the additive and multiplicative columns, the aliased
+columns and the covariates’ names. Every prediction and bound
+round-trips; the fitted rows (for <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.concordance" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.concordance"><code class="xref py py-meth docutils literal notranslate"><span class="pre">concordance()</span></code></a> without
+data) are not stored.</p>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.from_dict" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.from_dict"><code class="xref py py-obj docutils literal notranslate"><span class="pre">from_dict</span></code></a>, <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_json" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_json"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_json</span></code></a>, <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.from_json" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.from_json"><code class="xref py py-obj docutils literal notranslate"><span class="pre">from_json</span></code></a></p>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_json">
+<span class="sig-name descname"><span class="pre">to_json</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">PathLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">with_data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_json" title="Link to this definition"></a></dt>
+<dd><p>Write <a class="reference internal" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_dict" title="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.to_dict"><code class="xref py py-meth docutils literal notranslate"><span class="pre">to_dict()</span></code></a> to <code class="docutils literal notranslate"><span class="pre">fp</span></code> as strict JSON, or return it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>fp</strong> (<em>str</em><em> or </em><em>os.PathLike</em><em>, </em><em>optional</em>) – The file to write. Without it the JSON is returned as a
+string (as <code class="docutils literal notranslate"><span class="pre">pandas.DataFrame.to_json</span></code> does), which
+<code class="docutils literal notranslate"><span class="pre">from_json</span></code> also reads.</p></li>
+<li><p><strong>with_data</strong> (<em>bool</em><em>, </em><em>optional</em>) – Write <code class="docutils literal notranslate"><span class="pre">to_dict(with_data=True)</span></code>, which also stores the fitted
+data, for the models whose <code class="docutils literal notranslate"><span class="pre">to_dict</span></code> takes <code class="docutils literal notranslate"><span class="pre">with_data</span></code>
+(the univariate <code class="docutils literal notranslate"><span class="pre">Parametric</span></code> and <code class="docutils literal notranslate"><span class="pre">NonParametric</span></code>); a
+<code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for any other model. Defaults to <code class="code docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.unit">
+<span class="sig-name descname"><span class="pre">unit</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.unit" title="Link to this definition"></a></dt>
+<dd><p>a label, set by
+<code class="docutils literal notranslate"><span class="pre">unit=</span></code> on <code class="docutils literal notranslate"><span class="pre">fit</span></code>, <code class="docutils literal notranslate"><span class="pre">fit_from_df</span></code> and <code class="docutils literal notranslate"><span class="pre">from_params</span></code>, shown
+in the <code class="docutils literal notranslate"><span class="pre">repr</span></code> and on plots and saved by <code class="docutils literal notranslate"><span class="pre">to_dict</span></code>. None is
+unknown. See <code class="xref py py-mod docutils literal notranslate"><span class="pre">surpyval.utils.units</span></code>. (Not <code class="docutils literal notranslate"><span class="pre">units</span></code>, which
+names the items measured: a degradation model’s unit ids.)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The unit of the data the model describes (#845)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.x">
+<span class="sig-name descname"><span class="pre">x</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">npt.NDArray</span></em><a class="headerlink" href="#surpyval.univariate.regression.cox_aalen.cox_aalen.CoxAalenModel.x" title="Link to this definition"></a></dt>
+<dd><p>The event times at which <code class="docutils literal notranslate"><span class="pre">A</span></code> is estimated.</p>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="aalen_additive.html" class="btn btn-neutral float-left" title="Non-Parametric Additive Hazards (Aalen)" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="proportional_odds.html" class="btn btn-neutral float-right" title="Semi-Parametric Proportional Odds" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

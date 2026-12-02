@@ -1,0 +1,896 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coming from lifelines &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="_static/thebelab.css" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="_static/copybutton.js?v=30646c52"></script>
+      <script src="_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Coming from R" href="Coming%20from%20R.html" />
+    <link rel="prev" title="Weighted Data" href="Weighted%20Data.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="index.html">
+            
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Coming from lifelines</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#the-one-thing-to-remember">The one thing to remember</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#names">Names</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#kaplan-meier">Kaplan-Meier</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#a-parametric-fit">A parametric fit</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#cox-regression">Cox regression</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#an-accelerated-failure-time-model">An accelerated failure time model</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#comparing-groups">Comparing groups</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#time-varying-covariates">Time-varying covariates</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#numbers-at-risk">Numbers at risk</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#differences-that-catch-people-out">Differences that catch people out</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-surpyval-adds">What SurPyval adds</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Coming from lifelines</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/Coming from lifelines.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="coming-from-lifelines">
+<h1>Coming from lifelines<a class="headerlink" href="#coming-from-lifelines" title="Link to this heading"></a></h1>
+<p>This page is for people who know <a class="reference external" href="https://lifelines.readthedocs.io">lifelines</a> and want to do the same work in
+SurPyval. It maps the names, shows six common tasks side by side, and lists
+the differences that catch people out. The lifelines code is shown as it is
+written there; the SurPyval code below it runs when this page is built, and
+the numbers it prints were checked against lifelines 0.30.3 on the same data
+(hidden checks stop the build if they drift).</p>
+<section id="the-one-thing-to-remember">
+<h2>The one thing to remember<a class="headerlink" href="#the-one-thing-to-remember" title="Link to this heading"></a></h2>
+<p><strong>The censoring flag points the other way.</strong> lifelines takes an <em>event</em>
+column, 1 when the event (death, failure, arrest) was seen. SurPyval takes a
+<em>censoring</em> flag <code class="docutils literal notranslate"><span class="pre">c</span></code>, 0 when the event was seen and 1 when the unit was
+still event-free at <code class="docutils literal notranslate"><span class="pre">x</span></code>. So a lifelines <code class="docutils literal notranslate"><span class="pre">event_col</span></code> becomes
+<code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">1</span> <span class="pre">-</span> <span class="pre">event</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># lifelines</span>
+<span class="n">kmf</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">durations</span><span class="o">=</span><span class="n">df</span><span class="p">[</span><span class="s2">"T"</span><span class="p">],</span> <span class="n">event_observed</span><span class="o">=</span><span class="n">df</span><span class="p">[</span><span class="s2">"E"</span><span class="p">])</span>
+
+<span class="c1"># SurPyval</span>
+<span class="n">KaplanMeier</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="n">df</span><span class="p">[</span><span class="s2">"T"</span><span class="p">],</span> <span class="n">c</span><span class="o">=</span><span class="mi">1</span> <span class="o">-</span> <span class="n">df</span><span class="p">[</span><span class="s2">"E"</span><span class="p">])</span>
+</pre></div>
+</div>
+<p>Passing the event column as <code class="docutils literal notranslate"><span class="pre">c</span></code> does not raise an error, because both
+are columns of 0s and 1s, but every result is then wrong: the deaths are
+treated as survivors. SurPyval’s <code class="docutils literal notranslate"><span class="pre">c</span></code> also has two more values, <code class="docutils literal notranslate"><span class="pre">-1</span></code>
+(left censored: the event happened before <code class="docutils literal notranslate"><span class="pre">x</span></code>) and <code class="docutils literal notranslate"><span class="pre">2</span></code> (interval
+censored: between two times), which lifelines spreads over separate
+methods (<code class="docutils literal notranslate"><span class="pre">fit_left_censoring</span></code>, <code class="docutils literal notranslate"><span class="pre">fit_interval_censoring</span></code>). See
+<a class="reference internal" href="Conventions.html"><span class="doc">Conventions</span></a> for the whole data model.</p>
+</section>
+<section id="names">
+<h2>Names<a class="headerlink" href="#names" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 42.0%" />
+<col style="width: 58.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>lifelines</p></th>
+<th class="head"><p>SurPyval</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">durations</span></code>, <code class="docutils literal notranslate"><span class="pre">duration_col</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">x_col</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">event_observed</span></code>, <code class="docutils literal notranslate"><span class="pre">event_col</span></code> (1 = event)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">c</span></code>, <code class="docutils literal notranslate"><span class="pre">c_col</span></code> (0 = event, 1 = right censored): pass <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">-</span> <span class="pre">event</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">entry</span></code> (late entry)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">tl</span></code> (left truncation), <code class="docutils literal notranslate"><span class="pre">tl_col</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">weights</span></code>, <code class="docutils literal notranslate"><span class="pre">weights_col</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">n</span></code> for whole-number counts of identical rows; <code class="docutils literal notranslate"><span class="pre">w</span></code> for sampling
+or propensity weights</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lower_bound</span></code> / <code class="docutils literal notranslate"><span class="pre">upper_bound</span></code> (interval censoring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">xl</span></code> / <code class="docutils literal notranslate"><span class="pre">xr</span></code>, or <code class="docutils literal notranslate"><span class="pre">x</span></code> as <code class="docutils literal notranslate"><span class="pre">[left,</span> <span class="pre">right]</span></code> pairs with <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">2</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alpha=0.05</span></code> (interval level)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alpha_ci=0.05</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">KaplanMeierFitter().fit(...)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">KaplanMeier.fit(...)</span></code> (returns the fitted model)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">NelsonAalenFitter</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">NelsonAalen</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">kmf.survival_function_at_times(t)</span></code>, <code class="docutils literal notranslate"><span class="pre">kmf.predict(t)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">km.sf(t)</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">kmf.confidence_interval_</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">km.cb(t)</span></code>, <code class="docutils literal notranslate"><span class="pre">km.band(...)</span></code> for a simultaneous band</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">kmf.median_survival_time_</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">km.median</span></code>, <code class="docutils literal notranslate"><span class="pre">km.median_cb()</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">restricted_mean_survival_time(kmf,</span> <span class="pre">t)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">km.rmst(t)</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">WeibullFitter</span></code> (<code class="docutils literal notranslate"><span class="pre">lambda_</span></code>, <code class="docutils literal notranslate"><span class="pre">rho_</span></code>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Weibull.fit</span></code> (<code class="docutils literal notranslate"><span class="pre">alpha</span></code>, <code class="docutils literal notranslate"><span class="pre">beta</span></code>: the same scale and shape)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ExponentialFitter</span></code>, <code class="docutils literal notranslate"><span class="pre">LogNormalFitter</span></code>, <code class="docutils literal notranslate"><span class="pre">LogLogisticFitter</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Exponential</span></code>, <code class="docutils literal notranslate"><span class="pre">LogNormal</span></code>, <code class="docutils literal notranslate"><span class="pre">LogLogistic</span></code> (and Gamma,
+Gumbel, ExpoWeibull and more; <code class="docutils literal notranslate"><span class="pre">sp.fit_best</span></code> tries them all)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SplineFitter</span></code>, <code class="docutils literal notranslate"><span class="pre">CRCSplineFitter</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">RoystonParmar</span></code> (and <code class="docutils literal notranslate"><span class="pre">RoystonParmarPH</span></code> / <code class="docutils literal notranslate"><span class="pre">RoystonParmarPO</span></code> with
+covariates)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CoxPHFitter</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CoxPH</span></code> (Efron ties by default, as lifelines)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CoxPHFitter(strata=[...])</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CoxPH.fit(...,</span> <span class="pre">strata=...)</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CoxTimeVaryingFitter</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CoxPH.fit_tvc</span></code> / <code class="docutils literal notranslate"><span class="pre">CoxPH.fit_tvc_from_df</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cph.check_assumptions()</span></code>, <code class="docutils literal notranslate"><span class="pre">proportional_hazard_test</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cox.diagnose()</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">WeibullAFTFitter</span></code>, <code class="docutils literal notranslate"><span class="pre">LogNormalAFTFitter</span></code>, <code class="docutils literal notranslate"><span class="pre">LogLogisticAFTFitter</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">WeibullAFT</span></code>, <code class="docutils literal notranslate"><span class="pre">LogNormalAFT</span></code>, <code class="docutils literal notranslate"><span class="pre">LogLogisticAFT</span></code> (mind the sign of
+the coefficients, below)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">WeibullAFTFitter().fit(df,</span> <span class="pre">...,</span> <span class="pre">ancillary=True)</span></code> (or a DataFrame)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Distributional(Weibull).fit_from_df(df,</span> <span class="pre">x_col=...,</span> <span class="pre">c_col=...,</span>
+<span class="pre">Z_cols=[...])</span></code> puts every covariate on the shape as well
+(<code class="docutils literal notranslate"><span class="pre">ancillary=True</span></code>); <code class="docutils literal notranslate"><span class="pre">formulas={&quot;alpha&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;beta&quot;:</span> <span class="pre">...}</span></code>
+chooses each parameter’s own (<code class="docutils literal notranslate"><span class="pre">beta</span></code> is lifelines’ <code class="docutils literal notranslate"><span class="pre">rho_</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">AalenAdditiveFitter</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">AalenAdditive</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">AalenJohansenFitter</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CompetingRisks</span></code> (<code class="docutils literal notranslate"><span class="pre">surpyval.univariate.competing_risks</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">penalizer=</span></code>, <code class="docutils literal notranslate"><span class="pre">l1_ratio=</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">penalizer=</span></code>, <code class="docutils literal notranslate"><span class="pre">l1_ratio=</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">logrank_test</span></code>, <code class="docutils literal notranslate"><span class="pre">multivariate_logrank_test</span></code>,
+<code class="docutils literal notranslate"><span class="pre">pairwise_logrank_test</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">logrank</span></code> (any number of groups), <code class="docutils literal notranslate"><span class="pre">pairwise_logrank</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">survival_difference_at_fixed_point_in_time_test</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">sf_diff</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">add_at_risk_counts</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">plot_nonparametric(...,</span> <span class="pre">at_risk_rows=&quot;all&quot;)</span></code>, or the table alone
+with <code class="docutils literal notranslate"><span class="pre">at_risk_table</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">concordance_index</span></code>, <code class="docutils literal notranslate"><span class="pre">k_fold_cross_validation</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">surpyval.metrics.concordance_index</span></code>; no cross-validation helper</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">print_summary()</span></code>, <code class="docutils literal notranslate"><span class="pre">summary</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">model.summary()</span></code> (a DataFrame for regressions)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lifelines.datasets.load_rossi</span></code>, <code class="docutils literal notranslate"><span class="pre">load_lung</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">surpyval.datasets.load_rossi_static</span></code>, <code class="docutils literal notranslate"><span class="pre">load_lung</span></code> (same columns)</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="kaplan-meier">
+<h2>Kaplan-Meier<a class="headerlink" href="#kaplan-meier" title="Link to this heading"></a></h2>
+<p>The <code class="docutils literal notranslate"><span class="pre">lung</span></code> data (228 patients with advanced lung cancer) is in both
+packages, with <code class="docutils literal notranslate"><span class="pre">status</span></code> 1 for a death.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># lifelines</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lifelines</span><span class="w"> </span><span class="kn">import</span> <span class="n">KaplanMeierFitter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lifelines.datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_lung</span>
+
+<span class="n">lung</span> <span class="o">=</span> <span class="n">load_lung</span><span class="p">()</span>
+<span class="n">kmf</span> <span class="o">=</span> <span class="n">KaplanMeierFitter</span><span class="p">()</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">lung</span><span class="p">[</span><span class="s2">"time"</span><span class="p">],</span> <span class="n">lung</span><span class="p">[</span><span class="s2">"status"</span><span class="p">])</span>
+<span class="n">kmf</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="mi">365</span><span class="p">)</span>                 <span class="c1"># 0.40924</span>
+<span class="n">kmf</span><span class="o">.</span><span class="n">median_survival_time_</span>        <span class="c1"># 310.0</span>
+<span class="n">kmf</span><span class="o">.</span><span class="n">confidence_interval_survival_function_</span><span class="o">.</span><span class="n">loc</span><span class="p">[:</span><span class="mi">365</span><span class="p">]</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+<span class="c1"># 0.33871, 0.47838</span>
+</pre></div>
+</div>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
+
+<span class="n">lung</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">datasets</span><span class="o">.</span><span class="n">load_lung</span><span class="p">()</span>
+<span class="n">km</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">KaplanMeier</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">lung</span><span class="p">[</span><span class="s2">"time"</span><span class="p">],</span> <span class="n">c</span><span class="o">=</span><span class="mi">1</span> <span class="o">-</span> <span class="n">lung</span><span class="p">[</span><span class="s2">"status"</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">km</span><span class="o">.</span><span class="n">sf</span><span class="p">(</span><span class="mi">365</span><span class="p">),</span> <span class="n">km</span><span class="o">.</span><span class="n">median</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">km</span><span class="o">.</span><span class="n">cb</span><span class="p">(</span><span class="mi">365</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>0.40924162446006446 310.0
+</pre></div>
+</div>
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>[0.33871427 0.47838077]
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>Both packages put the Greenwood bound on the log(-log) scale by default, so
+the interval matches to every digit printed. (R’s <code class="docutils literal notranslate"><span class="pre">survfit</span></code> uses the log
+scale by default; pass <code class="docutils literal notranslate"><span class="pre">bound_type=&quot;log&quot;</span></code> to match R.)</p>
+</section>
+<section id="a-parametric-fit">
+<h2>A parametric fit<a class="headerlink" href="#a-parametric-fit" title="Link to this heading"></a></h2>
+<p>lifelines’ <code class="docutils literal notranslate"><span class="pre">WeibullFitter</span></code> writes the survival function as
+<span class="math notranslate nohighlight">\(S(t) = \exp(-(t/\lambda)^\rho)\)</span>; SurPyval’s Weibull is the same
+function with <span class="math notranslate nohighlight">\(\alpha\)</span> for the scale and <span class="math notranslate nohighlight">\(\beta\)</span> for the shape.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># lifelines</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lifelines</span><span class="w"> </span><span class="kn">import</span> <span class="n">WeibullFitter</span>
+<span class="n">wf</span> <span class="o">=</span> <span class="n">WeibullFitter</span><span class="p">()</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">lung</span><span class="p">[</span><span class="s2">"time"</span><span class="p">],</span> <span class="n">lung</span><span class="p">[</span><span class="s2">"status"</span><span class="p">])</span>
+<span class="n">wf</span><span class="o">.</span><span class="n">lambda_</span><span class="p">,</span> <span class="n">wf</span><span class="o">.</span><span class="n">rho_</span>              <span class="c1"># 417.76, 1.3168</span>
+</pre></div>
+</div>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">wb</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">lung</span><span class="p">[</span><span class="s2">"time"</span><span class="p">],</span> <span class="n">c</span><span class="o">=</span><span class="mi">1</span> <span class="o">-</span> <span class="n">lung</span><span class="p">[</span><span class="s2">"status"</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">wb</span><span class="o">.</span><span class="n">parameter_names</span><span class="p">,</span> <span class="n">wb</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">wb</span><span class="o">.</span><span class="n">param_cb</span><span class="p">(</span><span class="s2">"beta"</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>['alpha', 'beta'] [417.75866204   1.31684006]
+[1.16517795 1.48824285]
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+</section>
+<section id="cox-regression">
+<h2>Cox regression<a class="headerlink" href="#cox-regression" title="Link to this heading"></a></h2>
+<p>The Rossi recidivism data: 432 released prisoners, followed for a year;
+<code class="docutils literal notranslate"><span class="pre">arrest</span></code> is 1 for a re-arrest.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># lifelines</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lifelines</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoxPHFitter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lifelines.datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_rossi</span>
+
+<span class="n">rossi</span> <span class="o">=</span> <span class="n">load_rossi</span><span class="p">()</span>
+<span class="n">cph</span> <span class="o">=</span> <span class="n">CoxPHFitter</span><span class="p">()</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">rossi</span><span class="p">,</span> <span class="n">duration_col</span><span class="o">=</span><span class="s2">"week"</span><span class="p">,</span> <span class="n">event_col</span><span class="o">=</span><span class="s2">"arrest"</span><span class="p">)</span>
+<span class="n">cph</span><span class="o">.</span><span class="n">params_</span>      <span class="c1"># fin -0.3794, age -0.0574, ..., prio 0.0915</span>
+<span class="n">cph</span><span class="o">.</span><span class="n">check_assumptions</span><span class="p">(</span><span class="n">rossi</span><span class="p">)</span>
+</pre></div>
+</div>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">rossi</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">datasets</span><span class="o">.</span><span class="n">load_rossi_static</span><span class="p">()</span>
+<span class="n">rossi</span><span class="p">[</span><span class="s2">"c"</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">rossi</span><span class="p">[</span><span class="s2">"arrest"</span><span class="p">]</span>
+<span class="n">covariates</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"fin"</span><span class="p">,</span> <span class="s2">"age"</span><span class="p">,</span> <span class="s2">"race"</span><span class="p">,</span> <span class="s2">"wexp"</span><span class="p">,</span> <span class="s2">"mar"</span><span class="p">,</span> <span class="s2">"paro"</span><span class="p">,</span> <span class="s2">"prio"</span><span class="p">]</span>
+
+<span class="n">cox</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">CoxPH</span><span class="o">.</span><span class="n">fit_from_df</span><span class="p">(</span><span class="n">rossi</span><span class="p">,</span> <span class="n">x_col</span><span class="o">=</span><span class="s2">"week"</span><span class="p">,</span> <span class="n">c_col</span><span class="o">=</span><span class="s2">"c"</span><span class="p">,</span> <span class="n">Z_cols</span><span class="o">=</span><span class="n">covariates</span><span class="p">)</span>
+<span class="n">cox</span><span class="o">.</span><span class="n">summary</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>coef</th>
+      <th>exp(coef)</th>
+      <th>se(coef)</th>
+      <th>coef lower 95%</th>
+      <th>coef upper 95%</th>
+      <th>exp(coef) lower 95%</th>
+      <th>exp(coef) upper 95%</th>
+      <th>z</th>
+      <th>p</th>
+    </tr>
+    <tr>
+      <th>covariate</th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>fin</th>
+      <td>-0.379422</td>
+      <td>0.684257</td>
+      <td>0.191379</td>
+      <td>-0.754519</td>
+      <td>-0.004325</td>
+      <td>0.470237</td>
+      <td>0.995684</td>
+      <td>-1.982565</td>
+      <td>0.047416</td>
+    </tr>
+    <tr>
+      <th>age</th>
+      <td>-0.057438</td>
+      <td>0.944181</td>
+      <td>0.021999</td>
+      <td>-0.100556</td>
+      <td>-0.014320</td>
+      <td>0.904335</td>
+      <td>0.985782</td>
+      <td>-2.610869</td>
+      <td>0.009031</td>
+    </tr>
+    <tr>
+      <th>race</th>
+      <td>0.313900</td>
+      <td>1.368753</td>
+      <td>0.307993</td>
+      <td>-0.289755</td>
+      <td>0.917555</td>
+      <td>0.748447</td>
+      <td>2.503162</td>
+      <td>1.019179</td>
+      <td>0.308118</td>
+    </tr>
+    <tr>
+      <th>wexp</th>
+      <td>-0.149796</td>
+      <td>0.860884</td>
+      <td>0.212224</td>
+      <td>-0.565748</td>
+      <td>0.266156</td>
+      <td>0.567935</td>
+      <td>1.304939</td>
+      <td>-0.705837</td>
+      <td>0.480290</td>
+    </tr>
+    <tr>
+      <th>mar</th>
+      <td>-0.433704</td>
+      <td>0.648104</td>
+      <td>0.381868</td>
+      <td>-1.182152</td>
+      <td>0.314744</td>
+      <td>0.306618</td>
+      <td>1.369908</td>
+      <td>-1.135743</td>
+      <td>0.256064</td>
+    </tr>
+    <tr>
+      <th>paro</th>
+      <td>-0.084871</td>
+      <td>0.918631</td>
+      <td>0.195757</td>
+      <td>-0.468547</td>
+      <td>0.298805</td>
+      <td>0.625911</td>
+      <td>1.348247</td>
+      <td>-0.433554</td>
+      <td>0.664612</td>
+    </tr>
+    <tr>
+      <th>prio</th>
+      <td>0.091497</td>
+      <td>1.095814</td>
+      <td>0.028649</td>
+      <td>0.035347</td>
+      <td>0.147647</td>
+      <td>1.035979</td>
+      <td>1.159104</td>
+      <td>3.193777</td>
+      <td>0.001404</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>The coefficients and standard errors agree with lifelines to the sixth
+decimal place. The check of proportional hazards is <code class="docutils literal notranslate"><span class="pre">diagnose()</span></code>:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">d</span> <span class="o">=</span> <span class="n">cox</span><span class="o">.</span><span class="n">diagnose</span><span class="p">()</span>
+<span class="n">d</span><span class="o">.</span><span class="n">tables</span><span class="p">[</span><span class="s2">"proportional_hazards"</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>statistic</th>
+      <th>df</th>
+      <th>p</th>
+    </tr>
+    <tr>
+      <th>covariate</th>
+      <th></th>
+      <th></th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>fin</th>
+      <td>0.062430</td>
+      <td>1</td>
+      <td>0.802696</td>
+    </tr>
+    <tr>
+      <th>age</th>
+      <td>5.973982</td>
+      <td>1</td>
+      <td>0.014518</td>
+    </tr>
+    <tr>
+      <th>race</th>
+      <td>2.068265</td>
+      <td>1</td>
+      <td>0.150392</td>
+    </tr>
+    <tr>
+      <th>wexp</th>
+      <td>4.224596</td>
+      <td>1</td>
+      <td>0.039842</td>
+    </tr>
+    <tr>
+      <th>mar</th>
+      <td>1.011022</td>
+      <td>1</td>
+      <td>0.314658</td>
+    </tr>
+    <tr>
+      <th>paro</th>
+      <td>0.018383</td>
+      <td>1</td>
+      <td>0.892149</td>
+    </tr>
+    <tr>
+      <th>prio</th>
+      <td>0.520584</td>
+      <td>1</td>
+      <td>0.470593</td>
+    </tr>
+    <tr>
+      <th>GLOBAL</th>
+      <td>17.694415</td>
+      <td>7</td>
+      <td>0.013428</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div>
+<p>These are the Grambsch-Therneau score tests computed as R’s <code class="docutils literal notranslate"><span class="pre">cox.zph</span></code>
+does since survival 3.0, and they match it (age: 5.97, p = 0.015; global:
+17.69 on 7 degrees of freedom). lifelines’ <code class="docutils literal notranslate"><span class="pre">proportional_hazard_test</span></code>
+computes an approximation to that test (the one <code class="docutils literal notranslate"><span class="pre">cox.zph</span></code> used before
+3.0), so its statistics differ (age: 11.03 there). The two agree on which
+covariates to look at here, age and work experience, but not on the
+numbers.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+</section>
+<section id="an-accelerated-failure-time-model">
+<h2>An accelerated failure time model<a class="headerlink" href="#an-accelerated-failure-time-model" title="Link to this heading"></a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># lifelines</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lifelines</span><span class="w"> </span><span class="kn">import</span> <span class="n">WeibullAFTFitter</span>
+<span class="n">aft</span> <span class="o">=</span> <span class="n">WeibullAFTFitter</span><span class="p">()</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">rossi</span><span class="p">,</span> <span class="s2">"week"</span><span class="p">,</span> <span class="s2">"arrest"</span><span class="p">)</span>
+<span class="n">aft</span><span class="o">.</span><span class="n">params_</span>
+<span class="c1"># lambda_: fin 0.2722, age 0.0407, ..., Intercept 3.9901</span>
+<span class="c1"># rho_:    Intercept 0.3391</span>
+</pre></div>
+</div>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">aft</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">WeibullAFT</span><span class="o">.</span><span class="n">fit_from_df</span><span class="p">(</span><span class="n">rossi</span><span class="p">,</span> <span class="n">x_col</span><span class="o">=</span><span class="s2">"week"</span><span class="p">,</span> <span class="n">c_col</span><span class="o">=</span><span class="s2">"c"</span><span class="p">,</span> <span class="n">Z_cols</span><span class="o">=</span><span class="n">covariates</span><span class="p">)</span>
+<span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">aft</span><span class="o">.</span><span class="n">parameter_names</span><span class="p">,</span> <span class="n">aft</span><span class="o">.</span><span class="n">params</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">4</span><span class="p">)))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>{'alpha': np.float64(54.0619),
+ 'beta': np.float64(1.4037),
+ 'fin': np.float64(-0.2722),
+ 'age': np.float64(-0.0407),
+ 'race': np.float64(0.2248),
+ 'wexp': np.float64(-0.1066),
+ 'mar': np.float64(-0.3113),
+ 'paro': np.float64(-0.0588),
+ 'prio': np.float64(0.0658)}
+</pre></div>
+</div>
+</div>
+</div>
+<p>The same fit, written differently:</p>
+<ul class="simple">
+<li><p>lifelines reports <span class="math notranslate nohighlight">\(\log\lambda\)</span> (3.9901) and <span class="math notranslate nohighlight">\(\log\rho\)</span>
+(0.3391); SurPyval reports <span class="math notranslate nohighlight">\(\alpha = e^{3.9901} = 54.06\)</span> and
+<span class="math notranslate nohighlight">\(\beta = e^{0.3391} = 1.404\)</span>.</p></li>
+<li><p><strong>The coefficients have the opposite sign.</strong> In lifelines (and R’s
+<code class="docutils literal notranslate"><span class="pre">survreg</span></code>) a positive AFT coefficient means a <em>longer</em> life; in
+SurPyval’s AFT models the scale is <span class="math notranslate nohighlight">\(\alpha e^{-b'Z}\)</span>, so a positive
+coefficient means a <em>shorter</em> life. Financial aid (<code class="docutils literal notranslate"><span class="pre">fin</span></code>) is +0.272 in
+lifelines and -0.272 here: both say aid lengthens the time to re-arrest,
+by a factor <span class="math notranslate nohighlight">\(e^{0.272} = 1.31\)</span>.</p></li>
+</ul>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+</section>
+<section id="comparing-groups">
+<h2>Comparing groups<a class="headerlink" href="#comparing-groups" title="Link to this heading"></a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># lifelines</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lifelines.statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">logrank_test</span>
+<span class="n">aid</span> <span class="o">=</span> <span class="n">rossi</span><span class="p">[</span><span class="s2">"fin"</span><span class="p">]</span> <span class="o">==</span> <span class="mi">1</span>
+<span class="n">logrank_test</span><span class="p">(</span><span class="n">rossi</span><span class="o">.</span><span class="n">week</span><span class="p">[</span><span class="n">aid</span><span class="p">],</span> <span class="n">rossi</span><span class="o">.</span><span class="n">week</span><span class="p">[</span><span class="o">~</span><span class="n">aid</span><span class="p">],</span>
+             <span class="n">rossi</span><span class="o">.</span><span class="n">arrest</span><span class="p">[</span><span class="n">aid</span><span class="p">],</span> <span class="n">rossi</span><span class="o">.</span><span class="n">arrest</span><span class="p">[</span><span class="o">~</span><span class="n">aid</span><span class="p">])</span>
+<span class="c1"># test_statistic 3.8376, p 0.0501</span>
+</pre></div>
+</div>
+<p>SurPyval’s <code class="docutils literal notranslate"><span class="pre">logrank</span></code> takes one array of times and one of group labels,
+for any number of groups:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">sp</span><span class="o">.</span><span class="n">logrank</span><span class="p">(</span><span class="n">rossi</span><span class="p">[</span><span class="s2">"week"</span><span class="p">],</span> <span class="n">rossi</span><span class="p">[</span><span class="s2">"fin"</span><span class="p">],</span> <span class="n">rossi</span><span class="p">[</span><span class="s2">"c"</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>Log-Rank Test
+=============
+Weighting        : log-rank
+Statistic        : 3.83757
+DoF              : 1
+p-value          : 0.0501161
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+</section>
+<section id="time-varying-covariates">
+<h2>Time-varying covariates<a class="headerlink" href="#time-varying-covariates" title="Link to this heading"></a></h2>
+<p>The Stanford heart transplant data in start-stop form, one row per
+patient before a transplant and one after:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># lifelines</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lifelines</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoxTimeVaryingFitter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lifelines.datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_stanford_heart_transplants</span>
+
+<span class="n">heart</span> <span class="o">=</span> <span class="n">load_stanford_heart_transplants</span><span class="p">()</span>
+<span class="n">ctv</span> <span class="o">=</span> <span class="n">CoxTimeVaryingFitter</span><span class="p">()</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">heart</span><span class="p">,</span> <span class="n">id_col</span><span class="o">=</span><span class="s2">"id"</span><span class="p">,</span> <span class="n">event_col</span><span class="o">=</span><span class="s2">"event"</span><span class="p">,</span>
+                                 <span class="n">start_col</span><span class="o">=</span><span class="s2">"start"</span><span class="p">,</span> <span class="n">stop_col</span><span class="o">=</span><span class="s2">"stop"</span><span class="p">)</span>
+<span class="n">ctv</span><span class="o">.</span><span class="n">params_</span>    <span class="c1"># age 0.0272, year -0.1463, surgery -0.6372, transplant -0.0103</span>
+</pre></div>
+</div>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">heart</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">datasets</span><span class="o">.</span><span class="n">load_heart_transplants</span><span class="p">()</span>
+<span class="n">heart</span><span class="p">[</span><span class="s2">"c"</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">heart</span><span class="p">[</span><span class="s2">"event"</span><span class="p">]</span>
+<span class="n">tv</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">CoxPH</span><span class="o">.</span><span class="n">fit_tvc_from_df</span><span class="p">(</span>
+    <span class="n">heart</span><span class="p">,</span> <span class="n">i_col</span><span class="o">=</span><span class="s2">"id"</span><span class="p">,</span> <span class="n">xl_col</span><span class="o">=</span><span class="s2">"start"</span><span class="p">,</span> <span class="n">xr_col</span><span class="o">=</span><span class="s2">"stop"</span><span class="p">,</span> <span class="n">c_col</span><span class="o">=</span><span class="s2">"c"</span><span class="p">,</span>
+    <span class="n">Z_cols</span><span class="o">=</span><span class="p">[</span><span class="s2">"age"</span><span class="p">,</span> <span class="s2">"year"</span><span class="p">,</span> <span class="s2">"surgery"</span><span class="p">,</span> <span class="s2">"transplant"</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="n">tv</span><span class="o">.</span><span class="n">beta</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>array([ 0.02716664, -0.14634635, -0.63720989, -0.01025077])
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+</section>
+<section id="numbers-at-risk">
+<h2>Numbers at risk<a class="headerlink" href="#numbers-at-risk" title="Link to this heading"></a></h2>
+<p>lifelines adds the table under a plot with <code class="docutils literal notranslate"><span class="pre">add_at_risk_counts</span></code>. In
+SurPyval, <code class="docutils literal notranslate"><span class="pre">plot_nonparametric</span></code> draws it (<code class="docutils literal notranslate"><span class="pre">at_risk_rows=&quot;all&quot;</span></code>), and
+<code class="docutils literal notranslate"><span class="pre">at_risk_table</span></code> gives the numbers without a plot:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">table</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">at_risk_table</span><span class="p">(</span><span class="n">km</span><span class="p">,</span> <span class="n">times</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">200</span><span class="p">,</span> <span class="mi">400</span><span class="p">,</span> <span class="mi">600</span><span class="p">,</span> <span class="mi">800</span><span class="p">])</span>
+<span class="n">table</span><span class="p">[</span><span class="s2">"counts"</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>{'Kaplan-Meier': {'At risk': array([228., 144.,  57.,  24.,   8.])}}
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>These are the patients still under observation at each time (time
+<span class="math notranslate nohighlight">\(\geq t\)</span>), as R’s <code class="docutils literal notranslate"><span class="pre">summary(survfit(...),</span> <span class="pre">times</span> <span class="pre">=</span> <span class="pre">...)</span></code> reports them.</p>
+</section>
+<section id="differences-that-catch-people-out">
+<h2>Differences that catch people out<a class="headerlink" href="#differences-that-catch-people-out" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><strong>The censoring flag</strong> (above): <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">1</span> <span class="pre">-</span> <span class="pre">event</span></code>. The bundled data keep
+their original coding, so it is <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">1</span> <span class="pre">-</span> <span class="pre">df[&quot;arrest&quot;]</span></code> and
+<code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">1</span> <span class="pre">-</span> <span class="pre">df[&quot;status&quot;]</span></code>.</p></li>
+<li><p><strong>AFT signs</strong> (above): SurPyval’s AFT coefficients are lifelines’ negated.
+Proportional hazards coefficients have the same sign in both (positive =
+higher hazard).</p></li>
+<li><p><strong>Fitted models are returned, not stored.</strong> <code class="docutils literal notranslate"><span class="pre">KaplanMeier.fit(...)</span></code>
+returns a model; the fitter itself (<code class="docutils literal notranslate"><span class="pre">sp.KaplanMeier</span></code>) keeps nothing, so
+there is no <code class="docutils literal notranslate"><span class="pre">fitter.fit(...);</span> <span class="pre">fitter.survival_function_</span></code>.</p></li>
+<li><p><strong>Functions, not DataFrames.</strong> <code class="docutils literal notranslate"><span class="pre">km.sf(t)</span></code>, <code class="docutils literal notranslate"><span class="pre">model.hf(t)</span></code> and the
+rest take times and return arrays; <code class="docutils literal notranslate"><span class="pre">km.x</span></code> and <code class="docutils literal notranslate"><span class="pre">km.R</span></code> are the step
+points. A regression model takes the covariates as its second argument:
+<code class="docutils literal notranslate"><span class="pre">cox.sf(52,</span> <span class="pre">Z)</span></code>.</p></li>
+<li><p><strong>Bounds.</strong> <code class="docutils literal notranslate"><span class="pre">alpha_ci=0.05</span></code> gives a 95% two-sided interval, as
+lifelines’ <code class="docutils literal notranslate"><span class="pre">alpha=0.05</span></code>. <code class="docutils literal notranslate"><span class="pre">bound=&quot;lower&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;upper&quot;</span></code> gives a
+one-sided one; <code class="docutils literal notranslate"><span class="pre">method=&quot;lr&quot;</span></code> a likelihood-ratio bound and
+<code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code> a bootstrap one, on almost every parametric model.</p></li>
+<li><p><strong>Weights and counts are different things.</strong> lifelines’ <code class="docutils literal notranslate"><span class="pre">weights</span></code>
+serves both purposes. In SurPyval, <code class="docutils literal notranslate"><span class="pre">n</span></code> is a whole-number count of
+identical rows (and gives exactly the same answer as repeating them),
+while <code class="docutils literal notranslate"><span class="pre">w</span></code> is a sampling weight, with robust standard errors.</p></li>
+<li><p><strong>Interval and left censoring go in the same call.</strong> Instead of
+<code class="docutils literal notranslate"><span class="pre">fit_interval_censoring</span></code>, pass <code class="docutils literal notranslate"><span class="pre">xl</span></code>/<code class="docutils literal notranslate"><span class="pre">xr</span></code> (or <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">2</span></code> with
+<code class="docutils literal notranslate"><span class="pre">[left,</span> <span class="pre">right]</span></code> pairs) to the same <code class="docutils literal notranslate"><span class="pre">fit</span></code>. Kaplan-Meier refuses such
+rows and names <code class="docutils literal notranslate"><span class="pre">Turnbull</span></code>, the estimator for them.</p></li>
+</ul>
+</section>
+<section id="what-surpyval-adds">
+<h2>What SurPyval adds<a class="headerlink" href="#what-surpyval-adds" title="Link to this heading"></a></h2>
+<p>Most of lifelines’ models have a SurPyval counterpart. Beyond them,
+SurPyval has, as of lifelines 0.30:</p>
+<ul class="simple">
+<li><p>every censoring and truncation type in one data model, in every fitter
+(left, right and interval censoring with left and right truncation, each
+row its own), and the Turnbull estimator for non-parametric work on such
+data;</p></li>
+<li><p>competing risks regression (Fine-Gray, cause-specific Cox, parametric
+per cause) and multi-state models;</p></li>
+<li><p>frailty and mixed-effects Cox models, recurrent events (mean cumulative
+function, Crow-AMSAA and other intensity models, Andersen-Gill and
+related regressions), joint models of repeated measurements and survival,
+and degradation models;</p></li>
+<li><p>the engineering methods: probability plotting and rank regression,
+offsets (three-parameter Weibull), accelerated life models with
+life-stress relationships, B-lives with likelihood-ratio and bootstrap
+bounds, and test planning;</p></li>
+<li><p>Bayesian fits with priors (<code class="docutils literal notranslate"><span class="pre">fit_bayes</span></code>).</p></li>
+</ul>
+<p>lifelines has its own strengths that SurPyval does not try to copy:
+clinical-style reporting (<code class="docutils literal notranslate"><span class="pre">print_summary</span></code> tables and plotting helpers
+that are ready for a paper), and a workflow built for penalised and
+cross-validated modelling, with a scikit-learn adapter and
+<code class="docutils literal notranslate"><span class="pre">k_fold_cross_validation</span></code>. SurPyval has the <code class="docutils literal notranslate"><span class="pre">penalizer</span></code> and
+<code class="docutils literal notranslate"><span class="pre">l1_ratio</span></code> arguments too, but no cross-validation tooling.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="Weighted%20Data.html" class="btn btn-neutral float-left" title="Weighted Data" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="Coming%20from%20R.html" class="btn btn-neutral float-right" title="Coming from R" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
