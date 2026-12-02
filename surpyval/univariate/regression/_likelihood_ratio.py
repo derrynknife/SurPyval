@@ -98,6 +98,10 @@ class RegionProblem(LikelihoodProblem):
         # The gradients asked for, by the parameters' bytes
         self._grad_memo: dict[bytes, npt.NDArray] = {}
 
+    @property
+    def family(self) -> Any:
+        return self.region.dist
+
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         return float(self.region.neg_ll(theta))
 
@@ -202,6 +206,9 @@ class LikelihoodRegion(LikelihoodRatioMixin):
     def _user_fixed_idx(self) -> set:
         return self._held_idx
 
+    #: The problem this region's searches move over (``_lr_problem``)
+    _problem_class: type = RegionProblem
+
     def _lr_problem(self) -> RegionProblem:
         """The likelihood the searches move over (``RegionProblem``),
         kept (dropped when the searches pickle, as every ``_lr_``
@@ -210,7 +217,8 @@ class LikelihoodRegion(LikelihoodRatioMixin):
         it."""
         kept = self.__dict__.get("_lr_problem_kept")
         if kept is None:
-            kept = self.__dict__["_lr_problem_kept"] = RegionProblem(self)
+            kept = self._problem_class(self)
+            self.__dict__["_lr_problem_kept"] = kept
         return kept
 
     def _lr_gives_gradient(self) -> bool:
@@ -752,6 +760,43 @@ class LikelihoodRegion(LikelihoodRatioMixin):
         return np.nan
 
 
+class RegressionProblem(RegionProblem):
+    """The likelihood a ``RegressionLikelihoodRatio``'s searches move
+    over: a ``RegionProblem``, with an additive hazards model's support."""
+
+    region: RegressionLikelihoodRatio
+
+    def support(self) -> Callable[[npt.NDArray], npt.NDArray] | None:
+        """An additive hazards model's support at the observed points
+        (#828): ``H`` at every one, and ``h`` at the times and bounds,
+        each as a share of the baseline's (so the constraints are of a
+        size), which must be ``>= 0``; the likelihood is not defined
+        where one is not, and its region is cut off there (#837)."""
+        region = self.region
+        if not region.fitted._is_additive():
+            return None
+        fitter = region.fitted.model
+        points = fitter._observed_points(region.surv_data)
+        k = fitter.k_dist
+
+        def shares(theta: npt.NDArray) -> npt.NDArray:
+            out = []
+            for x, Z, observed in points:
+                pairs = [(fitter.Hf, fitter.Hf_dist)]
+                if observed:
+                    pairs.append((fitter.hf, fitter.hf_dist))
+                for f, f0 in pairs:
+                    v = np.ravel(np.asarray(f(x, Z, *theta), dtype=float))
+                    v0 = np.broadcast_to(
+                        np.ravel(np.asarray(f0(x, *theta[:k]), dtype=float)),
+                        v.shape,
+                    )
+                    out.append(np.where(v0 > 0, v / v0, v))
+            return np.concatenate(out)
+
+        return shares
+
+
 class RegressionLikelihoodRatio(LikelihoodRegion):
     """The likelihood-ratio searches of a fitted
     :class:`ParametricRegressionModel`, at the parameters ``params`` with
@@ -767,6 +812,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
     baseline are not nearly collinear: the likelihood, and so the region
     and its bounds, are the same in both.
     """
+
+    _problem_class = RegressionProblem
 
     def __init__(
         self,
@@ -801,35 +848,6 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
 
     def _regression_neg_ll(self, theta: npt.NDArray) -> float:
         return float(self.fitted.model.neg_ll(self.surv_data, *theta))
-
-    def _lr_support(self) -> Callable[[npt.NDArray], npt.NDArray] | None:
-        """An additive hazards model's support at the observed points
-        (#828): ``H`` at every one, and ``h`` at the times and bounds,
-        each as a share of the baseline's (so the constraints are of a
-        size), which must be ``>= 0``; the likelihood is not defined
-        where one is not, and its region is cut off there (#837)."""
-        if not self.fitted._is_additive():
-            return None
-        fitter = self.fitted.model
-        points = fitter._observed_points(self.surv_data)
-        k = fitter.k_dist
-
-        def shares(theta: npt.NDArray) -> npt.NDArray:
-            out = []
-            for x, Z, observed in points:
-                pairs = [(fitter.Hf, fitter.Hf_dist)]
-                if observed:
-                    pairs.append((fitter.hf, fitter.hf_dist))
-                for f, f0 in pairs:
-                    v = np.ravel(np.asarray(f(x, Z, *theta), dtype=float))
-                    v0 = np.broadcast_to(
-                        np.ravel(np.asarray(f0(x, *theta[:k]), dtype=float)),
-                        v.shape,
-                    )
-                    out.append(np.where(v0 > 0, v / v0, v))
-            return np.concatenate(out)
-
-        return shares
 
     def band(
         self,
