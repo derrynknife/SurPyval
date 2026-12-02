@@ -60,7 +60,7 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.competing_risks._assembly import (
     block_diagonal,
-    central_differences,
+    delta_variance,
     first_failures,
     incidence_on_probability_scale,
     summed_ic_terms,
@@ -72,7 +72,7 @@ from surpyval.univariate.competing_risks.labels import (
     label_mask,
     ordered_labels,
 )
-from surpyval.univariate.information_criteria import corrected_aic
+from surpyval.univariate.information_criteria import SummedCriteriaMixin
 from surpyval.univariate.regression import WeibullPH
 from surpyval.univariate.regression._aliasing import (
     collect_aliased,
@@ -163,7 +163,7 @@ def _cause_inits(init: Any, causes: list) -> dict:
 
 
 class ParametricCompetingRisksRegression(
-    ParameterBoundsMixin, DiagnoseMixin, SerialisableMixin
+    SummedCriteriaMixin, ParameterBoundsMixin, DiagnoseMixin, SerialisableMixin
 ):
     """
     A parametric competing-risks regression: one parametric regression
@@ -1023,10 +1023,9 @@ class ParametricCompetingRisksRegression(
                     rebuilt = model.with_params(values)
                     return np.asarray(rebuilt.Hf(t, rows), dtype=float)
 
-            grad = central_differences(
+            var = var + delta_variance(
                 H_of, np.ravel(model._estimates()), cov, t.size
             )
-            var = var + np.einsum("jt,jk,kt->t", grad, cov, grad)
         return wald_all_cause_bound(H, var, t, on, alpha_ci, bound)
 
     def _cb_cif(
@@ -1047,8 +1046,7 @@ class ParametricCompetingRisksRegression(
                 rebuilt = self.with_params(values)
                 return np.asarray(rebuilt.cif(t, rows, event), dtype=float)
 
-        grad = central_differences(cif_of, self._estimates(), cov, t.size)
-        var = np.einsum("jt,jk,kt->t", grad, cov, grad)
+        var = delta_variance(cif_of, self._estimates(), cov, t.size)
         return wald_cif_bound(F, var, t, alpha_ci, bound)
 
     # -- goodness of fit (the likelihood factorises over causes) ----------
@@ -1063,42 +1061,13 @@ class ParametricCompetingRisksRegression(
             getattr(self.models[k], "maximum", "unknown") for k in self.causes
         )
 
-    def neg_ll(self) -> float:
-        """The negative log-likelihood of the whole model: the sum of the
-        causes' fits'."""
-        return float(sum(self.models[k].neg_ll() for k in self.causes))
-
-    @property
-    def log_likelihood(self) -> float:
-        """The maximised log-likelihood of the whole model,
-        ``-neg_ll()``."""
-        return -self.neg_ll()
+    def _parts(self) -> list:
+        return [self.models[k] for k in self.causes]
 
     def _ic_terms(self) -> tuple[int, float]:
         # The parameters estimated over every cause, and the failures of
         # every cause.
         return summed_ic_terms([self.models[k] for k in self.causes])
-
-    def aic(self) -> float:
-        """Akaike information criterion of the whole model, ``2 K + 2
-        neg_ll`` with ``K`` the parameters estimated over every cause."""
-        k_total, _ = self._ic_terms()
-        return float(2 * k_total + 2 * self.neg_ll())
-
-    def bic(self) -> float:
-        """Bayesian information criterion of the whole model, ``2 neg_ll
-        + K ln(n)``: ``K`` the parameters estimated over every cause and
-        ``n`` the observed failures of any cause (weighted by their
-        counts), as for ``ParametricCompetingRisks``. It is not the sum
-        of the causes' own BICs."""
-        k_total, n_total = self._ic_terms()
-        return float(2 * self.neg_ll() + k_total * np.log(n_total))
-
-    def aic_c(self) -> float:
-        """The small-sample corrected AIC of the whole model, with the
-        ``K`` and ``n`` of :meth:`bic`."""
-        k_total, n_total = self._ic_terms()
-        return corrected_aic(self.aic(), k_total, n_total)
 
     # -- construction -----------------------------------------------------
 

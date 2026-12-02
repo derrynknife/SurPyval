@@ -65,7 +65,7 @@ from surpyval.univariate.competing_risks.labels import (
     label_mask,
     ordered_labels,
 )
-from surpyval.univariate.information_criteria import corrected_aic
+from surpyval.univariate.information_criteria import SummedCriteriaMixin
 from surpyval.univariate.regression._aliasing import (
     collect_aliased,
     dataframe_covariates,
@@ -251,7 +251,9 @@ class _TimeVaryingFrame(ProportionalIntensityTVCFitMixin):
 _FRAME = _TimeVaryingFrame()
 
 
-class CauseSpecificProportionalIntensity(SerialisableMixin):
+class CauseSpecificProportionalIntensity(
+    SummedCriteriaMixin, SerialisableMixin
+):
     """
     Proportional-intensity regression for a recurrent process with
     several event types (failure modes): each type has its own baseline
@@ -324,6 +326,36 @@ class CauseSpecificProportionalIntensity(SerialisableMixin):
     (np.float64(2.5), np.float64(1.0))
     >>> model.total_cif(60, [1]).round(2)
     np.float64(3.5)
+
+    The likelihood is the types' own, summed (they are separate
+    factors), and the information criteria count the parameters of
+    every type and the events of any type:
+
+    >>> from surpyval.recurrent import (
+    ...     HPP, CauseSpecificProportionalIntensity,
+    ... )
+    >>> x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
+    >>> i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
+    >>> c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
+    >>> e = ["a", "b", None, "a", None, "a", "a", "b", "a", None,
+    ...      "a", "a", "b", None]
+    >>> harsh = [0] * 5 + [1] * 9
+    >>> model = CauseSpecificProportionalIntensity.fit(
+    ...     x, harsh, i=i, c=c, e=e, baseline=HPP
+    ... )
+    >>> each = [model.models[k].neg_ll() for k in model.event_types]
+    >>> bool(abs(model.neg_ll() - sum(each)) < 1e-12)
+    True
+
+    Two parameters per type (a rate and a coefficient), and ten
+    events:
+
+    >>> bool(abs(model.aic() - (2 * 4 + 2 * model.neg_ll())) < 1e-12)
+    True
+    >>> import numpy as np
+    >>> bool(abs(model.bic()
+    ...          - (4 * np.log(10) + 2 * model.neg_ll())) < 1e-12)
+    True
     """
 
     # What the fit made of the data it was given (from a SurpyvalData:
@@ -1096,49 +1128,8 @@ class CauseSpecificProportionalIntensity(SerialisableMixin):
         )
         return np.flatnonzero(np.isnan(coeffs).any(axis=0))
 
-    def neg_ll(self) -> float:
-        """
-        The negative log-likelihood of the joint model: the sum of the
-        types' fits' (each type's events are a Poisson process of their
-        own, so the likelihood factorises). Raises the ``ValueError`` of
-        a type's model where there is no likelihood (a model restored
-        with ``from_dict`` / ``from_json``).
-
-        Examples
-        --------
-        >>> from surpyval.recurrent import (
-        ...     HPP, CauseSpecificProportionalIntensity,
-        ... )
-        >>> x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
-        >>> i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
-        >>> c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
-        >>> e = ["a", "b", None, "a", None, "a", "a", "b", "a", None,
-        ...      "a", "a", "b", None]
-        >>> harsh = [0] * 5 + [1] * 9
-        >>> model = CauseSpecificProportionalIntensity.fit(
-        ...     x, harsh, i=i, c=c, e=e, baseline=HPP
-        ... )
-        >>> each = [model.models[k].neg_ll() for k in model.event_types]
-        >>> bool(abs(model.neg_ll() - sum(each)) < 1e-12)
-        True
-
-        Two parameters per type (a rate and a coefficient), and ten
-        events:
-
-        >>> bool(abs(model.aic() - (2 * 4 + 2 * model.neg_ll())) < 1e-12)
-        True
-        >>> import numpy as np
-        >>> bool(abs(model.bic()
-        ...          - (4 * np.log(10) + 2 * model.neg_ll())) < 1e-12)
-        True
-        """
-        return float(sum(self.models[k].neg_ll() for k in self.event_types))
-
-    @property
-    def log_likelihood(self) -> float:
-        """The maximised log-likelihood of the joint model, ``-neg_ll()``:
-        the sum of the types'."""
-        return -self.neg_ll()
+    def _parts(self) -> list:
+        return [self.models[k] for k in self.event_types]
 
     def _ic_terms(self) -> tuple[float, float]:
         # The parameters estimated over every type (an aliased
@@ -1150,36 +1141,6 @@ class CauseSpecificProportionalIntensity(SerialisableMixin):
             k_total += float(model._ic_k())
             n_total += float(model._n_obs)
         return k_total, n_total
-
-    def aic(self) -> float:
-        """
-        Akaike's information criterion of the joint model, ``2 K + 2
-        neg_ll()`` with ``K`` the number of parameters estimated over all
-        types: the sum of the types' AICs. Lower is better. See
-        :meth:`neg_ll` for an example.
-        """
-        k_total, _ = self._ic_terms()
-        return float(2 * k_total + 2 * self.neg_ll())
-
-    def bic(self) -> float:
-        """
-        The Bayesian information criterion of the joint model, ``K ln n +
-        2 neg_ll()``, with the ``K`` of :meth:`aic` and ``n`` the number
-        of events of any type, as :meth:`CauseSpecificNHPP.bic`. It is
-        not the sum of the types' BICs. Lower is better. See
-        :meth:`neg_ll` for an example.
-        """
-        k_total, n_total = self._ic_terms()
-        return float(k_total * np.log(n_total) + 2 * self.neg_ll())
-
-    def aic_c(self) -> float:
-        """
-        The small-sample corrected AIC of the joint model, ``aic() +
-        (2K^2 + 2K) / (n - K - 1)``, with the ``K`` and ``n`` of
-        :meth:`bic`; ``nan`` where ``n <= K + 1``.
-        """
-        k_total, n_total = self._ic_terms()
-        return corrected_aic(self.aic(), k_total, n_total)
 
     def __repr__(self) -> str:
         return (
