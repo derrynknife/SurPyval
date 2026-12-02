@@ -9,7 +9,7 @@ import numpy as np
 # bounds machinery, which used to carry verbatim copies of them (the
 # drift-prone pattern that produced #288).
 from surpyval.univariate.information_criteria import (
-    corrected_aic,
+    TermsCriteriaMixin,
     ic_sample_size,
 )
 from surpyval.utils.linalg import scale_free_hessian, wald_bound_on_support
@@ -68,7 +68,7 @@ def require_data(model: Any, what: str) -> None:
         )
 
 
-class LikelihoodInferenceMixin:
+class LikelihoodInferenceMixin(TermsCriteriaMixin):
     """
     Likelihood-based inference for fitted recurrent-event models.
 
@@ -237,54 +237,18 @@ class LikelihoodInferenceMixin:
         """
         return -self.log_likelihood
 
-    def aic(self) -> float:
-        """
-        Akaike's information criterion, :math:`2k - 2\\ln L`, with ``k`` the
-        number of fitted parameters. Lower is better. Call it,
-        ``model.aic()``, as on every other fitted model.
-
-        .. versionchanged:: 0.23
-           ``aic`` is a method, as on every other model (#572); it was a
-           property.
-        """
-        self._check_fitted()
-        k = self._ic_k()
-        return float(2.0 * k - 2.0 * self.log_likelihood)
-
-    def bic(self) -> float:
-        """
-        The Bayesian information criterion, :math:`k \\ln n - 2\\ln L`,
-        with ``n`` the number of observed events the model was fitted to:
-        exact, left- and interval-censored, the last two adding the
-        number of events they hold. End-of-observation rows do not add to
-        it, and with no observed event it is the number of rows -- the
-        rule of BIC everywhere in SurPyval (see :func:`bic_sample_size`).
-        Lower is better. Call it, ``model.bic()``, as on every other
-        fitted model.
-
-        .. versionchanged:: 0.23
-           ``bic`` is a method, as on every other model (#572); it was a
-           property.
-        """
-        self._check_fitted()
-        k = self._ic_k()
-        return float(k * np.log(self._n_obs) - 2.0 * self.log_likelihood)
-
-    def aic_c(self) -> float:
-        """
-        The small-sample corrected AIC, ``aic() + (2k^2 + 2k) / (n - k -
-        1)``, with the ``k`` of :meth:`aic` and the ``n`` of :meth:`bic`;
-        ``nan`` where ``n <= k + 1`` (``corrected_aic``), as on every
-        other model (#605).
-        """
-        self._check_fitted()
-        k = self._ic_k()
-        return corrected_aic(self.aic(), k, self._n_obs)
-
     def _ic_k(self) -> float:
         """The parameter count of ``aic``, ``bic`` and ``aic_c``: the
         estimated parameters."""
         return int(self._estimated().sum())
+
+    def _ic_terms(self) -> tuple[float, float]:
+        """``(k, n)`` of ``aic``, ``bic`` and ``aic_c``: the estimated
+        parameters and BIC's sample size (:func:`bic_sample_size`).
+        Raises ``ValueError`` for a model with no likelihood (built from
+        parameters, or fitted by MSE)."""
+        self._check_fitted()
+        return self._ic_k(), self._n_obs
 
     def covariance(self) -> np.ndarray:
         """
