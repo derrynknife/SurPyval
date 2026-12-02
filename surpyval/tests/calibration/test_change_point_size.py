@@ -25,6 +25,10 @@ from surpyval.recurrent import ChangePoint, GoelOkumoto, change_point_test
 from surpyval.tests.calibration._montecarlo import check_rate, process_pool
 from surpyval.utils.model_data import as_event_history
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = ("surpyval/recurrent/parametric/",)
+
 A, B, T_END = 40.0, 0.04, 60.0
 REPS, N_BOOT, SEED = 120, 19, 5364
 

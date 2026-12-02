@@ -33,6 +33,10 @@ from surpyval.tests.calibration._montecarlo import (
 )
 from surpyval.tests.multistate._inspected import NAMES, visits_recovery
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = ("surpyval/multistate/",)
+
 N = 150
 REPS = 100
 SEED = 70751

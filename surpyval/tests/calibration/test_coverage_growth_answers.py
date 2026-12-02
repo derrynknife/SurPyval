@@ -25,6 +25,10 @@ from surpyval.tests.calibration._montecarlo import (
     simulate_nhpp,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = ("surpyval/recurrent/parametric/",)
+
 A, B, T_END, SYSTEMS = 30.0, 0.05, 60.0, 10
 MISSION, RATE, RELIABILITY = 5.0, 0.02, 0.9
 # The costs of a unit of testing, of a fault fixed in testing and of one

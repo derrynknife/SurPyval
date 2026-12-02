@@ -35,6 +35,13 @@ import surpyval as sp
 from surpyval.degradation import GammaProcess
 from surpyval.tests.bayes import kit
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/degradation/",
+    "surpyval/univariate/parametric/distributions/lognormal.py",
+)
+
 pytestmark = pytest.mark.calibration
 
 REPS = 200

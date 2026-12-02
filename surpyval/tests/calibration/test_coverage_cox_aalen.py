@@ -23,6 +23,10 @@ import numpy as np
 from surpyval import CoxAalen
 from surpyval.tests.calibration._montecarlo import check_bias, check_coverage
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = ("surpyval/univariate/regression/cox_aalen/",)
+
 N = 400
 REPS = 1000
 REDUCED = 200

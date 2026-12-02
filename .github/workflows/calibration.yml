@@ -1,0 +1,166 @@
+name: calibration
+
+# The statistical calibration studies and the practitioner scenario cards,
+# on 3.12, in groups that run at once: which studies run, and in which
+# groups, is .github/calibration_plan.py's. Two workflows call this one
+# (the maintainer's decision of 2 December 2026; DECISIONS.md):
+#
+# - calibration-weekly.yml, weekly on dev and by hand (select: all): every
+#   study, and a record of the commit it tested (the artifact
+#   calibration-tested-<sha>);
+# - actions.yml, the release run (select: changed): it needs the latest
+#   weekly run to have passed, in the last eight days, and re-runs only the
+#   studies whose code changed since the commit that run tested, with the
+#   scenario cards. publish.yml needs every job of the release run to
+#   have passed, these included.
+on:
+  workflow_call:
+    inputs:
+      select:
+        description: "all (every study) or changed (the release run's)"
+        required: true
+        type: string
+      ref:
+        description: "The branch or commit to test (default: the caller's)"
+        required: false
+        type: string
+        default: ''
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          # (the commit the weekly run tested, to compare with)
+          fetch-depth: 0
+
+      # The release run's gate: the latest completed weekly run (scheduled,
+      # or run by hand on dev) passed, at most MAX_AGE_DAYS ago, and
+      # recorded the commit it tested, which is in this history.
+      - name: Check the latest weekly run
+        if: inputs.select == 'changed'
+        id: weekly
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAX_AGE_DAYS: 8
+        run: |
+          set -euo pipefail
+          again="run it again on dev: gh workflow run calibration-weekly.yml --ref dev"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/calibration-weekly.yml/runs?status=completed&per_page=50" \
+            --jq '[.workflow_runs[] | select(.event == "schedule" or .head_branch == "dev")]
+                  | .[0] // empty | [.id, .conclusion, .created_at, .html_url] | @tsv' > weekly.tsv
+          if [ ! -s weekly.tsv ]; then
+            echo "::error::No weekly calibration run has completed; $again"
+            exit 1
+          fi
+          read -r RUN CONCLUSION CREATED URL < weekly.tsv
+          echo "The latest weekly calibration run: $URL ($CONCLUSION, $CREATED)"
+          if [ "$CONCLUSION" != success ]; then
+            echo "::error::The latest weekly calibration run ($URL) ended $CONCLUSION: fix what failed on dev and $again"
+            exit 1
+          fi
+          age=$(( ( $(date +%s) - $(date -d "$CREATED" +%s) ) / 86400 ))
+          if [ "$age" -gt "$MAX_AGE_DAYS" ]; then
+            echo "::error::The latest weekly calibration run ($URL) is $age days old, over $MAX_AGE_DAYS: $again"
+            exit 1
+          fi
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts" \
+            --jq '.artifacts[].name' | sed -n 's/^calibration-tested-//p' | head -1)
+          if [ -z "$SHA" ]; then
+            echo "::error::The latest weekly calibration run ($URL) did not record the commit it tested; $again"
+            exit 1
+          fi
+          if ! git cat-file -e "$SHA^{commit}" 2>/dev/null; then
+            echo "::error::The commit the latest weekly calibration run tested ($SHA) is not in this history; $again"
+            exit 1
+          fi
+          echo "It tested $SHA."
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Plan the groups
+        id: plan
+        env:
+          SELECT: ${{ inputs.select }}
+          BASE: ${{ steps.weekly.outputs.sha }}
+        run: |
+          set -euo pipefail
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [ "$SELECT" = all ]; then
+            python3 .github/calibration_plan.py all > matrix.json
+          elif [ "$SELECT" = changed ]; then
+            git diff --stat "$BASE" HEAD | tail -1
+            python3 .github/calibration_plan.py since "$BASE" HEAD > matrix.json
+          else
+            echo "::error::select is all or changed, not '$SELECT'"
+            exit 1
+          fi
+          echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
+          git rev-parse HEAD > tested.txt
+
+      # What the weekly run tested, by name, for the release run's gate.
+      - name: Record the commit tested
+        if: inputs.select == 'all'
+        uses: actions/upload-artifact@v4
+        with:
+          name: calibration-tested-${{ steps.plan.outputs.sha }}
+          path: tested.txt
+          retention-days: 30
+
+  calibration:
+    needs: plan
+    name: calibration (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    # About twice the group's time (see .github/calibration_plan.py), so
+    # a job that hangs fails with its name rather than holding the run
+    # for GitHub's six hours.
+    timeout-minutes: ${{ matrix.job_timeout }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      # Every group tests the commit the plan was made at, so a push to
+      # the branch during the run changes no group's code.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+
+      - name: Set-up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements_dev.txt
+
+      # One BLAS thread per process: the studies run many small fits at
+      # once (xdist workers, or a study's own process pool), and with a
+      # BLAS thread per core in each, the panel multi-state study, 13 s
+      # on an M-series Mac, had not finished after 90 minutes on the
+      # 13 November 2026 release run (the suite's panel tests ran 20 to
+      # 30 times faster with one thread).
+      # A per-test limit (pytest-timeout) under the job's: a study that
+      # hangs or runs far over fails with its name and every thread's
+      # stack, where the job's limit only cancels the run part way.
+      - name: pytest (${{ matrix.group }})
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+          SURPYVAL_CALIBRATION_POOL: ${{ matrix.pool }}
+        run: >-
+          python -m pytest -rP --durations=10 -n ${{ matrix.workers }}
+          --timeout=${{ matrix.test_timeout }} --timeout-method=thread
+          --run-calibration --run-scenarios ${{ matrix.args }}

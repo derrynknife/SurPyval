@@ -49,6 +49,14 @@ from surpyval.tests.univariate.joint._multi_fleet import (
     simulate_causes,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/degradation/",
+    "surpyval/univariate/joint/",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+)
+
 UNITS = 250
 REPS = 200
 FIRST = 46000

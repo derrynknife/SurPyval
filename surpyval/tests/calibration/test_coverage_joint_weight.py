@@ -58,6 +58,15 @@ from surpyval.tests.calibration._montecarlo import (
 )
 from surpyval.tests.univariate.joint._fleet import simulate_links
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/univariate/joint/",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+    "surpyval/univariate/regression/accelerated_failure_time/",
+    "surpyval/univariate/regression/proportional_hazards/",
+)
+
 UNITS = 200
 REPS = 200
 WEIGHTS = {
