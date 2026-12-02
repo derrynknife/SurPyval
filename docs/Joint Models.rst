@@ -453,7 +453,15 @@ A fit held on this edge says so:
 Only a pair is held: one parameter a multiple of one other. A spread of
 three or more parameters can also sit on the edge without any pair at
 +-1 (its correlation matrix singular in a direction mixing them all);
-such a fit is not held, and can end unverified with the warning.
+such a fit is not held, and it is never certified: where a varying
+parameter's spread, given all the others' (the part of it no
+combination of them explains), moves no item's marker by 1% of the
+noise at any reading age, though no single other parameter explains
+it, ``maximum`` is ``"unverified"``, with a warning naming the
+parameters, even if the gradient and Hessian checks pass. At that edge they read the last digits of the arithmetic, so
+they could pass on one platform and fail on another. Compare the fit
+with fewer varying parameters (the curvature common, say): where it is
+no worse, use it.
 
 Within about 1e-10 of a singular spread the grid's nodes, placed by the
 inverse of the integrand's curvature, need a matrix too ill-conditioned
@@ -1004,6 +1012,13 @@ so the result is that expectation; the shares add to 1, so the chances
 add to ``ff(x)`` exactly, and the time rule's error moves only the split
 between the modes: against a brute-force integral, 1e-8 or less within
 500 days of now and 1.3e-5 at 1100 days beyond it.
+On the Mayo PBC trial (death and transplant, log bilirubin the marker)
+the chances agree to 1e-6 with R code that works them out from their
+definition at SurPyval's estimates, and the fit agrees with R's ``JM``
+(``CompRisk = TRUE``) to within 0.14 of each standard error. ``JM``'s
+own chances differ by up to 0.10 for one patient, as ``JM``'s baseline
+is a spline, not a Weibull: its transplant hazard peaks 6 to 7 years in
+(``tests/reference/test_joint_cif.py``).
 With the marker effects 0 the chances are ``ParametricCompetingRisks``'
 cumulative incidences from the age now, ``(CIF_k(x) - CIF_k(u)) /
 S(u)``, to 1.1e-11 (relative). Each mode's bounds are its own, one age at a time: the
@@ -1159,6 +1174,13 @@ at age 0 and the rate before the first knot, and each ``s_k`` (in the
 reading's unit) bends the curve after its knot. With no knots at all
 (``SplinePath()``, or ``df=1``) the path is the straight line, and the
 fit is ``LinearPath``'s to the last digit.
+
+On the Mayo PBC trial (log bilirubin, death the event, the treatment in
+the hazard), ``JointPH(Weibull, SplinePath.natural(df=3),
+varying=("level", "rate"))`` is the model R's ``JM`` fits on an ``lme``
+with ``ns(year, 3)`` and a random intercept and slope: it places the same
+knots, and every estimate agrees with ``JM``'s to within 0.04 of its
+standard error (``tests/reference/test_joint_spline.py``).
 
 A fleet of 150 pumps whose vibration stays near 3 mm/s for a year and
 then climbs, fitted with one knot at the year, where the readings are

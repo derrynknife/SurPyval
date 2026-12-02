@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.utils.ids import plain_ids
 from surpyval.utils.warnings import (
     MaskedCauseWarning,
     ignoring_warnings,
@@ -246,7 +247,7 @@ def _check_ids(datasets: list) -> None:
         return
     seen: dict = {}
     for k, data in enumerate(datasets):
-        units = set(data.ids)
+        units = set(plain_ids(data.ids))
         m = data.m
         if m is not None:
             units |= set(m.ids)
@@ -481,6 +482,10 @@ def concat(datasets: Any) -> Any:
             unit=unit,
             group_and_sort=not keep_order,
         )
+    if any(d._rows_as_given is not None for d in datasets):
+        # The rows were in an order of their own making (each dataset's
+        # grouped and sorted), not one a caller could give covariates in
+        out._rows_as_given = False
     if attributes is not None:
         out.attributes = attributes
     if time_varying is not None:
@@ -558,7 +563,7 @@ def resample(data: Any, random_state: Any = None, size: Any = None) -> Any:
         groups = [np.array([r]) for r in range(len(n))]
     else:
         rows_of: dict = {}
-        for r, unit in enumerate(data.ids):
+        for r, unit in enumerate(plain_ids(data.ids)):
             rows_of.setdefault(unit, []).append(r)
         groups = [np.asarray(rows) for rows in rows_of.values()]
         uneven = [

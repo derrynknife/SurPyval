@@ -1,4 +1,4 @@
-"""Firth's penalised Cox fit, ``CoxPH.fit_firth``, against R's
+"""Firth's penalised Cox fit, ``CoxPH.fit(..., firth=True)``, against R's
 ``coxphf`` 1.13.4 (``scripts/reference/reference_r_firth_cox.R``).
 
 Six fits, all with Breslow ties (``coxphf``'s only ones): the seeded
@@ -55,7 +55,7 @@ def _fit(ref_id, **kwargs):
     Z = np.column_stack([d[k] for k in covariates])
     tl = None if entry is None else d[entry]
     ref = values(SOURCE, ref_id)
-    model = sp.CoxPH.fit_firth(
+    model = sp.CoxPH._fit_firth(
         d[time], Z, c=d["c"], tl=tl, alpha_ci=ref["alpha"], **kwargs
     )
     return model, ref

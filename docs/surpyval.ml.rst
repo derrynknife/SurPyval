@@ -199,7 +199,8 @@ say what it has learnt, all from the fitted model, without refitting:
   divides the most units. Its *minimal depth* in a tree is the depth of its
   first split (the root is 0; a tree that never uses it gives it the tree's
   depth). The table gives the mean over the trees (smaller is more
-  important) and the share of trees that use it at all. It needs no
+  important; a tree with no split uses no covariate and is left out, as
+  randomForestSRC's ``max.subtree`` leaves it out) and the share of trees that use it at all. It needs no
   out-of-bag data, so it also works on a forest restored with
   ``from_dict``.
 
@@ -217,10 +218,16 @@ say what it has learnt, all from the fitted model, without refitting:
   ``d = 0, ..., D - 1``, and the rest of the probability at ``D`` (a tree
   that never splits on it, counted at ``D`` as in the table); the
   threshold is the mean of this, worked out tree by tree and averaged over
-  the trees. ``1/p`` is the chance a given covariate is the one split on
+  the trees that split. (randomForestSRC counts a tree with no split in
+  its threshold as a tree with one, which raises it; SurPyval leaves it
+  out, as from the mean it is compared with.) ``1/p`` is the chance a given covariate is the one split on
   at a node, whatever ``n_features_split`` is. It is a guide rather than a
   test: it assumes the covariates are interchangeable, which correlated
-  covariates are not. Ishwaran, Kogalur, Gorodeski, Minn and Lauer (2010),
+  covariates are not. The minimal depths and the threshold are those of
+  R's ``randomForestSRC`` (``max.subtree``) on the same trees, which
+  lowers its default threshold by 0.5 where that stays above the null
+  mean of the tree-averaged ``l_d``; SurPyval does not (see
+  ``DECISIONS.md``). Ishwaran, Kogalur, Gorodeski, Minn and Lauer (2010),
   "High-dimensional variable selection for survival data", *Journal of the
   American Statistical Association* 105(489), 205-217.
 - **How much each covariate matters, at each horizon**:

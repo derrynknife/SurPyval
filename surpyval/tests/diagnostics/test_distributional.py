@@ -346,7 +346,7 @@ def test_a_weighted_fit_is_refused(simulated):
 def test_a_penalised_fit_is_refused(simulated):
     x, load, c = simulated
     model = _quiet(
-        sp.WeibullDistributional.fit_penalised, x, load, c=c, penalizer=0.1
+        sp.WeibullDistributional._fit_penalised, x, load, c=c, penalizer=0.1
     )
     with pytest.raises(ValueError, match="penalised"):
         model.diagnose()

@@ -175,7 +175,7 @@ def _regression(fitter, no_tl=False):
 def _penalised(fitter, **options):
     return WeightedCase(
         f"{fitter}.fit_penalised",
-        lambda x, c, n, w, Z, tl: getattr(sp, fitter).fit_penalised(
+        lambda x, c, n, w, Z, tl: getattr(sp, fitter).fit(
             x,
             Z,
             c=c,
@@ -781,7 +781,12 @@ def test_refused_by_the_fitters_that_take_no_w(data):
 
 
 #: Fitters that take ``w`` only to refuse it (a later stage), with why.
-REFUSES_W: dict[str, str] = {}
+REFUSES_W: dict[str, str] = {
+    # Each takes w (and fit_from_df w_col) only to refuse it, naming the
+    # models that take weights: weighted fitting is not built for them.
+    "BinomialRegression": "refuses w and w_col: not built",
+    "DiscreteTimeRegression": "refuses w and w_col: not built",
+}
 
 
 def _takes_w(obj):

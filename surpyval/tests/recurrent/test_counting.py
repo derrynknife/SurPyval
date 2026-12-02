@@ -6,7 +6,13 @@ import pytest
 
 matplotlib.use("Agg")
 
-from surpyval import Exponential, Gamma, Normal, Weibull  # noqa: E402
+from surpyval import (  # noqa: E402
+    Exponential,
+    Gamma,
+    Normal,
+    SurpyvalData,
+    Weibull,
+)
 from surpyval.recurrent import HPP  # noqa: E402
 from surpyval.recurrent.renewal import (  # noqa: E402
     ARA,
@@ -142,15 +148,13 @@ def test_count_terminated_simulation_via_mixin():
 
 
 def test_count_terminated_simulation_data_is_recurrent_data():
-    # The data simulator returns raw xicn events (EventHistoryData), not the
-    # aggregated MCF, with events+1 exact events per item.
-    from surpyval.utils.event_history_data import EventHistoryData
-
+    # The data simulator returns the events (a SurpyvalData with units i),
+    # not the aggregated MCF, with events+1 exact events per item.
     model = GeneralizedOneRenewal.from_params([5.0, 1.5], q=0.2, dist=Weibull)
     data = model.count_terminated_simulation_data(8, items=20, random_state=0)
-    assert isinstance(data, EventHistoryData)
+    assert isinstance(data, SurpyvalData)
     assert len(data.x) == 20 * (8 + 1)
-    assert len(set(data.i.tolist())) == 20
+    assert len(set(data.i)) == 20
     assert set(data.c.tolist()) == {0}
 
 
@@ -167,13 +171,11 @@ def test_simulated_data_round_trips_through_fit():
 
 
 def test_time_terminated_simulation_data_is_censored_at_T():
-    from surpyval.utils.event_history_data import EventHistoryData
-
     model = GeneralizedOneRenewal.from_params([5.0, 1.5], q=0.2, dist=Weibull)
     data = model.time_terminated_simulation_data(
         T=60, items=20, random_state=2
     )
-    assert isinstance(data, EventHistoryData)
+    assert isinstance(data, SurpyvalData)
     # Each reaching sequence ends in a right-censored row at T.
     assert (data.c == 1).any()
     assert data.x[data.c == 1].max() <= 60.0 + 1e-9
@@ -182,12 +184,10 @@ def test_time_terminated_simulation_data_is_censored_at_T():
 def test_parametric_recurrence_model_has_data_simulators():
     # The data simulators come from the shared mixin, so the intensity models
     # (HPP, CrowAMSAA, ...) get them too.
-    from surpyval.utils.event_history_data import EventHistoryData
-
     x = Exponential.random(20, 1.0).cumsum()
     hpp = HPP.fit(x)
     data = hpp.count_terminated_simulation_data(10, items=15, random_state=0)
-    assert isinstance(data, EventHistoryData)
+    assert isinstance(data, SurpyvalData)
     assert len(data.x) == 15 * (10 + 1)
 
 

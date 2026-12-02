@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 
-from surpyval import EventHistoryData
 from surpyval.recurrent import NonParametricCounting
 from surpyval.recurrent.competing_risks import CauseSpecificMCF
+from surpyval.utils.event_history_data import EventHistoryData
 
 
 def _example_data():

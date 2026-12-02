@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import functools
 import inspect
 from collections.abc import Callable
@@ -18,6 +19,7 @@ from surpyval.serialisation import (
 )
 from surpyval.utils import xcnt_handler
 from surpyval.utils.data_reshape import LIFETIME_PARTS, ReshapeMixin
+from surpyval.utils.ids import id_array, plain_ids
 from surpyval.utils.item_history import missing_type
 from surpyval.utils.measurements import MeasurementsMixin
 from surpyval.utils.notation import Items, Observations
@@ -128,8 +130,8 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
     # each failure (None for a suspension), each item's time-varying
     # covariates (``{item: StepSchedule or CovariatePath}``) and each
     # item's marker readings (``{item: {age: value}}``, ``{}`` for an item
-    # with none; #891).
-    ids: list | None = None
+    # with none; #891). ``ids`` is a property (below), stored in the
+    # instance's ``__dict__``.
     e: np.ndarray | None = None
     # Each row's state (the state the unit was in during the row), for
     # multi-state data; None where every row starts from the one initial
@@ -159,6 +161,16 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
     # Each row's sampling, propensity or censoring weight (any positive
     # number), beside its count ``n``; None where the data is unweighted.
     w: np.ndarray | None = None
+    # How the caller gave the rows, where the constructor grouped and
+    # sorted them into another order: ``(index, counts)``, the held row
+    # of each row as given and the given rows' own counts (None where no
+    # rows were merged), so that covariates or ids given afterwards, one
+    # per row in the caller's order, follow their rows
+    # (``add_covariates``, ``ids``). None where the rows are held as
+    # given; False where the order they were given in is not known (rows
+    # taken from, or combined with, data whose rows were reordered, or
+    # read back from a dict of such data).
+    _rows_as_given: tuple | bool | None = None
 
     def __init__(
         self,
@@ -277,7 +289,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             multi-state refuse data with more than one state in ``s``.
         i : array-like, optional
             Each row's unit (item) id; the same argument as ``ids``
-            (``data.i`` and ``data.ids`` are the same list). A unit may
+            (``data.i`` and ``data.ids`` are the same array). A unit may
             have several rows, in time order: stretches of its own clock,
             ``(tl, x]``, each with its covariates fixed (still running at
             ``x``, ``c == 1``, then the next row from ``x``), or repeated
@@ -377,6 +389,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             group_and_sort = False
 
         w_arr: np.ndarray | None = None
+        rows_as_given: tuple | None = None
         if w is not None and handle:
             from surpyval.utils.data_formats import group_sort_weighted
             from surpyval.utils.weights import check_weights
@@ -397,10 +410,18 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             )
             w_arr = check_weights(w, len(c))
             if group_and_sort:
-                x, c, n, t, w_arr = group_sort_weighted(x, c, n, t, w_arr)
+                n_given = n
+                x, c, n, t, w_arr, held = group_sort_weighted(
+                    x, c, n, t, w_arr, rows=True
+                )
+                rows_as_given = _reordered(held, n_given)
         elif w is not None:
             w_arr = np.asarray(w, dtype=float)
         elif handle:
+            from surpyval.utils.data_formats import group_xcnt, xcnt_order
+
+            # Checked as given, then grouped and sorted here (what the
+            # handler's group_and_sort does), keeping the rows as given
             x, c, n, t = xcnt_handler(
                 x,
                 c,
@@ -410,24 +431,19 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
                 xr,
                 tl,
                 tr,
-                group_and_sort=group_and_sort,
+                group_and_sort=False,
                 zero_counts=ids is not None,
             )
-        self.w = w_arr
-
-        x_arr: np.ndarray = np.asarray(x)
-        c_arr: np.ndarray = np.asarray(c)
-        n_arr: np.ndarray = np.asarray(n)
-        t_arr: np.ndarray = np.asarray(t)
-
-        self.x, self.c, self.n, self.t = x_arr, c_arr, n_arr, t_arr
-        self.tl = self.t[:, 0]
-        self.tr = self.t[:, 1]
-        if x_arr.ndim == 2:
-            self.x_min, self.x_max = np.min(x_arr[:, 0]), np.max(x_arr[:, 1])
-        else:
-            self.x_min, self.x_max = np.min(x_arr), np.max(x_arr)
-        self._split_to_observation_types()
+            if group_and_sort:
+                xg, cg, ng, tg, group = group_xcnt(x, c, n, t, rows=True)
+                order = xcnt_order(xg, cg, tg)
+                position = np.empty(order.size, dtype=np.intp)
+                position[order] = np.arange(order.size)
+                rows_as_given = _reordered(position[group], np.asarray(n))
+                x, c, n, t = xg[order], cg[order], ng[order], tg[order]
+        self._set_rows(x, c, n, t, w_arr)
+        if rows_as_given is not None:
+            self._rows_as_given = rows_as_given
         if Z is not None:
             self.add_covariates(Z)
         else:
@@ -465,13 +481,32 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         consistent manner that also allows for the data to be converted to be
         passed to the fitters.
 
+        ``Z`` has one row per row of the data in the order the rows were
+        given: where the constructor grouped and sorted them (data built
+        without covariates, ids, event types or states), the rows are put
+        back as given, one per row (``SurpyvalData(x, ..., Z=Z)`` keeps
+        them so), so that each row keeps its own covariates. Where that
+        order is not known (rows taken from, or combined with, data
+        whose rows were reordered), it is refused: give ``Z`` to the
+        constructor or to ``fit``.
+
         Parameters
         ----------
 
         Z : numpy.ndarray
             The covariate array.
+
+        Examples
+        --------
+        >>> from surpyval import SurpyvalData
+        >>> data = SurpyvalData([5.0, 1.0, 3.0])
+        >>> data.x
+        array([1., 3., 5.])
+        >>> data.add_covariates([[0.5], [0.1], [0.3]])
+        >>> data.x, data.Z[:, 0]
+        (array([5., 1., 3.]), array([0.5, 0.1, 0.3]))
         """
-        self.covariate_names = (
+        names = (
             _checked_names(
                 [str(c) for c in getattr(Z, "columns")], np.asarray(Z)
             )
@@ -480,13 +515,16 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         )
         # A copy: the caller's array stays theirs (#927)
         Z_arr: np.ndarray = np.array(Z)
-        if Z_arr.ndim == 0 or Z_arr.shape[0] != len(self.x):
+        rows = self._given_count("Z", "covariates (Z)")
+        if Z_arr.ndim == 0 or Z_arr.shape[0] != rows:
             raise ValueError(
                 f"Z has {Z_arr.shape[0] if Z_arr.ndim else 1} row"
                 f"{'' if Z_arr.ndim and Z_arr.shape[0] == 1 else 's'} for "
-                f"{len(self.x)} values of x: give one row of covariates "
-                "per value."
+                f"{rows} values of x{self._as_given_note()}: give one row "
+                "of covariates per value."
             )
+        self._restore_given_rows()
+        self.covariate_names = names
         self.Z = Z_arr
         # The same masks the observation split used, not fresh ``c``
         # comparisons: censored rows with a finite truncation bound are
@@ -501,6 +539,112 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         # that regression likelihoods can apply the truncation correction
         # using each truncated observation's own covariates.
         self.Z_t = Z_arr[self.truncated_mask]
+
+    def _set_rows(self, x: Any, c: Any, n: Any, t: Any, w: Any) -> None:
+        """Hold the rows ``x``, ``c``, ``n``, ``t`` (and weights ``w``)
+        and split them into the likelihoods' buckets."""
+        self.w = w
+        x_arr: np.ndarray = np.asarray(x)
+        self.x, self.c = x_arr, np.asarray(c)
+        self.n, self.t = np.asarray(n), np.asarray(t)
+        self.tl = self.t[:, 0]
+        self.tr = self.t[:, 1]
+        if x_arr.ndim == 2:
+            self.x_min, self.x_max = np.min(x_arr[:, 0]), np.max(x_arr[:, 1])
+        else:
+            self.x_min, self.x_max = np.min(x_arr), np.max(x_arr)
+        self._split_to_observation_types()
+
+    def _given_count(self, name: str, what: str) -> int:
+        """How many rows ``name`` (``what`` is given one per row) must
+        have: the rows as given, where the constructor reordered them.
+        Refused where the order they were given in is not known."""
+        given = self._rows_as_given
+        if given is None:
+            return len(self.c)
+        if not isinstance(given, tuple) or any(
+            getattr(self, kept, None) is not None
+            for kept in ("attributes", "time_varying_covariates", "m")
+        ):
+            raise ValueError(
+                f"These rows were sorted (and tied rows merged) from data "
+                f"whose original order is not known here, so {what} given "
+                "separately cannot be matched to their rows. Give "
+                f"{name} with the rows, in their order: to the constructor "
+                f"(SurpyvalData(x, c, n, t, {name}=...)) or to the fit "
+                f"(fit(x, c, n, t, {name}=...))."
+            )
+        return len(given[0])
+
+    def _as_given(self, name: str) -> SurpyvalData:
+        """The data with its rows as the caller gave them (a shallow
+        copy where the constructor reordered them), for ``name``, an
+        argument given one per row beside it; refused where that order
+        is not known."""
+        if self._rows_as_given is None:
+            return self
+        self._given_count(name, f"'{name}'")
+        out = copy.copy(self)
+        out._restore_given_rows()
+        return out
+
+    def _as_given_note(self) -> str:
+        """Where the rows were reordered: how they were given."""
+        given = self._rows_as_given
+        if not isinstance(given, tuple):
+            return ""
+        return (
+            f" (the data was given as {len(given[0])} rows, held grouped "
+            f"and sorted as {len(self.c)}; give one per row as given, in "
+            "that order)"
+        )
+
+    def _restore_given_rows(self) -> None:
+        """Put the rows back as the caller gave them, where the
+        constructor reordered them: what is attached next is one per row
+        in that order."""
+        given = self._rows_as_given
+        if isinstance(given, tuple):
+            index, counts = given
+            self._set_rows(
+                self.x[index],
+                self.c[index],
+                self.n[index] if counts is None else counts,
+                self.t[index],
+                None if self.w is None else self.w[index],
+            )
+            self._rows_as_given = None
+
+    @property
+    def ids(self) -> np.ndarray | None:
+        """Each row's unit (item) id, a numpy array as every per-row field
+        is (an object array where the ids are text, tuples or of mixed
+        kinds); None where the data has none.
+
+        Set after construction, they are one per row in the order the
+        rows were given, as ``Z`` in :meth:`add_covariates` is: rows the
+        constructor grouped and sorted are put back as given first."""
+        held = self.__dict__.get("ids")
+        if held is not None and not isinstance(held, np.ndarray):
+            held = id_array(held)  # pickled before v0.31, as a list
+            self.__dict__["ids"] = held
+        return held
+
+    @ids.setter
+    def ids(self, value: Any) -> None:
+        self._set_ids("ids", value)
+
+    def _set_ids(self, name: str, value: Any) -> None:
+        if value is None or self._rows_as_given is None:
+            self.__dict__["ids"] = None if value is None else id_array(value)
+            return
+        listed = _kind_ids(name, value, self._given_count(name, "ids"))
+        check_unit_ids(listed)
+        self._restore_given_rows()
+        self.__dict__["ids"] = id_array(listed)
+        self.a, self.a_inferred = terminal_flags(
+            None, self.c, self.x, self.tl, listed, False
+        )
 
     def _split_to_observation_types(self) -> None:
         """Split the data into the buckets the likelihoods consume.
@@ -1151,7 +1295,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         ...     e_col="mode", Z_cols=["load"],
         ... )
         >>> data.c, data.ids
-        (array([0, 1, 0]), ['B7', 'B8', 'B9'])
+        (array([0, 1, 0]), array(['B7', 'B8', 'B9'], dtype=object))
         >>> data.item("B9").event_type, data.covariate_names
         ('crack', ['load'])
 
@@ -1196,7 +1340,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         ...     log, i_col="machine", x_col="hours", e_col="part",
         ...     ends={"M1": 2600, "M2": 2900, "M3": 3100},
         ... )
-        >>> data.i, data.c.tolist()
+        >>> data.i.tolist(), data.c.tolist()
         (['M1', 'M1', 'M1', 'M2', 'M2', 'M3'], [0, 0, 1, 0, 1, 1])
         """
         from surpyval.utils.dataframe import as_pandas as _as_pandas
@@ -1694,7 +1838,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         >>> gaps = data.to_gaps()
         >>> gaps.x, gaps.c
         (array([5., 4., 3., 4., 6.]), array([0, 0, 1, 0, 1]))
-        >>> gaps.ids
+        >>> gaps.ids.tolist()
         [('A', 1), ('A', 2), ('A', 3), ('B', 1), ('B', 2)]
         """
         return self._event_history("to_gaps").to_gaps()
@@ -1852,7 +1996,9 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         self._refuse_measurement_records(f"item({id!r})")
         key = item_id(id)
         if self.ids is not None:
-            matches = [k for k, i in enumerate(self.ids) if i == key]
+            matches = [
+                k for k, i in enumerate(plain_ids(self.ids)) if i == key
+            ]
             if not matches:
                 raise KeyError(f"No item {key!r} in the data.")
             return self._item_at(matches[0], self._prepared())
@@ -2021,7 +2167,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         n = np.asarray(self.n)
         if self.ids is not None and units_with_several_rows(self):
             first: dict = {}
-            for k, unit in enumerate(self.ids):
+            for k, unit in enumerate(plain_ids(self.ids)):
                 first.setdefault(unit, k)
             if getattr(self, "s", None) is None:
                 several = set(units_with_several_rows(self))
@@ -2041,17 +2187,17 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         row; a unit with several rows appears once here."""
         if self.ids is None:
             return None
-        return list(dict.fromkeys(self.ids))
+        return list(dict.fromkeys(self.ids.tolist()))
 
     @property
-    def i(self) -> list | None:
+    def i(self) -> np.ndarray | None:
         """Each row's unit (item) id, as ``ids``: the two names are one
-        list, and setting either sets both."""
+        array, and setting either sets both."""
         return self.ids
 
     @i.setter
-    def i(self, value: list | None) -> None:
-        self.ids = value
+    def i(self, value: Any) -> None:
+        self._set_ids("i", value)
 
     @property
     def event_types(self) -> list:
@@ -2183,7 +2329,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             if self.e is not None and kind != "right_censored":
                 extra[f"{kind}_event_types"] = list(self.e[mask])
             if self.ids is not None:
-                extra[f"{kind}_ids"] = [self.ids[k] for k in rows]
+                extra[f"{kind}_ids"] = [plain_ids(self.ids)[k] for k in rows]
             if self.w is not None:
                 extra[f"{kind}_weights"] = self.w[mask].astype(float)
             if self.attributes is not None:
@@ -2456,11 +2602,17 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         if self.attributes is not None:
             out.attributes = [self.attributes[r] for r in rows]
         out.unit = self.unit
+        if self._rows_as_given is not None:
+            # Every row in order with its count (new times, rescale_time)
+            # keeps how the rows were given; any other selection of rows
+            # reordered from those given has no order a caller knows
+            same = n is None and np.array_equal(rows, np.arange(len(self.c)))
+            out._rows_as_given = self._rows_as_given if same else False
         if self.time_varying_covariates is not None:
-            if self.ids is not None:
+            if self.ids is not None and out.ids is not None:
                 out.time_varying_covariates = {
                     i: self.time_varying_covariates[i]
-                    for i in dict.fromkeys(out.ids or [])
+                    for i in dict.fromkeys(out.ids.tolist())
                 }
             else:
                 # Keyed by row: the rows kept, numbered afresh
@@ -2728,7 +2880,11 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         flags ``a``; other data has no ``"schema"``. The unit ids are
         under ``"ids"`` (``i``'s other name), the states under ``"s"``,
         the terminal flags under ``"a"`` (and where they were inferred
-        under ``"a_inferred"``).
+        under ``"a_inferred"``). Data whose rows the constructor grouped
+        and sorted is marked ``"rows_reordered": true``: the order they
+        were given in is not kept, so the data read back refuses
+        covariates or ids given afterwards (:meth:`add_covariates`)
+        rather than match them to the wrong rows.
 
         Examples
         --------
@@ -2760,7 +2916,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             if self.a_inferred is not None:
                 data["a_inferred"] = [bool(v) for v in self.a_inferred]
         if self.ids is not None:
-            data["ids"] = [label(v) for v in self.ids]
+            data["ids"] = [label(v) for v in plain_ids(self.ids)]
         if self.attributes is not None:
             data["attributes"] = _attributes_json(self.attributes)
         if self.time_varying_covariates is not None:
@@ -2771,6 +2927,11 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         unit = getattr(self, "unit", None)
         if unit is not None:
             data["unit"] = unit
+        if self._rows_as_given is not None:
+            # The rows are not in the order they were given in, which the
+            # dict does not keep: covariates or ids given to the data read
+            # back are refused rather than matched to the wrong rows
+            data["rows_reordered"] = True
         if self.m is not None and not self.m._plain:
             # Named measurements (or one with a unit): under "m"
             data["m"] = self.m.to_dict()
@@ -2888,6 +3049,8 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             }
         if data.get("unit") is not None:
             out.unit = data["unit"]
+        if data.get("rows_reordered"):
+            out._rows_as_given = False
         if "markers" in data:
             keys = out.ids if out.ids is not None else range(len(out.x))
             out.markers = {
@@ -3178,6 +3341,20 @@ def _truncation_bounds(
 
 # The arguments a fit takes its data in, besides ``x``.
 _DATA_ARGUMENTS = ("c", "n", "t", "tl", "tr", "xl", "xr", "w")
+# A fit's arguments with one value per row that a SurpyvalData given as x
+# may lack, given beside it in the order the caller gave the rows.
+_PER_ROW_ARGUMENTS = (
+    "Z",
+    "e",
+    "s",
+    "state",
+    "i",
+    "a",
+    "cluster",
+    "strata",
+    "group",
+    "weights",
+)
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -3288,6 +3465,17 @@ def accepts_surpyval_data(method: F) -> F:
                 + ", ".join(repr(g) for g in given)
                 + " (or pass arrays rather than a SurpyvalData)."
             )
+        per_row = [
+            name
+            for name in _PER_ROW_ARGUMENTS
+            if np.ndim(bound.arguments.get(name, 0.0)) >= 1
+        ]
+        if per_row:
+            # One per row in the order the caller gave the rows: the rows
+            # go back to that order first, where the constructor sorted
+            # them, or each would be paired with another row's value
+            data = data._as_given(per_row[0])
+            bound.arguments["x"] = data
         markers = _markers_taken(
             data,
             names,
@@ -3963,7 +4151,7 @@ def units_with_several_rows(data: Any) -> list:
     if ids is None:
         return []
     seen: dict = {}
-    for unit in ids:
+    for unit in plain_ids(ids):
         seen[unit] = seen.get(unit, 0) + 1
     return [unit for unit, count in seen.items() if count > 1]
 
@@ -4045,7 +4233,7 @@ def terminal_flags(
         # answer without building the units row by row, which took a
         # second per million rows of every fit.
         return None, None
-    units = list(range(k)) if ids is None else list(ids)
+    units = list(range(k)) if ids is None else plain_ids(ids)
     rows_of: dict = {}
     for r, unit in enumerate(units):
         rows_of.setdefault(unit, []).append(r)
@@ -4117,6 +4305,18 @@ def terminal_flags(
         else:
             out[r] = given[r]
     return out, inferred
+
+
+def _reordered(held: np.ndarray, n: np.ndarray) -> tuple | None:
+    """How rows were given, where grouping and sorting them put row ``k``
+    as given at row ``held[k]`` (``n``, the given rows' counts): the held
+    rows and the given counts (None where no rows were merged, so that
+    each row's count is its held row's). None where every row is held
+    where it was given."""
+    merged = held.size and held.max() + 1 < held.size
+    if not merged and np.array_equal(held, np.arange(held.size)):
+        return None
+    return held, np.asarray(n) if merged else None
 
 
 def _kind_ids(name: str, value: Any, k: int) -> list:

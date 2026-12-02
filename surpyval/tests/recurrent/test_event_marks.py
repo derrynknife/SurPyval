@@ -18,12 +18,12 @@ import numpy as np
 import pytest
 
 import surpyval as surv
-from surpyval import handle_xicn
 from surpyval.recurrent import HPP, CoxLewis, CrowAMSAA, Duane
 from surpyval.recurrent.competing_risks import (
     CauseSpecificMCF,
     CauseSpecificNHPP,
 )
+from surpyval.utils.recurrent_utils import handle_xicn
 
 # --- marks in handle_xicn ---------------------------------------------------
 

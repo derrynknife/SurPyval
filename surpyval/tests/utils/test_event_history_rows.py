@@ -5,18 +5,11 @@ a readable table."""
 import numpy as np
 import pytest
 
-from surpyval import EventHistoryData, ItemHistory, SurpyvalData
+from surpyval import ItemHistory, SurpyvalData
+from surpyval.utils.event_history_data import EventHistoryData
 
 # These tests check EventHistoryData itself, reading its ids and tl as
 # they are there (before model.data becomes a SurpyvalData).
-pytestmark = [
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.ids changes meaning:FutureWarning"
-    ),
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.tl changes meaning:FutureWarning"
-    ),
-]
 
 
 COUNTED = EventHistoryData.from_items(

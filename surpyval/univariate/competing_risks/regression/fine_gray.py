@@ -400,6 +400,7 @@ def _fit_cause(
     strata: npt.NDArray | None = None,
     cluster: npt.NDArray | None = None,
     common_censoring: bool = False,
+    robust: bool = True,
 ) -> dict:
     """
     Fit the Fine-Gray subdistribution-hazard model for a single ``cause``.
@@ -444,7 +445,9 @@ def _fit_cause(
     2012). With ``common_censoring`` the strata share one censoring
     distribution, of all the rows (``crrs`` with ``ctype = 2``, for many
     small strata), and the robust covariance's censoring term is that of
-    the one ``G``.
+    the one ``G``. With ``robust`` false the robust covariance is not
+    worked out (``"cov"`` is then the model-based one): for the
+    bootstrap's refits, whose band reads no covariance.
     """
     counts = n
     if w is not None:
@@ -609,7 +612,7 @@ def _fit_cause(
     # The model-based covariance, the inverse information (crr's invinf).
     # It is not a weighted fit's covariance, so none is kept for one.
     model_cov = None if w is not None else cov.copy()
-    if kept.size and np.all(np.isfinite(cov)):
+    if robust and kept.size and np.all(np.isfinite(cov)):
         # The robust (sandwich) covariance, the inverse information the
         # bread: Fine and Gray's, with the term for the estimated
         # censoring distribution, the weights' too (_robust_covariance)
@@ -2529,27 +2532,21 @@ class FineGrayModel(
         e[np.asarray(data["is_competing"], dtype=bool)] = "other"
         e[np.asarray(data["is_event"], dtype=bool)] = cause
         cluster = data.get("cluster")
+        Z_rows = np.asarray(data["Z"], dtype=float)
         draws, failed = [], 0
         for _ in range(n_boot):
             n_new = _resampled_counts(counts, cluster, rng)
             keep = n_new > 0
             try:
                 with ignoring_warnings():
-                    refit = FineGray.fit(
-                        data["x"][keep],
-                        np.asarray(data["Z"], dtype=float)[keep],
-                        e[keep],
-                        c=data["c"][keep],
-                        n=n_new[keep],
-                        event=cause,
-                        center=True,
-                        w=None if data["w"] is None else data["w"][keep],
-                        strata=(
-                            None
-                            if data["strata"] is None
-                            else data["strata"][keep]
-                        ),
-                        strata_censoring=self.strata_censoring or "within",
+                    refit = _bootstrap_refit(
+                        data,
+                        Z_rows,
+                        e,
+                        cause,
+                        n_new,
+                        keep,
+                        self.strata_censoring or "within",
                     )
                     value = refit.cif(
                         x.ravel(),
@@ -2628,6 +2625,53 @@ class FineGrayModel(
                 "standard errors)"
             )
         return "\n".join(lines)
+
+
+def _bootstrap_refit(
+    data: dict,
+    Z: npt.NDArray,
+    e: npt.NDArray,
+    cause: Any,
+    n_new: npt.NDArray,
+    keep: npt.NDArray,
+    strata_censoring: str,
+) -> FineGrayModel:
+    """The model ``FineGray.fit`` gives the rows ``keep`` of a fit's own
+    rows ``data`` (its ``_fit_data``, with the covariates ``Z`` and the
+    causes ``e``, ``cause`` the one of interest), counted ``n_new``: one
+    refit of the case bootstrap (:meth:`FineGrayModel.cb`), centred, with
+    the fit's strata (their codes) and none of its clusters, as that
+    call. The rows were checked when the model was fitted, so they are
+    not checked again; and the robust covariance, which the band does not
+    read, is not worked out. The rest is the fit's: what the refits of a
+    band share is done once, not 200 times."""
+    strata = None if data["strata"] is None else data["strata"][keep]
+    strata_levels = None
+    if strata is not None:
+        # The strata the resample has, recoded 0, 1, ... in order, each
+        # labelled by its code in the fit (as ``_prepared`` codes them)
+        used, recoded = np.unique(strata, return_inverse=True)
+        strata_levels = [to_native(level) for level in used]
+        strata = recoded.astype(int)
+    fit = _fit_cause(
+        data["x"][keep],
+        Z[keep],
+        e[keep],
+        data["c"][keep],
+        n_new[keep],
+        cause,
+        True,
+        None if data["w"] is None else data["w"][keep],
+        strata=strata,
+        common_censoring=strata_censoring == "common",
+        robust=False,
+    )
+    if strata_levels is not None:
+        fit["strata_labels"] = strata_levels
+        fit["strata_censoring"] = strata_censoring
+    model = FineGrayModel(fit)
+    model.maximum = _warn_if_monotone([fit])
+    return model
 
 
 def _resampled_counts(

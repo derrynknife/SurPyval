@@ -50,6 +50,7 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds
+from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -427,26 +428,12 @@ class BuckleyJamesModel(ResidualAFTModel):
         out = np.asarray(percentile_bounds(boot, alpha_ci, bound))
         return out if name is None else out[names.index(name)]
 
-    def bootstrap_ci(
-        self,
-        alpha_ci: float = 0.05,
-        n_boot: int = 200,
-        random_state: Any = None,
-    ) -> npt.NDArray:
-        """Deprecated in v0.30, removed in v0.31: call
-        ``param_cb(alpha_ci=..., n_boot=..., random_state=...)``, which
-        gives the same bounds."""
-        from surpyval.utils.deprecation import REMOVED_IN
-        from surpyval.utils.warnings import caller_stacklevel
-
-        warnings.warn(
-            "BuckleyJamesModel.bootstrap_ci is deprecated and will be "
-            f"removed in v{REMOVED_IN}; call param_cb(alpha_ci=..., "
-            "n_boot=..., random_state=...), which gives the same bounds.",
-            FutureWarning,
-            stacklevel=caller_stacklevel(),
-        )
-        return self.param_cb(None, alpha_ci, "two-sided", n_boot, random_state)
+    #: Removed in v0.31 (deprecated in v0.30).
+    bootstrap_ci = RemovedName(
+        "call param_cb(alpha_ci=..., n_boot=..., random_state=...), which "
+        "gives the same bounds",
+        "0.31",
+    )
 
     def _bootstrap_draws(self, n_boot: int, random_state: Any) -> list:
         """The coefficients of ``n_boot`` refits to resampled data."""

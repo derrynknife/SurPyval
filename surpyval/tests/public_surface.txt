@@ -17,8 +17,11 @@ surpyval.Beta4
 surpyval.BetaGeometric
 surpyval.BirnbaumSaunders
 surpyval.Binomial
+surpyval.BinomialRegression
+surpyval.BinomialRegressionModel
 surpyval.BuckleyJames
 surpyval.BuckleyJamesModel
+surpyval.CauseSpecificAndersenGill
 surpyval.CauseSpecificMCF
 surpyval.CauseSpecificNHPP
 surpyval.CauseSpecificProportionalIntensity
@@ -43,6 +46,8 @@ surpyval.CustomDistribution
 surpyval.DCalibration
 surpyval.DegradationAnalysis
 surpyval.DestructiveDegradation
+surpyval.DiscreteTimeRegression
+surpyval.DiscreteTimeRegressionModel
 surpyval.DiscreteWeibull
 surpyval.Discretize
 surpyval.DiscretizedFitter
@@ -222,8 +227,10 @@ surpyval.RoystonParmarModel
 surpyval.RoystonParmarPH
 surpyval.RoystonParmarPO
 surpyval.RoystonParmarRegression
+surpyval.Screening
 surpyval.SecondaryClock
 surpyval.SemiParametricRegressionModel
+surpyval.StabilitySelection
 surpyval.StepSchedule
 surpyval.StepValuedError
 surpyval.SurpyvalData
@@ -387,7 +394,9 @@ surpyval.metrics.ConformalLowerBound
 surpyval.metrics.DCalibration
 surpyval.metrics.DynamicAccuracy
 surpyval.metrics.DynamicCalibration
+surpyval.metrics.GonenHellerConcordance
 surpyval.metrics.PredictionScores
+surpyval.metrics.RoystonD
 surpyval.metrics.Score
 surpyval.metrics.TimeScores
 surpyval.metrics.auc_td
@@ -400,8 +409,10 @@ surpyval.metrics.d_calibration
 surpyval.metrics.dynamic_auc
 surpyval.metrics.dynamic_brier
 surpyval.metrics.dynamic_calibration
+surpyval.metrics.gonen_heller_concordance
 surpyval.metrics.integrated_brier_score
 surpyval.metrics.pit_values
+surpyval.metrics.royston_d
 surpyval.metrics.score_predictions
 surpyval.metrics.survival_probability
 surpyval.ml.RandomSurvivalForest
@@ -469,6 +480,7 @@ surpyval.recurrent.AndersenGill
 surpyval.recurrent.BayesianCauseSpecific
 surpyval.recurrent.BayesianProportionalIntensity
 surpyval.recurrent.BayesianRecurrence
+surpyval.recurrent.CauseSpecificAndersenGill
 surpyval.recurrent.CauseSpecificMCF
 surpyval.recurrent.CauseSpecificNHPP
 surpyval.recurrent.CauseSpecificProportionalIntensity
@@ -532,14 +544,18 @@ surpyval.rmtl_diff
 surpyval.round_sig
 surpyval.score_predictions
 surpyval.sf_diff
+surpyval.stability_selection
 surpyval.success_run
+surpyval.sure_screening
 surpyval.survival_probability
 surpyval.test_planning.AcceleratedTestPlan
 surpyval.test_planning.DemonstrationPlan
+surpyval.test_planning.DixonMoodEstimate
 surpyval.test_planning.GroupSequentialDesign
 surpyval.test_planning.IdealisedGrowthCurve
 surpyval.test_planning.LifeTestPlan
 surpyval.test_planning.LogrankGroupSequentialDesign
+surpyval.test_planning.NeyerLevel
 surpyval.test_planning.PM2ContinuousPlan
 surpyval.test_planning.PM2DiscretePlan
 surpyval.test_planning.PowerCalculation
@@ -565,6 +581,7 @@ surpyval.test_planning.demonstration_plan
 surpyval.test_planning.demonstration_sample_size
 surpyval.test_planning.demonstration_test_multiple
 surpyval.test_planning.demonstration_test_time
+surpyval.test_planning.dixon_mood
 surpyval.test_planning.equivalence_design
 surpyval.test_planning.equivalence_events
 surpyval.test_planning.equivalence_power
@@ -585,6 +602,7 @@ surpyval.test_planning.mean_ratio_design
 surpyval.test_planning.mtbf_demonstration_plan
 surpyval.test_planning.mtbf_pass_probability
 surpyval.test_planning.mtbf_test_time
+surpyval.test_planning.neyer_next_level
 surpyval.test_planning.noninferiority_design
 surpyval.test_planning.noninferiority_events
 surpyval.test_planning.noninferiority_power
@@ -598,8 +616,10 @@ surpyval.test_planning.rate_ratio_power
 surpyval.test_planning.rmst_design
 surpyval.test_planning.rmst_power
 surpyval.test_planning.rmst_sample_size
+surpyval.test_planning.sensitivity_fit
 surpyval.test_planning.sequential_demonstration_test
 surpyval.test_planning.sequential_mtbf_test
+surpyval.test_planning.up_and_down_next_level
 surpyval.torch.NLLLoss
 surpyval.torch.SUPPORTED
 surpyval.torch.Targets
@@ -810,7 +830,9 @@ surpyval.univariate.regression.RankAFTModel
 surpyval.univariate.regression.RoystonParmarPH
 surpyval.univariate.regression.RoystonParmarPO
 surpyval.univariate.regression.RoystonParmarRegression
+surpyval.univariate.regression.Screening
 surpyval.univariate.regression.SemiParametricRegressionModel
+surpyval.univariate.regression.StabilitySelection
 surpyval.univariate.regression.StepSchedule
 surpyval.univariate.regression.StepValuedError
 surpyval.univariate.regression.WeibullAFT
@@ -830,6 +852,8 @@ surpyval.univariate.regression.kinds.PROPORTIONAL_ODDS
 surpyval.univariate.regression.kinds.TIME_SCALING
 surpyval.univariate.regression.penalty_path
 surpyval.univariate.regression.plot_coefficients
+surpyval.univariate.regression.stability_selection
+surpyval.univariate.regression.sure_screening
 surpyval.utils.coerce_xcnt_x
 surpyval.utils.dates_to_durations
 surpyval.utils.format_truncation

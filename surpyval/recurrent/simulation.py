@@ -59,7 +59,7 @@ class SimulatedSequences:
         }
 
 
-def _open_uniforms(rng: np.random.Generator, size: int) -> np.ndarray:
+def open_uniforms(rng: np.random.Generator, size: int) -> np.ndarray:
     """``size`` uniforms on the open interval (0, 1): an exact 0 (a
     2**-53 chance per draw) would make ``-log(u)`` infinite."""
     u = rng.random(size)
@@ -123,7 +123,7 @@ def simulate_sequences(
     stalled = hit_max = False
     xs, ids, cs = [], [], []
     while active.size:
-        gap = np.asarray(step(active, _open_uniforms(rng, active.size)))
+        gap = np.asarray(step(active, open_uniforms(rng, active.size)))
         t = running[active] + gap
         running[active] = t
         n_events[active] += 1
@@ -157,7 +157,7 @@ def simulate_sequences(
     )
 
 
-def _fit_mcf(xicn: dict) -> Any:
+def fit_mcf(xicn: dict) -> Any:
     """The nonparametric MCF of simulated sequences, without its variance
     (the simulations return the MCF alone)."""
     from surpyval.utils.recurrent_utils import handle_xicn
@@ -347,8 +347,11 @@ class RecurrenceSimulationMixin:
         Returns
         -------
 
-        EventHistoryData
-            The simulated recurrence data in xicn format.
+        SurpyvalData
+            The simulated histories, one row per event and an end of
+            observation row per item, each row's unit in ``i`` (items
+            numbered from 1): ready to fit, or to read as ``x``, ``i``,
+            ``c`` and ``n``.
 
         Raises
         ------
@@ -377,7 +380,7 @@ class RecurrenceSimulationMixin:
         from surpyval.utils.recurrent_utils import handle_xicn
 
         xicn = self._simulate_count_xicn(events, items, random_state)
-        return handle_xicn(**xicn)
+        return handle_xicn(**xicn).to_surpyval_data()
 
     def time_terminated_simulation_data(
         self,
@@ -414,15 +417,18 @@ class RecurrenceSimulationMixin:
         Returns
         -------
 
-        EventHistoryData
-            The simulated recurrence data in xicn format.
+        SurpyvalData
+            The simulated histories, one row per event and an end of
+            observation row per item, each row's unit in ``i`` (items
+            numbered from 1): ready to fit, or to read as ``x``, ``i``,
+            ``c`` and ``n``.
         """
         from surpyval.utils.recurrent_utils import handle_xicn
 
         xicn = self._simulate_time_xicn(
             T, items, tol, max_events, random_state
         )
-        return handle_xicn(**xicn)
+        return handle_xicn(**xicn).to_surpyval_data()
 
     def count_terminated_simulation(
         self, events: int, items: int = 1, random_state: "int | None" = None
@@ -460,7 +466,7 @@ class RecurrenceSimulationMixin:
         """
         xicn = self._simulate_count_xicn(events, items, random_state)
 
-        model = _fit_mcf(xicn)
+        model = fit_mcf(xicn)
         self._postprocess_simulated_model(model)
         mask = model.mcf_hat < events
         model.x = model.x[mask]
@@ -516,7 +522,7 @@ class RecurrenceSimulationMixin:
             T, items, tol, max_events, random_state
         )
 
-        model = _fit_mcf(xicn)
+        model = fit_mcf(xicn)
         self._postprocess_simulated_model(model)
         model.var = None
         return model

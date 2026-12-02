@@ -44,6 +44,11 @@ from surpyval.bayes.target import (
 )
 from surpyval.serialisation import SerialisableMixin
 from surpyval.utils.event_history_data import EventHistoryData
+from surpyval.utils.model_data import (
+    RecurrentData,
+    as_event_history,
+    event_data,
+)
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -189,7 +194,8 @@ class RecurrenceTarget(Target):
         self.baseline = fitter
         self.k_base = len(fitter.parameter_names)
         self.dist = fitter
-        self.data = data
+        # A model's data (a SurpyvalData with units) as the fits read it.
+        self.data = as_event_history(data, "RecurrenceTarget")
         self.mle = mle
         self.names = list(fitter.parameter_names)
         self.bounds = list(fitter.bounds)
@@ -594,7 +600,7 @@ def _is_recurrence_fit(model: Any) -> bool:
 
     return (
         type(model) is ParametricRecurrenceModel
-        and getattr(model, "data", None) is not None
+        and event_data(model) is not None
         and getattr(model, "how", None) == "MLE"
         and hasattr(model.dist, "create_negll_func")
     )
@@ -602,7 +608,7 @@ def _is_recurrence_fit(model: Any) -> bool:
 
 register_adapter(
     _is_recurrence_fit,
-    lambda model: RecurrenceTarget(model.dist, model.data, model),
+    lambda model: RecurrenceTarget(model.dist, event_data(model), model),
 )
 
 
@@ -748,6 +754,10 @@ class BayesianRecurrence(BayesianResult):
     """
 
     model_tag = "BayesianRecurrence"
+
+    #: The fitted histories as a SurpyvalData with units i
+    #: (``_event_data`` keeps what the fits work on).
+    data = RecurrentData()
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -1113,7 +1123,7 @@ def fit(
                 mle = fitter.fit(
                     x, i=i, c=c, n=n, t=t, tl=tl, tr=tr, windows=windows
                 )
-        data = mle.data
+        data = event_data(mle)
     except ValueError as e:
         data = zero_event_data(x, i, c, n, t, tl, tr, windows)
         if data is None:
@@ -1166,7 +1176,11 @@ class ProportionalIntensityTarget(RecurrenceTarget):
 
     def __init__(self, mle: Any, data: EventHistoryData | None = None):
         self.mle = mle
-        self.data = mle.data if data is None else data
+        self.data = (
+            event_data(mle)
+            if data is None
+            else as_event_history(data, "ProportionalIntensityTarget")
+        )
         self.fitter, self.baseline = _pi_fitters(mle)
         self.k_base = len(self.baseline.parameter_names)
         self.dist = self.fitter
@@ -1298,7 +1312,7 @@ class ProportionalIntensityTarget(RecurrenceTarget):
 def _is_pi_fit(model: Any) -> bool:
     return (
         type(model).__name__ == "ProportionalIntensityModel"
-        and getattr(model, "data", None) is not None
+        and event_data(model) is not None
         and getattr(model, "_mle", None) is not None
         and not hasattr(model, "frailty")
     )
@@ -1888,7 +1902,7 @@ def fit_cause_specific(
         own = priors.get(cause) if by_cause else priors
         fitted = mle.models[cause]
         models[cause] = fit_target(
-            RecurrenceTarget(fitted.dist, fitted.data, fitted),
+            RecurrenceTarget(fitted.dist, event_data(fitted), fitted),
             own,
             method=method,
             importance=importance,

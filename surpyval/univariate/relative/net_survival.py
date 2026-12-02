@@ -502,13 +502,14 @@ class RelativeSurvival(SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
-        from surpyval.utils.deprecation import renamed_value
+        from surpyval.utils.removed_names import removed_value
 
-        bound_type = renamed_value(
+        bound_type = removed_value(
             "RelativeSurvival.cb",
             "bound_type",
             bound_type,
             {"normal": "plain"},
+            "0.31",
         )
         check_option("bound_type", bound_type, BOUND_TYPES)
         on = {"R": "sf", "F": "ff"}.get(on, on)

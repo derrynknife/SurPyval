@@ -58,6 +58,7 @@ from surpyval.utils.recurrent_data import (
     notes_text,
     takes_terminal_column,
 )
+from surpyval.utils.shapes import covariate_rows, keeps_query_shape
 from surpyval.utils.units import label_axes, takes_unit
 from surpyval.utils.validation import check_alpha_ci
 
@@ -98,7 +99,9 @@ def _vector(values: Any, name: str, nrow: int | None = None) -> npt.NDArray:
     return out
 
 
-def _times(values: Any, name: str, nrow: int | None = None) -> npt.NDArray:
+def numeric_column(
+    values: Any, name: str, nrow: int | None = None
+) -> npt.NDArray:
     try:
         out = np.asarray(_vector(values, name, nrow), dtype=float)
     except (TypeError, ValueError) as error:
@@ -119,7 +122,7 @@ def _times(values: Any, name: str, nrow: int | None = None) -> npt.NDArray:
 def _flags(c: Any, nrow: int) -> npt.NDArray:
     if c is None:
         return np.zeros(nrow, dtype=int)
-    raw = _times(c, "c", nrow)
+    raw = numeric_column(c, "c", nrow)
     if not np.isin(raw, (0, 1)).all():
         raise ValueError(
             "`c` must be 0 (the row ends in an event) or 1 (it does not: "
@@ -202,13 +205,13 @@ def rows_from_event_times(
     >>> rows["xr"]
     array([ 5.,  9., 12.,  7., 12.])
     """
-    x = _times(x, "x")
+    x = numeric_column(x, "x")
     nrow = x.shape[0]
     if nrow == 0:
         raise ValueError("`x` is empty; there are no rows to fit.")
     Z, i, c = _covariates(Z, nrow), _items(i, nrow), _flags(c, nrow)
     if n is not None:
-        counts = _times(n, "n", nrow)
+        counts = numeric_column(n, "n", nrow)
         if not np.all(counts == 1):
             raise ValueError(
                 "`n` must be 1 on every row: each row is one event or one "
@@ -246,16 +249,16 @@ def rows_from_event_times(
     }
 
 
-def _checked_rows(
+def checked_rows(
     i: Any, xl: Any, xr: Any, c: Any, Z: Any
 ) -> dict[str, npt.NDArray]:
     """Start-stop rows as given to ``fit_tvc``, checked and sorted by
     item and time."""
-    xr = _times(xr, "xr")
+    xr = numeric_column(xr, "xr")
     nrow = xr.shape[0]
     if nrow == 0:
         raise ValueError("`xr` is empty; there are no rows to fit.")
-    xl = _times(xl, "xl", nrow)
+    xl = numeric_column(xl, "xl", nrow)
     Z, i, c = _covariates(Z, nrow), _items(i, nrow), _flags(c, nrow)
     if (xr <= xl).any():
         raise ValueError(
@@ -450,6 +453,9 @@ class RecurrentCoxModel(SerialisableMixin):
     #: ``max_events`` as given to the fit.
     max_events: int | None = None
     _robust: npt.NDArray
+    # Each row of the Cox fit's item, for the robust bounds on the curve
+    # (not saved: a restored model refuses them).
+    _cluster: npt.NDArray | None = None
 
     # -- what the fit found -------------------------------------------------
 
@@ -765,38 +771,396 @@ class RecurrentCoxModel(SerialisableMixin):
             )
         return np.exp(-self.cif(x, Z, stratum))
 
-    def cif_cb(self, *args: Any, **kwargs: Any) -> npt.NDArray:
+    @keeps_query_shape
+    def cif_cb(
+        self,
+        x: npt.ArrayLike,
+        Z: npt.ArrayLike,
+        stratum: Any = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        bound_type: str = "log",
+        method: str = "wald",
+    ) -> npt.NDArray:
         """
-        Confidence bounds on :meth:`cif` are not available: refused,
-        saying what to use.
+        Robust confidence bounds on :meth:`cif`, each item a cluster.
 
-        The robust covariance here is of the coefficients; a bound on
-        the curve needs the robust variance of the baseline as well,
-        which is not built. ``model.cox.cb(x, Z, on="Hf")`` gives the
-        model-based bound, valid when the model accounts for all of the
-        dependence between an item's events; :meth:`summary` gives the
-        robust intervals of the rate ratios.
+        The variance of :math:`\\hat\\Lambda_0(t)\\, e^{\\hat\\beta' Z}`
+        is the sum over the items of the square of each item's influence
+        on it: on the baseline with the coefficients held, and through
+        its influence on the coefficients (Lin, Wei, Yang and Ying 2000,
+        for the Andersen-Gill model's mean function; the same sum, over
+        a stratum's rows, for the models with a baseline per event
+        number). Like :meth:`covariance` it stays valid when an item's
+        events are correlated, as they are when items differ in ways the
+        covariates do not capture: read that way the Andersen-Gill
+        ``cif`` is the mean number of events by ``x`` whether or not the
+        events form a Poisson process. Each item's influence is the
+        derivative of the estimate in the item's weight (the
+        infinitesimal jackknife, the form of the coefficients' robust
+        covariance, R's for ``coxph(... + cluster(id))``).
+        ``model.cox.cb(x, Z,
+        on="Hf")`` gives the model-based bounds, which take an item's
+        events as independent given its covariates.
+
+        Parameters
+        ----------
+        x : array-like
+            The times.
+        Z : array-like
+            One covariate row (used for every time) or one per time.
+        stratum : optional
+            The event number, for a model with a baseline for each.
+        alpha_ci : float, optional
+            The total tail probability. Default 0.05.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            Two-sided bounds put ``[lower, upper]`` on the last axis; a
+            one-sided bound puts all of ``alpha_ci`` on one side.
+        bound_type : {'log', 'plain'}, optional
+            ``"log"`` (the default) for a normal bound on the log of the
+            curve, :math:`\\hat\\Lambda e^{\\pm z\\,\\mathrm{se} /
+            \\hat\\Lambda}`, which stays positive (the scale of the MCF's
+            bounds); ``"plain"`` for :math:`\\hat\\Lambda \\pm z\\,
+            \\mathrm{se}`, the lower bound cut at 0.
+        method : 'wald', optional
+            The only method. The baseline has no likelihood for a
+            likelihood-ratio bound, and no bootstrap is built: refit to
+            the data's items drawn with replacement for one.
+
+        Returns
+        -------
+        numpy array
+            The bounds, with the shape of ``x`` (and a last axis of 2
+            for two-sided bounds). Before the first event time the curve
+            is 0 and so are its bounds. The bounds on ``sf`` (where the
+            model has it) are ``exp(-upper)`` and ``exp(-lower)``.
 
         Examples
         --------
+        >>> import numpy as np
         >>> from surpyval.recurrent import AndersenGill
-        >>> model = AndersenGill.fit(
-        ...     [5, 9, 12, 3, 6, 8, 12], [0, 0, 0, 1, 1, 1, 1],
-        ...     i=[1, 1, 1, 2, 2, 2, 2], c=[0, 0, 1, 0, 0, 0, 1],
-        ... )
-        >>> model.cif_cb([6], [0])
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: Robust confidence bounds on cif are not available: the sandwich covariance is of the coefficients, not of the baseline. Use summary() for the robust intervals of the rate ratios, or model.cox.cb(x, Z, on="Hf") for the model-based bound on the curve, which takes an item's events as independent given its covariates.
-        """  # noqa: E501
-        raise NotImplementedError(
-            "Robust confidence bounds on cif are not available: the "
-            "sandwich covariance is of the coefficients, not of the "
-            "baseline. Use summary() for the robust intervals of the "
-            'rate ratios, or model.cox.cb(x, Z, on="Hf") for the '
-            "model-based bound on the curve, which takes an item's "
-            "events as independent given its covariates."
+        >>> x = [5, 9, 12, 3, 6, 8, 12, 7, 12, 2, 4, 9, 12]
+        >>> i = [1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 4, 4]
+        >>> c = [0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1]
+        >>> Z = np.array([0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1])
+        >>> model = AndersenGill.fit(x, Z, i=i, c=c)
+        >>> model.cif([6, 12], [1]).round(4)
+        array([1.6667, 3.1111])
+        >>> model.cif_cb([6, 12], [1]).round(4)
+        array([[1.2564, 2.2109],
+               [2.8435, 3.4039]])
+        """
+        from scipy.stats import norm
+
+        from surpyval.utils.validation import check_option
+
+        check_option("bound", bound, ("two-sided", "lower", "upper"))
+        check_option("bound_type", bound_type, ("log", "plain"))
+        check_alpha_ci(alpha_ci)
+        if method != "wald":
+            raise ValueError(
+                "The bounds on cif are robust Wald bounds only "
+                "(method='wald'): the baseline has no likelihood for a "
+                "likelihood-ratio bound, and no bootstrap is built; for "
+                "one, refit the model to the items drawn with "
+                f"replacement. Got method={method!r}."
+            )
+        stratum = self._stratum(stratum)
+        cluster = getattr(self, "_cluster", None)
+        if cluster is None or not hasattr(self.cox, "_fit_data"):
+            raise ValueError(
+                "The robust bounds on cif need the data the model was "
+                "fitted to (each item's rows), which a model restored "
+                "with from_dict / from_json does not carry. Refit on the "
+                "data with {}.".format(
+                    _FITTER_NAME.get(self.kind, "the recurrent fitter")
+                )
+            )
+        aliased = np.flatnonzero(np.isnan(self.params))
+        if aliased.size:
+            raise ValueError(
+                "The robust bounds on cif need each item's influence on "
+                "every coefficient, and the coefficients of column(s) {} "
+                "of Z cannot be estimated from these data (they are nan, "
+                "as are their robust standard errors). Refit without "
+                "those columns.".format(aliased.tolist())
+            )
+        from ._robust_baseline import cumulative_hazard_robust_se
+
+        cox = self.cox
+        t = np.atleast_1d(np.asarray(x, dtype=float)).ravel()
+        H = np.atleast_1d(np.asarray(self.cif(t, Z, stratum), dtype=float))
+        rows = covariate_rows(cox._prepare_Z(Z), cox._covariate_width())
+        log_risk = np.atleast_1d(np.asarray(cox._log_risk(rows), float))
+        size = max(t.size, log_risk.size)
+        t = np.broadcast_to(t, (size,))
+        rows = np.broadcast_to(rows, (size, rows.shape[1]))
+        log_risk = np.broadcast_to(log_risk, (size,))
+        H = np.broadcast_to(H, (size,))
+        se = cumulative_hazard_robust_se(
+            cox, cluster, t, rows, log_risk, stratum
         )
+        z = norm.isf(alpha_ci / 2 if bound == "two-sided" else alpha_ci)
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            if bound_type == "log":
+                ratio = np.where(H > 0, se / H, 0.0)
+                lo, hi = H * np.exp(-z * ratio), H * np.exp(z * ratio)
+            else:
+                lo, hi = np.maximum(H - z * se, 0.0), H + z * se
+        if bound == "lower":
+            return lo
+        if bound == "upper":
+            return hi
+        return np.stack([lo, hi], axis=-1)
+
+    # -- simulation ---------------------------------------------------------
+
+    def _simulate_xicn(
+        self, T: Any, Z: Any, items: Any, random_state: Any
+    ) -> dict[str, Any]:
+        """Each item's event times in ``(0, T]`` drawn from the fitted
+        model, and an end-of-observation row at ``T``, as an ``xicn``
+        dict with items 1 to ``items``."""
+        from surpyval.recurrent.simulation import open_uniforms
+        from surpyval.utils.rng import as_generator
+
+        if self.kind == WLW:
+            raise NotImplementedError(
+                "The Wei-Lin-Weissfeld model cannot simulate an item's "
+                "history: it gives the time from the start to each event "
+                "number its own marginal model and says nothing of how "
+                "an item's events follow one another. Simulate from "
+                "AndersenGill or PrenticeWilliamsPeterson fitted to the "
+                "data, or draw the time to event number k from its "
+                "marginal model, model.cox.random(size, Z, stratum=k)."
+            )
+        if (
+            isinstance(T, bool)
+            or not isinstance(T, (int, float, np.integer, np.floating))
+            or not np.isfinite(T)
+            or T <= 0
+        ):
+            raise ValueError(
+                "`T` must be a positive, finite number: the end of each "
+                f"item's observation (from age 0); got {T!r}."
+            )
+        if (
+            isinstance(items, bool)
+            or not isinstance(items, (int, np.integer))
+            or items < 1
+        ):
+            raise ValueError(
+                "`items` must be a whole number of at least 1 (the number "
+                f"of event histories to draw); got {items!r}."
+            )
+        cox = self.cox
+        rows = covariate_rows(cox._prepare_Z(Z), cox._covariate_width())
+        if rows.shape[0] != 1:
+            raise ValueError(
+                "`Z` must be one covariate row, used for every item; got "
+                f"{rows.shape[0]} rows. Draw each covariate row's items "
+                "with a call of its own."
+            )
+        if not np.all(np.isfinite(rows)):
+            raise ValueError(
+                "`Z` has a missing or infinite covariate; a history is "
+                "drawn at known covariates, so give every value."
+            )
+        gap = self.kind == PWP_GAP
+        strata = [None] if self.strata is None else list(self.strata)
+        # Each baseline time's chance of an event for an item at risk,
+        # dLambda(t | Z), and the running sum of -log(1 - p) over those
+        # below 1; a time where it reaches 1 is an event for certain.
+        curves = []
+        capped, short = 0, 0.0
+        for stratum in strata:
+            bx, _, _ = cox._baseline_arrays(stratum)
+            H = np.asarray(cox.Hf(bx, rows, stratum), dtype=float)
+            p = np.diff(np.r_[0.0, H])
+            # (a step of 1 to rounding is an item alone at risk there)
+            over = p >= 1 - 1e-12
+            excess = p > 1 + 1e-9
+            capped += int(excess.sum())
+            short += float(np.sum(p[excess] - 1))
+            G = np.cumsum(-np.log1p(-np.where(over, 0.0, p)))
+            curves.append((bx, G, np.flatnonzero(over)))
+        if capped:
+            import warnings
+
+            warnings.warn(
+                "At these covariates {} baseline time(s) have an "
+                "increment dLambda(t | Z) above 1, which an item "
+                "with at most one event at a time cannot have: an item "
+                "at risk there has its event for certain, and the "
+                "expected number of events falls short of cif by up to "
+                "{:.4g}. The baseline is estimated from few items at "
+                "those times; read draws past them with care.".format(
+                    capped, short
+                ),
+                stacklevel=3,
+            )
+        rng = as_generator(random_state)
+        items = int(items)
+        last_event = np.zeros(items)
+        active = np.ones(items, dtype=bool)
+        times: list[npt.NDArray] = []
+        owners: list[npt.NDArray] = []
+        number = 0
+        while active.any():
+            if self.strata is None:
+                bx, G, certain = curves[0]
+            elif number < len(curves):
+                bx, G, certain = curves[number]
+            else:
+                break  # no baseline for a later event number
+            who = np.flatnonzero(active)
+            target = -np.log(open_uniforms(rng, who.size))
+            if gap:
+                at = np.full(who.size, -1)
+            else:
+                # The baseline times up to the item's last event are past
+                at = np.searchsorted(bx, last_event[who], side="right") - 1
+                target = target + np.where(at >= 0, G[np.maximum(at, 0)], 0)
+            idx = np.searchsorted(G, target, side="left")
+            # A certain event before the drawn one comes first
+            nxt = np.searchsorted(certain, at, side="right")
+            sure = nxt < certain.size
+            idx[sure] = np.minimum(idx[sure], certain[nxt[sure]])
+            hit = idx < bx.size
+            when = np.full(who.size, np.inf)
+            when[hit] = bx[idx[hit]] + (last_event[who[hit]] if gap else 0)
+            hit &= when <= T
+            times.append(when[hit])
+            owners.append(who[hit])
+            last_event[who[hit]] = when[hit]
+            active[who[~hit]] = False
+            number += 1
+        x = np.concatenate(times + [np.full(items, float(T))])
+        i = np.concatenate(owners + [np.arange(items)])
+        c = np.r_[np.zeros(x.size - items, dtype=int), np.ones(items, int)]
+        # An item whose last event is at T has no time at risk after it
+        keep = ~((c == 1) & (last_event[i] == T))
+        order = np.lexsort((c[keep], x[keep], i[keep]))
+        return {
+            "x": x[keep][order],
+            "i": i[keep][order] + 1,
+            "c": c[keep][order],
+            "n": np.ones(int(keep.sum()), dtype=int),
+        }
+
+    def time_terminated_simulation_data(
+        self,
+        T: float,
+        Z: npt.ArrayLike,
+        items: int = 1,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        Draw ``items`` event histories from the fitted model, each
+        observed from age 0 to ``T``, at the covariates ``Z``.
+
+        The cumulative baseline is a step function, so events fall at
+        its event times: at each, an item at risk has an event with
+        probability :math:`d\\Lambda(t \\mid Z)`, the step of
+        :meth:`cif` there, independently of everything before (the
+        model read as the intensity of a counting process whose
+        compensator is the step function). For the Andersen-Gill model
+        every event shares the one baseline, so the expected number of
+        events by ``t`` is :meth:`cif` itself. A step above 1 (from
+        a baseline estimated from few items, at a high-risk ``Z``) makes
+        the event certain, with a warning giving how far the expected
+        count then falls short. For
+        the Prentice-Williams-Peterson model event number ``k`` is drawn
+        on its own baseline (stratum ``k``), on the item's age (total
+        time) or from its previous event (gap time); a history ends at
+        the last event number with a baseline (``max(model.strata)``).
+        The estimated baseline is flat after the last event time in the
+        data, so no event is drawn after it. The Wei-Lin-Weissfeld model specifies each
+        event number's time only marginally and refuses, saying what to
+        use.
+
+        Parameters
+        ----------
+        T : float
+            The end of each item's observation.
+        Z : array-like
+            One covariate row, used for every item.
+        items : int, optional
+            The number of histories. Default 1.
+        random_state : optional
+            ``None`` (the default) draws from numpy's global generator,
+            so ``np.random.seed`` reproduces the draw; an int or a
+            ``numpy.random.Generator`` gives a stream of its own.
+
+        Returns
+        -------
+        SurpyvalData
+            The histories as ``x``, ``i``, ``c`` and ``n``: each item's
+            event times (``c = 0``) and an end-of-observation row at
+            ``T`` (``c = 1``), items numbered from 1, ready for this
+            model's fitter (with ``Z`` repeated on every row).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.recurrent import AndersenGill
+        >>> x = [5, 9, 12, 3, 6, 8, 12, 7, 12, 2, 4, 9, 12]
+        >>> i = [1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 4, 4]
+        >>> c = [0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1]
+        >>> Z = np.array([0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1])
+        >>> model = AndersenGill.fit(x, Z, i=i, c=c)
+        >>> data = model.time_terminated_simulation_data(
+        ...     12, [1], items=2, random_state=1
+        ... )
+        >>> data.x, data.i, data.c
+        (array([ 3.,  8.,  9., 12.,  2.,  3.,  6.,  9., 12.]), array([1, 1, 1, 1, 2, 2, 2, 2, 2]), array([0, 0, 0, 1, 0, 0, 0, 0, 1]))
+        """  # noqa: E501
+        from surpyval.utils.recurrent_utils import handle_xicn
+
+        data = handle_xicn(**self._simulate_xicn(T, Z, items, random_state))
+        return data.to_surpyval_data()
+
+    def time_terminated_simulation(
+        self,
+        T: float,
+        Z: npt.ArrayLike,
+        items: int = 1,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        The mean cumulative function of ``items`` histories drawn from
+        the fitted model at the covariates ``Z``, each observed to ``T``:
+        :meth:`time_terminated_simulation_data`, summarised by
+        ``NonParametricCounting``. For the Andersen-Gill model its
+        expectation is :meth:`cif` at ``Z``.
+
+        Parameters are those of :meth:`time_terminated_simulation_data`.
+
+        Returns
+        -------
+        NonParametricCounting
+            The MCF of the draws, without a variance.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.recurrent import AndersenGill
+        >>> x = [5, 9, 12, 3, 6, 8, 12, 7, 12, 2, 4, 9, 12]
+        >>> i = [1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 4, 4]
+        >>> c = [0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1]
+        >>> Z = np.array([0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1])
+        >>> model = AndersenGill.fit(x, Z, i=i, c=c)
+        >>> mcf = model.time_terminated_simulation(
+        ...     12, [1], items=4000, random_state=1
+        ... )
+        >>> round(float(mcf.mcf(12)), 2)
+        3.09
+        >>> model.cif(12, [1]).round(2)
+        np.float64(3.11)
+        """
+        from surpyval.recurrent.simulation import fit_mcf
+
+        return fit_mcf(self._simulate_xicn(T, Z, items, random_state))
 
     # -- checks and pictures ------------------------------------------------
 
@@ -1002,7 +1366,7 @@ def _strata_of(cox: Any) -> list | None:
     return sorted(int(label) for label in labels)
 
 
-def _fit_layout(
+def fit_layout(
     kind: str,
     rows: dict[str, npt.NDArray],
     max_events: int | None,
@@ -1038,6 +1402,8 @@ def _fit_layout(
     model.strata = _strata_of(cox)
     model.n_items = int(np.unique(layout["cluster"]).shape[0])
     model.n_events = int((layout["c"] == 0).sum())
+    # Each Cox row's item, for the robust bounds on the curve
+    model._cluster = np.asarray(layout["cluster"])
     size = np.asarray(cox.params).shape[0]
     try:
         robust = np.array(
@@ -1055,7 +1421,7 @@ def _fit_layout(
     return model
 
 
-def _frame_names(Z: Any) -> list[str] | None:
+def frame_names(Z: Any) -> list[str] | None:
     if isinstance(Z, pd.DataFrame):
         return [str(name) for name in Z.columns]
     return None
@@ -1085,7 +1451,7 @@ class _RecurrentCoxFitter(FitterRepr):
         options: dict,
     ) -> RecurrentCoxModel:
         kind = self._resolve_kind(options)
-        return _fit_layout(
+        return fit_layout(
             kind, rows, max_events, tie_method, tol, center, names
         )
 
@@ -1335,7 +1701,7 @@ class AndersenGill(_StartStopFrame):
         """
         rows = rows_from_event_times(x, Z, i, c, n)
         return self._fit_rows(
-            rows, _frame_names(Z), None, tie_method, tol, center, {}
+            rows, frame_names(Z), None, tie_method, tol, center, {}
         )
 
     @dataframe_covariates
@@ -1389,9 +1755,9 @@ class AndersenGill(_StartStopFrame):
         >>> AndersenGill.fit_tvc(i, xl, xr, c, Z).params.round(4)
         array([0.6931])
         """
-        rows = _checked_rows(i, xl, xr, c, Z)
+        rows = checked_rows(i, xl, xr, c, Z)
         return self._fit_rows(
-            rows, _frame_names(Z), None, tie_method, tol, center, {}
+            rows, frame_names(Z), None, tie_method, tol, center, {}
         )
 
 
@@ -1528,7 +1894,7 @@ class PrenticeWilliamsPeterson(_StartStopFrame):
         rows = rows_from_event_times(x, Z, i, c, n)
         return self._fit_rows(
             rows,
-            _frame_names(Z),
+            frame_names(Z),
             max_events,
             tie_method,
             tol,
@@ -1601,10 +1967,10 @@ class PrenticeWilliamsPeterson(_StartStopFrame):
         >>> model.params.round(4)
         array([1.363])
         """
-        rows = _checked_rows(i, xl, xr, c, Z)
+        rows = checked_rows(i, xl, xr, c, Z)
         return self._fit_rows(
             rows,
-            _frame_names(Z),
+            frame_names(Z),
             max_events,
             tie_method,
             tol,
@@ -1723,5 +2089,5 @@ class WeiLinWeissfeld(_RecurrentCoxFitter):
         """
         rows = rows_from_event_times(x, Z, i, c, n)
         return self._fit_rows(
-            rows, _frame_names(Z), max_events, tie_method, tol, center, {}
+            rows, frame_names(Z), max_events, tie_method, tol, center, {}
         )

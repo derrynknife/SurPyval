@@ -22,6 +22,8 @@ from typing import Any, TypeVar
 
 import numpy as np
 
+from surpyval.utils.ids import plain_ids
+
 F = TypeVar("F", bound=Callable[..., Any])
 
 
@@ -142,7 +144,7 @@ def degradation_readings(source: Any, what: str) -> tuple:
         _refuse_lost(data)
         store = one_measurement(data.m, what, data=True)
         units = (
-            list(data.ids)
+            plain_ids(data.ids)
             if data.ids is not None
             else list(range(len(data.x)))
         )
@@ -199,7 +201,9 @@ def data_censoring(source: Any, i: np.ndarray) -> dict | None:
         )
     data = source
     units = (
-        list(data.ids) if data.ids is not None else list(range(len(data.x)))
+        plain_ids(data.ids)
+        if data.ids is not None
+        else list(range(len(data.x)))
     )
     x = np.asarray(data.x, dtype=float)
     if x.ndim == 2:

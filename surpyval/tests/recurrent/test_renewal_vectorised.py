@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 
 import surpyval as surv
-from surpyval import handle_xicn
 from surpyval.recurrent import ARA, GeneralizedOneRenewal, GeneralizedRenewal
 from surpyval.recurrent.renewal.ara import ARAVirtualAges, ara_virtual_ages
 from surpyval.recurrent.renewal.generalized_one_renewal import (
@@ -22,6 +21,7 @@ from surpyval.recurrent.renewal.generalized_renewal import (
     _previous_in_item,
 )
 from surpyval.recurrent.renewal.renewal_model import event_positions
+from surpyval.utils.recurrent_utils import handle_xicn
 
 MEMORIES = [1, 2, 3, 5, 8, 9, 130, np.int64(4), np.inf]
 

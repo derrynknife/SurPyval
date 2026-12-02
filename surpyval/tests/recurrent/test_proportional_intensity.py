@@ -7,13 +7,13 @@ import warnings
 import numpy as np
 import pytest
 
-from surpyval import handle_xicn
 from surpyval.recurrent import (
     CrowAMSAA,
     Duane,
     ProportionalIntensityHPP,
     ProportionalIntensityNHPP,
 )
+from surpyval.utils.recurrent_utils import handle_xicn
 
 
 def test_proportional_intensity_left_censored_count_uses_entry():

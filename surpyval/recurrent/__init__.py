@@ -4,6 +4,7 @@ from .bayes import (
     BayesianRecurrence,
 )
 from .competing_risks import (
+    CauseSpecificAndersenGill,
     CauseSpecificMCF,
     CauseSpecificNHPP,
     CauseSpecificProportionalIntensity,

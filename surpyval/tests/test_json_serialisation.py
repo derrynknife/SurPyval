@@ -416,6 +416,7 @@ def _build(name):
         WeiLinWeissfeld,
     )
     from surpyval.recurrent.competing_risks import (
+        CauseSpecificAndersenGill,
         CauseSpecificMCF,
         CauseSpecificNHPP,
         CauseSpecificProportionalIntensity,
@@ -567,6 +568,15 @@ def _build(name):
                 baseline=CrowAMSAA,
             )
         ),
+        "cause_specific_andersen_gill": lambda: (
+            CauseSpecificAndersenGill.fit(
+                _recurrent_marked_data()[0],
+                (np.asarray(_recurrent_marked_data()[1]) % 3).astype(float),
+                i=_recurrent_marked_data()[1],
+                c=_recurrent_marked_data()[2],
+                e=_recurrent_marked_data()[3],
+            )
+        ),
         "joint_frailty": lambda: JointFrailty.fit(
             **JointFrailty.from_params(
                 (10.0, 1.2), (20.0, 1.5), 0.5, 1.0, beta=[0.5], gamma=[0.3]
@@ -585,6 +595,19 @@ def _build(name):
         ),
         "discrete_growth": lambda: LloydLipow.fit(
             [6, 5, 4, 3, 3, 2], [10, 10, 10, 10, 10, 10]
+        ),
+        "binomial_regression": lambda: surpyval.BinomialRegression.fit(
+            [3, 6, 11, 2],
+            [100, 100, 100, 80],
+            [[10.0, 0], [20, 1], [30, 0], [15, 1]],
+        ),
+        "discrete_time_regression": lambda: (
+            surpyval.DiscreteTimeRegression.fit(
+                [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2],
+                [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1],
+                [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0],
+                tl=[0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0],
+            )
         ),
         "mcf": lambda: NonParametricCounting.fit(
             np.array([5.0, 12.0, 20.0, 8.0, 15.0, 25.0]),
@@ -776,9 +799,12 @@ CASES = [
     "cause_specific_mcf",
     "cause_specific_nhpp",
     "cause_specific_proportional_intensity",
+    "cause_specific_andersen_gill",
     "joint_frailty",
     "shared_frailty",
     "discrete_growth",
+    "binomial_regression",
+    "discrete_time_regression",
     "mcf",
     "panel_count_mcf",
     "panel_count_regression",

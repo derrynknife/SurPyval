@@ -2,26 +2,36 @@
 # cumulative hazard) cure regression, surpyval.PromotionTimeCure.
 #
 # Writes surpyval/tests/reference/data/promotion_time_cure_r.json, which
-# surpyval/tests/univariate/regression/test_promotion_time_cure.py reads
-# when it is present (the test is skipped until then). For each fit: the
-# software, its version, the call, the estimates on the link scale with
-# their standard errors, the log-likelihood and the survival at fixed
-# times for two covariate rows; and the data, stored whole.
+# surpyval/tests/univariate/regression/test_promotion_time_cure.py
+# (test_against_flexsurvcure) reads. For each fit: the software, its
+# version, the call, the estimates on the link scale with their standard
+# errors, the log-likelihood, the survival at fixed times and the cure
+# fraction for two covariate rows, the Wald bounds on the cure fraction at
+# those rows; and the data, stored whole.
 #
 #     Rscript scripts/reference/reference_r_promotion_time_cure.R
 #
-# Run from the repository root. Needs flexsurv, flexsurvcure and
-# jsonlite. NOT RUN YET: written against the flexsurvcure 1.3 documentation
-# (mixture = FALSE, link = "loglog"); check the call on the first run.
+# Run from the repository root. Needs flexsurv, flexsurvcure and jsonlite
+# (first run with R 4.3.3, flexsurvcure 1.3.3).
 #
-# The model, AS ASSUMED HERE AND TO BE CONFIRMED ON THE FIRST RUN:
-# flexsurvcure's non-mixture model is S(t) = theta^F0(t), with theta the
-# cured fraction; if its link = "loglog" means theta = exp(-exp(eta)) (and
-# not the complementary log-log, theta = 1 - exp(-exp(eta))), then
+# The model. flexsurvcure's non-mixture model is S(t) = theta^F0(t), theta
+# the cured fraction (pnmixsurv), and link = "loglog" is
+# theta = exp(-exp(eta)) (flexsurvcure's inv.transforms), so
 # S(t) = exp(-exp(eta) F0(t)): SurPyval's promotion-time model with
-# log(theta_surpyval) = eta, the same coefficients and the same sign.
-# Check that on the first run (e.g. the fitted cure fraction against
-# exp(-theta) from SurPyval) before trusting the test.
+# log(theta_surpyval) = eta, covariates entering eta (flexsurv's location
+# parameter) with the same coefficients and sign. F0's parameters are on
+# flexsurv's scales (log shape, log scale; meanlog, log sdlog).
+#
+# Convergence. flexsurv's default optim (BFGS, reltol about 1.5e-8) stops
+# some 2e-6 short of the maximum of the log-likelihood here, which moves
+# the coefficients by about 2e-4; the fits are run to reltol = 1e-14, at
+# which R's log-likelihood equals SurPyval's to 1e-9.
+#
+# The cure fraction at a row is summary(type = "link"); its Wald bounds
+# are exp(-exp(eta +- 1.96 se)), eta = theta + b'z and se from vcov(fit)
+# (the delta method on the link scale, as SurPyval's
+# param_cb("theta", Z=...)). summary()'s own intervals are simulated and
+# are not used.
 #
 # The data: 500 units with a binary z1 and a normal z2 (seed 20261127).
 # Each carries a Poisson number of latent causes, mean
@@ -65,25 +75,37 @@ times <- c(2, 5, 10, 20, 40)
 
 fit_one <- function(dist, anc = NULL) {
     args <- list(Surv(time, status) ~ z1 + z2, data = d, dist = dist,
-                 link = "loglog", mixture = FALSE)
+                 link = "loglog", mixture = FALSE,
+                 control = list(reltol = 1e-14, maxit = 10000))
     if (!is.null(anc)) args$anc <- anc
     fit <- do.call(flexsurvcure, args)
     sm <- summary(fit, newdata = rows, t = times, type = "survival",
                   ci = FALSE, tidy = TRUE)
+    cure <- summary(fit, newdata = rows, type = "link", ci = FALSE,
+                    tidy = TRUE)$est
+    V <- vcov(fit)[c("theta", "z1", "z2"), c("theta", "z1", "z2")]
+    X <- cbind(1, as.matrix(rows))
+    eta <- drop(X %*% fit$res.t[c("theta", "z1", "z2"), "est"])
+    se_eta <- sqrt(rowSums((X %*% V) * X))
+    q <- qnorm(0.975)
     list(
         software = "R flexsurvcure",
         version = as.character(packageVersion("flexsurvcure")),
         call = paste0("flexsurvcure(Surv(time, status) ~ z1 + z2, dist = '",
                       dist, "', link = 'loglog', mixture = FALSE",
                       if (!is.null(anc)) ", anc = list(scale = ~ z1)" else "",
-                      ")"),
+                      ", control = list(reltol = 1e-14, maxit = 10000))"),
         names = rownames(fit$res.t),
         estimate = unname(fit$res.t[, "est"]),
         se = unname(fit$res.t[, "se"]),
         loglik = fit$loglik,
         times = times,
         rows = rows,
-        sf = sm$est
+        sf = sm$est,
+        convergence = fit$opt$convergence,
+        cure = cure,
+        cure_lower = exp(-exp(eta + q * se_eta)),
+        cure_upper = exp(-exp(eta - q * se_eta))
     )
 }
 

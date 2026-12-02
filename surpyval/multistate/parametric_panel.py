@@ -220,6 +220,41 @@ class _PanelFit:
     _omitted: list
 
     @classmethod
+    def fit_bayes(cls, *args: Any, **kwargs: Any) -> Any:
+        """Refuses: there is no Bayesian fit to states seen at visits yet.
+
+        The ``fit_bayes`` of :class:`ParametricMultiState` (and of the
+        regression) takes the spells between exactly known moves, which
+        panel data does not have; given visits it would read them as
+        spells. Use :meth:`fit` (the maximum-likelihood fit to the visits,
+        whose ``cb`` bounds the state occupation probabilities), or, where
+        each move's time is known, the spell model's ``fit_bayes``.
+        """
+        raise NotImplementedError(cls._no_bayes("fit_bayes"))
+
+    @classmethod
+    def fit_bayes_from_df(cls, *args: Any, **kwargs: Any) -> Any:
+        """Refuses, as :meth:`fit_bayes` does."""
+        raise NotImplementedError(cls._no_bayes("fit_bayes_from_df"))
+
+    @classmethod
+    def _no_bayes(cls, method: str) -> str:
+        spells = (
+            "ParametricMultiStateRegression"
+            if cls._regression
+            else "ParametricMultiState"
+        )
+        return (
+            f"{cls.__name__} has no {method}: a Bayesian fit to states seen "
+            "only at visits is not available. Use "
+            f"{cls.__name__}.fit (or fit_from_df), the maximum-likelihood "
+            "fit to the visits, whose cb bounds the state occupation "
+            "probabilities (from the delta method); or, where each move's "
+            f"time is known exactly, {spells}.fit_bayes on the spells "
+            "between moves."
+        )
+
+    @classmethod
     def _likelihood(
         cls,
         pdata: Any,

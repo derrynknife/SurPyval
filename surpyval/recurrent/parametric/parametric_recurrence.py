@@ -20,7 +20,7 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
-from surpyval.utils.model_data import event_data
+from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.recurrent_data import notes_text
 from surpyval.utils.rng import as_generator
@@ -89,7 +89,9 @@ class ParametricRecurrenceModel(
     bounds: tuple
     support: tuple
     name: str
-    data: Any
+    #: The fitted histories as a SurpyvalData with units i
+    #: (``_event_data`` keeps what the fits work on).
+    data = RecurrentData()
     mcf_hat: "np.ndarray"
     how: str
     res: Any

@@ -17,6 +17,7 @@ import pandas as pd
 import pytest
 
 import surpyval as sp
+from surpyval.utils.recurrent_utils import handle_xicn
 
 DAYS = np.array([1.0, 2, 3, 5, 8, 13])
 TD_S = pd.to_timedelta(DAYS, unit="D")  # timedelta64[s]
@@ -68,7 +69,7 @@ def test_dates_are_refused():
         (lambda: sp.Weibull.fit(DAYS, tr=TD_S * 2), "tr"),
         (lambda: sp.CoxPH.fit(TD_S, Z=np.arange(6.0)), "x"),
         (lambda: sp.WeibullPH.fit(TD_S, Z=np.arange(6.0)), "x"),
-        (lambda: sp.handle_xicn(TD_S, i=[1, 1, 1, 2, 2, 2]), "x"),
+        (lambda: handle_xicn(TD_S, i=[1, 1, 1, 2, 2, 2]), "x"),
         (
             lambda: sp.Weibull.fit_from_df(
                 pd.DataFrame({"x": TD_S}), x_col="x"

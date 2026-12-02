@@ -44,6 +44,7 @@ from surpyval.test_planning._checks import (
     check_probability,
 )
 from surpyval.test_planning._serialise import dataclass_dict
+from surpyval.utils.model_data import event_data
 from surpyval.utils.validation import check_alpha_ci
 
 __all__ = [
@@ -124,7 +125,7 @@ def _plot_model_mtbf(ax: Any, model: Any, end: float) -> None:
             "example surpyval.CrowAMSAA.fit(...)), got "
             f"{type(model).__name__}."
         )
-    data = getattr(model, "data", None)
+    data = event_data(model)
     last = end
     if data is not None and hasattr(data, "x"):
         x = np.asarray(data.x, dtype=float)

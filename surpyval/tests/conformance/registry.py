@@ -345,7 +345,6 @@ OUT_OF_SCOPE: dict[str, str] = {
     # data, schedules and result records
     "surpyval.SurpyvalData": _DATA,
     "surpyval.NevadaTable": _DATA,
-    "surpyval.EventHistoryData": _DATA,
     "surpyval.ItemHistory": _DATA,
     "surpyval.ItemLifetime": _DATA,
     "surpyval.Measurements": _DATA,
@@ -384,6 +383,18 @@ OUT_OF_SCOPE: dict[str, str] = {
         "and exposures, covered by tests/univariate/test_pooled_rate.py), "
         "not a model of times"
     ),
+    # Failures out of demands with covariates: a model of a probability
+    # per demand, not of times (no sf, hazard, censoring or truncation for
+    # the battery to run); its fits, every bound, refusals, saving and the
+    # metamorphic properties are in tests/univariate/test_binomial_
+    # regression.py, and R's glm in tests/reference.
+    "surpyval.BinomialRegression": (
+        "a regression of failures out of demands, not of xcnt data "
+        "(tests/univariate/test_binomial_regression.py)"
+    ),
+    "surpyval.BinomialRegressionModel": (
+        _RESULT + ": the fitted binomial regression"
+    ),
     "surpyval.AdjustedCurves": _RESULT,
     "surpyval.univariate.nonparametric.NonParametricPlot": (
         "what plot_nonparametric drew (a figure and its counts), not a model"
@@ -406,6 +417,26 @@ OUT_OF_SCOPE: dict[str, str] = {
     "surpyval.univariate.regression.PenaltyPath": (
         "what penalty_path fitted (one penalised model per penalty), not a "
         "model"
+    ),
+    "surpyval.sure_screening": _FUNCTION,
+    "surpyval.univariate.regression.sure_screening": _FUNCTION,
+    "surpyval.Screening": (
+        "what sure_screening ranked and kept (the covariates' marginal "
+        "utilities), not a model"
+    ),
+    "surpyval.univariate.regression.Screening": (
+        "what sure_screening ranked and kept (the covariates' marginal "
+        "utilities), not a model"
+    ),
+    "surpyval.stability_selection": _FUNCTION,
+    "surpyval.univariate.regression.stability_selection": _FUNCTION,
+    "surpyval.StabilitySelection": (
+        "what stability_selection found (selection frequencies over "
+        "subsamples), not a model"
+    ),
+    "surpyval.univariate.regression.StabilitySelection": (
+        "what stability_selection found (selection frequencies over "
+        "subsamples), not a model"
     ),
     "surpyval.LikelihoodContour": _RESULT,
     "surpyval.univariate.parametric.ParametricBootstrap": _RESULT,
@@ -456,7 +487,6 @@ OUT_OF_SCOPE["surpyval.degradation.SplinePath"] = (
 # date and skipped by the completeness scan (DATED_DATA_FUNCTIONS).
 for _fn in (
     "round_sig",
-    "handle_xicn",
     "fit_best",
     "forecast",
     "from_dict",
@@ -587,12 +617,14 @@ for _fn in (
 for _result in (
     "AcceleratedTestPlan",
     "DemonstrationPlan",
+    "DixonMoodEstimate",
     "IdealisedGrowthCurve",
     "PM2ContinuousPlan",
     "PM2DiscretePlan",
     "GroupSequentialDesign",
     "LifeTestPlan",
     "LogrankGroupSequentialDesign",
+    "NeyerLevel",
     "PowerCalculation",
     "SequentialDemonstrationTest",
     "SequentialMTBFTest",
@@ -613,6 +645,7 @@ for _fn in (
     "demonstration_sample_size",
     "demonstration_test_multiple",
     "demonstration_test_time",
+    "dixon_mood",
     "group_sequential_design",
     "growth_demonstration_probability",
     "growth_test_time",
@@ -626,6 +659,7 @@ for _fn in (
     "mtbf_demonstration_plan",
     "mtbf_pass_probability",
     "mtbf_test_time",
+    "neyer_next_level",
     "noninferiority_design",
     "pm2_continuous",
     "pm2_discrete",
@@ -633,8 +667,14 @@ for _fn in (
     "rmst_design",
     "sequential_demonstration_test",
     "sequential_mtbf_test",
+    "up_and_down_next_level",
 ):
     OUT_OF_SCOPE[f"surpyval.test_planning.{_fn}"] = _FUNCTION
+# The go/no-go fit returns a registered distribution (Normal, Logistic,
+# LogNormal or LogLogistic) fitted to left and right censored thresholds.
+OUT_OF_SCOPE["surpyval.test_planning.sensitivity_fit"] = (
+    _FUNCTION + " (returns a registered distribution's fit)"
+)
 
 # The Bayesian fits' building blocks: the likelihood, the posterior and the
 # priors (the model, BayesianParametric, is registered).

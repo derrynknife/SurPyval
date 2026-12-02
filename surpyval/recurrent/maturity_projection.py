@@ -36,9 +36,15 @@ times, the test has found most of what there is to find and
 :math:`\\theta` is near 1; when most were seen once, much is still hidden.
 Each refuses data with no repeated mode, where that cannot be judged.
 
-These are the many-modes (``k`` to infinity) forms, the ones the handbook
-recommends for complex systems; the finite-``k`` forms and the
-method-of-moments estimates are not built.
+By default these are the many-modes (``k`` to infinity) forms, the ones
+the handbook recommends for complex systems. Each function also takes
+``k``, the number of modes in the population (seen or not), for the
+finite-``k`` form: ``k`` modes whose rates are a gamma sample (or whose
+chances are a beta sample), the modes not seen being the rest of the
+``k``. Each finite-``k`` result tends to the many-modes one as ``k``
+grows. The two Stein models also take ``estimator="moments"``, the
+method-of-moments estimate of the shrinkage, in place of the maximum
+likelihood one.
 
 Each record's ``*_cb`` methods give parametric bootstrap bounds: the whole
 test is simulated again from the fitted mode population (which modes
@@ -72,6 +78,43 @@ __all__ = [
 
 def _reciprocal(value: float) -> float:
     return float(np.inf) if value <= 0 else float(1.0 / value)
+
+
+_ESTIMATORS = ("mle", "moments")
+
+
+def _modes_total(k: Any, seen: int, what: str) -> int | None:
+    """``k``, the number of modes in the population, checked: ``None``
+    (many modes) or a whole number at least the ``seen`` modes."""
+    if k is None:
+        return None
+    if (
+        isinstance(k, bool)
+        or not isinstance(k, (int, float, np.integer, np.floating))
+        or not np.isfinite(k)
+        or not float(k).is_integer()
+    ):
+        raise ValueError(
+            f"k, the number of {what} in the population (seen or not), must "
+            f"be a whole number, or None for the many-modes form; got {k!r}."
+        )
+    if k < seen:
+        raise ValueError(
+            f"k, the number of {what} in the population (seen or not), "
+            f"cannot be fewer than the {seen} seen; got {k!r}. Give k of at "
+            f"least {seen}, or None for the many-modes form."
+        )
+    return int(k)
+
+
+def _check_estimator(estimator: Any) -> None:
+    check_option(
+        "estimator",
+        estimator,
+        _ESTIMATORS,
+        "'mle' is the maximum likelihood estimate of the shrinkage, "
+        "'moments' the method-of-moments one.",
+    )
 
 
 def _missing(label: Any) -> bool:
@@ -205,6 +248,15 @@ class AMPMProjection:
     mean_fef : float
         The mean fix-effectiveness factor of the B modes seen,
         :math:`\\mu_d`.
+    k : int or None
+        The number of B modes in the population, seen or not, for the
+        finite-``k`` form; ``None`` for the many-modes limit.
+    shape : float
+        The shape of the gamma population of B-mode rates, each mode's
+        rate gamma with this shape and scale ``beta`` (the handbook's
+        :math:`\\alpha_K + 1`); 0 in the many-modes limit, where
+        :math:`\\lambda_B = k\\, \\mathrm{shape}\\, \\beta` is held
+        as ``k`` grows.
 
     Examples
     --------
@@ -225,27 +277,36 @@ class AMPMProjection:
     lambda_A: float
     lambda_B: float
     mean_fef: float
+    k: int | None = None
+    shape: float = 0.0
 
     def expected_modes(self, t: npt.ArrayLike) -> Any:
         """The expected number of distinct B modes seen by ``t``,
-        :math:`(\\lambda_B / \\beta) \\ln(1 + \\beta t)`; at ``T`` it is the
-        number seen."""
+        :math:`(\\lambda_B / \\beta) \\ln(1 + \\beta t)` (with ``k``
+        modes, :math:`k [1 - (1 + \\beta t)^{-\\mathrm{shape}}]`); at ``T``
+        it is the number seen."""
         t = np.asarray(t, dtype=float)
+        if self.k is not None:
+            return -self.k * np.expm1(-self.shape * np.log1p(self.beta * t))
         return self.lambda_B / self.beta * np.log1p(self.beta * t)
 
     def new_mode_intensity(self, t: npt.ArrayLike) -> Any:
         """The rate at which new B modes turn up at ``t``,
-        :math:`h(t) = \\lambda_B / (1 + \\beta t)`: also the intensity of
-        the B modes not yet seen by ``t``."""
+        :math:`h(t) = \\lambda_B / (1 + \\beta t)` (with ``k`` modes,
+        :math:`\\lambda_B (1 + \\beta t)^{-(\\mathrm{shape} + 1)}`): also the
+        intensity of the B modes not yet seen by ``t``."""
         t = np.asarray(t, dtype=float)
-        return self.lambda_B / (1 + self.beta * t)
+        return _ampm_h(self.lambda_B, self.beta, self.shape, self.k, t)
 
     def maturity(self, t: npt.ArrayLike) -> Any:
         """The expected fraction of the B modes' initial intensity in
-        modes seen by ``t``, :math:`\\beta t / (1 + \\beta t)`: the most
-        that fixing what has been seen can remove, however good the
+        modes seen by ``t``, :math:`\\beta t / (1 + \\beta t)` (with ``k``
+        modes, :math:`1 - (1 + \\beta t)^{-(\\mathrm{shape} + 1)}`): the
+        most that fixing what has been seen can remove, however good the
         fixes."""
         t = np.asarray(t, dtype=float)
+        if self.k is not None:
+            return -np.expm1(-(self.shape + 1) * np.log1p(self.beta * t))
         return self.beta * t / (1 + self.beta * t)
 
     def intensity(self, t: npt.ArrayLike) -> Any:
@@ -476,6 +537,11 @@ class AMPMProjection:
             "seen {:.1%} of their intensity".format(
                 self.lambda_B, self.beta, float(self.maturity(self.T))
             ),
+            "Population       : {}".format(
+                "many B modes"
+                if self.k is None
+                else f"k = {self.k} B modes, shape {self.shape:.4g}"
+            ),
             "                   {:>12} {:>12}".format("intensity", "MTBF"),
         ]
         for label, rate in (
@@ -522,12 +588,109 @@ def _ampm_beta(first: np.ndarray, T: float) -> float:
     return float(np.exp(optimize.brentq(score, lo, hi, xtol=1e-14)))
 
 
+def _ampm_h(
+    lam_b: float, beta: float, shape: float, k: int | None, t: Any
+) -> Any:
+    """The intensity of the B modes not seen by ``t``. Many modes:
+    :math:`\\lambda_B / (1 + \\beta t)`. ``k`` modes: :math:`\\lambda_B (1 +
+    \\beta t)^{-(\\mathrm{shape} + 1)}`, or at the edge ``beta = 0`` (every
+    mode at the one rate :math:`\\lambda_B / k`) :math:`\\lambda_B
+    e^{-\\lambda_B t / k}`."""
+    if k is None:
+        return lam_b / (1 + beta * t)
+    if lam_b == 0:
+        return np.zeros_like(np.asarray(t, dtype=float))
+    if beta == 0:
+        return lam_b * np.exp(-lam_b / k * t)
+    return lam_b * np.exp(-(shape + 1) * np.log1p(beta * t))
+
+
+def _ampm_finite_condition(first: np.ndarray, T: float, k: int) -> bool:
+    """Whether the first occurrences thin out enough for ``k`` modes: the
+    profile likelihood rises from ``beta = 0`` (every mode at one rate)
+    when :math:`m \\sum t_i^2 + (k - m) m T^2 > 2 \\sum t_i [\\sum t_i + (k -
+    m) T]`."""
+    m = first.size
+    s1 = float(np.sum(first))
+    s2 = float(np.sum(first**2))
+    return m * (s2 + (k - m) * T**2) > 2 * s1 * (s1 + (k - m) * T)
+
+
+def _ampm_finite(first: np.ndarray, T: float, k: int) -> tuple[float, float]:
+    """The maximum likelihood ``(beta, shape)`` of ``k`` modes with gamma
+    rates from the first occurrences of the ``m`` seen: each mode's first
+    occurrence is Lomax, :math:`P(\\tau > t) = (1 + \\beta t)^{-s}`, and the
+    ``k - m`` not seen are censored at ``T``. For each ``beta`` the shape's
+    maximum is :math:`s = m / D`, :math:`D = \\sum \\ln(1 + \\beta t_i) + (k -
+    m) \\ln(1 + \\beta T)`; the profile in ``beta`` can have two maxima, so a
+    grid over its log finds the higher before it is refined. Call only
+    where :func:`_ampm_finite_condition` holds; raises ``ValueError``
+    where the maximum runs to the top of the search (first occurrences
+    bunched at the start)."""
+    m = first.size
+
+    def profile(b: Any) -> Any:
+        b = np.asarray(b, dtype=float)[..., None]
+        logs = np.log1p(b * first)
+        d = np.sum(logs, axis=-1) + (k - m) * np.log1p(b[..., 0] * T)
+        return -m * np.log(d) + m * np.log(b[..., 0]) - np.sum(logs, axis=-1)
+
+    def slope(log_b: float) -> float:
+        b = np.exp(log_b)
+        d = np.sum(np.log1p(b * first)) + (k - m) * np.log1p(b * T)
+        bt = b * first / (1 + b * first)
+        dd = np.sum(bt) + (k - m) * b * T / (1 + b * T)
+        return float(m - m * dd / d - np.sum(bt))
+
+    grid = np.linspace(np.log(1e-8 / T), np.log(1e12 / T), 400)
+    j = int(np.argmax(profile(np.exp(grid))))
+    if j == grid.size - 1:
+        raise ValueError(
+            "The AMPM's beta has no finite estimate for these first "
+            "occurrences (they bunch at the start of the test)."
+        )
+    lo, hi = grid[max(j - 1, 0)], grid[j + 1]
+    if slope(lo) > 0 > slope(hi):
+        log_b = optimize.brentq(slope, lo, hi, xtol=1e-14, rtol=1e-15)
+    else:  # the grid's best point is within rounding of the maximum
+        log_b = grid[j]
+    beta = float(np.exp(log_b))
+    d = np.sum(np.log1p(beta * first)) + (k - m) * np.log1p(beta * T)
+    return beta, float(m / d)
+
+
+def _ampm_refuse_finite(first: np.ndarray, T: float, k: int) -> None:
+    """Refuse ``k`` modes whose first occurrences do not thin out enough,
+    naming the condition and the least ``k`` that meets it."""
+    m = first.size
+    s1, s2 = float(np.sum(first)), float(np.sum(first**2))
+    rule = (
+        f"With k = {k} B modes the AMPM has an estimate only when the "
+        "first occurrences t_i of the m modes seen thin out enough: "
+        "m sum(t_i^2) + (k - m) m T^2 > 2 sum(t_i) (sum(t_i) + (k - m) T)"
+    )
+    if m * T <= 2 * s1:
+        raise ValueError(
+            f"{rule}, which no k meets here: their mean ({s1 / m:.4g}) is "
+            f"not below half the test ({T / 2:.4g}). Test longer, or use "
+            "CrowAMSAA.projection."
+        )
+    least = m + (2 * s1**2 - m * s2) / (T * (m * T - 2 * s1))
+    raise ValueError(
+        f"{rule}, here when k > {least:.6g}. Give k of at least "
+        f"{int(np.floor(least)) + 1}, or k=None (the many-modes form), or "
+        "use CrowAMSAA.projection."
+    )
+
+
 def ampm_projection(
     x: npt.ArrayLike,
     modes: npt.ArrayLike,
     fef: dict,
     c: npt.ArrayLike | None = None,
     i: npt.ArrayLike | None = None,
+    *,
+    k: int | None = None,
 ) -> AMPMProjection:
     """
     The AMSAA maturity projection model (AMPM), its many-modes form
@@ -561,6 +724,26 @@ def ampm_projection(
     exists only when the first occurrences thin out, their mean below
     ``T / 2``; otherwise the call refuses.
 
+    With ``k`` (MIL-HDBK-189C section 6.3.4.7), the B modes are ``k`` in
+    all, each rate a gamma variate of shape ``s`` and scale
+    :math:`\\beta`, so each mode's first occurrence is Lomax,
+    :math:`P(\\tau > t) = (1 + \\beta t)^{-s}`. :math:`\\beta` and ``s``
+    maximise the likelihood of the ``m`` first occurrences with the
+    ``k - m`` modes not seen censored at ``T``, and
+
+    .. math::
+        \\lambda_B = k s \\beta, \\quad
+        h(t) = \\lambda_B (1 + \\beta t)^{-(s + 1)}, \\quad
+        \\mu(t) = k [1 - (1 + \\beta t)^{-s}],
+
+    with :math:`\\rho(t)` as above. As ``k`` grows (``s`` falling as
+    :math:`\\lambda_B / (k \\beta)`) these are the many-modes forms. The
+    estimate exists when :math:`m \\sum t_i^2 + (k - m) m T^2 > 2 \\sum t_i
+    [\\sum t_i + (k - m) T]`, which needs the first occurrences to thin out
+    more than the many-modes form does (it is that form's condition as
+    ``k`` grows); otherwise the call refuses, naming the least ``k`` that
+    meets it.
+
     Parameters
     ----------
     x : array_like
@@ -578,6 +761,10 @@ def ampm_projection(
         The system of each row: one system only (the first occurrences
         are on one test clock; for several systems, give the cumulative
         test time of the fleet as ``x``).
+    k : int, optional
+        Keyword only: the number of B modes in the population, seen or
+        not (at least the number seen), for the finite-``k`` form; ``None``
+        (the default) for the many-modes form.
 
     Returns
     -------
@@ -593,6 +780,9 @@ def ampm_projection(
     >>> result = ampm_projection(x, modes, fef, c=[0] * 11 + [1])
     >>> round(result.projected_mtbf, 2), round(result.growth_potential_mtbf, 2)
     (50.12, 66.58)
+    >>> finite = ampm_projection(x, modes, fef, c=[0] * 11 + [1], k=8)
+    >>> round(finite.projected_mtbf, 2), round(finite.growth_potential_mtbf, 2)
+    (54.31, 72.84)
     """
     t_ev, m_ev, T, systems = _events(x, modes, c, i)
     if systems != 1:
@@ -612,8 +802,16 @@ def ampm_projection(
     n_i = np.array([np.sum(m_ev == m) for m in labels], dtype=float)
     first = np.array([t_ev[m_ev == m].min() for m in labels], dtype=float)
     d_i = np.array([factors[m] for m in labels], dtype=float)
-    beta = _ampm_beta(first, T)
     m = len(labels)
+    k_b = _modes_total(k, m, "B modes")
+    if k_b is None:
+        beta = _ampm_beta(first, T)
+        shape, lam_b = 0.0, float(m * beta / np.log1p(beta * T))
+    else:
+        if not _ampm_finite_condition(first, T, k_b):
+            _ampm_refuse_finite(first, T, k_b)
+        beta, shape = _ampm_finite(first, T, k_b)
+        lam_b = float(k_b * shape * beta)
     n_b = int(n_i.sum())
     table = pd.DataFrame(
         {"failures": n_i.astype(int), "first": first, "fef": d_i},
@@ -625,8 +823,10 @@ def ampm_projection(
         modes=table,
         beta=beta,
         lambda_A=float((t_ev.size - n_b) / T),
-        lambda_B=float(m * beta / np.log1p(beta * T)),
+        lambda_B=lam_b,
         mean_fef=float(d_i.mean()),
+        k=k_b,
+        shape=shape,
     )
 
 
@@ -645,6 +845,73 @@ def _stein_y(N: float, m: int) -> float:
     while f(hi) > 0:
         hi *= 2.0
     return float(optimize.brentq(f, 1e-300, hi, xtol=1e-14, rtol=1e-15))
+
+
+def _overdispersed(counts: np.ndarray, k: int, trials: float) -> bool:
+    """Whether the counts of ``k`` modes (those not listed being 0) are
+    more spread than one rate (or chance) for every mode gives:
+    :math:`k \\sum N_i (N_i - 1) > N^2 (1 - 1/T)` (``trials = inf`` for
+    Poisson counts). Where it fails, the maximum likelihood and the
+    moments estimates of the shrinkage are 0, on the edge."""
+    N = float(counts.sum())
+    spread = float(np.sum(counts * (counts - 1)))
+    return k * spread > N**2 * (1 - 1 / trials)
+
+
+def _stein_y_finite(counts: np.ndarray, k: int) -> float:
+    """``beta T`` of ``k`` modes with gamma rates, the maximum likelihood
+    estimate from their negative binomial counts (``k - m`` of them 0).
+    The mean's estimate is ``N / k``; the shape ``a`` is the root of
+    :math:`\\sum_i [\\psi(a + N_i) - \\psi(a)] = k \\ln(1 + N / (k a))`, unique
+    where :func:`_overdispersed` holds, and ``beta T = N / (k a)``."""
+    N = float(counts.sum())
+    # sum_i [psi(a + N_i) - psi(a)] = sum_j #(N_i > j) / (a + j)
+    j = np.arange(int(counts.max()))
+    above = np.sum(counts[:, None] > j[None, :], axis=0)
+
+    def score(log_y: float) -> float:
+        a = N / (k * np.exp(log_y))
+        return float(np.sum(above / (a + j)) - k * np.log1p(np.exp(log_y)))
+
+    # the score falls through 0 once, from below (small y) to above
+    lo = hi = np.log(_stein_moments_y(counts, k))
+    for _ in range(200):  # bounded: the score is negative as y -> 0
+        if score(lo) < 0:
+            break
+        lo -= 1.0
+    else:
+        return 0.0
+    while score(hi) < 0:
+        hi += 1.0
+    return float(np.exp(optimize.brentq(score, lo, hi, xtol=1e-14)))
+
+
+def _stein_moments_y(counts: np.ndarray, k: int | None) -> float:
+    """``beta T`` by the method of moments: the counts' mean ``N / k``
+    and the mean of their squares, :math:`\\sum N_i^2 / k`, matched to
+    the negative binomial's, :math:`\\beta T = [\\sum N_i (N_i - 1) - N^2 /
+    k] / N`; with many modes, :math:`\\sum N_i (N_i - 1) / N`."""
+    N = float(counts.sum())
+    spread = float(np.sum(counts * (counts - 1)))
+    return (spread - (0.0 if k is None else N**2 / k)) / N
+
+
+def _stein_shrink_y(
+    counts: np.ndarray, k: int | None, estimator: str
+) -> float:
+    """``beta T`` for the shrinkage :math:`\\theta = \\beta T / (1 + \\beta
+    T)`, with 0 on the edge (no mode repeats, or with ``k`` modes the
+    counts not overdispersed)."""
+    N, m = float(counts.sum()), counts.size
+    if m == 0 or N <= m:
+        return 0.0
+    if k is not None and not _overdispersed(counts, k, np.inf):
+        return 0.0
+    if estimator == "moments":
+        return _stein_moments_y(counts, k)
+    if k is None:
+        return _stein_y(N, m)
+    return _stein_y_finite(counts, k)
 
 
 @dataclass(frozen=True)
@@ -672,10 +939,17 @@ class SteinProjection:
         The intensity of the A modes (``a_modes``), ``N_A / T``; 0 with
         one classification.
     unseen_intensity : float
-        The intensity of the modes not seen, :math:`(1 - \\theta) N / T`.
+        The intensity of the modes not seen, :math:`(1 - \\theta) N / T`
+        (with ``k`` modes, :math:`(k - m)(1 - \\theta) N / (k T)`).
     projected_intensity : float
     initial_intensity : float
         The intensity before any fix, ``N / T`` over every mode.
+    k : int or None
+        The number of modes the shrinkage is fitted to (the B modes with
+        ``a_modes``), seen or not, for the finite-``k`` form; ``None`` for
+        the many-modes limit.
+    estimator : str
+        ``"mle"`` (maximum likelihood) or ``"moments"``.
 
     Examples
     --------
@@ -698,6 +972,8 @@ class SteinProjection:
     unseen_intensity: float
     projected_intensity: float
     initial_intensity: float
+    k: int | None = None
+    estimator: str = "mle"
 
     @property
     def projected_mtbf(self) -> float:
@@ -742,9 +1018,19 @@ class SteinProjection:
         are the estimate less the percentiles of the replicates' errors, on
         the log of the intensity. It closes up as the test lengthens.
         ``target="expected"`` bounds the model's expected projected
-        intensity over tests like this one (the percentiles of the
-        replicates' estimates), which stays as wide as the spread of the
-        mode population's total.
+        intensity over tests like this one, which stays as wide as the
+        spread of the mode population's total. The bounds come from the
+        replicates' errors on the log of the intensity, as for the
+        realised target, each against the fitted model's own expected
+        value, :math:`\\lambda_A + \\lambda_B - \\bar d \\lambda_B \\beta T /
+        (1 + \\beta T)` (:math:`\\bar d` the mean factor of the B modes seen;
+        with ``k`` modes, :math:`\\lambda_A + \\lambda_B - \\bar d
+        [\\lambda_B - h(T)]`, :math:`h(T) = \\lambda_B (1 + \\beta
+        T)^{-(a + 1)}` and ``a`` each mode's gamma shape). The
+        projection's error is skewed to the low side on that scale, so the
+        percentiles of the replicates' estimates (the plain percentile
+        bootstrap) put the upper bound too low (84.5% for a nominal 90% in
+        the calibration study).
 
         Held fixed: the assessed factors themselves (not perturbed: they
         are a judgement, not a result of the test), the A-mode list and the
@@ -769,6 +1055,10 @@ class SteinProjection:
         est, real = _stein_draws(
             self, int(n_boot), as_generator(random_state), target == "realised"
         )
+        if real is None:
+            # the expected target's value in the fitted model, the same
+            # for every replicate: the bootstrap of the error on the log
+            real = np.full_like(est, _stein_expected(self))
         point = np.array([self.projected_intensity])
         return _boot_bounds(point, est, real, tail, bound, (), "log")
 
@@ -808,7 +1098,10 @@ class SteinProjection:
             "Modes seen       : {} ({} failures)".format(
                 len(self.modes), int(self.modes["failures"].sum())
             ),
-            f"Shrinkage        : theta = {self.theta:.4g}",
+            f"Shrinkage        : theta = {self.theta:.4g} ({self.estimator})",
+            "Population       : {}".format(
+                "many modes" if self.k is None else f"k = {self.k} modes"
+            ),
             f"Unseen modes     : {self.unseen_intensity:.4g}",
             "                   {:>12} {:>12}".format("intensity", "MTBF"),
             "{:<17}: {:>12.4g} {:>12.4g}".format(
@@ -828,6 +1121,9 @@ def ampm_stein_projection(
     c: npt.ArrayLike | None = None,
     i: npt.ArrayLike | None = None,
     a_modes: Any = None,
+    *,
+    k: int | None = None,
+    estimator: str = "mle",
 ) -> SteinProjection:
     """
     The AMPM-Stein projection, its many-modes form (MIL-HDBK-189C section
@@ -857,6 +1153,30 @@ def ampm_stein_projection(
     :math:`N_A / T + \\sum_{\\mathrm{seen\\ B}} (1 - d_i) \\theta_B N_i / T
     + (1 - \\theta_B) N_B / T`, :math:`\\theta_B` from the B modes alone.
 
+    With ``k`` (MIL-HDBK-00189A section 7.7.5), the modes are ``k`` in
+    all (the B modes, with ``a_modes``), each rate a gamma variate, and
+    the counts of the ``k`` (``k - m`` of them 0) are negative binomial.
+    Each mode's rate is shrunk towards the mean :math:`N / (k T)`, so the
+    modes not seen share :math:`(k - m)(1 - \\theta) N / (k T)` and a seen
+    mode is fixed from :math:`\\theta N_i / T + (1 - \\theta) N / (k T)`:
+
+    .. math::
+        \\rho_S = \\sum_{\\mathrm{seen}} (1 - d_i) \\left[\\theta
+        \\frac{N_i}{T} + (1 - \\theta) \\frac{N}{k T}\\right]
+        + (k - m)(1 - \\theta) \\frac{N}{k T}.
+
+    :math:`\\theta = \\beta T / (1 + \\beta T)` again, :math:`\\beta` the
+    gamma population's scale by maximum likelihood (its mean rate's
+    estimate is :math:`N / (k T)`). The estimate exists when the counts
+    are more spread than one rate for every mode would give,
+    :math:`k > N^2 / \\sum N_i (N_i - 1)`; otherwise the call refuses,
+    naming the least ``k``. As ``k`` grows these are the many-modes forms.
+
+    ``estimator="moments"`` (MIL-HDBK-00189A section 7.7.6) matches the
+    counts' mean and mean square to the negative binomial's instead:
+    :math:`\\beta T = [\\sum N_i (N_i - 1) - N^2 / k] / N`, with many modes
+    :math:`\\sum N_i (N_i - 1) / N`. It exists under the same condition.
+
     Parameters
     ----------
     x, modes, c, i : array_like
@@ -866,6 +1186,12 @@ def ampm_stein_projection(
         The fix-effectiveness factor, in [0, 1], of each mode to be fixed.
     a_modes : iterable, optional
         Modes classified as A modes (not to be fixed) before the test.
+    k : int, optional
+        Keyword only: the number of modes the shrinkage is fitted to (the
+        B modes, with ``a_modes``), seen or not, for the finite-``k``
+        form; ``None`` (the default) for the many-modes form.
+    estimator : str, optional
+        Keyword only: ``"mle"`` (the default) or ``"moments"``.
 
     Returns
     -------
@@ -881,7 +1207,11 @@ def ampm_stein_projection(
     >>> result = ampm_stein_projection(x, modes, fef, c=[0] * 11 + [1])
     >>> round(result.theta, 4), round(result.projected_mtbf, 2)
     (0.5704, 52.2)
+    >>> finite = ampm_stein_projection(x, modes, fef, c=[0] * 11 + [1], k=20)
+    >>> round(finite.theta, 4), round(finite.projected_mtbf, 2)
+    (0.3311, 51.57)
     """
+    _check_estimator(estimator)
     t_ev, m_ev, T_end, systems = _events(x, modes, c, i)
     T = T_end * systems
     seen = list(dict.fromkeys(m_ev.tolist()))
@@ -914,12 +1244,32 @@ def ampm_stein_projection(
             "how much is unseen (its estimate is infinite). Test longer, "
             "or use ampm_projection or CrowAMSAA.projection."
         )
-    y = _stein_y(N_b, m_b)
+    what = "B modes" if a_set else "modes"
+    k_b = _modes_total(k, m_b, what)
+    if k_b is not None and not _overdispersed(n_i[b], k_b, np.inf):
+        spread = float(np.sum(n_i[b] * (n_i[b] - 1)))
+        least = N_b**2 / spread
+        raise ValueError(
+            f"With k = {k_b} {what} the Stein shrinkage has an estimate only "
+            "when the counts are more spread than one rate for every mode "
+            f"would give: k > N^2 / sum(N_i (N_i - 1)) = {least:.6g} (N = "
+            f"{int(N_b)} failures). Give k of at least "
+            f"{int(np.floor(least)) + 1}, or k=None (the many-modes form), "
+            "or use ampm_projection or CrowAMSAA.projection."
+        )
+    y = _stein_shrink_y(n_i[b], k_b, estimator)
     theta = y / (1 + y)
-    shrunk = np.where(b, theta * n_i / T, n_i / T)
+    # each B mode's rate is shrunk towards the mean, N_B / (k T); with
+    # many modes that mean is 0 for a seen mode and the modes not seen
+    # share (1 - theta) N_B / T
+    mean = 0.0 if k_b is None else N_b / (k_b * T)
+    shrunk = np.where(b, theta * n_i / T + (1 - theta) * mean, n_i / T)
     projected_i = (1 - d_i) * shrunk
     lambda_a = float(n_i[is_a].sum() / T)
-    unseen = float((1 - theta) * N_b / T)
+    if k_b is None:
+        unseen = float((1 - theta) * N_b / T)
+    else:
+        unseen = float((k_b - m_b) * (1 - theta) * mean)
     table = pd.DataFrame(
         {
             "kind": np.where(is_a, "A", "B"),
@@ -941,6 +1291,8 @@ def ampm_stein_projection(
         unseen_intensity=unseen,
         projected_intensity=float(projected_i[b].sum() + lambda_a + unseen),
         initial_intensity=float(n_i.sum() / T),
+        k=k_b,
+        estimator=estimator,
     )
 
 
@@ -974,6 +1326,15 @@ class DiscreteSteinProjection:
         :math:`\\exp[-(1 - \\theta) N / T]`.
     projected_reliability : float
         The chance a trial succeeds once the seen modes are fixed.
+    k : int or None
+        The number of modes in the population, seen or not, for the
+        finite-``k`` form; ``None`` for the many-modes limit.
+    estimator : str
+        ``"mle"`` (maximum likelihood) or ``"moments"``.
+    shape : float
+        With ``k`` modes, each mode's chance is
+        :math:`\\mathrm{Beta}(a, n - a)`: this is ``a``; 0 in the
+        many-modes limit.
 
     Examples
     --------
@@ -993,6 +1354,9 @@ class DiscreteSteinProjection:
     initial_reliability: float
     unseen_reliability: float
     projected_reliability: float
+    k: int | None = None
+    estimator: str = "mle"
+    shape: float = 0.0
 
     # -- bounds ------------------------------------------------------------
 
@@ -1064,8 +1428,11 @@ class DiscreteSteinProjection:
             "Modes seen       : {} ({} failures)".format(
                 len(self.modes), int(self.modes["failures"].sum())
             ),
-            "Shrinkage        : theta = {:.4g} (n = {:.4g})".format(
-                self.theta, self.pseudo_trials
+            "Shrinkage        : theta = {:.4g} (n = {:.4g}, {})".format(
+                self.theta, self.pseudo_trials, self.estimator
+            ),
+            "Population       : {}".format(
+                "many modes" if self.k is None else f"k = {self.k} modes"
             ),
             f"Initial          : {self.initial_reliability:.4g}",
             f"Projected        : {self.projected_reliability:.4g}",
@@ -1113,10 +1480,185 @@ def _adpm_n(counts: np.ndarray, T: int) -> float:
     return float(np.exp(res.x))
 
 
+def _bb_loglik(
+    v: np.ndarray, counts: np.ndarray, T: int, k: int
+) -> tuple[float, np.ndarray, np.ndarray]:
+    """The log-likelihood (constants dropped) of ``k`` modes with
+    ``Beta(a, b)`` chances, ``(a, b) = exp(v)``, failing ``counts`` of
+    ``T`` trials (the ``k - m`` not listed none), with its gradient and
+    Hessian in ``v``."""
+    a, b = np.exp(v)
+    m = counts.size
+    ll = (
+        np.sum(special.betaln(a + counts, b + T - counts))
+        - k * special.betaln(a, b)
+        + (k - m) * special.betaln(a, b + T)
+    )
+    # every digamma and trigamma argument at once: a + N_i and
+    # b + T - N_i, then a, b, b + T, a + b and a + b + T
+    args = np.concatenate(
+        [a + counts, b + T - counts, [a, b, b + T, a + b, a + b + T]]
+    )
+    grad, hess = np.empty(2), np.empty((2, 2))
+    for order, poly in enumerate(
+        (special.digamma(args), special.polygamma(1, args))
+    ):
+        sum_a, sum_b = poly[:m].sum(), poly[m : 2 * m].sum()
+        pa, pb, pbt, pab, pabt = poly[2 * m :]
+        da = sum_a - m * pabt - k * (pa - pab) + (k - m) * (pa - pabt)
+        db = sum_b - m * pabt - k * (pb - pab) + (k - m) * (pbt - pabt)
+        if order == 0:
+            grad[:] = da, db
+        else:
+            hess[:] = [[da, k * (pab - pabt)], [k * (pab - pabt), db]]
+    scale = np.array([a, b])
+    grad = grad * scale
+    return float(ll), grad, hess * np.outer(scale, scale) + np.diag(grad)
+
+
+def _bb_maximise(
+    v: np.ndarray, counts: np.ndarray, T: int, k: int
+) -> tuple[float, np.ndarray]:
+    """Newton's method from ``v`` on :func:`_bb_loglik`, a gradient step
+    where the Hessian is not negative definite, each step halved until
+    the likelihood rises; the best value and its ``v``."""
+    ll, grad, hess = _bb_loglik(v, counts, T, k)
+    for _ in range(500):
+        try:
+            negative = bool(np.all(np.linalg.eigvalsh(hess) < 0))
+        except np.linalg.LinAlgError:
+            negative = False
+        step = -np.linalg.solve(hess, grad) if negative else grad
+        size = float(np.max(np.abs(step)))
+        if size > 2.0:
+            step = step * (2.0 / size)
+        for _ in range(60):
+            trial = v + step
+            new = _bb_loglik(trial, counts, T, k)
+            if np.isfinite(new[0]) and new[0] >= ll:
+                break
+            step = step / 2
+        else:
+            break
+        moved = float(np.max(np.abs(trial - v)))
+        v, (ll, grad, hess) = trial, new
+        if moved < 1e-13 or float(np.max(np.abs(grad))) < 1e-11:
+            break
+    return ll, v
+
+
+def _adpm_finite(counts: np.ndarray, T: int, k: int) -> tuple[float, float]:
+    """The maximum likelihood ``(a, n)`` of ``k`` modes with
+    ``Beta(a, n - a)`` chances, from their beta-binomial counts; call only
+    where :func:`_overdispersed` holds. Newton's method on the logs of
+    ``a`` and ``n - a`` (:func:`_bb_maximise`) from a few starts (the
+    moments estimate, and ``n`` of 1, ``T`` and ``10 T``, each with the
+    mean chance ``N / (k T)``), keeping the best."""
+    N = float(counts.sum())
+    mu = N / (k * T)
+    starts = [1.0, float(T), 10.0 * T]
+    n_mom = _adpm_moments(counts, T, k)
+    if np.isfinite(n_mom):
+        starts.insert(0, n_mom)
+    best = max(
+        (
+            _bb_maximise(np.log([mu * n0, (1 - mu) * n0]), counts, T, k)
+            for n0 in starts
+        ),
+        key=lambda found: found[0],
+    )
+    a, b = np.exp(best[1])
+    return float(a), float(a + b)
+
+
+def _adpm_moments(counts: np.ndarray, T: int, k: int | None) -> float:
+    """The pseudo trials ``n`` by the method of moments: the counts' mean
+    and mean square matched to the beta-binomial's, ``R`` the ratio of
+    their variance to a binomial's, :math:`n = (T - R) / (R - 1)`; with
+    many modes :math:`n = (T N - \\sum N_i^2) / \\sum N_i (N_i - 1)`.
+    ``inf`` where the counts are not overdispersed, ``nan`` where they
+    are more spread than any beta population gives (``R >= T``)."""
+    N, S = float(counts.sum()), float(np.sum(counts**2))
+    if k is None:
+        if S <= N:
+            return float(np.inf)
+        n = (T * N - S) / (S - N)
+    else:
+        if not _overdispersed(counts, k, T):
+            return float(np.inf)
+        mu = N / (k * T)
+        ratio = (S / k - (N / k) ** 2) / (T * mu * (1 - mu))
+        n = (T - ratio) / (ratio - 1)
+    return float(n) if n > 0 else float(np.nan)
+
+
+def _adpm_fit(
+    counts: np.ndarray, T: int, k: int | None, estimator: str
+) -> tuple[float, float]:
+    """The pseudo trials ``n`` and, with ``k`` modes, each mode's beta
+    shape ``a`` (0 with many modes), by ``estimator``: ``n = inf`` where
+    the counts give no shrinkage (the edge), ``nan`` where the moments
+    have no estimate."""
+    if counts.size == 0 or counts.sum() <= counts.size:
+        return float(np.inf), 0.0
+    if estimator == "moments":
+        n = _adpm_moments(counts, T, k)
+        a = 0.0 if k is None else n * float(counts.sum()) / (k * T)
+        return n, a
+    if k is None:
+        return _adpm_n(counts, T), 0.0
+    if not _overdispersed(counts, k, T):
+        return float(np.inf), 0.0
+    a, n = _adpm_finite(counts, T, k)
+    return n, a
+
+
+def _adpm_theta(n: float, T: int, k: int | None) -> float:
+    """The discrete shrinkage at pseudo trials ``n`` (0 where ``n`` is
+    infinite): MIL-HDBK-189C section 6.3.6.7.2 (MIL-HDBK-00189A eq.
+    7.8-13), :math:`\\theta_k = 1 / [(n / T)(1 - 1/k) + 1]`, the Stein
+    factor with the beta population's mean and variance in place of the
+    chances' own; :math:`T / (n + T)` with many modes."""
+    if not np.isfinite(n):
+        return 0.0
+    return float(T / (n * (1.0 if k is None else 1 - 1 / k) + T))
+
+
+def _adpm_value(
+    counts: np.ndarray,
+    d: np.ndarray,
+    T: int,
+    n: float,
+    k: int | None,
+) -> tuple[float, float, np.ndarray]:
+    """The projected reliability at pseudo trials ``n`` (``theta = 0``
+    where ``n`` is infinite), the modes not seen's part of it, and each
+    seen mode's Stein chance. Many modes: each seen chance
+    :math:`\\theta N_i / T`, the modes not seen
+    :math:`\\exp[-(1 - \\theta) N / T]`; ``k`` modes: each shrunk to
+    :math:`\\theta N_i / T + (1 - \\theta) N / (k T)`, the ``k - m`` not
+    seen each :math:`(1 - \\theta) N / (k T)`. The shrinkage is
+    :math:`\\theta = T / (n + T)` with many modes and :math:`T / [n (1 -
+    1/k) + T]` with ``k`` (:func:`_adpm_theta`)."""
+    theta = _adpm_theta(n, T, k)
+    N = float(counts.sum())
+    if k is None:
+        shrunk = theta * counts / T
+        unseen = float(np.exp(-(1 - theta) * N / T))
+    else:
+        mean = N / (k * T)
+        shrunk = theta * counts / T + (1 - theta) * mean
+        unseen = float((1 - (1 - theta) * mean) ** (k - counts.size))
+    return float(np.prod(1 - (1 - d) * shrunk) * unseen), unseen, shrunk
+
+
 def adpm_stein_projection(
     failures: dict,
     trials: int,
     fef: dict | None = None,
+    *,
+    k: int | None = None,
+    estimator: str = "mle",
 ) -> DiscreteSteinProjection:
     """
     The discrete AMPM-Stein projection for one-shot items, its many-modes
@@ -1147,6 +1689,32 @@ def adpm_stein_projection(
     with the modes' total chance at its maximum. It needs a mode seen
     more than once.
 
+    With ``k`` (MIL-HDBK-189C section 6.3.6), the modes are ``k`` in all,
+    each chance a :math:`\\mathrm{Beta}(a, n - a)` variate, and ``a`` and
+    ``n`` maximise the beta-binomial likelihood of the ``k`` counts
+    (``k - m`` of them 0). Each chance is shrunk towards the mean
+    :math:`N / (k T)` by :math:`\\theta_k = 1 / [(n / T)(1 - 1/k) + 1]`
+    (MIL-HDBK-189C section 6.3.6.7.2: Stein's factor with the beta
+    population's mean and variance), and
+
+    .. math::
+        r = \\prod_{\\mathrm{seen}} \\left\\{1 - (1 - d_i) \\left[\\theta
+            \\frac{N_i}{T} + (1 - \\theta) \\frac{N}{k T}\\right]\\right\\}
+            \\left[1 - (1 - \\theta) \\frac{N}{k T}\\right]^{k - m}.
+
+    The estimate exists when the counts are more spread than one chance
+    for every mode would give, :math:`k > (1 - 1/T) N^2 / \\sum N_i (N_i
+    - 1)`; otherwise the call refuses, naming the least ``k``. As ``k``
+    grows these are the many-modes forms.
+
+    ``estimator="moments"`` (MIL-HDBK-189C section 6.3.6.7.2) matches the
+    counts' mean and mean square to the beta-binomial's instead: with
+    :math:`\\mu = N / (k T)` and ``R`` the counts' variance (divisor
+    ``k``) over :math:`T \\mu (1 - \\mu)`, :math:`n = (T - R) / (R - 1)`;
+    with many modes, :math:`n = (T N - \\sum N_i^2) / \\sum N_i (N_i - 1)`.
+    It exists under the same condition, and refuses counts more spread
+    than any beta population gives (``R`` of ``T`` or more).
+
     Parameters
     ----------
     failures : dict
@@ -1157,6 +1725,12 @@ def adpm_stein_projection(
     fef : dict, optional
         The fix-effectiveness factor, in [0, 1], of each mode to be fixed;
         the others are not fixed (``d_i = 0``).
+    k : int, optional
+        Keyword only: the number of modes in the population, seen or not,
+        for the finite-``k`` form; ``None`` (the default) for the
+        many-modes form.
+    estimator : str, optional
+        Keyword only: ``"mle"`` (the default) or ``"moments"``.
 
     Returns
     -------
@@ -1171,7 +1745,14 @@ def adpm_stein_projection(
     ... )
     >>> round(result.theta, 3), round(result.projected_reliability, 3)
     (0.721, 0.899)
+    >>> finite = adpm_stein_projection(
+    ...     {"seal": 4, "igniter": 2, "fin": 1, "fuze": 1}, trials=40,
+    ...     fef={"seal": 0.8, "igniter": 0.7, "fin": 0.6}, k=10,
+    ... )
+    >>> round(finite.theta, 3), round(finite.projected_reliability, 3)
+    (0.593, 0.899)
     """
+    _check_estimator(estimator)
     if not isinstance(failures, dict) or not failures:
         raise ValueError(
             "failures must be a dict of mode label -> number of trials it "
@@ -1207,19 +1788,43 @@ def adpm_stein_projection(
             "unseen. Test further, or fit a discrete growth model "
             "(CrowAMSAADiscrete)."
         )
-
-    n = _adpm_n(counts, T)
+    k_all = _modes_total(k, m, "modes")
+    if k_all is not None and not _overdispersed(counts, k_all, T):
+        spread = float(np.sum(counts * (counts - 1)))
+        least = N**2 * (1 - 1 / T) / spread
+        raise ValueError(
+            f"With k = {k_all} modes the Stein shrinkage has an estimate "
+            "only when the counts are more spread than one chance for every "
+            "mode would give: k > (1 - 1/T) N^2 / sum(N_i (N_i - 1)) = "
+            f"{least:.6g} (N = {int(N)} failures, T = {T} trials). Give k "
+            f"of at least {int(np.floor(least)) + 1}, or k=None (the "
+            "many-modes form), or fit a discrete growth model "
+            "(CrowAMSAADiscrete)."
+        )
+    n, a = _adpm_fit(counts, T, k_all, estimator)
+    if np.isnan(n):
+        raise ValueError(
+            "The counts are more spread than any beta population of "
+            "chances gives (their variance is at least T times a "
+            "binomial's), so the method of moments has no estimate. Use "
+            "estimator='mle'."
+        )
     if not np.isfinite(n):
         raise ValueError(
             "The modes' counts give no finite pseudo trials (the shrinkage "
             "is 0): they look like a test that has seen almost nothing of "
             "what is there."
         )
-    theta = T / (n + T)
-    shrunk = theta * counts / T
+    theta = _adpm_theta(n, T, k_all)
+    _, unseen, shrunk = _adpm_value(counts, np.zeros(m), T, n, k_all)
     projected_i = (1 - d_i) * shrunk
-    unseen = float(np.exp(-(1 - theta) * N / T))
-    initial = float(np.exp(-m / np.sum(n / (n + np.arange(T)))))
+    if k_all is not None:  # (1 - a / n)^k, each mode's mean chance a / n
+        mean = a / n if estimator == "mle" else N / (k_all * T)
+        initial = float((1 - mean) ** k_all)
+    elif estimator == "moments":  # the population's total chance, N / T
+        initial = float(np.exp(-N / T))
+    else:
+        initial = float(np.exp(-m / np.sum(n / (n + np.arange(T)))))
     table = pd.DataFrame(
         {
             "failures": counts.astype(int),
@@ -1238,6 +1843,9 @@ def adpm_stein_projection(
         initial_reliability=initial,
         unseen_reliability=unseen,
         projected_reliability=float(np.prod(1 - projected_i) * unseen),
+        k=k_all,
+        estimator=estimator,
+        shape=a,
     )
 
 
@@ -1417,6 +2025,128 @@ def _gamma_realised(
     return float(np.sum((1 - d) * rates) + rng.gamma(a, s_u))
 
 
+def _gamma_total(
+    rng: np.random.Generator, shape: float, scale: float
+) -> float:
+    """A gamma variate, 0 for a shape of 0 (no modes)."""
+    return float(rng.gamma(shape, scale)) if shape > 0 else 0.0
+
+
+def _lomax_first(
+    rng: np.random.Generator, size: int, shape: float, scale: float, end: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """``size`` modes of a gamma population (each rate gamma with
+    ``shape`` and ``scale``) that fail by ``end``: each one's first
+    failure, by inverting its Lomax law :math:`P(\\tau > t) = (1 + s
+    t)^{-\\mathrm{shape}}` given :math:`\\tau \\le` ``end``, and its rate
+    given that first failure, gamma with ``shape + 1`` and scale
+    :math:`s / (1 + s \\tau)`."""
+    if size == 0:
+        return np.empty(0), np.empty(0)
+    p = -np.expm1(-shape * np.log1p(scale * end))
+    u = rng.random(size)
+    first = np.minimum(np.expm1(-np.log1p(-u * p) / shape) / scale, end)
+    rates = rng.gamma(shape + 1, scale / (1 + scale * first))
+    return first, rates
+
+
+def _finite_realised(
+    rng: np.random.Generator,
+    left: int,
+    a: float,
+    s: float,
+    pool: np.ndarray,
+    u: float,
+) -> float:
+    """As :func:`_gamma_realised` for the ``left`` modes of a finite gamma
+    population (shape ``a``, scale ``s`` given no failure by ``T``) not
+    seen by ``T``: their whole intensity (``u = 0``), it once those
+    surfacing in the next ``u`` are fixed, or every one fixed (``u =
+    inf``, the modes spread at random over the factors in ``pool``)."""
+    if u == 0:
+        return _gamma_total(rng, left * a, s)
+    if np.isinf(u):
+        each = rng.multinomial(left, np.full(pool.size, 1 / pool.size))
+        return float(
+            sum(
+                (1 - d) * _gamma_total(rng, n * a, s)
+                for d, n in zip(pool, each)
+            )
+        )
+    p = -np.expm1(-a * np.log1p(s * u))
+    seen = int(rng.binomial(left, p))
+    _, rates = _lomax_first(rng, seen, a, s, u)
+    d = _choice(rng, pool, seen)
+    rest = _gamma_total(rng, (left - seen) * a, s / (1 + s * u))
+    return float(np.sum((1 - d) * rates) + rest)
+
+
+def _ampm_estimates_finite(
+    first: np.ndarray, T: float, k: int
+) -> tuple[float, float, float]:
+    """The finite-``k`` AMPM's ``(beta, shape, lambda_B)`` with the
+    limits where the maximum is on the edge: no B mode (``lambda_B =
+    0``); first occurrences that do not thin out enough (``beta -> 0``,
+    every mode at the one rate :math:`m / [\\sum t_i + (k - m) T]`); or
+    bunched at the start (``beta`` at its search limit)."""
+    m = first.size
+    if m == 0:
+        return 0.0, 0.0, 0.0
+    if not _ampm_finite_condition(first, T, k):
+        rate = m / (float(np.sum(first)) + (k - m) * T)
+        return 0.0, float(np.inf), k * rate
+    try:
+        beta, shape = _ampm_finite(first, T, k)
+    except ValueError:
+        beta = 1e12 / T
+        d = np.sum(np.log1p(beta * first)) + (k - m) * np.log1p(beta * T)
+        shape = float(m / d)
+    return beta, shape, k * shape * beta
+
+
+def _ampm_draws_finite(
+    fit: AMPMProjection,
+    t: np.ndarray,
+    n_boot: int,
+    rng: np.random.Generator,
+    realised: bool,
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """:func:`_ampm_draws` for ``k`` modes: each replicate surfaces a
+    binomial number of the ``k`` with their first occurrences and rates
+    drawn exactly (:func:`_lomax_first`), and is estimated with the same
+    ``k``."""
+    T, beta, a, k = fit.T, fit.beta, fit.shape, int(fit.k or 0)
+    s = beta / (1 + beta * T)
+    p = -np.expm1(-a * np.log1p(beta * T))
+    pool = fit.modes["fef"].to_numpy(dtype=float)
+    est = np.empty((n_boot, t.size))
+    real = np.empty((n_boot, t.size)) if realised else None
+    for b in range(n_boot):
+        seen = int(rng.binomial(k, p))
+        first, rates = _lomax_first(rng, seen, a, beta, T)
+        d = _choice(rng, pool, seen)
+        n_a = rng.poisson(fit.lambda_A * T)
+        b_hat, shape, lam_b = _ampm_estimates_finite(first, T, k)
+        mu = float(d.mean()) if seen else 0.0
+        est[b] = (
+            n_a / T
+            + (1 - mu) * lam_b
+            + mu * _ampm_h(lam_b, b_hat, shape, k, t)
+        )
+        if real is None:
+            continue
+        for j, tj in enumerate(t):
+            if tj <= T:  # the modes first seen after tj are not fixed
+                fixed = first <= tj
+                part = np.sum(np.where(fixed, 1 - d, 1.0) * rates)
+                rest = _finite_realised(rng, k - seen, a, s, pool, 0.0)
+            else:
+                part = np.sum((1 - d) * rates)
+                rest = _finite_realised(rng, k - seen, a, s, pool, tj - T)
+            real[b, j] = fit.lambda_A + part + rest
+    return est, real
+
+
 def _ampm_draws(
     fit: AMPMProjection,
     t: np.ndarray,
@@ -1427,6 +2157,8 @@ def _ampm_draws(
     """Each replicate test's AMPM intensity at ``t`` (rows replicates),
     and, with ``realised``, that replicate system's realised intensity
     once the B modes seen by each ``t`` are fixed."""
+    if fit.k is not None:
+        return _ampm_draws_finite(fit, t, n_boot, rng, realised)
     T, beta = fit.T, fit.beta
     p, s = beta * T / (1 + beta * T), beta / (1 + beta * T)
     a = fit.lambda_B / beta  # the population's shape in the limit
@@ -1459,17 +2191,50 @@ def _ampm_draws(
 
 
 def _stein_rho(
-    counts: np.ndarray, d: np.ndarray, n_a: float, T: float
+    counts: np.ndarray,
+    d: np.ndarray,
+    n_a: float,
+    T: float,
+    k: int | None = None,
+    estimator: str = "mle",
 ) -> float:
     """The AMPM-Stein projection from the B modes' counts and factors and
-    the A failures, with ``theta = 0`` where no B mode repeats."""
+    the A failures, with ``theta = 0`` where no B mode repeats (or, with
+    ``k`` modes, the counts are not overdispersed)."""
     N, m = float(counts.sum()), counts.size
-    theta = 0.0
-    if m and N > m:
-        y = _stein_y(N, m)
-        theta = y / (1 + y)
-    seen = float(np.sum((1 - d) * theta * counts / T))
-    return n_a / T + seen + (1 - theta) * N / T
+    if k is None and estimator == "mle":
+        theta = 0.0
+        if m and N > m:
+            y = _stein_y(N, m)
+            theta = y / (1 + y)
+        seen = float(np.sum((1 - d) * theta * counts / T))
+        return n_a / T + seen + (1 - theta) * N / T
+    y = _stein_shrink_y(counts, k, estimator)
+    theta = y / (1 + y)
+    if k is None:
+        seen = float(np.sum((1 - d) * theta * counts / T))
+        return n_a / T + seen + (1 - theta) * N / T
+    mean = N / (k * T)
+    seen = float(np.sum((1 - d) * (theta * counts / T + (1 - theta) * mean)))
+    return n_a / T + seen + (k - m) * (1 - theta) * mean
+
+
+def _stein_expected(fit: SteinProjection) -> float:
+    """The fitted model's expected projected intensity over tests like
+    this one, the ``target="expected"`` quantity in the bootstrap's world:
+    the A modes, the B modes' total, less the mean factor's share of what
+    the seen modes carry, :math:`\\lambda_B \\beta T / (1 + \\beta T)` with
+    many modes and :math:`\\lambda_B - h(T)` with ``k``."""
+    b = (fit.modes["kind"] == "B").to_numpy()
+    mean_fef = float(np.mean(fit.modes["fef"].to_numpy(dtype=float)[b]))
+    lam_b = float(fit.modes["failures"].to_numpy()[b].sum()) / fit.T
+    y = fit.theta / (1 - fit.theta)  # beta T
+    if fit.k is None:
+        seen = lam_b * fit.theta
+    else:
+        shape = lam_b * fit.T / (fit.k * y)
+        seen = -lam_b * np.expm1(-(shape + 1) * np.log1p(y))
+    return float(fit.lambda_A + lam_b - mean_fef * seen)
 
 
 def _stein_draws(
@@ -1490,12 +2255,32 @@ def _stein_draws(
     a = N_b / y  # lambda_B / beta, lambda_B = N_B / T
     est = np.empty((n_boot, 1))
     real = np.empty((n_boot, 1)) if realised else None
+    if fit.k is not None:
+        # k modes, each rate gamma with shape N_B / (k y), scale y / T
+        shape, beta = N_b / (fit.k * y), y / T
+        p = -np.expm1(-shape * np.log1p(y))
+        for j in range(n_boot):
+            seen = int(rng.binomial(fit.k, p))
+            first, rates = _lomax_first(rng, seen, shape, beta, T)
+            counts = 1.0 + rng.poisson(rates * (T - first))
+            d = _choice(rng, pool, seen)
+            n_a = rng.poisson(fit.lambda_A * T)
+            est[j] = _stein_rho(counts, d, n_a, T, fit.k, fit.estimator)
+            if real is not None:
+                real[j] = (
+                    fit.lambda_A
+                    + np.sum((1 - d) * rates)
+                    + _gamma_total(rng, (fit.k - seen) * shape, s)
+                )
+        return est, real
+    # (lambda_B / beta) ln(1 + beta T): m_B, the modes seen, at the
+    # maximum likelihood estimate
+    modes_mean = float(b.sum()) if fit.estimator == "mle" else a * np.log1p(y)
     for k in range(n_boot):
-        # (lambda_B / beta) ln(1 + beta T) = m_B, the modes seen
-        counts = _seen_counts(rng, float(b.sum()), theta)
+        counts = _seen_counts(rng, modes_mean, theta)
         d = _choice(rng, pool, counts.size)
         n_a = rng.poisson(fit.lambda_A * T)
-        est[k] = _stein_rho(counts, d, n_a, T)
+        est[k] = _stein_rho(counts, d, n_a, T, None, fit.estimator)
         if real is not None:
             rates = rng.gamma(counts, s) if counts.size else counts
             real[k] = (
@@ -1506,16 +2291,26 @@ def _stein_draws(
     return est, real
 
 
-def _adpm_reliability(counts: np.ndarray, d: np.ndarray, T: int) -> float:
+def _adpm_reliability(
+    counts: np.ndarray,
+    d: np.ndarray,
+    T: int,
+    k: int | None = None,
+    estimator: str = "mle",
+) -> float:
     """The discrete AMPM-Stein projection, with ``theta = 0`` where the
-    pseudo trials are infinite (no mode repeats)."""
-    n = _adpm_n(counts, T)
-    theta = T / (n + T) if np.isfinite(n) else 0.0
-    N = float(counts.sum())
-    return float(
-        np.prod(1 - (1 - d) * theta * counts / T)
-        * np.exp(-(1 - theta) * N / T)
-    )
+    pseudo trials are infinite (no mode repeats) and 1 where the moments
+    have no estimate (counts more spread than a beta population gives)."""
+    if k is None and estimator == "mle":
+        n = _adpm_n(counts, T)
+        theta = T / (n + T) if np.isfinite(n) else 0.0
+        N = float(counts.sum())
+        return float(
+            np.prod(1 - (1 - d) * theta * counts / T)
+            * np.exp(-(1 - theta) * N / T)
+        )
+    n, _ = _adpm_fit(counts, T, k, estimator)
+    return _adpm_value(counts, d, T, 0.0 if np.isnan(n) else n, k)[0]
 
 
 def _beta_unseen(rng: np.random.Generator, mass: float, rate: float) -> float:
@@ -1540,11 +2335,16 @@ def _adpm_draws(
     """Each replicate test's discrete projection, and, with ``realised``,
     that replicate design's realised reliability once its seen modes are
     fixed."""
+    if fit.k is not None:
+        return _adpm_draws_finite(fit, n_boot, rng, realised)
     T, n = fit.trials, fit.pseudo_trials
     m = len(fit.modes)
     j = np.arange(1, T + 1, dtype=float)
-    harmonic = float(np.sum(1.0 / (n + np.arange(T))))
-    total = m / (n * harmonic)  # the population's total chance, c
+    if fit.estimator == "mle":
+        harmonic = float(np.sum(1.0 / (n + np.arange(T))))
+        total = m / (n * harmonic)  # the population's total chance, c
+    else:  # the moments' total chance, N / T
+        total = float(fit.modes["failures"].sum()) / T
     # the expected number of modes failing exactly j of the T trials
     mean_j = np.exp(
         np.log(total * n)
@@ -1559,11 +2359,52 @@ def _adpm_draws(
     for k in range(n_boot):
         counts = np.repeat(j, rng.poisson(mean_j))
         d = _choice(rng, pool, counts.size)
-        est[k] = _adpm_reliability(counts, d, T)
+        est[k] = _adpm_reliability(counts, d, T, None, fit.estimator)
         if real is not None:
             # a mode seen j times has the chance Beta(j, n + T - j)
             p = rng.beta(counts, n + T - counts) if counts.size else counts
             real[k] = np.prod(1 - (1 - d) * p) * np.exp(
                 -_beta_unseen(rng, total * n, n + T)
             )
+    return est, real
+
+
+def _adpm_draws_finite(
+    fit: DiscreteSteinProjection,
+    n_boot: int,
+    rng: np.random.Generator,
+    realised: bool,
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """:func:`_adpm_draws` for ``k`` modes with ``Beta(a, n - a)``
+    chances: each replicate surfaces a binomial number of the ``k``, each
+    with a count from the beta-binomial given it is not 0, and is
+    estimated with the same ``k``. The realised value draws each mode's
+    chance given its count, the ``k - m`` not seen one by one (so this
+    takes time in proportion to ``k``)."""
+    T, n, a, k = fit.trials, fit.pseudo_trials, fit.shape, int(fit.k or 0)
+    b = n - a
+    j = np.arange(1, T + 1, dtype=float)
+    none = special.betaln(a, b + T) - special.betaln(a, b)
+    p_seen = -np.expm1(none)
+    log_j = (
+        special.gammaln(T + 1)
+        - special.gammaln(j + 1)
+        - special.gammaln(T - j + 1)
+        + special.betaln(a + j, b + T - j)
+        - special.betaln(a, b)
+    )
+    probs = np.exp(log_j - np.log(p_seen))
+    probs = probs / probs.sum()
+    pool = fit.modes["fef"].to_numpy(dtype=float)
+    est = np.empty((n_boot, 1))
+    real = np.empty((n_boot, 1)) if realised else None
+    for r in range(n_boot):
+        seen = int(rng.binomial(k, p_seen))
+        counts = rng.choice(j, seen, p=probs) if seen else np.empty(0)
+        d = _choice(rng, pool, seen)
+        est[r] = _adpm_reliability(counts, d, T, k, fit.estimator)
+        if real is not None:
+            p = rng.beta(a + counts, b + T - counts) if seen else counts
+            q = rng.beta(a, b + T, k - seen)
+            real[r] = np.prod(1 - (1 - d) * p) * np.exp(np.sum(np.log1p(-q)))
     return est, real

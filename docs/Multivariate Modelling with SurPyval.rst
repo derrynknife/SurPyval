@@ -1515,7 +1515,10 @@ when nothing is censored, and all three agree closely in large samples; they
 differ in how they fill in what censoring hides.
 
 ``estimator="prentice-cai"`` (Prentice and Cai, 1992; R's ``mhazard`` calls
-it "volterra"). In plain words: it also starts from the two Kaplan-Meier
+it "prentice-cai" too, and agrees to 2e-15; ``estimator="volterra"`` is a
+deprecated alias here, removed in v0.32, as ``mhazard``'s "volterra" is a
+different estimate). In plain
+words: it also starts from the two Kaplan-Meier
 curves, but corrects their product by how the two series' failures *co-vary*
 over time, step by step from the origin, each step using the estimate built
 so far. It takes the same data as Dabrowska's (each lifetime its own
@@ -1533,7 +1536,8 @@ both,
 
 a Volterra integral equation (the unknown :math:`S` is inside the integral),
 solved on the grid of failure times with each hazard replaced by its count
-ratio. Its margins are the Kaplan-Meier curves.
+ratio. Its margins are the Kaplan-Meier curves. Where nobody is at risk in
+both series (past the data in both) it is 0, as Dabrowska's.
 
 ``estimator="lin-ying"`` (Lin and Ying, 1993) is for **common censoring**:
 both lifetimes of a unit followed until the same time (both eyes until the

@@ -260,7 +260,7 @@ def test_indexing_and_reshapes_carry_a():
     cut = data.censor_at(8)
     assert cut.c.tolist() == [0, 0, 1, 0, 1]
     assert cut.a.tolist() == [0, 0, 0, 0, 0]
-    assert cut.ids == [1, 1, 1, 2, 2]
+    assert list(cut.ids) == [1, 1, 1, 2, 2]
 
 
 def test_dataframes_carry_a():
@@ -295,7 +295,7 @@ def test_dict_and_json_carry_a_with_the_schema_stamp():
     again = SurpyvalData.from_json(data.to_json())
     assert again.a.tolist() == data.a.tolist()
     assert again.a_inferred.tolist() == data.a_inferred.tolist()
-    assert again.ids == data.ids
+    assert list(again.ids) == list(data.ids)
 
 
 def test_repr_and_summary():
@@ -370,4 +370,4 @@ def test_a_fit_with_an_a_argument_is_given_the_flags_and_units():
 
     Fitter().fit(_recurrent())
     assert seen["a"].tolist() == [0, 0, 1, 0, 0]
-    assert seen["i"] == [1, 1, 1, 2, 2]
+    assert list(seen["i"]) == [1, 1, 1, 2, 2]

@@ -47,11 +47,18 @@ def label_mask(e: npt.NDArray, label: Any) -> npt.NDArray:
     label against the rows (comparing its items one by one), so each row
     is compared as a whole here.
     """
-    return np.fromiter(
-        (v is not None and bool(v == label) for v in e),
-        dtype=bool,
-        count=len(e),
-    )
+    if label is None:
+        # (``None`` marks a missing label: no row has it as a label)
+        return np.zeros(len(e), dtype=bool)
+    # The label as a 0-d object array, so that numpy compares each row
+    # with it whole (``bool(row == label)``, as a loop over the rows
+    # would, in a hundredth of the time); a missing row (``None``) is
+    # equal to no label.
+    target = np.empty((), dtype=object)
+    target[()] = label
+    return np.asarray(
+        np.equal(np.asarray(e, dtype=object), target), dtype=bool
+    ).reshape(len(e))
 
 
 def label_from_native(value: Any) -> Any:

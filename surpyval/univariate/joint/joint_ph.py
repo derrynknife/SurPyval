@@ -2228,6 +2228,13 @@ def _fit(
                 model, arrays, (u, value, cov_u, maximum), kept_warnings
             )
         )
+        if maximum == "verified":
+            # an edge of the spreads that is not held is not certified
+            with collecting_warnings() as edge_warnings:
+                maximum = _certified_off_the_edges(
+                    fit_model, arrays, u, path_names
+                )
+            kept_warnings += list(edge_warnings)
         for caught in kept_warnings:
             warnings.warn_explicit(
                 caught.message,
@@ -2729,6 +2736,92 @@ def _on_an_edge(
     return fit_model, answer, kept, path_u
 
 
+def _unexplained_spreads(
+    model: Model, arrays: JointArrays, theta: dict
+) -> npt.NDArray:
+    """How far the part of each varying parameter's spread between items
+    that the others' spreads do not explain moves an item's marker, in
+    the noise sds of its readings, ``(q,)``: its sd given every other
+    varying parameter, ``1 / sqrt((D^-1)_kk)`` for the spread ``D = L
+    L^T``, times :func:`_spread_reach`'s reach. 0 where ``D`` is
+    singular in that parameter. Unlike a Cholesky diagonal it does not
+    depend on the order of the parameters, and it is near 0 on every
+    edge of the valid spreads: a spread of 0, a correlation of +-1, or
+    one parameter a linear combination of several others with no pair
+    at +-1."""
+    from scipy.linalg import solve_triangular
+
+    L = np.asarray(theta["L"], dtype=float)
+    reach = np.asarray(_spread_reach(model, arrays, theta), dtype=float)
+    # a 0 on the diagonal (a spread exactly on an edge) as the least
+    # positive number: the parameters it ties then come out at 0
+    L = L + np.diag(np.where(np.diag(L) == 0.0, np.finfo(float).tiny, 0.0))
+    with np.errstate(all="ignore"):
+        L_inv = solve_triangular(L, np.eye(L.shape[0]), lower=True)
+        given = 1.0 / np.sqrt(np.sum(L_inv**2, axis=0))
+    return np.where(np.isfinite(given), given, 0.0) * reach
+
+
+def _certified_off_the_edges(
+    model: Model, arrays: JointArrays, u: Any, path_names: list
+) -> str:
+    """``"verified"`` for a verified search's answer ``u`` of ``model``
+    (after its edges are handled, :func:`_on_an_edge`) unless the items'
+    spread there is in effect on an edge of the valid spreads that the
+    fit has no way to hold: a varying parameter whose spread, given all
+    the others', moves no item's marker by :data:`_NO_SPREAD` of the
+    noise (:func:`_unexplained_spreads`; invisible in the readings, the
+    rule a spread at 0 and a correlation of +-1 are held by), while
+    neither its own spread nor its spread given any one other varying
+    parameter is that small: one parameter a linear combination of
+    several. Then ``"unverified"``, with a warning. Only a spread of 0
+    and a correlation of +-1 are held (:func:`_on_the_boundary`,
+    :func:`_on_the_edge`), and what they decided stands; on the other
+    edges the gradient and the Hessian are worked out along a direction
+    the readings do not resolve, so whether they pass is down to the
+    platform's rounding and is not a certificate."""
+    layout = model.layout
+    if layout.q < 3:
+        return "verified"
+    theta = _theta_of(layout, u)
+    try:
+        moved = _unexplained_spreads(model, arrays, theta)
+        reach = np.asarray(_spread_reach(model, arrays, theta), dtype=float)
+    except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+        return "verified"
+    L = np.asarray(theta["L"], dtype=float)
+    D = L @ L.T
+    sd = np.sqrt(np.diag(D))
+    on_it = []
+    for k in range(layout.q):
+        # a parameter no reading depends on has no reach: not judged;
+        # a spread at 0, or a pair at +-1, is an edge the fit holds
+        if not (reach[k] > 0 and moved[k] < _NO_SPREAD <= sd[k] * reach[k]):
+            continue
+        given_one = [
+            sd[k] * reach[k] * np.sqrt(max(0.0, 1.0 - r * r))
+            for j in range(layout.q)
+            if j != k and sd[j] > 0
+            for r in [float(np.clip(D[k, j] / (sd[k] * sd[j]), -1, 1))]
+        ]
+        if min(given_one, default=0.0) >= _NO_SPREAD:
+            on_it.append(k)
+    if not on_it:
+        return "verified"
+    names = ", ".join(repr(path_names[layout.varying[k]]) for k in on_it)
+    warn_unverified(
+        "The joint fit",
+        "the items' spread is on an edge of the valid spreads that is not "
+        "held: the part of the spread of the path parameter(s) "
+        f"{names} that the other varying parameters' do not explain moves "
+        f"no item's marker by {_NO_SPREAD:g} of the noise sd, though no "
+        "one other explains it (a linear combination of several)",
+        "fit with fewer varying parameters (varying=(...)), and compare "
+        "the two",
+    )
+    return "unverified"
+
+
 def _closest_pair(model: Model, arrays: JointArrays, theta: dict) -> Any:
     """``(moved, k, j)``: of the correlated pairs of varying parameters
     (places in ``model.layout.varying``), the one where the part of
@@ -3102,14 +3195,23 @@ def _maximise(
         u, value, placed, starts, search, curvature, evaluated, on_an_edge
     )
 
-    # the Hessian a maximum is checked by, and the covariance taken from
-    def laplace_curvature(v: npt.NDArray, at: tuple) -> npt.NDArray:
-        return _laplace_curvature(v, at, search, curvature, evaluated)
+    def checked_at(v: npt.NDArray, at: tuple) -> tuple:
+        """:func:`_check_maximum` at ``v`` by the nodes ``at``, and the
+        held nodes' Hessian there, worked out once: the Hessian a maximum
+        is checked by and the covariance taken from (the Laplace
+        approximation's whitens by it, :func:`_laplace_curvature`), and
+        the one the runaway check reads
+        (:func:`_runaway_hazard_coefficients`)."""
+        with np.errstate(all="ignore"):
+            held = np.asarray(curvature(v, at), dtype=float)
+        info = (
+            _laplace_curvature(v, at, search, curvature, evaluated, held)
+            if model.laplace
+            else held
+        )
+        return _check_maximum(v, at, search, info), held
 
-    checked_curvature = laplace_curvature if model.laplace else curvature
-    value, grad, cov_u, positive, flat = _check_maximum(
-        u, placed, search, checked_curvature
-    )
+    (value, grad, cov_u, positive, flat), held = checked_at(u, placed)
     # A search can stop short of the maximum on the flat shelf where the
     # items' spread nears a correlation of +-1 (the log-scale Cholesky
     # diagonal reaches it only at -inf, and the gradient vanishes well
@@ -3139,16 +3241,17 @@ def _maximise(
                 evaluated,
                 on_an_edge,
             )
-            checked = _check_maximum(
-                retry[0], retry[2], search, checked_curvature
-            )
+            checked, retry_held = checked_at(retry[0], retry[2])
             sound = retry[4] and checked[3] and checked[4]
             lower = retry[1] < value - _ROUND_TOL * max(1.0, abs(value))
             if sound or lower:
                 u, _, placed, starts, converged = retry
                 value, grad, cov_u, positive, flat = checked
+                held = retry_held
     verified = converged and positive and flat and np.all(np.isfinite(u))
-    runaway = _runaway_hazard_coefficients(objective, u, placed, layout)
+    runaway = _runaway_hazard_coefficients(
+        objective, u, placed, layout, (held, grad)
+    )
     if verified and runaway:
         verified = False
     if not verified:
@@ -3219,6 +3322,11 @@ def _whitening(curvature: Any, u: npt.NDArray, placed: tuple) -> npt.NDArray:
     standard errors; the diagonal where ``H`` is not positive definite."""
     with np.errstate(all="ignore"):
         H = np.asarray(curvature(u, placed), dtype=float)
+    return _whitened_by(H)
+
+
+def _whitened_by(H: npt.NDArray) -> npt.NDArray:
+    """:func:`_whitening` by the Hessian ``H`` itself."""
     H = 0.5 * (H + H.T)
     if np.all(np.isfinite(H)):
         size = _equilibration(H)
@@ -3227,7 +3335,7 @@ def _whitening(curvature: Any, u: npt.NDArray, placed: tuple) -> npt.NDArray:
             return size[:, None] * np.linalg.inv(root).T
         except np.linalg.LinAlgError:
             pass
-    diag = np.diag(H) if np.all(np.isfinite(np.diag(H))) else np.ones(u.size)
+    diag = np.diag(H) if np.all(np.isfinite(np.diag(H))) else np.ones(len(H))
     return np.diag(1.0 / np.sqrt(np.where(diag > 0, diag, 1.0)))
 
 
@@ -3355,7 +3463,11 @@ def _backtracked(
 
 
 def _runaway_hazard_coefficients(
-    objective: Any, u: npt.NDArray, placed: tuple, layout: Any
+    objective: Any,
+    u: npt.NDArray,
+    placed: tuple,
+    layout: Any,
+    derivatives: tuple | None = None,
 ) -> list:
     """The hazard covariates (by column) along whose coefficient the
     likelihood has no finite maximum near ``u`` (a level of a covariate
@@ -3364,7 +3476,8 @@ def _runaway_hazard_coefficients(
     (:func:`~surpyval.univariate.parametric.fitters.runaway.runaway_coefficients`),
     with the nodes held where the fit placed them. Empty for a model of
     failure modes (whose coefficients are laid out per mode) or one with
-    no hazard covariates."""
+    no hazard covariates. ``derivatives``, the Hessian and gradient there
+    by the held nodes, where the caller has them."""
     if getattr(layout, "n_causes", 1) != 1 or not layout.n_hazard:
         return []
     from surpyval.univariate.parametric.fitters.runaway import (
@@ -3377,22 +3490,23 @@ def _runaway_hazard_coefficients(
             lambda v: objective(v, placed),
             u,
             [pos for pos, _ in positions],
+            derivatives=derivatives,
         )
     return [positions[k][1] for k in found]
 
 
 def _check_maximum(
-    u: npt.NDArray, placed: tuple, search: Any, curvature: Any
+    u: npt.NDArray, placed: tuple, search: Any, info: npt.NDArray
 ) -> tuple:
     """``(value, grad, cov_u, positive, flat)`` at ``u`` by the nodes
-    ``placed``: the likelihood and its gradient, the inverse Hessian
+    ``placed``, given the Hessian ``info`` there: the likelihood and its
+    gradient, the inverse Hessian
     (``None`` where it is not positive definite), whether it is, and
     whether the gradient is zero in standard errors (below ``_GTOL``).
     The Hessian is judged and inverted in each parameter's own scale: a
     slope a second has a curvature 1e7 squared times one an hour's."""
     with np.errstate(all="ignore"):
         value, grad = search(u, placed)
-        info = curvature(u, placed)
     info = 0.5 * (info + info.T)
     cov_u, positive = None, False
     if np.all(np.isfinite(info)):
@@ -3425,6 +3539,7 @@ def _laplace_curvature(
     search: Any,
     curvature: Any,
     evaluated: Any,
+    held: npt.NDArray | None = None,
 ) -> npt.NDArray:
     """The Hessian at ``u`` of the Laplace approximation's negative
     log-likelihood: central differences of its gradient, each taken with
@@ -3433,8 +3548,13 @@ def _laplace_curvature(
     steps are ``_LAPLACE_STEP`` standard errors by the held stencils'
     Hessian (``curvature``), which leaves the second-order terms of that
     movement out and so is not itself the answer. ``nan`` where a
-    stencil cannot be placed."""
-    S = _whitening(curvature, u, placed)
+    stencil cannot be placed. ``held``: that Hessian, where the caller
+    has it."""
+    S = (
+        _whitening(curvature, u, placed)
+        if held is None
+        else _whitened_by(held)
+    )
     modes_at = (placed[0].mode, None)
     k = u.size
     H = np.full((k, k), np.nan)

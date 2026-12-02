@@ -7,25 +7,12 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval import (
-    EventHistoryData,
-    ItemHistory,
-    ItemLifetime,
-    StepSchedule,
-    SurpyvalData,
-    handle_xicn,
-)
+from surpyval import ItemHistory, ItemLifetime, StepSchedule, SurpyvalData
+from surpyval.utils.event_history_data import EventHistoryData
+from surpyval.utils.recurrent_utils import handle_xicn
 
 # These tests check EventHistoryData itself, reading its ids and tl as
 # they are there (before model.data becomes a SurpyvalData).
-pytestmark = [
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.ids changes meaning:FutureWarning"
-    ),
-    pytest.mark.filterwarnings(
-        "ignore:EventHistoryData.tl changes meaning:FutureWarning"
-    ),
-]
 
 
 STEPS = StepSchedule.from_changepoints([0, 3], [[0.0], [1.0]])
@@ -153,7 +140,8 @@ def test_event_history_data_round_trips(tmp_path):
     numbered = EventHistoryData.from_histories(
         observed={1: [1, 2], 2: [3]}, right_censored={1: 5, 2: 5}
     )
-    assert sp.from_json(numbered.to_json()).ids == [1, 2]
+    # Read as the SurpyvalData it converts to (v0.31): the units once each.
+    assert sp.from_json(numbered.to_json()).item_ids == [1, 2]
 
 
 def test_windows_and_paths_are_refused():

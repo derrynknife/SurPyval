@@ -107,12 +107,9 @@ NOT_SWEPT = {
     "metrics/test_concordance_estimate.py",
     "plot": "draws the bounds of a swept method",
     "plot_partial_effects": "draws the bounds of cb, a swept method (#876)",
-    "plot_parameter": "draws the bounds of parameter_cb, a swept method",
+    "plot_parameter": "draws the bounds of param_cb(name, Z=...), a swept "
+    "method",
     "get_plot_data": "collects the bounds of a swept method for plot",
-    "R_cb": "deprecated in v0.30 for cb(on='sf') (swept), which it calls "
-    "with the columns in [upper, lower] order",
-    "bootstrap_ci": "deprecated in v0.30 for param_cb (swept), which it "
-    "calls",
     "diagnose": "checks of the model's assumptions: alpha_ci is the level "
     "each check's test is judged at, not an interval's; checked in "
     "tests/diagnostics",
@@ -364,7 +361,7 @@ def _call(case, spec, model, side, alpha, fname, event, k):
             rows.append(out.rul_interval)
         elif isinstance(out, dict):  # rmst
             rows.append((out["lower"], out["upper"]))
-        elif spec.method == "parameter_cb":  # one covariate row a call
+        elif "Z" in spec.kwargs:  # param_cb at one covariate row a call
             rows.append(np.asarray(out, float)[0])
         else:
             rows.append(out)
@@ -430,6 +427,11 @@ def _estimate(case, spec, fname, event):
             out.append(model.sf_at_usage(*args))
         elif spec.method == "quantile_cb_at_usage":
             out.append(model.qf_at_usage(*args))
+        elif spec.method == "param_cb" and "Z" in spec.kwargs:
+            # (the distribution's parameter at a covariate row)
+            (name,) = args
+            k = list(model.distribution.parameter_names).index(name)
+            out.append(model.parameters_at(spec.kwargs["Z"])[0, k])
         elif spec.method == "param_cb":
             out.append(model.params[model.parameter_names.index(args[0])])
         elif spec.method == "sojourn_cb":
@@ -453,10 +455,6 @@ def _estimate(case, spec, fname, event):
             event, name = args
             fit = model.models[event]
             out.append(fit.params[fit.parameter_names.index(name)])
-        elif spec.method == "parameter_cb":
-            name, row = args
-            k = list(model.distribution.parameter_names).index(name)
-            out.append(model.parameters_at(row)[0, k])
         else:
             # (a regression's mean_cb is at the covariates of its query)
             out.append(model.mean(*args))
@@ -702,11 +700,31 @@ def test_smaller_alpha_is_wider(case, spec):
     "case, spec", _bound_params("cb_centre", where=lambda c, s: s.wald)
 )
 def test_interval_closes_onto_the_estimate(case, spec):
-    # At alpha_ci = 1 - 1e-6 a Wald interval is the estimate +- 1.25e-6
-    # standard errors (on its transformed scale): the estimate, to 1e-5.
+    # At alpha_ci = 1 - 1e-6 a Wald interval is the estimate +- z
+    # standard errors on its transformed scale, z = Phi^-1(1/2 + 5e-7) =
+    # 1.25e-6: on the value's scale each end is z * se' from the
+    # estimate (se' the delta method's), to first order, as the
+    # transform is linear over so short a reach. A purely relative
+    # tolerance cannot hold that for an estimate near 0 (within some
+    # 0.1 se' of it), so the tolerance adds the interval's own reach: the
+    # half-width at alpha_ci = 0.05 (1.96 se' to first order; its longer
+    # side is at least that, as a monotone transform stretches one side
+    # and shrinks the other) scaled by z / 1.96. The check allows twice
+    # that reach (the first-order reach, doubled), not a value fitted to
+    # any case: an interval whose centre is off the estimate by more than
+    # its own half-width at this level fails, as before.
+    from scipy.stats import norm
+
+    reach = norm.ppf(0.5 + 0.5e-6) / norm.ppf(1 - 0.025)
     for label, fname, event in _sweep(case, spec):
         p = estimate(case, spec, fname, event)
         b = bounds(case, spec, "two-sided", 1 - 1e-6, fname, event)
+        b95 = bounds(case, spec, "two-sided", 0.05, fname, event)
+        with np.errstate(invalid="ignore"):
+            half = np.fmax(np.abs(b95[..., 0] - p), np.abs(b95[..., 1] - p))
+        # An end that is not finite (an interval reaching a support's
+        # edge) gives no scale: the relative tolerance alone applies.
+        half = np.where(np.isfinite(half), half, 0.0)
         lo, hi = value_range(case, spec, fname)
         # As for containment, an estimate outside the function's range
         # (an additive-hazards sf above 1) is left out; and an estimate on
@@ -715,15 +733,16 @@ def test_interval_closes_onto_the_estimate(case, spec):
         keep = np.isfinite(p) & (p >= lo - 1e-12) & (p <= hi + 1e-12)
         if spec.kind == "param":
             keep &= (p - lo > 1e-8 * np.abs(p) + 1e-12) & (hi - p > 1e-8)
+        rtol = max(spec.rtol, 1e-5)
         for k in (0, 1):
             keep = keep & ~np.isnan(b[..., k])
-            np.testing.assert_allclose(
-                b[..., k][keep],
-                p[keep],
-                rtol=max(spec.rtol, 1e-5),
-                atol=1e-10,
-                err_msg=f"{label}: the interval at alpha_ci -> 1 is not "
-                "centred on the estimate",
+            end, at = b[..., k][keep], p[keep]
+            gap = np.abs(end - at)
+            allowed = rtol * np.abs(at) + 1e-10 + 2 * reach * half[keep]
+            assert np.all(gap <= allowed), (
+                f"{label}: the interval at alpha_ci -> 1 is not centred on "
+                f"the estimate: ends {end[gap > allowed]}, estimates "
+                f"{at[gap > allowed]}"
             )
 
 

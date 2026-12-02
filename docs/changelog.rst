@@ -1,5 +1,524 @@
 Changelog
 ==
+v0.31 (2 December 2026)
+-----------------------
+
+**Upgrading from 0.30.** The names 0.30 deprecated are removed (see
+**Removed**): run your code or tests on 0.30 with
+``-W error::FutureWarning -W error::DeprecationWarning`` first, and each
+old name fails with the line to change. On 0.31 a removed name raises
+the error Python would, naming its replacement. Three changes need no
+warning to break code, so read them under **Changed**: a recurrent
+model's ``data`` is a ``SurpyvalData`` (``data.ids`` is one per row),
+``SurpyvalData.i`` is a numpy array (not a list), and
+``EventHistoryData`` and ``handle_xicn`` are gone from the public
+interface. Some results change on purpose; in short, with the details
+in the entries below:
+
+- *Wrong answers corrected*: covariates added to a ``SurpyvalData``
+  after it was built (``add_covariates``, ``fit(data, Z=Z)``) went to
+  other rows and gave wrong coefficients; Polars and Arrow durations and
+  dates were read in their storage ticks; the Prentice-Cai joint survival
+  estimate could be above 0 where nobody is at risk in both series. Each
+  is fixed (**Fixed**).
+- *Bounds and selections that move*: AMPM-Stein's bounds on the expected
+  projection (the docs' lower bound on the expected MTBF from 29.5 to
+  20.0); the forests' minimal depths and threshold where a tree has no
+  split; ``stability_selection``'s cutoff from ``pfer`` (one step of
+  ``1 / (2B)`` higher at most), and its unimodal bound, refused above
+  ``q / p = 1 / sqrt(3)``; the discrete maturity projection's
+  finite-``k`` shrinkage (the example's, from 0.897 to 0.899).
+- *Calls now refused that gave an answer*: a distribution's ``fit`` with
+  ``heuristic``, ``rr``, ``on_d_is_0`` or ``turnbull_estimator`` and a
+  method other than ``how="MPP"`` (it ignored them, with a warning, in
+  0.30); ``fit_bayes`` of the panel multi-state models (it read the
+  visits as spells).
+
+**Performance.**
+
+- **Joint longitudinal-survival fits are up to 1.4 times faster.**
+  ``JointPH.fit`` (``WeibullJointPH`` and the rest) took the Hessian at
+  its answer twice, once to check the maximum and once for the test of a
+  hazard coefficient with no finite maximum (and a third time for a
+  Laplace fit's curvature); it now takes it once. A ``WeibullJointPH``
+  fit takes 2.0 s at 1,000 subjects (from 2.8 s) and 15 s at 5,000 (from
+  16 s); with ``link="cumulative"`` 4.1 s (from 5.8 s) and 28 s (from
+  34 s). The results are the same to the bit.
+
+- **``CoxFrailty.fit`` is about a tenth faster on large data.** Each
+  product of the frailties' information in its conjugate-gradient solve
+  summed by group with one ``bincount`` per column and put its rows in
+  time order and back; it now sums every column in one ``bincount`` and
+  keeps the rows in time order. 21 s at 100,000 rows (from 24 s), 1.50 s
+  at 10,000 (from 1.53 s), with the same results to the bit. The fit
+  still grows faster than the data (about 14 times for 10 times the
+  rows): the solve takes about as many products at either size, each
+  linear in the rows, but each costs more once its arrays no longer fit
+  in the processor's cache.
+
+- **``FineGray.cb`` is up to a quarter faster.** Its bootstrap refits
+  checked the fit's rows again and worked out a robust covariance the
+  band does not use; they no longer do, and the rows of a cause are now
+  found in one numpy comparison, not a Python loop over the rows (which
+  every competing-risks model gains). 200 refits take 3.6 s at 10,000
+  rows (from 4.5 s) and 32 s at 100,000 (from 37 s), giving the same
+  band to the bit.
+
+**Added.**
+
+- **Failure modes of a repairable system with covariates and no baseline
+  shape: ``CauseSpecificAndersenGill``.** Each failure mode gets its own
+  Andersen-Gill model, a baseline left unspecified and coefficients of
+  its own, fitted to that mode's events with every item at risk over its
+  whole record (``surpyval.recurrent``, and at the top level). It takes
+  ``AndersenGill``'s arguments with the mode ``e`` of each failure:
+  ``fit``, ``fit_tvc`` (covariates that change over time), their
+  ``_from_df`` forms and a ``SurpyvalData`` with ``e``. The coefficients
+  have robust standard errors with each item a cluster
+  (``coefficients()``, and ``covariance()`` for every mode's together);
+  ``cif(x, Z, mode)`` and ``total_cif(x, Z)`` have robust bounds, the
+  total's from each item's influences on every mode added before they
+  are squared, since a unit's failures of one mode may be correlated with
+  its failures of another. Histories with each failure's mode are drawn
+  by ``time_terminated_simulation_data``; ``to_dict`` / ``to_json`` save
+  the model. Checked against R's ``coxph(... + cluster(id))`` per mode
+  and on the modes' rows stacked: the coefficients, both covariances and
+  the joint one, and the curves' robust standard errors (worked out from
+  R's estimates by the infinitesimal jackknife), under Efron's and
+  Breslow's ties. It is the semi-parametric form of
+  ``CauseSpecificProportionalIntensity``.
+
+- **Joint models checked against R's ``JM`` for failure modes and spline
+  paths.** A joint model's chance of each failure mode for a running item
+  (``predict(...).cif(x, mode)``) agrees to 1e-6 with R code that works
+  it out from its definition on the Mayo PBC trial (death and
+  transplant), and the fit with ``JM``'s competing-risks fit to within
+  0.14 standard errors; ``JM``'s spline baseline makes its own chances
+  differ by up to 0.10 for one patient (documented). ``JointPH(Weibull,
+  SplinePath.natural(df=3), varying=("level", "rate"))`` is ``JM``'s fit
+  on ``ns(year, 3)`` with a random intercept and slope: the same knots,
+  and every estimate within 0.04 standard errors. No results change.
+
+- **Lives counted in whole units with covariates:
+  ``DiscreteTimeRegression``.** For lives counted in landings, cycles,
+  shots or inspection blocks, the hazard of failing on each count depends
+  on covariates through a cloglog (grouped proportional hazards, the
+  default), logit or probit link, with a free baseline (one hazard per
+  count: without covariates, the Kaplan-Meier estimate), a constant one (a
+  geometric life) or ``alpha + gamma log k``. Right censoring and delayed
+  entry (``tl``) are taken. The fitted ``DiscreteTimeRegressionModel``
+  gives ``sf``, ``ff``, ``Hf``, ``hf`` and ``df`` at any count and
+  covariates, ``random``, and ``cb`` (on ``sf``, ``ff``, ``Hf`` or
+  ``hf``) and ``param_cb`` by the Wald, likelihood-ratio and case
+  bootstrap methods. It is fitted by ``BinomialRegression``'s engine on
+  person-period rows and reproduces R's ``glm`` on those rows
+  (``discSurv::dataLong``) for each link and baseline, and
+  ``survival::survfit``'s Kaplan-Meier estimate. See
+  :doc:`Discrete-Time Hazard Regression`.
+
+- **Failures on demand with covariates: ``BinomialRegression``.** Each
+  row's failures out of its demands, with covariates on the probability
+  that a demand fails through a logit, probit or cloglog link: the
+  binomial generalised linear model, R's ``glm(cbind(failures, demands -
+  failures) ~ ., family = binomial(link))``, whose coefficients,
+  covariance, log-likelihood, AIC and deviances it reproduces for each
+  link (BIC takes the demands as its sample size, not R's rows). The
+  fitted ``BinomialRegressionModel`` gives ``failure_probability`` and
+  ``reliability`` over any number of demands, and ``cb`` (on either, or
+  on the linear predictor) and ``param_cb`` by the Wald,
+  likelihood-ratio (profile) and parametric bootstrap methods. A fit with
+  no finite maximum (no failures, or a covariate level without any)
+  refuses and names the exact bound to use. Weights (``w``, ``w_col``)
+  are refused, naming the models that take them. See :doc:`On-Demand
+  Failure Regression`.
+
+- **Gönen and Heller's concordance probability, and Royston and
+  Sauerbrei's D and R²_D.** ``surpyval.metrics.gonen_heller_concordance``
+  gives the concordance of a proportional hazards model from its linear
+  predictors alone (no event times, so no dependence on the censoring and
+  no censoring weights), with Gönen and Heller's asymptotic standard error
+  and an interval, from a fitted ``CoxPH`` model or from ``Z``, ``beta``
+  and ``cov``. ``surpyval.metrics.royston_d(x, c, risk)`` gives the
+  prognostic separation D of any risk score, its standard error and
+  interval, and the explained variation R²_D with its interval. They agree
+  with R's ``CPE::phcpe(fit, CPE.SE = TRUE)`` (estimate to 1e-12, standard
+  error to 1e-10) and ``survival::royston`` (D, se(D) and R.D to 1e-9),
+  tied scores included.
+
+- **Choosing covariates when there are many: the adaptive lasso, sure
+  independence screening and stability selection.**
+  ``penalty_path(..., adaptive=True)`` is the adaptive lasso (Zou 2006;
+  Zhang and Lu 2007 for Cox): each column's penalty is divided by the
+  size of its unpenalised (or a given ridge) coefficient, standardised,
+  with ``adaptive_power`` the power. ``sure_screening(CoxPH.fit, x, Z)``
+  ranks the covariates by the partial likelihood of each alone and keeps
+  the strongest (Fan, Feng and Wu 2010; ``d`` defaults to R ``SIS``'s
+  ``n / (4 log n)``, and ``utility="correlation"`` gives ``SIS`` 1.5's own
+  ranking for a Cox model). ``stability_selection`` refits the lasso path
+  on halves of the units and reports how often each covariate is among
+  the first ``q`` to enter, the stable set at a ``cutoff``, and the bound
+  on the expected number of false selections (Meinshausen and Bühlmann
+  2010; complementary pairs with Shah and Samworth's unimodal bound by
+  default, as R ``stabs``), seeded by ``random_state``. Any penalised
+  fit that ``penalty_path`` takes works with each. See "Penalised
+  regression" in :doc:`Regression Modelling with SurPyval`.
+
+- **Robust bounds on the curves of ``AndersenGill``,
+  ``PrenticeWilliamsPeterson`` and ``WeiLinWeissfeld``, and simulation
+  from the first two.** ``RecurrentCoxModel.cif_cb(x, Z, stratum=...)``
+  bounds the scaled cumulative baseline with each item a cluster (Lin,
+  Wei, Yang and Ying 2000): for the Andersen-Gill model, bounds on the
+  mean number of events that hold when the events are not a Poisson
+  process (95% bounds covered 92% to 96% of the time under gamma
+  frailties, where the model-based ones covered 76% to 88%). It refused
+  before. ``time_terminated_simulation_data(T, Z, items)`` and
+  ``time_terminated_simulation`` draw event histories from the fitted
+  step baselines (an event with probability equal to the step of
+  ``cif`` at each of its times), seeded by ``random_state``; the
+  Wei-Lin-Weissfeld model, which describes each event number only
+  marginally, refuses and says what to use. The robust standard errors
+  agree to 2e-9 with the infinitesimal jackknife of R's ``coxph`` and ``survfit``
+  on the bladder recurrences (every model, both tie methods); R's own
+  ``survfit`` standard error for a ``cluster(id)`` fit is a different
+  quantity (the baseline's part model-based; see ``DECISIONS.md``).
+
+- **Sensitivity (go/no-go) tests**, in ``surpyval.test_planning``, for
+  one-shot items each tried once at a stress. ``sensitivity_fit`` is the
+  probit (or logit, or either on log stress) fit of the stress at which
+  units respond: the fitted ``Normal``, ``Logistic``, ``LogNormal`` or
+  ``LogLogistic`` of the left and right censored thresholds, with the
+  model's Wald and likelihood-ratio bounds on any percentile (it refuses
+  data with no zone of mixed results, saying where to test).
+  ``up_and_down_next_level`` runs Dixon and Mood's up-and-down (Bruceton)
+  test and ``dixon_mood`` gives their estimates of the mean and standard
+  deviation (warning where the step is too wide for their formula; they
+  have no bounds, and ``quantile_cb`` says to bound the fit instead).
+  ``neyer_next_level`` runs Neyer's (1994) D-optimal test from the
+  results so far. On Neyer's Table 1 test it gives the stresses of the R
+  package ``gonogo`` (exactly in the search, within 2e-5 on the probit
+  fit), and the probit fit agrees with R's ``glm`` on Wu and Tian's test.
+  See :doc:`Sensitivity Testing`.
+
+- **The maturity projections' finite-number-of-modes forms and moments
+  estimates.** ``ampm_projection``, ``ampm_stein_projection`` and
+  ``adpm_stein_projection`` take ``k``, the number of modes in the
+  population (seen or not), for the finite forms of MIL-HDBK-189C section
+  6.3: ``k`` modes with gamma rates (beta chances), fitted by maximum
+  likelihood to the first occurrences (Lomax, the modes not seen censored),
+  the negative binomial counts or the beta-binomial counts, each Stein
+  estimate shrinking towards the mean ``N / (k T)``. Where the data are not
+  spread enough for ``k`` modes the call refuses, naming the condition
+  (for the Stein models ``k > N^2 / sum N_i (N_i - 1)``) and the least
+  ``k`` meeting it. The two Stein functions also take
+  ``estimator="moments"``, the method-of-moments shrinkage. The bootstrap
+  bounds take the same ``k`` and estimator. Each estimate equals a general
+  optimiser's maximum of its likelihood, and at ``k = 10**6`` the
+  many-modes result to 1e-4, and each solves the handbook's equations as
+  printed (MIL-HDBK-189C sections 6.3.4.7 and 6.3.6.7; MIL-HDBK-00189A
+  sections 7.7.5, 7.7.6 and 7.8). Checked against them, the discrete
+  form's finite-``k`` shrinkage is now the handbook's ``theta_k = 1 / [(n
+  / T)(1 - 1/k) + 1]`` (it was ``T / (n + T)``, the many-modes factor), so
+  its finite-``k`` projections change (the example's, ``k=10``, from 0.897
+  to 0.899); the many-modes results do not. On the handbook's own
+  simulation design (MIL-HDBK-00189A TABLE XX) the finite forms average
+  0.9738 (moments) and 0.9754 (maximum likelihood) against its 0.9738 and
+  0.9756. In simulated tests of finite populations the AMPM's mean
+  projection is 21% high on tests seeing about 15 modes (the small-sample
+  bias of its maximum likelihood fit, 2.5% with ten times the modes), and
+  the discrete moments projection 0.011 low (as the handbook's simulation
+  finds; 0.007 from the Stein projection it estimates). ``k`` defaults to
+  ``None``, the many-modes form, whose results do not change. See
+  :doc:`counting/maturity_projection`.
+
+- **The promotion-time cure model and the forests' minimal depth are
+  checked against R.** ``PromotionTimeCure`` agrees with
+  ``flexsurvcure`` (``mixture = FALSE, link = "loglog"``, whose
+  coefficients are SurPyval's) on Weibull, log-normal and log-logistic
+  fits: log-likelihood to 3e-9, estimates, standard errors, survival, cure
+  fraction and its Wald bounds to about 1e-6, with ``flexsurvcure`` run to
+  a tight tolerance (at its default it stops 2e-4 short in the
+  coefficients). ``minimal_depth()`` and ``minimal_depth_threshold()``,
+  run on trees grown by ``randomForestSRC``, give its ``max.subtree``
+  minimal depths exactly and its default threshold to 1e-15 (which
+  ``randomForestSRC`` sometimes lowers by 0.5, a rule SurPyval does not
+  take; see ``DECISIONS.md``). New reference tests.
+
+**Deprecated.**
+
+- ``Dabrowska.fit(..., estimator="volterra")``, an alias of
+  ``"prentice-cai"``, warns with a ``FutureWarning`` and is removed in
+  v0.32: use ``estimator="prentice-cai"`` (the same estimate). R
+  ``mhazard``'s ``"volterra"`` is a different estimate, so a call ported
+  from R under that name would silently give other numbers.
+
+**Fixed.**
+
+- **A Bayesian fit whose maximum-likelihood estimate runs off towards
+  infinity no longer refuses a proper posterior.** The grid's and the
+  Laplace approximation's peak search worked in units of the estimate's
+  standard errors, which mean nothing there: readings off a coarse gauge
+  taken as exact (every increment 0 or exactly one step) have a gamma
+  process likelihood that grows without end (alpha of 1e14, standard
+  errors of 5e-9 on the log scale), and the search stopped near its
+  start, so the grid was refused as "too wide" although log-normal
+  priors made the posterior proper. Where the posterior's own curvature
+  where the search stopped is a thousand times the scale's or more (or
+  less), the search is made again in its units. The posterior then
+  agrees with a brute-force integration to 0.15% of its 95% width
+  (a new test). Fits whose scales are right are unchanged.
+- **The Bayesian renewal fits refine their grid where it is short.**
+  ``GeneralizedRenewal``, ``ARA`` and ``ARI``'s ``fit_bayes`` grid,
+  sliced along the repair parameter, doubled its slices first when both
+  axes needed points past its budget, and left the axis across the
+  slices, the worse, no room: a Kijima I fit of 16 failures near perfect
+  repair was refused, its offset lattices 1.25% of the 95% width apart.
+  The worse axis now takes the budget first; that fit holds to 0.26%,
+  within 0.05% of the 95% width of a lattice of ten times the points.
+  This fixes the two calibration studies 0.30 released as known
+  limitations (a refused Kijima I fit, and a gauge study's refused
+  replicate, which was the fit ignoring the gauge, not a flat
+  posterior).
+
+- **A joint fit on an edge of the items' spreads that is not held is no
+  longer called a verified maximum on some platforms.** Where one varying
+  path parameter is in effect a linear combination of several others (no
+  pair of them correlated near +-1), ``JointPH.fit`` cannot hold the
+  edge as it holds a spread of 0 or a correlation of +-1, and its
+  gradient and Hessian checks there are worked out within a few units of
+  the last place of the spread the edge sends to 0: one quadratic-path
+  fit reached the same maximum, 479.3549, everywhere, but was
+  ``"verified"`` on x86-64 Linux and ``"unverified"`` on macOS. A fit
+  where a varying parameter's spread, given all the others', moves no
+  item's marker by 1% of the readings' noise (the rule by which a spread
+  at 0 or a correlation of +-1 is held), though no single other
+  parameter explains it, is now ``"unverified"`` on every platform, with
+  a warning naming the parameters and suggesting a fit with fewer
+  varying ones (that fit's parts moved the marker by 2e-4 to 5e-4 of the
+  noise). Fits off such an edge, and those held on a spread of 0 or a
+  correlation of +-1, are unchanged.
+
+- **The panel multi-state regression's standard errors are checked on
+  the scale of its bounds.** 0.30 listed its healthy -> dead scale's
+  standard error, 1.76 times the spread of its estimates in the
+  calibration study, as a known limitation. The standard errors are
+  right: the information matrix agrees with the spread of the score at
+  the true values (1.008), and on the log scale, where the Wald bounds
+  are formed, the standard error is 0.979 times the spread. The scale's
+  estimate is very right-skewed (few healthy -> dead moves, and a scale
+  far past the follow-up), so on its own scale a few large estimates
+  with large standard errors dominate both. The study now checks the
+  standard errors on the bounds' scale (the log of each scale and
+  shape) and no longer expects a failure; nothing in the model changed.
+
+- **AMPM-Stein's bounds on the expected projection cover as stated.**
+  ``SteinProjection.projected_intensity_cb(target="expected")`` (and
+  ``projected_mtbf_cb``) took the percentiles of the bootstrap
+  replicates' projections. The projection's error is skewed to the low
+  side on the log scale, so its upper bound on the intensity sat too
+  low: 84.5% for a nominal 90% on 0.30's release run, a known limitation
+  of 0.30. The bounds now come from the replicates' errors on the log of
+  the intensity against the fitted model's own expected projection, as
+  the realised target's do; on the same fixed study the upper bound
+  covers 89.0% (it was 84.5%) and the two-sided 87.0% (86.8%). The
+  bounds on ``target="expected"`` move (the docs' example's lower bound
+  on the expected MTBF, from 29.5 to 20.0, five B modes seen); the
+  realised target, the AMPM and the discrete form are unchanged. The
+  calibration study is no longer an expected failure.
+
+- **MIL-HDBK-00189A TABLE XX's many-modes columns are explained.** The
+  re-run of its simulation (0.31's handbook check) reproduced the finite
+  forms but not the many-modes columns. The printed columns are those of
+  the many-modes forms with the modes not seen counted as ``exp[-(1 -
+  theta) N / (k T)]``, ``k = 50``, rather than eq. 7.8-16's ``exp[-(1 -
+  theta) N / T]`` (0.9789 and 0.9785 against the printed 0.9786 and
+  0.9784; the equations as printed give 0.9736 and 0.9755, within 0.0003
+  of the finite forms, as the handbook's ``k > 5 m`` rule says). The
+  package keeps the printed equations; nothing changes.
+  ``scripts/studies/maturity_table_xx.py`` runs the table.
+
+- **A tree with no split no longer counts in the minimal depth.**
+  ``RandomSurvivalForest.minimal_depth()`` counted a tree with no split
+  (a single leaf) with every covariate at depth 0, the root's, as if
+  each were the most important, which lowered every covariate's mean and
+  the selection threshold. Such a tree uses no covariate, so it is now
+  left out of the mean, as ``randomForestSRC``'s ``max.subtree`` leaves
+  it out (agreeing to 1e-13 on a forest with 6 such trees of 50), and of
+  the threshold (where ``randomForestSRC`` counts it as a tree with one
+  split; see ``DECISIONS.md``). Forests where every tree splits are
+  unchanged. If no tree splits, every minimal depth is ``nan``, with a
+  warning.
+
+- **The Prentice-Cai joint survival estimate is 0 where nobody is at
+  risk in both series.** ``Dabrowska.fit(..., estimator="prentice-cai")``
+  carried its recursion on past the data there, and could rise above 0
+  where a margin had reached 0 (up to 0.05 on a 40-pair data set); it is
+  now 0, as Dabrowska's estimate and R's ``mhazard`` give it. Elsewhere
+  it is unchanged, and it now agrees with ``mhazard::npSurv2(estimator =
+  "prentice-cai")`` to 2e-15 on three data sets (a new reference test).
+  The docs called the ``"volterra"`` alias R's name; ``mhazard``'s
+  ``"volterra"`` is a different estimate (from the double-failure hazard
+  alone), so a call ported from R with it does not give R's numbers.
+
+- **New reference checks against R.** ``BirnbaumSaunders``'s density,
+  distribution and quantile functions agree with ``VGAM``'s ``dbisa``,
+  ``pbisa`` and ``qbisa`` to 2.3e-13 (relative), and its censored fit to
+  ``lung`` with a likelihood written with them to 1e-12 in
+  log-likelihood (VGAM's lower quantile itself loses up to 1.6e-10 to
+  cancellation). ``RankAFT`` agrees with ``aftgee::aftsrr(eqType =
+  "is")`` where the two are defined alike: with the smoothing held at
+  aftgee's, the Gehan coefficients to 2e-15 and its closed-form standard
+  errors to 0.9%. aftgee leaves each event out of its own log-rank risk
+  set, which moves the log-rank coefficients by up to 1.1% on ``lung``,
+  and smooths with a fixed covariance (identity over n), so its default
+  fits differ from ``RankAFT``'s; see ``DECISIONS.md``.
+
+- **``stability_selection``'s unimodal bound now holds only where Shah and
+  Samworth's theorem gives it.** It was given for any ``q``; it now needs
+  ``q / p`` at most ``1 / sqrt(3)`` and refuses above it, naming
+  ``assumption="none"``. A cutoff of 3/4 or below must lie strictly above
+  ``1/2 + min(theta**2, 1/(2B) + 3 theta**2 / 4)`` (the theorem's open
+  interval), so a cutoff chosen from ``pfer`` can be one step of
+  ``1 / (2B)`` higher than before, as R ``stabs`` chooses it. Checked
+  against ``stabs::stabsel_parameters`` over 1,962 cases, and
+  ``sure_screening``, ``stability_selection`` and the adaptive lasso of
+  ``penalty_path`` against R's ``SIS``, ``stabs`` and glmnet (new
+  reference tests; the differences from ``stabs`` are listed in
+  ``DECISIONS.md``).
+
+- **A location-scale fit to left and right censored data with one
+  distinct left censored value is no longer refused when a right
+  censored value lies above it.** ``Normal.fit([1, 2, 3, 4], [1, 1, -1,
+  1])`` raised "only 1 distinct non-right-censored value", though no
+  single failure time explains such data and the maximum exists (as in a
+  go/no-go test with one response, overlapped by a non-response).
+
+- **Covariates added to a ``SurpyvalData`` after it was built now stay
+  with their rows; they gave wrong coefficients without a word.**
+  ``SurpyvalData(x)`` groups tied rows and sorts them, and
+  ``add_covariates(Z)`` attached ``Z``, given in the order of ``x``, to
+  the sorted rows, so each row took another row's covariates: a
+  ``WeibullPH`` coefficient of 1.53 from the arrays came out as -0.05
+  from the data. The same happened to ``Z``, ``strata``, ``cluster`` and
+  the other per-row arguments given beside a ``SurpyvalData`` in a fit
+  (``fit(data, Z=Z)``), and to ids set afterwards (``data.i = ...``).
+  The data now records how its rows were given and puts them back in
+  that order first, one row per row as given (as ``SurpyvalData(x,
+  Z=Z)`` keeps them), so the fit is the arrays' fit to the bit. Where
+  that order is not known (rows indexed or resampled from data whose
+  rows were sorted, ``concat`` of such data, or such data read back by
+  ``from_dict``, which marks it ``"rows_reordered": true``), the
+  covariates or ids are refused, saying to give them to the constructor
+  or to the fit with the rows.
+
+- **Polars and Arrow durations and dates are refused, as numpy's and
+  pandas' are; they were read in their storage ticks.** A Polars
+  ``Duration``, ``Datetime``, ``Date`` or ``Time`` Series, an Arrow
+  ``duration``, ``timestamp``, ``date`` or ``time`` array (and a pandas
+  Series backed by one) given as a time was read as its raw integers: a
+  day was 8.64e10, and a Weibull fit to durations in days came back with
+  a scale of 2.7e11. ``MultivariateSurpyvalData`` read numpy durations
+  and dates the same way (a date as 1.58e15). Every entry that takes a
+  time now raises a ``ValueError`` naming the argument and how to turn
+  the values into numbers in a unit (or to use ``dates_to_durations``).
+  Neither library is imported to tell: an object is recognised by its
+  module.
+
+- **The panel multi-state models refuse** ``fit_bayes``**.**
+  ``ParametricPanelMultiState`` and
+  ``ParametricPanelMultiStateRegression`` inherited the spell models'
+  ``fit_bayes`` and ``fit_bayes_from_df``, which take the spells between
+  exactly known moves: given visits, they read the states seen as events
+  and the units as states, and failed far from the cause (an
+  ``OutsideSupportError`` about the Weibull's support, or a missing
+  argument) or fitted the wrong likelihood. Both now raise a
+  ``NotImplementedError`` saying that there is no Bayesian fit to states
+  seen at visits, and naming ``fit`` (the maximum-likelihood fit to the
+  visits, with ``cb``) or, where each move's time is known, the spell
+  model's ``fit_bayes``.
+
+**Changed.**
+
+- **A recurrent model's** ``data`` **and the simulations' data are a**
+  ``SurpyvalData``. ``model.data`` of every recurrent model (the
+  intensity and renewal fits, ``NonParametricCounting``, the
+  proportional-intensity and cause-specific models, the shared frailty
+  model and the Bayesian recurrence and renewal fits) and what
+  ``count_terminated_simulation_data`` and
+  ``time_terminated_simulation_data`` return are now a ``SurpyvalData``
+  with each row's unit ``i``, the one container for several rows per
+  unit, where they were an ``EventHistoryData``: one row per event in time
+  order, then the end of the unit's observation, observation windows as
+  gaps between a unit's rows. As v0.30's warning said, ``data.ids`` is now
+  one per row (each row's unit, as ``i``) and ``data.tl`` a unit's late
+  entry on its first row only; ``data.item_ids`` is the units once each,
+  as before. Fitting ``model.data`` again gives the same model to the last
+  digit. Nothing the models work out changes: the fits keep the histories
+  they work on, and every number is the same to the bit (each seeded
+  recurrent test's fitted models were compared with v0.30's). The rows
+  are built the first time ``data`` is read, so a fit, and a bootstrap's
+  refits, take no longer. A model pickled with v0.30 loads and reads the
+  same way.
+- ``surpyval.from_dict`` and ``surpyval.from_json`` read a saved
+  ``EventHistoryData`` as the ``SurpyvalData`` it converts to (one holding
+  changes of state, which those rows cannot hold, is read as it was saved).
+- **``SurpyvalData.i`` (and ``ids``) is a numpy array**, as every other
+  per-row field is; it was a list. Whole-number ids are an integer array,
+  text or tuples an object array holding each id as given. So
+  ``data.i == unit`` is a mask (on the list it was a single ``False``),
+  ``data.i + 1`` adds to each id, and ``data.i[mask]`` selects; code that
+  used it as a list (``data.i.index(u)``, ``data.i + [u]``, ``if data.i:``,
+  ``json.dumps(data.i)``) needs ``data.i.tolist()``. ``data.item_ids``
+  stays a list of plain values, ``to_dict`` still writes the ids as a
+  list, and data saved or pickled before reads as before.
+
+**Removed.**
+
+What 0.30 deprecated is gone. Each old name now raises the error Python
+would (``AttributeError``, ``TypeError``, or the ``ValueError`` of an
+unknown option), with the release that removed it and what to use instead
+in the message.
+
+- ``fit_penalised``, ``fit_tvc_penalised``,
+  ``fit_tvc_timeline_penalised`` (every regression with a penalised fit)
+  and ``CoxPH.fit_firth``: call ``fit`` (or ``fit_tvc``,
+  ``fit_tvc_timeline``) with ``penalizer=`` (the old methods' default was
+  0.1; ``l1_ratio`` and ``standardise`` as before), or
+  ``CoxPH.fit(..., firth=True)``. ``penalty_path`` takes the fit itself.
+- The bound scales' old names: ``bound_type="exp"`` and ``"normal"``
+  (``"log-log"`` and ``"plain"``; on ``NonParametricCounting.mcf_cb``
+  ``"exp"`` is ``"log"``), ``RelativeSurvival.cb``'s ``"normal"``
+  (``"plain"``), and ``sf_diff``'s ``transform="linear"`` and
+  ``"arcsine-sqrt"`` (``"plain"`` and ``"arcsine"``).
+- ``NonParametric.R_cb``: call ``cb(x, on="sf")``, whose two-sided
+  columns are ``[lower, upper]`` (``R_cb``'s were ``[upper, lower]``).
+- ``parameter_cb(name, Z, ...)`` of the distributional, mixture-cure and
+  zero-inflated regressions: call ``param_cb(name, Z=Z, ...)``.
+- ``bootstrap_ci`` of ``BuckleyJamesModel`` and
+  ``QuantileRegressionModel``: call ``param_cb(...)`` (with ``tau=`` for
+  quantile regression).
+- ``alpha=`` on ``diagnose``, ``compare_concordance``,
+  ``compare_predictions``, ``calibration_curve`` and
+  ``surpyval.diagnostics.aalen_additive.falls``: pass ``alpha_ci=``.
+- A distribution's ``fit`` given ``heuristic``, ``rr``, ``on_d_is_0`` or
+  ``turnbull_estimator`` (other than at its default) with a method other
+  than ``how="MPP"``, which only probability plotting reads, is refused
+  (v0.30 ignored them with a ``FutureWarning``): drop the option, or fit
+  with ``how="MPP"``.
+- Development: ``REMOVED_IN`` is now ``"0.32"`` (for the names deprecated
+  in 0.31, such as ``estimator="volterra"``) and ``REMOVED_IN_NEXT``
+  ``"0.33"``; ``surpyval.utils.deprecation.SURVIVAL_SCALE_RENAMES`` is
+  gone, and ``surpyval.utils.removed_names.removed_value`` refuses an
+  option's removed spelling, naming the new one.
+- ``EventHistoryData``, deprecated in v0.30, is no longer public:
+  ``surpyval.EventHistoryData``, ``surpyval.handle_xicn`` and
+  ``Items.event_history_data()`` raise the error Python would, naming
+  what to use: ``SurpyvalData(x, c, n, i=i, tl=tl, tr=tr)``, or
+  ``SurpyvalData.from_items``, ``from_histories`` and ``from_dataframe``
+  (the same arguments), or the arrays passed to the fit; and
+  ``Items.surpyval_data()``. A recurrent fit still takes the arrays, a
+  ``SurpyvalData`` or an ``EventHistoryData`` as before. The warnings on
+  reading ``ids`` or ``tl`` of an ``EventHistoryData`` are gone with it.
+
 v0.30 (27 November 2026)
 ------------------------
 

@@ -337,7 +337,6 @@ class GeneralizedOneRenewal(RenewalFitMixin):
         Example
         -------
 
-        >>> from surpyval import handle_xicn
         >>> from surpyval.recurrent import GeneralizedOneRenewal
         >>> import numpy as np
         >>>
@@ -345,9 +344,7 @@ class GeneralizedOneRenewal(RenewalFitMixin):
         >>> c = np.array([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 , 1])
         >>> i = np.array([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3])
         >>>
-        >>> rec_data = handle_xicn(x, i, c)
-        >>>
-        >>> model = GeneralizedOneRenewal.fit(rec_data)
+        >>> model = GeneralizedOneRenewal.fit(x, i, c)
         >>> model
         G1 Renewal SurPyval Model
         =========================

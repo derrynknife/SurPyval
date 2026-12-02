@@ -801,3 +801,59 @@ def test_a_cyclic_profile_with_idle_spells_at_points_across_the_posterior(
         mean1 = float(stressed.target.with_params(point).mean([1.0]))
         ref = _calendar_mean(stressed.target, point, prof, 100.0 * mean1)
         assert got == pytest.approx(ref, rel=1e-9)
+
+
+def test_rounded_readings_whose_likelihood_has_no_maximum_fit():
+    """Readings off a gauge of step 2, taken as exact: every increment
+    is 0 (censored at the step) or exactly 2, so the likelihood grows
+    without end as the increments' spread shrinks (the estimate runs to
+    alpha of 1e14), while log-normal priors keep the posterior proper,
+    with its peak near alpha 1.9 and beta 9.6. The search's scales were
+    the estimate's standard errors (5e-9 on the log scale), with which
+    it stopped near its start, and the grid, laid along the curvature
+    there, was refused as too wide. The posterior is checked against a
+    midpoint rule on a box in (log alpha, log beta) holding all but
+    1e-15 of it: each 2.5%, 50% and 97.5% point within 0.5% of the 95%
+    interval's width (the box's own error is about 0.1%)."""
+    from surpyval.bayes.result import bind, log_posterior
+    from surpyval.degradation.bayes import ProcessTarget
+    from surpyval.utils.warnings import ignoring_warnings
+
+    y = np.array(
+        [
+            [0, 2, 2, 4, 6, 6, 8],
+            [0, 2, 4, 4, 6, 6, 8],
+            [0, 2, 2, 4, 6, 8, 10],
+            [0, 2, 4, 6, 8, 8, 10],
+        ],
+        dtype=float,
+    )
+    x = np.tile(np.arange(0.0, 70.0, 10.0), 4)
+    i = np.repeat(np.arange(4), 7)
+    priors = {
+        "alpha": sp.LogNormal.from_params([np.log(2.0), 0.3]),
+        "beta": sp.LogNormal.from_params([np.log(4.0), 0.3]),
+    }
+    with ignoring_warnings():
+        model = GammaProcess.fit_bayes(
+            x, y.ravel(), i, 100.0, y0=0.0, priors=priors
+        )
+        target = ProcessTarget.from_readings(
+            GammaProcess, x, y.ravel(), i, 100.0, None, None, 0.0, None, None
+        )
+    bound, _ = bind(target, priors)
+    log_post = log_posterior(target, bound)
+    la, lb = np.meshgrid(
+        np.linspace(-1.5, 2.5, 801), np.linspace(0.5, 4.0, 701), indexing="ij"
+    )
+    phi = np.column_stack([la.ravel(), lb.ravel()])
+    with ignoring_warnings():
+        lp = log_post(phi)
+    w = np.exp(lp - lp.max())
+    w /= w.sum()
+    for j, name in enumerate(["alpha", "beta"]):
+        order = np.argsort(phi[:, j])
+        cum = np.cumsum(w[order]) - 0.5 * w[order]
+        ref = np.exp(np.interp([0.025, 0.5, 0.975], cum, phi[order, j]))
+        got = model.posterior.quantile(name, [0.025, 0.5, 0.975])
+        assert np.max(np.abs(got - ref)) < 0.005 * (ref[2] - ref[0])

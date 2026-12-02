@@ -23,6 +23,7 @@ import numpy as np
 
 from surpyval.recurrent import ChangePoint, GoelOkumoto, change_point_test
 from surpyval.tests.calibration._montecarlo import check_rate, process_pool
+from surpyval.utils.model_data import as_event_history
 
 A, B, T_END = 40.0, 0.04, 60.0
 REPS, N_BOOT, SEED = 120, 19, 5364
@@ -31,7 +32,11 @@ REPS, N_BOOT, SEED = 120, 19, 5364
 def _p_value(r):
     seed = np.random.default_rng([SEED, r])
     truth = GoelOkumoto.from_params([A, B])
-    data = truth.time_terminated_simulation_data(T_END, random_state=seed)
+    # The simulation's SurpyvalData read as the fit's histories, which the
+    # private fit below takes.
+    data = as_event_history(
+        truth.time_terminated_simulation_data(T_END, random_state=seed)
+    )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:

@@ -32,6 +32,10 @@ Rscript scripts/reference/reference_r_metric_inference.R
 Rscript scripts/reference/reference_r_competing_metrics.R
 Rscript scripts/reference/reference_r_pseudo.R
 Rscript scripts/reference/reference_r_cox_curve.R
+# Prints the values test_recurrent_cox_bounds.py holds
+Rscript scripts/reference/reference_r_recurrent_cox_bounds.R
+# The per-type Andersen-Gill fits of CauseSpecificAndersenGill (writes its data too)
+Rscript scripts/reference/reference_r_recurrent_cause_cox.R
 Rscript scripts/reference/reference_r_competing_entry.R
 # cmprsk (in R_LIBS_USER) for the Fine-Gray model's two covariances
 Rscript scripts/reference/reference_r_fine_gray_variance.R
@@ -79,6 +83,13 @@ Rscript scripts/reference/reference_r_recurrent_cox.R
 # JM (in R_LIBS_USER) for the joint model's links; prints the values typed
 # into surpyval/tests/reference/test_joint_links.py (about ten minutes)
 Rscript scripts/reference/reference_r_joint_links.R
+# JM (in R_LIBS_USER) for the joint model on a natural spline path; prints
+# the values typed into surpyval/tests/reference/test_joint_spline.py
+Rscript scripts/reference/reference_r_joint_spline.R
+# JM and statmod (in R_LIBS_USER) for the chance of each failure mode;
+# prints the values typed into surpyval/tests/reference/test_joint_cif.py
+# (about an hour: JM's competing-risks search to tight tolerances)
+Rscript scripts/reference/reference_r_jm_cif.R
 # icenReg (in R_LIBS_USER) for the interval-censored Cox model
 Rscript scripts/reference/reference_r_interval_cox.R
 # mstate (in R_LIBS_USER) for the multi-state models
@@ -89,4 +100,20 @@ Rscript scripts/reference/reference_r_joint_frailty.R
 Rscript scripts/reference/reference_r_multistate_panel.R
 # gsDesign and rpact (in R_LIBS_USER) for the group-sequential designs
 Rscript scripts/reference/reference_r_group_sequential.R
+# SIS, stabs and glmnet (in R_LIBS_USER) for sure_screening,
+# stability_selection and the adaptive lasso
+Rscript scripts/reference/reference_r_screening_selection.R
+# survival and discSurv (in R_LIBS_USER); prints the values
+# test_discrete_time_regression.py holds
+Rscript scripts/reference/reference_r_discrete_time_regression.R
+# mhazard for the Prentice-Cai joint survival estimate
+Rscript scripts/reference/reference_r_mhazard_bivariate.R
+# VGAM for the Birnbaum-Saunders
+Rscript scripts/reference/reference_r_birnbaum_saunders.R
+# aftgee for RankAFT
+Rscript scripts/reference/reference_r_rank_aft.R
+# flexsurvcure (in R_LIBS_USER) for the promotion-time cure model
+Rscript scripts/reference/reference_r_promotion_time_cure.R
+# randomForestSRC (in R_LIBS_USER) for the forests' minimal depth
+Rscript scripts/reference/reference_r_forest_minimal_depth.R
 "${1:-python}" scripts/reference/reference_python.py

@@ -1,0 +1,1290 @@
+r"""Binomial regression: failures out of demands, with covariates on the
+probability of failing on a demand.
+
+Each row is a group of demands (starts, actuations, firings, doses) made
+under one set of conditions, with the number that failed. The failures of
+a row are binomial with the row's demands and a probability ``p(z)`` that
+depends on the row's covariates through a link,
+
+.. math::
+
+    g(p(z)) = \beta_0 + \beta' z, \qquad
+    \text{failures} \sim \text{Binomial}(\text{demands}, p(z)),
+
+with ``g`` the logit, the probit or the complementary log-log (the
+probability links of the distributional regressions). It is the
+generalised linear model of binomial data (McCullagh and Nelder 1989,
+chapter 4), R's ``glm(cbind(failures, demands - failures) ~ ., family =
+binomial(link))``. Without covariates it is the fit of
+:data:`surpyval.Binomial`'s ``p`` (and of :data:`surpyval.Bernoulli` to the
+same demands one at a time).
+
+The engine (``_fit_glm``, ``_pieces``, ``_separated`` and the profile of
+any linear function of the coefficients) works on rows of trials with a
+design matrix and an offset, and knows nothing of demands: a discrete-time
+hazard model on person-period rows (one Bernoulli trial a unit and
+period, ``m = 1``, a column per period or a smooth baseline in ``X``) is
+the same likelihood, and is meant to be fitted by it.
+
+It imports no plotting library, and scipy only when called.
+"""
+
+from __future__ import annotations
+
+import warnings
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval.serialisation import (
+    SerialisableMixin,
+    dict_numbers,
+    require_model_tag,
+    stamp_schema,
+)
+from surpyval.utils.validation import check_alpha_ci
+from surpyval.utils.warnings import caller_stacklevel
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+__all__ = ["BinomialRegression", "BinomialRegressionModel"]
+
+#: The links: those of a probability in the distributional regressions.
+LINKS = ("logit", "probit", "cloglog")
+_BOUNDS = ("two-sided", "lower", "upper")
+_CB_METHODS = ("wald", "lr", "bootstrap")
+_ON = ("failure_probability", "reliability", "linear_predictor")
+# The package's names for the same targets: the failure function and the
+# survival function over the demands (docs/Conventions.rst).
+_ON_ALIASES = {
+    "ff": "failure_probability",
+    "F": "failure_probability",
+    "sf": "reliability",
+    "R": "reliability",
+}
+_HALF_LOG_2PI = 0.5 * np.log(2.0 * np.pi)
+# Fisher scoring stops when the squared Newton decrement, the rise in
+# the log-likelihood the next step promises, is below this.
+_DECREMENT = 1e-20
+_MAX_ITER = 200
+# A profile bound runs to the end of the scale (a probability of 0 or 1,
+# an infinite coefficient) when the deficit stays below the critical
+# value this many doublings of the standard error out.
+_MAX_DOUBLINGS = 40
+
+
+# ---------------------------------------------------------------------------
+# The engine: rows of trials, a design matrix and an offset.
+# ---------------------------------------------------------------------------
+
+
+def _pieces(link: str, eta: npt.NDArray) -> tuple[npt.NDArray, ...]:
+    """``(log p, log(1 - p), ratio, weight)`` at the linear predictors
+    ``eta``: ``ratio = p'(eta) / (p (1 - p))``, by which the score of a
+    row is ``ratio (y - m p)``, and ``weight = p'(eta)^2 / (p (1 - p))``,
+    a trial's Fisher information about ``eta``. Each is worked out in
+    the form that keeps its digits in both tails."""
+    with np.errstate(invalid="ignore"):
+        # A missing covariate's nan passes through as nan.
+        return _pieces_of(link, np.asarray(eta, dtype=float))
+
+
+def _pieces_of(link: str, eta: npt.NDArray) -> tuple[npt.NDArray, ...]:
+    from scipy import special
+
+    if link == "logit":
+        log_p = -np.logaddexp(0.0, -eta)
+        log_q = -np.logaddexp(0.0, eta)
+        ratio = np.ones_like(eta)
+        weight = np.exp(log_p + log_q)
+    elif link == "probit":
+        log_p = special.log_ndtr(eta)
+        log_q = special.log_ndtr(-eta)
+        log_phi = -0.5 * eta**2 - _HALF_LOG_2PI
+        ratio = np.exp(log_phi - log_p - log_q)
+        weight = np.exp(2.0 * log_phi - log_p - log_q)
+    else:  # cloglog: p = 1 - exp(-exp(eta))
+        e = np.exp(np.clip(eta, -700.0, 700.0))
+        log_q = -e
+        p = -np.expm1(-e)
+        log_p = np.log(p)
+        ratio = e / p
+        weight = np.exp(2.0 * np.clip(eta, -700.0, 700.0) - e - log_p)
+    return log_p, log_q, ratio, weight
+
+
+def _log_choose(y: npt.NDArray, m: npt.NDArray) -> npt.NDArray:
+    """``log C(m, y)``, the binomial likelihood's constant."""
+    from scipy.special import gammaln
+
+    return gammaln(m + 1.0) - gammaln(y + 1.0) - gammaln(m - y + 1.0)
+
+
+def _row_log_likelihood(
+    y: npt.NDArray, m: npt.NDArray, link: str, eta: npt.NDArray
+) -> npt.NDArray:
+    """Each row's binomial log-likelihood without its constant (a
+    probability of 0 or 1 with no outcome against it adds 0)."""
+    log_p, log_q, _, _ = _pieces(link, eta)
+    with np.errstate(invalid="ignore"):
+        fail = np.where(y > 0, y * log_p, 0.0)
+        work = np.where(m - y > 0, (m - y) * log_q, 0.0)
+    return fail + work
+
+
+def _log_likelihood(
+    y: npt.NDArray, m: npt.NDArray, link: str, eta: npt.NDArray
+) -> float:
+    return float(np.sum(_row_log_likelihood(y, m, link, eta)))
+
+
+def _fisher(
+    y: npt.NDArray, m: npt.NDArray, X: npt.NDArray, link: str, eta: Any
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The score ``X' s`` and the Fisher information ``X' W X`` of the
+    coefficients at the linear predictors ``eta``."""
+    log_p, _, ratio, weight = _pieces(link, eta)
+    s = ratio * (y - m * np.exp(log_p))
+    W = m * weight
+    return X.T @ s, X.T @ (W[:, None] * X)
+
+
+def _fit_glm(
+    y: npt.NDArray,
+    m: npt.NDArray,
+    X: npt.NDArray,
+    link: str,
+    offset: npt.NDArray | None = None,
+    start: npt.NDArray | None = None,
+) -> tuple[npt.NDArray, float, bool]:
+    """Maximise the binomial log-likelihood (without its constant) of
+    ``eta = offset + X b`` by Fisher scoring, halving a step that does
+    not raise it. Returns ``(b, log-likelihood, converged)``: converged
+    when the squared Newton decrement is below ``_DECREMENT``. On data
+    with no finite maximum the coefficients run off and the search stops
+    at ``_MAX_ITER`` steps, the probabilities close to their limits."""
+    from surpyval.univariate.regression.distributional._links import link as g
+
+    n, k = X.shape
+    off = np.zeros(n) if offset is None else np.asarray(offset, float)
+    if k == 0:
+        return np.zeros(0), _log_likelihood(y, m, link, off), True
+    if start is None:
+        # R's start: each row's (y + 1/2) / (m + 1) on the link scale,
+        # least squares weighted by the demands.
+        with np.errstate(divide="ignore", invalid="ignore"):
+            target = g(link, (y + 0.5) / (m + 1.0)) - off
+        root = np.sqrt(m)
+        b = np.linalg.lstsq(X * root[:, None], target * root, rcond=None)[0]
+    else:
+        b = np.asarray(start, dtype=float).copy()
+    ll = _log_likelihood(y, m, link, off + X @ b)
+    converged = False
+    for _ in range(_MAX_ITER):
+        score, info = _fisher(y, m, X, link, off + X @ b)
+        try:
+            step = np.linalg.solve(info, score)
+        except np.linalg.LinAlgError:
+            step = np.linalg.lstsq(info, score, rcond=None)[0]
+        decrement = float(score @ step)
+        if not np.isfinite(decrement):
+            break
+        if decrement < _DECREMENT:
+            # The last step, from this close, squares the error left.
+            b = b + step
+            ll = _log_likelihood(y, m, link, off + X @ b)
+            converged = True
+            break
+        t = 1.0
+        while t > 1e-12:
+            trial = b + t * step
+            ll_trial = _log_likelihood(y, m, link, off + X @ trial)
+            if ll_trial >= ll - 1e-13 * abs(ll):
+                break
+            t *= 0.5
+        else:
+            break
+        b, ll = trial, ll_trial
+    return b, ll, converged
+
+
+def _separated(y: npt.NDArray, m: npt.NDArray, X: npt.NDArray) -> bool:
+    """Whether the likelihood has no finite maximum: some direction
+    ``d`` of the coefficients moves no row with failures and successes
+    (``x'd = 0``), no row of all successes up (``x'd <= 0``) and no row
+    of all failures down (``x'd >= 0``), and moves at least one of them
+    (Albert and Anderson 1984's separation, for grouped rows). A linear
+    programme finds it; ``X`` is to be standardised, so its tolerance
+    is in the columns' own spread."""
+    from scipy.optimize import linprog
+
+    none = y == 0
+    every = y == m
+    both = ~none & ~every
+    if not (none.any() or every.any()):
+        return False
+    k = X.shape[1]
+    c = X[none].sum(axis=0) - X[every].sum(axis=0)
+    A_ub = np.vstack([X[none], -X[every]])
+    res = linprog(
+        c,
+        A_ub=A_ub,
+        b_ub=np.zeros(A_ub.shape[0]),
+        A_eq=X[both] if both.any() else None,
+        b_eq=np.zeros(int(both.sum())) if both.any() else None,
+        bounds=[(-1.0, 1.0)] * k,
+        method="highs",
+    )
+    return bool(res.status == 0 and -res.fun > 1e-6)
+
+
+# ---------------------------------------------------------------------------
+# Inputs
+# ---------------------------------------------------------------------------
+
+
+def _counts(failures: Any, demands: Any) -> tuple[npt.NDArray, npt.NDArray]:
+    y = np.asarray(failures, dtype=float).ravel()
+    m = np.asarray(demands, dtype=float).ravel()
+    if y.size != m.size:
+        raise ValueError(
+            "failures and demands must have one entry per row, got "
+            f"{y.size} failures and {m.size} demands."
+        )
+    if y.size == 0:
+        raise ValueError(
+            "failures and demands are empty: give at least one row."
+        )
+    return y, m
+
+
+def _covariates(Z: Any, rows: int) -> tuple[npt.NDArray, list[str] | None]:
+    """``Z`` as a ``(rows, k)`` array, with its column names if it is a
+    DataFrame."""
+    names = None
+    if Z is None:
+        return np.zeros((rows, 0)), None
+    if hasattr(Z, "columns"):
+        names = [str(c) for c in Z.columns]
+        Z = Z.to_numpy(dtype=float)
+    elif hasattr(Z, "name") and hasattr(Z, "to_numpy"):
+        names = [str(Z.name)]
+        Z = Z.to_numpy(dtype=float)
+    try:
+        arr = np.asarray(Z, dtype=float)
+    except (TypeError, ValueError):
+        raise ValueError(
+            "Z must hold numbers, one row per row of failures and "
+            "demands; encode a categorical covariate as 0/1 columns."
+        ) from None
+    if arr.ndim == 1:
+        arr = arr[:, None]
+    if arr.ndim != 2 or arr.shape[0] != rows:
+        raise ValueError(
+            f"Z must have one row per row of failures and demands ({rows}),"
+            f" got shape {arr.shape}."
+        )
+    return arr, names
+
+
+def _check_counts(y: npt.NDArray, m: npt.NDArray) -> None:
+    if np.any(m < 1) or np.any(m != np.round(m)):
+        raise ValueError(
+            "demands must be whole numbers of at least 1 (the demands "
+            "made in each row); leave out the rows with no demands."
+        )
+    if np.any(y < 0) or np.any(y != np.round(y)) or np.any(y > m):
+        raise ValueError(
+            "failures must be whole numbers from 0 to the row's demands "
+            "(the demands in each row that failed)."
+        )
+
+
+# ---------------------------------------------------------------------------
+# The fitted model
+# ---------------------------------------------------------------------------
+
+
+class BinomialRegressionModel(SerialisableMixin):
+    r"""A fitted binomial regression: from
+    :meth:`BinomialRegression.fit` or ``fit_from_df``.
+
+    The probability that a demand fails at covariates ``z`` is
+    ``p(z) = g^-1(intercept + beta'z)``.
+
+    Attributes
+    ----------
+    link : str
+        ``"logit"``, ``"probit"`` or ``"cloglog"``.
+    params : numpy.ndarray
+        The intercept, then a coefficient per covariate column (``nan``
+        for an aliased one).
+    parameter_names : list of str
+        ``"intercept"``, then each column's name (``coef_j`` for an
+        array).
+    aliased : numpy.ndarray
+        The indices of the columns of ``Z`` whose coefficients the data
+        do not determine (a constant column, or one a combination of
+        others): ``nan`` in ``params``, and taken as 0 in predictions.
+    log_likelihood : float
+        The maximised binomial log-likelihood, with the constant
+        :math:`\sum \log \binom{m}{y}` as R's ``logLik`` has it.
+    deviance, null_deviance : float
+        Twice the log-likelihood below the saturated model's (each row its
+        own probability), at the fit and with the intercept alone.
+    df_residual : int
+        The rows less the estimated parameters.
+    maximum : str
+        ``"verified"``: the fit's score is zero to its tolerance (a fit
+        with no finite maximum is refused).
+
+    Examples
+    --------
+    >>> from surpyval import BinomialRegression
+    >>> failures = [1, 2, 4, 3, 4, 7, 0, 1, 2, 3, 2, 5]
+    >>> demands = [120, 95, 140, 110, 80, 100, 130, 90, 150, 105, 85, 115]
+    >>> temp = [20, 25, 30, 35, 40, 45, 20, 25, 30, 35, 40, 45]
+    >>> model = BinomialRegression.fit(failures, demands, temp)
+    >>> model.params.round(4)
+    array([-6.3736,  0.0793])
+    >>> model.failure_probability([20, 50]).round(4)
+    array([0.0083, 0.0825])
+    >>> model.cb(50, method="lr").round(4)
+    array([0.0429, 0.1454])
+    """
+
+    def __init__(
+        self,
+        link: str,
+        params: npt.ArrayLike,
+        failures: npt.NDArray,
+        demands: npt.NDArray,
+        Z: npt.NDArray,
+        names: list[str] | None,
+    ) -> None:
+        self.link = link
+        self.failures = np.asarray(failures, dtype=float)
+        self.demands = np.asarray(demands, dtype=float)
+        self.Z = np.asarray(Z, dtype=float).reshape(self.failures.size, -1)
+        k = self.Z.shape[1]
+        self.columns = (
+            list(names)
+            if names is not None
+            else [f"coef_{j}" for j in range(k)]
+        )
+        self.parameter_names = ["intercept"] + self.columns
+        self.params = np.asarray(params, dtype=float)
+        if self.params.shape != (k + 1,):
+            raise ValueError(
+                f"params must hold the intercept and one coefficient per "
+                f"column of Z ({k + 1} values), got {self.params.size}."
+            )
+        self.aliased = np.flatnonzero(np.isnan(self.params[1:]))
+        self._kept = np.flatnonzero(~np.isnan(self.params[1:]))
+        # The fit's own coordinates: the kept columns standardised, so the
+        # scoring, the profiles and the bootstrap are scaled alike
+        # whatever the covariates' units and origins (principle 6).
+        Zk = self.Z[:, self._kept]
+        self._mean = Zk.mean(axis=0) if Zk.size else np.zeros(0)
+        self._sd = Zk.std(axis=0) if Zk.size else np.zeros(0)
+        self._sd = np.where(self._sd > 0, self._sd, 1.0)
+        self._X = np.column_stack(
+            [np.ones(self.failures.size), (Zk - self._mean) / self._sd]
+        )
+        # b = T bs, from the standardised coefficients bs to the user's.
+        p = self._kept.size + 1
+        T = np.eye(p)
+        T[1:, 1:] = np.diag(1.0 / self._sd)
+        T[0, 1:] = -self._mean / self._sd
+        self._T = T
+        b = self.params[np.r_[0, self._kept + 1]]
+        self._bs = np.linalg.solve(T, b)
+        eta = self._X @ self._bs
+        y, m = self.failures, self.demands
+        const = float(np.sum(_log_choose(y, m)))
+        self.log_likelihood = _log_likelihood(y, m, link, eta) + const
+        saturated = _saturated(y, m) + const
+        self.deviance = max(0.0, 2.0 * (saturated - self.log_likelihood))
+        _, null_ll, _ = _fit_glm(y, m, self._X[:, :1], link)
+        self.null_deviance = max(0.0, 2.0 * (saturated - null_ll - const))
+        self.df_residual = int(y.size - p)
+        self.maximum = "verified"
+        _, info = _fisher(y, m, self._X, link, eta)
+        try:
+            cov_s = np.linalg.inv(info)
+        except np.linalg.LinAlgError:
+            cov_s = np.full((p, p), np.nan)
+        self._cov_s = cov_s
+
+    # -- the parameters ---------------------------------------------------
+
+    def covariance(self) -> npt.NDArray:
+        """The covariance of :attr:`params`: the inverse of the Fisher
+        (expected) information, which R's ``vcov`` and ``summary.glm``
+        report (for the logit link it equals the observed information);
+        ``nan`` rows and columns for an aliased coefficient.
+
+        Examples
+        --------
+        >>> from surpyval import BinomialRegression
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100],
+        ...                                [10.0, 20.0, 30.0])
+        >>> model.covariance().round(5)
+        array([[ 0.60632, -0.02324],
+               [-0.02324,  0.00098]])
+        """
+        p = self.params.size
+        out = np.full((p, p), np.nan)
+        idx = np.r_[0, self._kept + 1]
+        out[np.ix_(idx, idx)] = self._T @ self._cov_s @ self._T.T
+        return out
+
+    def standard_errors(self) -> npt.NDArray:
+        """The square roots of the diagonal of :meth:`covariance`.
+
+        Examples
+        --------
+        >>> from surpyval import BinomialRegression
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100],
+        ...                                [10.0, 20.0, 30.0])
+        >>> model.standard_errors().round(4)
+        array([0.7787, 0.0313])
+        """
+        with np.errstate(invalid="ignore"):
+            return np.sqrt(np.diag(self.covariance()))
+
+    def neg_ll(self) -> float:
+        """``-log_likelihood``, as on every fitted model.
+
+        Examples
+        --------
+        >>> from surpyval import BinomialRegression
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100])
+        >>> round(model.neg_ll(), 4)
+        8.0023
+        """
+        return -self.log_likelihood
+
+    def aic(self) -> float:
+        """Akaike's criterion, ``2k - 2 log L`` with ``k`` the estimated
+        parameters (R's ``AIC``).
+
+        Examples
+        --------
+        >>> from surpyval import BinomialRegression
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100])
+        >>> round(model.aic(), 4)
+        18.0047
+        """
+        return float(2.0 * (self._kept.size + 1) - 2.0 * self.log_likelihood)
+
+    def bic(self) -> float:
+        """The Bayesian criterion, ``k log N - 2 log L`` with ``N`` the
+        total demands (the trials). R's ``BIC`` takes ``N`` as the rows,
+        which changes when the same demands are grouped differently.
+
+        Examples
+        --------
+        >>> from surpyval import BinomialRegression
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100])
+        >>> round(model.bic(), 4)
+        21.7084
+        """
+        k = self._kept.size + 1
+        return float(
+            k * np.log(self.demands.sum()) - 2.0 * self.log_likelihood
+        )
+
+    def summary(self, alpha_ci: float = 0.05) -> pd.DataFrame:
+        """The coefficients with their standard errors, Wald ``z`` and
+        two-sided p-values (R's ``summary.glm``) and Wald bounds,
+        ``nan`` for an aliased one.
+
+        Examples
+        --------
+        >>> from surpyval import BinomialRegression
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100],
+        ...                                [10.0, 20.0, 30.0])
+        >>> model.summary().round(4)  # doctest: +NORMALIZE_WHITESPACE
+                   estimate      se       z       p  lower 95%  upper 95%
+        intercept   -4.1434  0.7787 -5.3212  0.0000    -5.6696    -2.6173
+        coef_0       0.0686  0.0313  2.1934  0.0283     0.0073     0.1299
+        """
+        import pandas as pd
+        from scipy import stats
+
+        check_alpha_ci(alpha_ci)
+        se = self.standard_errors()
+        with np.errstate(invalid="ignore", divide="ignore"):
+            z = self.params / se
+        p = 2.0 * stats.norm.sf(np.abs(z))
+        q = stats.norm.ppf(1.0 - alpha_ci / 2.0)
+        level = f"{100 * (1 - alpha_ci):g}%"
+        return pd.DataFrame(
+            {
+                "estimate": self.params,
+                "se": se,
+                "z": z,
+                "p": p,
+                f"lower {level}": self.params - q * se,
+                f"upper {level}": self.params + q * se,
+            },
+            index=self.parameter_names,
+        )
+
+    # -- predictions ------------------------------------------------------
+
+    def _rows(self, Z: Any) -> tuple[npt.NDArray, tuple]:
+        """The design rows ``[1, z]`` (kept columns) of ``Z`` and the
+        shape of the result."""
+        k = self.Z.shape[1]
+        if Z is None:
+            if k:
+                raise ValueError(
+                    f"Z is needed: the model has {k} covariate column(s) "
+                    f"({', '.join(self.columns)})."
+                )
+            return np.ones((1, 1)), ()
+        if hasattr(Z, "columns"):
+            missing = [c for c in self.columns if c not in map(str, Z.columns)]
+            if missing:
+                raise ValueError(
+                    f"Z is missing the column(s) {missing} the model was "
+                    "fitted with."
+                )
+            Z = Z.rename(columns=str)[self.columns].to_numpy(dtype=float)
+        arr = np.asarray(Z, dtype=float)
+        if k == 1 and arr.ndim <= 1:
+            shape = arr.shape
+            arr = arr.reshape(-1, 1)
+        elif arr.ndim == 1 and arr.size == k:
+            shape = ()
+            arr = arr.reshape(1, k)
+        elif arr.ndim == 2 and arr.shape[1] == k:
+            shape = (arr.shape[0],)
+        else:
+            raise ValueError(
+                f"Z must have {k} column(s) ({', '.join(self.columns)}), "
+                f"one row per prediction; got shape {arr.shape}."
+            )
+        rows = np.column_stack([np.ones(arr.shape[0]), arr[:, self._kept]])
+        return rows, shape
+
+    def _a(self, rows: npt.NDArray) -> npt.NDArray:
+        """The linear functions, in the fit's own coordinates, that give
+        the linear predictor at ``rows``."""
+        return rows @ self._T
+
+    def linear_predictor(self, Z: Any = None) -> Any:
+        """``intercept + beta'z`` at each row of ``Z``.
+
+        Examples
+        --------
+        >>> from surpyval import BinomialRegression
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100],
+        ...                                [10.0, 20.0, 30.0])
+        >>> model.linear_predictor([10.0, 30.0]).round(4)
+        array([-3.4573, -2.0851])
+        """
+        rows, shape = self._rows(Z)
+        return _shaped(self._a(rows) @ self._bs, shape)
+
+    def failure_probability(self, Z: Any = None, demands: Any = 1) -> Any:
+        """The probability of at least one failure in ``demands`` demands
+        at each row of ``Z``: ``1 - (1 - p(z))^demands``; with one demand
+        (the default), ``p(z)`` itself. ``nan`` covariates give ``nan``.
+
+        Examples
+        --------
+        >>> from surpyval import BinomialRegression
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100],
+        ...                                [10.0, 20.0, 30.0])
+        >>> model.failure_probability([10.0, 30.0]).round(4)
+        array([0.0306, 0.1106])
+        >>> model.failure_probability(30.0, demands=10).round(4)
+        np.float64(0.6901)
+        """
+        return self._on(self.linear_predictor(Z), demands, "failure")
+
+    def reliability(self, Z: Any = None, demands: Any = 1) -> Any:
+        """The probability that ``demands`` demands at each row of ``Z``
+        all succeed, ``(1 - p(z))^demands``.
+
+        Examples
+        --------
+        >>> from surpyval import BinomialRegression
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100],
+        ...                                [10.0, 20.0, 30.0])
+        >>> model.reliability(30.0, demands=10).round(4)
+        np.float64(0.3099)
+        """
+        return self._on(self.linear_predictor(Z), demands, "reliability")
+
+    def _on(self, eta: Any, demands: Any, what: str) -> Any:
+        d = np.asarray(demands, dtype=float)
+        if np.any(d[np.isfinite(d)] < 0):
+            raise ValueError("demands must be 0 or more.")
+        _, log_q, _, _ = _pieces(self.link, eta)
+        with np.errstate(invalid="ignore"):
+            log_r = d * log_q
+        if what == "reliability":
+            out = np.exp(log_r)
+        else:
+            out = -np.expm1(log_r)
+        return out[()] if np.ndim(out) == 0 else out
+
+    # -- bounds -----------------------------------------------------------
+
+    def cb(
+        self,
+        Z: Any = None,
+        demands: Any = 1,
+        on: str = "failure_probability",
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        r"""Confidence bounds at each row of ``Z`` on the probability of
+        a failure in ``demands`` demands (``on="failure_probability"``,
+        the default), on the probability that they all succeed
+        (``"reliability"``) or on the linear predictor
+        (``"linear_predictor"``).
+
+        Each is a monotone function of the linear predictor
+        :math:`\eta = \beta_0 + \beta'z`, so every bound is the bound on
+        :math:`\eta` carried through it, and stays in range.
+
+        - ``method="wald"`` (the default): :math:`\hat\eta \pm z\,
+          \mathrm{se}(\hat\eta)` from :meth:`covariance`.
+        - ``method="lr"``: the likelihood-ratio bounds, the values of
+          :math:`\eta` at which the profile log-likelihood is
+          :math:`z^2 / 2` below its maximum; better than Wald's with few
+          failures. A side the data leave open runs to 0 or 1.
+        - ``method="bootstrap"``: the parametric bootstrap's percentile
+          bounds. Each of ``n_boot`` replicates draws every row's
+          failures from the binomial with its demands and fitted
+          probability and refits. A replicate with no finite maximum
+          (no failures at all, say, with rare failures) is kept with its
+          probabilities at their limits, and counted in one warning.
+
+        Parameters
+        ----------
+        Z : array like or DataFrame, optional
+            The covariate rows (none for a model without covariates).
+        demands : float or array like, optional
+            The number of demands, 1 by default.
+        on : str, optional
+            ``"failure_probability"`` (or ``"ff"``, ``"F"``),
+            ``"reliability"`` (or ``"sf"``, ``"R"``) or
+            ``"linear_predictor"``.
+        alpha_ci : float, optional
+            The bounds' total tail probability, 0.05 by default.
+        bound : str, optional
+            ``"two-sided"`` (a last axis ``[lower, upper]``), ``"lower"``
+            or ``"upper"``.
+        method : str, optional
+            ``"wald"``, ``"lr"`` or ``"bootstrap"``.
+        n_boot : int, optional
+            Keyword only: the bootstrap's replicates, 1000 by default.
+        random_state : None, int or numpy.random.Generator, optional
+            Keyword only: the bootstrap's seed; ``None`` draws from
+            numpy's global generator.
+
+        Examples
+        --------
+        >>> from surpyval import BinomialRegression
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100],
+        ...                                [10.0, 20.0, 30.0])
+        >>> model.cb(30.0).round(4)
+        array([0.064 , 0.1842])
+        >>> model.cb(30.0, method="lr").round(4)
+        array([0.0612, 0.1785])
+        >>> model.cb(30.0, demands=10, on="reliability", bound="lower",
+        ...          method="lr").round(4)
+        np.float64(0.1621)
+        """
+        on = _ON_ALIASES.get(on, on)
+        if on not in _ON:
+            raise ValueError(
+                f"on must be one of {_ON} (or 'ff', 'F', 'sf', 'R'), got "
+                f"{on!r}."
+            )
+        rows, shape = self._rows(Z)
+        lo, hi = self._eta_bounds(
+            self._a(rows), alpha_ci, bound, method, n_boot, random_state
+        )
+        lo, hi = _shaped(lo, shape), _shaped(hi, shape)
+        if on == "linear_predictor":
+            pair = (lo, hi)
+        elif on == "failure_probability":
+            pair = (
+                self._on(lo, demands, "failure"),
+                self._on(hi, demands, "failure"),
+            )
+        else:
+            pair = (
+                self._on(hi, demands, "reliability"),
+                self._on(lo, demands, "reliability"),
+            )
+        return _pick(pair, bound)
+
+    def param_cb(
+        self,
+        name: str | int,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """Confidence bounds on one parameter, named as in
+        :attr:`parameter_names` (or its index): ``"wald"``, ``"lr"``
+        (the profile likelihood's) or ``"bootstrap"`` bounds, as
+        :meth:`cb` takes them. ``nan`` for an aliased coefficient.
+
+        Examples
+        --------
+        >>> from surpyval import BinomialRegression
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100],
+        ...                                [10.0, 20.0, 30.0])
+        >>> model.param_cb("coef_0", method="lr").round(4)
+        array([0.0099, 0.1342])
+        """
+        if isinstance(name, (int, np.integer)) and not isinstance(name, bool):
+            index = int(name)
+            if not 0 <= index < self.params.size:
+                raise ValueError(
+                    f"name must be one of {self.parameter_names} or an "
+                    f"index below {self.params.size}, got {name!r}."
+                )
+        elif name in self.parameter_names:
+            index = self.parameter_names.index(name)
+        else:
+            raise ValueError(
+                f"name must be one of {self.parameter_names}, got {name!r}."
+            )
+        if index > 0 and np.isnan(self.params[index]):
+            check_alpha_ci(alpha_ci)
+            if bound not in _BOUNDS:
+                raise ValueError(
+                    f"bound must be one of {_BOUNDS}, got {bound!r}."
+                )
+            nan = np.float64(np.nan)
+            return np.array([nan, nan]) if bound == "two-sided" else nan
+        e = np.zeros(self.params.size)
+        e[index] = 1.0
+        e = e[np.r_[0, self._kept + 1]]
+        lo, hi = self._eta_bounds(
+            (e @ self._T)[None, :],
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+        )
+        return _pick((lo[0], hi[0]), bound)
+
+    def _eta_bounds(
+        self,
+        A: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        n_boot: int,
+        random_state: Any,
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """Lower and upper bounds on each linear function ``A @ bs``
+        (one-sided at ``alpha_ci``, or two-sided at ``alpha_ci / 2`` a
+        side)."""
+        from scipy import stats
+
+        check_alpha_ci(alpha_ci)
+        if bound not in _BOUNDS:
+            raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
+        if method not in _CB_METHODS:
+            raise ValueError(
+                f"method must be one of {_CB_METHODS}, got {method!r}."
+            )
+        tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
+        q = float(stats.norm.ppf(1.0 - tail))
+        value = A @ self._bs
+        finite = np.all(np.isfinite(A), axis=1)
+        lo = np.full(A.shape[0], np.nan)
+        hi = np.full(A.shape[0], np.nan)
+        if method == "wald":
+            se = np.sqrt(np.einsum("ij,jk,ik->i", A, self._cov_s, A))
+            lo, hi = value - q * se, value + q * se
+            lo[~finite] = hi[~finite] = np.nan
+        elif method == "lr":
+            for i in np.flatnonzero(finite):
+                lo[i], hi[i] = self._profile(A[i], q * q)
+        else:
+            draws = self._bootstrap(n_boot, random_state)
+            values = draws @ A[finite].T
+            lo[finite] = np.quantile(values, tail, axis=0)
+            hi[finite] = np.quantile(values, 1.0 - tail, axis=0)
+        return lo, hi
+
+    def _profile(self, a: npt.NDArray, crit: float) -> tuple[float, float]:
+        """The likelihood-ratio bounds on ``a @ bs`` (see :func:`_profile`)."""
+        return _profile(
+            self.failures,
+            self.demands,
+            self._X,
+            self.link,
+            self._bs,
+            self._cov_s,
+            a,
+            crit,
+        )
+
+    def _bootstrap(self, n_boot: int, random_state: Any) -> npt.NDArray:
+        """``n_boot`` parametric bootstrap refits, in the fit's own
+        coordinates."""
+        from surpyval.utils.rng import as_generator
+
+        if not (isinstance(n_boot, (int, np.integer)) and n_boot >= 2):
+            raise ValueError(
+                f"n_boot must be a whole number of at least 2, got {n_boot!r}."
+            )
+        rng = as_generator(random_state)
+        m, X = self.demands, self._X
+        p = -np.expm1(_pieces(self.link, X @ self._bs)[1])
+        out = np.empty((int(n_boot), X.shape[1]))
+        open_ = 0
+        for r in range(int(n_boot)):
+            ys = rng.binomial(m.astype(np.int64), p).astype(float)
+            if _separated(ys, m, X):
+                open_ += 1
+            b, _, _ = _fit_glm(ys, m, X, self.link, start=self._bs)
+            out[r] = b
+        if open_:
+            warnings.warn(
+                f"{open_} of {n_boot} bootstrap refits had no finite "
+                "maximum (their failures leave some probability at 0 or "
+                "1, as with no failures at all); they are kept with their "
+                "probabilities at those limits, so a bound may be 0 or 1. "
+                "With so few failures, method='lr' is the bound to use.",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        return out
+
+    # -- saving -----------------------------------------------------------
+
+    def to_dict(self) -> dict:
+        """A plain, JSON-ready dictionary of the model: its link, its
+        parameters and the data it was fitted to (which the
+        likelihood-ratio and bootstrap bounds refit).
+
+        Examples
+        --------
+        >>> import surpyval
+        >>> from surpyval import BinomialRegression
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100],
+        ...                                [10.0, 20.0, 30.0])
+        >>> back = surpyval.from_dict(model.to_dict())
+        >>> back.failure_probability(30.0).round(4)
+        np.float64(0.1106)
+        """
+        out = {
+            "model": "BinomialRegressionModel",
+            "link": self.link,
+            "params": [float(v) for v in self.params],
+            "parameter_names": list(self.parameter_names),
+            "failures": [float(v) for v in self.failures],
+            "demands": [float(v) for v in self.demands],
+            "Z": self.Z.tolist(),
+        }
+        return stamp_schema(out)
+
+    @classmethod
+    def from_dict(cls, model_dict: dict) -> BinomialRegressionModel:
+        """Rebuild a model from a :meth:`to_dict` dictionary.
+
+        Examples
+        --------
+        >>> from surpyval import BinomialRegression, BinomialRegressionModel
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100])
+        >>> back = BinomialRegressionModel.from_dict(model.to_dict())
+        >>> back.params.round(4)
+        array([-2.6391])
+        """
+        require_model_tag(
+            model_dict, "BinomialRegressionModel", "a binomial regression"
+        )
+        link = model_dict["link"]
+        if link not in LINKS:
+            raise ValueError(f"link must be one of {LINKS}, got {link!r}.")
+        params = dict_numbers(model_dict, "params")
+        y = dict_numbers(model_dict, "failures")
+        m = dict_numbers(model_dict, "demands")
+        Z = np.asarray(model_dict["Z"], dtype=float).reshape(y.size, -1)
+        names = list(model_dict["parameter_names"])[1:]
+        return cls(link, params, y, m, Z, names)
+
+    def __repr__(self) -> str:
+        table = self.summary().round(6).to_string()
+        return (
+            "Binomial Regression\n"
+            "===================\n"
+            f"Link       : {self.link}\n"
+            f"Rows       : {self.failures.size} ({self.demands.sum():g} "
+            f"demands, {self.failures.sum():g} failures)\n"
+            f"Log-Like   : {self.log_likelihood:.6g}\n"
+            f"Deviance   : {self.deviance:.6g} on {self.df_residual} "
+            "degrees of freedom\n"
+            f"{table}"
+        )
+
+
+def _profile(
+    y: npt.NDArray,
+    m: npt.NDArray,
+    X: npt.NDArray,
+    link: str,
+    bs: npt.NDArray,
+    cov_s: npt.NDArray,
+    a: npt.NDArray,
+    crit: float,
+) -> tuple[float, float]:
+    """The values of ``a @ bs`` at which twice the profile
+    log-likelihood's fall from its maximum is ``crit``: the
+    coefficients held to ``a'b = t`` by writing them as ``t a / a'a``
+    plus a free part orthogonal to ``a``, a fit with an offset."""
+    from scipy.linalg import null_space
+    from scipy.optimize import brentq
+
+    t_hat = float(a @ bs)
+    se = float(np.sqrt(a @ cov_s @ a))
+    if not (np.isfinite(se) and se > 0):
+        se = 1.0
+    N = null_space(a[None, :])
+    XN = X @ N
+    along = X @ a / float(a @ a)
+    ll_hat = _log_likelihood(y, m, link, X @ bs)
+    start = {"u": N.T @ bs}
+
+    def gap(t: float) -> float:
+        u, ll, _ = _fit_glm(y, m, XN, link, offset=t * along, start=start["u"])
+        if np.all(np.isfinite(u)):
+            start["u"] = u
+        out = 2.0 * (ll_hat - ll) - crit
+        return out if np.isfinite(out) else np.inf
+
+    ends = []
+    for side in (-1.0, 1.0):
+        start["u"] = N.T @ bs
+        step, inner = se, t_hat
+        for _ in range(_MAX_DOUBLINGS):
+            if gap(t_hat + side * step) >= 0:
+                break
+            inner = t_hat + side * step
+            step *= 2.0
+        else:
+            ends.append(side * np.inf)
+            continue
+        outer = t_hat + side * step
+        start["u"] = N.T @ bs
+        lo, hi = sorted((inner, outer))
+        ends.append(
+            brentq(gap, lo, hi, xtol=1e-14 * (1.0 + abs(t_hat)), rtol=1e-15)
+        )
+    return ends[0], ends[1]
+
+
+def _saturated(y: npt.NDArray, m: npt.NDArray) -> float:
+    """The log-likelihood, without its constant, of each row its own
+    probability ``y / m``."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        p = y / m
+        fail = np.where(y > 0, y * np.log(p), 0.0)
+        work = np.where(m > y, (m - y) * np.log1p(-p), 0.0)
+    return float(np.sum(fail + work))
+
+
+def _shaped(values: npt.NDArray, shape: tuple) -> Any:
+    out = np.asarray(values, dtype=float).reshape(shape)
+    return out[()] if out.ndim == 0 else out
+
+
+def _pick(pair: tuple, bound: str) -> Any:
+    lo, hi = pair
+    if bound == "lower":
+        return lo
+    if bound == "upper":
+        return hi
+    return np.stack([np.asarray(lo), np.asarray(hi)], axis=-1)
+
+
+# ---------------------------------------------------------------------------
+# The fitter
+# ---------------------------------------------------------------------------
+
+
+class BinomialRegression_:
+    r"""Binomial regression of failures on demand: each row's failures
+    out of its demands, with covariates on the probability that a demand
+    fails through a ``logit`` (the default), ``probit`` or ``cloglog``
+    link. The fit is maximum likelihood by Fisher scoring, R's
+    ``glm(cbind(failures, demands - failures) ~ ., family =
+    binomial(link))``; see :class:`BinomialRegressionModel` for what the
+    fitted model gives, and every bound (``"wald"``, ``"lr"`` and
+    ``"bootstrap"``) on its parameters and probabilities.
+
+    Without covariates, the fitted probability is the failures over the
+    demands, :data:`surpyval.Binomial`'s ``p``. With failures so rare
+    that no row has any, the probability's maximum-likelihood estimate is
+    0 and the fit refuses: :data:`surpyval.Bernoulli`'s exact
+    (Clopper-Pearson) upper bound is the answer then, and
+    :func:`surpyval.pooled_rate` (``kind="probability"``) pools several
+    sources' counts. The go/no-go fit of a stress threshold
+    (:func:`surpyval.test_planning.sensitivity_fit`) is the probit or logit
+    fit of one stress with the thresholds' distribution as its answer.
+
+    Examples
+    --------
+    >>> from surpyval import BinomialRegression
+    >>> failures = [1, 2, 4, 3, 4, 7, 0, 1, 2, 3, 2, 5]
+    >>> demands = [120, 95, 140, 110, 80, 100, 130, 90, 150, 105, 85, 115]
+    >>> Z = [[20, 0], [25, 0], [30, 0], [35, 0], [40, 0], [45, 0],
+    ...      [20, 1], [25, 1], [30, 1], [35, 1], [40, 1], [45, 1]]
+    >>> model = BinomialRegression.fit(failures, demands, Z, link="cloglog")
+    >>> model.params.round(4)
+    array([-6.1279,  0.0789, -0.5551])
+    >>> model.failure_probability([[45, 0], [45, 1]]).round(4)
+    array([0.0731, 0.0426])
+    """
+
+    name = "BinomialRegression"
+
+    def __repr__(self) -> str:
+        return "BinomialRegression: failures out of demands with covariates"
+
+    def fit(
+        self,
+        failures: npt.ArrayLike,
+        demands: npt.ArrayLike,
+        Z: Any = None,
+        link: str = "logit",
+        w: Any = None,
+    ) -> BinomialRegressionModel:
+        """Fit the probability of failing on a demand to each row's
+        failures and demands.
+
+        Parameters
+        ----------
+        failures : array like
+            The failures in each row (0 to its demands).
+        demands : array like
+            The demands in each row (whole numbers of at least 1).
+        Z : array like or DataFrame, optional
+            The covariates, one row per row (a 1-D array for one
+            covariate). A DataFrame's column names name the coefficients.
+            None fits the intercept alone.
+        link : str, optional
+            ``"logit"`` (the default), ``"probit"`` or ``"cloglog"``.
+        w : array like, optional
+            Weights: refused (not built), naming the models that take
+            them; rows alike are one row with their failures and demands
+            added.
+
+        Returns
+        -------
+        BinomialRegressionModel
+
+        Raises
+        ------
+        ValueError
+            When the likelihood has no finite maximum: no row has a
+            failure (or every demand failed), or the covariates separate
+            the rows without failures from the rest, so some probability
+            runs to 0 or 1. The message says what to use instead.
+
+        Notes
+        -----
+        A row with a missing value (``nan`` failures, demands or
+        covariate) is left out, with one warning giving the count. A
+        covariate column the data do not determine (constant, or a
+        combination of others) is aliased: ``nan`` in ``params``, with one
+        warning, as R reports ``NA``.
+
+        Examples
+        --------
+        >>> from surpyval import BinomialRegression
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100],
+        ...                                [10.0, 20.0, 30.0], link="probit")
+        >>> model.params.round(4)
+        array([-2.2086,  0.0327])
+        """
+        if w is not None:
+            from surpyval.utils.weights import refuse_unsupported_weights
+
+            raise refuse_unsupported_weights(self)
+        if link not in LINKS:
+            raise ValueError(
+                f"link must be one of {LINKS}, got {link!r}: logit is the "
+                "default, probit the normal threshold's and cloglog the "
+                "one whose coefficients are log hazard ratios per demand."
+            )
+        y, m = _counts(failures, demands)
+        Zarr, names = _covariates(Z, y.size)
+        bad = ~(np.isfinite(y) & np.isfinite(m) & np.all(np.isfinite(Zarr), 1))
+        if bad.any():
+            warnings.warn(
+                f"{int(bad.sum())} of {y.size} rows have a missing value "
+                "(nan failures, demands or covariate) and are left out of "
+                "the fit; fill or remove them to use them.",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
+            y, m, Zarr = y[~bad], m[~bad], Zarr[~bad]
+            if y.size == 0:
+                raise ValueError(
+                    "Every row has a missing value: no row is left to fit."
+                )
+        _check_counts(y, m)
+        return _fit(y, m, Zarr, names, link)
+
+    def fit_from_df(
+        self,
+        df: pd.DataFrame,
+        failures_col: str = "failures",
+        demands_col: str = "demands",
+        Z_cols: str | list[str] | None = None,
+        link: str = "logit",
+        w_col: str | None = None,
+    ) -> BinomialRegressionModel:
+        """Fit from a DataFrame: the failures, demands and covariate
+        columns by name (``Z_cols``, none by default), as :meth:`fit`
+        (which refuses weights, so ``w_col`` is refused too).
+
+        Examples
+        --------
+        >>> import pandas as pd
+        >>> from surpyval import BinomialRegression
+        >>> df = pd.DataFrame({"failures": [3, 6, 11],
+        ...                    "demands": [100, 100, 100],
+        ...                    "temp": [10.0, 20.0, 30.0]})
+        >>> model = BinomialRegression.fit_from_df(df, Z_cols=["temp"])
+        >>> model.parameter_names
+        ['intercept', 'temp']
+        """
+        if w_col is not None:
+            from surpyval.utils.weights import refuse_unsupported_weights
+
+            raise refuse_unsupported_weights(self, "fit_from_df", "w_col")
+        for name, col in (
+            ("failures_col", failures_col),
+            ("demands_col", demands_col),
+        ):
+            if col not in df.columns:
+                raise ValueError(
+                    f"{name} names the column {col!r}, which df does not "
+                    f"have; its columns are {list(df.columns)}."
+                )
+        if isinstance(Z_cols, str):
+            Z_cols = [Z_cols]
+        Z = None
+        if Z_cols:
+            missing = [c for c in Z_cols if c not in df.columns]
+            if missing:
+                raise ValueError(
+                    f"Z_cols names column(s) {missing} that df does not have;"
+                    f" its columns are {list(df.columns)}."
+                )
+            Z = df[list(Z_cols)]
+        return self.fit(df[failures_col], df[demands_col], Z, link=link)
+
+
+def _fit(
+    y: npt.NDArray,
+    m: npt.NDArray,
+    Z: npt.NDArray,
+    names: list[str] | None,
+    link: str,
+) -> BinomialRegressionModel:
+    from surpyval.univariate.regression._aliasing import (
+        aliased_columns,
+        constant_columns,
+    )
+
+    k = Z.shape[1]
+    kept = np.arange(k)
+    if k:
+        centred = Z - Z.mean(axis=0)
+        gram = centred.T @ centred
+        aliased = aliased_columns(gram, y.size, constant_columns(Z))
+        if aliased.size:
+            shown = ", ".join(
+                f"{j} ({names[j]!r})" if names else str(j)
+                for j in aliased.tolist()
+            )
+            warnings.warn(
+                f"Covariate column(s) {shown} of Z cannot be estimated: "
+                "each is constant or a combination of the others. Their "
+                "coefficients are aliased -- reported as nan, as R reports "
+                "NA -- and the model is fitted on the other columns; "
+                "predictions take them as 0. Remove the column(s) from Z "
+                "to fit without this warning.",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        kept = np.setdiff1d(np.arange(k), aliased)
+    Zk = Z[:, kept]
+    mean = Zk.mean(axis=0)
+    sd = Zk.std(axis=0)
+    sd = np.where(sd > 0, sd, 1.0)
+    X = np.column_stack([np.ones(y.size), (Zk - mean) / sd])
+    if _separated(y, m, X):
+        raise ValueError(_no_maximum_message(y, m))
+    bs, _, converged = _fit_glm(y, m, X, link)
+    if not converged:
+        raise ValueError(
+            "The binomial regression did not converge in "
+            f"{_MAX_ITER} Fisher scoring steps. Check the covariates for "
+            "values far from the rest, or rescale them."
+        )
+    params = np.full(k + 1, np.nan)
+    params[0] = bs[0] - float(np.sum(bs[1:] * mean / sd))
+    params[kept + 1] = bs[1:] / sd
+    return BinomialRegressionModel(link, params, y, m, Z, names)
+
+
+def _no_maximum_message(y: npt.NDArray, m: npt.NDArray) -> str:
+    total = f"{y.sum():g} failures in {m.sum():g} demands"
+    if not y.any():
+        return (
+            f"The binomial regression has no finite maximum: no row has a "
+            f"failure ({total}), so the estimate of every probability is 0."
+            " Bound the probability instead with the exact (Clopper-"
+            "Pearson) upper bound, surpyval.Bernoulli.fit([0], n=[demands])"
+            ".param_cb('p', bound='upper'), or pool several sources' "
+            "counts with surpyval.pooled_rate(..., kind='probability')."
+        )
+    if np.all(y == m):
+        return (
+            f"The binomial regression has no finite maximum: every demand "
+            f"failed ({total}), so the estimate of every probability is 1."
+            " Bound it with surpyval.Bernoulli.fit([1], n=[demands])"
+            ".param_cb('p', bound='lower')."
+        )
+    return (
+        "The binomial regression has no finite maximum: the covariates "
+        "separate the rows with no failures (or with every demand failed) "
+        f"from the rest ({total}), so some probabilities run to 0 or 1 and "
+        "their coefficients to infinity. Merge the covariate levels that "
+        "have no failures with others, or leave the separating covariate "
+        "out, or fit those rows on their own with surpyval.Bernoulli's "
+        "exact bound (param_cb)."
+    )
+
+
+#: The binomial regression fitter.
+BinomialRegression = BinomialRegression_()

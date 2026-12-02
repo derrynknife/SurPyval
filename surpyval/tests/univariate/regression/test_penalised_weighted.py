@@ -1,6 +1,6 @@
-"""Penalised fits with sampling weights ``w``: ``CoxPH.fit_penalised``,
-``CoxPH.fit_tvc_penalised`` and the parametric families'
-``fit_penalised``.
+"""Penalised fits with sampling weights ``w``: ``CoxPH.fit(..., penalizer=)``,
+``CoxPH.fit_tvc(..., penalizer=)`` and the parametric families'
+``fit(..., penalizer=)``.
 
 The objective is ``-l_w(theta) / N_w`` plus the penalty, ``l_w`` the
 weighted log-likelihood (partial likelihood for Cox), ``N_w = sum(n w)``,
@@ -129,7 +129,7 @@ def data():
 def test_weighted_cox_matches_glmnet(setting):
     ties, lam, alpha = setting
     x, c, Z, w = _rossi()
-    model = CoxPH.fit_penalised(
+    model = CoxPH.fit(
         x, Z, c=c, w=w, penalizer=lam, l1_ratio=alpha, tie_method=ties
     )
     assert model.maximum == "verified"
@@ -142,7 +142,7 @@ def test_weighted_cox_matches_glmnet(setting):
 @pytest.mark.parametrize("setting", sorted(GLMNET_ENTRY))
 def test_weighted_cox_with_delayed_entry_matches_glmnet(setting, data):
     ties, lam, alpha = setting
-    model = CoxPH.fit_penalised(
+    model = CoxPH.fit(
         data["x"],
         data["Z"],
         c=data["c"],
@@ -163,9 +163,9 @@ def test_weighted_cox_with_delayed_entry_matches_glmnet(setting, data):
 def test_weighted_cox_weight_scale_changes_nothing(ties, l1_ratio):
     x, c, Z, w = _rossi()
     kw = dict(c=c, penalizer=0.03, l1_ratio=l1_ratio, tie_method=ties)
-    base = CoxPH.fit_penalised(x, Z, w=w, **kw)
+    base = CoxPH._fit_penalised(x, Z, w=w, **kw)
     for scale in (0.013, 7.3, 1e4):
-        other = CoxPH.fit_penalised(x, Z, w=scale * w, **kw)
+        other = CoxPH._fit_penalised(x, Z, w=scale * w, **kw)
         # The search is on the weights scaled to sum to the units, so the
         # fits agree to rounding, far inside the optimiser's tolerance.
         np.testing.assert_allclose(other.params, base.params, atol=1e-12)
@@ -186,8 +186,8 @@ def test_weighted_cox_integer_weights_are_counts_under_breslow():
     x, c, Z, _ = _rossi()
     k = 1 + np.arange(x.size) % 3
     kw = dict(c=c, penalizer=0.05, l1_ratio=0.5, tie_method="breslow")
-    weighted = CoxPH.fit_penalised(x, Z, w=k, **kw)
-    counted = CoxPH.fit_penalised(x, Z, n=k, **kw)
+    weighted = CoxPH._fit_penalised(x, Z, w=k, **kw)
+    counted = CoxPH._fit_penalised(x, Z, n=k, **kw)
     np.testing.assert_allclose(weighted.params, counted.params, atol=1e-12)
     np.testing.assert_allclose(weighted.H0, counted.H0, rtol=1e-10)
 
@@ -196,15 +196,15 @@ def test_weighted_cox_integer_weights_are_counts_under_breslow():
 def test_weighted_cox_unit_weights_are_the_unweighted_fit(ties):
     x, c, Z, _ = _rossi()
     kw = dict(c=c, penalizer=0.05, l1_ratio=0.5, tie_method=ties)
-    ones = CoxPH.fit_penalised(x, Z, w=np.ones(x.size), **kw)
-    plain = CoxPH.fit_penalised(x, Z, **kw)
+    ones = CoxPH._fit_penalised(x, Z, w=np.ones(x.size), **kw)
+    plain = CoxPH._fit_penalised(x, Z, **kw)
     np.testing.assert_allclose(ones.params, plain.params, atol=1e-12)
     np.testing.assert_allclose(ones.H0, plain.H0, rtol=1e-10)
     assert ones.neg_ll() == pytest.approx(plain.neg_ll(), rel=1e-12)
 
 
 def test_weighted_cox_refuses_inference_and_criteria(data):
-    model = CoxPH.fit_penalised(
+    model = CoxPH.fit(
         data["x"], data["Z"], c=data["c"], w=data["w"], penalizer=0.05
     )
     assert model.effective_n == pytest.approx(
@@ -224,7 +224,7 @@ def test_weighted_cox_refuses_inference_and_criteria(data):
 
 
 def test_weighted_cox_round_trip(data):
-    model = CoxPH.fit_penalised(
+    model = CoxPH.fit(
         data["x"],
         data["Z"],
         c=data["c"],
@@ -248,19 +248,17 @@ def test_weighted_cox_round_trip(data):
 def test_weighted_cox_warns_of_few_effective_units(data):
     w = np.where(np.arange(data["x"].size) < 3, 100.0, 1.0)
     with pytest.warns(UserWarning, match="effective sample size"):
-        CoxPH.fit_penalised(
-            data["x"], data["Z"], c=data["c"], w=w, penalizer=0.05
-        )
+        CoxPH.fit(data["x"], data["Z"], c=data["c"], w=w, penalizer=0.05)
 
 
 def test_weighted_cox_refusals(data):
     x, Z, c, w = data["x"], data["Z"], data["c"], data["w"]
     with pytest.raises(WeightedRefusal, match="stratified"):
-        CoxPH.fit_penalised(x, Z, c=c, w=w, strata=Z[:, 0])
+        CoxPH._fit_penalised(x, Z, c=c, w=w, strata=Z[:, 0])
     with pytest.raises(WeightedRefusal, match="tie_method"):
-        CoxPH.fit_penalised(x, Z, c=c, w=w, tie_method="exact")
+        CoxPH._fit_penalised(x, Z, c=c, w=w, tie_method="exact")
     with pytest.raises(ValueError, match="positive"):
-        CoxPH.fit_penalised(x, Z, c=c, w=-w)
+        CoxPH._fit_penalised(x, Z, c=c, w=-w)
 
 
 def _split(data):
@@ -286,10 +284,10 @@ def test_weighted_tvc_counts_subjects(ties, data):
     # unsplit rows (one per subject, so rows are subjects there).
     s = _split(data)
     kw = dict(penalizer=0.05, l1_ratio=0.5, tie_method=ties)
-    split = CoxPH.fit_tvc_penalised(
+    split = CoxPH._fit_tvc_penalised(
         s["i"], s["xl"], s["xr"], s["c"], s["Z"], w=s["w"], **kw
     )
-    whole = CoxPH.fit_penalised(
+    whole = CoxPH._fit_penalised(
         data["x"],
         data["Z"],
         c=data["c"],
@@ -302,7 +300,7 @@ def test_weighted_tvc_counts_subjects(ties, data):
     np.testing.assert_allclose(
         split.penalty.scale, whole.penalty.scale, rtol=1e-12
     )
-    scaled = CoxPH.fit_tvc_penalised(
+    scaled = CoxPH._fit_tvc_penalised(
         s["i"], s["xl"], s["xr"], s["c"], s["Z"], w=3.7 * s["w"], **kw
     )
     np.testing.assert_allclose(scaled.params, split.params, atol=1e-12)
@@ -327,7 +325,7 @@ def test_weighted_tvc_subject_weight_is_time_averaged(data):
     )
     np.testing.assert_allclose(n_units, expected, rtol=1e-12)
     np.testing.assert_allclose(Z_units, data["Z"], rtol=1e-12)
-    model = CoxPH.fit_tvc_penalised(
+    model = CoxPH.fit_tvc(
         s["i"], s["xl"], s["xr"], s["c"], s["Z"], w=w, penalizer=0.05
     )
     assert model.maximum == "verified"
@@ -335,7 +333,7 @@ def test_weighted_tvc_subject_weight_is_time_averaged(data):
 
 def test_weighted_timeline_is_refused():
     with pytest.raises(WeightedRefusal, match="does not take weights"):
-        CoxPH.fit_tvc_timeline_penalised(
+        CoxPH._fit_tvc_timeline_penalised(
             [0, 0, 1], [0, 2, 0], [[0], [1], [0]], [1, 0, 1], w=1.0
         )
 
@@ -343,7 +341,7 @@ def test_weighted_timeline_is_refused():
 def test_weighted_penalty_path_has_no_criteria():
     x, c, Z, w = _rossi()
     path = penalty_path(
-        CoxPH.fit_penalised,
+        CoxPH._fit_penalised,
         x,
         Z[:, :3],
         c=c,
@@ -401,7 +399,7 @@ def test_weighted_parametric_optimality_conditions(l1_ratio, standardise):
     # part equals -l1 * sign(b_s); for b_s == 0 it is at most l1.
     x, Z, c, tl, tr, w = _truncated_weighted()
     lam = 0.04
-    model = WeibullAFT.fit_penalised(
+    model = WeibullAFT.fit(
         x,
         Z,
         c=c,
@@ -448,17 +446,17 @@ def test_weighted_parametric_optimality_conditions(l1_ratio, standardise):
 def test_weighted_parametric_scale_counts_and_unit_weights(fitter, data):
     x, Z, c, tl, w = data["x"], data["Z"], data["c"], data["tl"], data["w"]
     kw = dict(c=c, tl=tl, penalizer=0.05, l1_ratio=0.5)
-    base = fitter.fit_penalised(x, Z, w=w, **kw)
+    base = fitter._fit_penalised(x, Z, w=w, **kw)
     assert base.maximum == "verified" and base.weighted
     for scale in (0.01, 7.3):
-        other = fitter.fit_penalised(x, Z, w=scale * w, **kw)
+        other = fitter._fit_penalised(x, Z, w=scale * w, **kw)
         np.testing.assert_allclose(other.params, base.params, atol=1e-9)
     k = 1 + np.arange(x.size) % 3
-    weighted = fitter.fit_penalised(x, Z, w=k, **kw)
-    counted = fitter.fit_penalised(x, Z, n=k, **kw)
+    weighted = fitter._fit_penalised(x, Z, w=k, **kw)
+    counted = fitter._fit_penalised(x, Z, n=k, **kw)
     np.testing.assert_allclose(weighted.params, counted.params, atol=1e-9)
-    ones = fitter.fit_penalised(x, Z, w=1.0, **kw)
-    plain = fitter.fit_penalised(x, Z, **kw)
+    ones = fitter._fit_penalised(x, Z, w=1.0, **kw)
+    plain = fitter._fit_penalised(x, Z, **kw)
     np.testing.assert_allclose(ones.params, plain.params, atol=1e-9)
     with pytest.raises(WeightedRefusal):
         base.aic()
@@ -471,7 +469,7 @@ def test_weighted_parametric_round_trip_and_data(data):
     from surpyval.univariate.regression import ParametricRegressionModel
 
     x, Z, c, w = data["x"], data["Z"], data["c"], data["w"]
-    model = WeibullPH.fit_penalised(x, Z, c=c, w=w, penalizer=0.05)
+    model = WeibullPH.fit(x, Z, c=c, w=w, penalizer=0.05)
     d = model.to_dict()
     assert d["schema"] == 4 and d["weighted"] is True
     back = ParametricRegressionModel.from_dict(d)
@@ -489,7 +487,7 @@ def test_entry_at_zero_is_verified(data):
     # A delayed entry at 0 (the lower end of the Weibull's support) is no
     # truncation; its term's second derivatives used to be nan, which
     # left the fit "unverified".
-    model = WeibullPH.fit_penalised(
+    model = WeibullPH.fit(
         data["x"], data["Z"], c=data["c"], tl=data["tl"], penalizer=0.05
     )
     assert model.maximum == "verified"

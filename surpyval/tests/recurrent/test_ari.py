@@ -22,6 +22,7 @@ from surpyval.tests._helpers import (  # noqa: E402
     REPAIR_FLEET_I,
     REPAIR_FLEET_X,
 )
+from surpyval.utils.model_data import as_event_history  # noqa: E402
 from surpyval.utils.recurrent_utils import handle_xicn  # noqa: E402
 
 X = np.array([3, 9, 20, 35, 56, 4, 11, 25, 44, 70], dtype=float)
@@ -210,7 +211,9 @@ def test_negll_is_infinite_when_the_intensity_is_not_positive(params):
 def test_fit_scales_to_many_items():
     # 250 items took 19 seconds under the per-event loop.
     truth = ARI.from_params([20.0, 1.5], 0.5, m=1, baseline=CrowAMSAA)
-    data = truth.count_terminated_simulation_data(8, items=250, random_state=5)
+    data = as_event_history(
+        truth.count_terminated_simulation_data(8, items=250, random_state=5)
+    )
     model = ARI._fit_from_recurrent_data(data, baseline=CrowAMSAA, m=1)
     assert 0.0 <= model.rho <= 1.0
     assert np.isfinite(model.model.params).all()

@@ -26,6 +26,7 @@ from surpyval.univariate.parametric._likelihood_ratio import (
     LikelihoodRatioMixin,
     LRPath,
     central_gradient,
+    lr_gradient_in,
     lr_walk,
     warn_unsettled,
 )
@@ -98,9 +99,13 @@ class LikelihoodRegion(LikelihoodRatioMixin):
     the fit, or not determined by the data), and the covariance ``cov``
     as the Wald scale the searches start from (none where it is not
     finite over the free parameters: they go on without it).
-    ``RegressionLikelihoodRatio`` is that of a parametric regression
-    model; the shared-frailty and semi-parametric proportional odds
-    models' ``param_cb(method="lr")`` search theirs (#617).
+    ``neg_ll_grad``, where given, is the exact gradient of ``neg_ll`` at
+    ``theta``, which the searches take in place of differences (one
+    pass in place of one or two likelihoods a parameter: the joint
+    frailty model's). ``RegressionLikelihoodRatio`` is that of a
+    parametric regression model; the shared-frailty and semi-parametric
+    proportional odds models' ``param_cb(method="lr")`` search theirs
+    (#617).
     """
 
     method = "MLE"
@@ -121,8 +126,10 @@ class LikelihoodRegion(LikelihoodRatioMixin):
         held: set[int],
         cov: npt.NDArray | None,
         point: Any = None,
+        neg_ll_grad: Callable[[npt.NDArray], npt.NDArray] | None = None,
     ) -> None:
         self.neg_ll = neg_ll
+        self.neg_ll_grad = neg_ll_grad
         self.names = list(names)
         self.point = point
         self.params = np.array(params, dtype=float)
@@ -147,6 +154,26 @@ class LikelihoodRegion(LikelihoodRatioMixin):
 
     def _lr_full_neg_ll(self, theta: npt.NDArray) -> float:
         return float(self.neg_ll(theta))
+
+    def _lr_gives_gradient(self) -> bool:
+        return self.neg_ll_grad is not None
+
+    def _lr_neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
+        if self.neg_ll_grad is None:
+            return None
+        # Kept by the parameters' bytes, as the likelihood is
+        # (``_lr_raw_neg_ll``): a search asks for the same point again.
+        key = np.asarray(theta, dtype=float).tobytes()
+        kept = self.__dict__.setdefault("_lr_grad_memo", {})
+        if key not in kept:
+            if len(kept) >= 4096:
+                kept.clear()
+            with np.errstate(all="ignore"):
+                kept[key] = np.asarray(
+                    self.neg_ll_grad(np.asarray(theta, dtype=float)),
+                    dtype=float,
+                )
+        return kept[key]
 
     def _lr_declared_bounds(self) -> list[tuple[Any, Any]]:
         return self._bounds
@@ -527,6 +554,8 @@ class LikelihoodRegion(LikelihoodRatioMixin):
 
         best = [np.inf, u_hat]
         starts = path.starts(w)[::-1]
+        exact = self._lr_gives_gradient()
+        others_coords = [coords[j] for j in others]
         for k, start in enumerate([*starts, u_hat]):
             if k == len(starts) and np.isfinite(best[0]):
                 break  # (the estimate only where no other start serves)
@@ -545,6 +574,23 @@ class LikelihoodRegion(LikelihoodRatioMixin):
                         raise _Below
                 return nll
 
+            def obj_grad(
+                step: npt.NDArray, start: npt.NDArray = start
+            ) -> npt.NDArray:
+                u = start + scale * step
+                th = theta.copy()
+                th[others] = [c.from_u(v) for c, v in zip(others_coords, u)]
+                with np.errstate(all="ignore"):
+                    finite = np.isfinite(self._lr_neg_ll(th))
+                g = (
+                    lr_gradient_in(self, th, others, others_coords)
+                    if finite
+                    else None
+                )
+                if g is None:
+                    return central_gradient(obj, step)
+                return g * scale
+
             z0 = np.zeros(len(others))
             try:
                 if not np.isfinite(obj(z0)):
@@ -554,7 +600,7 @@ class LikelihoodRegion(LikelihoodRatioMixin):
                         obj,
                         z0,
                         method="L-BFGS-B",
-                        jac="2-point",
+                        jac=obj_grad if exact else "2-point",
                         options=options,
                     )
             except _Below:

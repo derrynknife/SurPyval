@@ -153,8 +153,16 @@ _TAGGED_MODELS: dict[str, str] = {
         "surpyval.recurrent.competing_risks.regression"
         ".cause_specific_proportional_intensity"
     ),
+    "CauseSpecificAndersenGill": (
+        "surpyval.recurrent.competing_risks.regression"
+        ".cause_specific_andersen_gill"
+    ),
     "NonParametricCounting": "surpyval.recurrent.nonparametric.mcf",
     "DiscreteGrowthModel": "surpyval.recurrent.discrete_growth",
+    "BinomialRegressionModel": "surpyval.univariate.binomial_regression",
+    "DiscreteTimeRegressionModel": (
+        "surpyval.univariate.discrete_time_regression"
+    ),
     "JelinskiMorandaModel": "surpyval.recurrent.software.jelinski_moranda",
     "JointFrailtyModel": "surpyval.recurrent.joint_frailty",
     "LittlewoodVerrallModel": (
@@ -1549,13 +1557,18 @@ def from_dict(model_dict: dict) -> Any:
             f"{type(model_dict).__name__}"
         )
 
-    # Data (a SurpyvalData, an EventHistoryData, a record) is tagged by
-    # its "class", and read by that class (#935).
+    # Data (a SurpyvalData, a record) is tagged by its "class", and read
+    # by that class (#935). A saved EventHistoryData (no longer public
+    # from v0.31) is read as the SurpyvalData it converts to; one holding
+    # changes of state, which those rows cannot, as it was saved.
     from surpyval.utils.data_json import reader_of
 
     data_reader = reader_of(model_dict)
     if data_reader is not None:
-        return data_reader.from_dict(model_dict)
+        read = data_reader.from_dict(model_dict)
+        if data_reader.__name__ == "EventHistoryData" and not read.states:
+            return read.to_surpyval_data()
+        return read
 
     # Before dispatch too: a model class added by a newer SurPyval is
     # unknown here, and "upgrade" is the useful answer for it.

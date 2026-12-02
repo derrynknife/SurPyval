@@ -468,7 +468,7 @@ def test_a_renewal_process_is_advised_the_distribution_of_its_gaps():
     (advice,) = _advice(d, "repair", "perfect repair")
     assert "(q = 0, as good as new)" in advice
     assert "the Weibull fitted to the times between failures" in advice
-    assert advice.features == ("EventHistoryData.to_gaps",)
+    assert advice.features == ("SurpyvalData.to_gaps",)
     (trend,) = _advice(d, "trend", "")
     assert trend.startswith("No test finds a trend")
     # The advice's fit is the perfect-repair restricted fit

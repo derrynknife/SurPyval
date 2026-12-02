@@ -151,7 +151,7 @@ def test_rows_keep_their_order(frame):
     assert_array_equal(data.x, rev["x"].to_numpy())
     assert list(data.s) == list(rev["state"])
     assert list(data.e) == [None if v is None else v for v in rev["e"]]
-    assert data.ids == rev["id"].tolist()
+    assert list(data.ids) == rev["id"].tolist()
     assert_array_equal(data.Z, rev[["male", "age10"]].to_numpy())
 
 

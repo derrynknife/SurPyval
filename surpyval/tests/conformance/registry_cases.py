@@ -55,6 +55,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     X_COP3,
     X_CR,
     X_DESTR,
+    X_DREG,
     X_JF,
     X_JOINT,
     X_MS,
@@ -78,6 +79,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     cr_data,
     cure_data,
     destructive_data,
+    discrete_reg_data,
     equivalence_data,
     exact_event_data,
     frailty_recurrent_data,
@@ -114,6 +116,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     zi_reg_data,
 )
 from surpyval.univariate import competing_risks as cr
+from surpyval.utils.recurrent_utils import handle_xicn
 
 
 # ---------------------------------------------------------------------------
@@ -1575,7 +1578,7 @@ def _panel_multistate():
 # ---------------------------------------------------------------------------
 def _recurrent_data_path(fitter, **fixed):
     def run(d):
-        data = sp.handle_xicn(d["x"], d["i"], d["c"], d["n"])
+        data = handle_xicn(d["x"], d["i"], d["c"], d["n"])
         return fitter.fit(data, **fixed)
 
     return run
@@ -1847,6 +1850,16 @@ def _recurrent():
                 # The unspecified baseline absorbs a constant.
                 intercept=True,
                 rtol=1e-6,
+                # Event histories from the step baseline; the marginal
+                # model draws none (it refuses, naming the others).
+                draw=(
+                    None
+                    if name == "WeiLinWeissfeld"
+                    else lambda m, s: m.time_terminated_simulation_data(
+                        60.0, [1.0], items=4, random_state=s
+                    ).x
+                ),
+                explicit_seed=name != "WeiLinWeissfeld",
             )
         )
     renewals = (
@@ -1944,6 +1957,42 @@ def _recurrent():
             ),
             # Each cause's Duane scale b absorbs a constant.
             intercept=True,
+        )
+    )
+    out.append(
+        Case(
+            name="CauseSpecificAndersenGill",
+            fitters=("surpyval.recurrent.CauseSpecificAndersenGill",),
+            model_class="surpyval.recurrent.CauseSpecificAndersenGill",
+            # cif(x, Z, event) per cause; total_cif(x, Z) over the causes
+            interface=COUNTING_REGRESSION,
+            data=functools.partial(recurrent_data, True, True),
+            fit=_fit(rc.CauseSpecificAndersenGill),
+            functions=("total_cif",),
+            event_functions=("cif",),
+            events=("a", "b"),
+            x=X_REC,
+            Z=Z_REC,
+            # fit_tvc with the item's covariates on every row is fit
+            paths={
+                "fit_tvc": _recurrent_tvc_path(
+                    rc.CauseSpecificAndersenGill, marks=True
+                )
+            },
+            rows=("x", "Z", "i", "c", "n", "e"),
+            covariates="Z",
+            drops_missing_covariate=False,
+            coefficients=lambda m: np.array(
+                [m.models[k].params for k in m.event_types]
+            ),
+            # Each cause's unspecified baseline absorbs a constant.
+            intercept=True,
+            rtol=1e-6,
+            # Each cause's event histories from its step baseline, pooled
+            draw=lambda m, s: m.time_terminated_simulation_data(
+                60.0, [1.0], items=4, random_state=s
+            ).x,
+            explicit_seed=True,
         )
     )
     # The joint frailty model of recurrent and terminal events: the
@@ -3208,7 +3257,7 @@ def _bayes_recurrence_data_path(fitter, priors=None):
     """The fixture as an event-history container."""
 
     def run(d):
-        data = sp.handle_xicn(d["x"], d["i"], d["c"], d["n"])
+        data = handle_xicn(d["x"], d["i"], d["c"], d["n"])
         return fitter.fit_bayes(
             data, priors=None if priors is None else priors(d)
         )
@@ -3409,7 +3458,7 @@ def _bayes_renewal_fit(fitter, kw, d):
 
 
 def _bayes_renewal_data_path(fitter, kw, d):
-    data = sp.handle_xicn(d["x"], d["i"], d["c"], d["n"])
+    data = handle_xicn(d["x"], d["i"], d["c"], d["n"])
     return fitter.fit_bayes(data, **kw)
 
 
@@ -3980,6 +4029,79 @@ def _relative():
     ]
 
 
+def _discrete_time():
+    """The discrete-time hazard regression: lives in whole counts with
+    covariates, a regression of times (DECISIONS.md, 30 Nov 2026), so in
+    the battery, unlike the binomial regression of failures on demand."""
+
+    def starve(d):
+        # A covariate level with no failures (every unit with z0 = 1
+        # censored): the likelihood has no finite maximum, and the fit
+        # refuses.
+        c = np.where(d["Z"][:, 0] == 1.0, 1, d["c"])
+        return sp.DiscreteTimeRegression.fit(**{**d, "c": c})
+
+    return [
+        replace(
+            regression(
+                "DiscreteTimeRegression",
+                sp.DiscreteTimeRegression,
+                data=discrete_reg_data,
+                x=X_DREG,
+                model_class="surpyval.DiscreteTimeRegressionModel",
+                coefficients=_beta,
+                intercept=True,
+                rtol=1e-6,
+                exclude={
+                    "units": "the counts are whole numbers; rescaling "
+                    "leaves the lattice (as the discrete distributions)",
+                },
+            ),
+            continuous=False,
+            starve=starve,
+        ),
+        replace(
+            regression(
+                "DiscreteTimeRegression[logit,constant]",
+                sp.DiscreteTimeRegression,
+                data=discrete_reg_data,
+                x=X_DREG,
+                fitters=(),
+                model_class="surpyval.DiscreteTimeRegressionModel",
+                fit=_fit(
+                    sp.DiscreteTimeRegression,
+                    link="logit",
+                    baseline="constant",
+                ),
+                paths={
+                    "fit_from_df": lambda d: (
+                        sp.DiscreteTimeRegression.fit_from_df(
+                            pd.DataFrame(d["Z"], columns=["z0", "z1"]).assign(
+                                x=d["x"], c=d["c"], n=d["n"]
+                            ),
+                            x_col="x",
+                            c_col="c",
+                            n_col="n",
+                            Z_cols=["z0", "z1"],
+                            link="logit",
+                            baseline="constant",
+                        )
+                    )
+                },
+                coefficients=_beta,
+                intercept=True,
+                rtol=1e-6,
+                exclude={
+                    "units": "the counts are whole numbers; rescaling "
+                    "leaves the lattice (as the discrete distributions)",
+                },
+            ),
+            continuous=False,
+            starve=starve,
+        ),
+    ]
+
+
 CASES: list[Case] = (
     _univariate()
     + _regression_family()
@@ -4013,6 +4135,7 @@ CASES: list[Case] = (
     + _bayes_multistate()
     + _panel_count()
     + _relative()
+    + _discrete_time()
 )
 
 # Fits whose optimum moves by more than 1e-4 (relative) when the data are
@@ -4201,6 +4324,7 @@ def _df_paths():
     paths["CauseSpecificProportionalIntensity"] = _col_df(
         rc.CauseSpecificProportionalIntensity
     )
+    paths["CauseSpecificAndersenGill"] = _col_df(rc.CauseSpecificAndersenGill)
     paths["DestructiveDegradation"] = lambda d: (
         dg.DestructiveDegradation.fit_from_df(
             pd.DataFrame(d), x_col="x", y_col="y", threshold=20.0
@@ -4844,32 +4968,40 @@ _QUANTILE_REGRESSION_BOUNDS = (
 
 
 def _parameter_bounds(case):
-    """``parameter_cb`` of a distributional regression, at the first
-    covariate row, on its second parameter (an Exponential's only one):
-    positive in every family, so above 0 as a "summary" is."""
+    """``param_cb(name, Z=row)`` of a distributional regression, at the
+    first covariate row, on its second parameter (an Exponential's only
+    one): positive in every family, so above 0 as a "summary" is."""
     names = list(_DISTRIBUTIONAL_PARAMETERS[case.name])
     row = np.asarray(case.Z, dtype=float)[:1]
-    query = ((names[min(1, len(names) - 1)], row),)
-    out = [Bound("parameter_cb", kind="summary", query=query)]
+    query = ((names[min(1, len(names) - 1)],),)
+    out = [
+        Bound(
+            "param_cb",
+            kind="summary",
+            query=query,
+            kwargs={"Z": row},
+            label="param_cb[Z]",
+        )
+    ]
     if case.name in _REGRESSION_LR_X:
         out += [
             Bound(
-                "parameter_cb",
+                "param_cb",
                 kind="summary",
                 query=query,
-                kwargs={"method": "lr"},
-                label="parameter_cb[lr]",
+                kwargs={"Z": row, "method": "lr"},
+                label="param_cb[Z, lr]",
                 wald=False,
                 nan_ok=True,
                 rtol=1e-3,
                 slow=True,
             ),
             Bound(
-                "parameter_cb",
+                "param_cb",
                 kind="summary",
                 query=query,
-                kwargs={"method": "bootstrap", **_BOOT},
-                label="parameter_cb[bootstrap]",
+                kwargs={"Z": row, "method": "bootstrap", **_BOOT},
+                label="param_cb[Z, bootstrap]",
                 wald=False,
                 slow=True,
             ),
@@ -5200,7 +5332,7 @@ def _bounds(case):
         ),
         "RoystonParmarModel": (Bound("cb", on=_ON_SURVIVAL),),
         # Net survival's pointwise bounds on each scale; neither is cut at
-        # 1 (net survival can exceed it), nor the "normal" one at 0, where
+        # 1 (net survival can exceed it), nor the "plain" one at 0, where
         # its bound on Hf, -log of it, is NaN (documented).
         "RelativeSurvival": tuple(
             Bound(
@@ -5208,10 +5340,10 @@ def _bounds(case):
                 on=_ON_SURVIVAL,
                 kwargs={"bound_type": bound_type},
                 in_range=False,
-                nan_ok=bound_type == "normal",
+                nan_ok=bound_type == "plain",
                 label=f"cb[{bound_type}]",
             )
-            for bound_type in ("log", "normal")
+            for bound_type in ("log", "plain")
         ),
         # The delta method on log H, and Wald bounds on each parameter
         # (a baseline rate's on the log scale).
@@ -5388,6 +5520,17 @@ def _bounds(case):
             )
             for bound_type in ("log", "log-log", "plain")
         ),
+        # The robust (items as clusters) bounds on the scaled cumulative
+        # baseline, on its log scale and plain.
+        "RecurrentCoxModel": tuple(
+            Bound(
+                "cif_cb",
+                point="cif",
+                kwargs={"bound_type": bound_type},
+                label=f"cif_cb[{bound_type}]",
+            )
+            for bound_type in ("log", "plain")
+        ),
         # Each cause's own model's bounds, and the totals over the causes
         # (the causes' delta-method variances added, on the log scale).
         "CauseSpecificNHPP": (
@@ -5405,6 +5548,22 @@ def _bounds(case):
             Bound("iif_cb", point="iif", per_cause=True),
             Bound("total_cif_cb", point="total_cif"),
             Bound("total_iif_cb", point="total_iif"),
+        ),
+        # Each cause's robust bounds (its AndersenGill model's), and the
+        # total's from the items' summed influences, on both scales.
+        "CauseSpecificAndersenGill": tuple(
+            Bound(
+                name,
+                point=point,
+                per_cause=per_cause,
+                kwargs={"bound_type": bound_type},
+                label=f"{name}[{bound_type}]",
+            )
+            for name, point, per_cause in (
+                ("cif_cb", "cif", True),
+                ("total_cif_cb", "total_cif", False),
+            )
+            for bound_type in ("log", "plain")
         ),
     }
     spec = fixed.get(case.name) or fixed.get(cls)
@@ -5881,7 +6040,25 @@ _FAST_BOUNDS += ("Weibull[bayes]", "Exponential[bayes]")
 # The bounds of a case whose model's family has fewer than ``_bounds``
 # gives its class: a vine has no joint sf or CDF (they refuse, saying to
 # estimate them from draws), so no cb on them.
-_OWN_BOUNDS = {"VineCopula[D=3]": (_PARAM_CB,)}
+_OWN_BOUNDS: dict[str, tuple[Bound, ...]] = {"VineCopula[D=3]": (_PARAM_CB,)}
+# The discrete-time regression: the delta method, the likelihood ratio
+# (a profile with log H, or the linear predictor, held) and the case
+# bootstrap, on sf, ff, Hf and hf, and on each parameter.
+_DISCRETE_TIME_BOUNDS = tuple(
+    Bound(
+        method,
+        kind=kind,
+        on=("sf", "ff", "Hf", "hf") if kind == "function" else (),
+        kwargs={"method": how, **(_BOOT if how == "bootstrap" else {})},
+        wald=how == "wald",
+        rtol=1e-8 if how != "lr" else 1e-6,
+        label=f"{method}[{how}]",
+    )
+    for method, kind in (("cb", "function"), ("param_cb", "param"))
+    for how in ("wald", "lr", "bootstrap")
+)
+_OWN_BOUNDS["DiscreteTimeRegression"] = _DISCRETE_TIME_BOUNDS
+_OWN_BOUNDS["DiscreteTimeRegression[logit,constant]"] = _DISCRETE_TIME_BOUNDS
 
 
 def _with_options(case):
@@ -6031,6 +6208,8 @@ def _starve(case):
         "CoxFrailtyModel",
         "CoxMixedEffectsModel",
         "RecurrentCoxModel",
+        # (each failure mode's Andersen-Gill fit)
+        "CauseSpecificAndersenGill",
         "MultiStateProportionalHazards",
         # (each transition's regression: a group with no events)
         "ParametricMultiStateRegression",

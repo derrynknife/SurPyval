@@ -25,7 +25,7 @@ hold the rest. ``help(surpyval.Weibull)`` and the other classes document
 each model, with examples.
 """
 
-__version__ = "0.30"
+__version__ = "0.31"
 
 # First: autograd's special functions without scipy.stats (#470)
 from surpyval import _autograd_special  # noqa: F401  # isort: skip
@@ -112,16 +112,11 @@ from surpyval.utils import round_sig
 from .fit_best import fit_best
 from .forecasting import forecast
 
-from surpyval.utils.event_history_data import (  # isort: skip
-    EventHistoryData,
-)
-
 from surpyval.utils.surpyval_data import SurpyvalData  # isort: skip
 from surpyval.utils.nevada import NevadaTable  # isort: skip
 from surpyval.utils.measurements import Measurements  # isort: skip
 from surpyval.utils.item_history import ItemHistory  # isort: skip
 from surpyval.utils.item_lifetime import ItemLifetime  # isort: skip
-from surpyval.utils.recurrent_utils import handle_xicn  # isort: skip
 
 # Package-level readers for serialised models: `surpyval.from_json` /
 # `surpyval.from_dict` restore a model of the right class from any
@@ -160,6 +155,8 @@ _LAZY = {
             "AdditiveHazards",
             "BuckleyJames",
             "PenaltyPath",
+            "Screening",
+            "StabilitySelection",
             "CovariatePath",
             "CoxFrailty",
             "CoxMixedEffects",
@@ -214,6 +211,8 @@ _LAZY = {
             "WeibullPO",
             "plot_coefficients",
             "penalty_path",
+            "stability_selection",
+            "sure_screening",
         ),
         "surpyval.univariate.regression",
     ),
@@ -319,6 +318,7 @@ _LAZY = {
             "ARA",
             "ARI",
             "AndersenGill",
+            "CauseSpecificAndersenGill",
             "CauseSpecificMCF",
             "CauseSpecificNHPP",
             "CauseSpecificProportionalIntensity",
@@ -364,6 +364,14 @@ _LAZY = {
     **dict.fromkeys(
         ("PooledRate", "pooled_rate"),
         "surpyval.univariate.pooled_rate",
+    ),
+    **dict.fromkeys(
+        ("BinomialRegression", "BinomialRegressionModel"),
+        "surpyval.univariate.binomial_regression",
+    ),
+    **dict.fromkeys(
+        ("DiscreteTimeRegression", "DiscreteTimeRegressionModel"),
+        "surpyval.univariate.discrete_time_regression",
     ),
     **dict.fromkeys(
         (
@@ -489,13 +497,11 @@ __all__ = [
     "xcnt_to_xrd",
     "xrd_handler",
     "xrd_to_xcnt",
-    "EventHistoryData",
     "ItemHistory",
     "ItemLifetime",
     "Measurements",
     "SurpyvalData",
     "NevadaTable",
-    "handle_xicn",
     # Model selection, forecasting and serialisation
     "fit_best",
     "forecast",
@@ -559,6 +565,7 @@ if TYPE_CHECKING:
         ARI,
         HPP,
         AndersenGill,
+        CauseSpecificAndersenGill,
         CauseSpecificMCF,
         CauseSpecificNHPP,
         CauseSpecificProportionalIntensity,
@@ -590,6 +597,10 @@ if TYPE_CHECKING:
         direct_adjustment,
         weight_diagnostics,
     )
+    from surpyval.univariate.binomial_regression import (
+        BinomialRegression,
+        BinomialRegressionModel,
+    )
     from surpyval.univariate.competing_risks import (
         CompetingRisks,
         CompetingRisksProportionalHazards,
@@ -598,6 +609,10 @@ if TYPE_CHECKING:
         ParametricCompetingRisksRegression,
         gray_test,
         rmtl_diff,
+    )
+    from surpyval.univariate.discrete_time_regression import (
+        DiscreteTimeRegression,
+        DiscreteTimeRegressionModel,
     )
     from surpyval.univariate.equivalence import (
         Equivalence,

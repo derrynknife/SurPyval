@@ -10,9 +10,10 @@ import warnings
 import numpy as np
 import pytest
 
-import surpyval
 import surpyval.recurrent as R
-from surpyval import EventHistoryData, ItemHistory, ItemLifetime, SurpyvalData
+from surpyval import ItemHistory, ItemLifetime, SurpyvalData
+from surpyval.utils.event_history_data import EventHistoryData
+from surpyval.utils.recurrent_utils import handle_xicn
 from surpyval.utils.warnings import MaskedCauseWarning
 
 H = ItemHistory
@@ -110,7 +111,7 @@ def test_rows_are_the_histories(name):
     histories = CASES[name]
     history = EventHistoryData.from_items(histories)
     rows = SurpyvalData.from_items(histories)
-    assert rows.i == [
+    assert list(rows.i) == [
         h.id for h in histories for _ in range(len(h._rows()[0]))
     ]
     assert history.to_surpyval_data() == rows
@@ -155,7 +156,7 @@ def test_rows_by_hand():
     ]
     assert data.c.tolist() == [2, 0, 2, 1, 0, 0, 1]
     assert data.n.tolist() == [1, 1, 2, 1, 1, 1, 1]
-    assert data.i == ["A"] * 4 + ["B"] * 3
+    assert list(data.i) == ["A"] * 4 + ["B"] * 3
     assert data.tl.tolist() == [0.5] + [-np.inf] * 6
     assert data.a.tolist() == [0] * 7
     assert data.n_items == 2
@@ -171,7 +172,7 @@ def test_from_histories_by_hand():
     )
     assert data.x.tolist() == [420, 1310, 2050, 2600, 980, 2400, 2900, 3100]
     assert data.c.tolist() == [0, 0, 0, 1, 0, 0, 1, 1]
-    assert data.i == ["M1"] * 4 + ["M2"] * 3 + ["M3"]
+    assert list(data.i) == ["M1"] * 4 + ["M2"] * 3 + ["M3"]
     assert data.tl.tolist() == [-np.inf] * 4 + [100] + [-np.inf] * 3
     assert data.Z[:, 0].tolist() == [1, 1, 1, 1, 0, 0, 0, 2]
     assert data.covariate_names == ["z"]
@@ -227,14 +228,18 @@ def test_first_events_and_gaps_by_hand():
     assert first.x.tolist() == [5, 4, 8]
     assert first.c.tolist() == [0, 0, 1]
     assert first.tl.tolist() == [2, -np.inf, -np.inf]
-    assert first.ids == ["A", "B", "C"]
+    assert list(first.ids) == ["A", "B", "C"]
     gaps = data.to_gaps()
     assert gaps.x.tolist() == [5, 4, 3, 4, 6, 8]
     assert gaps.c.tolist() == [0, 0, 1, 0, 1, 1]
     assert gaps.tl.tolist() == [2] + [-np.inf] * 5
-    assert gaps.ids == [("A", 1), ("A", 2), ("A", 3), ("B", 1), ("B", 2)] + [
-        ("C", 1)
-    ]
+    assert list(gaps.ids) == [
+        ("A", 1),
+        ("A", 2),
+        ("A", 3),
+        ("B", 1),
+        ("B", 2),
+    ] + [("C", 1)]
 
 
 def test_terminal_event_ends_the_history():
@@ -332,11 +337,11 @@ def test_observation_windows_become_gaps():
     the fit of the arrays with ``windows``."""
     arrays = dict(x=[1, 2, 7, 8], i=[1, 1, 1, 2], c=[0, 0, 0, 0])
     windows = {1: [(0, 3), (5, 9)], 2: [(0, 10)]}
-    history = surpyval.handle_xicn(**arrays, windows=windows)
+    history = handle_xicn(**arrays, windows=windows)
     rows = history.to_surpyval_data()
     assert rows.x.tolist() == [1, 2, 3, 7, 9, 8, 10]
     assert rows.c.tolist() == [0, 0, 1, 0, 1, 0, 1]
-    assert rows.i == [1, 1, 1, 1, 1, 2, 2]
+    assert list(rows.i) == [1, 1, 1, 1, 1, 2, 2]
     assert rows.tl.tolist() == [0, -np.inf, -np.inf, 5, -np.inf, 0, -np.inf]
     assert rows._event_history("test") == history
     expected = R.CrowAMSAA.fit(**arrays, windows=windows)
@@ -345,13 +350,13 @@ def test_observation_windows_become_gaps():
     )
     # A window with no failure in it is still a stretch of watching, and
     # so are the windows of an item that never failed
-    quiet = surpyval.handle_xicn(
+    quiet = handle_xicn(
         [1], [1], [0], windows={1: [(0, 3), (5, 9)], 2: [(0, 4)]}
     )
     rows = quiet.to_surpyval_data()
     assert rows.x.tolist() == [1, 3, 9, 4]
     assert rows.c.tolist() == [0, 1, 1, 1]
-    assert rows.i == [1, 1, 1, 2]
+    assert list(rows.i) == [1, 1, 1, 2]
     assert rows.tl.tolist() == [0, -np.inf, 5, 0]
     assert rows._event_history("test") == quiet
     # One failure in 3 + 4 + 4 hours of watching
@@ -363,15 +368,13 @@ def test_simulated_data_as_rows():
     simulated = model.count_terminated_simulation_data(
         5, items=4, random_state=3
     )
-    rows = simulated.to_surpyval_data()
+    rows = simulated  # a SurpyvalData already (v0.31)
     assert isinstance(rows, SurpyvalData)
     assert rows.n_items == 4
     np.testing.assert_array_equal(
         R.CrowAMSAA.fit(rows).params, R.CrowAMSAA.fit(simulated).params
     )
-    assert model.data.to_surpyval_data() == SurpyvalData.from_items(
-        CASES["plain"]
-    )
+    assert model.data == SurpyvalData.from_items(CASES["plain"])
 
 
 def test_refusals_say_what_to_do():
@@ -439,7 +442,7 @@ def test_event_log_from_a_dataframe():
     columns = dict(i_col="machine", x_col="hours", e_col="part")
     ends = {"M1": 2600, "M2": 2900, "M3": 3100}
     data = SurpyvalData.from_dataframe(log, **columns, ends=ends)
-    assert data.i == ["M1", "M1", "M1", "M2", "M2", "M3"]
+    assert list(data.i) == ["M1", "M1", "M1", "M2", "M2", "M3"]
     assert data.x.tolist() == [420, 1310, 2600, 980, 2900, 3100]
     assert data.c.tolist() == [0, 0, 1, 0, 1, 1]
     assert data.e.tolist() == ["seal", "bearing", None, "seal", None, None]
@@ -508,18 +511,18 @@ def test_inspections_that_found_nothing_hold_as_rows():
         c=[2, 2, 1, 2, 2, 1],
         n=[2, 0, 1, 0, 3, 1],
     )
-    history = surpyval.handle_xicn(**arrays)
+    history = handle_xicn(**arrays)
     rows = _round_trip(history, R.CrowAMSAA)
     assert rows.n.tolist() == [2, 0, 1, 0, 3, 1]
     assert rows.c.tolist() == [2, 2, 1, 2, 2, 1]
-    assert rows.i == [1, 1, 1, 2, 2, 2]
+    assert list(rows.i) == [1, 1, 1, 2, 2, 2]
     assert rows.n_items == 2
     # The fit of the rows is the fit of the arrays
     np.testing.assert_array_equal(
         R.CrowAMSAA.fit(rows).params, R.CrowAMSAA.fit(**arrays).params
     )
     # And the zero counts change the fit: they are real information
-    without = surpyval.handle_xicn(
+    without = handle_xicn(
         x=[[0, 3], [6, 6], [2, 6], [6, 6]],
         i=[1, 1, 2, 2],
         c=[2, 1, 2, 1],
@@ -539,7 +542,7 @@ def test_zero_counts_with_late_entry_covariates_and_types():
         tl=[1, 1, 1, 0, 0, 0],
         Z=[[1.0], [1.0], [1.0], [2.0], [2.0], [2.0]],
     )
-    history = surpyval.handle_xicn(**arrays)
+    history = handle_xicn(**arrays)
     rows = _round_trip(history)
     assert rows.tl.tolist() == [1, -np.inf, -np.inf, 0, -np.inf, -np.inf]
     assert rows.Z.ravel().tolist() == [1, 1, 1, 2, 2, 2]
@@ -568,7 +571,7 @@ def test_counts_before_a_first_look_given_as_one_age_each():
         c=[-1, 0, 1, -1, 1],
         n=[2, 1, 1, 1, 1],
     )
-    history = surpyval.handle_xicn(**arrays)
+    history = handle_xicn(**arrays)
     assert history.x.ndim == 1
     # (The rows read back as [age, age] pairs, the same ages)
     rows = _round_trip(history, R.CrowAMSAA, same=False)
@@ -579,9 +582,7 @@ def test_counts_before_a_first_look_given_as_one_age_each():
         R.CrowAMSAA.fit(rows).params, R.CrowAMSAA.fit(**arrays).params
     )
     # Given as [age, age] pairs they stay pairs
-    pairs = surpyval.handle_xicn(
-        **{**arrays, "x": [[v, v] for v in arrays["x"]]}
-    )
+    pairs = handle_xicn(**{**arrays, "x": [[v, v] for v in arrays["x"]]})
     assert pairs.to_surpyval_data()._event_history("test") == pairs
 
 
@@ -608,9 +609,9 @@ def test_a_unit_with_repeated_events_is_one_item():
 def test_watched_stretch_with_no_failure_as_the_fits_build_it():
     arrays = dict(x=[1, 6], i=[1, 1], c=[0, 0])
     windows = {1: [(0, 3), (5, 9)], 2: [(0, 4)], 3: [(2, 8)]}
-    history = surpyval.handle_xicn(**arrays, windows=windows)
+    history = handle_xicn(**arrays, windows=windows)
     rows = _round_trip(history)
-    assert rows.i == [1, 1, 1, 1, 2, 3]
+    assert list(rows.i) == [1, 1, 1, 1, 2, 3]
     assert rows.c.tolist() == [0, 1, 0, 1, 1, 1]
     assert rows.tl.tolist() == [0, -np.inf, 5, -np.inf, 0, 2]
     np.testing.assert_array_equal(
@@ -621,7 +622,7 @@ def test_watched_stretch_with_no_failure_as_the_fits_build_it():
 
 def test_an_event_at_the_right_truncation_age_converts():
     arrays = dict(x=[5, 10, 3, 7], i=[1, 1, 2, 2], c=[0, 0, 0, 0], tr=10)
-    history = surpyval.handle_xicn(**arrays)
+    history = handle_xicn(**arrays)
     rows = _round_trip(history, R.CrowAMSAA)
     assert rows.x.tolist() == [5, 10, 3, 7]
     assert rows.tr.tolist() == [10.0] * 4

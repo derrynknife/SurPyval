@@ -1148,6 +1148,26 @@ def _search_cox_npmle(model, data):
     return [search.in_covariate_units(_columns(beta), Zk)]
 
 
+def _search_discrete_time(model, data):
+    """The discrete-time regression's person-period likelihood in its
+    parameters (the free baseline's alphas at the counts it estimates,
+    then the kept coefficients), by central differences."""
+    from surpyval.univariate.binomial_regression import _log_likelihood
+
+    d = model._design
+    q = d.q
+    idx = np.r_[np.arange(q), q + model._kept]
+
+    def fun(params):
+        bs = np.linalg.solve(model._T, np.asarray(params, dtype=float))
+        return -_log_likelihood(d.y, d.m, model.link, d.X @ bs)
+
+    x = np.asarray(model.params, dtype=float)[idx]
+    search = _numerical(fun, x, d.trials)
+    coefs = [(q + j, j) for j in range(model._kept.size)]
+    return [search.in_covariate_units(coefs, model.Z[:, model._kept])]
+
+
 def _numerical(fun, x, n_obs):
     """A :class:`Search` of a likelihood written in plain numpy, by
     central differences (see :func:`_derivatives`)."""
@@ -1318,6 +1338,15 @@ def _search_recurrence(model, data, name=""):
         return [search]
     coefs = [(k, i - n_base) for k, i in enumerate(free) if i >= n_base]
     return [search.in_covariate_units(coefs, Z)]
+
+
+def _search_cause_specific_cox(model, data):
+    """Each cause's Andersen-Gill fit, as ``RecurrentCoxModel``'s."""
+    return [
+        s
+        for cause in model.event_types
+        for s in (_search_recurrent_cox(model.models[cause], data) or [])
+    ]
 
 
 def _search_cause_specific_nhpp(model, data):
@@ -1559,6 +1588,7 @@ SEARCHES: dict[str, Callable] = {
     "SemiParametricRegressionModel": _search_cox,
     "ProportionalOddsModel": _search_proportional_odds,
     "IntervalCoxPHModel": _search_interval_cox,
+    "DiscreteTimeRegressionModel": _search_discrete_time,
     "CoxNPMLEModel": _search_cox_npmle,
     "FineGrayModel": _search_fine_gray,
     "CompetingRisksProportionalHazards": _search_crph,
@@ -1586,6 +1616,8 @@ SEARCHES: dict[str, Callable] = {
     "CauseSpecificNHPP": _search_cause_specific_nhpp,
     # (each cause's own proportional-intensity model, as above)
     "CauseSpecificProportionalIntensity": _search_cause_specific_nhpp,
+    # (each cause's own Andersen-Gill model)
+    "CauseSpecificAndersenGill": _search_cause_specific_cox,
     "CopulaModel": _search_copula,
     # (a copula of more than two series)
     "MultivariateCopulaModel": _search_copula,

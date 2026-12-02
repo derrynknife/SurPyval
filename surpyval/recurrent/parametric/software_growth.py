@@ -60,7 +60,8 @@ def limit_centroids(s: dict, p: int, m: int = 1) -> tuple[float, float]:
     >>> from surpyval.recurrent.parametric.software_growth import (
     ...     limit_centroids,
     ... )
-    >>> data = sp.handle_xicn(
+    >>> from surpyval.utils.recurrent_utils import handle_xicn
+    >>> data = handle_xicn(
     ...     [1.0, 2.0, 6.0, 10.0], c=[0, 0, 0, 1], as_recurrent_data=True
     ... )
     >>> seen, limit = limit_centroids(data.split_for_nhpp_likelihood(), 1)

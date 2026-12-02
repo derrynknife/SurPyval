@@ -29,7 +29,7 @@ from surpyval.utils.event_history_data import (
 )
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.model_data import event_data
+from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -140,7 +140,9 @@ class NonParametricCounting(
     mcf_hat: npt.NDArray
     #: ``None`` on simulated models, which carry no variance.
     var: npt.NDArray | None
-    data: EventHistoryData
+    #: The fitted histories as a SurpyvalData with units i
+    #: (``_event_data`` keeps what the fits work on).
+    data = RecurrentData()
     #: Where observation begins: the MCF is 0 from here to the first event
     #: and undefined (NaN) before it. That is time 0 unless an item enters
     #: earlier (a negative ``tl``), which makes negative times observed.
@@ -400,8 +402,8 @@ class NonParametricCounting(
             ``"log"`` (the default) for bounds on the log scale,
             :math:`\\hat{M} e^{\\pm z \\sqrt{V} / \\hat{M}}`, which stay
             positive; or ``"plain"`` for Wald bounds
-            :math:`\\hat{M} \\pm z \\sqrt{V}`. (``"exp"`` and ``"normal"``
-            are still accepted, with a warning, until v0.31.)
+            :math:`\\hat{M} \\pm z \\sqrt{V}`. (``"exp"`` and ``"normal"``,
+            the old names of these, were removed in v0.31.)
         dist : str, optional
             Only ``"z"``, the normal critical value.
 
@@ -424,13 +426,14 @@ class NonParametricCounting(
         check_option("bound", bound, BOUNDS)
         check_option("interp", interp, _MCF_INTERP)
         check_alpha_ci(alpha_ci)
-        from surpyval.utils.deprecation import renamed_value
+        from surpyval.utils.removed_names import removed_value
 
-        bound_type = renamed_value(
+        bound_type = removed_value(
             f"{type(self).__name__}.mcf_cb",
             "bound_type",
             bound_type,
             {"exp": "log", "normal": "plain"},
+            "0.31",
         )
         return self._within_support(
             x,
@@ -671,7 +674,7 @@ class NonParametricCounting(
         """
         Fit the MCF from a prepared
         :class:`~surpyval.utils.event_history_data.EventHistoryData`,
-        as built by ``surpyval.handle_xicn``. :meth:`fit` builds one from
+        as ``handle_xicn`` builds it. :meth:`fit` builds one from
         its arrays and calls this; the same restrictions on censoring and
         truncation apply.
 

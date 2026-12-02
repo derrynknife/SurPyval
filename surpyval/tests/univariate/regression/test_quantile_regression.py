@@ -295,10 +295,10 @@ def test_bootstrap_bounds():
     # (A coarse grid keeps the refits quick.)
     model = _fit(x, Z, c=c, step=0.05)
     kw = dict(n_boot=30, random_state=4)
-    ci = model.bootstrap_ci(0.5, alpha_ci=0.1, **kw)
+    ci = model.param_cb(alpha_ci=0.1, tau=0.5, **kw)
     assert ci.shape == (3, 2) and np.all(ci[:, 0] < ci[:, 1])
     assert np.all((ci[:, 0] < _truth(0.5)) & (_truth(0.5) < ci[:, 1]))
-    np.testing.assert_array_equal(ci, model.bootstrap_ci(0.5, 0.1, **kw))
+    np.testing.assert_array_equal(ci, model.param_cb(None, 0.1, tau=0.5, **kw))
     table = model.summary(0.5, alpha_ci=0.1, **kw)
     np.testing.assert_array_equal(table["coef lower 90%"], ci[:, 0])
 
@@ -334,7 +334,7 @@ def test_round_trip_keeps_predictions_and_bootstrap():
     rows = df[["dose", "group"]].iloc[:4]
     np.testing.assert_array_equal(restored.qf(0.3, rows), model.qf(0.3, rows))
     np.testing.assert_array_equal(
-        restored.bootstrap_ci(0.3, n_boot=5, random_state=1),
-        model.bootstrap_ci(0.3, n_boot=5, random_state=1),
+        restored.param_cb(n_boot=5, random_state=1, tau=0.3),
+        model.param_cb(n_boot=5, random_state=1, tau=0.3),
     )
     assert "Portnoy" in repr(restored)

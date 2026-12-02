@@ -22,6 +22,7 @@ from surpyval.recurrent.diagnostics import (
     _conditional_uniforms,
     cvm_statistic,
 )
+from surpyval.utils.model_data import event_data
 
 
 def _two_group_data():
@@ -232,7 +233,7 @@ def test_cvm_observed_statistic_uses_per_item_covariate_transforms():
     # uniform transforms under each item's own covariate-scaled CIF.
     model = _fitted()
     result = model.cramer_von_mises(n_boot=20, random_state=0)
-    u, _ = _conditional_uniforms(model.data, model._item_cif_map())
+    u, _ = _conditional_uniforms(event_data(model), model._item_cif_map())
     assert np.isclose(result.statistic, cvm_statistic(u))
     assert isinstance(result, GoodnessOfFitResult)
     assert result.n_systems == np.unique(model.data.i).size

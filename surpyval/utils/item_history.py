@@ -167,7 +167,7 @@ class ItemHistory(_ItemRecord):
     >>> fan = ItemHistory("F1", observed=[800], right_censored=3000)
     >>> data = SurpyvalData.from_items([pump, fan])
     >>> data.i
-    ['P1', 'P1', 'P1', 'P1', 'F1', 'F1']
+    array(['P1', 'P1', 'P1', 'P1', 'F1', 'F1'], dtype=object)
     >>> data.c.tolist(), data.n.tolist()
     ([0, 0, 2, 1, 0, 1], [1, 1, 2, 1, 1, 1])
     """

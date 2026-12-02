@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval import EventHistoryData, ItemHistory, ItemLifetime, StepSchedule
+from surpyval import ItemHistory, ItemLifetime, StepSchedule
+from surpyval.utils.event_history_data import EventHistoryData
 
 PUMPS = EventHistoryData.from_items(
     [
@@ -25,7 +26,7 @@ PUMPS = EventHistoryData.from_items(
 
 def test_first_events_keep_entry_ids_and_covariates():
     first = PUMPS.to_first_events()
-    assert first.ids == ["A", "B", "C"]
+    assert list(first.ids) == ["A", "B", "C"]
     assert first.item("A") == ItemLifetime(
         "A", observed=5, left_truncation=2, covariates={"size": 1.0}
     )
@@ -73,7 +74,7 @@ def test_first_events_of_every_kind_with_types():
 
 def test_gaps_renew_at_each_failure_and_censor_the_last():
     gaps = PUMPS.to_gaps()
-    assert gaps.ids == [
+    assert list(gaps.ids) == [
         ("A", 1),
         ("A", 2),
         ("A", 3),

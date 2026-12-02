@@ -21,6 +21,7 @@ import surpyval as sp
 from surpyval import SurpyvalData
 from surpyval import recurrent as rc
 from surpyval.tests.conformance.registry_fixtures import recurrent_data
+from surpyval.utils.recurrent_utils import handle_xicn
 
 X_QUERY = np.array([1.0, 5.0, 12.0, 25.0, 40.0, 55.0])
 
@@ -180,6 +181,19 @@ def test_cause_specific_proportional_intensity():
     )
 
 
+def test_cause_specific_andersen_gill():
+    d = _arrays(with_Z=True, with_e=True)
+    fitter = rc.CauseSpecificAndersenGill
+    got = fitter.fit(_data(d))
+    ref = fitter.fit(d["x"], d["Z"], i=d["i"], c=d["c"], e=d["e"])
+    _same(got, ref)
+    assert got.event_types == ref.event_types
+    for cause in got.event_types:
+        np.testing.assert_array_equal(
+            got.models[cause].params, ref.models[cause].params
+        )
+
+
 def test_every_recurrent_fit_takes_a_surpyval_data():
     # The checklist: every public recurrent fitter with a fit has the
     # entry. CountingProcess is the abstract base of the intensity
@@ -197,6 +211,7 @@ def test_every_recurrent_fit_takes_a_surpyval_data():
         "ARA",
         "ARI",
         "AndersenGill",
+        "CauseSpecificAndersenGill",
         "CauseSpecificMCF",
         "CauseSpecificNHPP",
         "CauseSpecificProportionalIntensity",
@@ -969,7 +984,7 @@ def test_fit_from_df_a_col_on_every_entry():
 
 def test_event_history_data_entry_unchanged():
     d = _arrays()
-    history = sp.handle_xicn(d["x"], d["i"], d["c"], d["n"])
+    history = handle_xicn(d["x"], d["i"], d["c"], d["n"])
     _same(
         rc.CrowAMSAA.fit(history),
         rc.CrowAMSAA.fit(d["x"], i=d["i"], c=d["c"]),

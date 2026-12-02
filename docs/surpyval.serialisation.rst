@@ -444,10 +444,22 @@ with its own ``schema``.
      - ``"model": "CauseSpecificProportionalIntensity"``
      - ``baseline``, ``event_types``, ``models``, ``covariances``
      - ``feature_names``
+   * - ``CauseSpecificAndersenGill``
+     - ``"model": "CauseSpecificAndersenGill"``
+     - ``event_types``, ``models``, ``joint_covariance``
+     - --
    * - ``DiscreteGrowthModel``
      - ``"model": "DiscreteGrowthModel"``
      - ``growth_model``, ``params``, ``method``, ``data``, ``cov``
      - --
+   * - ``BinomialRegressionModel``
+     - ``"model": "BinomialRegressionModel"``
+     - ``link``, ``params``, ``parameter_names``, ``failures``, ``demands``, ``Z``
+     - --
+   * - ``DiscreteTimeRegressionModel``
+     - ``"model": "DiscreteTimeRegressionModel"``
+     - ``link``, ``baseline``, ``params``, ``parameter_names``, ``x``, ``c``, ``n``, ``tl``, ``Z``, ``columns``
+     - ``feature_names``
    * - ``NonParametricCounting``
      - ``"model": "NonParametricCounting"``
      - ``x``, ``mcf_hat``, ``var``, ``origin``

@@ -1,0 +1,1862 @@
+r"""Discrete-time hazard regression: lives counted in whole units (landings,
+cycles, shots, starts), with covariates on the hazard of each unit.
+
+A life ``T`` takes the values 1, 2, 3, ...: the count (the landing, the
+cycle, the shot) on which the item failed. Its hazard at count ``k`` is
+the probability of failing on that count having survived the ones
+before, and it depends on the covariates ``z`` through a link,
+
+.. math::
+
+    h(k \mid z) = P(T = k \mid T \ge k, z) = g^{-1}(\alpha_k + \beta' z),
+
+with ``g`` the complementary log-log (the grouped proportional hazards
+model of Prentice and Gloeckler 1978: each coefficient is a log hazard
+ratio of the continuous life underneath, and ``1 - h = (1 - h_0)^{\exp
+\beta' z}``, a discrete model's ``hr=``), the logit (the proportional
+odds model of Cox 1972, Allison 1982) or the probit. The baseline
+:math:`\alpha_k` is free, one value per count with a failure (the
+semi-parametric model, whose fit without covariates is the Kaplan-Meier
+estimate), constant (a geometric life with covariates) or
+:math:`\alpha + \gamma \log k` (a smooth baseline whose hazard grows or
+falls as a power of the count, as a Weibull's).
+
+The survival function is :math:`S(k \mid z) = \prod_{j \le k} (1 - h(j
+\mid z))`, and the likelihood of a life seen to fail at ``x`` (or to
+survive it, censored) after entering at ``tl`` is a product of Bernoulli
+trials, one per count at risk ("person-period" rows, Allison 1982; Tutz
+and Schmid 2016). That likelihood is fitted by the binomial regression's
+engine (:mod:`surpyval.univariate.binomial_regression`): its Fisher
+scoring, separation check and profile likelihood.
+
+It imports no plotting library, and scipy only when called.
+"""
+
+from __future__ import annotations
+
+import warnings
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval.serialisation import (
+    SerialisableMixin,
+    dict_numbers,
+    require_model_tag,
+    stamp_schema,
+)
+from surpyval.univariate.binomial_regression import (
+    _BOUNDS,
+    _HALF_LOG_2PI,
+    _MAX_DOUBLINGS,
+    _MAX_ITER,
+    _fisher,
+    _fit_glm,
+    _log_likelihood,
+    _pick,
+    _pieces,
+    _profile,
+    _separated,
+)
+from surpyval.utils.validation import check_alpha_ci
+from surpyval.utils.warnings import caller_stacklevel
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+__all__ = ["DiscreteTimeRegression", "DiscreteTimeRegressionModel"]
+
+#: The links of the hazard.
+LINKS = ("cloglog", "logit", "probit")
+#: The baselines: one value per count with a failure, one for all counts,
+#: or ``alpha + gamma log k``.
+BASELINES = ("free", "constant", "log")
+_CB_METHODS = ("wald", "lr", "bootstrap")
+_ON = ("sf", "ff", "Hf", "hf")
+_ON_ALIASES = {"R": "sf", "F": "ff"}
+# A constrained fit (the profile of log H) stops when the squared step
+# in the Fisher metric is below this and the constraint holds.
+_STEP = 1e-20
+
+
+# ---------------------------------------------------------------------------
+# The person-period rows
+# ---------------------------------------------------------------------------
+
+
+def _person_period(
+    x: npt.NDArray, c: npt.NDArray, n: npt.NDArray, tl: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+    """For each count ``k`` each row is at risk at (``tl < k <= x``):
+    the row's index, ``k``, and whether its life ended there (a failure
+    at ``x``)."""
+    lengths = (x - tl).astype(np.int64)
+    idx = np.repeat(np.arange(x.size), lengths)
+    starts = np.cumsum(lengths) - lengths
+    k = tl[idx] + (np.arange(idx.size) - starts[idx]) + 1.0
+    failed = (c[idx] == 0) & (k == x[idx])
+    return idx, k, failed
+
+
+class _Design:
+    """The person-period rows of a data set, grouped, and the design of a
+    baseline on them: what a fit needs, and what a fitted curve needs to
+    be evaluated at any count and covariates (in the fit's own, centred
+    and scaled, coordinates)."""
+
+    def __init__(
+        self,
+        x: npt.NDArray,
+        c: npt.NDArray,
+        n: npt.NDArray,
+        tl: npt.NDArray,
+        Z: npt.NDArray,
+        baseline: str,
+        kept: npt.NDArray,
+    ) -> None:
+        self.baseline = baseline
+        idx, k, failed = _person_period(x, c, n, tl)
+        Zr = Z[idx][:, kept]
+        keys = np.column_stack([k, Zr])
+        if keys.shape[0]:
+            uniq, inv = np.unique(keys, axis=0, return_inverse=True)
+            inv = inv.ravel()
+        else:
+            uniq, inv = np.zeros((0, 1 + kept.size)), np.zeros(0, int)
+        m = np.bincount(inv, weights=n[idx], minlength=uniq.shape[0])
+        y = np.bincount(
+            inv, weights=np.where(failed, n[idx], 0.0), minlength=uniq.shape[0]
+        )
+        k, Zr = uniq[:, 0], uniq[:, 1:]
+        #: The total trials (unit-counts at risk) and failures.
+        self.trials = float(m.sum())
+        self.failures = float(y.sum())
+        #: The largest count any unit was at risk at.
+        self.K = int(k.max()) if k.size else 0
+        if baseline == "free":
+            # A count with no failure has hazard 0 (alpha = -inf), one at
+            # which every unit at risk failed hazard 1 (alpha = +inf):
+            # the boundary maximum, as the Kaplan-Meier estimate's. Their
+            # rows add nothing more to the likelihood and are left out.
+            K = self.K
+            fail_k = np.bincount(k.astype(int), weights=y, minlength=K + 1)
+            risk_k = np.bincount(k.astype(int), weights=m, minlength=K + 1)
+            fixed = np.full(K + 1, -np.inf)
+            fixed[(fail_k > 0) & (fail_k == risk_k)] = np.inf
+            free = (fail_k > 0) & (fail_k < risk_k)
+            free[0] = False
+            fixed[free] = np.nan
+            #: alpha's fixed values by count (index 0 unused), nan where
+            #: it is estimated.
+            self.fixed = fixed
+            #: The counts whose alpha is estimated, in column order.
+            self.periods = np.flatnonzero(free).astype(float)
+            col = np.full(K + 1, -1)
+            col[self.periods.astype(int)] = np.arange(self.periods.size)
+            self.col = col
+            use = free[k.astype(int)]
+            k, Zr, y, m = k[use], Zr[use], y[use], m[use]
+        self.k, self.y, self.m, self.Zr = k, y, m, Zr
+        self.q = {
+            "free": int(getattr(self, "periods", np.zeros(0)).size),
+            "constant": 1,
+            "log": 2,
+        }[baseline]
+        # The baseline's columns sum, with these weights, to 1: the
+        # intercept a covariate's centring moves.
+        self.w = np.r_[np.ones(self.q)] if baseline != "log" else np.r_[1, 0]
+        mean = Zr.mean(axis=0) if Zr.shape[0] else np.zeros(kept.size)
+        sd = Zr.std(axis=0) if Zr.shape[0] else np.ones(kept.size)
+        self.mean = mean
+        self.sd = np.where(sd > 0, sd, 1.0)
+        self.X = np.column_stack([self.B(k), self.scaled(Zr)])
+
+    def scaled(self, Zk: npt.NDArray) -> npt.NDArray:
+        return (Zk - self.mean) / self.sd
+
+    def B(self, k: npt.NDArray) -> npt.NDArray:
+        """The baseline's columns at counts ``k`` (estimated counts of a
+        free baseline; any count of the others)."""
+        k = np.asarray(k, dtype=float)
+        if self.baseline == "constant":
+            return np.ones((k.size, 1))
+        if self.baseline == "log":
+            return np.column_stack([np.ones(k.size), np.log(k)])
+        out = np.zeros((k.size, self.q))
+        ki = k.astype(int)
+        inside = (ki >= 1) & (ki <= self.K)
+        cols = np.full(k.size, -1)
+        cols[inside] = self.col[ki[inside]]
+        hit = cols >= 0
+        out[np.flatnonzero(hit), cols[hit]] = 1.0
+        return out
+
+    def fixed_at(self, k: npt.NDArray) -> npt.NDArray:
+        """alpha's fixed value at counts ``k`` (nan where estimated): for
+        a free baseline, -inf at a count with no failure and past the
+        data, +inf where every unit at risk failed."""
+        k = np.asarray(k, dtype=float)
+        if self.baseline != "free":
+            return np.full(k.shape, np.nan)
+        ki = k.astype(int)
+        out = np.full(k.shape, -np.inf)
+        inside = (ki >= 1) & (ki <= self.K)
+        out[inside] = self.fixed[ki[inside]]
+        return out
+
+    def T(self) -> npt.NDArray:
+        """``b = T bs``: the user's coefficients from the fit's own."""
+        p = self.mean.size
+        T = np.eye(self.q + p)
+        T[self.q :, self.q :] = np.diag(1.0 / self.sd)
+        T[: self.q, self.q :] = -np.outer(self.w, self.mean / self.sd)
+        return T
+
+
+# ---------------------------------------------------------------------------
+# A fitted curve: cumulative hazard and its gradient at counts and rows
+# ---------------------------------------------------------------------------
+
+
+def _dot(A: npt.NDArray, b: npt.NDArray) -> npt.NDArray:
+    """``A @ b`` summed column by column, so each row's value is the same
+    whatever rows it is worked out with (a matrix product's summation can
+    depend on the array's size and alignment)."""
+    out = np.zeros(A.shape[0])
+    for j in range(b.size):
+        out = out + A[:, j] * b[j]
+    return out
+
+
+def _dH(link: str, eta: npt.NDArray) -> npt.NDArray:
+    """``d(-log(1 - h)) / d eta``, the rate at which a count's cumulative
+    hazard moves with its linear predictor."""
+    from scipy import special
+
+    if link == "cloglog":
+        return np.exp(np.clip(eta, -745.0, 700.0))
+    if link == "logit":
+        return special.expit(eta)
+    log_phi = -0.5 * eta**2 - _HALF_LOG_2PI
+    return np.exp(log_phi - special.log_ndtr(-eta))
+
+
+def _d2H(link: str, eta: npt.NDArray) -> npt.NDArray:
+    """The second derivative of ``-log(1 - h(eta))``."""
+    first = _dH(link, eta)
+    if link == "cloglog":
+        return first
+    if link == "logit":
+        return first * (1.0 - first)
+    return first * (first - eta)
+
+
+def _H_terms(link: str, eta: npt.NDArray) -> npt.NDArray:
+    """``-log(1 - h(eta))`` for each count, ``inf`` at ``eta = inf`` and
+    0 at ``-inf``."""
+    with np.errstate(invalid="ignore", over="ignore"):
+        out = -_pieces(link, eta)[1]
+    out = np.where(eta == -np.inf, 0.0, out)
+    return np.where(eta == np.inf, np.inf, out)
+
+
+class _Curve:
+    """A fit's hazard at any count and covariates: the design's baseline
+    with coefficients ``bs`` in the fit's own coordinates."""
+
+    def __init__(self, design: _Design, link: str, bs: npt.NDArray) -> None:
+        self.d = design
+        self.link = link
+        self.bs = np.asarray(bs, dtype=float)
+
+    def rows(self, k: npt.NDArray, zs: npt.NDArray) -> npt.NDArray:
+        """The design rows at counts ``k`` with scaled covariates ``zs``."""
+        return np.column_stack([self.d.B(k), zs])
+
+    def eta(
+        self, k: npt.NDArray, zs: npt.NDArray, bs: Any = None
+    ) -> npt.NDArray:
+        """The linear predictor at counts ``k`` (whole, 1 or more) and the
+        scaled covariate rows ``zs`` paired with them."""
+        b = self.bs if bs is None else bs
+        out = _dot(self.rows(k, zs), b)
+        fixed = self.d.fixed_at(k)
+        with np.errstate(invalid="ignore"):
+            out = np.where(np.isnan(fixed), out, fixed + 0.0 * out)
+        return out
+
+    def cumulative(
+        self,
+        k: npt.NDArray,
+        zs: npt.NDArray,
+        bs: Any = None,
+        grad: bool = False,
+    ) -> tuple[npt.NDArray, npt.NDArray | None]:
+        """``H(k | z)`` at whole counts ``k >= 0`` paired with the rows
+        ``zs`` (``k`` may be ``inf``), and with ``grad`` its gradient in
+        the fit's own coordinates (zero where ``H`` is 0 or infinite)."""
+        b = self.bs if bs is None else bs
+        n, p = k.size, b.size
+        H = np.zeros(n)
+        G = np.zeros((n, p)) if grad else None
+        finite_rows = np.all(np.isfinite(zs), axis=1) & ~np.isnan(k)
+        H[~finite_rows] = np.nan
+        if G is not None:
+            G[~finite_rows] = np.nan
+        if self.d.baseline == "constant":
+            eta = _dot(zs, b[1:]) + b[0]
+            term = _H_terms(self.link, eta)
+            with np.errstate(invalid="ignore"):
+                H = np.where(finite_rows, np.where(k > 0, k * term, 0.0), H)
+            if G is not None:
+                w = _dH(self.link, eta) * np.where(k > 0, k, 0.0)
+                with np.errstate(invalid="ignore"):
+                    G = np.where(
+                        finite_rows[:, None],
+                        w[:, None] * np.column_stack([np.ones(n), zs]),
+                        G,
+                    )
+            return H, G
+        kk = np.where(np.isfinite(k), k, -1.0)
+        if self.d.baseline == "free":
+            # Past the data the hazard is 0: H holds at its value at K.
+            kk = np.where(np.isinf(k), self.d.K, np.minimum(kk, self.d.K))
+        if not finite_rows.any():
+            return H, G
+        uz, inv = np.unique(zs[finite_rows], axis=0, return_inverse=True)
+        inv = inv.ravel()
+        where = np.flatnonzero(finite_rows)
+        for u in range(uz.shape[0]):
+            sel = where[inv == u]
+            J = int(max(kk[sel].max(), 0))
+            if J == 0:
+                H[sel] = np.where(np.isinf(k[sel]), np.nan, 0.0)
+                if self.d.baseline == "log":
+                    H[sel] = self._log_limit(uz[u], b, H[sel], k[sel])
+                continue
+            j = np.arange(1.0, J + 1.0)
+            zrow = np.broadcast_to(uz[u], (J, uz.shape[1]))
+            eta = self.eta(j, zrow, b)
+            cum = np.r_[0.0, np.cumsum(_H_terms(self.link, eta))]
+            at = np.maximum(kk[sel], 0).astype(int)
+            H[sel] = cum[at]
+            if self.d.baseline == "log":
+                H[sel] = self._log_limit(uz[u], b, H[sel], k[sel])
+            if G is not None:
+                est = np.isnan(self.d.fixed_at(j))
+                w = np.where(est, _dH(self.link, eta), 0.0)
+                rows = self.rows(j, zrow) * w[:, None]
+                cg = np.vstack([np.zeros(p), np.cumsum(rows, axis=0)])
+                g = cg[at]
+                g[~np.isfinite(H[sel])] = 0.0
+                G[sel] = g
+        return H, G
+
+    def log_H(
+        self, k: float, zs: npt.NDArray, bs: npt.NDArray
+    ) -> tuple[float, npt.NDArray, npt.NDArray]:
+        """``log H(k | z)`` at one whole count ``k`` (finite, 1 or more, a
+        free baseline's within the data) and one scaled row ``zs``, with
+        its gradient and Hessian in the fit's own coordinates."""
+        J = int(min(k, self.d.K) if self.d.baseline == "free" else k)
+        j = np.arange(1.0, J + 1.0)
+        zrow = np.broadcast_to(zs, (J, zs.size))
+        eta = self.eta(j, zrow, bs)
+        est = np.isnan(self.d.fixed_at(j))
+        R = self.rows(j, zrow)[est]
+        e = eta[est]
+        H = float(np.sum(_H_terms(self.link, eta)))
+        G = R.T @ _dH(self.link, e)
+        Hess = R.T @ (R * _d2H(self.link, e)[:, None])
+        return (
+            float(np.log(H)),
+            G / H,
+            Hess / H - np.outer(G, G) / H**2,
+        )
+
+    def _log_limit(
+        self, z: npt.NDArray, b: npt.NDArray, H: npt.NDArray, k: npt.NDArray
+    ) -> npt.NDArray:
+        """``H(inf | z)`` of a log baseline: infinite while the hazard
+        falls no faster than ``1 / k`` (``gamma >= -1``), else not worked
+        out (``nan``)."""
+        if not np.any(np.isinf(k)):
+            return H
+        return np.where(np.isinf(k), np.inf if b[1] >= -1.0 else np.nan, H)
+
+    def hazard(self, k: npt.NDArray, zs: npt.NDArray) -> npt.NDArray:
+        """``h(k | z)``: 0 off the counts (below 1, between whole
+        numbers, and past the data of a free baseline)."""
+        on = np.isfinite(k) & (k >= 1) & (k == np.floor(k))
+        kk = np.where(on, k, 1.0)
+        eta = self.eta(kk, zs)
+        log_p = _pieces(self.link, eta)[0]
+        with np.errstate(over="ignore"):
+            h = np.exp(log_p)
+        h = np.where(eta == np.inf, 1.0, np.where(eta == -np.inf, 0.0, h))
+        out = np.where(on, h, 0.0)
+        bad = np.isnan(k) | ~np.all(np.isfinite(zs), axis=1)
+        return np.where(bad, np.nan, out)
+
+
+# ---------------------------------------------------------------------------
+# Inputs
+# ---------------------------------------------------------------------------
+
+
+def _as_rows(x: Any, c: Any, n: Any, tl: Any, tr: Any) -> tuple:
+    x = np.asarray(x, dtype=float)
+    if x.ndim == 2:
+        raise ValueError(_CENSORING)
+    x = x.ravel()
+    if x.size == 0:
+        raise ValueError("x is empty: give at least one life.")
+    size = x.size
+
+    def column(v: Any, name: str, default: float) -> npt.NDArray:
+        if v is None:
+            return np.full(size, default)
+        arr = np.asarray(v, dtype=float).ravel()
+        if arr.size == 1:
+            return np.full(size, float(arr[0]))
+        if arr.size != size:
+            raise ValueError(
+                f"{name} must have one entry per entry of x ({size}), got "
+                f"{arr.size}."
+            )
+        return arr
+
+    c = column(c, "c", 0.0)
+    n = column(n, "n", 1.0)
+    tl = column(tl, "tl", 0.0)
+    tr = column(tr, "tr", np.inf)
+    for name, arr in (("x", x), ("c", c), ("n", n), ("tl", tl)):
+        if np.any(np.isnan(arr)):
+            raise ValueError(
+                f"{name} has {int(np.isnan(arr).sum())} missing value(s) "
+                "(nan): a life's count, censoring, count weight and entry "
+                "must be known. Remove the rows or fill them."
+            )
+    if np.any((c == -1) | (c == 2)):
+        raise ValueError(_CENSORING)
+    if np.any((c != 0) & (c != 1)):
+        raise ValueError(
+            "c must be 0 (failed on count x) or 1 (survived count x, right "
+            "censored)."
+        )
+    if np.any(np.isfinite(tr)):
+        raise ValueError(
+            "Right truncation (a finite tr) is not taken: the likelihood "
+            "of a life seen only if it failed by tr divides by F(tr), which "
+            "is not a product of Bernoulli trials. Fit the units without it "
+            "(their tr infinite), or fit a parametric life with "
+            "surpyval.DiscreteWeibull or surpyval.Geometric, which take tr."
+        )
+    if np.any(x != np.floor(x)) or np.any(~np.isfinite(x)):
+        raise ValueError(
+            "x must be whole, finite counts (the landing, cycle or shot on "
+            "which the item failed, or the last one it survived); round "
+            "or group the counts first."
+        )
+    if np.any(tl != np.floor(tl)) or np.any(tl < 0) or np.any(np.isinf(tl)):
+        raise ValueError(
+            "tl must be whole counts of 0 or more (the counts already "
+            "survived when the unit came under observation)."
+        )
+    if np.any(n < 0) or np.any(n != np.floor(n)) or np.any(np.isinf(n)):
+        raise ValueError("n must be whole numbers of 0 or more.")
+    if np.any((c == 0) & (x < 1)):
+        raise ValueError(
+            "A failure must be on count 1 or later: x counts from 1 (the "
+            "first landing, cycle or shot), and x = 0 has no count to "
+            "fail on."
+        )
+    if np.any((c == 0) & (x <= tl)) or np.any(x < tl):
+        raise ValueError(
+            "A unit cannot fail on or before the count it entered after: "
+            "each failure needs x > tl (and each censored unit x >= tl)."
+        )
+    return x, c, n, tl
+
+
+_CENSORING = (
+    "Left- and interval-censored counts (c = -1 or 2, or a two-column x) "
+    "are not taken: their likelihood, S(l) - S(r), is not a product of "
+    "Bernoulli trials. For the grouped proportional hazards model "
+    "(cloglog) fit surpyval.IntervalCoxPH to the counts as intervals; "
+    "otherwise fit a parametric life (surpyval.DiscreteWeibull, "
+    "surpyval.Geometric), which takes every kind of censoring."
+)
+
+
+def _covariates(Z: Any, rows: int) -> tuple[npt.NDArray, list[str] | None]:
+    names = None
+    if Z is None:
+        return np.zeros((rows, 0)), None
+    if hasattr(Z, "columns"):
+        names = [str(c) for c in Z.columns]
+        Z = Z.to_numpy(dtype=float)
+    try:
+        arr = np.asarray(Z, dtype=float)
+    except (TypeError, ValueError):
+        raise ValueError(
+            "Z must hold numbers, one row per life; encode a categorical "
+            "covariate as 0/1 columns, or use fit_from_df with a formula."
+        ) from None
+    if arr.ndim == 1:
+        arr = arr[:, None]
+    if arr.ndim != 2 or arr.shape[0] != rows:
+        raise ValueError(
+            f"Z must have one row per life ({rows}), got shape {arr.shape}."
+        )
+    return arr, names
+
+
+# ---------------------------------------------------------------------------
+# Fitting
+# ---------------------------------------------------------------------------
+
+
+def _solve(
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    tl: npt.NDArray,
+    Z: npt.NDArray,
+    link: str,
+    baseline: str,
+    kept: npt.NDArray,
+    strict: bool,
+) -> tuple[_Design, npt.NDArray, bool]:
+    """The design and the maximising coefficients (the fit's own
+    coordinates). ``strict`` refuses a likelihood with no finite maximum,
+    as a fit does; a bootstrap refit keeps it at its limits."""
+    design = _Design(x, c, n, tl, Z, baseline, kept)
+    if design.failures == 0:
+        if strict:
+            raise ValueError(_no_failures(design))
+        return design, np.zeros(design.X.shape[1]), False
+    if design.y.size == 0:
+        if strict:
+            raise ValueError(
+                "Every count with a failure saw every unit at risk fail, "
+                "so the free baseline's hazard is 1 there whatever the "
+                "covariates and the data say nothing of their effect. Fit "
+                "surpyval.KaplanMeier without covariates, or use "
+                "baseline='constant' or 'log'."
+            )
+        return design, np.zeros(design.X.shape[1]), False
+    open_ = _separated(design.y, design.m, design.X)
+    if open_ and strict:
+        raise ValueError(
+            "The discrete-time regression has no finite maximum: the "
+            "covariates separate the units that failed from those that "
+            "survived at the counts they shared, so some hazards run to 0 "
+            "or 1 and their coefficients to infinity. Merge the covariate "
+            "levels that have no failures with others, or leave the "
+            "separating covariate out (surpyval.KaplanMeier fits the "
+            "curve without covariates)."
+        )
+    bs, _, converged = _fit_glm(design.y, design.m, design.X, link)
+    if strict and not converged:
+        raise ValueError(
+            f"The discrete-time regression did not converge in {_MAX_ITER} "
+            "Fisher scoring steps. Check the covariates for values far "
+            "from the rest, or rescale them."
+        )
+    return design, bs, converged and not open_
+
+
+def _no_failures(design: _Design) -> str:
+    return (
+        "The discrete-time regression has no finite maximum: no unit "
+        f"failed ({design.trials:g} unit-counts at risk), so every hazard "
+        "estimate is 0. Bound the hazard per count instead with the exact "
+        "(Clopper-Pearson) upper bound, surpyval.Bernoulli.fit([0], "
+        f"n=[{design.trials:g}]).param_cb('p', bound='upper')."
+    )
+
+
+def _aliased(
+    Z: npt.NDArray,
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    tl: npt.NDArray,
+    names: list[str] | None,
+) -> npt.NDArray:
+    """The columns of ``Z`` the person-period rows do not determine, with
+    one warning naming them."""
+    from surpyval.univariate.regression._aliasing import (
+        aliased_columns,
+        constant_columns,
+    )
+
+    k = Z.shape[1]
+    if k == 0:
+        return np.zeros(0, int)
+    idx, _, _ = _person_period(x, c, n, tl)
+    Zr = Z[idx] if idx.size else Z
+    centred = Zr - Zr.mean(axis=0)
+    gram = centred.T @ centred
+    aliased = aliased_columns(gram, Zr.shape[0], constant_columns(Zr))
+    if aliased.size:
+        shown = ", ".join(
+            f"{j} ({names[j]!r})" if names else str(j)
+            for j in aliased.tolist()
+        )
+        warnings.warn(
+            f"Covariate column(s) {shown} of Z cannot be estimated: each is "
+            "constant or a combination of the others over the units at "
+            "risk. Their coefficients are aliased -- reported as nan, as R "
+            "reports NA -- and the model is fitted on the other columns; "
+            "predictions take them as 0. Remove the column(s) from Z to fit "
+            "without this warning.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    return aliased
+
+
+# ---------------------------------------------------------------------------
+# The fitted model
+# ---------------------------------------------------------------------------
+
+
+class DiscreteTimeRegressionModel(SerialisableMixin):
+    r"""A fitted discrete-time hazard regression: from
+    :meth:`DiscreteTimeRegression.fit` or ``fit_from_df``.
+
+    The hazard at count ``k`` (1, 2, ...) for covariates ``z`` is
+    :math:`h(k \mid z) = g^{-1}(\alpha_k + \beta' z)`; ``sf``, ``ff``,
+    ``Hf``, ``hf`` and ``df`` take counts and covariate rows paired as
+    every regression model's do (one row for every count, or one count
+    for every row). Between whole counts ``sf``, ``ff`` and ``Hf`` hold
+    their value at the count below, and ``hf`` and ``df`` are 0.
+
+    Attributes
+    ----------
+    link : str
+        ``"cloglog"``, ``"logit"`` or ``"probit"``.
+    baseline : str
+        ``"free"``, ``"constant"`` or ``"log"``.
+    params : numpy.ndarray
+        The baseline's coefficients, then a coefficient per covariate
+        column (``nan`` for an aliased one): for a free baseline
+        ``alpha_k`` for each count with a failure (and a unit at risk
+        that did not fail), for a constant one ``alpha``, and for a log
+        one ``alpha`` and ``gamma``.
+    parameter_names : list of str
+        The names of :attr:`params`: ``alpha_<k>``, ``alpha``, ``gamma``,
+        then each covariate column's name (``coef_j`` for an array).
+    alpha : numpy.ndarray
+        A free baseline's :math:`\alpha_k` for every count from 1 to the
+        last at which a unit was at risk: ``-inf`` at a count with no
+        failure (hazard 0, as the Kaplan-Meier estimate has there) and
+        ``inf`` at one where every unit at risk failed. Past the last, the
+        hazard is 0 and the curve holds. (The constant and log baselines'
+        are in :attr:`params`.)
+    beta : numpy.ndarray
+        The covariates' coefficients (``nan`` for an aliased one): log
+        hazard ratios with the cloglog link, log odds ratios of the hazard
+        with the logit.
+    aliased : numpy.ndarray
+        The indices of the columns of ``Z`` the data do not determine.
+    log_likelihood : float
+        The maximised log-likelihood (the Bernoulli trials', with no
+        constant: the survival likelihood of the lives).
+    maximum : str
+        ``"verified"``: the score is zero to its tolerance (a fit with no
+        finite maximum is refused).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval import DiscreteTimeRegression
+    >>> x = [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2]
+    >>> c = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0]
+    >>> z = [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1]
+    >>> model = DiscreteTimeRegression.fit(x, z, c, baseline="constant")
+    >>> model.params.round(4)
+    array([-2.5252,  1.7702])
+    >>> model.sf([3, 3], [[0], [1]]).round(4)
+    array([0.7865, 0.2441])
+    >>> model.cb(3, [1], method="lr").round(4)
+    array([0.0559, 0.5727])
+    """
+
+    def __init__(
+        self,
+        link: str,
+        baseline: str,
+        params: npt.ArrayLike,
+        x: npt.NDArray,
+        c: npt.NDArray,
+        n: npt.NDArray,
+        tl: npt.NDArray,
+        Z: npt.NDArray,
+        names: list[str] | None,
+    ) -> None:
+        self.link = link
+        self.baseline = baseline
+        self.x = np.asarray(x, dtype=float)
+        self.c = np.asarray(c, dtype=float)
+        self.n = np.asarray(n, dtype=float)
+        self.tl = np.asarray(tl, dtype=float)
+        self.Z = np.asarray(Z, dtype=float).reshape(self.x.size, -1)
+        k = self.Z.shape[1]
+        self.columns = (
+            list(names)
+            if names is not None
+            else [f"coef_{j}" for j in range(k)]
+        )
+        params = np.asarray(params, dtype=float)
+        self.beta = params[params.size - k :].copy()
+        self.aliased = np.flatnonzero(np.isnan(self.beta))
+        self._kept = np.flatnonzero(~np.isnan(self.beta))
+        d = _Design(
+            self.x, self.c, self.n, self.tl, self.Z, baseline, self._kept
+        )
+        self._design = d
+        if params.size != d.q + k:
+            raise ValueError(
+                f"params must hold the baseline's {d.q} coefficient(s) and "
+                f"one per column of Z ({d.q + k} values), got {params.size}."
+            )
+        self.params = params
+        if baseline == "free":
+            base_names = [f"alpha_{int(p)}" for p in d.periods]
+        elif baseline == "constant":
+            base_names = ["alpha"]
+        else:
+            base_names = ["alpha", "gamma"]
+        self.parameter_names = base_names + self.columns
+        self._T = d.T()
+        b = params[np.r_[np.arange(d.q), d.q + self._kept]]
+        self._bs = np.linalg.solve(self._T, b)
+        self._curve = _Curve(d, link, self._bs)
+        if baseline == "free":
+            alpha = d.fixed[1:].copy()
+            est = np.isnan(alpha)
+            alpha[est] = params[: d.q]
+            self.alpha = alpha
+        self._log_likelihood = _log_likelihood(d.y, d.m, link, d.X @ self._bs)
+        self.maximum = "verified"
+        _, info = _fisher(d.y, d.m, d.X, link, d.X @ self._bs)
+        p = d.X.shape[1]
+        try:
+            cov_s = np.linalg.inv(info)
+        except np.linalg.LinAlgError:
+            cov_s = np.full((p, p), np.nan)
+        self._cov_s = cov_s
+
+    # -- the parameters ---------------------------------------------------
+
+    def covariance(self) -> npt.NDArray:
+        """The covariance of :attr:`params`: the inverse of the Fisher
+        information of the person-period likelihood, as R's ``vcov`` of
+        the ``glm`` on person-period rows; ``nan`` rows and columns for an
+        aliased coefficient.
+
+        Examples
+        --------
+        >>> from surpyval import DiscreteTimeRegression
+        >>> model = DiscreteTimeRegression.fit(
+        ...     [3, 5, 2, 8, 4, 6, 1, 7], [1, 0, 1, 0, 1, 0, 1, 0],
+        ...     [0, 0, 0, 1, 0, 0, 0, 1], baseline="constant")
+        >>> model.covariance().round(4)
+        array([[ 0.5003, -0.5003],
+               [-0.5003,  0.7558]])
+        """
+        p = self.params.size
+        out = np.full((p, p), np.nan)
+        q = self._design.q
+        idx = np.r_[np.arange(q), q + self._kept]
+        out[np.ix_(idx, idx)] = self._T @ self._cov_s @ self._T.T
+        return out
+
+    def _parameter_bounds(self) -> list[tuple]:
+        """Each parameter's range, as the other models give it: every one
+        is unbounded."""
+        return [(None, None)] * self.params.size
+
+    def standard_errors(self) -> npt.NDArray:
+        """The square roots of the diagonal of :meth:`covariance`."""
+        with np.errstate(invalid="ignore"):
+            return np.sqrt(np.diag(self.covariance()))
+
+    @property
+    def log_likelihood(self) -> float:
+        """The maximised log-likelihood: the Bernoulli trials' of the
+        person-period rows, with no constant."""
+        return self._log_likelihood
+
+    def neg_ll(self) -> float:
+        """``-log_likelihood``, as on every fitted model."""
+        return -self.log_likelihood
+
+    def _k(self) -> int:
+        return self._design.q + self._kept.size
+
+    def aic(self) -> float:
+        """Akaike's criterion, ``2k - 2 log L`` with ``k`` the estimated
+        parameters (R's ``AIC`` of the ``glm`` on person-period rows)."""
+        return float(2.0 * self._k() - 2.0 * self.log_likelihood)
+
+    def aic_c(self) -> float:
+        """The small-sample AIC, ``AIC + 2k(k + 1) / (N - k - 1)``, with
+        ``N`` the unit-counts at risk (the trials)."""
+        k, N = self._k(), self._design.trials
+        if N - k - 1 <= 0:
+            return np.inf
+        return float(self.aic() + 2.0 * k * (k + 1) / (N - k - 1))
+
+    def bic(self) -> float:
+        """The Bayesian criterion, ``k log N - 2 log L``, with ``N`` the
+        unit-counts at risk (the person-period rows of R's ``glm``)."""
+        return float(
+            self._k() * np.log(self._design.trials) - 2.0 * self.log_likelihood
+        )
+
+    def summary(self, alpha_ci: float = 0.05) -> pd.DataFrame:
+        """The parameters with their standard errors, Wald ``z``,
+        two-sided p-values (R's ``summary.glm``) and Wald bounds."""
+        import pandas as pd
+        from scipy import stats
+
+        check_alpha_ci(alpha_ci)
+        se = self.standard_errors()
+        with np.errstate(invalid="ignore", divide="ignore"):
+            z = self.params / se
+        p = 2.0 * stats.norm.sf(np.abs(z))
+        q = stats.norm.ppf(1.0 - alpha_ci / 2.0)
+        level = f"{100 * (1 - alpha_ci):g}%"
+        return pd.DataFrame(
+            {
+                "estimate": self.params,
+                "se": se,
+                "z": z,
+                "p": p,
+                f"lower {level}": self.params - q * se,
+                f"upper {level}": self.params + q * se,
+            },
+            index=self.parameter_names,
+        )
+
+    # -- predictions ------------------------------------------------------
+
+    def _query(self, x: Any, Z: Any) -> tuple:
+        """Counts and scaled covariate rows, paired, and a function giving
+        a result the query's shape."""
+        from surpyval.univariate.regression.regression_data import prepare_Z
+        from surpyval.utils.shapes import check_paired_rows, flatten_query
+
+        k = self.Z.shape[1]
+        flat, restore = flatten_query(x)
+        if Z is None:
+            if k:
+                raise ValueError(
+                    f"Z is needed: the model has {k} covariate column(s) "
+                    f"({', '.join(self.columns)})."
+                )
+            rows = np.zeros((1, 0))
+        else:
+            rows = prepare_Z(
+                Z,
+                getattr(self, "feature_names", None),
+                getattr(self, "_model_spec", None),
+            )
+            if rows.ndim == 0:
+                rows = rows.reshape(1, 1)
+            elif rows.ndim == 1:
+                rows = rows.reshape(-1, 1) if k == 1 else rows.reshape(1, -1)
+            if rows.shape[1] != k:
+                raise ValueError(
+                    f"Z must have {k} column(s) ({', '.join(self.columns)}),"
+                    f" one row per count; got shape {rows.shape}."
+                )
+        check_paired_rows(flat.size, rows.shape[0], grid=False)
+        size = max(flat.size, rows.shape[0])
+        xs = flat if flat.size == size else np.full(size, flat[0])
+        zr = rows if rows.shape[0] == size else np.repeat(rows, size, 0)
+        zs = self._design.scaled(zr[:, self._kept])
+
+        def shaped(values: Any) -> Any:
+            # one count for several rows: a value per row
+            return restore(values) if flat.size == size else values
+
+        return xs, zs, shaped
+
+    def _H(self, x: Any, Z: Any) -> tuple:
+        k, zs, shaped = self._query(x, Z)
+        with np.errstate(invalid="ignore"):
+            kk = np.where(np.isnan(k), np.nan, np.floor(k))
+        H, _ = self._curve.cumulative(kk, zs)
+        return H, shaped
+
+    def Hf(self, x: Any, Z: Any = None) -> Any:
+        """The cumulative hazard :math:`H(k \\mid z) = -\\log S(k \\mid
+        z)`, summed over the counts up to ``x``.
+
+        Examples
+        --------
+        >>> from surpyval import DiscreteTimeRegression
+        >>> model = DiscreteTimeRegression.fit([1, 2, 2, 3, 4, 4],
+        ...                                    c=[0, 0, 1, 0, 0, 1])
+        >>> model.Hf([1, 2, 3, 4]).round(4)
+        array([0.1823, 0.4055, 0.8109, 1.5041])
+        """
+        H, shaped = self._H(x, Z)
+        return shaped(H)
+
+    def sf(self, x: Any, Z: Any = None) -> Any:
+        """The probability of surviving count ``x`` (failing after it),
+        :math:`S(k \\mid z) = \\prod_{j \\le k} (1 - h(j \\mid z))`.
+        Without covariates and with a free baseline it is the
+        Kaplan-Meier estimate.
+
+        Examples
+        --------
+        >>> from surpyval import DiscreteTimeRegression
+        >>> model = DiscreteTimeRegression.fit([1, 2, 2, 3, 4, 4],
+        ...                                    c=[0, 0, 1, 0, 0, 1])
+        >>> model.sf([1, 2, 3, 4]).round(4)
+        array([0.8333, 0.6667, 0.4444, 0.2222])
+        """
+        H, shaped = self._H(x, Z)
+        return shaped(np.exp(-H))
+
+    def ff(self, x: Any, Z: Any = None) -> Any:
+        """The probability of failing on or before count ``x``,
+        ``1 - sf``."""
+        H, shaped = self._H(x, Z)
+        return shaped(-np.expm1(-H))
+
+    def hf(self, x: Any, Z: Any = None) -> Any:
+        """The hazard: the probability of failing on count ``x`` having
+        survived the counts before it (0 off the whole counts).
+
+        Examples
+        --------
+        >>> from surpyval import DiscreteTimeRegression
+        >>> model = DiscreteTimeRegression.fit([1, 2, 2, 3, 4, 4],
+        ...                                    c=[0, 0, 1, 0, 0, 1])
+        >>> model.hf([1, 2, 3, 4]).round(4)
+        array([0.1667, 0.2   , 0.3333, 0.5   ])
+        """
+        k, zs, shaped = self._query(x, Z)
+        return shaped(self._curve.hazard(k, zs))
+
+    def df(self, x: Any, Z: Any = None) -> Any:
+        """The probability of failing on count ``x``, :math:`h(k \\mid z)
+        S(k - 1 \\mid z)` (0 off the whole counts)."""
+        k, zs, shaped = self._query(x, Z)
+        h = self._curve.hazard(k, zs)
+        with np.errstate(invalid="ignore"):
+            prev = np.where(np.isnan(k), np.nan, np.floor(k) - 1.0)
+        H, _ = self._curve.cumulative(prev, zs)
+        with np.errstate(invalid="ignore"):
+            out = np.where(h == 0, 0.0, h * np.exp(-H))
+        return shaped(np.where(np.isnan(h), np.nan, out))
+
+    # -- bounds -----------------------------------------------------------
+
+    def cb(
+        self,
+        x: Any,
+        Z: Any = None,
+        on: str = "sf",
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        r"""Confidence bounds on ``sf`` (the default), ``ff``, ``Hf`` or
+        ``hf`` at counts ``x`` and covariate rows ``Z``.
+
+        The bounds on ``sf``, ``ff`` and ``Hf`` are bounds on
+        :math:`\log H(k \mid z)` carried through each (so they stay in
+        range and agree with each other), and those on ``hf`` are bounds
+        on the linear predictor :math:`\alpha_k + \beta' z` carried
+        through the inverse link.
+
+        - ``method="wald"`` (the default): the delta method on
+          :math:`\log H` (the log-log bound on ``sf``), and the linear
+          predictor's Wald bound for ``hf``, from :meth:`covariance`.
+        - ``method="lr"``: the likelihood-ratio bounds, the values of the
+          target at which the profile log-likelihood is :math:`z^2 / 2`
+          below its maximum. For ``hf`` the profile of a linear function
+          of the coefficients, as the binomial regression's; for the
+          others the likelihood maximised with :math:`\log H(k \mid z)`
+          held, by sequential quadratic programming.
+        - ``method="bootstrap"``: the case bootstrap's percentile bounds,
+          the units resampled with replacement and refitted ``n_boot``
+          times. A refit with no finite maximum (a covariate level left
+          with no failure, say) is kept with its hazards at their limits,
+          and counted in one warning.
+
+        A value fixed by the data (``sf`` 1 before the first failure, a
+        free baseline's hazard of 0 at a count with no failure, or of 1
+        where every unit at risk failed) has itself as both bounds.
+
+        Parameters
+        ----------
+        x : array like
+            The counts.
+        Z : array like or DataFrame, optional
+            The covariate rows, paired with ``x`` as :meth:`sf` pairs them.
+        on : str, optional
+            ``"sf"`` (or ``"R"``), ``"ff"`` (or ``"F"``), ``"Hf"`` or
+            ``"hf"``. ``"df"`` is refused: it is a product of the hazard
+            and the survival at the count before, bound those instead.
+        alpha_ci : float, optional
+            The bounds' total tail probability, 0.05 by default.
+        bound : str, optional
+            ``"two-sided"`` (a last axis ``[lower, upper]``), ``"lower"``
+            or ``"upper"``.
+        method : str, optional
+            ``"wald"``, ``"lr"`` or ``"bootstrap"``.
+        n_boot : int, optional
+            Keyword only: the bootstrap's refits, 1000 by default.
+        random_state : None, int or numpy.random.Generator, optional
+            Keyword only: the bootstrap's seed; ``None`` draws from
+            numpy's global generator.
+
+        Examples
+        --------
+        >>> from surpyval import DiscreteTimeRegression
+        >>> x = [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2]
+        >>> c = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0]
+        >>> z = [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1]
+        >>> model = DiscreteTimeRegression.fit(x, z, c)
+        >>> model.cb(3, [1]).round(4)
+        array([0.018 , 0.5658])
+        >>> model.cb(3, [1], on="hf", method="lr").round(4)
+        array([0.1287, 0.9559])
+        """
+        on = _ON_ALIASES.get(on, on)
+        if on == "df":
+            raise ValueError(
+                "on='df' is not bounded: the probability of failing on a "
+                "count is the hazard there times the survival to the count "
+                "before, not a monotone function of one quantity. Bound "
+                "on='hf' and on='sf' (at x - 1) instead."
+            )
+        if on not in _ON:
+            raise ValueError(
+                f"on must be one of {_ON} (or 'R', 'F'), got {on!r}."
+            )
+        check_alpha_ci(alpha_ci)
+        if bound not in _BOUNDS:
+            raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
+        if method not in _CB_METHODS:
+            raise ValueError(
+                f"method must be one of {_CB_METHODS}, got {method!r}."
+            )
+        k, zs, shaped = self._query(x, Z)
+        with np.errstate(invalid="ignore"):
+            kk = np.where(np.isnan(k), np.nan, np.floor(k))
+        tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
+        if on == "hf":
+            lo, hi = self._hf_bounds(k, zs, tail, method, n_boot, random_state)
+        else:
+            lo, hi = self._logH_bounds(
+                kk, zs, tail, method, n_boot, random_state
+            )
+            with np.errstate(over="ignore"):
+                Hlo, Hhi = np.exp(lo), np.exp(hi)
+            if on == "Hf":
+                lo, hi = Hlo, Hhi
+            elif on == "sf":
+                lo, hi = np.exp(-Hhi), np.exp(-Hlo)
+            else:
+                lo, hi = -np.expm1(-Hlo), -np.expm1(-Hhi)
+        out = _pick((lo, hi), bound)
+        return shaped(out)
+
+    def _hf_bounds(
+        self,
+        k: npt.NDArray,
+        zs: npt.NDArray,
+        tail: float,
+        method: str,
+        n_boot: int,
+        random_state: Any,
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        from scipy import stats
+
+        q = float(stats.norm.ppf(1.0 - tail))
+        curve = self._curve
+        h = curve.hazard(k, zs)
+        lo, hi = h.copy(), h.copy()
+        on = np.isfinite(k) & (k >= 1) & (k == np.floor(k))
+        kk = np.where(on, k, 1.0)
+        free = on & np.isnan(self._design.fixed_at(kk))
+        free &= np.all(np.isfinite(zs), axis=1)
+        idx = np.flatnonzero(free)
+        if idx.size == 0:
+            return lo, hi
+        A = curve.rows(kk[idx], zs[idx])
+        if method == "wald":
+            value = A @ self._bs
+            se = np.sqrt(np.einsum("ij,jk,ik->i", A, self._cov_s, A))
+            e_lo, e_hi = value - q * se, value + q * se
+        elif method == "lr":
+            d = self._design
+            e_lo = np.empty(idx.size)
+            e_hi = np.empty(idx.size)
+            for i, a in enumerate(A):
+                e_lo[i], e_hi[i] = _profile(
+                    d.y, d.m, d.X, self.link, self._bs, self._cov_s, a, q * q
+                )
+        else:
+            values = self._boot(
+                lambda c: c.eta(kk[idx], zs[idx]), n_boot, random_state
+            )
+            e_lo, e_hi = _percentiles(values, tail)
+        lo[idx] = _hazard_of(self.link, e_lo)
+        hi[idx] = _hazard_of(self.link, e_hi)
+        return lo, hi
+
+    def _logH_bounds(
+        self,
+        kk: npt.NDArray,
+        zs: npt.NDArray,
+        tail: float,
+        method: str,
+        n_boot: int,
+        random_state: Any,
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        from scipy import stats
+
+        q = float(stats.norm.ppf(1.0 - tail))
+        curve = self._curve
+        H, G = curve.cumulative(kk, zs, grad=True)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            L = np.log(H)
+        lo, hi = L.copy(), L.copy()
+        assert G is not None
+        moving = np.isfinite(L) & np.any(G != 0, axis=1)
+        idx = np.flatnonzero(moving)
+        if idx.size == 0:
+            return lo, hi
+        if method == "wald":
+            g = G[idx] / H[idx, None]
+            se = np.sqrt(np.einsum("ij,jk,ik->i", g, self._cov_s, g))
+            lo[idx], hi[idx] = L[idx] - q * se, L[idx] + q * se
+        elif method == "lr":
+            for i in idx:
+                lo[i], hi[i] = self._profile_logH(kk[i], zs[i], q * q)
+        else:
+            values = self._boot(
+                lambda c: _log(c.cumulative(kk[idx], zs[idx])[0]),
+                n_boot,
+                random_state,
+            )
+            lo[idx], hi[idx] = _percentiles(values, tail)
+        return lo, hi
+
+    def _profile_logH(
+        self, k: float, z: npt.NDArray, crit: float
+    ) -> tuple[float, float]:
+        """The likelihood-ratio bounds on ``log H(k | z)``: the values at
+        which twice the fall of the likelihood maximised with ``log H``
+        held is ``crit``."""
+        from scipy.optimize import brentq
+
+        d, link, curve = self._design, self.link, self._curve
+
+        def g(b: npt.NDArray) -> tuple[float, npt.NDArray, npt.NDArray]:
+            return curve.log_H(k, z, b)
+
+        t_hat, grad, _ = g(self._bs)
+        se = float(np.sqrt(grad @ self._cov_s @ grad))
+        if not (np.isfinite(se) and se > 0):
+            se = 1.0
+        ll_hat = self.log_likelihood
+        start = {"b": self._bs}
+
+        def gap(t: float) -> float:
+            b, ll = _held(d.y, d.m, d.X, link, g, t, start["b"])
+            if np.all(np.isfinite(b)):
+                start["b"] = b
+            out = 2.0 * (ll_hat - ll) - crit
+            return out if np.isfinite(out) else np.inf
+
+        ends = []
+        for side in (-1.0, 1.0):
+            start["b"] = self._bs
+            step, inner = se, t_hat
+            for _ in range(_MAX_DOUBLINGS):
+                if gap(t_hat + side * step) >= 0:
+                    break
+                inner = t_hat + side * step
+                step *= 2.0
+            else:
+                ends.append(side * np.inf)
+                continue
+            outer = t_hat + side * step
+            start["b"] = self._bs
+            lo, hi = sorted((inner, outer))
+            ends.append(
+                brentq(
+                    gap, lo, hi, xtol=1e-12 * (1.0 + abs(t_hat)), rtol=1e-14
+                )
+            )
+        return ends[0], ends[1]
+
+    def _boot(self, value: Any, n_boot: int, random_state: Any) -> Any:
+        """``value(curve)`` for each of ``n_boot`` case-bootstrap refits,
+        stacked."""
+        from surpyval.utils.rng import as_generator
+
+        if not (isinstance(n_boot, (int, np.integer)) and n_boot >= 2):
+            raise ValueError(
+                f"n_boot must be a whole number of at least 2, got {n_boot!r}."
+            )
+        rng = as_generator(random_state)
+        total = int(self.n.sum())
+        prob = self.n / self.n.sum()
+        out = []
+        open_ = 0
+        for _ in range(int(n_boot)):
+            counts = rng.multinomial(total, prob).astype(float)
+            use = counts > 0
+            design, bs, ok = _solve(
+                self.x[use],
+                self.c[use],
+                counts[use],
+                self.tl[use],
+                self.Z[use],
+                self.link,
+                self.baseline,
+                self._kept,
+                strict=False,
+            )
+            open_ += not ok
+            out.append(value(_Curve(design, self.link, bs)))
+        if open_:
+            warnings.warn(
+                f"{open_} of {n_boot} bootstrap refits had no finite "
+                "maximum (a covariate level, or the whole resample, left "
+                "with no failures); they are kept with their hazards at "
+                "those limits, so a bound may be 0 or 1. With so few "
+                "failures, method='lr' is the bound to use.",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        return np.vstack(out)
+
+    def param_cb(
+        self,
+        name: str | int,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """Confidence bounds on one parameter, named as in
+        :attr:`parameter_names` (or its index): ``"wald"``, ``"lr"``
+        (the profile likelihood's) or ``"bootstrap"`` (the case
+        bootstrap's percentiles). ``nan`` for an aliased coefficient.
+
+        Examples
+        --------
+        >>> from surpyval import DiscreteTimeRegression
+        >>> x = [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2]
+        >>> c = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0]
+        >>> z = [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1]
+        >>> model = DiscreteTimeRegression.fit(x, z, c, baseline="constant")
+        >>> model.param_cb("coef_0", method="lr").round(4)
+        array([0.4331, 3.3294])
+        """
+        from scipy import stats
+
+        if isinstance(name, (int, np.integer)) and not isinstance(name, bool):
+            index = int(name)
+            if not 0 <= index < self.params.size:
+                raise ValueError(
+                    f"name must be one of {self.parameter_names} or an "
+                    f"index below {self.params.size}, got {name!r}."
+                )
+        elif name in self.parameter_names:
+            index = self.parameter_names.index(name)
+        else:
+            raise ValueError(
+                f"name must be one of {self.parameter_names}, got {name!r}."
+            )
+        check_alpha_ci(alpha_ci)
+        if bound not in _BOUNDS:
+            raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
+        if method not in _CB_METHODS:
+            raise ValueError(
+                f"method must be one of {_CB_METHODS}, got {method!r}."
+            )
+        if np.isnan(self.params[index]):
+            nan = np.float64(np.nan)
+            return np.array([nan, nan]) if bound == "two-sided" else nan
+        q_ = self._design.q
+        e = np.zeros(self.params.size)
+        e[index] = 1.0
+        a = e[np.r_[np.arange(q_), q_ + self._kept]] @ self._T
+        tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
+        z = float(stats.norm.ppf(1.0 - tail))
+        value = float(a @ self._bs)
+        if method == "wald":
+            se = float(np.sqrt(a @ self._cov_s @ a))
+            lo, hi = value - z * se, value + z * se
+        elif method == "lr":
+            d = self._design
+            lo, hi = _profile(
+                d.y, d.m, d.X, self.link, self._bs, self._cov_s, a, z * z
+            )
+        else:
+            values = self._boot(
+                lambda c: np.array([_named(c, self, index)]),
+                n_boot,
+                random_state,
+            )[:, 0]
+            ends = _percentiles(values[:, None], tail)
+            lo, hi = float(ends[0][0]), float(ends[1][0])
+        return _pick((np.float64(lo), np.float64(hi)), bound)
+
+    # -- draws --------------------------------------------------------------
+
+    def random(
+        self, size: int, Z: Any = None, random_state: Any = None
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """Draw ``size`` lives (whole counts) for each covariate row of
+        ``Z``. A free baseline says nothing past the last count at which a
+        unit was at risk: a life that survives it is ``inf``.
+
+        Returns the draws, row by row, and the covariate row of each.
+
+        Examples
+        --------
+        >>> from surpyval import DiscreteTimeRegression
+        >>> model = DiscreteTimeRegression.fit(
+        ...     [3, 5, 2, 8, 4, 6, 1, 7], [1, 0, 1, 0, 1, 0, 1, 0],
+        ...     [0, 0, 0, 1, 0, 0, 0, 1], baseline="constant")
+        >>> model.random(5, [[1]], random_state=0)[0]
+        array([2., 1., 1., 1., 4.])
+        """
+        from surpyval.utils.rng import as_generator
+
+        if not (isinstance(size, (int, np.integer)) and size >= 0):
+            raise ValueError(f"size must be a whole number, got {size!r}.")
+        rng = as_generator(random_state)
+        k = self.Z.shape[1]
+        if Z is None:
+            if k:
+                raise ValueError(
+                    f"Z is needed: the model has {k} covariate column(s)."
+                )
+            rows = np.zeros((1, 0))
+        else:
+            from surpyval.univariate.regression.regression_data import (
+                prepare_Z,
+            )
+            from surpyval.utils.shapes import covariate_rows
+
+            rows = covariate_rows(
+                prepare_Z(
+                    Z,
+                    getattr(self, "feature_names", None),
+                    getattr(self, "_model_spec", None),
+                ),
+                k,
+            )
+        out = []
+        for row in rows:
+            target = -np.log1p(-rng.uniform(size=int(size)))
+            out.append(self._invert(target, row))
+        draws = np.concatenate(out) if out else np.zeros(0)
+        return draws, np.repeat(rows, int(size), axis=0)
+
+    def _invert(self, target: npt.NDArray, row: npt.NDArray) -> npt.NDArray:
+        """The smallest count at which ``H(k | row)`` reaches each
+        target."""
+        zs = self._design.scaled(row[self._kept][None, :])
+        if not np.all(np.isfinite(zs)):
+            return np.full(target.size, np.nan)
+        if target.size == 0:
+            return target
+        if self.baseline == "constant":
+            term = float(self._curve.cumulative(np.array([1.0]), zs)[0][0])
+            with np.errstate(divide="ignore"):
+                k = np.ceil(target / term * (1.0 - 1e-15))
+            return np.maximum(k, 1.0)
+        J = self._design.K if self.baseline == "free" else 64
+        while True:
+            j = np.arange(1.0, J + 1.0)
+            H, _ = self._curve.cumulative(j, np.repeat(zs, J, axis=0))
+            if self.baseline == "free" or H[-1] >= target.max() or J > 2**30:
+                break
+            J *= 2
+        at = np.searchsorted(H, target, side="left")
+        return np.where(at < J, at + 1.0, np.inf)
+
+    # -- saving -------------------------------------------------------------
+
+    def to_dict(self) -> dict:
+        """A plain, JSON-ready dictionary of the model: its link,
+        baseline, parameters and the data it was fitted to (which the
+        likelihood-ratio and bootstrap bounds refit).
+
+        Examples
+        --------
+        >>> import surpyval
+        >>> from surpyval import DiscreteTimeRegression
+        >>> model = DiscreteTimeRegression.fit([1, 2, 2, 3, 4, 4],
+        ...                                    c=[0, 0, 1, 0, 0, 1])
+        >>> back = surpyval.from_dict(model.to_dict())
+        >>> back.sf(3).round(4)
+        np.float64(0.4444)
+        """
+        out = {
+            "model": "DiscreteTimeRegressionModel",
+            "link": self.link,
+            "baseline": self.baseline,
+            "params": [float(v) for v in self.params],
+            "parameter_names": list(self.parameter_names),
+            "x": [float(v) for v in self.x],
+            "c": [float(v) for v in self.c],
+            "n": [float(v) for v in self.n],
+            "tl": [float(v) for v in self.tl],
+            "Z": self.Z.tolist(),
+            "columns": list(self.columns),
+        }
+        names = getattr(self, "feature_names", None)
+        if names is not None:
+            out["feature_names"] = list(names)
+        return stamp_schema(out)
+
+    @classmethod
+    def from_dict(cls, model_dict: dict) -> DiscreteTimeRegressionModel:
+        """Rebuild a model from a :meth:`to_dict` dictionary."""
+        require_model_tag(
+            model_dict,
+            "DiscreteTimeRegressionModel",
+            "a discrete-time hazard regression",
+        )
+        link = model_dict["link"]
+        if link not in LINKS:
+            raise ValueError(f"link must be one of {LINKS}, got {link!r}.")
+        baseline = model_dict["baseline"]
+        if baseline not in BASELINES:
+            raise ValueError(
+                f"baseline must be one of {BASELINES}, got {baseline!r}."
+            )
+        x = dict_numbers(model_dict, "x")
+        Z = np.asarray(model_dict["Z"], dtype=float).reshape(x.size, -1)
+        model = cls(
+            link,
+            baseline,
+            dict_numbers(model_dict, "params"),
+            x,
+            dict_numbers(model_dict, "c"),
+            dict_numbers(model_dict, "n"),
+            dict_numbers(model_dict, "tl"),
+            Z,
+            list(model_dict["columns"]),
+        )
+        if "feature_names" in model_dict:
+            setattr(model, "feature_names", list(model_dict["feature_names"]))
+        return model
+
+    def __repr__(self) -> str:
+        table = self.summary().round(6).to_string()
+        return (
+            "Discrete-Time Hazard Regression\n"
+            "===============================\n"
+            f"Link       : {self.link}\n"
+            f"Baseline   : {self.baseline}\n"
+            f"Units      : {self.n.sum():g} ({self._design.failures:g} "
+            f"failed, {self._design.trials:g} unit-counts at risk)\n"
+            f"Log-Like   : {self.log_likelihood:.6g}\n"
+            f"{table}"
+        )
+
+
+def _percentiles(
+    values: npt.NDArray, tail: float
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The ``tail`` and ``1 - tail`` percentiles of each column of
+    ``values``, interpolated as numpy's default does; ``values`` may hold
+    infinities (a refit's hazard of 0 or 1), and a percentile between an
+    infinite value and a finite one is the infinite one."""
+    v = np.sort(values, axis=0)
+    n = v.shape[0]
+
+    def at(q: float) -> npt.NDArray:
+        h = (n - 1) * q
+        lo = int(np.floor(h))
+        hi = min(lo + 1, n - 1)
+        frac = h - lo
+        a, b = v[lo], v[hi]
+        with np.errstate(invalid="ignore"):
+            mid = a + frac * (b - a)
+        out = np.where((a == b) | (frac == 0), a, mid)
+        out = np.where(np.isinf(a) & (frac > 0) & (a != b), a, out)
+        return np.where(np.isinf(b) & (frac > 0) & np.isfinite(a), b, out)
+
+    return at(tail), at(1.0 - tail)
+
+
+def _log(H: npt.NDArray) -> npt.NDArray:
+    with np.errstate(divide="ignore"):
+        return np.log(H)
+
+
+def _hazard_of(link: str, eta: npt.NDArray) -> npt.NDArray:
+    eta = np.asarray(eta, dtype=float)
+    with np.errstate(over="ignore", invalid="ignore"):
+        h = np.exp(_pieces(link, eta)[0])
+    return np.where(eta == np.inf, 1.0, np.where(eta == -np.inf, 0.0, h))
+
+
+def _named(
+    curve: _Curve, model: DiscreteTimeRegressionModel, index: int
+) -> float:
+    """The parameter ``index`` of ``model`` (by its name) in a refit's
+    curve: an ``alpha_k`` is the refit's linear predictor at ``k`` with
+    every covariate 0 (``-inf`` if no unit failed there), a coefficient
+    its value (0 if the refit could not estimate it)."""
+    d = curve.d
+    T = d.T()
+    b = T @ curve.bs
+    name = model.parameter_names[index]
+    q = d.q
+    if index >= model._design.q:
+        j = index - model._design.q
+        pos = np.flatnonzero(model._kept == j)
+        return float(b[q + pos[0]]) if pos.size else 0.0
+    if model.baseline != "free":
+        return float(b[index])
+    k = int(name.split("_", 1)[1])
+    fixed = d.fixed_at(np.array([float(k)]))[0]
+    if not np.isnan(fixed):
+        return float(fixed)
+    return float(b[d.col[k]])
+
+
+def _held(
+    y: npt.NDArray,
+    m: npt.NDArray,
+    X: npt.NDArray,
+    link: str,
+    g: Any,
+    t: float,
+    start: npt.NDArray,
+) -> tuple[npt.NDArray, float]:
+    """The log-likelihood maximised with ``g(b) = t``, by sequential
+    quadratic programming: each step solves the quadratic model of the
+    Lagrangian (the Fisher information of the likelihood, and ``g``'s own
+    Hessian times its multiplier) with ``g`` linearised, and a step that
+    does not raise the merit ``ll - rho |g - t|`` is halved. ``g(b)``
+    gives ``(value, gradient, Hessian)``."""
+    b = np.asarray(start, dtype=float).copy()
+    p = b.size
+    nu = 0.0
+
+    def merit(b_: npt.NDArray, rho: float) -> float:
+        val = g(b_)[0]
+        return _log_likelihood(y, m, link, X @ b_) - rho * abs(val - t)
+
+    for _ in range(_MAX_ITER):
+        score, info = _fisher(y, m, X, link, X @ b)
+        val, G, Hg = g(b)
+        if not (np.isfinite(val) and np.all(np.isfinite(G))):
+            return b, -np.inf
+        K = np.zeros((p + 1, p + 1))
+        lagrangian = info + nu * Hg
+        if np.any(np.linalg.eigvalsh(lagrangian) <= 0):
+            lagrangian = info
+        K[:p, :p] = lagrangian
+        K[:p, p] = G
+        K[p, :p] = G
+        rhs = np.r_[score, t - val]
+        try:
+            sol = np.linalg.solve(K, rhs)
+        except np.linalg.LinAlgError:
+            sol = np.linalg.lstsq(K, rhs, rcond=None)[0]
+        step, mu = sol[:p], sol[p]
+        nu = float(mu)
+        size = float(step @ info @ step)
+        if size < _STEP and abs(t - val) < 1e-12 * (1.0 + abs(t)):
+            b = b + step
+            break
+        rho = 2.0 * abs(mu) + 1.0
+        now = merit(b, rho)
+        s = 1.0
+        while s > 1e-12:
+            trial = b + s * step
+            if merit(trial, rho) >= now - 1e-13 * abs(now):
+                break
+            s *= 0.5
+        else:
+            break
+        b = trial
+    return b, _log_likelihood(y, m, link, X @ b)
+
+
+# ---------------------------------------------------------------------------
+# The fitter
+# ---------------------------------------------------------------------------
+
+
+class DiscreteTimeRegression_:
+    r"""Discrete-time hazard regression: lives counted in whole units
+    (landings, cycles, shots), with covariates on the hazard of failing on
+    each count through a ``cloglog`` (the default: grouped proportional
+    hazards), ``logit`` (proportional odds) or ``probit`` link, and a free
+    (the default), constant or log-linear baseline. The fit is maximum
+    likelihood on the person-period rows, R's ``glm(y ~ factor(period) +
+    ., family = binomial(link))`` on the rows of ``discSurv::dataLong``;
+    see :class:`DiscreteTimeRegressionModel` for what the fitted model
+    gives, and every bound (``"wald"``, ``"lr"`` and ``"bootstrap"``).
+
+    Without covariates a free baseline gives the Kaplan-Meier estimate,
+    and a constant one :data:`surpyval.Geometric`'s fit; with the cloglog
+    link and a constant baseline, ``exp(beta)`` is the ``hr=`` of a
+    :data:`surpyval.Geometric`.
+
+    Examples
+    --------
+    >>> from surpyval import DiscreteTimeRegression
+    >>> x = [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2]
+    >>> c = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0]
+    >>> z = [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1]
+    >>> model = DiscreteTimeRegression.fit(x, z, c)
+    >>> model.beta.round(4)
+    array([2.6782])
+    >>> model.sf(4, [[0], [1]]).round(4)
+    array([0.8575, 0.1066])
+    """
+
+    name = "DiscreteTimeRegression"
+
+    def __repr__(self) -> str:
+        return (
+            "DiscreteTimeRegression: lives in whole counts with covariates "
+            "on the hazard per count"
+        )
+
+    def fit(
+        self,
+        x: npt.ArrayLike,
+        Z: Any = None,
+        c: npt.ArrayLike | None = None,
+        n: npt.ArrayLike | None = None,
+        tl: npt.ArrayLike | None = None,
+        link: str = "cloglog",
+        baseline: str = "free",
+        tr: npt.ArrayLike | None = None,
+        w: Any = None,
+    ) -> DiscreteTimeRegressionModel:
+        """Fit the hazard per count to lives counted in whole units.
+
+        Parameters
+        ----------
+        x : array like
+            Each life's count: the count it failed on (``c = 0``), or the
+            last count it survived (``c = 1``). Whole numbers; a failure
+            on count 1 or later.
+        Z : array like or DataFrame, optional
+            The covariates, one row per life (a 1-D array for one
+            covariate). A DataFrame's column names name the coefficients.
+            None fits the baseline alone.
+        c : array like, optional
+            0 for a failure (the default) and 1 for a right-censored life.
+            Left and interval censoring are refused, naming what takes
+            them.
+        n : array like, optional
+            The number of lives in each row, 1 by default.
+        tl : array like, optional
+            Delayed entry: the counts each life had already survived when
+            it came under observation (0 by default).
+        link : str, optional
+            ``"cloglog"`` (the default), ``"logit"`` or ``"probit"``.
+        baseline : str, optional
+            ``"free"`` (the default: one value per count with a failure),
+            ``"constant"`` (a geometric life) or ``"log"`` (``alpha +
+            gamma log k``).
+        tr : array like, optional
+            Right truncation: refused unless infinite.
+        w : array like, optional
+            Weights: refused (not built), naming the models that take
+            them; identical units are counts, ``n``.
+
+        Returns
+        -------
+        DiscreteTimeRegressionModel
+
+        Raises
+        ------
+        ValueError
+            When the likelihood has no finite maximum (no failures, or
+            covariates that separate the units that failed from those that
+            survived), naming what to use instead.
+
+        Notes
+        -----
+        A row with a missing covariate (``nan``) is left out, with one
+        warning giving the count; a missing count, censoring flag, weight
+        or entry raises. A covariate column the data do not determine is
+        aliased: ``nan`` in ``params``, with one warning.
+
+        Examples
+        --------
+        >>> from surpyval import DiscreteTimeRegression
+        >>> model = DiscreteTimeRegression.fit(
+        ...     [3, 5, 2, 8, 4, 6, 1, 7], [1, 0, 1, 0, 1, 0, 1, 0],
+        ...     [0, 0, 0, 1, 0, 0, 0, 1], link="logit",
+        ...     baseline="constant")
+        >>> model.params.round(4)
+        array([-2.4849,  2.0794])
+        """
+        if w is not None:
+            from surpyval.utils.weights import refuse_unsupported_weights
+
+            raise refuse_unsupported_weights(self)
+        if link not in LINKS:
+            raise ValueError(
+                f"link must be one of {LINKS}, got {link!r}: cloglog is "
+                "the grouped proportional hazards model (its coefficients "
+                "log hazard ratios), logit the proportional odds model."
+            )
+        if baseline not in BASELINES:
+            raise ValueError(
+                f"baseline must be one of {BASELINES}, got {baseline!r}: "
+                "'free' gives each count its own hazard, 'constant' one "
+                "hazard for every count (a geometric life), 'log' a "
+                "hazard that moves as a power of the count."
+            )
+        x_, c_, n_, tl_ = _as_rows(x, c, n, tl, tr)
+        Zarr, names = _covariates(Z, x_.size)
+        if Zarr.shape[1]:
+            from surpyval.utils.covariates import finite_covariate_mask
+
+            keep = finite_covariate_mask(Zarr)
+            x_, c_, n_, tl_, Zarr = (
+                x_[keep],
+                c_[keep],
+                n_[keep],
+                tl_[keep],
+                Zarr[keep],
+            )
+        use = n_ > 0
+        x_, c_, n_, tl_, Zarr = x_[use], c_[use], n_[use], tl_[use], Zarr[use]
+        if x_.size == 0:
+            raise ValueError("Every row has a count weight n of 0.")
+        aliased = _aliased(Zarr, x_, c_, n_, tl_, names)
+        kept = np.setdiff1d(np.arange(Zarr.shape[1]), aliased)
+        design, bs, _ = _solve(
+            x_, c_, n_, tl_, Zarr, link, baseline, kept, strict=True
+        )
+        b = design.T() @ bs
+        params = np.full(design.q + Zarr.shape[1], np.nan)
+        params[: design.q] = b[: design.q]
+        params[design.q + kept] = b[design.q :]
+        return DiscreteTimeRegressionModel(
+            link, baseline, params, x_, c_, n_, tl_, Zarr, names
+        )
+
+    def fit_from_df(
+        self,
+        df: pd.DataFrame,
+        x_col: str = "x",
+        Z_cols: str | list[str] | None = None,
+        c_col: str | None = None,
+        n_col: str | None = None,
+        formula: str | None = None,
+        tl_col: str | None = None,
+        link: str = "cloglog",
+        baseline: str = "free",
+        tr_col: str | None = None,
+        w_col: str | None = None,
+    ) -> DiscreteTimeRegressionModel:
+        """Fit from a DataFrame (pandas, or a Polars or Arrow table): the
+        count, censoring, weight, entry (and right truncation, refused)
+        columns by name, and the covariates by ``Z_cols`` or a
+        ``formula`` (none for the baseline alone), as :meth:`fit`.
+
+        Examples
+        --------
+        >>> import pandas as pd
+        >>> from surpyval import DiscreteTimeRegression
+        >>> df = pd.DataFrame({"landings": [3, 5, 2, 8, 4, 6, 1, 7],
+        ...                    "c": [0, 0, 0, 1, 0, 0, 0, 1],
+        ...                    "heavy": [1, 0, 1, 0, 1, 0, 1, 0]})
+        >>> model = DiscreteTimeRegression.fit_from_df(
+        ...     df, x_col="landings", c_col="c", Z_cols="heavy",
+        ...     baseline="constant")
+        >>> model.parameter_names
+        ['alpha', 'heavy']
+        """
+        from surpyval.univariate.regression.regression_data import (
+            FrameDesign,
+        )
+        from surpyval.utils.dataframe import require_frame
+
+        if w_col is not None:
+            from surpyval.utils.weights import refuse_unsupported_weights
+
+            raise refuse_unsupported_weights(self, "fit_from_df", "w_col")
+        df = require_frame(df)
+        for name, col in (
+            ("x_col", x_col),
+            ("c_col", c_col),
+            ("n_col", n_col),
+            ("tl_col", tl_col),
+            ("tr_col", tr_col),
+        ):
+            if col is not None and col not in df.columns:
+                raise ValueError(
+                    f"{name} names the column {col!r}, which df does not "
+                    f"have; its columns are {list(df.columns)}."
+                )
+        if Z_cols is None and formula is None:
+            frame = None
+            rows = df
+            Z = None
+        else:
+            frame = FrameDesign(df, Z_cols, formula)
+            rows = frame.rows
+            Z = frame.Z
+
+        def column(col: str | None) -> Any:
+            return None if col is None else rows[col].values
+
+        def fit() -> DiscreteTimeRegressionModel:
+            Zarg = None
+            if Z is not None:
+                import pandas as pd
+
+                assert frame is not None
+                Zarg = pd.DataFrame(
+                    np.asarray(Z, dtype=float), columns=frame.feature_names
+                )
+            return self.fit(
+                rows[x_col].values,
+                Zarg,
+                column(c_col),
+                column(n_col),
+                column(tl_col),
+                link=link,
+                baseline=baseline,
+                tr=column(tr_col),
+            )
+
+        if frame is None:
+            return fit()
+        return frame.fit(fit)
+
+
+#: The discrete-time hazard regression fitter.
+DiscreteTimeRegression = DiscreteTimeRegression_()

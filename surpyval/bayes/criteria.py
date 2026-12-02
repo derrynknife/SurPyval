@@ -40,6 +40,7 @@ import numpy.typing as npt
 from scipy.special import logsumexp, polygamma
 
 from surpyval.bayes.likelihood import LogLikelihood
+from surpyval.utils.model_data import event_data
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
 #: The (point, row) evaluations of the log-likelihood held at once.
@@ -311,7 +312,7 @@ def _se(values: npt.NDArray, n: npt.NDArray) -> float:
 # The pointwise log-likelihood, a few rows at a time
 # ----------------------------------------------------------------------
 def _require_data(model: Any, what: str) -> None:
-    if model.data is None:
+    if event_data(model) is None:
         raise ValueError(
             f"{what} needs the data the posterior came from, and this "
             "model has none: give data= to from_draws (or fit with "

@@ -78,7 +78,7 @@ def test_readings_are_carried():
     readings = {"A": {1: 0.2, 4: 0.9}, "B": {2: 0.4}}
     data = SurpyvalData([5, 6], c=[0, 1], i=["A", "B"], m=readings)
     back = _round_trip(data)
-    assert back.ids == ["A", "B"]
+    assert list(back.ids) == ["A", "B"]
     assert back.markers == data.markers
     with pytest.raises(ValueError, match="'<kind>_ids'"):
         SurpyvalData.from_observations(observed=[5], m={"A": {1: 0.2}})

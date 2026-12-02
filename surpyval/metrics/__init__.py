@@ -15,6 +15,12 @@ from .dynamic import (
     dynamic_calibration,
 )
 from .pit import DCalibration, d_calibration, pit_values
+from .separation import (
+    GonenHellerConcordance,
+    RoystonD,
+    gonen_heller_concordance,
+    royston_d,
+)
 from .validation import (
     PredictionScores,
     Score,
@@ -33,7 +39,9 @@ __all__ = [
     "DCalibration",
     "DynamicAccuracy",
     "DynamicCalibration",
+    "GonenHellerConcordance",
     "PredictionScores",
+    "RoystonD",
     "Score",
     "TimeScores",
     "auc_td",
@@ -45,8 +53,10 @@ __all__ = [
     "dynamic_auc",
     "dynamic_brier",
     "dynamic_calibration",
+    "gonen_heller_concordance",
     "integrated_brier_score",
     "pit_values",
+    "royston_d",
     "score_predictions",
     "survival_probability",
 ]

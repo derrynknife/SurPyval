@@ -480,12 +480,45 @@ robust standard errors by default for all four models, and the model-based
 ones beside them; the two being close is itself a finding (the covariates
 explain the differences between items).
 
+.. rubric:: Robust bounds on the curve
+
+The same reasoning carries over to the curve, ``cif(x, Z)``: each item's
+influence on it is its influence on the baseline with the coefficients
+held, plus its influence on the coefficients times the curve's
+derivative in them, and the variance is the sum over items of the square
+of that influence [LinWeiYangYing2000]_. ``cif_cb`` gives the bounds on
+the log scale (the default, as the MCF's) or plain. For the Andersen-Gill
+model they are bounds on the *mean* number of events by an age whether or
+not the events form a Poisson process; in a simulation with gamma
+frailties (150 items, 400 replicates) the robust 95% bounds covered the
+mean function 92% to 96% of the time, the model-based ones
+(``model.cox.cb(x, Z, on="Hf")``) 76% to 88%. For the models with a
+baseline per event number the sum runs over that event number's rows,
+and ``stratum`` selects it.
+
+.. rubric:: Simulating from the fitted model
+
+``time_terminated_simulation_data(T, Z, items)`` draws event histories
+from the Andersen-Gill or Prentice-Williams-Peterson model, each
+observed from age 0 to ``T`` at the covariates ``Z``, and
+``time_terminated_simulation`` their MCF. The cumulative baseline is a
+step function, so events fall at its event times: at each, an item at
+risk has an event with probability equal to the step of
+``cif`` there. For the Andersen-Gill model the expected number of events
+by ``t`` is then exactly ``cif(t, Z)``; for Prentice-Williams-Peterson
+each event number is drawn on its own baseline, and a history ends at the
+last event number modelled. The draws put the events of many items at the
+same few times; refitted, Breslow's ties (``tie_method="breslow"``) are
+the unbiased choice for such data. The Wei-Lin-Weissfeld model describes
+each event number's time only marginally, not how one event leads to the
+next, so it has no history to draw and refuses.
+
 .. rubric:: What these models do not give
 
 - **A formula for the baseline.** The cumulative baseline is a step
-  function known only up to the last event, so it cannot be extrapolated.
-  To forecast beyond the data, use the parametric proportional-intensity
-  models above.
+  function known only up to the last event, so it cannot be extrapolated
+  (and simulated histories have no events after it). To forecast beyond
+  the data, use the parametric proportional-intensity models above.
 - **A simple expected count from the conditional and marginal models.**
   The Andersen-Gill cumulative baseline, scaled by the covariates, is the
   expected number of events by an age. The others give the cumulative

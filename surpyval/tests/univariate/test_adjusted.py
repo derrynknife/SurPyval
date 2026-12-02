@@ -358,7 +358,7 @@ def test_restored_and_penalised_models():
     with pytest.raises(ValueError, match="pass tau"):
         again.rmst(None, 1)
     # A penalised fit has no covariance: curves, and a refusal for bounds
-    penalised = sp.WeibullPH.fit_penalised(x, Z, c=c, penalizer=0.01)
+    penalised = sp.WeibullPH.fit(x, Z, c=c, penalizer=0.01)
     curves = sp.direct_adjustment(penalised, group=0)
     assert 0 < curves.sf(3.0, 1) < 1
     with pytest.raises(ValueError, match="[Pp]enalised"):

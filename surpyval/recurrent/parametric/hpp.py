@@ -283,7 +283,7 @@ class HPP(BayesFitMixin, CountingProcess):
         Parameters
         ----------
         data : EventHistoryData
-            The recurrent event data, as built by ``surpyval.handle_xicn``.
+            The recurrent event data, as ``handle_xicn`` builds it.
             :meth:`fit` builds one from its arrays and calls this.
         how : str, optional
             Only ``"MLE"``; accepted so the HPP can stand wherever an NHPP

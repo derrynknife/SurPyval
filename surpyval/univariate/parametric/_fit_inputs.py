@@ -272,6 +272,24 @@ class FitInputsMixin:
             return
         distinct = unique_pairs(lo[informative], hi[informative])[0].size
 
+        # Left and right censored rows only (current-status data, such
+        # as go/no-go responses to a stress), where a unit right censored
+        # above one left censored disagrees with every single failure
+        # time: the spread is bounded away from 0, and a location-scale
+        # fit (the probit and logit fits) has its maximum even with one
+        # distinct left censored value.
+        if (
+            distinct < n_free
+            and n_free == 2
+            and not offset
+            and not lfp
+            and not zi
+            and (c[informative] == -1).all()
+            and (c == 1).any()
+            and lo[c == 1].max() > lo[c == -1].min()
+        ):
+            return
+
         if distinct < n_free:
             raise NoFiniteMaximumError(
                 f"{self.name} has {n_free} free parameter(s) but the data "

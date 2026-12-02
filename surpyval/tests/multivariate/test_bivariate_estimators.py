@@ -14,12 +14,14 @@ References:
 - a small seeded simulation: bias near zero for each estimator under its
   assumptions, and Lin-Ying refused (and biased, if forced) when the
   censoring is not common;
-- R's ``mhazard`` when its reference file is present
-  (``scripts/reference/reference_r_mhazard_bivariate.R``).
+- R's ``mhazard::npSurv2(estimator = "prentice-cai")`` on three data
+  sets (``scripts/reference/reference_r_mhazard_bivariate.R``); mhazard
+  has no Lin-Ying estimator.
 """
 
 import itertools
 import json
+import re
 import warnings
 from pathlib import Path
 
@@ -131,10 +133,12 @@ def _brute_prentice_cai(x, c, n, U, V):
                     if x1[k] == u and d1[k] and x2[k] == v and d2[k]:
                         cc += n[k]
             l1, l2 = m1[i][1], m2[j][1]
-            if Y > 0:
-                core = cc / Y - a / Y * l2 - l1 * b / Y + l1 * l2
-            else:
-                core = l1 * l2
+            if Y == 0:
+                # Nobody at risk in both: 0, past the data (as R's mhazard)
+                terms[i, j] = 0.0
+                S[i, j] = 0.0
+                continue
+            core = cc / Y - a / Y * l2 - l1 * b / Y + l1 * l2
             terms[i, j] = get(i - 1, j - 1) / (m1[i][0] * m2[j][0]) * core
             total = sum(
                 terms[k, m] for k in range(i + 1) for m in range(j + 1)
@@ -319,7 +323,27 @@ def test_independently_censored_data_are_refused_by_lin_ying():
 def test_unknown_estimator():
     with pytest.raises(ValueError, match="'estimator' must be"):
         Dabrowska.fit(Q, estimator="kaplan-meier")
-    assert Dabrowska.fit(Q, estimator="volterra").estimator == "Prentice-Cai"
+
+
+def test_volterra_is_a_deprecated_alias_of_prentice_cai():
+    # Not R mhazard's "volterra" (a different estimate): deprecated in
+    # v0.31 with a FutureWarning, removed in v0.32. From v0.32 this
+    # fails while the alias is still accepted.
+    if _release(sp.__version__) >= (0, 32):
+        with pytest.raises(ValueError, match="'estimator' must be"):
+            Dabrowska.fit(Q, estimator="volterra")
+        return
+    with pytest.warns(FutureWarning, match="removed in v0.32") as caught:
+        model = Dabrowska.fit(Q, estimator="volterra")
+    assert caught[0].filename == __file__
+    assert "estimator='prentice-cai'" in str(caught[0].message)
+    assert model.estimator == "Prentice-Cai"
+    expected = Dabrowska.fit(Q, estimator="prentice-cai")
+    np.testing.assert_array_equal(model.sf(Q), expected.sf(Q))
+
+
+def _release(version):
+    return tuple(int(p) for p in re.findall(r"\d+", version)[:2])
 
 
 # ----------------------------------------------------------------------
@@ -609,20 +633,44 @@ def test_bias_under_independent_censoring():
 # R mhazard
 
 
-@pytest.mark.skipif(
-    not REFERENCE.exists(),
-    reason="the mhazard reference file has not been generated yet",
-)
-@pytest.mark.parametrize("estimator", NEW)
-def test_against_r_mhazard(estimator):  # pragma: no cover - needs the file
+def test_against_r_mhazard():
+    # mhazard's "prentice-cai" is Prentice and Cai's estimate; its
+    # "volterra" is another estimate (from the double-failure hazard
+    # alone), and it has no Lin-Ying. The file is written to 15
+    # significant digits, so 1e-12 is rounding with room to spare.
     refs = json.loads(REFERENCE.read_text())
     for name, ref in refs.items():
-        if estimator not in ref["sf"]:
-            continue
         x = np.column_stack([ref["x1"], ref["x2"]])
         c = 1 - np.column_stack([ref["d1"], ref["d2"]])
-        model = _fit(x, c, None, estimator)
+        model = _fit(x, c, None, "prentice-cai")
+        np.testing.assert_allclose(model.t1, ref["t1"], rtol=0, atol=0)
+        np.testing.assert_allclose(model.t2, ref["t2"], rtol=0, atol=0)
         got = model.sf_grid(ref["t1"], ref["t2"])
         np.testing.assert_allclose(
-            got, np.array(ref["sf"][estimator]), atol=1e-12, err_msg=name
+            got,
+            np.array(ref["sf"]["prentice-cai"]),
+            rtol=0,
+            atol=1e-12,
+            err_msg=name,
         )
+
+
+def test_prentice_cai_is_0_where_nobody_is_at_risk_in_both():
+    # Past the data in both series (Y = 0) the estimate is 0, as
+    # Dabrowska's and R's mhazard. Before, the recursion went on there and
+    # rose above 0 where the first margin had reached 0.
+    ref = json.loads(REFERENCE.read_text())["continuous"]
+    x = np.column_stack([ref["x1"], ref["x2"]])
+    c = 1 - np.column_stack([ref["d1"], ref["d2"]])
+    model = _fit(x, c, None, "prentice-cai")
+    t1, t2 = np.array(ref["t1"]), np.array(ref["t2"])
+    Y = ((x[:, 0] >= t1[:, None, None]) & (x[:, 1] >= t2[None, :, None])).sum(
+        -1
+    )
+    assert (Y == 0).any()
+    grid = model.sf_grid(t1, t2)
+    assert np.all(grid[Y == 0] == 0)
+    S1 = model.sf(np.column_stack([t1, np.zeros_like(t1)]))
+    assert S1[-1] == 0
+    # (the recursion's rounding where Y > 0)
+    np.testing.assert_allclose(grid[-1], 0, rtol=0, atol=1e-15)

@@ -36,6 +36,7 @@ from surpyval.recurrent.parametric.parametric_recurrence import (
     ParametricRecurrenceModel,
 )
 from surpyval.recurrent.parametric.software_growth import limit_centroids
+from surpyval.utils.recurrent_utils import handle_xicn
 
 getcontext().prec = 50
 
@@ -192,7 +193,7 @@ COUNTS = np.array([12, 9, 8, 5, 4, 4, 2, 1])
 @pytest.mark.parametrize("name", sorted(PARAMS))
 def test_likelihood_of_failure_times_is_the_sum_written_out(name):
     fitter, params = PARAMS[name]
-    data = sp.handle_xicn(TIMES_X, TIMES_I, TIMES_C, as_recurrent_data=True)
+    data = handle_xicn(TIMES_X, TIMES_I, TIMES_C, as_recurrent_data=True)
     direct = 0.0
     for item in (1, 2):
         rows = TIMES_I == item
@@ -207,7 +208,7 @@ def test_likelihood_of_failure_times_is_the_sum_written_out(name):
 @pytest.mark.parametrize("name", sorted(PARAMS))
 def test_likelihood_of_counts_is_the_sum_written_out(name):
     fitter, params = PARAMS[name]
-    data = sp.handle_xicn(WEEKS, c=[2] * 8, n=COUNTS, as_recurrent_data=True)
+    data = handle_xicn(WEEKS, c=[2] * 8, n=COUNTS, as_recurrent_data=True)
     mean = fitter.cif(WEEKS[:, 1], *params) - fitter.cif(WEEKS[:, 0], *params)
     direct = float(
         np.sum(COUNTS * np.log(mean) - mean - gammaln(COUNTS + 1.0))
@@ -398,7 +399,7 @@ def test_bounds_and_save_and_load(name):
 # Data that show no growth
 # ---------------------------------------------------------------------------
 def test_mean_times_of_the_limits():
-    data = sp.handle_xicn(
+    data = handle_xicn(
         np.array([[0.0, 2.0], [2.0, 6.0]]),
         c=[2, 2],
         n=[3, 1],
@@ -441,7 +442,7 @@ def test_the_mean_time_rule_is_where_the_likelihood_stops_having_a_maximum():
     T = 10.0
     for shift, has_maximum in ((-0.05, True), (0.05, False)):
         t = np.array([1.0, 3.0, 5.0, 7.0, 9.0]) + shift
-        data = sp.handle_xicn(
+        data = handle_xicn(
             np.append(t, T), c=[0] * 5 + [1], as_recurrent_data=True
         )
         negll = GoelOkumoto.create_negll_func(data)

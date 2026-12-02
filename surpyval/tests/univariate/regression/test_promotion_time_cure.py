@@ -1,7 +1,7 @@
 """Promotion-time (bounded cumulative hazard) cure regression
 (``PromotionTimeCure``): S(t | z) = exp(-theta(z) F0(t)).
 
-Validated from first principles, since flexsurvcure is not installed:
+Validated against R's flexsurvcure and from first principles:
 
 * the fit is the maximum of a likelihood written here independently and
   maximised by a general optimiser;
@@ -15,11 +15,9 @@ Validated from first principles, since flexsurvcure is not installed:
   age;
 * a seeded simulation recovers the cure fraction inside its bounds.
 
-``scripts/reference/reference_r_promotion_time_cure.R`` is to write a
-flexsurvcure (``mixture = FALSE``) reference, which
-``test_against_flexsurvcure`` checks once it exists. The script has not
-been run, and its mapping of flexsurvcure's ``link = "loglog"`` onto
-SurPyval's log-link theta is to be confirmed on its first run.
+* ``test_against_flexsurvcure`` checks four fits against flexsurvcure
+  (``mixture = FALSE, link = "loglog"``), stored by
+  ``scripts/reference/reference_r_promotion_time_cure.R``.
 """
 
 import json
@@ -294,12 +292,48 @@ def test_likelihood_ratio_test_against_no_covariates(data, model):
     )
 
 
-@pytest.mark.skipif(
-    not REF.exists(),
-    reason="not run yet: run scripts/reference/reference_r_promotion_time_"
-    "cure.R (needs flexsurvcure) and confirm its link mapping first",
-)
+def _as_flexsurv(model, key):
+    """The estimates and standard errors on flexsurvcure's scales.
+
+    flexsurvcure's non-mixture model is ``S(t) = theta^F0(t)`` with
+    ``theta = exp(-exp(eta))`` under ``link = "loglog"``, which is
+    ``exp(-exp(eta) F0(t))``: its ``eta`` is the log of our theta and its
+    covariate coefficients are ours. F0's parameters are on flexsurv's
+    scales (log shape, log scale; meanlog, log sdlog), and a covariate on
+    the scale has the opposite sign of ours (ours is + for an earlier
+    failure). The standard errors of a log are se / value."""
+    p = dict(zip(model.parameter_names, model.params))
+    se = dict(
+        zip(model.covariance_names, np.sqrt(np.diag(model.covariance())))
+    )
+
+    def log_of(name):
+        return np.log(p[name]), se[name] / p[name]
+
+    out = {
+        "theta": log_of("theta"),
+        "z1": (p["theta_coef_0"], se["theta_coef_0"]),
+        "z2": (p["theta_coef_1"], se["theta_coef_1"]),
+    }
+    if key == "lnorm":
+        out["meanlog"] = (p["mu"], se["mu"])
+        out["sdlog"] = log_of("sigma")
+    else:
+        out["shape"] = log_of("beta")
+        out["scale"] = log_of("alpha")
+    if key == "weibull_scale":
+        out["scale(z1)"] = (-p["alpha_coef_0"], se["alpha_coef_0"])
+    return out
+
+
 def test_against_flexsurvcure():
+    """Four fits against flexsurvcure 1.3.3, run to ``reltol = 1e-14``
+    (its default stops some 2e-6 short of the maximum here, moving the
+    coefficients by 2e-4). Measured differences: log-likelihood 3e-9,
+    estimates 3e-6, standard errors 6e-6 relative (both Hessians are
+    numerical), survival, cure fraction and its Wald bounds 1e-6. The
+    tolerances (1e-7, 2e-5, 1e-4, 1e-5) leave R's convergence and
+    finite-difference error room, and nothing more."""
     ref = json.loads(REF.read_text())
     d = ref["data"]
     x = np.asarray(d["time"], dtype=float)
@@ -313,22 +347,32 @@ def test_against_flexsurvcure():
     }
     for key, fitter in fitters.items():
         r = ref["references"][key]
+        assert r["convergence"] == 0, key
         covariates = {"theta": [0, 1]}
         if key == "weibull_scale":
             covariates["alpha"] = [0]
         m = fitter.fit(x, Z, c=c, covariates=covariates)
-        assert -m.neg_ll() == pytest.approx(r["loglik"], abs=1e-5), key
-        names = list(r["names"])
-        est = dict(zip(names, r["estimate"]))
-        coef = m.params[-2:]
-        np.testing.assert_allclose(coef, [est["z1"], est["z2"]], atol=1e-4)
-        # flexsurvcure's theta (link scale) is log of ours at Z = 0
-        theta = m.params[m.parameter_names.index("theta")]
-        assert np.log(theta) == pytest.approx(est["theta"], abs=1e-4)
-        rows = np.column_stack([r["rows"]["z1"], r["rows"]["z2"]])
+        assert -m.neg_ll() == pytest.approx(r["loglik"], abs=1e-7), key
+        ours = _as_flexsurv(m, key)
+        assert sorted(ours) == sorted(r["names"]), key
+        for name, est, se in zip(r["names"], r["estimate"], r["se"]):
+            assert ours[name][0] == pytest.approx(est, abs=2e-5), (key, name)
+            assert ours[name][1] == pytest.approx(se, rel=1e-4), (key, name)
+        rows = np.array([[q["z1"], q["z2"]] for q in r["rows"]], dtype=float)
         times = np.asarray(r["times"], dtype=float)
         sf = np.asarray(r["sf"], dtype=float).reshape(len(rows), -1)
         for i, row in enumerate(rows):
             np.testing.assert_allclose(
-                m.sf(times, [row] * times.size), sf[i], atol=1e-5
+                m.sf(times, [row] * times.size), sf[i], rtol=0, atol=1e-5
             )
+        np.testing.assert_allclose(
+            m.cure_probability(rows), r["cure"], rtol=0, atol=1e-5
+        )
+        # Wald bounds on theta(z) at the rows, through exp(-theta)
+        theta_cb = m.param_cb("theta", Z=rows)
+        np.testing.assert_allclose(
+            np.exp(-theta_cb[:, 1]), r["cure_lower"], rtol=0, atol=1e-5
+        )
+        np.testing.assert_allclose(
+            np.exp(-theta_cb[:, 0]), r["cure_upper"], rtol=0, atol=1e-5
+        )
