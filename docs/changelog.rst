@@ -1,5 +1,20 @@
 Changelog
 ==
+v0.32 (unreleased)
+------------------
+
+**Maintenance.**
+
+- The likelihood-ratio searches have guard rails before they move behind
+  one engine: ``scripts/refactor/snapshot.py record --lr`` records every
+  likelihood-ratio bound of the conformance registry at 80, 95 and 99%,
+  two-sided and one-sided, to compare before and after a change to the
+  searches; and the searches of each family (a parametric profile and
+  band, a regression's, a likelihood given as a function with and
+  without its gradient, a zero-inflated model's) are held, at each of
+  those levels, within budgets on the likelihoods they ask for and on
+  their time.
+
 v0.31 (2 December 2026)
 -----------------------
 
