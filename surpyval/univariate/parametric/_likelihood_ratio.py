@@ -129,6 +129,13 @@ class ParametricProblem(LikelihoodProblem):
         # The lean data and the data they are of (``lean_data``)
         self._lean: tuple | None = None
 
+    @property
+    def family(self) -> Any:
+        return self.model.dist
+
+    def lean_neg_ll(self, lean: tuple, theta: npt.NDArray) -> float:
+        return _lean_neg_ll(self.model.dist, lean, theta)
+
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         """The negative log-likelihood at ``theta`` where there is no lean
         one (``_lr_lean_data``): the distribution's own. (A regression
@@ -365,11 +372,9 @@ class LikelihoodRatioMixin:
         return kept
 
     def _lr_support(self) -> Callable[[npt.NDArray], npt.NDArray] | None:
-        """A vector function of the core parameters that is ``>= 0`` where
-        the likelihood is defined, for a likelihood with a limit inside
-        the parameters' box (``_PsiBoundSearch.support``); ``None`` for
-        none, as for every univariate model."""
-        return None
+        """``LikelihoodProblem.support`` (none for every univariate
+        model)."""
+        return self._lr_problem().support()
 
     def _lr_extended(self) -> Any:
         """The searches over every fitted parameter of an offset,
@@ -453,7 +458,7 @@ class LikelihoodRatioMixin:
         interval that runs to each, ``{(idx, direction): nll}``, kept;
         empty for a family without them or with a parameter held fixed
         at fit time (which the limit cannot follow)."""
-        find = getattr(self.dist, "_lr_limit_nlls", None)
+        find = self._lr_problem().limit_nlls()
         if find is None:
             return {}
         key = (
@@ -505,7 +510,7 @@ class LikelihoodRatioMixin:
         with np.errstate(all="ignore"):
             lean = self._lr_lean_data()
             if lean is not None:
-                nll = _lean_neg_ll(self.dist, lean, theta)
+                nll = self._lr_problem().lean_neg_ll(lean, theta)
             else:
                 nll = self._lr_full_neg_ll(theta)
         if len(kept) >= _LR_MEMO_SIZE:
@@ -649,7 +654,7 @@ class LikelihoodRatioMixin:
         # 1 where the fit is at its generalised gamma edge, P near 0, where
         # the likelihood is flat in log P and a search started there does
         # not leave it.
-        extra = getattr(self.dist, "_lr_profile_starts", None)
+        extra = self._lr_problem().profile_starts()
         if extra is not None:
             for th in extra(self, theta, idx):
                 starts.append(

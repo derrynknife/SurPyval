@@ -526,7 +526,7 @@ def _wald_sd(model: Any, coords: list[_LRCoord], free: list[int]) -> Any:
     with np.errstate(all="ignore"):
         sd = np.sqrt(np.diag(np.asarray(hess_inv, dtype=float))[free])
         sd = sd / np.abs(slopes)
-    adjust = getattr(model.dist, "_lr_search_sd", None)
+    adjust = model._lr_problem().search_sd()
     if adjust is not None:
         # A family whose Wald standard error is no scale for a search at
         # the estimate (the GeneralizedF's log P at its generalised gamma
@@ -1997,9 +1997,45 @@ class LikelihoodProblem:
     searches) stays with the searches.
     """
 
+    @property
+    def family(self) -> Any:
+        """The distribution whose search hooks apply (``limit_nlls``,
+        ``profile_starts``, ``search_sd``), or ``None`` for none."""
+        return None
+
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         """The negative log-likelihood at the parameters ``theta``."""
         raise NotImplementedError
+
+    def lean_neg_ll(self, lean: tuple, theta: npt.NDArray) -> float:
+        """The same negative log-likelihood from the lean data ``lean``
+        (``lean_data``)."""
+        raise NotImplementedError
+
+    def support(self) -> Callable[[npt.NDArray], npt.NDArray] | None:
+        """A vector function of the parameters that is ``>= 0`` where the
+        likelihood is defined, for a likelihood with a limit inside the
+        parameters' box (``_PsiBoundSearch.support``); ``None`` for
+        none."""
+        return None
+
+    def limit_nlls(self) -> Callable[..., dict] | None:
+        """The family's likelihoods at the limits of its parameters'
+        space, ``f(neg_ll, params) -> {(idx, direction): nll}``
+        (``family._lr_limit_nlls``), or ``None``."""
+        return getattr(self.family, "_lr_limit_nlls", None)
+
+    def profile_starts(self) -> Callable[..., list] | None:
+        """The family's own starts for a profile,
+        ``f(searches, theta, idx) -> [theta, ...]``
+        (``family._lr_profile_starts``), or ``None``."""
+        return getattr(self.family, "_lr_profile_starts", None)
+
+    def search_sd(self) -> Callable[..., Any] | None:
+        """The family's adjustment of the searches' scale,
+        ``f(theta, free, sd) -> sd`` (``family._lr_search_sd``), or
+        ``None``."""
+        return getattr(self.family, "_lr_search_sd", None)
 
     def gives_gradient(self) -> bool:
         """Whether ``neg_ll_gradient`` gives the exact gradient."""

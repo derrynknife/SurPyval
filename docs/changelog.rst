@@ -38,6 +38,10 @@ v0.32 (unreleased)
   likelihood-ratio searches (``ExtendedLikelihoodRatio``) read its
   likelihood, bounds and functions from ``ExtendedProblem``. Every
   likelihood-ratio bound is unchanged to the bit.
+- The likelihood-ratio searches read a family's own search hooks (its
+  limits, extra starts and scale), the lean likelihood and an additive
+  hazards model's support through the problem object alone. Every
+  likelihood-ratio bound is unchanged to the bit.
 - Every calibration study runs in the release run, before each version
   is published, including the two that had moved to a weekly run and the
   calibration-marked tests outside the calibration studies, which no job

@@ -136,6 +136,10 @@ class ExtendedProblem(LikelihoodProblem):
     def __init__(self, searches: ExtendedLikelihoodRatio) -> None:
         self.searches = searches
 
+    @property
+    def family(self) -> Any:
+        return self.searches.dist
+
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         e = self.searches
         core, gamma, p, f0 = e._split(np.asarray(theta, dtype=float))
