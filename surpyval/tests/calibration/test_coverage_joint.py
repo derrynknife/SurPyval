@@ -53,6 +53,14 @@ from surpyval.tests.univariate.joint._fleet import (
 )
 from surpyval.univariate.joint import JointModel
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/univariate/joint/",
+    "surpyval/univariate/regression/accelerated_failure_time/",
+    "surpyval/univariate/regression/proportional_hazards/",
+)
+
 GAMMA, DELTA_B = 0.5, 0.6 / 365
 PARTS = dict(hazard_covariates=["site"], path_covariates={"b": ["load"]})
 UNITS = 200

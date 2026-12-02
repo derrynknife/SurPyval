@@ -55,6 +55,14 @@ from surpyval.tests.calibration.test_coverage_joint_causes import (
 )
 from surpyval.tests.univariate.joint._fleet import CENTRE, simulate_causes
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/univariate/joint/",
+    "surpyval/univariate/regression/accelerated_failure_time/",
+    "surpyval/univariate/regression/proportional_hazards/",
+)
+
 REPS = 200
 FIRST = 46100
 #: The chance that a failure's mode was not recorded.

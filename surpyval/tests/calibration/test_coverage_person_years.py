@@ -32,6 +32,10 @@ import numpy as np
 from surpyval import person_years
 from surpyval.tests.calibration._montecarlo import Z_TOL, rate_se
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = ("surpyval/univariate/nonparametric/person_years.py",)
+
 SEED = 20261113
 REPS = 2000
 N = 60

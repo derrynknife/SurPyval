@@ -57,6 +57,18 @@ from surpyval.test_planning.sample_size import (
 )
 from surpyval.tests.calibration._montecarlo import check_rate
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/test_planning/",
+    "surpyval/univariate/nonparametric/kaplan_meier.py",
+    "surpyval/univariate/nonparametric/logrank.py",
+    "surpyval/univariate/nonparametric/nonparametric.py",
+    "surpyval/univariate/nonparametric/nonparametric_fitter.py",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+    "surpyval/univariate/regression/proportional_hazards/",
+)
+
 ALPHA = 0.05
 POWER_SLACK = 0.03
 SIZE_SLACK = 0.01

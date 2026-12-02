@@ -43,6 +43,20 @@ from surpyval.tests.calibration._montecarlo import (
     process_pool,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/multistate/",
+    "surpyval/univariate/parametric/distributions/exponential.py",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+    "surpyval/univariate/regression/_fit_skeleton.py",
+    "surpyval/univariate/regression/_penalised_fit.py",
+    "surpyval/univariate/regression/_regression_fitter.py",
+    "surpyval/univariate/regression/proportional_hazards/",
+    "surpyval/univariate/regression/regression_data.py",
+    "surpyval/univariate/regression/tvc_fit.py",
+)
+
 N = 300
 REPS = 400
 SEED = 34120

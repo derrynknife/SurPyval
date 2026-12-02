@@ -41,6 +41,14 @@ from surpyval.tests.calibration._montecarlo import check_rate, process_pool
 from surpyval.tests.univariate.joint._fleet import simulate_links
 from surpyval.univariate.joint import LinkComparison
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/univariate/joint/",
+    "surpyval/univariate/regression/accelerated_failure_time/",
+    "surpyval/univariate/regression/proportional_hazards/",
+)
+
 UNITS = 300
 REPS = 200
 TRUTHS = {"value": 0.8, "slope": 1.5, "cumulative": 1.0}

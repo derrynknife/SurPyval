@@ -30,6 +30,16 @@ from scipy.special import expit, logit
 import surpyval as sp
 from surpyval.tests.bayes import kit
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/univariate/parametric/distributions/beta.py",
+    "surpyval/univariate/parametric/distributions/lognormal.py",
+    "surpyval/univariate/parametric/distributions/normal.py",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+    "surpyval/univariate/regression/distributional/",
+)
+
 pytestmark = pytest.mark.calibration
 
 REPS = 300

@@ -33,6 +33,10 @@ import numpy as np
 import surpyval as sp
 from surpyval.tests.calibration._montecarlo import check_coverage, process_pool
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = ("surpyval/univariate/regression/proportional_hazards/",)
+
 N = 200
 REPS = 300
 SEED = 20261116
