@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
-"""Which calibration studies a run of ``.github/workflows/calibration.yml``
-runs, in which groups.
+"""The calibration studies' groups in the release run (``actions.yml``'s
+``calibration`` jobs), and which studies a change touches.
 
-Every calibration study (``surpyval/tests/calibration``, and the tests
-elsewhere that carry the ``calibration`` mark) runs in the weekly run on
-``dev`` (``calibration-weekly.yml``). The release run (``actions.yml``)
-re-runs only the studies whose code changed since the commit the latest
-weekly run tested, and needs that weekly run to have passed, recently
-(the maintainer's decision of 2 December 2026; DECISIONS.md). A study's
+Every calibration study runs in the release run, before each version is
+published (the maintainer's decision of 2 December 2026; DECISIONS.md):
+the studies under ``surpyval/tests/calibration``, the tests elsewhere
+that carry the ``calibration`` mark (``ELSEWHERE``, and the conformance
+suite's likelihood-ratio sweeps), and the scenario cards.
+
+The first run of a release pull request runs every study. A later run
+(a fix pushed to ``dev``) re-runs only the studies whose code changed
+since the anchor, the latest commit of the same pull request at which
+every study passed (a run whose calibration jobs all passed records it
+as the artifact ``calibration-covered-<sha>``); a change to shared code
+or to a package file no study declares runs every study, as does an
+anchor that cannot be found or is not in the history tested. A study's
 code is
 
 - its own file and the test modules it imports (``surpyval.tests...``);
@@ -16,7 +23,7 @@ code is
   ends in ``/`` is a directory and everything under it; one with ``*`` is
   a pattern for one level (``surpyval/univariate/parametric/_*.py``);
   any other is one file;
-- what every study rests on (``SHARED``): a change there re-runs them all.
+- what every study rests on (``SHARED``): a change there touches them all.
 
 ``surpyval/tests/test_calibration_plan.py`` checks that every study
 declares its modules, that what it uses of the package (the classes and
@@ -24,25 +31,27 @@ functions it names, and their base classes) is inside them, and that
 every calibration test runs in exactly one group.
 
 The groups are chosen by the studies' measured times on the runners, so
-that no job takes much over an hour; each group's ``job_timeout``
-(minutes) is about twice its time, and ``test_timeout`` (seconds, per
-test, pytest-timeout) about twice its longest test's, at least 45
-minutes. A group with ``workers="0"`` runs without xdist: its studies run
-their replicates on every core themselves (``process_pool``). Which group
-a test runs in changes no result: every seed is per study.
+that no job takes much over an hour where a study allows it; each
+group's ``job_timeout`` (minutes) is about twice its time, and
+``test_timeout`` (seconds, per test, pytest-timeout) about twice its
+longest test's, at least 45 minutes. A group with ``workers="0"`` runs
+without xdist: its studies run their replicates on every core themselves
+(``process_pool``). Which group a test runs in changes no result: every
+seed is per study.
 
 This file is CI configuration (it lives in ``.github/``): it uses only
-the standard library, so the plan job needs no installation, and a change
-to it alone, as to the workflows, needs only the changed jobs run again
-(see "What counts as a pass" in docs/Contributing.rst).
+the standard library, so the plan job needs no installation. It is in
+``SHARED``: a change to it, or to the workflows, re-runs every study.
 
     python .github/calibration_plan.py all
     python .github/calibration_plan.py since BASE HEAD
+    python .github/calibration_plan.py release PR HEAD REPO RUN_ID
 
 ``all`` prints every group, ``since`` the groups of the studies whose code
-changed between the commits ``BASE`` (the one the weekly run tested) and
-``HEAD``, both as a GitHub Actions matrix (JSON) on stdout, with the
-reasons on stderr.
+changed between the commits ``BASE`` and ``HEAD``, and ``release`` the
+release run's plan (``since`` the anchor, or ``all``), each as a GitHub
+Actions matrix (JSON) on stdout, with the reasons and what was skipped on
+stderr.
 """
 
 from __future__ import annotations
@@ -53,6 +62,7 @@ import functools
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -84,6 +94,9 @@ SHARED: tuple[str, ...] = (
     "surpyval/tests/conftest.py",
     "surpyval/tests/calibration/__init__.py",
     "surpyval/tests/calibration/_montecarlo.py",
+    ".github/calibration_plan.py",
+    ".github/workflows/actions.yml",
+    ".github/workflows/calibration.yml",
     "conftest.py",
     "pyproject.toml",
     "requirements_dev.txt",
@@ -115,10 +128,7 @@ class Group:
     #: The code of tests outside ``surpyval/tests/calibration``, which
     #: declare no ``MODULES`` of their own.
     modules: tuple[str, ...] = ()
-    #: False: weekly only (too long for the release run); it gates a
-    #: release through the weekly run.
-    release: bool = True
-    #: True: in every release run, whatever changed (not a study).
+    #: True: in every selection, whatever changed (not a study).
     always: bool = False
 
 
@@ -627,24 +637,24 @@ _NAMED: tuple[Group, ...] = (
         workers="2",
         job_timeout=50,
     ),
-    # Weekly only: too long or too large for the release run, so they
-    # gate a release through the weekly run (the maintainer's decisions
-    # of 28 November and 2 December 2026).
+    # The two longest studies, which ran weekly from 28 November to
+    # 2 December 2026 and are back in the release run (the maintainer's
+    # decision of 2 December 2026), each with the most a job can have.
     # A joint model of several markers with failure modes: 200 fits of
     # the full model on every core of one worker, over five hours on the
-    # 0.30 release runs; GitHub's limit for a job is six.
+    # 0.30 release runs (the per-test limit stopped it at 150 and 300
+    # minutes there); GitHub's limit for a job is six hours.
     Group(
         "joint-marker-causes",
         (_c("test_coverage_joint_marker_causes.py"),),
         workers="1",
         test_timeout=20700,
         job_timeout=355,
-        release=False,
     ),
     # The panel multi-state model with a way back (bound 3): each fit
     # takes minutes and over 5 GB, so four at once stopped the runner
     # (16 GB) on the 0.30 release run; here two at once (the replicates'
-    # results do not depend on it).
+    # results do not depend on it). Not yet timed on a runner.
     Group(
         "multistate-panel-cycles",
         (_c("test_coverage_multistate_panel_cycles.py"),),
@@ -652,7 +662,6 @@ _NAMED: tuple[Group, ...] = (
         pool="2",
         test_timeout=20700,
         job_timeout=355,
-        release=False,
     ),
     # The calibration-marked tests elsewhere in the suite, which no job
     # ran before: 13 tests, of which 12 passed in 100 minutes on one busy
@@ -689,7 +698,7 @@ _NAMED: tuple[Group, ...] = (
         modules=SWEEP_MODULES,
     ),
     # The practitioner scenario cards: not studies, seconds in all; in
-    # every run.
+    # every selection.
     Group("scenarios", ("surpyval/tests/scenarios",), always=True),
 )
 
@@ -861,11 +870,37 @@ def changed_files(base: str, head: str, root: Path = ROOT) -> list[str]:
     return [line for line in out if line]
 
 
+def _unowned(changed: list[str], root: Path) -> list[str]:
+    """The changed package files that no study declares or uses, and
+    that are not shared: what they change no study would check."""
+    patterns = {*SHARED}
+    for group in GROUPS:
+        for test in group.tests:
+            patterns.update(code_of(group, test, root))
+    return [
+        p
+        for p in changed
+        if p.startswith("surpyval/")
+        and not p.startswith("surpyval/tests/")
+        and not any(matches(p, q) for q in patterns)
+    ]
+
+
 def plan(
     changed: list[str] | None, root: Path = ROOT
 ) -> tuple[list[dict[str, str | int]], list[str]]:
     """The matrix's jobs and the reasons, for every study (``changed`` is
-    None) or for those whose code is among the ``changed`` paths."""
+    None) or for those whose code is among the ``changed`` paths. A
+    change to shared code, or to a package file no study declares,
+    chooses every study."""
+    if changed is not None:
+        unowned = _unowned(changed, root)
+        if unowned:
+            jobs = [job(g, g.tests) for g in GROUPS]
+            return jobs, [
+                f"every study: {unowned[0]} is in no study's code "
+                f"({len(unowned)} such files)"
+            ]
     if changed is None:
         jobs = [job(g, g.tests) for g in GROUPS]
         return jobs, [f"every study: {len(jobs)} groups"]
@@ -873,12 +908,9 @@ def plan(
     reasons: list[str] = []
     jobs = []
     for group in GROUPS:
-        if not group.release:
-            reasons.append(f"{group.name}: weekly only")
-            continue
         if group.always:
             jobs.append(job(group, group.tests))
-            reasons.append(f"{group.name}: in every release run")
+            reasons.append(f"{group.name}: in every selection")
             continue
         keep = []
         for test in group.tests:
@@ -900,13 +932,134 @@ def plan(
     return jobs, reasons
 
 
+def skipped(jobs: list[dict[str, str | int]]) -> list[str]:
+    """The entries of every group that ``jobs`` do not run."""
+    ran = {
+        (j["group"], t)
+        for j in jobs
+        for g in GROUPS
+        if g.name == j["group"]
+        for t in g.tests
+        if _quote(t) in str(j["args"]).split(" ")
+    }
+    return [
+        f"{g.name}: {t}"
+        for g in GROUPS
+        for t in g.tests
+        if (g.name, t) not in ran
+    ]
+
+
+#: The artifact a release run uploads when every calibration job of it
+#: passed: every study passed at that commit (those it ran, and those it
+#: did not, through its own anchor).
+COVERED = "calibration-covered-"
+
+
+def find_anchor(
+    pr: dict,
+    runs: list[dict],
+    artifacts: Callable[[int], list[str]],
+    is_ancestor: Callable[[str], bool],
+) -> tuple[str | None, str]:
+    """The latest commit of a release pull request at which every
+    calibration study passed, and why; ``None`` (run every study) when
+    there is none, or when it cannot be verified.
+
+    ``pr`` is the pull request (``number``, ``head`` branch, ``opened``
+    time). ``runs`` are the release workflow's earlier runs on pull
+    requests, newest first, each with ``id``, ``head_branch`` and
+    ``created_at``: a run of this pull request is one on its branch since
+    it opened (GitHub leaves a run's pull requests empty once the pull
+    request is merged, so a run is matched as publish.yml matches it).
+    ``artifacts(id)`` names a run's artifacts; ``is_ancestor(sha)`` says
+    whether a commit is in the history being tested.
+    """
+    for run in runs:
+        if (
+            run["head_branch"] != pr["head"]
+            or run["created_at"] < pr["opened"]
+        ):
+            continue
+        names = [n for n in artifacts(run["id"]) if n.startswith(COVERED)]
+        if not names:
+            continue
+        sha = names[0][len(COVERED) :]
+        if not is_ancestor(sha):
+            return None, (
+                f"run {run['id']} passed every study at {sha}, which is "
+                "not in this history: every study runs"
+            )
+        return sha, f"run {run['id']} passed every study at {sha}"
+    return None, (
+        f"no earlier run of pull request #{pr['number']} passed every "
+        "study: every study runs"
+    )
+
+
+def _gh(path: str) -> dict:
+    out = subprocess.run(
+        ["gh", "api", path], check=True, capture_output=True, text=True
+    ).stdout
+    return json.loads(out)
+
+
+def release(pr: int, head: str, repo: str, run_id: int) -> None:
+    """The release run's plan: the studies whose code changed since the
+    latest commit of this pull request at which every study passed."""
+    found = _gh(f"repos/{repo}/pulls/{pr}")
+    request = {
+        "number": pr,
+        "head": found["head"]["ref"],
+        "opened": found["created_at"],
+    }
+    data = _gh(
+        f"repos/{repo}/actions/workflows/actions.yml/runs"
+        f"?event=pull_request&branch={request['head']}&per_page=100"
+    )
+    runs = [
+        {k: r[k] for k in ("id", "head_branch", "created_at")}
+        for r in data["workflow_runs"]
+        if r["id"] != run_id
+    ]
+
+    def artifacts(run: int) -> list[str]:
+        found = _gh(f"repos/{repo}/actions/runs/{run}/artifacts")
+        return [a["name"] for a in found["artifacts"] if not a["expired"]]
+
+    def is_ancestor(sha: str) -> bool:
+        return (
+            subprocess.run(
+                ["git", "merge-base", "--is-ancestor", sha, head], cwd=ROOT
+            ).returncode
+            == 0
+        )
+
+    anchor, why = find_anchor(request, runs, artifacts, is_ancestor)
+    print(why, file=sys.stderr)
+    jobs, reasons = plan(
+        None if anchor is None else changed_files(anchor, head)
+    )
+    for reason in reasons:
+        print("runs: " + reason, file=sys.stderr)
+    for entry in skipped(jobs):
+        print(f"skipped (passed at {anchor}): {entry}", file=sys.stderr)
+    print(json.dumps({"include": jobs}))
+
+
 def main(argv: list[str]) -> None:
     if argv[:1] == ["all"] and len(argv) == 1:
         changed = None
     elif argv[:1] == ["since"] and len(argv) == 3:
         changed = changed_files(argv[1], argv[2])
+    elif argv[:1] == ["release"] and len(argv) == 5:
+        release(int(argv[1]), argv[2], argv[3], int(argv[4]))
+        return
     else:
-        sys.exit("usage: calibration_plan.py all | since BASE HEAD")
+        sys.exit(
+            "usage: calibration_plan.py all | since BASE HEAD"
+            " | release PR HEAD REPO RUN_ID"
+        )
     jobs, reasons = plan(changed)
     for reason in reasons:
         print(reason, file=sys.stderr)

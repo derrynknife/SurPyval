@@ -23,9 +23,9 @@ SurPyval does not install:
     The simulation studies under ``surpyval/tests/calibration``: coverage
     of confidence intervals, test size and power, estimator bias. They
     check that the answers are statistically right rather than that the
-    code runs, take hours, and run weekly on ``dev`` (every study), in the
-    release pull request's run (those whose code changed since; see
-    ``.github/calibration_plan.py``) and when asked for with
+    code runs, take hours, and run in the release pull request's run
+    (every study on its first run, then those whose code a fix changed;
+    see ``.github/calibration_plan.py``) and when asked for with
     ``--run-calibration``. A test
     elsewhere joins them by carrying the ``calibration`` mark: the
     likelihood-ratio option sweeps of the slow families

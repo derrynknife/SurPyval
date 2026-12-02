@@ -1,16 +1,15 @@
 """The calibration plan (``.github/calibration_plan.py``): every study
-declares the code it checks, runs in exactly one group, and the release
-run's selection re-runs a study when its code changes.
+runs in exactly one of the release run's groups, and declares the code it
+checks, so that a fix during a release attempt can be checked by
+re-running only the studies it touches.
 
-The weekly run on ``dev`` runs every calibration study; the release run
-re-runs only those whose code changed since the commit the weekly run
-tested. A study's code is what it declares in ``MODULES``; these tests
-hold the declarations to what the study uses of the package: every class
-and function it names (directly, through ``surpyval`` or a subpackage,
-or by name in a string, as ``getattr(sp, name)`` reads it), and their
-base classes, must be defined in a file its ``MODULES`` (or the shared
-code, ``SHARED``) covers. What those call in turn is the declaration's
-to cover: declare a model's package, not only its class's file.
+A study's code is what it declares in ``MODULES``; these tests hold the
+declarations to what the study uses of the package: every class and
+function it names (directly, through ``surpyval`` or a subpackage, or by
+name in a string, as ``getattr(sp, name)`` reads it), and their base
+classes, must be defined in a file its ``MODULES`` (or the shared code,
+``SHARED``) covers. What those call in turn is the declaration's to
+cover: declare a model's package, not only its class's file.
 """
 
 import ast
@@ -270,30 +269,30 @@ def test_the_group_names_are_unique_and_the_limits_nest(plan):
         assert g.job_timeout <= 355, g.name  # GitHub's limit is 360
 
 
-def test_every_study_runs_weekly(plan):
+def test_the_release_runs_every_group(plan):
     jobs, _ = plan.plan(None)
     assert [j["group"] for j in jobs] == [g.name for g in plan.GROUPS]
     json.dumps(jobs)
 
 
-def _release(plan, changed):
+def _since(plan, changed):
     jobs, _ = plan.plan(changed)
     return {j["group"]: j["args"] for j in jobs}
 
 
-def test_with_nothing_changed_the_release_runs_the_scenarios(plan):
-    assert list(_release(plan, [])) == ["scenarios"]
-    unrelated = ["docs/changelog.rst", ".github/workflows/actions.yml"]
-    assert list(_release(plan, unrelated)) == ["scenarios"]
+def test_with_nothing_changed_only_the_scenarios_are_chosen(plan):
+    assert list(_since(plan, [])) == ["scenarios"]
+    unrelated = ["docs/changelog.rst", ".github/workflows/docs-publish.yml"]
+    assert list(_since(plan, unrelated)) == ["scenarios"]
 
 
 def test_a_change_to_a_model_re_runs_the_studies_of_it(plan):
-    runs = _release(plan, ["surpyval/multistate/panel.py"])
+    runs = _since(plan, ["surpyval/multistate/panel.py"])
     assert "new-pool-multistate" in runs
     assert "multistate-panel-regression-reset" in runs
     assert "pool-multistate-landmark" in runs
     assert "copula" not in runs
-    assert "multistate-panel-cycles" not in runs  # weekly only
+    assert "multistate-panel-cycles" in runs
     # Of a group, only the studies whose code changed.
     assert runs["pool-multistate-landmark"].split() == [
         f"{plan.CALIBRATION}/test_coverage_semimarkov.py",
@@ -303,7 +302,7 @@ def test_a_change_to_a_model_re_runs_the_studies_of_it(plan):
 
 def test_a_change_to_a_study_re_runs_it_alone(plan):
     study = f"{plan.CALIBRATION}/test_coverage_copula.py"
-    assert _release(plan, [study]) == {
+    assert _since(plan, [study]) == {
         "copula": study,
         "scenarios": "surpyval/tests/scenarios",
     }
@@ -311,14 +310,14 @@ def test_a_change_to_a_study_re_runs_it_alone(plan):
 
 def test_a_split_study_re_runs_each_of_its_groups(plan):
     study = f"{plan.CALIBRATION}/test_link_selection_joint.py"
-    runs = _release(plan, [study])
+    runs = _since(plan, [study])
     assert set(runs) == {"joint-links", "joint-links-cumulative", "scenarios"}
     assert "--deselect" in runs["joint-links"]
 
 
 def test_a_change_to_a_test_module_a_study_imports_re_runs_it(plan):
     helper = "surpyval/tests/multivariate/test_bivariate_estimators.py"
-    runs = _release(plan, [helper])
+    runs = _since(plan, [helper])
     assert "test_bias_bivariate_estimators.py" in runs["new-other"]
 
 
@@ -328,13 +327,13 @@ def test_a_change_to_shared_code_re_runs_every_study(plan):
         "surpyval/tests/calibration/_montecarlo.py",
         "requirements_dev.txt",
     ):
-        runs = _release(plan, [path])
-        want = [g.name for g in plan.GROUPS if g.release]
+        runs = _since(plan, [path])
+        want = [g.name for g in plan.GROUPS]
         assert list(runs) == want, path
 
 
 def test_the_sweeps_follow_the_conformance_suite(plan):
-    runs = _release(plan, ["surpyval/tests/conformance/registry_cases.py"])
+    runs = _since(plan, ["surpyval/tests/conformance/registry_cases.py"])
     assert {"sweeps-rest", "sweeps-expoweibull"} <= set(runs)
     assert "copula" not in runs
 
@@ -381,3 +380,89 @@ def test_a_new_version_alone_changes_nothing(plan, tmp_path):
     third = commit('[project]\nversion = "0.32"\ndependencies = ["x"]\n')
     assert plan.changed_files(first, second, tmp_path) == []
     assert plan.changed_files(first, third, tmp_path) == ["pyproject.toml"]
+
+
+# Within a release: the studies whose code changed since the latest
+# commit of the release pull request at which every study passed.
+
+
+PR = {"number": 7, "head": "dev", "opened": "2026-12-01T00:00:00Z"}
+
+
+def _release_runs(*runs):
+    """Release runs, newest first: (id, branch, created, artifact)."""
+    return (
+        [
+            {"id": i, "head_branch": branch, "created_at": created}
+            for i, branch, created, _ in runs
+        ],
+        {i: [a] if a else ["coverage-data-1"] for i, _, _, a in runs},
+    )
+
+
+def test_the_anchor_is_the_latest_run_that_passed_every_study(plan):
+    runs, artifacts = _release_runs(
+        # a later run that failed or was cancelled
+        (30, "dev", "2026-12-03T00:00:00Z", None),
+        (20, "dev", "2026-12-02T00:00:00Z", plan.COVERED + "bbb"),
+        (10, "dev", "2026-12-01T01:00:00Z", plan.COVERED + "aaa"),
+    )
+    sha, why = plan.find_anchor(PR, runs, artifacts.get, lambda s: True)
+    assert sha == "bbb"
+    assert "run 20" in why
+
+
+def test_without_an_anchor_every_study_runs(plan):
+    # The first run of a release; a pass of the release before (a run
+    # before the pull request opened); a pass on another branch.
+    runs, artifacts = _release_runs(
+        (30, "dev", "2026-12-01T02:00:00Z", None),
+        (20, "fix", "2026-12-01T01:00:00Z", plan.COVERED + "ccc"),
+        (10, "dev", "2026-11-28T00:00:00Z", plan.COVERED + "aaa"),
+    )
+    sha, why = plan.find_anchor(PR, runs, artifacts.get, lambda s: True)
+    assert sha is None
+    assert "every study runs" in why
+    assert plan.find_anchor(PR, [], artifacts.get, lambda s: True)[0] is None
+
+
+def test_an_anchor_outside_this_history_runs_every_study(plan):
+    runs, artifacts = _release_runs(
+        (20, "dev", "2026-12-02T00:00:00Z", plan.COVERED + "bbb")
+    )
+    sha, why = plan.find_anchor(PR, runs, artifacts.get, lambda s: False)
+    assert sha is None
+    assert "not in this history" in why
+
+
+def test_a_change_to_the_calibration_machinery_runs_every_study(plan):
+    for path in (
+        ".github/calibration_plan.py",
+        ".github/workflows/calibration.yml",
+        "conftest.py",
+        "surpyval/tests/calibration/_montecarlo.py",
+    ):
+        assert list(_since(plan, [path])) == [g.name for g in plan.GROUPS]
+
+
+def test_a_change_no_study_declares_runs_every_study(plan):
+    jobs, reasons = plan.plan(["surpyval/torch/no_study_declares_this.py"])
+    assert [j["group"] for j in jobs] == [g.name for g in plan.GROUPS]
+    assert "in no study's code" in reasons[0]
+
+
+def test_a_new_study_release_runs(plan):
+    new = f"{plan.CALIBRATION}/test_coverage_rank_aft.py"
+    runs = _since(plan, [new])
+    assert runs["new-other"] == new
+
+
+def test_what_is_skipped_is_every_other_entry(plan):
+    jobs, _ = plan.plan([f"{plan.CALIBRATION}/test_coverage_copula.py"])
+    skipped = plan.skipped(jobs)
+    assert (
+        "copula: surpyval/tests/calibration/test_coverage_copula.py"
+        not in (skipped)
+    )
+    entries = sum(len(g.tests) for g in plan.GROUPS)
+    assert len(skipped) == entries - 2  # the copula study and the cards

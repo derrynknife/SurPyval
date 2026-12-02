@@ -30,13 +30,12 @@ this summary, and fix them, not this file, when they are wrong.
   touched modules' tests, their doctests, the matching `-k` conformance
   cases); run the full suite only when the maintainer asks (cap xdist at
   `-n 4` when you do). Read a red release run, fix on `dev`, push again.
-- Every calibration study runs weekly on `dev` (`calibration-weekly.yml`;
-  by hand: `gh workflow run calibration-weekly.yml --ref dev`). The
-  release run needs the latest weekly run green and at most 8 days old,
-  and re-runs only the studies whose code changed since the commit it
-  tested: each study declares its code in `MODULES`, and the groups are
-  in `.github/calibration_plan.py`. Check the weekly run before opening
-  the release pull request.
+- Every calibration study runs in the release run, before each version
+  is published (no weekly run; most of a day). A later run of the same
+  release pull request re-runs only the studies whose code changed since
+  the last commit at which every study passed: each study declares its
+  code in `MODULES`, and the groups and the selection are in
+  `.github/calibration_plan.py`.
 
 ## Running things
 

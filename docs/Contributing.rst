@@ -60,9 +60,8 @@ where PyTorch is installed: it is not a dependency nor in
 and nowhere else unless you install it and ask.
 ``--run-calibration`` runs the statistical calibration studies (confidence
 interval coverage, test size and power, estimator bias; hours on four
-cores now, so run a study, not all of them), which run weekly on ``dev``
-and, those whose code changed, in the release run (see "Calibration
-studies: weekly, and in the release when their code changed" below). Each coverage check prints one line per cell (``-rP`` shows them for
+cores now, so run a study, not all of them), which all run in the
+release run (see "Calibration studies in the release run" below). Each coverage check prints one line per cell (``-rP`` shows them for
 passing tests), and the run ends with a "pooled calibration coverage"
 section: for every study and level, the mean coverage over its cells, the
 gap from nominal in points and how many cells fall below. A shortfall of a
@@ -455,15 +454,11 @@ in that release run (or locally when the maintainer asks for it).
    * - Pull request into ``main`` (the release)
      - lint, the conformance suite, the test suite across three
        interpreters (each split into six parts that run at once, with
-       the docstring examples; 3.12 measures coverage), the check that
-       the latest weekly calibration run passed in the last eight days,
-       the calibration studies whose code changed since the commit it
-       tested and the scenario cards (on 3.12, in groups that run at
-       once, chosen by the studies' measured times), the wheel check and
-       the documentation build
-   * - Weekly on ``dev`` (Saturday 14:00 UTC), and by hand
-     - every calibration study and the scenario cards
-       (``.github/workflows/calibration-weekly.yml``)
+       the docstring examples; 3.12 measures coverage), every
+       calibration study and the scenario cards (on 3.12, in groups that
+       run at once, chosen by the studies' measured times; on a later run
+       of the same pull request, the studies a fix touched), the wheel
+       check and the documentation build
    * - Merge into ``main``
      - none in this repository; Read the Docs rebuilds the hosted
        documentation
@@ -537,29 +532,34 @@ pushed:
       python scripts/check_all_pythons.py 3.11   # create .venvs/py3.11 once
       .venvs/py3.11/bin/python -m pytest surpyval/tests/univariate/parametric
 
-Calibration studies: weekly, and in the release when their code changed
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Calibration studies in the release run
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The calibration studies take about 20 runner-hours, so they are off the
-release's critical path (the maintainer's decision of 2 December 2026,
-``DECISIONS.md``). Every study runs weekly on ``dev``
-(``.github/workflows/calibration-weekly.yml``; by hand:
-``gh workflow run calibration-weekly.yml --ref dev``), and the run records
-the commit it tested. The release run's ``calibration / plan`` job fails
-unless the latest weekly run passed and is at most eight days old; it then
-re-runs only the studies whose code changed between the commit that run
-tested and the release, with the scenario cards. Before opening the
-release pull request, check that the latest weekly run is green and
-recent, or run it by hand on ``dev`` (it takes hours, the longest study
-over five) and fix what fails there.
+Every calibration study runs in the release run, before each version is
+published (the maintainer's decisions of 2 December 2026,
+``DECISIONS.md``): about 20 runner-hours, the longest study over five
+hours, so a release run takes most of a day. There is no weekly run.
 
-Both runs take their groups from ``.github/calibration_plan.py``
-(``python .github/calibration_plan.py since BASE HEAD`` prints the release
-run's choice, and why). A study's code is its own file, the test modules
-it imports, the shared code listed in ``SHARED`` (a change there re-runs
-every study), and what it declares in ``MODULES`` near its top, a tuple
-of paths: a directory ends in ``/``, a pattern has ``*``, any other is a
-file. A new study declares the packages of the models it checks;
+The first run of a release pull request runs every study. When a fix is
+pushed to ``dev`` during the release, the next run re-runs only the
+studies whose code changed since the anchor: the latest commit of the
+same pull request at which every calibration study passed (a run whose
+calibration jobs all pass records its commit as the artifact
+``calibration-covered-<sha>``). A change to the shared code (``SHARED``
+in ``.github/calibration_plan.py``: the data model and utilities, the
+parametric fitting machinery, ``_montecarlo.py``, the conftests, the plan,
+the calibration workflows, the requirements) or to a package file no study
+declares runs every study, as does an anchor that cannot be found or is
+not in the history tested. The ``calibration / plan`` job's log lists the
+studies it skipped and the commit whose pass covers them. ``publish.yml``
+needs every job of the run green, the plan job included.
+``python .github/calibration_plan.py since BASE HEAD`` prints what a
+change between two commits would re-run, and why.
+
+A study's code is its own file, the test modules it imports, the shared
+code, and what it declares in ``MODULES`` near its top, a tuple of paths:
+a directory ends in ``/``, a pattern has ``*``, any other is a file. A
+new study declares the packages of the models it checks;
 ``surpyval/tests/test_calibration_plan.py`` fails when it declares
 nothing, when a class or function it uses (or a base class of one) is
 defined outside what it declares, and when one of its tests runs in no

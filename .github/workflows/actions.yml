@@ -14,9 +14,9 @@ run-name: SurPyval CI
 # once) with the docstring examples, the calibration studies and scenario
 # cards (in groups that run at once), the PyMC helpers with PyMC installed,
 # the torch helpers with PyTorch installed, the wheel check and the
-# documentation build. (The calibration studies whose code changed since
-# the latest weekly run, which must have passed: see the ``calibration``
-# job.) Publishing a release
+# documentation build. (On a later run of the same release pull request,
+# the calibration studies whose code changed since every study last
+# passed: see the ``calibration`` job.) Publishing a release
 # (publish.yml) checks that this run passed.
 #
 # Every job has a time limit (``timeout-minutes``) of about twice its time
@@ -275,21 +275,17 @@ jobs:
   # The statistical calibration studies (--run-calibration) and the
   # practitioner scenario cards (--run-scenarios), on 3.12, in groups that
   # run at once (.github/workflows/calibration.yml, the groups in
-  # .github/calibration_plan.py). Every study runs weekly on dev
-  # (calibration-weekly.yml); here (the maintainer's decision of
-  # 2 December 2026) its ``plan`` job checks that the latest weekly run
-  # passed, in the last eight days, and the run re-runs only the studies
-  # whose code changed since the commit that run tested, with the
-  # scenario cards. On the 0.31 release run the 43 calibration jobs took
-  # about 20 runner-hours, the longest over two hours, and set the
-  # release's length.
+  # .github/calibration_plan.py). Every study runs in the release run
+  # (the maintainer's decisions of 2 December 2026): every one on a
+  # release pull request's first run, and on a later run those whose
+  # code changed since the latest commit of the pull request at which
+  # every study passed. About 20 runner-hours in all on the 0.31 release
+  # run, the longest study over five hours.
   calibration:
     permissions:
       actions: read
       contents: read
     uses: ./.github/workflows/calibration.yml
-    with:
-      select: changed
 
   # The PyMC helpers (surpyval.pymc) with PyMC installed. PyMC is not a
   # dependency of SurPyval, nor an extra, nor in requirements_dev.txt, so
