@@ -307,6 +307,33 @@ def _check_counts(y: npt.NDArray, m: npt.NDArray) -> None:
 # ---------------------------------------------------------------------------
 
 
+def wald_summary(model: Any, alpha_ci: float) -> pd.DataFrame:
+    """The ``summary()`` of a binomial or discrete-time regression: each
+    parameter's estimate, standard error, Wald ``z``, two-sided p-value
+    (R's ``summary.glm``) and Wald bounds at ``alpha_ci``."""
+    import pandas as pd
+    from scipy import stats
+
+    check_alpha_ci(alpha_ci)
+    se = model.standard_errors()
+    with np.errstate(invalid="ignore", divide="ignore"):
+        z = model.params / se
+    p = 2.0 * stats.norm.sf(np.abs(z))
+    q = stats.norm.ppf(1.0 - alpha_ci / 2.0)
+    level = f"{100 * (1 - alpha_ci):g}%"
+    return pd.DataFrame(
+        {
+            "estimate": model.params,
+            "se": se,
+            "z": z,
+            "p": p,
+            f"lower {level}": model.params - q * se,
+            f"upper {level}": model.params + q * se,
+        },
+        index=model.parameter_names,
+    )
+
+
 class BinomialRegressionModel(SerialisableMixin):
     r"""A fitted binomial regression: from
     :meth:`BinomialRegression.fit` or ``fit_from_df``.
@@ -512,27 +539,7 @@ class BinomialRegressionModel(SerialisableMixin):
         intercept   -4.1434  0.7787 -5.3212  0.0000    -5.6696    -2.6173
         coef_0       0.0686  0.0313  2.1934  0.0283     0.0073     0.1299
         """
-        import pandas as pd
-        from scipy import stats
-
-        check_alpha_ci(alpha_ci)
-        se = self.standard_errors()
-        with np.errstate(invalid="ignore", divide="ignore"):
-            z = self.params / se
-        p = 2.0 * stats.norm.sf(np.abs(z))
-        q = stats.norm.ppf(1.0 - alpha_ci / 2.0)
-        level = f"{100 * (1 - alpha_ci):g}%"
-        return pd.DataFrame(
-            {
-                "estimate": self.params,
-                "se": se,
-                "z": z,
-                "p": p,
-                f"lower {level}": self.params - q * se,
-                f"upper {level}": self.params + q * se,
-            },
-            index=self.parameter_names,
-        )
+        return wald_summary(self, alpha_ci)
 
     # -- predictions ------------------------------------------------------
 

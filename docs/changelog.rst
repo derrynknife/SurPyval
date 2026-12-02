@@ -56,6 +56,12 @@ v0.32 (unreleased)
   Bayes targets) reads a ``SurpyvalData`` with units as the public
   ``fit`` does, in one place, so a model's ``data`` or a simulation's
   can be refitted as it is.
+- The information criteria computed from a parameter count and a sample
+  size (the cause-specific recurrent and competing-risks models and the
+  recurrent likelihood models), the competing-risks delta-method
+  variance, the binomial and discrete-time regressions' ``summary()``
+  and the survival tree's and forest's ``partial_dependence`` are each
+  written once. Results are unchanged to the bit.
 
 v0.31 (2 December 2026)
 -----------------------
