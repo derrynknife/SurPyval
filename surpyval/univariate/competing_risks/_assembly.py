@@ -355,6 +355,17 @@ def wald_all_cause_bound(
     return out if bound == "two-sided" else out[:, 0]
 
 
+def delta_variance(
+    func: Any, est: npt.NDArray, cov: npt.NDArray, size: int
+) -> npt.NDArray:
+    """The delta-method variance of ``func`` (a vector of ``size``
+    values) at ``est``, with the parameters' covariance ``cov``: its
+    gradient by :func:`central_differences`, ``g' cov g`` at each
+    value."""
+    grad = central_differences(func, est, cov, size)
+    return np.einsum("jt,jk,kt->t", grad, cov, grad)
+
+
 def wald_cif_bound(
     F: npt.NDArray,
     var: npt.NDArray,

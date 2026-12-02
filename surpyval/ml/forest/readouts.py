@@ -12,7 +12,8 @@
 
 These are quantities of the fitted model; none of them refits it. The
 ``SurvivalTree`` and ``RandomSurvivalForest`` methods of the same names
-call these functions.
+call these functions (``partial_dependence`` through
+:class:`PartialDependenceMixin`, which both inherit).
 
 References
 ----------
@@ -256,6 +257,108 @@ class PartialDependence:
         plotting.style_axes(ax)
         plotting.style_legend(ax)
         return ax
+
+
+class PartialDependenceMixin:
+    """The :meth:`partial_dependence` of a ``SurvivalTree`` and a
+    ``RandomSurvivalForest``: one method for both, calling
+    :func:`partial_dependence`."""
+
+    def partial_dependence(
+        self,
+        covariate: Any,
+        values: ArrayLike,
+        x: ArrayLike,
+        *,
+        Z: Any = None,
+        weights: ArrayLike | None = None,
+        on: str = "sf",
+        event: Any = None,
+    ) -> PartialDependence:
+        r"""How the prediction changes with one covariate: ICE and
+        partial-dependence curves.
+
+        A forest or a tree has no coefficient to read a covariate's effect
+        from.
+        Instead, take each unit, keep its other covariates as they are,
+        set this covariate to each of ``values`` in turn, and predict its
+        survival: one curve per unit, its *individual conditional
+        expectation* (ICE; Goldstein et al., 2015). Their average over
+        the units is the *partial dependence* (Friedman, 2001): what the
+        forest predicts, on average over the population, for each value
+        of the covariate,
+
+        .. math::
+            \bar S(t \mid z_j = v) = \frac{\sum_i w_i\,
+            S(t \mid z_j = v, z_{i,-j})}{\sum_i w_i}.
+
+        Parallel ICE curves mean the covariate acts the same way for
+        every unit; curves that cross or fan out mean it interacts with
+        other covariates, which the average hides. Both describe the
+        fitted forest, not the cause: setting a covariate to a value
+        rarely seen with a unit's other covariates asks the forest about
+        a region it has little data in.
+
+        A single tree's curves are steps, changing only where the tree
+        splits on the covariate.
+
+        Parameters
+        ----------
+        covariate : str or int
+            The covariate to vary, by name (:attr:`feature_labels`) or by
+            its column of ``Z``. For a formula fit it is a column of the
+            design matrix.
+        values : array_like
+            The values to set it to.
+        x : array_like
+            The times at which the function is evaluated.
+        Z : array_like or pandas.DataFrame, optional
+            Keyword only: the units, one row each. Default: the rows the
+            forest was grown on (needed for a forest restored with
+            ``from_dict``). Rows with a missing covariate are left out.
+        weights : array_like, optional
+            Keyword only: each row's weight in the average. Default: the
+            counts ``n`` of the rows grown on, or equal weights for a
+            ``Z`` passed in.
+        on : {"sf", "ff", "Hf", "cif"}, optional
+            Keyword only: the function. Default ``"sf"``; ``"cif"`` (of
+            cause ``event``) for a forest grown with causes.
+        event : optional
+            Keyword only: the cause, for ``on="cif"``.
+
+        Returns
+        -------
+        PartialDependence
+            With ``ice`` (rows by values by times), ``average`` (values
+            by times), ``to_frame()`` and ``plot(at=...)``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.ml import RandomSurvivalForest
+        >>> rng = np.random.default_rng(0)
+        >>> Z = rng.uniform(0, 1, (200, 2))
+        >>> x = rng.weibull(2.0, 200) * np.where(Z[:, 0] > 0.5, 5.0, 10.0)
+        >>> forest = RandomSurvivalForest.fit(
+        ...     x, Z, n_trees=10, max_depth=1, kind="exponential",
+        ...     random_state=0,
+        ... )
+        >>> pd_ = forest.partial_dependence(0, [0.25, 0.75], [5.0])
+        >>> pd_.ice.shape, pd_.average.shape
+        ((200, 2, 1), (2, 1))
+        >>> bool(pd_.average[0, 0] > pd_.average[1, 0])
+        True
+        """
+        return partial_dependence(
+            self,
+            covariate,
+            values,
+            x,
+            Z=Z,
+            weights=weights,
+            on=on,
+            event=event,
+        )
 
 
 def partial_dependence(

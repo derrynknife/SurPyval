@@ -1,0 +1,126 @@
+name: calibration
+
+# The statistical calibration studies and the practitioner scenario cards,
+# on 3.12, in groups that run at once, in the release run (actions.yml):
+# the groups are .github/calibration_plan.py's. Every calibration study
+# runs in the release run, before each version is published (the
+# maintainer's decisions of 2 December 2026; DECISIONS.md):
+#
+# - the first run of a release pull request runs every study;
+# - a later run (a fix pushed to dev) re-runs only the studies whose code
+#   (their declared MODULES, their own files, the test modules they
+#   import) changed since the latest commit of the same pull request at
+#   which every study passed, the anchor; a change to the shared code or
+#   to a package file no study declares runs every study, as does an
+#   anchor that cannot be found or verified. The plan job prints what it
+#   skipped and the commit whose pass covers it.
+# - when every calibration job of a run passes, ``covered`` records the
+#   commit (the artifact calibration-covered-<sha>), the next run's anchor.
+#
+# publish.yml needs every job of the release run to have passed: the plan
+# job (which verified the anchor), each group it ran and ``covered``.
+on:
+  workflow_call:
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # (the anchor's history, to compare with)
+          fetch-depth: 0
+
+      - name: Plan the groups
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [ -n "$PR" ]; then
+            python3 .github/calibration_plan.py release "$PR" "$HEAD_SHA" \
+              "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > matrix.json
+          else
+            python3 .github/calibration_plan.py all > matrix.json
+          fi
+          echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
+
+  calibration:
+    needs: plan
+    name: calibration (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    # About twice the group's time (see .github/calibration_plan.py), so
+    # a job that hangs fails with its name rather than holding the run
+    # for GitHub's six hours.
+    timeout-minutes: ${{ matrix.job_timeout }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+
+      - name: Set-up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements_dev.txt
+
+      # One BLAS thread per process: the studies run many small fits at
+      # once (xdist workers, or a study's own process pool), and with a
+      # BLAS thread per core in each, the panel multi-state study, 13 s
+      # on an M-series Mac, had not finished after 90 minutes on the
+      # 13 November 2026 release run (the suite's panel tests ran 20 to
+      # 30 times faster with one thread).
+      # A per-test limit (pytest-timeout) under the job's: a study that
+      # hangs or runs far over fails with its name and every thread's
+      # stack, where the job's limit only cancels the run part way.
+      - name: pytest (${{ matrix.group }})
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+          SURPYVAL_CALIBRATION_POOL: ${{ matrix.pool }}
+        run: >-
+          python -m pytest -rP --durations=10 -n ${{ matrix.workers }}
+          --timeout=${{ matrix.test_timeout }} --timeout-method=thread
+          --run-calibration --run-scenarios ${{ matrix.args }}
+
+  # Every calibration job of this run passed: every study passed at this
+  # commit (those skipped through the anchor the plan job verified). The
+  # artifact's name is the next run's anchor.
+  covered:
+    needs: [plan, calibration]
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Record the commit
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: echo "$HEAD_SHA" > covered.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calibration-covered-${{ github.event.pull_request.head.sha }}
+          path: covered.txt
+          retention-days: 30

@@ -60,6 +60,16 @@ import surpyval as sp
 from surpyval.recurrent import HPP, CrowAMSAA
 from surpyval.tests.bayes import kit
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/recurrent/parametric/",
+    "surpyval/recurrent/regression/",
+    "surpyval/univariate/parametric/distributions/gamma.py",
+    "surpyval/univariate/parametric/distributions/lognormal.py",
+    "surpyval/univariate/parametric/distributions/normal.py",
+)
+
 pytestmark = pytest.mark.calibration
 
 REPS = 300

@@ -194,8 +194,7 @@ class RecurrenceTarget(Target):
         self.baseline = fitter
         self.k_base = len(fitter.parameter_names)
         self.dist = fitter
-        # A model's data (a SurpyvalData with units) as the fits read it.
-        self.data = as_event_history(data, "RecurrenceTarget")
+        self.data = self._read(data)
         self.mle = mle
         self.names = list(fitter.parameter_names)
         self.bounds = list(fitter.bounds)
@@ -203,6 +202,12 @@ class RecurrenceTarget(Target):
         name = str(fitter.name)
         self.family = name if name.endswith("Process") else f"{name} process"
         self._finish()
+
+    def _read(self, data: Any) -> Any:
+        """``data`` as the fits read it: a model's data (a SurpyvalData
+        with units) as each unit's history, an ``EventHistoryData`` as it
+        is. Every target reads its data here."""
+        return as_event_history(data, type(self).__name__)
 
     def _make_neg_ll(self, data: EventHistoryData) -> Any:
         """The fitter's own negative log-likelihood of ``data``, in the
@@ -1176,11 +1181,7 @@ class ProportionalIntensityTarget(RecurrenceTarget):
 
     def __init__(self, mle: Any, data: EventHistoryData | None = None):
         self.mle = mle
-        self.data = (
-            event_data(mle)
-            if data is None
-            else as_event_history(data, "ProportionalIntensityTarget")
-        )
+        self.data = event_data(mle) if data is None else self._read(data)
         self.fitter, self.baseline = _pi_fitters(mle)
         self.k_base = len(self.baseline.parameter_names)
         self.dist = self.fitter

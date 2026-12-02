@@ -37,6 +37,17 @@ from surpyval.tests.calibration.test_sbc_bayes import (
     _type_one,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/bayes/",
+    "surpyval/univariate/parametric/distributions/exponential.py",
+    "surpyval/univariate/parametric/distributions/gamma.py",
+    "surpyval/univariate/parametric/distributions/loglogistic.py",
+    "surpyval/univariate/parametric/distributions/lognormal.py",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+)
+
 pytestmark = pytest.mark.calibration
 
 REPS = 400

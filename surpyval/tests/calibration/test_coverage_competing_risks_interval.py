@@ -29,6 +29,14 @@ import surpyval as sp
 from surpyval.tests.calibration._montecarlo import check_coverage, process_pool
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/diagnostics/",
+    "surpyval/univariate/competing_risks/parametric/",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+)
+
 N = 300
 REPS = 200
 SEED = 20261107

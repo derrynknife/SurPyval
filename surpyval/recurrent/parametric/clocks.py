@@ -38,6 +38,7 @@ from scipy.stats import chi2
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric.counting_process import Boxable
+from surpyval.utils.event_history_data import refuses_unmodelled_data
 from surpyval.utils.model_data import event_data
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
@@ -472,6 +473,7 @@ class EffortClock(_ClockFitter):
     #: Removed in v0.30: ``fit`` takes the data object itself.
     fit_from_recurrent_data = RemovedName("call fit(data)", "0.30")
 
+    @refuses_unmodelled_data
     def _fit_from_recurrent_data(
         self,
         data: Any,
@@ -775,6 +777,7 @@ class ChangePoint(_ClockFitter):
     #: Removed in v0.30: ``fit`` takes the data object itself.
     fit_from_recurrent_data = RemovedName("call fit(data)", "0.30")
 
+    @refuses_unmodelled_data
     def _fit_from_recurrent_data(
         self,
         data: Any,

@@ -20,6 +20,13 @@ import numpy as np
 import surpyval as sp
 from surpyval.multivariate import Gaussian
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/multivariate/parametric/copula/",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+)
+
 
 def test_the_fit_takes_rows_with_every_series_censored():
     margins = [sp.Weibull.from_params([10.0 * (d + 1), 2.0]) for d in range(4)]
