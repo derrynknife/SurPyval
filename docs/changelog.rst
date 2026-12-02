@@ -14,6 +14,9 @@ v0.32 (unreleased)
   without its gradient, a zero-inflated model's) are held, at each of
   those levels, within budgets on the likelihoods they ask for and on
   their time.
+- ``snapshot.py record --parts DIR`` keeps each case's record as it
+  finishes and goes on where a stopped run left off, so the hours of an
+  ``--lr`` snapshot can be recorded across runs.
 - The machinery every family's likelihood-ratio searches share (the
   search coordinates, the walk out along a profile, the region search
   of a band, the finite differences) moves, as it is, from the univariate

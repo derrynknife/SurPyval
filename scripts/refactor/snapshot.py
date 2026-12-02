@@ -46,6 +46,9 @@ What a snapshot holds
     sweeps them; with each call's seconds beside the snapshot
     (``lr-seconds``, which ``compare`` does not read). A change to the
     likelihood-ratio searches records it before and after, and compares.
+    It takes hours: ``--parts DIR`` keeps each case's record in DIR as
+    it finishes, so the same command run again goes on after a run that
+    was stopped, and writes the snapshot once every case is in DIR.
 ``api``
     Every public name in the namespaces the completeness check walks
     (``NAMESPACES`` in ``conformance/test_completeness.py``) and in
@@ -101,8 +104,10 @@ def _reexec_deterministic() -> None:
 sys.path.insert(0, str(ROOT))
 
 import gzip  # noqa: E402
+import hashlib  # noqa: E402
 import importlib  # noqa: E402
 import inspect  # noqa: E402
+import itertools  # noqa: E402
 import json  # noqa: E402
 import math  # noqa: E402
 import multiprocessing  # noqa: E402
@@ -1004,6 +1009,14 @@ def _tasks(
     return tasks
 
 
+def _part_file(parts: Path, task: tuple[str, str, bool]) -> Path:
+    """The file ``record --parts`` keeps one task's record in."""
+    section, name, _ = task
+    safe = re.sub(r"[^A-Za-z0-9_.,=-]+", "_", name)
+    digest = hashlib.sha1(name.encode()).hexdigest()[:8]
+    return parts / f"{section}--{safe}-{digest}.json"
+
+
 def record(args: argparse.Namespace) -> int:
     import numpy as np
     import scipy
@@ -1046,13 +1059,38 @@ def record(args: argparse.Namespace) -> int:
         "extras": {},
     }
     timings: dict[str, float] = {}
+    parts = Path(args.parts) if args.parts else None
+    done: list[tuple[str, str, Any, float]] = []
+    if parts is not None:
+        # Each task's record is kept in its own file as it finishes, and
+        # a task with a file already is not run again: the same command
+        # run again goes on where a run that was stopped left off.
+        parts.mkdir(parents=True, exist_ok=True)
+        todo = []
+        for task in tasks:
+            kept = _part_file(parts, task)
+            if kept.exists():
+                rec = json.loads(kept.read_text())
+                done.append((task[0], task[1], rec["value"], rec["seconds"]))
+            else:
+                todo.append(task)
+        tasks_to_run = todo
+    else:
+        tasks_to_run = tasks
     ctx = multiprocessing.get_context("fork")
     # A fresh process per task: no state (caches, random streams, the
     # warnings registry) carries from one task to the next.
     with ctx.Pool(args.jobs, maxtasksperchild=1) as pool:
         for k, (section, name, value, seconds) in enumerate(
-            pool.imap_unordered(_task, tasks)
+            itertools.chain(done, pool.imap_unordered(_task, tasks_to_run))
         ):
+            if parts is not None and k >= len(done):
+                kept = _part_file(parts, (section, name, args.full))
+                tmp = kept.with_suffix(".tmp")
+                tmp.write_text(
+                    json.dumps({"value": value, "seconds": seconds})
+                )
+                tmp.rename(kept)
             target = snapshot["cases"] if section in ("cases", "lr") else None
             if section == "api":
                 snapshot["api"] = value
@@ -1324,6 +1362,13 @@ def main(argv: list[str] | None = None) -> int:
         "--lr",
         action="store_true",
         help="only the likelihood-ratio bounds, at every level and side",
+    )
+    rec.add_argument(
+        "--parts",
+        metavar="DIR",
+        help="keep each task's record in DIR as it finishes, and skip the "
+        "tasks DIR has already: run the same command again to go on "
+        "after a run was stopped (an --lr snapshot takes hours)",
     )
     rec.add_argument("--timings", help="write each task's seconds here")
     rec.add_argument("-v", "--verbose", action="store_true")
