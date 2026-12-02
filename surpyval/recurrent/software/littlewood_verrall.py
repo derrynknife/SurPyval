@@ -741,10 +741,12 @@ class LittlewoodVerrallModel(SerialisableMixin):
         return 6.0 + 2.0 * self.neg_ll()
 
     def aic_c(self) -> float:
-        """The small-sample AIC, with the failures as the sample size."""
-        if self.n <= 4:
-            return float(np.inf)
-        return self.aic() + 24.0 / (self.n - 4.0)
+        """The small-sample AIC, with the failures as the sample size:
+        ``aic() + 24 / (n - 4)`` (``nan`` with four failures or fewer,
+        where it is undefined, as on every other model)."""
+        from surpyval.univariate.information_criteria import corrected_aic
+
+        return corrected_aic(self.aic(), 3, self.n)
 
     def bic(self) -> float:
         """The Bayesian criterion, ``3 log(n) + 2 neg_ll()``."""

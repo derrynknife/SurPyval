@@ -599,3 +599,34 @@ def test_711_cause_specific_nhpp_criteria():
     _check_criteria(model, 4, 9)
     with pytest.raises(ValueError, match="how='MSE'"):
         CauseSpecificNHPP.fit(x, i=i, c=c, e=e, how="MSE").aic()
+
+
+def test_software_and_discrete_time_aic_c_use_the_one_rule():
+    # Jelinski-Moranda, Littlewood-Verrall and DiscreteTimeRegression
+    # work AIC_c out through corrected_aic, as every other model does:
+    # nan where it is undefined (n <= k + 1), not inf.
+    import warnings
+
+    from surpyval import DiscreteTimeRegression
+    from surpyval.recurrent import JelinskiMoranda, LittlewoodVerrall
+    from surpyval.univariate.information_criteria import corrected_aic
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        jm = JelinskiMoranda.fit([3, 8, 15, 30, 55, 90])
+        assert jm.aic_c() == pytest.approx(jm.aic() + 12 / (6 - 3))
+        assert np.isnan(JelinskiMoranda.fit([5, 12, 30]).aic_c())
+        gaps = LittlewoodVerrall.from_params([3.0, 10.0, 2.0]).random(
+            200, random_state=1
+        )
+        lv = LittlewoodVerrall.fit(gaps, gaps=True)
+        assert lv.aic_c() == corrected_aic(lv.aic(), 3, lv.n)
+        dt = DiscreteTimeRegression.fit(
+            [3, 5, 2, 8, 4, 6, 1, 7],
+            [1, 0, 1, 0, 1, 0, 1, 0],
+            [0, 0, 0, 1, 0, 0, 0, 1],
+            baseline="constant",
+        )
+        assert dt.aic_c() == pytest.approx(
+            dt.aic() + 2 * 2 * 3 / (dt._design.trials - 3)
+        )

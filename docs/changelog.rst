@@ -4,6 +4,13 @@ Changelog
 v0.32 (unreleased)
 ------------------
 
+**Changed.**
+
+- ``aic_c()`` of ``JelinskiMoranda``, ``LittlewoodVerrall`` and
+  ``DiscreteTimeRegression`` is ``nan`` where the small-sample
+  correction is undefined (``n <= k + 1``), as on every other model
+  (``corrected_aic``); it was ``inf``. Elsewhere the values are the same.
+
 **Maintenance.**
 
 - The likelihood-ratio searches have guard rails before they move behind
