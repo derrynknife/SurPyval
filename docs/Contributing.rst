@@ -538,7 +538,7 @@ pushed:
       .venvs/py3.11/bin/python -m pytest surpyval/tests/univariate/parametric
 
 Calibration studies: weekly, and in the release when their code changed
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The calibration studies take about 20 runner-hours, so they are off the
 release's critical path (the maintainer's decision of 2 December 2026,
