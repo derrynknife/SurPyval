@@ -38,6 +38,14 @@ What a snapshot holds
     and proportional-intensity HPP fits on one fixture mixing observed,
     left-censored, interval-censored, right-censored and right-truncated
     rows.
+``lr`` (``record --lr``, in place of the rest)
+    Every likelihood-ratio bound the registry declares (``method="lr"``,
+    the nightly ones too), on the case's fit, at each ``alpha_ci`` of the
+    conformance sweep (``ALPHAS``: 0.01, 0.05 and 0.2) and each side, in
+    one fixed order on one fitted model per case, as ``test_options.py``
+    sweeps them; with each call's seconds beside the snapshot
+    (``lr-seconds``, which ``compare`` does not read). A change to the
+    likelihood-ratio searches records it before and after, and compares.
 ``api``
     Every public name in the namespaces the completeness check walks
     (``NAMESPACES`` in ``conformance/test_completeness.py``) and in
@@ -287,13 +295,13 @@ def _parameter_names(model: Any) -> list:
     return names
 
 
-def _bound_call(case, spec, model, side, fname, event):
+def _bound_call(case, spec, model, side, fname, event, alpha=0.05):
     import numpy as np
 
     from surpyval.tests.conformance import registry as reg
 
     kw = dict(spec.kwargs)
-    kw[spec.level] = 0.05
+    kw[spec.level] = alpha
     if side is not None:
         kw["bound"] = side
     method = getattr(model, spec.method)
@@ -340,6 +348,61 @@ def _bounds(case, model, full: bool) -> dict:
                 out[key] = probe(
                     lambda: _bound_call(case, spec, model, side, fname, event)
                 )
+    return out
+
+
+_LR_METHODS = ("lr", "likelihood", "likelihood-ratio", "profile")
+
+
+def _is_lr(spec) -> bool:
+    """Whether a registry bound is a likelihood-ratio one."""
+    return str(spec.kwargs.get("method", "")).lower() in _LR_METHODS
+
+
+def _lr_bounds(case, model) -> tuple[dict, dict]:
+    """Every likelihood-ratio bound of ``case`` (``_is_lr``), at each
+    level of the conformance sweep and each side, and each call's
+    seconds."""
+    from surpyval.tests.conformance import registry as reg
+
+    out: dict = {}
+    seconds: dict = {}
+    for spec in case.bounds:
+        if not _is_lr(spec):
+            continue
+        sides = ("two-sided", "lower", "upper") if spec.sides else (None,)
+        if spec.kind == "function":
+            names = spec.on or (spec.point,)
+            causes = case.events if spec.per_cause else (None,)
+            curves = [(f, e) for f in names for e in causes]
+        else:
+            curves = [(None, None)]
+        for alpha in reg.ALPHAS:
+            for side in sides:
+                for fname, event in curves:
+                    key = f"{spec.name}|{alpha}|{side}|{fname}|{event}"
+                    start = time.perf_counter()
+                    out[key] = probe(
+                        lambda: _bound_call(
+                            case, spec, model, side, fname, event, alpha
+                        )
+                    )
+                    seconds[key] = time.perf_counter() - start
+    return out, seconds
+
+
+def record_lr_case(name: str) -> dict:
+    """``record --lr``: the fit's parameters and every likelihood-ratio
+    bound of the registry case ``name`` (``_lr_bounds``)."""
+    from surpyval.tests.conformance import registry as reg
+
+    _seed()
+    case = reg.CASE_BY_NAME[name]
+    out: dict = {}
+    model, out["fit"] = run(lambda: case.fit(case.data()))
+    if model is not None:
+        out.update(_scalars(model))
+        out["lr"], out["lr-seconds"] = _lr_bounds(case, model)
     return out
 
 
@@ -884,7 +947,9 @@ def _task(task: tuple[str, str, bool]) -> tuple[str, str, Any, float]:
     section, name, full = task
     start = time.perf_counter()
     try:
-        if section == "cases":
+        if section == "lr":
+            value = record_lr_case(name)
+        elif section == "cases":
             value = record_case(name, full)
         else:
             value = RECORDERS[section](name)
@@ -913,9 +978,19 @@ def _foreign_modules() -> list[str]:
     )
 
 
-def _tasks(full: bool, only: list[str] | None) -> list[tuple[str, str, bool]]:
+def _tasks(
+    full: bool, only: list[str] | None, lr: bool = False
+) -> list[tuple[str, str, bool]]:
     from surpyval.tests.conformance import registry as reg
 
+    if lr:
+        # Only the cases with a likelihood-ratio bound
+        return [
+            ("lr", c.name, full)
+            for c in reg.CASES
+            if any(_is_lr(s) for s in c.bounds)
+            and (not only or c.name in only)
+        ]
     tasks = [("cases", c.name, full) for c in reg.CASES]
     if only:
         tasks = [t for t in tasks if t[1] in only]
@@ -942,7 +1017,7 @@ def record(args: argparse.Namespace) -> int:
 
     start = time.perf_counter()
     side = {}
-    if not args.only:
+    if not (args.only or args.lr):
         side["imports"] = _subprocess([sys.executable, "-c", _IMPORTS])
         if not args.no_tests:
             side["tests"] = _subprocess(_collect(["surpyval"]))
@@ -955,7 +1030,7 @@ def record(args: argparse.Namespace) -> int:
                     ]
                 )
             )
-    tasks = _tasks(args.full, args.only)
+    tasks = _tasks(args.full, args.only, args.lr)
     snapshot: dict = {
         "meta": {
             "surpyval": surpyval.__file__.replace(str(ROOT), "<root>"),
@@ -965,6 +1040,7 @@ def record(args: argparse.Namespace) -> int:
             "scipy": scipy.__version__,
             "full": args.full,
             "only": args.only,
+            "lr": args.lr,
         },
         "cases": {},
         "extras": {},
@@ -977,7 +1053,7 @@ def record(args: argparse.Namespace) -> int:
         for k, (section, name, value, seconds) in enumerate(
             pool.imap_unordered(_task, tasks)
         ):
-            target = snapshot["cases"] if section == "cases" else None
+            target = snapshot["cases"] if section in ("cases", "lr") else None
             if section == "api":
                 snapshot["api"] = value
             elif target is not None:
@@ -1173,9 +1249,15 @@ def diff(a: Any, b: Any, path: str, rtol: float) -> Iterator[str]:
 
 
 def _load(path: str) -> dict:
+    """A snapshot, without the seconds an ``--lr`` one keeps beside its
+    bounds (they differ from run to run)."""
     opener: Any = gzip.open if path.endswith(".gz") else open
     with opener(path, "rt") as fh:
-        return json.load(fh)
+        snapshot = json.load(fh)
+    for record in snapshot.get("cases", {}).values():
+        if isinstance(record, dict):
+            record.pop("lr-seconds", None)
+    return snapshot
 
 
 SECTIONS = ("cases", "extras", "api", "imports", "tests", "doctests")
@@ -1237,6 +1319,11 @@ def main(argv: list[str] | None = None) -> int:
         "--no-tests",
         action="store_true",
         help="skip collecting the test and doctest IDs",
+    )
+    rec.add_argument(
+        "--lr",
+        action="store_true",
+        help="only the likelihood-ratio bounds, at every level and side",
     )
     rec.add_argument("--timings", help="write each task's seconds here")
     rec.add_argument("-v", "--verbose", action="store_true")
