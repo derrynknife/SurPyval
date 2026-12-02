@@ -15,6 +15,82 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-02
 
+### One likelihood-ratio search engine: the map and the proposed interface (2 Dec 2026)
+
+The likelihood-ratio searches live in three modules:
+`univariate/parametric/_likelihood_ratio.py` (3,693 lines: the coordinates,
+the walk, `_PsiBoundSearch` and `LikelihoodRatioMixin`, which `Parametric`
+inherits), `univariate/parametric/_likelihood_ratio_extended.py` (762:
+`ExtendedLikelihoodRatio`, the searches over every fitted parameter of an
+offset, limited-failure, zero-inflated or hazard-ratio model) and
+`univariate/regression/_likelihood_ratio.py` (1,518: `LikelihoodRegion`,
+the searches over any likelihood given as a function, and
+`RegressionLikelihoodRatio`, a parametric regression's). Both of the
+others subclass the mixin and override its hooks, so the engine today is
+the mixin, configured by overriding about twenty `_lr_*` methods.
+
+**Who reaches in, and for what.**
+
+| Caller | Through | Internals it reads |
+|---|---|---|
+| `Parametric` (`parametric.py`) | inherits `LikelihoodRatioMixin` | `_param_cb_lr`, `_cb_lr`, `_summary_cb_lr`, `_lr_extended`; imports `_LN_MAX`, `_LN_TINY`, `central_gradient`, `central_jacobian` (numerics that are not likelihood-ratio ones) |
+| `ExtendedLikelihoodRatio` | subclass of the mixin | `_LR_RESOLVED`, `_LR_UNREACHABLE`, `_LRCoord`, `_LRPath`, `_PsiBoundSearch` (subclassed as `_OffsetStartSearch`); overrides `_lr_param_side`, `_lr_full_neg_ll`, `_lr_limits`, `_lr_function`, `_lr_supremum_nll`, `_cb_lr`, `_summary_cb_lr` and six more |
+| `LikelihoodRegion`, `RegressionLikelihoodRatio` | subclass of the mixin | `LRPath`, `lr_walk`, `central_gradient`, `lr_gradient_in`, `warn_unsettled`; the mixin's `_lr_coords`, `_lr_region`, `_lr_trace`, `_lr_band`, `_lr_crossing`, `_lr_wald_factor`, `_profile_neg_ll`, `_lr_neg_ll`; its own `param_sides` in place of `_lr_param_side` |
+| regression `_inference`, `_prediction`, `_tvc_evaluation` | `param_cb_lr`, `cb_lr`, `quantile_cb_lr`, `mean_cb_lr`, `window_cb_lr`, `cb_tvc_lr`, `lr_search` | none beyond the functions |
+| `DistributionalRegression._parameter_lr` | `lr_search`, `critical_value` | `search._side_by_side`, `search.center` |
+| `FrailtyModel`, `ProportionalOdds`, `CoxPH` (NPMLE), `IntervalCoxPH`, `SharedFrailty` (the recurrent frailty models), `JointFrailty` | build a `LikelihoodRegion(neg_ll, params, names, bounds, held, cov, point)` and call `profile_interval` | `is_lr`, `LR_NAMES`; each keeps its region on itself (`_lr_search` or `_lr_region`) with its own copy of the keep-while-the-point-is-the-same check |
+| `likelihood_contour.py` | the model | `_LRPath`, `_lr_coords`, `_lr_ray_excess`, `_lr_wald_factor`, `_lr_crossing`, `_lr_param_side`, `_profile_neg_ll` |
+| `equivalence.py` | `central_jacobian` | none |
+| distributions (`GeneralizedF`) | hooks the mixin looks up with `getattr` | `_lr_limit_nlls`, `_lr_search_sd`, `_lr_profile_starts` |
+| tests (`test_likelihood_ratio_cost.py`, `_edges.py`) | monkeypatch | `_PsiBoundSearch.solve`, `.extreme_far`, `_lr_raw_neg_ll`, `_profile_neg_ll`, `_lr_trace`, `_lr_start`, the module's `minimize` and `_lean_neg_ll` |
+
+Outside the three modules, other models search a profile likelihood of
+their own (`Equivalence._k_lr_bound`, `DiscreteTimeRegression`,
+`BinomialRegression`, the competing-risks `likelihood_extreme`, Fine-Gray,
+`LittlewoodVerrall._alpha_lr`, `DiscreteGrowth`, the renewal model): not
+in this item's scope; the engine is meant to be able to take them later.
+
+**What is written twice or more.**
+
+- *Two profile minimisers*: the mixin's `_profile_neg_ll` (every start,
+  L-BFGS-B, three-point differences or the exact gradient,
+  `gtol` 1e-9, `maxiter` 1000, Nelder-Mead as a last resort, valleys
+  followed for an offset) and `LikelihoodRegion._probe_neg_ll` (the
+  path's starts, two-point differences or the exact gradient, `gtol` 1e-8,
+  `maxiter` 300, or a quick 25-iteration search that stops below a
+  level). Each has its own exact-gradient wrapper.
+- *Two ways to one side of a parameter's interval*: the mixin's walk
+  (`_lr_param_side`: the profile walked out from the estimate, the crossing
+  solved by `brentq`) and `LikelihoodRegion.param_sides` (probes at two and
+  four Wald half-widths, a walk only where they stay below `crit`, else the
+  band's region search `_PsiBoundSearch` on the parameter, and a walk again
+  where its answer is beyond the probe). `ExtendedLikelihoodRatio` wraps
+  the first with closed edges, corners and limits.
+- *The Wald scale* is read from `hess_inv` in seven places (`_wald_sd`,
+  `_PsiBoundSearch._wald_scale`, `_lr_param_side`'s first step,
+  `_lr_wald_factor`, `_lr_trace`, `LikelihoodRegion._wald_u`, `_lr_path`
+  and `_probe_neg_ll`), each with its own fallback.
+- *The critical value* `z(1 - tail) ** 2` is computed in six places (three
+  in the mixin, `_cb_lr_one_param`, and a `critical_value` in each of the
+  other two modules).
+- The coordinates' ends (`_LN_MAX`, `_LN_TINY`, `_FLOAT_MAX`) are defined
+  in two modules; the "bound could not be found" warning has four
+  wordings; the keep-the-searches-while-the-point-is-the-same check is
+  written in each of the six `LikelihoodRegion` callers.
+
+**Proposed interface.** One engine, `surpyval/_likelihood_ratio/`
+(package-private, beside `_parameter_bounds.py`), with the searches as
+they are and a small problem object in place of the mixin's hooks:
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The engine takes a *problem*: `params` (the maximum, the full vector), `names`, `neg_ll(theta)` (may be `nan` or `inf`), `neg_ll_grad(theta)` or `None`, the declared bounds and the data-derived limits of each parameter, `held` (fixed at fit time or aliased), `covariance` (the Wald scale only; `None` to go without), and the optional `support(theta) >= 0`, `supremum_nll`, `family_limits`, `profile_starts`, `search_sd` and `follows_valleys`. `Parametric`, `ExtendedLikelihoodRatio` and `LikelihoodRegion` each build one; nothing in the engine reads a model. | proposed | The twenty overridden hooks are the problem described piecemeal; written as one object, each caller's differences are in one place, and the engine can be tested on closed-form likelihoods. | open |
+| The engine keeps its caches (the likelihoods, sides, profiles, walks' points, regions and bands now in the model's `__dict__` under `_lr_` keys) on itself; the model keeps the engine under one `_lr_` attribute, so pickling still drops it. | proposed | One place to clear, key and size them. | open |
+| Its entry points: `side(idx, crit, direction)` (value and how it ended: root, edge, limit, not found, unsettled, outside, with where), `profile(idx, value, path)`, `extreme(psi_of, ...)` and `band(...)`, the region's `trace` and `crossing` (for the contour), and `critical_value(alpha_ci, bound)`. The warnings stay with the callers, which word them, unchanged. | proposed | Callers keep their public API and their messages; only the searches move. | open |
+| Moves go family by family: the plain parametric searches first, then `LikelihoodRegion` (regression, frailty, Cox, proportional odds, the recurrent frailty models), then `ExtendedLikelihoodRatio`. Each move is a pull request whose `snapshot.py record --lr` compares bit-exact with the one before it; a path that must change is shown within the search's deviance tolerance, with its cases listed here. Merging the two profile minimisers and the two side searches changes paths, so it comes after the moves, each as its own change with its cases. | proposed | Moves that change nothing can be proved; changes of path need their own evidence. | open |
+| Guard rails before the moves: `snapshot.py record --lr` (every registry likelihood-ratio bound at `alpha_ci` 0.01, 0.05 and 0.2, every side, with each call's seconds) and budgets on the likelihoods each search asks for, and on its seconds, at 80, 95 and 99%, two-sided and one-sided, on fast fixtures of each family (`tests/univariate/parametric/test_likelihood_ratio_cost.py`). | proposed | #1073's gradient made 95% bounds faster and 99% ones three times slower, which no test saw. | open |
+| Reuse across levels (warm starts from the previous level's solution) comes after the moves, as its own change, measured on users' calls and on the option sweep. | proposed | It changes paths; measured apart from the moves. | open |
+
 ### Calibration off the release's critical path (2 Dec 2026)
 
 | Decision | By | Reason | Status |

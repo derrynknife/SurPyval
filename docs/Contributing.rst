@@ -265,7 +265,12 @@ censoring), the public API (names, signatures and defaults), the modules
 ``import surpyval`` loads, and the IDs of the collected tests and
 doctests. It takes two to three minutes on two cores (``-j`` sets the
 workers; ``--full`` adds the likelihood-ratio bounds the conformance suite
-runs only in the full suite, about two minutes more).
+runs only in the full suite, about two minutes more). ``--lr`` records,
+in place of all that, every likelihood-ratio bound the registry declares
+at each level of the option sweep (``alpha_ci`` of 0.01, 0.05 and 0.2)
+and each side, with each call's seconds beside it, which ``compare``
+leaves out: a change to the likelihood-ratio searches compares these.
+They take hours; ``--only`` records a few cases at a time.
 
 Floats are stored exactly, so ``compare`` is bit-exact unless given
 ``--rtol``. A pure move or merge must compare clean. Splitting a function
