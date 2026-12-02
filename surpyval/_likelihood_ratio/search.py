@@ -1987,7 +1987,10 @@ class LikelihoodProblem:
 
     A family's searches give one of these in place of answering the
     ``_lr_*`` hooks on themselves (``DECISIONS.md``, "One likelihood-ratio
-    search engine"): ``ParametricProblem`` is a plain parametric model's.
+    search engine"): ``ParametricProblem`` is a plain parametric model's,
+    ``RegionProblem`` a ``LikelihoodRegion``'s (a likelihood given as a
+    function: the regression, frailty, Cox, proportional odds and
+    recurrent frailty models').
     The engine's own code (the memo of likelihoods, the guard against a
     likelihood above the fit's, the coordinates, the walks and the region
     searches) stays with the searches.
@@ -1996,6 +1999,15 @@ class LikelihoodProblem:
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         """The negative log-likelihood at the parameters ``theta``."""
         raise NotImplementedError
+
+    def gives_gradient(self) -> bool:
+        """Whether ``neg_ll_gradient`` gives the exact gradient."""
+        return False
+
+    def neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
+        """The exact gradient of the negative log-likelihood at ``theta``,
+        or ``None`` for none (the searches take differences)."""
+        return None
 
     def lean_data(self) -> tuple | None:
         """The data of a faster form of the same likelihood, to the bit,

@@ -26,6 +26,11 @@ v0.32 (unreleased)
   limits from one object, ``ParametricProblem``, the first family on
   the engine's ``LikelihoodProblem``. Every likelihood-ratio bound is
   unchanged to the bit.
+- The likelihood-ratio searches over a likelihood given as a function
+  (``LikelihoodRegion``: the regression, frailty, Cox, proportional
+  odds and recurrent frailty models) read it, its gradient and its
+  parameters' bounds from ``RegionProblem``. Every likelihood-ratio
+  bound is unchanged to the bit.
 - Every calibration study runs in the release run, before each version
   is published, including the two that had moved to a weekly run and the
   calibration-marked tests outside the calibration studies, which no job

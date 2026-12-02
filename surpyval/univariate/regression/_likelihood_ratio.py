@@ -23,6 +23,7 @@ from scipy.special import expit
 from scipy.special import ndtri as z
 
 from surpyval._likelihood_ratio.search import (
+    LikelihoodProblem,
     LRPath,
     central_gradient,
     lr_gradient_in,
@@ -84,6 +85,56 @@ def critical_value(alpha_ci: float, bound: str) -> float:
     takes ``alpha_ci / 2``."""
     tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
     return float(z(1.0 - tail) ** 2)
+
+
+class RegionProblem(LikelihoodProblem):
+    """The likelihood a ``LikelihoodRegion``'s searches move over: its
+    ``neg_ll`` (and ``neg_ll_grad``, where given) at the full parameter
+    vector, within the parameters' declared ``bounds``, read from
+    ``region`` as they are when asked."""
+
+    def __init__(self, region: LikelihoodRegion) -> None:
+        self.region = region
+        # The gradients asked for, by the parameters' bytes
+        self._grad_memo: dict[bytes, npt.NDArray] = {}
+
+    def full_neg_ll(self, theta: npt.NDArray) -> float:
+        return float(self.region.neg_ll(theta))
+
+    def gives_gradient(self) -> bool:
+        """Whether ``neg_ll_gradient`` gives the gradient."""
+        return self.region.neg_ll_grad is not None
+
+    def neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
+        """The exact gradient of ``neg_ll`` at ``theta``, from
+        ``neg_ll_grad``; ``None`` without one."""
+        neg_ll_grad = self.region.neg_ll_grad
+        if neg_ll_grad is None:
+            return None
+        # Kept by the parameters' bytes, as the likelihood is
+        # (``_lr_raw_neg_ll``): a search asks for the same point again.
+        key = np.asarray(theta, dtype=float).tobytes()
+        kept = self._grad_memo
+        if key not in kept:
+            if len(kept) >= 4096:
+                kept.clear()
+            with np.errstate(all="ignore"):
+                kept[key] = np.asarray(
+                    neg_ll_grad(np.asarray(theta, dtype=float)),
+                    dtype=float,
+                )
+        return kept[key]
+
+    def declared_bounds(self) -> list[tuple[Any, Any]]:
+        return self.region._bounds
+
+    def limits(self) -> list[tuple[float, float]]:
+        # No data-derived limits: with covariates, the data do not bound a
+        # baseline's support parameter as they do a univariate one's.
+        return [
+            (-np.inf if lo is None else lo, np.inf if hi is None else hi)
+            for lo, hi in self.region._bounds
+        ]
 
 
 class LikelihoodRegion(LikelihoodRatioMixin):
@@ -151,42 +202,24 @@ class LikelihoodRegion(LikelihoodRatioMixin):
     def _user_fixed_idx(self) -> set:
         return self._held_idx
 
-    def _lr_lean_data(self) -> None:
-        return None
-
-    def _lr_full_neg_ll(self, theta: npt.NDArray) -> float:
-        return float(self.neg_ll(theta))
+    def _lr_problem(self) -> RegionProblem:
+        """The likelihood the searches move over (``RegionProblem``),
+        kept (dropped when the searches pickle, as every ``_lr_``
+        attribute is). The mixin's hooks (``_lr_full_neg_ll``,
+        ``_lr_lean_data``, ``_lr_declared_bounds``, ``_lr_limits``) ask
+        it."""
+        kept = self.__dict__.get("_lr_problem_kept")
+        if kept is None:
+            kept = self.__dict__["_lr_problem_kept"] = RegionProblem(self)
+        return kept
 
     def _lr_gives_gradient(self) -> bool:
-        return self.neg_ll_grad is not None
+        """``RegionProblem.gives_gradient``."""
+        return self._lr_problem().gives_gradient()
 
     def _lr_neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
-        if self.neg_ll_grad is None:
-            return None
-        # Kept by the parameters' bytes, as the likelihood is
-        # (``_lr_raw_neg_ll``): a search asks for the same point again.
-        key = np.asarray(theta, dtype=float).tobytes()
-        kept = self.__dict__.setdefault("_lr_grad_memo", {})
-        if key not in kept:
-            if len(kept) >= 4096:
-                kept.clear()
-            with np.errstate(all="ignore"):
-                kept[key] = np.asarray(
-                    self.neg_ll_grad(np.asarray(theta, dtype=float)),
-                    dtype=float,
-                )
-        return kept[key]
-
-    def _lr_declared_bounds(self) -> list[tuple[Any, Any]]:
-        return self._bounds
-
-    def _lr_limits(self) -> list[tuple[float, float]]:
-        # No data-derived limits: with covariates, the data do not bound a
-        # baseline's support parameter as they do a univariate one's.
-        return [
-            (-np.inf if lo is None else lo, np.inf if hi is None else hi)
-            for lo, hi in self._bounds
-        ]
+        """``RegionProblem.neg_ll_gradient``."""
+        return self._lr_problem().neg_ll_gradient(theta)
 
     def _free(self) -> list[int]:
         return [j for j in range(len(self.params)) if j not in self._held_idx]
