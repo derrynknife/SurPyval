@@ -204,26 +204,75 @@ def _read_durations(path):
     return {k: float(v) for k, v in durations.items()}
 
 
-def _balanced_parts(nodeids, durations, n):
+def _balanced_parts(nodeids, durations, n, units=None):
     """Each test's part (0-based) out of ``n``, balanced by time.
 
-    The longest tests are placed first, each in the part with the least
-    time so far (ties to the lower part). A test with no recorded time (a
-    new one) counts as the median recorded time. The order depends only on
+    ``units`` maps a test id to the unit it is placed with
+    (``_shared_unit``); a unit's tests go to one part, and its time is the
+    sum of theirs. A test not in ``units`` is a unit of its own. The
+    longest units are placed first, each in the part with the least time
+    so far (ties to the lower part). A test with no recorded time (a new
+    one) counts as the median recorded time. The order depends only on
     the ids and the times, so every xdist worker and the controller agree
     on the parts."""
+    units = units or {}
     default = statistics.median(durations.values()) if durations else 1.0
+    seconds: dict = {}
+    # (in a fixed order: a sum's last bit, and so the placing, would
+    # otherwise depend on the process's string hashing)
+    for i in sorted(set(nodeids)):
+        u = units.get(i, i)
+        seconds[u] = seconds.get(u, 0.0) + durations.get(i, default)
     timed = sorted(
-        ((durations.get(i, default), i) for i in set(nodeids)),
-        key=lambda t: (-t[0], t[1]),
+        ((t, u) for u, t in seconds.items()), key=lambda t: (-t[0], t[1])
     )
     load = [0.0] * n
-    part = {}
-    for seconds, nodeid in timed:
+    part_of_unit = {}
+    for t, u in timed:
         k = min(range(n), key=lambda j: (load[j], j))
-        part[nodeid] = k
-        load[k] += seconds
-    return part
+        part_of_unit[u] = k
+        load[k] += t
+    return {i: part_of_unit[units.get(i, i)] for i in set(nodeids)}
+
+
+# Modules whose parametrised tests share what they compute by parameter:
+# the option sweeps' property tests of one (case, bound) pair, one
+# parametrize id, read the bounds cached in the process (test_options.py).
+SHARED_BY_PARAMETER = ("surpyval/tests/conformance/test_options.py",)
+
+
+def _shared_unit(nodeid):
+    """The unit a test runs with: in a module of
+    :data:`SHARED_BY_PARAMETER`, every test with its parametrize id (so
+    one ``--shard`` part and, under ``--dist loadgroup``, one worker
+    computes what they share); otherwise the test itself. Read from the
+    id alone, as xdist's controller sees no marks."""
+    path, _, name = nodeid.partition("::")
+    if path in SHARED_BY_PARAMETER and "[" in name and name.endswith("]"):
+        return f"{path}::[{name[name.index('[') + 1:-1]}]"
+    return nodeid
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_xdist_make_scheduler(config, log):
+    """``--dist loadgroup``: xdist's groups, and each
+    :func:`_shared_unit` in one worker.
+
+    (xdist 3.8 marks a test's group by renaming it, which pytest 9.2
+    ignores, so its ``xdist_group`` marks group nothing there; a unit
+    here is read from the test id.)"""
+    if config.getvalue("dist") != "loadgroup":
+        return None
+    from xdist.scheduler import LoadGroupScheduling
+
+    class SharedUnits(LoadGroupScheduling):
+        def _split_scope(self, nodeid):
+            unit = _shared_unit(nodeid)
+            if unit != nodeid:
+                return unit
+            return super()._split_scope(nodeid)
+
+    return SharedUnits(config, log)
 
 
 @pytest.hookimpl(trylast=True)
@@ -236,7 +285,8 @@ def pytest_collection_modifyitems(config, items):
     in every process). Either way the xdist workers and the controller
     agree on the part, and every test falls in exactly one part.
     Parametrised cases of one test land in different parts, which spreads
-    the heavy families of cases."""
+    the heavy families of cases; the tests of one ``_shared_unit`` land
+    in one part, so what they share is computed once."""
     shard = config.getoption("--shard")
     if not shard:
         return
@@ -247,12 +297,12 @@ def pytest_collection_modifyitems(config, items):
     if not 1 <= k <= n:
         raise pytest.UsageError(f"--shard {shard}: K must be in 1..N")
     durations = _read_durations(config.getoption("--shard-durations"))
+    ids = [item.nodeid for item in items]
+    units = {i: _shared_unit(i) for i in ids}
     if durations is None:
-        parts = {
-            item.nodeid: zlib.crc32(item.nodeid.encode()) % n for item in items
-        }
+        parts = {i: zlib.crc32(u.encode()) % n for i, u in units.items()}
     else:
-        parts = _balanced_parts([item.nodeid for item in items], durations, n)
+        parts = _balanced_parts(ids, durations, n, units)
     keep, drop = [], []
     for item in items:
         (keep if parts[item.nodeid] == k - 1 else drop).append(item)

@@ -24,6 +24,10 @@ v0.32 (unreleased)
   Three studies that ran their replicates one at a time (the joint
   model's weight, the gauge's calibration, the competing-risks
   diagnostics) run them on every core, with the same numbers.
+- The option sweeps' property tests of one case's bound
+  (``test_options.py``) run in one ``--shard`` part and, with
+  ``--dist loadgroup`` (now in CI), in one worker, so each bound is
+  computed once for all of them. Every check still runs on every case.
 
 v0.31 (2 December 2026)
 -----------------------

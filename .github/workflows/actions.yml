@@ -129,7 +129,7 @@ jobs:
           MKL_NUM_THREADS: '1'
         run: >-
           python -m pytest surpyval/tests/conformance -m "not slow"
-          -n auto --timeout=2400 --timeout-method=thread
+          -n auto --dist loadgroup --timeout=2400 --timeout-method=thread
 
   # The test suite runs on the pull request into `main` -- the release --
   # and on nothing else (see the top of this file).
@@ -204,6 +204,12 @@ jobs:
         # minutes on its last tests), so the limit stops no sound test;
         # ``--durations=20`` lists the slowest in the log, to check it by.
         #
+        # ``--dist loadgroup`` runs the option sweeps' tests of one (case,
+        # bound) pair in one worker (the root conftest's
+        # ``_shared_unit``), as ``--shard`` keeps them in one part: they
+        # read the bounds one of them computed (test_options.py), which
+        # under ``--dist load`` each worker computed again.
+        #
         # One BLAS thread per xdist worker: with -n auto every worker's
         # BLAS started a thread per core, and the matrix exponentials of
         # the panel multi-state models ran many times slower (one test
@@ -218,7 +224,7 @@ jobs:
             ${{ matrix.python-version == '3.12'
             && '--cov=surpyval --cov-report=' || '' }}
         run: >-
-          python -m pytest -n auto --run-ml
+          python -m pytest -n auto --dist loadgroup --run-ml
           --shard=${{ matrix.shard }}/6 $ONLY_312
           --shard-durations=.github/test_durations.json
           --store-durations=test-durations-${{ matrix.python-version }}-${{ matrix.shard }}.json
