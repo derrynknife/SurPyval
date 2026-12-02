@@ -1990,7 +1990,8 @@ class LikelihoodProblem:
     search engine"): ``ParametricProblem`` is a plain parametric model's,
     ``RegionProblem`` a ``LikelihoodRegion``'s (a likelihood given as a
     function: the regression, frailty, Cox, proportional odds and
-    recurrent frailty models').
+    recurrent frailty models'), ``ExtendedProblem`` an offset,
+    limited-failure, zero-inflated or hazard-ratio model's.
     The engine's own code (the memo of likelihoods, the guard against a
     likelihood above the fit's, the coordinates, the walks and the region
     searches) stays with the searches.

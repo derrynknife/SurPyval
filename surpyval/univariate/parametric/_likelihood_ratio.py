@@ -356,9 +356,9 @@ class LikelihoodRatioMixin:
 
     def _lr_problem(self) -> LikelihoodProblem:
         """The likelihood the searches move over (``ParametricProblem``
-        for a plain parametric model; a ``LikelihoodRegion`` gives its
-        own), kept on the model (dropped when it pickles, as every ``_lr_``
-        attribute is)."""
+        for a plain parametric model; ``LikelihoodRegion`` and
+        ``ExtendedLikelihoodRatio`` give their own), kept on the model
+        (dropped when it pickles, as every ``_lr_`` attribute is)."""
         kept = self.__dict__.get("_lr_problem_kept")
         if kept is None:
             kept = self.__dict__["_lr_problem_kept"] = ParametricProblem(self)
