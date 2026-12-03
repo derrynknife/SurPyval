@@ -42,7 +42,7 @@ What a snapshot holds
     Every likelihood-ratio bound the registry declares (``method="lr"``,
     the nightly ones too), on the case's fit, at each ``alpha_ci`` of the
     conformance sweep (``ALPHAS``: 0.01, 0.05 and 0.2) and each side (and,
-    after those, one-sided at 0.6 and 0.9 and every side at 1e-10), in
+    after those, one-sided at 0.8 and 0.95 and every side at 1e-10), in
     one fixed order on one fitted model per case, as ``test_options.py``
     sweeps them; with each call's seconds beside the snapshot
     (``lr-seconds``, which ``compare`` does not read). A change to the
@@ -366,8 +366,10 @@ def _is_lr(spec) -> bool:
 
 
 #: The levels ``record --lr`` adds to the conformance sweep's
-#: (``ALPHAS``): one-sided levels beyond one half, and a tiny level.
-_LR_BEYOND_HALF = (0.6, 0.9)
+#: (``ALPHAS``): one-sided levels beyond one half, the sweep's 0.2 and
+#: 0.05 mirrored (a lower bound at 0.8 is the upper at 0.2, so each can
+#: be checked against the sweep's own), and a tiny level.
+_LR_BEYOND_HALF = (0.8, 0.95)
 _LR_TINY = 1e-10
 
 
