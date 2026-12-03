@@ -41,7 +41,8 @@ What a snapshot holds
 ``lr`` (``record --lr``, in place of the rest)
     Every likelihood-ratio bound the registry declares (``method="lr"``,
     the nightly ones too), on the case's fit, at each ``alpha_ci`` of the
-    conformance sweep (``ALPHAS``: 0.01, 0.05 and 0.2) and each side, in
+    conformance sweep (``ALPHAS``: 0.01, 0.05 and 0.2) and each side (and,
+    after those, one-sided at 0.6 and 0.9 and every side at 1e-10), in
     one fixed order on one fitted model per case, as ``test_options.py``
     sweeps them; with each call's seconds beside the snapshot
     (``lr-seconds``, which ``compare`` does not read). A change to the
@@ -364,14 +365,21 @@ def _is_lr(spec) -> bool:
     return str(spec.kwargs.get("method", "")).lower() in _LR_METHODS
 
 
+#: The levels ``record --lr`` adds to the conformance sweep's
+#: (``ALPHAS``): one-sided levels beyond one half, and a tiny level.
+_LR_BEYOND_HALF = (0.6, 0.9)
+_LR_TINY = 1e-10
+
+
 def _lr_bounds(case, model) -> tuple[dict, dict]:
     """Every likelihood-ratio bound of ``case`` (``_is_lr``), at each
-    level of the conformance sweep and each side, and each call's
-    seconds."""
+    level of the conformance sweep and each side; then, once every bound
+    of the sweep is recorded (so that those are recorded as before), each
+    one-sided at ``_LR_BEYOND_HALF`` and every side at ``_LR_TINY``; and
+    each call's seconds."""
     from surpyval.tests.conformance import registry as reg
 
-    out: dict = {}
-    seconds: dict = {}
+    calls = []
     for spec in case.bounds:
         if not _is_lr(spec):
             continue
@@ -382,8 +390,20 @@ def _lr_bounds(case, model) -> tuple[dict, dict]:
             curves = [(f, e) for f in names for e in causes]
         else:
             curves = [(None, None)]
-        for alpha in reg.ALPHAS:
-            for side in sides:
+        sweep = [(a, side) for a in reg.ALPHAS for side in sides]
+        beyond = [
+            (a, side)
+            for a in _LR_BEYOND_HALF
+            for side in sides
+            if side in ("lower", "upper")
+        ]
+        beyond += [(_LR_TINY, side) for side in sides]
+        calls.append((spec, curves, (sweep, beyond)))
+    out: dict = {}
+    seconds: dict = {}
+    for which in (0, 1):
+        for spec, curves, levels in calls:
+            for alpha, side in levels[which]:
                 for fname, event in curves:
                     key = f"{spec.name}|{alpha}|{side}|{fname}|{event}"
                     start = time.perf_counter()

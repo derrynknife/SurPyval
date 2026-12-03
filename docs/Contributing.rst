@@ -272,7 +272,8 @@ workers; ``--full`` adds the likelihood-ratio bounds the conformance suite
 runs only in the full suite, about two minutes more). ``--lr`` records,
 in place of all that, every likelihood-ratio bound the registry declares
 at each level of the option sweep (``alpha_ci`` of 0.01, 0.05 and 0.2)
-and each side, with each call's seconds beside it, which ``compare``
+and each side, then one-sided at 0.6 and 0.9 (a bound on the far side of
+the estimate) and every side at 1e-10 (a critical value far out), with each call's seconds beside it, which ``compare``
 leaves out: a change to the likelihood-ratio searches compares these.
 They take hours (about 11,000 s of work, an hour and a half on two
 cores), so record them with ``--parts``, which keeps each case's record
