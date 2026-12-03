@@ -29,7 +29,7 @@ v0.32 (unreleased)
   those levels, within budgets on the likelihoods they ask for and on
   their time.
 - ``snapshot.py record --lr`` also records each likelihood-ratio bound
-  one-sided at ``alpha_ci`` 0.6 and 0.9 and every side at 1e-10, after
+  one-sided at ``alpha_ci`` 0.8 and 0.95 and every side at 1e-10, after
   the option sweep's levels (which it records as before).
 - ``snapshot.py record --parts DIR`` keeps each case's record as it
   finishes and goes on where a stopped run left off, so the hours of an
