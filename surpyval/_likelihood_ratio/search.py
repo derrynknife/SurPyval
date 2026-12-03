@@ -1981,6 +1981,21 @@ class _PsiBoundSearch:
         return np.nan
 
 
+def signed_side(alpha_ci: float, bound: str) -> tuple[float, str]:
+    """The level and side a likelihood-ratio bound is searched at: as
+    asked, but for a one-sided bound at ``alpha_ci`` above one half,
+    which is on the far side of the estimate, the other side's bound at
+    ``1 - alpha_ci`` (exact there). That is where the signed root of the
+    deviance, ``sign(theta_hat - theta) * sqrt(D)``, reaches
+    ``z(1 - alpha_ci)``, which is negative; and where the Wald bounds
+    put it (a lower bound at 0.6 is the upper at 0.4). Squaring
+    ``z(1 - alpha_ci)`` alone lost the sign: the lower bound at 0.6 came
+    out as the lower at 0.4, below the estimate."""
+    if bound in ("lower", "upper") and alpha_ci > 0.5:
+        return 1.0 - alpha_ci, "upper" if bound == "lower" else "lower"
+    return alpha_ci, bound
+
+
 def critical_value(alpha_ci: float, bound: str) -> float:
     """The chi-squared (one degree of freedom) critical value of a
     likelihood-ratio bound at ``alpha_ci``: ``z(1 - tail) ** 2``, where

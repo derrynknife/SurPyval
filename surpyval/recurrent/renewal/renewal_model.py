@@ -2669,7 +2669,11 @@ class RenewalModel(
             return super().param_cb(name, alpha_ci, bound)
         self._check_fitted()
         check_alpha_ci(alpha_ci)
-        alpha, signs = bound_signs(alpha_ci, bound)
+        from surpyval._likelihood_ratio.search import signed_side
+
+        # A one-sided bound beyond one half is the other side's at
+        # 1 - alpha_ci, as every likelihood-ratio search has it
+        alpha, signs = bound_signs(*signed_side(alpha_ci, bound))
         crit = float(chi2.ppf(1.0 - 2.0 * alpha, 1)) if alpha < 0.5 else 0.0
         lower, upper = self._restoration_bounds
         if edge is None:

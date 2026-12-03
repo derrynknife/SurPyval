@@ -4552,6 +4552,11 @@ class Parametric(
         infinite, and the lower bound is the least over the region's
         slice at ``lfp_p = 1``.
         """
+        from surpyval._likelihood_ratio.search import signed_side
+
+        # (a one-sided bound beyond one half is the other side's: the
+        # infinite upper end below is then the lower asked for)
+        alpha_ci, bound = signed_side(alpha_ci, bound)
         self._ensure_surv_data()
         extended = self._lr_extended()
         fns: list[Callable[..., Any]]

@@ -892,3 +892,89 @@ def test_652_lr_hf_band_far_in_the_tail_contains_the_estimate():
     assert np.all(Hf < upper) and np.all(upper < band[:, 1])
     lower = no_warnings(model.cb, x, on="Hf", method="lr", bound="lower")
     assert np.all(band[:, 0] < lower) and np.all(lower < Hf)
+
+
+# ---------------------------------------------------------------------------
+# A one-sided bound beyond one half
+# ---------------------------------------------------------------------------
+def _fresh(name):
+    case = CASE_BY_NAME[name]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return case.fit(case.data())
+
+
+_BEYOND_HALF = [
+    # (case, the call at (alpha_ci, bound), the estimate it bounds)
+    (
+        "Weibull",
+        lambda m, a, b: m.param_cb("alpha", a, b, method="lr"),
+        lambda m: m.params[0],
+    ),
+    (
+        "Weibull",
+        lambda m, a, b: m.cb(5.0, alpha_ci=a, bound=b, method="lr"),
+        lambda m: m.sf(5.0),
+    ),
+    (
+        "Weibull",
+        lambda m, a, b: m.quantile_cb(0.1, alpha_ci=a, bound=b, method="lr"),
+        lambda m: m.qf(0.1),
+    ),
+    (
+        "Weibull[lfp]",
+        lambda m, a, b: m.param_cb("lfp_p", a, b, method="lr"),
+        lambda m: m.lfp_p,
+    ),
+    (
+        "WeibullPH",
+        lambda m, a, b: m.param_cb("alpha", a, b, method="lr"),
+        lambda m: m.params[0],
+    ),
+    (
+        "WeibullPH",
+        lambda m, a, b: m.cb(5.0, m_Z(m), alpha_ci=a, bound=b, method="lr"),
+        lambda m: m.sf(5.0, m_Z(m)),
+    ),
+    (
+        # (a LikelihoodRegion's: ``profile_interval``)
+        "ProportionalOdds",
+        lambda m, a, b: m.param_cb("coef_1", a, b, method="lr"),
+        lambda m: m.params[1],
+    ),
+    (
+        "WeibullEquivalence",
+        lambda m, a, b: m.param_cb("k", a, b, method="lr"),
+        lambda m: m.k,
+    ),
+]
+
+
+def m_Z(model):
+    return np.zeros((1, model._n_covariates()))
+
+
+@pytest.mark.parametrize("case, call, estimate", _BEYOND_HALF)
+def test_one_sided_beyond_one_half_is_the_far_side(case, call, estimate):
+    # A one-sided bound at alpha_ci above one half is on the far side of
+    # the estimate, where the signed root of the deviance reaches
+    # z(1 - alpha_ci) < 0, as the Wald bounds have it: the lower bound at
+    # 0.6 is the upper at 0.4. Squaring z(1 - alpha_ci) lost the sign:
+    # a Weibull's lower bound on alpha at 0.6 was its lower bound at 0.4,
+    # below the estimate.
+    for alpha in (0.6, 0.9):
+        for side, other in (("lower", "upper"), ("upper", "lower")):
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                far = np.ravel(call(_fresh(case), alpha, side))
+                near = np.ravel(call(_fresh(case), 1.0 - alpha, other))
+            np.testing.assert_array_equal(far, near)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = _fresh(case)
+        hat = float(np.ravel(estimate(model))[0])
+        lower = float(np.ravel(call(model, 0.6, "lower"))[0])
+        upper = float(np.ravel(call(model, 0.6, "upper"))[0])
+    # On the far side: the lower bound at 0.6 at or above the estimate,
+    # and the upper at or below it
+    assert upper <= hat <= lower

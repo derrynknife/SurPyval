@@ -48,6 +48,7 @@ from surpyval._likelihood_ratio.search import (
     _LRPath,
     _PsiBoundSearch,
     critical_value,
+    signed_side,
 )
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import caller_stacklevel
@@ -752,6 +753,7 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
         check_option("bound", bound, BOUNDS)
         check_option("on", on, CB_ON)
+        alpha_ci, bound = signed_side(alpha_ci, bound)
         if self._lr_corner(critical_value(alpha_ci, bound)):
             self._warn_corner(f"{on} at each time")
             t = onp.atleast_1d(t)
@@ -767,6 +769,7 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
         what: str,
         scale: tuple | None = None,
     ) -> npt.NDArray:
+        alpha_ci, bound = signed_side(alpha_ci, bound)
         if self._lr_corner(critical_value(alpha_ci, bound)):
             self._warn_corner(what)
             n = len(fns)

@@ -29,6 +29,7 @@ from surpyval._likelihood_ratio.search import (
     critical_value,
     lr_gradient_in,
     lr_walk,
+    signed_side,
     warn_unsettled,
 )
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
@@ -1289,6 +1290,7 @@ def profile_interval(
         if name not in fixed:
             value = np.nan
         return np.array([value, value] if bound == "two-sided" else [value])
+    alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     found = search.param_sides(idx, critical_value(alpha_ci, bound), want)
     for which, w, value in zip(("lower", "upper"), want, found):
@@ -1329,6 +1331,7 @@ def cb_lr(
     n = max(t.size, rows.shape[0])
     t = np.broadcast_to(t, (n,)).copy()
     rows = np.ascontiguousarray(np.broadcast_to(rows, (n, rows.shape[1])))
+    alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
 
@@ -1394,6 +1397,7 @@ def cb_tvc_lr(
     bound is the estimate, as the Wald bound's; a missing time is
     ``nan``."""
     on = {"R": "sf", "F": "ff"}.get(on, on)
+    alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
     t = np.asarray(x, dtype=float).reshape(-1)
@@ -1443,6 +1447,7 @@ def quantile_cb_lr(
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
     lower, upper, failed, unsettled = search.quantiles(
@@ -1481,6 +1486,7 @@ def window_cb_lr(
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
     H_hat = np.asarray(
@@ -1528,6 +1534,7 @@ def mean_cb_lr(
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
     with ignoring_warnings():

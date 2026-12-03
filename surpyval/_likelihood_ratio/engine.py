@@ -44,6 +44,7 @@ from surpyval._likelihood_ratio.search import (
     central_gradient,
     critical_value,
     lr_gradient_in,
+    signed_side,
     warn_unsettled,
 )
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
@@ -490,6 +491,7 @@ class LikelihoodRatioSearches:
         searches = self if extended is None else extended
 
         check_option("bound", bound, BOUNDS)
+        alpha_ci, bound = signed_side(alpha_ci, bound)
         if self._is_fixed_param(name):
             # A parameter fixed at fit time is known, not estimated: the
             # degenerate interval at its value, as the Wald method gives
@@ -741,6 +743,7 @@ class LikelihoodRatioSearches:
         extended = self._lr_extended()
         if extended is not None:
             return extended._summary_cb_lr(fns, alpha_ci, bound, what, scale)
+        alpha_ci, bound = signed_side(alpha_ci, bound)
         crit = critical_value(alpha_ci, bound)
         want_lower = bound in ("two-sided", "lower")
         want_upper = bound in ("two-sided", "upper")
@@ -894,6 +897,7 @@ class LikelihoodRatioSearches:
         if extended is not None:
             return extended._cb_lr(t, on, alpha_ci, bound)
         check_option("bound", bound, BOUNDS)
+        alpha_ci, bound = signed_side(alpha_ci, bound)
         check_option("on", on, CB_ON)
 
         crit = critical_value(alpha_ci, bound)

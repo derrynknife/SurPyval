@@ -2142,8 +2142,12 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         return _profile(self.dist, d, float(k))[0]
 
     def _k_lr_bound(self, alpha_ci: float, bound: str) -> Any:
-        from surpyval._likelihood_ratio.search import critical_value
+        from surpyval._likelihood_ratio.search import (
+            critical_value,
+            signed_side,
+        )
 
+        alpha_ci, bound = signed_side(alpha_ci, bound)
         crit = critical_value(alpha_ci, bound)
         ll_hat = -self.neg_ll()
         k_hat = self.k
