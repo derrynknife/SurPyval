@@ -23,6 +23,7 @@ import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize
 from scipy.special import expit
+from scipy.special import ndtri as z
 
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -1978,6 +1979,14 @@ class _PsiBoundSearch:
             self.unsettled.add(far_psi)
             return far_psi
         return np.nan
+
+
+def critical_value(alpha_ci: float, bound: str) -> float:
+    """The chi-squared (one degree of freedom) critical value of a
+    likelihood-ratio bound at ``alpha_ci``: ``z(1 - tail) ** 2``, where
+    one side of a two-sided bound takes ``tail = alpha_ci / 2``."""
+    tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
+    return float(z(1.0 - tail) ** 2)
 
 
 class LikelihoodProblem:

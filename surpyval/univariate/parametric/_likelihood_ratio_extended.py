@@ -38,7 +38,6 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq
-from scipy.special import ndtri as z
 
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.search import (
@@ -48,6 +47,7 @@ from surpyval._likelihood_ratio.search import (
     _LRCoord,
     _LRPath,
     _PsiBoundSearch,
+    critical_value,
 )
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import caller_stacklevel
@@ -60,14 +60,6 @@ _LR_ON_EDGE = 1e-3
 #: The most points ``ExtendedLikelihoodRatio._towards_limit`` solves on
 #: the offset's profile, at ``spread * 10**k`` below its estimate.
 _LR_LIMIT_RUNGS = 8
-
-
-def critical_value(alpha_ci: float, bound: str) -> float:
-    """The chi-squared critical value of a bound at ``alpha_ci``: one
-    degree of freedom, at ``2 alpha_ci`` for a one-sided bound."""
-    if bound == "two-sided":
-        return float(z(1.0 - alpha_ci / 2.0) ** 2)
-    return float(z(1.0 - alpha_ci) ** 2)
 
 
 #: The first step of that walk where the parameter has no Wald standard
