@@ -11,6 +11,21 @@ v0.32 (unreleased)
   correction is undefined (``n <= k + 1``), as on every other model
   (``corrected_aic``); it was ``inf``. Elsewhere the values are the same.
 
+**Fixed.**
+
+- A one-sided likelihood-ratio bound at ``alpha_ci`` above one half
+  (``method="lr"`` on ``param_cb``, ``cb``, ``quantile_cb``,
+  ``mean_cb`` and the other summary bounds, of the parametric,
+  regression, frailty, Cox, proportional odds and equivalence models,
+  and a renewal model's restoration parameter, which gave the estimate)
+  was the same side's bound at ``1 - alpha_ci``, on the near side of the
+  estimate: a Weibull's lower bound on ``alpha`` at 0.6 was 10.0004, its
+  lower bound at 0.4, below the estimate 10.315. It is now on the far
+  side, where the signed root of the deviance reaches
+  ``z(1 - alpha_ci)``, as the Wald bounds have it: the lower bound at
+  0.6 is the upper at 0.4 (10.640). Levels of 0.5 or below are
+  unchanged.
+
 **Maintenance.**
 
 - Each pytest-xdist worker runs BLAS on one thread, as CI does (the root
