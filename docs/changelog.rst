@@ -49,6 +49,20 @@ v0.32 (unreleased)
   Weibull's 99% upper bound on ``beta`` 28071 → ``inf``. Other bounds of
   these models move by less than 2.5e-3 (relative), each out to the
   region's extreme.
+- A likelihood-ratio band or summary bound could be the extreme of
+  another piece of the likelihood region than the one that holds the
+  estimate: the searches started from the points of the parameters'
+  walks, and a walk can leave the box of the other parameters'
+  intervals, which holds that piece (an offset Gamma's rate walked down
+  to 0 found its profile's minimum with the offset on the first failure,
+  where the likelihood is unbounded). The walks' points are now held in
+  the box, as the searches' other starts are. On the conformance
+  fixture, an offset Gamma's 80% one-sided upper bounds on ``qf(0.5)``,
+  ``qf(0.8)``, ``qf(0.95)`` and the mean were 29.43, 116.09, 300.53 and
+  75.64, and are 14.573, 19.730, 27.589 and 15.446; its lower bound on
+  ``qf(0.2)`` 8.308 → 9.383; and its 80% one-sided bands at t = 9, 13
+  and 18 move in likewise (``sf(18)`` upper 0.610 → 0.271). Each is now
+  the first crossing of the function's profile from the estimate.
 
 **Maintenance.**
 

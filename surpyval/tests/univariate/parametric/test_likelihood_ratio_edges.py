@@ -1292,3 +1292,37 @@ def test_expo_weibull_limit_sides_run_along_the_valley():
     assert np.all(np.diff([theta[2] for theta in members]) < 0)
     assert beta[1] == np.inf and mu[0] == 0.0
     assert np.isfinite(beta[0]) and np.isfinite(mu[1])
+
+
+def test_a_band_stays_in_the_piece_of_the_region_with_the_estimate():
+    # The searches run in the box of the parameters' intervals, which
+    # holds the piece of the region that holds the estimate. An offset
+    # Gamma's region has a second piece at its offset's corner (the
+    # offset on the first failure, a shape below 1: the likelihood there
+    # is unbounded), and the walk of the rate down to 0 found its profile
+    # minimum there, outside the offset's interval. The search for the
+    # extreme from that walk's deepest point ended in that piece: the
+    # 80% one-sided qf(0.5) upper bound was 29.43, where the piece that
+    # holds the estimate reaches 14.57 (its profile deviance's first
+    # crossing of the critical value, by lr_reference).
+    model = _fresh("Gamma[offset]")
+    kept = []
+    run = search._PsiBoundSearch.run
+
+    def keep(self, *args, **kwargs):
+        out = run(self, *args, **kwargs)
+        kept.append(self)
+        return out
+
+    with warnings.catch_warnings(), pytest.MonkeyPatch.context() as mp:
+        warnings.simplefilter("ignore")
+        mp.setattr(search._PsiBoundSearch, "run", keep)
+        upper = model.quantile_cb(
+            [0.5], alpha_ci=0.2, bound="upper", method="lr"
+        )
+    assert 14.5 < upper[0] < 14.6
+    (found,) = kept
+    for _, u in found.known + found.reached:
+        np.testing.assert_array_equal(
+            u, model._lr_extended()._lr_start(u, found.box)
+        )
