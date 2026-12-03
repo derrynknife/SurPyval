@@ -13,6 +13,12 @@ v0.32 (unreleased)
 
 **Maintenance.**
 
+- Each pytest-xdist worker runs BLAS on one thread, as CI does (the root
+  ``conftest.py``, through ``threadpoolctl``): with ``-n`` every worker's
+  BLAS started a thread per core, which made likelihood-ratio bounds
+  about four times slower on a loaded machine and could change a sum's
+  last bits between local runs and CI. A run without ``-n``, or with a
+  pool size set in the environment, is left alone.
 - The likelihood-ratio searches have guard rails before they move behind
   one engine: ``scripts/refactor/snapshot.py record --lr`` records every
   likelihood-ratio bound of the conformance registry at 80, 95 and 99%,
