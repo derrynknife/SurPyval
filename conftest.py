@@ -75,6 +75,7 @@ the run dies on "unrecognized arguments".
 
 import doctest
 import json
+import os
 import statistics
 import sys
 import zlib
@@ -185,9 +186,44 @@ def pytest_addoption(parser):
     )
 
 
+#: The environment variables that set a BLAS or OpenMP pool's size; one
+#: set by the person running the tests is left as they set it.
+BLAS_THREAD_VARIABLES = (
+    "OMP_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "BLIS_NUM_THREADS",
+)
+
+
+def _pin_blas_in_xdist_worker(config):
+    """One BLAS thread in each pytest-xdist worker, as CI runs.
+
+    With ``-n``, every worker's BLAS would start a thread per core: four
+    workers on four cores ran about sixteen threads, which made a
+    likelihood-ratio bound about four times slower (1.06 s against
+    0.25 s for one Weibull bound), and the thread count can change a
+    sum's last bits between a local run and CI. A run without ``-n`` is
+    left alone (one process may use every core), as is a pool size the
+    person running the tests set. ``threadpoolctl`` limits the pools at
+    run time, after numpy has loaded; without it nothing changes.
+    """
+    if not hasattr(config, "workerinput"):
+        return
+    if any(os.environ.get(name) for name in BLAS_THREAD_VARIABLES):
+        return
+    try:
+        from threadpoolctl import threadpool_limits
+    except ImportError:
+        return
+    # Kept on the config so the limit holds for the worker's whole run.
+    config._blas_limits = threadpool_limits(limits=1)
+
+
 def pytest_configure(config):
     if config.getoption("--doctest-force-numeric"):
         doctest.OutputChecker.check_output = _forced_check_output
+    _pin_blas_in_xdist_worker(config)
 
 
 def _read_durations(path):
