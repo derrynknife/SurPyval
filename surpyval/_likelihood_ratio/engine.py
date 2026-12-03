@@ -26,7 +26,6 @@ from scipy.optimize import (
     minimize_scalar,
 )
 from scipy.special import expit
-from scipy.special import ndtri as z
 
 from surpyval._likelihood_ratio.search import (
     _LN_MAX,
@@ -43,6 +42,7 @@ from surpyval._likelihood_ratio.search import (
     _scaled_bounds,
     _wald_sd,
     central_gradient,
+    critical_value,
     lr_gradient_in,
     warn_unsettled,
 )
@@ -498,10 +498,7 @@ class LikelihoodRatioSearches:
             if bound == "two-sided":
                 return np.array([value, value])
             return np.array([value])
-        if bound == "two-sided":
-            crit = z(1.0 - alpha_ci / 2.0) ** 2
-        else:
-            crit = z(1.0 - alpha_ci) ** 2
+        crit = critical_value(alpha_ci, bound)
 
         def solve_side(direction: Any) -> Any:
             value = searches._lr_param_side(idx, crit, direction)
@@ -744,10 +741,7 @@ class LikelihoodRatioSearches:
         extended = self._lr_extended()
         if extended is not None:
             return extended._summary_cb_lr(fns, alpha_ci, bound, what, scale)
-        if bound == "two-sided":
-            crit = z(1.0 - alpha_ci / 2.0) ** 2
-        else:
-            crit = z(1.0 - alpha_ci) ** 2
+        crit = critical_value(alpha_ci, bound)
         want_lower = bound in ("two-sided", "lower")
         want_upper = bound in ("two-sided", "upper")
         theta_hat = np.array(self.params, dtype=float)
@@ -902,10 +896,7 @@ class LikelihoodRatioSearches:
         check_option("bound", bound, BOUNDS)
         check_option("on", on, CB_ON)
 
-        if bound == "two-sided":
-            crit = z(1.0 - alpha_ci / 2.0) ** 2
-        else:
-            crit = z(1.0 - alpha_ci) ** 2
+        crit = critical_value(alpha_ci, bound)
 
         t = np.atleast_1d(t).astype(float)
         theta_hat = np.array(self.params, dtype=float)
@@ -1518,7 +1509,7 @@ class LikelihoodRatioSearches:
         level = alpha_ci if bound == "two-sided" else 2.0 * alpha_ci
         if not 0 < level < 1:
             return None
-        crit = z(1.0 - level / 2.0) ** 2
+        crit = critical_value(level, "two-sided")
         with ignoring_warnings():
             ends = np.array(
                 [self._lr_param_side(j, crit, d) for d in (-1.0, 1.0)]

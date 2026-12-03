@@ -20,13 +20,13 @@ from typing import TYPE_CHECKING, Any, cast
 import autograd.numpy as np
 import numpy.typing as npt
 from scipy.special import expit
-from scipy.special import ndtri as z
 
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.search import (
     LikelihoodProblem,
     LRPath,
     central_gradient,
+    critical_value,
     lr_gradient_in,
     lr_walk,
     warn_unsettled,
@@ -75,14 +75,6 @@ def is_lr(method: str | None) -> bool:
             "'likelihood-ratio' and 'profile' also mean 'lr'.",
         )
     return False
-
-
-def critical_value(alpha_ci: float, bound: str) -> float:
-    """The chi-squared (one degree of freedom) critical value of a
-    likelihood-ratio bound at ``alpha_ci``: one side of a two-sided bound
-    takes ``alpha_ci / 2``."""
-    tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
-    return float(z(1.0 - tail) ** 2)
 
 
 class RegionProblem(LikelihoodProblem):
