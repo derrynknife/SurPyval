@@ -24,8 +24,10 @@ def weibull():
 
 def _deviance(model, theta):
     return 2.0 * (
-        model._lr_neg_ll(np.asarray(theta, dtype=float))
-        - model._lr_neg_ll(np.asarray(model.params, dtype=float))
+        model._lr_searches()._lr_neg_ll(np.asarray(theta, dtype=float))
+        - model._lr_searches()._lr_neg_ll(
+            np.asarray(model.params, dtype=float)
+        )
     )
 
 
@@ -143,14 +145,16 @@ def test_non_finite_values_round_trip():
 
 def test_a_ray_that_misses_is_nan_with_a_warning(weibull, monkeypatch):
     model = sp.Weibull.fit(X, c=C)
-    real = type(model)._lr_crossing
+    real = type(model._lr_searches())._lr_crossing
     calls = {"n": 0}
 
     def flaky(excess, u_hat, d, crit):
         calls["n"] += 1
         return None if calls["n"] == 3 else real(excess, u_hat, d, crit)
 
-    monkeypatch.setattr(type(model), "_lr_crossing", staticmethod(flaky))
+    monkeypatch.setattr(
+        type(model._lr_searches()), "_lr_crossing", staticmethod(flaky)
+    )
     with pytest.warns(RuntimeWarning, match="1 of the 20 rays"):
         contour = model.likelihood_contour(n_points=20)
     assert not contour.closed

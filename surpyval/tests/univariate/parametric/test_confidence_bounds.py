@@ -317,7 +317,7 @@ def _deviance_at(model, name, value):
             model.surv_data, *model.params, model.gamma, model.f0, model.lfp_p
         )
     )
-    return 2.0 * (model._profile_neg_ll(idx, value) - nll_hat)
+    return 2.0 * (model._lr_searches()._profile_neg_ll(idx, value) - nll_hat)
 
 
 @pytest.mark.parametrize("name", ["alpha", "beta"])

@@ -262,14 +262,16 @@ def likelihood_contour(
     free = _free_params(model)
     model._ensure_surv_data()
     crit = float(-2.0 * np.log(alpha_ci))
-    coords, _ = model._lr_coords()
-    excess, u_hat, nll_hat = model._lr_ray_excess(free, crit)
+    # The model's likelihood-ratio searches (``ParametricSearches``)
+    searches = model._lr_searches()
+    coords, _ = searches._lr_coords()
+    excess, u_hat, nll_hat = searches._lr_ray_excess(free, crit)
     if not np.isfinite(nll_hat):
         raise ValueError(
             "The log-likelihood at the fitted parameters is not finite, "
             "so there is no likelihood contour about them."
         )
-    L = model._lr_wald_factor(free)
+    L = searches._lr_wald_factor(free)
     if L is None:
         # No positive definite covariance: rays evenly spaced in the
         # search coordinates themselves.
@@ -284,7 +286,7 @@ def likelihood_contour(
         for k in range(int(n_points)):
             angle = 2.0 * np.pi * k / n_points
             d = L @ np.array([np.cos(angle), np.sin(angle)])
-            r = model._lr_crossing(excess, u_hat, d, crit)
+            r = searches._lr_crossing(excess, u_hat, d, crit)
             if r is None:
                 missed += 1
                 rows.append((angle, np.full(2, np.nan)))
@@ -299,12 +301,12 @@ def likelihood_contour(
         for k, j in enumerate(free):
             o = free[1 - k]
             for s, direction in enumerate((-1.0, 1.0)):
-                v = float(model._lr_param_side(j, crit, direction))
+                v = float(searches._lr_param_side(j, crit, direction))
                 bounds[k, s] = v
                 if not np.isfinite(v) or v in (coords[j].lo, coords[j].hi):
                     continue
                 path = _LRPath()
-                model._profile_neg_ll(j, v, path=path)
+                searches._profile_neg_ll(j, v, path=path)
                 if not path.u:
                     continue
                 theta = np.empty(2)

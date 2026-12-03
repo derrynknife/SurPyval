@@ -43,7 +43,9 @@ def model(reference):
 
 
 def _loglik(model, points):
-    return np.array([-model._lr_neg_ll(np.asarray(p)) for p in points])
+    return np.array(
+        [-model._lr_searches()._lr_neg_ll(np.asarray(p)) for p in points]
+    )
 
 
 LEVELS = ["0.1", "0.05"]
@@ -54,7 +56,7 @@ def test_estimate_matches_r(reference, model):
     np.testing.assert_allclose(
         model.params, [mle["alpha"], mle["beta"]], rtol=1e-6
     )
-    assert -model._lr_neg_ll(model.params) == pytest.approx(
+    assert -model._lr_searches()._lr_neg_ll(model.params) == pytest.approx(
         mle["log_likelihood"], abs=1e-8
     )
 
