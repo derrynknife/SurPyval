@@ -21,15 +21,13 @@ from scipy.special import ndtri as z
 from scipy.stats import poisson
 
 import surpyval as surv
-import surpyval.univariate.parametric._likelihood_ratio as likelihood_ratio
-from surpyval._likelihood_ratio import search
+from surpyval._likelihood_ratio import engine, search
 from surpyval.tests._helpers import (
     fresh_conformance_fit,
     neg_ll_at,
     no_warnings,
 )
 from surpyval.tests.conformance.registry import CASE_BY_NAME
-from surpyval.univariate.parametric import _likelihood_ratio
 
 CRIT_95 = z(0.975) ** 2
 CRIT_80 = z(0.9) ** 2
@@ -110,9 +108,9 @@ def test_nb_profile_of_r_levels_off_at_the_shifted_poisson(nb):
     assert limit == pytest.approx(2.34507, abs=1e-4)
     assert CRIT_80 < limit < CRIT_95
     # The profile itself reaches it (it was 2.43 of rounding at 1e16).
-    assert 2 * (nb._profile_neg_ll(0, 1e8) - nll_hat) == pytest.approx(
-        limit, abs=1e-5
-    )
+    assert 2 * (
+        nb._lr_searches()._profile_neg_ll(0, 1e8) - nll_hat
+    ) == pytest.approx(limit, abs=1e-5)
 
 
 def test_nb_upper_bound_on_r_is_infinite_where_the_limit_is_inside(nb):
@@ -324,11 +322,13 @@ def test_ew_profile_follows_its_valleys(ew, name, value, want):
     # param_cb solves it; the value is that of 49 restarts of
     # Nelder-Mead over a grid of starts (_brute_profile), recorded.
     idx = ew.dist.param_map[name]
-    coord = ew._lr_coords()[0][idx]
-    path = likelihood_ratio._LRPath()
+    coord = ew._lr_searches()._lr_coords()[0][idx]
+    path = search._LRPath()
     nll_hat = neg_ll_at(ew, ew.params)
     for w in np.linspace(coord.to_u(ew.params[idx]), coord.to_u(value), 25):
-        nll = ew._profile_neg_ll(idx, coord.from_u(w), path=path)
+        nll = ew._lr_searches()._profile_neg_ll(
+            idx, coord.from_u(w), path=path
+        )
     assert 2 * (nll - nll_hat) == pytest.approx(want, abs=1e-3)
 
 
@@ -490,7 +490,7 @@ def _ew_check(ew, bound, direction, crit, x_of, **held):
     # against the 54% (0.849 for 0.552) of #601
     assert direction * (bound - extreme) >= -1e-5 * abs(extreme)
     if direction * (bound - extreme) > 0:
-        assert excess(bound) <= 2 * likelihood_ratio._LR_NOISE
+        assert excess(bound) <= 2 * search._LR_NOISE
     return extreme
 
 
@@ -563,16 +563,14 @@ def test_601_unsettled_bound_warns_once_at_the_caller(monkeypatch):
     model = fresh_conformance_fit("Weibull")
     expected = model.cb([4.0, 8.0], method="lr")
     model = fresh_conformance_fit("Weibull")
-    far = likelihood_ratio._PsiBoundSearch.extreme_far
+    far = search._PsiBoundSearch.extreme_far
 
     def unsettled(self, *args, **kwargs):
         x = far(self, *args, **kwargs)
         self.converged = False
         return x
 
-    monkeypatch.setattr(
-        likelihood_ratio._PsiBoundSearch, "extreme_far", unsettled
-    )
+    monkeypatch.setattr(search._PsiBoundSearch, "extreme_far", unsettled)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         got = model.cb([4.0, 8.0], method="lr")
@@ -605,7 +603,7 @@ def test_lr_bounds_raise_no_raw_warnings(family, name, alpha, request):
 # The walk's levelling-off test (_lr_walk)
 # ---------------------------------------------------------------------------
 def _walk(deviance, crit, end=709.78):
-    return likelihood_ratio._lr_walk(deviance, 0.0, 0.5, 1.0, crit, end)
+    return search._lr_walk(deviance, 0.0, 0.5, 1.0, crit, end)
 
 
 def test_walk_reads_a_converging_profile_as_unbounded():
@@ -670,7 +668,7 @@ def test_walk_into_noise_on_a_rising_profile_is_unresolved():
 
 
 def _walk_per_step(deviance, crit, end=np.finfo(float).max):
-    return likelihood_ratio._lr_walk(
+    return search._lr_walk(
         deviance, 0.0, 1.5, 1.0, crit, end, per_step=True, max_steps=60
     )
 
@@ -838,9 +836,9 @@ def test_lr_band_is_nan_with_a_warning_when_every_search_fails(monkeypatch):
         x = np.array([np.nan, np.nan])
         fun = np.nan
 
-    # Every search fails: the profiles' (the mixin's) and the band's
-    # (the engine's ``_PsiBoundSearch``)
-    for module in (_likelihood_ratio, search):
+    # Every search fails: the profiles' (the searches') and the band's
+    # (``_PsiBoundSearch``)
+    for module in (engine, search):
         monkeypatch.setattr(module, "minimize", lambda *a, **k: Failed())
     with pytest.warns(RuntimeWarning, match="could not be found"):
         band = model.cb([5.0, 10.0], method="lr")
@@ -851,7 +849,9 @@ def test_lr_param_bound_is_nan_with_a_warning_when_unsolved(monkeypatch):
     np.random.seed(1)
     model = W.fit(W.random(30, 10, 3))
     monkeypatch.setattr(
-        model, "_profile_neg_ll", lambda idx, v, path=None: np.nan
+        model._lr_searches(),
+        "_profile_neg_ll",
+        lambda idx, v, path=None: np.nan,
     )
     with pytest.warns(RuntimeWarning, match="could not be found"):
         bound = model.param_cb("beta", method="lr")

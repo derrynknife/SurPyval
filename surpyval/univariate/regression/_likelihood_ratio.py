@@ -2,7 +2,7 @@
 
 ``RegressionLikelihoodRatio`` gives the searches of the univariate
 models' likelihood-ratio bounds
-(:class:`~surpyval.univariate.parametric._likelihood_ratio.LikelihoodRatioMixin`,
+(``surpyval._likelihood_ratio.engine.LikelihoodRatioSearches``,
 #421, #519, #535, #601) a regression model's likelihood and parameters:
 the bounds are the same searches, over all the model's free parameters
 (the distribution's and the covariate coefficients, or the life model's),
@@ -22,6 +22,7 @@ import numpy.typing as npt
 from scipy.special import expit
 from scipy.special import ndtri as z
 
+from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.search import (
     LikelihoodProblem,
     LRPath,
@@ -29,9 +30,6 @@ from surpyval._likelihood_ratio.search import (
     lr_gradient_in,
     lr_walk,
     warn_unsettled,
-)
-from surpyval.univariate.parametric._likelihood_ratio import (
-    LikelihoodRatioMixin,
 )
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
@@ -141,13 +139,13 @@ class RegionProblem(LikelihoodProblem):
         ]
 
 
-class LikelihoodRegion(LikelihoodRatioMixin):
+class LikelihoodRegion(LikelihoodRatioSearches):
     """The likelihood-ratio searches over the free parameters of a fitted
     model's likelihood: ``neg_ll(theta)``, the negative log-likelihood at
     the full parameter vector ``theta`` (in the order of ``names``),
     whose maximum is at ``params``.
 
-    The searches are the univariate models' (``LikelihoodRatioMixin``):
+    The searches are the univariate models' (``LikelihoodRatioSearches``):
     the parameters' profiles walked out to the critical value, and a
     function's extreme over the region they bound found by
     ``_PsiBoundSearch``. This class gives them the likelihood, the
@@ -292,7 +290,7 @@ class LikelihoodRegion(LikelihoodRatioMixin):
         hints: dict[float, npt.NDArray] | None = None,
         unsettled: set[float] | None = None,
     ) -> tuple[float, float]:
-        """``LikelihoodRatioMixin._cb_lr_psi_bounds``, with the boundary
+        """``LikelihoodRatioSearches._cb_lr_psi_bounds``, with the boundary
         along the Wald direction of ``psi_of`` added to the traced points:
         where the region is an ellipsoid, the extreme is there."""
         extra = self._psi_rays(psi_of, free, crit)

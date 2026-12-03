@@ -2,10 +2,10 @@
 
 A Weibull's band at 20 times on 1000 units took 20 s. Each evaluation of
 the likelihood went mostly on guards that cannot change its value on
-data inside the support (``Parametric._lr_lean_data``), and each time's
+data inside the support (``ParametricSearches._lr_lean_data``), and each time's
 bound was searched for from the estimate and from the tips of the
 parameters' walks. A two-parameter region's boundary is now traced once
-(``Parametric._lr_trace``) and each search starts from its most extreme
+(``ParametricSearches._lr_trace``) and each search starts from its most extreme
 traced point; the answer is taken when it is at least as far out as
 every traced point, and otherwise the searches run as before.
 """
@@ -22,9 +22,10 @@ from scipy.special import ndtri as z
 
 import surpyval as sp
 import surpyval.univariate.parametric._likelihood_ratio as likelihood_ratio
-import surpyval.univariate.parametric.parametric as parametric_module
+from surpyval._likelihood_ratio import search as search_module
 from surpyval.tests._helpers import neg_ll_at
 from surpyval.tests.conformance.registry import CASE_BY_NAME
+from surpyval.univariate.parametric._likelihood_ratio import ParametricSearches
 
 CRIT_95 = z(0.975) ** 2
 
@@ -58,12 +59,14 @@ def test_the_lean_likelihood_is_the_full_one_to_the_bit(fitter):
             tl=np.r_[np.zeros(50), np.full(10, 1.0)],
         )
     model._ensure_surv_data()
-    assert model._lr_lean_data() is not None
+    assert model._lr_searches()._lr_lean_data() is not None
     for _ in range(20):
         theta = np.asarray(model.params) * np.exp(
             0.2 * rng.normal(size=len(model.params))
         )
-        assert model._lr_raw_neg_ll(theta) == neg_ll_at(model, theta)
+        assert model._lr_searches()._lr_raw_neg_ll(theta) == neg_ll_at(
+            model, theta
+        )
 
 
 def _windows_weibull():
@@ -86,7 +89,7 @@ def test_602_windows_skip_the_guarded_functions(monkeypatch):
     # part is kept and the functions are called unwrapped, as the
     # exact and censored terms are.
     model = _windows_weibull()
-    lean = model._lr_lean_data()
+    lean = model._lr_searches()._lr_lean_data()
     assert lean is not None and lean[3] is not None and lean[4] is not None
     calls = []
     dist_type = type(model.dist)
@@ -100,7 +103,7 @@ def test_602_windows_skip_the_guarded_functions(monkeypatch):
 
         monkeypatch.setattr(dist_type, name, counted)
     theta = np.asarray(model.params) * 1.01
-    model._lr_raw_neg_ll(theta)
+    model._lr_searches()._lr_raw_neg_ll(theta)
     assert calls == []
 
 
@@ -116,7 +119,7 @@ def test_602_the_lean_windows_are_the_full_ones_to_the_bit(scale):
     alpha, beta = model.params
     for theta in ([alpha * scale, beta], [alpha * scale, 4.0 * beta]):
         theta = np.asarray(theta, dtype=float)
-        lean = model._lr_raw_neg_ll(theta)
+        lean = model._lr_searches()._lr_raw_neg_ll(theta)
         full = neg_ll_at(model, theta)
         assert lean == full or (np.isnan(lean) and np.isnan(full))
 
@@ -125,7 +128,7 @@ def test_a_support_set_by_the_parameters_takes_the_full_path():
     # The Uniform's support is its parameters: no lean likelihood.
     model = sp.Uniform.fit(np.array([1.0, 2.0, 3.5, 4.0, 6.0]))
     model._ensure_surv_data()
-    assert model._lr_lean_data() is None
+    assert model._lr_searches()._lr_lean_data() is None
 
 
 def test_a_band_takes_fewer_evaluations(monkeypatch):
@@ -136,15 +139,13 @@ def test_a_band_takes_fewer_evaluations(monkeypatch):
     for name in model.parameter_names:
         model.param_cb(name, method="lr")
     calls = []
-    raw = parametric_module.Parametric._lr_raw_neg_ll
+    raw = ParametricSearches._lr_raw_neg_ll
 
     def counted(self, theta):
         calls.append(1)
         return raw(self, theta)
 
-    monkeypatch.setattr(
-        parametric_module.Parametric, "_lr_raw_neg_ll", counted
-    )
+    monkeypatch.setattr(ParametricSearches, "_lr_raw_neg_ll", counted)
     model.cb(np.linspace(2.0, 15.0, 10), method="lr")
     assert len(calls) < 8000
 
@@ -174,7 +175,10 @@ def test_a_likelihood_is_evaluated_once_per_point(monkeypatch):
             pass
 
     fresh = _fitted("Weibull")
-    fresh.__dict__["_lr_nll_memo"] = (fresh.surv_data, KeepsNothing())
+    fresh._lr_searches().__dict__["_lr_nll_memo"] = (
+        fresh.surv_data,
+        KeepsNothing(),
+    )
     np.testing.assert_array_equal(fresh.cb(times, method="lr"), band)
 
 
@@ -267,13 +271,13 @@ def test_587_the_region_is_found_once_per_level(monkeypatch):
     # likelihood region; it was traced again for each call.
     model = _fitted("Weibull")
     traced = []
-    trace = parametric_module.Parametric._lr_trace
+    trace = ParametricSearches._lr_trace
 
     def counted(self, *args):
         traced.append(1)
         return trace(self, *args)
 
-    monkeypatch.setattr(parametric_module.Parametric, "_lr_trace", counted)
+    monkeypatch.setattr(ParametricSearches, "_lr_trace", counted)
     model.cb(np.array([4.0, 8.0]), method="lr")
     model.cb(np.array([13.0]), on="hf", method="lr")
     model.quantile_cb([0.1, 0.5], method="lr")
@@ -353,13 +357,13 @@ def test_609_an_answer_found_again_is_not_checked_again(monkeypatch):
     # within that hair of one that has checked out is the same extreme.
     model = _fitted("Weibull")
     free = [0, 1]
-    region = model._lr_region(free, CRIT_95)
+    region = model._lr_searches()._lr_region(free, CRIT_95)
 
     def psi(theta):
         return float(np.log(model.dist.sf(np.array([8.0]), *theta)[0]))
 
-    search = likelihood_ratio._PsiBoundSearch(
-        model, psi, free, CRIT_95, (-700.0, 700.0), region[0]
+    search = search_module._PsiBoundSearch(
+        model._lr_searches(), psi, free, CRIT_95, (-700.0, 700.0), region[0]
     )
     lower, _ = search.run(True, False, region[1], region[2])
     # (the answer, before it is taken onto the boundary along a ray)
@@ -367,13 +371,13 @@ def test_609_an_answer_found_again_is_not_checked_again(monkeypatch):
     assert done == pytest.approx(lower, rel=1e-9, abs=0)
     at = next(u for p, u in search.reached if p == done)
     solves = []
-    solve = likelihood_ratio._PsiBoundSearch.solve
+    solve = search_module._PsiBoundSearch.solve
 
     def counted(self, *args, **kwargs):
         solves.append(1)
         return solve(self, *args, **kwargs)
 
-    monkeypatch.setattr(likelihood_ratio._PsiBoundSearch, "solve", counted)
+    monkeypatch.setattr(search_module._PsiBoundSearch, "solve", counted)
     assert search.checks_out(-1.0, at) == done
     assert solves == []
     # One further from it than the hair (the estimate) is checked
@@ -390,7 +394,7 @@ def test_609_a_valley_at_its_limit_is_probed_once(monkeypatch):
     # there, are probed as before.
     model = _fitted("NegativeBinomial")
     faces = []
-    extreme_far = likelihood_ratio._PsiBoundSearch.extreme_far
+    extreme_far = search_module._PsiBoundSearch.extreme_far
 
     def counted(self, direction, start, level, *args, face=None, **kw):
         if face is not None:
@@ -400,9 +404,7 @@ def test_609_a_valley_at_its_limit_is_probed_once(monkeypatch):
             self, direction, start, level, *args, face=face, **kw
         )
 
-    monkeypatch.setattr(
-        likelihood_ratio._PsiBoundSearch, "extreme_far", counted
-    )
+    monkeypatch.setattr(search_module._PsiBoundSearch, "extreme_far", counted)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         lo, hi = model.cb(5.0, method="lr")
@@ -419,13 +421,13 @@ def test_609_a_valley_at_its_limit_is_probed_once(monkeypatch):
 def _weibull_sf8_search():
     model = _fitted("Weibull")
     free = [0, 1]
-    region = model._lr_region(free, CRIT_95)
+    region = model._lr_searches()._lr_region(free, CRIT_95)
 
     def psi(theta):
         return float(np.log(model.dist.sf(np.array([8.0]), *theta)[0]))
 
-    search = likelihood_ratio._PsiBoundSearch(
-        model, psi, free, CRIT_95, (-700.0, 700.0), region[0]
+    search = search_module._PsiBoundSearch(
+        model._lr_searches(), psi, free, CRIT_95, (-700.0, 700.0), region[0]
     )
     search.run(True, False, region[1], region[2])
     return model, search
@@ -442,13 +444,13 @@ def test_a_check_stops_where_the_region_goes_further(monkeypatch):
     at = next(u for p, u in search.reached if p == search.checked[-1.0])
     search.checked.clear()
     starts = []
-    start = model._lr_start
+    start = model._lr_searches()._lr_start
 
     def counted(x0, box):
         starts.append(1)
         return start(x0, box)
 
-    monkeypatch.setattr(model, "_lr_start", counted)
+    monkeypatch.setattr(model._lr_searches(), "_lr_start", counted)
     # The extreme: both starts, neither inside the region
     assert search.checks_out(-1.0, at) is not None
     assert len(starts) == 2
@@ -462,14 +464,14 @@ def test_a_check_stops_where_the_region_goes_further(monkeypatch):
 def _profile_calls(model, call, monkeypatch):
     """The profile likelihoods ``call(model)`` solves, and its result."""
     calls = []
-    profile = parametric_module.Parametric._profile_neg_ll
+    profile = ParametricSearches._profile_neg_ll
 
     def counted(self, *args, **kwargs):
         calls.append(1)
         return profile(self, *args, **kwargs)
 
     with monkeypatch.context() as patch:
-        patch.setattr(parametric_module.Parametric, "_profile_neg_ll", counted)
+        patch.setattr(ParametricSearches, "_profile_neg_ll", counted)
         out = call(model)
     return len(calls), out
 
@@ -711,13 +713,11 @@ def _counted_call(make, alpha, bound, monkeypatch):
     """A fresh fit's call at ``(alpha, bound)``, its seconds, and the
     likelihoods and gradients its searches asked for (every request,
     whether or not it was kept from before)."""
-    from surpyval.univariate.parametric._likelihood_ratio import (
-        LikelihoodRatioMixin,
-    )
+    from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 
     asked = {"nll": 0, "grad": 0}
-    neg_ll = LikelihoodRatioMixin._lr_raw_neg_ll
-    grad = LikelihoodRatioMixin._lr_neg_ll_gradient
+    neg_ll = LikelihoodRatioSearches._lr_raw_neg_ll
+    grad = LikelihoodRatioSearches._lr_neg_ll_gradient
     from surpyval.univariate.regression._likelihood_ratio import (
         LikelihoodRegion,
     )
@@ -740,9 +740,9 @@ def _counted_call(make, alpha, bound, monkeypatch):
         warnings.simplefilter("ignore")
         call = make()
         with monkeypatch.context() as patch:
-            patch.setattr(LikelihoodRatioMixin, "_lr_raw_neg_ll", count_nll)
+            patch.setattr(LikelihoodRatioSearches, "_lr_raw_neg_ll", count_nll)
             patch.setattr(
-                LikelihoodRatioMixin, "_lr_neg_ll_gradient", count_grad
+                LikelihoodRatioSearches, "_lr_neg_ll_gradient", count_grad
             )
             patch.setattr(
                 LikelihoodRegion, "_lr_neg_ll_gradient", count_region_grad

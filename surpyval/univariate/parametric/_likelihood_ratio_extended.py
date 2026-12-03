@@ -1,7 +1,7 @@
 """The likelihood-ratio bounds of an offset, limited-failure-population or
 zero-inflated model.
 
-``ExtendedLikelihoodRatio`` runs the searches of ``LikelihoodRatioMixin``
+``ExtendedLikelihoodRatio`` runs the searches of ``LikelihoodRatioSearches``
 over every fitted parameter of such a model -- the offset ``gamma``, the
 distribution's own, the limited-failure proportion ``lfp_p`` and the
 zero-inflation fraction ``f0`` -- in the order of the model's
@@ -40,6 +40,7 @@ import numpy.typing as npt
 from scipy.optimize import brentq
 from scipy.special import ndtri as z
 
+from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.search import (
     _LR_RESOLVED,
     _LR_UNREACHABLE,
@@ -50,8 +51,6 @@ from surpyval._likelihood_ratio.search import (
 )
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import caller_stacklevel
-
-from ._likelihood_ratio import LikelihoodRatioMixin
 
 #: A profile deviance at the closed edge of ``lfp_p`` or ``f0`` below this
 #: means the estimate is on the edge (``ExtendedLikelihoodRatio``): the
@@ -171,7 +170,7 @@ class ExtendedProblem(LikelihoodProblem):
         return f
 
 
-class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
+class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
     """The likelihood-ratio searches of a fitted offset, limited-failure
     or zero-inflated :class:`Parametric` model ``model``, over the vector
     ``phi`` of its fitted parameters in the order of ``model.param_map``:
@@ -358,7 +357,7 @@ class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
 
     def _lr_param_side(self, idx: int, crit: float, direction: Any) -> float:
         """One side of the likelihood-ratio interval on ``phi[idx]``; see
-        ``LikelihoodRatioMixin._lr_param_side``.
+        ``LikelihoodRatioSearches._lr_param_side``.
 
         For ``lfp_p`` and ``f0`` a side towards their closed edge (1 and
         0) is the edge wherever the profile deviance there is within

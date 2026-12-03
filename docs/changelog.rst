@@ -50,6 +50,13 @@ v0.32 (unreleased)
   limits, extra starts and scale), the lean likelihood and an additive
   hazards model's support through the problem object alone. Every
   likelihood-ratio bound is unchanged to the bit.
+- The likelihood-ratio searches are one engine class,
+  ``LikelihoodRatioSearches`` (``surpyval/_likelihood_ratio/engine.py``),
+  which each family's searches subclass and give their likelihood
+  (``LikelihoodProblem``): a plain parametric model's are now an object
+  of their own, ``ParametricSearches``, kept on the model, in place of
+  the model inheriting the searches. Every likelihood-ratio bound is
+  unchanged to the bit.
 - Every calibration study runs in the release run, before each version
   is published, including the two that had moved to a weekly run and the
   calibration-marked tests outside the calibration studies, which no job

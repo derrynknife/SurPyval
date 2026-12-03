@@ -7,8 +7,8 @@ its space (``_LRCoord``), continue along the points they have solved
 and find the extreme of a function over the likelihood region
 (``_PsiBoundSearch``); see #421, #519, #535 and #587. They read the
 likelihood they search through the ``_lr_*`` hooks of the object they are
-given: ``LikelihoodRatioMixin`` (a univariate ``Parametric`` model) and
-its subclasses ``ExtendedLikelihoodRatio`` and ``LikelihoodRegion``
+given: ``LikelihoodRatioSearches`` (``engine``) and its subclasses
+``ParametricSearches``, ``ExtendedLikelihoodRatio`` and ``LikelihoodRegion``
 (``DECISIONS.md``, "One likelihood-ratio search engine").
 """
 
@@ -644,7 +644,7 @@ def _scaled_bounds(
 class _PsiBoundSearch:
     """The search for the likelihood-ratio bounds on one function of the
     free core parameters, ``psi_of(theta)``, for
-    ``LikelihoodRatioMixin._cb_lr_psi_bounds``.
+    ``LikelihoodRatioSearches._cb_lr_psi_bounds``.
 
     A bound is the extreme of psi over the likelihood region
     ``{deviance <= crit}``, searched in ``box`` in the search coordinates
