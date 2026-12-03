@@ -25,6 +25,12 @@ v0.32 (unreleased)
   ``z(1 - alpha_ci)``, as the Wald bounds have it: the lower bound at
   0.6 is the upper at 0.4 (10.640). Levels of 0.5 or below are
   unchanged.
+- The likelihood-ratio critical value is ``z(tail) ** 2``, not
+  ``z(1 - tail) ** 2``, which rounded away the tail's digits at tiny
+  levels: 64.22 for 64.43 at ``alpha_ci = 1e-15`` (two-sided), ``inf``
+  from 1e-16 (so no bound), and 4e-9 relative off at 1e-10. Bounds at the
+  usual levels move in their last digits (the critical value by an
+  ulp or two).
 
 **Maintenance.**
 
