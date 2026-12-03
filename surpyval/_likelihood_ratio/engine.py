@@ -34,6 +34,7 @@ from surpyval._likelihood_ratio.search import (
     _LR_NOISE,
     _LR_RESOLVED,
     LikelihoodProblem,
+    LimitFit,
     _lr_follow_valley,
     _lr_walk,
     _LRCoord,
@@ -172,11 +173,13 @@ class LikelihoodRatioSearches:
         not the maximum, and the likelihood's supremum is there. ``None``
         for a family without such a limit; a distribution with one gives
         it as ``_lr_limit_nlls`` (the GeneralizedF's, as P runs to
-        infinity). See ``ExtendedLikelihoodRatio._lr_supremum_nll``."""
-        limits = self._lr_family_limits()
-        if not limits:
+        infinity) or fits it as ``_lr_limit_fits`` (``_lr_limit_fits``).
+        See ``ExtendedLikelihoodRatio._lr_supremum_nll``."""
+        nlls = list(self._lr_family_limits().values())
+        nlls += [float(fit.model._neg_ll) for fit in self._lr_limit_fits()]
+        if not nlls:
             return None
-        return float(min(limits.values()))
+        return float(min(nlls))
 
     def _lr_family_limits(self) -> dict:
         """The distribution's limits at the edges of its parameters'
@@ -200,6 +203,110 @@ class LikelihoodRatioSearches:
             kept = (key, limits)
             self.__dict__["_lr_limits_kept"] = kept
         return kept[1]
+
+    def _lr_limit_fits(self) -> list[LimitFit]:
+        """The models the family tends to at the edges of its parameters'
+        space, fitted to the data (``LikelihoodProblem.limit_fits``), with
+        a finite likelihood, kept."""
+        key = (
+            np.asarray(self.params, dtype=float).tobytes(),
+            id(self.surv_data),
+        )
+        kept = self.__dict__.get("_lr_limit_fits_kept")
+        if kept is None or kept[0] != key:
+            with np.errstate(all="ignore"):
+                fits = [
+                    fit
+                    for fit in self._lr_problem().limit_fits()
+                    if onp.isfinite(float(fit.model._neg_ll))
+                ]
+            kept = (key, fits)
+            self.__dict__["_lr_limit_fits_kept"] = kept
+        return kept[1]
+
+    def _lr_limit_deviance(self, fit: LimitFit, crit: float) -> float | None:
+        """The deviance of the limit ``fit`` (``LimitFit``) from the
+        reference (``_lr_reference_nll``) where the limit is in the piece
+        of the region at ``crit`` that holds the estimate, else ``None``.
+
+        It is there where its deviance is below ``crit`` and the side of
+        its path (the offset's lower side) is the edge at ``crit``: the
+        profile out to the limit stays inside the region all the way. The
+        deviance is measured from the reference to the limit's own
+        (``fit.model``'s searches'), so that the limit's region at
+        ``crit`` less it is the region's part at the limit."""
+        theirs = fit.model._lr_searches()._lr_reference_nll()
+        d = 2.0 * (theirs - self._lr_reference_nll())
+        if not (onp.isfinite(d) and d < crit):
+            return None
+        idx, direction = fit.path
+        coords, _ = self._lr_coords()
+        with ignoring_warnings():
+            side = self._lr_param_side(idx, crit, direction)
+        if side != coords[idx].edge(direction):
+            return None
+        return float(max(d, 0.0))
+
+    def _lr_limit_side(self, idx: int, crit: float, direction: Any) -> bool:
+        """Whether the side ``direction`` of parameter ``idx``'s interval
+        at ``crit`` runs to a limit of the family in the region
+        (``_lr_limit_deviance``; ``LimitFit.sides``): it is then the edge
+        of the parameter's space. Its walk lost the profile in the valley
+        to the limit, and read a crossing where there was none (an offset
+        LogNormal's ``mu`` upper bound of 7.29 with the offset's lower
+        bound minus infinity, where ``mu`` runs to infinity on the way to
+        the Normal)."""
+        side = (idx, float(np.sign(direction)))
+        return any(
+            side in fit.sides
+            and self._lr_limit_deviance(fit, crit) is not None
+            for fit in self._lr_limit_fits()
+        )
+
+    def _lr_widen(
+        self,
+        found: Any,
+        crit: float,
+        bound: str,
+        theirs: Callable[[Any, float], Any],
+    ) -> Any:
+        """Bounds ``found`` at ``crit`` (shaped as ``bound`` asks: rows of
+        ``[lower, upper]``, or one side), each taken out to the same bound
+        on each limit of the family in the region (``_lr_limit_deviance``)
+        where that is more extreme: ``theirs(searches, crit_limit)``, from
+        the limit's own searches at the critical value its region has
+        within the region (``LimitFit``).
+
+        The extreme over the region is the more extreme of the members'
+        and the limit's, and the members' searches stop short of the
+        limit wherever they stall on the valley to it: an offset
+        LogNormal's 99% ``Hf(6)`` upper bound was 0.2039 or 0.1016 with a
+        change of one ulp in the critical value, where the Normal it tends
+        to gives 0.20389. A side not found (``nan``) stays so, and a
+        limit's side not found is not taken."""
+        for fit in self._lr_limit_fits():
+            d = self._lr_limit_deviance(fit, crit)
+            if d is None:
+                continue
+            with ignoring_warnings(), np.errstate(all="ignore"):
+                other = onp.asarray(
+                    theirs(fit.model._lr_searches(), crit - d), dtype=float
+                )
+            found = onp.array(found, dtype=float)
+            # One column per side, -1 the lower and 1 the upper
+            signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,)}.get(
+                bound, (1.0,)
+            )
+            ours = found.reshape(len(found), -1)
+            other = other.reshape(ours.shape)
+            for k, sign in enumerate(signs):
+                a, b = ours[:, k], other[:, k]
+                ours[:, k] = onp.where(
+                    onp.isnan(a) | onp.isnan(b),
+                    a,
+                    sign * onp.maximum(sign * a, sign * b),
+                )
+        return found
 
     def _lr_reference_nll(self) -> float:
         """The negative log-likelihood every deviance is measured from:
@@ -661,7 +768,13 @@ class LikelihoodRatioSearches:
                 stop=limits[idx][1] if direction > 0 else limits[idx][0],
                 d_hat=d_hat,
             )
-        if status in ("root", "stop"):
+        if self._lr_limit_side(idx, crit, direction):
+            # The side runs to a limit of the family that is in the
+            # region: no value out to the edge is excluded. (The walk is
+            # still run: the points it solves on the way along the valley
+            # to the limit are where the band's searches start from.)
+            value = float(coord.edge(direction))
+        elif status in ("root", "stop"):
             value = coord.from_u(w)
         elif status == "edge":
             value = float(coord.edge(direction))
@@ -732,19 +845,46 @@ class LikelihoodRatioSearches:
         bound: str,
         what: str,
         scale: tuple | None = None,
+        limit_fns: Callable[[Any], list] | None = None,
     ) -> npt.NDArray:
         """Likelihood-ratio bounds on the functions ``fns`` of the core
         parameters (a quantile, the mean): the extreme of each over the
         parameters' likelihood region, searched as ``_cb_lr`` searches for
         a function of time, on the scale of ``_summary_scale`` (or the
         ``scale`` given, in its form: the log for the mean residual
-        life)."""
+        life). ``limit_fns(model)`` gives the same functions of a limit
+        of the family (``_lr_widen``), a plain :class:`Parametric`
+        model."""
         self._ensure_surv_data()
         extended = self._lr_extended()
         if extended is not None:
-            return extended._summary_cb_lr(fns, alpha_ci, bound, what, scale)
+            return extended._summary_cb_lr(
+                fns, alpha_ci, bound, what, scale, limit_fns
+            )
         alpha_ci, bound = signed_side(alpha_ci, bound)
         crit = critical_value(alpha_ci, bound)
+        found = self._summary_cb_lr_at(fns, crit, bound, what, scale)
+        if limit_fns is None:
+            return found
+        return self._lr_widen(
+            found,
+            crit,
+            bound,
+            lambda searches, c: searches._summary_cb_lr_at(
+                limit_fns(searches.model), c, bound, what, scale
+            ),
+        )
+
+    def _summary_cb_lr_at(
+        self,
+        fns: list,
+        crit: float,
+        bound: str,
+        what: str,
+        scale: tuple | None = None,
+    ) -> npt.NDArray:
+        """``_summary_cb_lr`` at the critical value ``crit``, on the side
+        ``bound`` (``signed_side``'s), without the family's limits."""
         want_lower = bound in ("two-sided", "lower")
         want_upper = bound in ("two-sided", "upper")
         theta_hat = np.array(self.params, dtype=float)
@@ -765,7 +905,7 @@ class LikelihoodRatioSearches:
                 np.arange(n, dtype=float),
                 lambda i, theta: fns[int(i)](theta),
                 free[0],
-                alpha_ci,
+                crit,
                 bound,
             )
             if band is not None:
@@ -901,7 +1041,17 @@ class LikelihoodRatioSearches:
         check_option("on", on, CB_ON)
 
         crit = critical_value(alpha_ci, bound)
+        found = self._cb_lr_at(t, on, crit, bound)
+        return self._lr_widen(
+            found,
+            crit,
+            bound,
+            lambda searches, c: searches._cb_lr_at(t, on, c, bound),
+        )
 
+    def _cb_lr_at(self, t: Any, on: str, crit: float, bound: str) -> Any:
+        """``_cb_lr`` at the critical value ``crit``, on the side ``bound``
+        (``signed_side``'s), without the family's limits."""
         t = np.atleast_1d(t).astype(float)
         theta_hat = np.array(self.params, dtype=float)
         user_fixed = self._user_fixed_idx()
@@ -916,7 +1066,7 @@ class LikelihoodRatioSearches:
             return at
         if len(free) == 1:
             band = self._cb_lr_one_param(
-                t, self._cb_lr_on_func(on), free[0], alpha_ci, bound
+                t, self._cb_lr_on_func(on), free[0], crit, bound
             )
             if band is not None:
                 return band
@@ -1495,7 +1645,7 @@ class LikelihoodRatioSearches:
         return out
 
     def _cb_lr_one_param(
-        self, t: Any, g: Any, j: int, alpha_ci: float, bound: str
+        self, t: Any, g: Any, j: int, crit: float, bound: str
     ) -> Any:
         """The likelihood-ratio band of a model with one free parameter.
 
@@ -1508,12 +1658,11 @@ class LikelihoodRatioSearches:
         sweep but 0.0652 queried alone (#421). ``None`` (the general
         search is used instead) where the interval cannot be found.
         """
-        # A one-sided bound at alpha is an end of the two-sided region at
-        # 2 alpha: the same chi-squared critical value.
-        level = alpha_ci if bound == "two-sided" else 2.0 * alpha_ci
-        if not 0 < level < 1:
+        # (a one-sided bound at alpha is an end of the two-sided region at
+        # 2 alpha, at the same critical value; at a level of 0 or 1 there
+        # is no interval)
+        if not 0 < crit < np.inf:
             return None
-        crit = critical_value(level, "two-sided")
         with ignoring_warnings():
             ends = np.array(
                 [self._lr_param_side(j, crit, d) for d in (-1.0, 1.0)]

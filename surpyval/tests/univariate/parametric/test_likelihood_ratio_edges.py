@@ -986,3 +986,309 @@ def test_one_sided_beyond_one_half_is_the_far_side(case, call, estimate):
     # On the far side: the lower bound at 0.6 at or above the estimate,
     # and the upper at or below it
     assert upper <= hat <= lower
+
+
+def _limit_and_crit(searches, alpha_ci, bound):
+    """A model's limit fit (``LimitFit``), its searches, and the critical
+    value its region has within the model's at ``alpha_ci``."""
+    (fit,) = searches._lr_limit_fits()
+    theirs = fit.model._lr_searches()
+    crit = search.critical_value(alpha_ci, bound)
+    d = 2.0 * (theirs._lr_reference_nll() - searches._lr_reference_nll())
+    assert 0.0 < d < crit
+    return fit, theirs, crit - d
+
+
+def test_an_offset_band_reaches_the_limit_model():
+    # An offset LogNormal tends to the Normal as its offset runs to minus
+    # infinity (sigma -> 0, mu -> infinity), and members as near it as any
+    # are in the region where its deviance is below the critical value.
+    # The band's search followed the valley there and stopped where it
+    # stalled: the 99% Hf(6) upper bound was 0.2039, or 0.1016 with a
+    # change of one ulp in the critical value. It is the Normal's own
+    # bound over its part of the region, and so is the Hf(13) lower one.
+    model = _fresh("LogNormal[offset]")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        band = model.cb(
+            [6.0, 13.0], on="Hf", alpha_ci=0.01, bound="two-sided", method="lr"
+        )
+    searches = model._lr_extended()
+    fit, theirs, crit = _limit_and_crit(searches, 0.01, "two-sided")
+    assert fit.model.dist.name == "Normal"
+    limit_band = theirs._cb_lr_at(
+        np.array([6.0, 13.0]), "Hf", crit, "two-sided"
+    )
+    assert band[0, 1] == limit_band[0, 1]
+    assert band[1, 0] == limit_band[1, 0]
+    # The Normal's extreme, found directly, is the bound; members of the
+    # family down the valley to it have its deviance and value in the
+    # limit.
+    m, s = _normal_extreme(theirs, 6.0, crit)
+    assert np.isclose(float(surv.Normal.Hf(6.0, m, s)), band[0, 1], rtol=1e-6)
+    depth = 1e7
+    phi = np.array(
+        [m - depth * np.exp(0.5 * (s / depth) ** 2), np.log(depth), s / depth]
+    )
+    deviance = 2.0 * (searches._lr_neg_ll(phi) - searches._lr_reference_nll())
+    assert abs(deviance - search.critical_value(0.01, "two-sided")) < 1e-4
+    hf = float(np.ravel(model.dist.Hf(np.array([6.0 - phi[0]]), *phi[1:]))[0])
+    assert abs(hf - band[0, 1]) < 1e-6 * band[0, 1]
+
+
+def _normal_extreme(searches, x, crit):
+    """Where a Normal's Hf(x) is largest over its region at ``crit``,
+    found directly (SLSQP on mu and log sigma)."""
+    nll_hat = searches._lr_reference_nll()
+
+    def theta(v):
+        return np.array([v[0], np.exp(v[1])])
+
+    res = minimize(
+        lambda v: -float(np.log(surv.Normal.Hf(x, *theta(v)))),
+        [searches.params[0], np.log(searches.params[1])],
+        method="SLSQP",
+        constraints=[
+            {
+                "type": "ineq",
+                "fun": lambda v: crit
+                - 2.0 * (searches._lr_neg_ll(theta(v)) - nll_hat),
+            }
+        ],
+        options={"ftol": 1e-14, "maxiter": 500},
+    )
+    return theta(res.x)
+
+
+def test_an_offset_parameter_runs_to_the_limit_with_the_offset():
+    # Where the offset's interval runs to minus infinity (the Normal in
+    # the region), mu runs to infinity and sigma to 0 on the way to the
+    # Normal: their sides are those edges. Their walks lost the valley
+    # and read a crossing that was not there (mu's 80% upper bound 7.29).
+    model = _fresh("LogNormal[offset]")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        gamma = model.param_cb("gamma", alpha_ci=0.2, method="lr")
+        mu = model.param_cb("mu", alpha_ci=0.2, method="lr")
+        sigma = model.param_cb("sigma", alpha_ci=0.2, method="lr")
+    assert gamma[0] == -np.inf
+    assert mu[1] == np.inf
+    assert sigma[0] == 0.0
+
+
+def test_an_expo_weibull_bound_reaches_its_power_law_limit():
+    # As beta grows with mu falling, the ExpoWeibull tends to the power
+    # law (x/alpha)**(beta mu) up to alpha, the four-parameter Beta with
+    # a = 0 and its second shape 1. The 95% qf(0.2) upper bound is that
+    # limit's: the searches found 7.94364 and 7.94366 down the valley,
+    # each short of it by where they stopped.
+    model = _fresh("ExpoWeibull")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        found = model.quantile_cb([0.2], alpha_ci=0.05, method="lr")
+    searches = model._lr_searches()
+    fit, theirs, crit = _limit_and_crit(searches, 0.05, "two-sided")
+    assert fit.model.dist.name == "Beta4"
+    np.testing.assert_array_equal(fit.model.params[1:3], [1.0, 0.0])
+    fns = fit.model._lr_plain_fns("qf", [0.2])
+    limit = theirs._summary_cb_lr_at(fns, crit, "two-sided", "qf")
+    assert found[0, 1] == limit[0, 1]
+
+
+def _normal_like(name):
+    """Data a family's offset limit fits: a Normal's for the LogNormal,
+    the Gamma and the generalised families, the smallest extreme value's
+    for the Weibull and a Logistic's for the LogLogistic."""
+    rng = np.random.default_rng(12345)
+    if name == "Weibull":
+        return 50.0 - 5.0 * rng.gumbel(size=40)
+    if name == "LogLogistic":
+        return rng.logistic(50.0, 3.0, 40)
+    return rng.normal(50.0, 5.0, 40)
+
+
+def _member(name, limit, depth):
+    """The member of the family ``depth`` along the valley to ``limit``
+    (matched to its location and scale), as ``(gamma, *core)``."""
+    a, b = limit.params[:2]
+    if name in ("LogNormal", "GeneralizedGamma", "GeneralizedF"):
+        # The shifted lognormal (GeneralizedGamma Q -> 0; GeneralizedF
+        # Q -> 0 and P -> 0)
+        core = [np.log(depth) - 0.5 * (b / depth) ** 2, b / depth]
+        shapes = {"GeneralizedGamma": [1e-12], "GeneralizedF": [1e-12, 1e-10]}
+        core += shapes.get(name, [])
+        return np.array([a - depth, *core])
+    if name == "Gamma":
+        # shape depth**2, rate depth / sd
+        return np.array([a - depth * b, depth**2, depth / b])
+    if name == "Weibull":
+        # shape depth, scale depth * the Gumbel's scale
+        return np.array([a - depth * b, depth * b, depth])
+    # LogLogistic: scale depth, shape depth / the Logistic's scale
+    return np.array([a - depth, depth, depth / b])
+
+
+@pytest.mark.parametrize(
+    "name", ["LogNormal", "Gamma", "Weibull", "LogLogistic"]
+)
+def test_each_offset_family_limit_sides_run_along_the_valley(name):
+    # Each family's limit sides (``_offset_limit_sides``) are checked
+    # against the valley itself: the members matched to the limit's fit,
+    # deeper and deeper, have deviances rising to the limit's own, d,
+    # below the 95% critical value, and on each listed side the parameter
+    # runs that way (a Gamma's rate up: it is sqrt(shape) / sd). The
+    # searches put those sides at the edge, and the others where the
+    # profile crosses.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(surv, name).fit(_normal_like(name), offset=True)
+        searches = model._lr_extended()
+        (fit,) = searches._lr_limit_fits()
+        nll_hat = searches._lr_reference_nll()
+        d = 2.0 * (fit.model._lr_searches()._lr_reference_nll() - nll_hat)
+        assert 0.0 < d < CRIT_95
+        assert fit.path == (0, -1.0)
+        depths = [1e2, 1e3, 1e4, 1e5]
+        members = [_member(name, fit.model, depth) for depth in depths]
+        deviances = [
+            2.0 * (searches._lr_neg_ll(phi) - nll_hat) for phi in members
+        ]
+        assert np.all(np.diff(deviances) > 0)
+        assert abs(deviances[-1] - d) < 1e-2 * d
+        for idx, direction in fit.sides:
+            assert np.all(direction * np.diff([p[idx] for p in members]) > 0)
+        names = ["gamma", *model.dist.parameter_names]
+        bounds = [model.param_cb(n, alpha_ci=0.05, method="lr") for n in names]
+    edge = {0: 0.0, 1: np.inf}
+    listed = {(0, 0)} | {
+        (idx, int(direction > 0)) for idx, direction in fit.sides
+    }
+    for idx, interval in enumerate(bounds):
+        for side in (0, 1):
+            value = interval[side]
+            if idx == 0 and side == 0:
+                assert value == -np.inf
+            elif (idx, side) in listed:
+                assert value == edge[side]
+            else:
+                assert np.isfinite(value) and value != edge[side]
+
+
+def test_an_offset_gamma_rate_crosses_below_and_runs_to_the_normal_above():
+    # The rate's lower bound is a crossing of its profile, not the edge:
+    # the rate runs up, not down, to the Normal. With the side the wrong
+    # way the 95% interval on beta was [0, inf]; it is [0.178, inf].
+    x = _normal_like("Gamma")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.Gamma.fit(x, offset=True)
+        lower, upper = model.param_cb("beta", alpha_ci=0.05, method="lr")
+    assert upper == np.inf
+    searches = model._lr_extended()
+    nll_hat = searches._lr_reference_nll()
+    # The profile there: the least nll over the offset and the shape
+    # (the shape on the log scale), from the fit's
+    start = [model.gamma, np.log(model.params[0])]
+    for beta, below in ((lower, None), (0.2, True), (0.15, False)):
+        res = minimize(
+            lambda v: searches._lr_neg_ll(
+                np.array([v[0], np.exp(v[1]), beta])
+            ),
+            start,
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 20000},
+        )
+        deviance = 2.0 * (res.fun - nll_hat)
+        if below is None:
+            assert abs(deviance - CRIT_95) < 1e-4
+        else:
+            assert (deviance < CRIT_95) == below
+
+
+def test_a_limit_beyond_the_level_is_not_taken():
+    # The Normal an offset LogNormal tends to is d = 0.70 from the
+    # supremum here: at a level whose critical value is below d, the
+    # limit is not in the region and changes nothing, and mu has an
+    # upper bound again.
+    x = _normal_like("LogNormal")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.LogNormal.fit(x, offset=True)
+        searches = model._lr_extended()
+        (fit,) = searches._lr_limit_fits()
+        d = 2.0 * (
+            fit.model._lr_searches()._lr_reference_nll()
+            - searches._lr_reference_nll()
+        )
+        crit = search.critical_value(0.5, "two-sided")
+        assert crit < d
+        assert searches._lr_limit_deviance(fit, crit) is None
+        t = np.array([45.0, 55.0])
+        band = model.cb(t, on="sf", alpha_ci=0.5, method="lr")
+        members = searches._cb_lr_at(t, "sf", crit, "two-sided")
+        mu = model.param_cb("mu", alpha_ci=0.5, method="lr")
+    np.testing.assert_array_equal(band, members)
+    assert np.all(np.isfinite(mu))
+
+
+@pytest.mark.parametrize("name", ["GeneralizedGamma", "GeneralizedF"])
+def test_a_generalised_family_offset_limit_is_the_normal_without_sides(name):
+    # The shifted lognormal is a member of the GeneralizedGamma (Q -> 0)
+    # and of the GeneralizedF, so the Normal it tends to is in the
+    # closure of either family: a candidate, with no parameter sides
+    # (the family's other limits as the offset runs off are not listed).
+    # Members along the lognormal's valley rise to the Normal's deviance.
+    # Here the offset's lower side is not found to be the edge at 99%
+    # (it is nan on these data, as before), so the limit is not taken.
+    x = _normal_like(name)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(surv, name).fit(x, offset=True)
+        searches = model._lr_extended()
+        (fit,) = searches._lr_limit_fits()
+        nll_hat = searches._lr_reference_nll()
+        d = 2.0 * (fit.model._lr_searches()._lr_reference_nll() - nll_hat)
+        deviances = [
+            2.0
+            * (searches._lr_neg_ll(_member(name, fit.model, depth)) - nll_hat)
+            for depth in (1e2, 1e3, 1e4, 1e5)
+        ]
+        crit = search.critical_value(0.01, "two-sided")
+        taken = searches._lr_limit_deviance(fit, crit)
+    assert fit.model.dist.name == "Normal"
+    assert fit.sides == () and fit.path == (0, -1.0)
+    assert np.all(np.diff(deviances) > 0)
+    assert abs(deviances[-1] - d) < 1e-2 * d
+    assert d < crit and taken is None
+
+
+def test_expo_weibull_limit_sides_run_along_the_valley():
+    # The ExpoWeibull's power law is reached with beta running up (its
+    # path) and mu down (its side), alpha just above the largest time:
+    # members along that valley come to the limit's deviance, below the
+    # 95% critical value, and the searches put beta's upper side and
+    # mu's lower side at the edge.
+    model = _fresh("ExpoWeibull")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        searches = model._lr_searches()
+        (fit,) = searches._lr_limit_fits()
+        assert fit.path == (1, 1.0) and fit.sides == ((2, -1.0),)
+        p, _, _, b = fit.model.params
+        nll_hat = searches._lr_reference_nll()
+        d = 2.0 * (fit.model._lr_searches()._lr_reference_nll() - nll_hat)
+        assert 0.0 < d < CRIT_95
+        members = [
+            np.array([b * (1.0 + np.log(B) / B), B, p / B])
+            for B in (1e3, 1e4, 1e5, 1e6)
+        ]
+        deviances = [
+            2.0 * (searches._lr_neg_ll(theta) - nll_hat) for theta in members
+        ]
+        beta = model.param_cb("beta", alpha_ci=0.05, method="lr")
+        mu = model.param_cb("mu", alpha_ci=0.05, method="lr")
+    assert np.all(np.diff(np.abs(np.array(deviances) - d)) < 0)
+    assert abs(deviances[-1] - d) < 1e-2 * d
+    assert np.all(np.diff([theta[2] for theta in members]) < 0)
+    assert beta[1] == np.inf and mu[0] == 0.0
+    assert np.isfinite(beta[0]) and np.isfinite(mu[1])

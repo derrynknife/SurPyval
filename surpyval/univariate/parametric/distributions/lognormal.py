@@ -107,6 +107,11 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
             ],
         )
 
+    #: The sides of the parameters' intervals that run to the limit as
+    #: the offset runs to -inf (``_offset_limit_family``): ``mu`` (the log
+    #: of the distance to the offset) up, ``sigma`` down (``LimitFit``).
+    _offset_limit_sides = ((0, 1.0), (1, -1.0))
+
     def _offset_limit_family(self) -> Any:
         """The ``Normal``: as the offset runs to -inf with sigma -> 0,
         ``gamma + exp(mu + sigma Z)`` tends to a Normal distribution

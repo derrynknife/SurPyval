@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 import autograd.numpy as np
@@ -2004,6 +2005,37 @@ def critical_value(alpha_ci: float, bound: str) -> float:
     return float(z(1.0 - tail) ** 2)
 
 
+@dataclass(frozen=True)
+class LimitFit:
+    """A model the family tends to at an edge of its parameters' space,
+    fitted to the same data: the Normal an offset LogNormal or Gamma tends
+    to as its offset runs to minus infinity, the power law an ExpoWeibull
+    tends to as ``beta`` runs to infinity with ``mu`` falling to 0.
+
+    No member of the family is the limit, but members come as near it as
+    any, with likelihoods as near its own, so where its deviance is below
+    the critical value, members as near it as any are in the region: its
+    own region (measured from the same reference) is part of the
+    region's closure, and a function's extreme over the region is the
+    more extreme of the members' and the limit's. The searches reach the
+    limit only along a valley whose likelihood loses its digits on the
+    way (a LogNormal's ``sigma`` at 1e-9 with ``gamma`` at -3e9), and
+    stopped wherever they stalled on it, so the limit is taken as a
+    candidate of its own (``LikelihoodRatioSearches._lr_widen``).
+
+    ``model`` is the limit's own fit (a plain :class:`Parametric`);
+    ``path`` the side ``(idx, direction)`` of a parameter's interval
+    whose profile leads to it (the offset's lower side), whose edge at a
+    level says the limit is in the piece of the region that holds the
+    estimate there; ``sides`` the other sides that run to it (an offset
+    LogNormal's ``mu`` upward and ``sigma`` downward), which are then
+    their edges too."""
+
+    model: Any
+    path: tuple[int, float]
+    sides: tuple[tuple[int, float], ...] = ()
+
+
 class LikelihoodProblem:
     """What a likelihood-ratio search moves over: the negative
     log-likelihood of a fitted model as a function of its parameters,
@@ -2048,6 +2080,11 @@ class LikelihoodProblem:
         space, ``f(neg_ll, params) -> {(idx, direction): nll}``
         (``family._lr_limit_nlls``), or ``None``."""
         return getattr(self.family, "_lr_limit_nlls", None)
+
+    def limit_fits(self) -> list[LimitFit]:
+        """The models the family tends to at the edges of its parameters'
+        space, fitted to the data (``LimitFit``); none by default."""
+        return []
 
     def profile_starts(self) -> Callable[..., list] | None:
         """The family's own starts for a profile,

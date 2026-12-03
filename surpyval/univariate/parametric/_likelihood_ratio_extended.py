@@ -44,6 +44,7 @@ from surpyval._likelihood_ratio.search import (
     _LR_RESOLVED,
     _LR_UNREACHABLE,
     LikelihoodProblem,
+    LimitFit,
     _LRCoord,
     _LRPath,
     _PsiBoundSearch,
@@ -141,6 +142,20 @@ class ExtendedProblem(LikelihoodProblem):
 
     def declared_bounds(self) -> list[tuple[Any, Any]]:
         return self.searches._bounds
+
+    def limit_fits(self) -> list[LimitFit]:
+        """The family an offset model tends to as its offset runs to
+        minus infinity, fitted to the data (``_lr_offset_limit``), with
+        the offset's lower side as its path and the sides of the core
+        parameters that run to it (``family._offset_limit_sides``)."""
+        e = self.searches
+        fit = e._lr_offset_limit()
+        if fit is None:
+            return []
+        assert e._gamma_idx is not None
+        core = getattr(e.dist, "_offset_limit_sides", ())
+        sides = tuple((e._core_idx[k], float(d)) for k, d in core)
+        return [LimitFit(fit, (e._gamma_idx, -1.0), sides)]
 
     def limits(self) -> list[tuple[float, float]]:
         # The offset's upper bound is already the data's (``_offset_upper``)
@@ -408,21 +423,27 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
         self.__dict__["_lr_sides"][key] = float(hi)
         return float(hi)
 
+    def _lr_offset_limit(self) -> Any:
+        """The family's limit as the offset runs to -inf
+        (``fitters.mle.offset_limit_fit``), fitted to the data, kept;
+        ``None`` where there is no such limit (see ``_limit_deviance``)."""
+        if "_lr_offset_limit_kept" not in self.__dict__:
+            fit = None
+            if self._gamma_idx is not None and not self._held:
+                from .fitters.mle import offset_limit_fit
+
+                fit = offset_limit_fit(self.model)()
+                if fit is not None and not onp.isfinite(fit._neg_ll):
+                    fit = None
+            self.__dict__["_lr_offset_limit_kept"] = fit
+        return self.__dict__["_lr_offset_limit_kept"]
+
     def _lr_limit_nll(self) -> float | None:
         """The negative log-likelihood of the family's limit as the offset
-        runs to -inf (``fitters.mle.offset_limit``), fitted to the data,
-        kept; ``None`` where there is no such limit (see
-        ``_limit_deviance``)."""
-        if "_lr_limit_nll_kept" not in self.__dict__:
-            nll = None
-            if self._gamma_idx is not None and not self._held:
-                from .fitters.mle import offset_limit
-
-                nll = offset_limit(self.model)()
-                if nll is not None and not onp.isfinite(nll):
-                    nll = None
-            self.__dict__["_lr_limit_nll_kept"] = nll
-        return self.__dict__["_lr_limit_nll_kept"]
+        runs to -inf (``_lr_offset_limit``); ``None`` where there is no
+        such limit (see ``_limit_deviance``)."""
+        fit = self._lr_offset_limit()
+        return None if fit is None else float(fit._neg_ll)
 
     def _lr_supremum_nll(self) -> float | None:
         """The family's limit as the offset runs to -inf
@@ -768,6 +789,7 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
         bound: str,
         what: str,
         scale: tuple | None = None,
+        limit_fns: Callable[[Any], list] | None = None,
     ) -> npt.NDArray:
         alpha_ci, bound = signed_side(alpha_ci, bound)
         if self._lr_corner(critical_value(alpha_ci, bound)):
@@ -775,4 +797,6 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
             n = len(fns)
             shape = (n, 2) if bound == "two-sided" else (n,)
             return onp.full(shape, onp.nan)
-        return super()._summary_cb_lr(fns, alpha_ci, bound, what, scale)
+        return super()._summary_cb_lr(
+            fns, alpha_ci, bound, what, scale, limit_fns
+        )

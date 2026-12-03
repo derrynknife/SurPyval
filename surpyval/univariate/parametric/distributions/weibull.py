@@ -82,6 +82,11 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
             plot_x_scale="log",
         )
 
+    #: The sides of the parameters' intervals that run to the limit as
+    #: the offset runs to -inf (``_offset_limit_family``): the scale
+    #: ``alpha`` and the shape ``beta``, both up (``LimitFit``).
+    _offset_limit_sides = ((0, 1.0), (1, 1.0))
+
     def _offset_limit_family(self) -> Any:
         """The ``Gumbel``: as the offset runs to -inf with beta -> inf,
         ``gamma + alpha W^(1/beta)`` tends to
