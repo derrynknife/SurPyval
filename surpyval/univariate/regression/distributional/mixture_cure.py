@@ -780,6 +780,12 @@ class MixtureCureModel(DistributionalRegressionModel):
         level; that side is not searched, and the other is the one-sided
         bound at the same critical value."""
         sup = super()._quantile_cb_rows
+        if method == "lr":
+            from surpyval._likelihood_ratio.search import signed_side
+
+            # (beyond one half, the other side's bound: its infinite end
+            # is the upper's)
+            alpha_ci, bound = signed_side(alpha_ci, bound)
         if method != "lr" or bound == "lower":
             return sup(probs, rows, alpha_ci, bound, method, *args, **kwargs)
         side = "two-sided" if bound == "two-sided" else "lower"
