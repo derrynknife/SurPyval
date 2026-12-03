@@ -413,8 +413,9 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
 
     #: The sides of the parameters' intervals that run to the limit as
     #: the offset runs to -inf (``_offset_limit_family``): the shape
-    #: ``alpha`` up, the rate ``beta`` down (``LimitFit``).
-    _offset_limit_sides = ((0, 1.0), (1, -1.0))
+    #: ``alpha`` up, and the rate ``beta`` up too (``LimitFit``): with the
+    #: shape ``k`` and the Normal's ``sd``, the rate is ``sqrt(k) / sd``.
+    _offset_limit_sides = ((0, 1.0), (1, 1.0))
 
     def _offset_limit_family(self) -> Any:
         """The ``Normal``: as the offset runs to -inf with the shape -> inf,

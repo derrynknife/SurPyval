@@ -33,7 +33,8 @@ v0.32 (unreleased)
   searches stalled short of it, and a change of one ulp in the critical
   value moved the bound. The limits are an offset LogNormal's or Gamma's
   Normal, an offset Weibull's Gumbel and an offset LogLogistic's
-  Logistic (as the offset goes to minus infinity), and an ExpoWeibull's
+  Logistic, and an offset GeneralizedGamma's or GeneralizedF's Normal
+  (as the offset goes to minus infinity), and an ExpoWeibull's
   power law (as ``beta`` goes to infinity with ``alpha`` at the largest
   time). A parameter's side that runs to such a limit in the region is
   the edge of its space, where its walk read a crossing that is not
