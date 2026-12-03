@@ -43,6 +43,10 @@ v0.32 (unreleased)
   without its gradient, a zero-inflated model's) are held, at each of
   those levels, within budgets on the likelihoods they ask for and on
   their time.
+- ``scripts/refactor/lr_reference.py``: a reference for judging changes
+  to the likelihood-ratio searches (profile deviances, a function's
+  profile deviance and its extreme over the region), with its own
+  coordinates and scipy's optimisers at fixed settings.
 - ``snapshot.py record --lr`` also records each likelihood-ratio bound
   one-sided at ``alpha_ci`` 0.8 and 0.95 and every side at 1e-10, after
   the option sweep's levels (which it records as before).

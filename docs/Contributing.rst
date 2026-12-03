@@ -294,6 +294,13 @@ in. Record the baseline from the base commit in a worktree of its own
 
 ``--only`` records some cases alone (the ones a change can reach).
 
+A change that moves likelihood-ratio bounds is judged against
+``scripts/refactor/lr_reference.py``, a reference profile and region
+extreme that share no minimiser with the searches (``DECISIONS.md``, the
+step-2 tolerance): seed it with the old and the new searches' own points
+(``starts``), as the region can run out along valleys a search from the
+fit alone does not reach.
+
 Floats are stored exactly, so ``compare`` is bit-exact unless given
 ``--rtol``. A pure move or merge must compare clean. Splitting a function
 into steps may change results by at most ``--rtol 1e-12``, with the reason
