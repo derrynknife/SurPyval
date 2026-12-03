@@ -126,6 +126,9 @@ v0.32 (unreleased)
 - The likelihood-ratio searches take their critical value from one
   function, ``critical_value``, in place of six copies. Every
   likelihood-ratio bound is unchanged to the bit.
+- The likelihood-ratio searches read the model's covariance (their Wald
+  scale) in one place, ``_lr_wald_cov``, in place of ten reads of
+  ``hess_inv``. Every likelihood-ratio bound is unchanged to the bit.
 - Every calibration study runs in the release run, before each version
   is published, including the two that had moved to a weekly run and the
   calibration-marked tests outside the calibration studies, which no job

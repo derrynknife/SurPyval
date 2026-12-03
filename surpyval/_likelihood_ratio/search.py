@@ -520,14 +520,10 @@ def _wald_sd(model: Any, coords: list[_LRCoord], free: list[int]) -> Any:
     against 1). A constrained search that took 40 to 90 evaluations from
     a point beside its answer takes 5.
     """
-    hess_inv = getattr(model, "hess_inv", None)
-    if hess_inv is None or np.ndim(hess_inv) != 2:
-        return None
     theta = np.asarray(model.params, dtype=float)
-    slopes = np.array([coords[j].slope(theta[j]) for j in free], dtype=float)
-    with np.errstate(all="ignore"):
-        sd = np.sqrt(np.diag(np.asarray(hess_inv, dtype=float))[free])
-        sd = sd / np.abs(slopes)
+    sd = model._lr_wald_sd_u(coords, free, theta)
+    if sd is None:
+        return None
     adjust = model._lr_problem().search_sd()
     if adjust is not None:
         # A family whose Wald standard error is no scale for a search at
@@ -880,17 +876,11 @@ class _PsiBoundSearch:
     def _wald_scale(self) -> None:
         """The first step (the Wald standard error on the psi scale) and
         the Cholesky factor of the Wald covariance."""
-        hess_inv = getattr(self.model, "hess_inv", None)
+        cov_u = self.model._lr_wald_cov_u(
+            self.coords, self.free, self.theta_hat
+        )
         step = np.nan
-        if hess_inv is not None and np.ndim(hess_inv) == 2:
-            slopes = np.array(
-                [self.coords[j].slope(self.theta_hat[j]) for j in self.free],
-                dtype=float,
-            )
-            cov_u = np.asarray(hess_inv, dtype=float)[
-                np.ix_(self.free, self.free)
-            ]
-            cov_u = cov_u / np.outer(slopes, slopes)
+        if cov_u is not None:
             grad = central_gradient(self.psi_u, self.u_hat)
             step = float(np.sqrt(grad @ cov_u @ grad))
             try:

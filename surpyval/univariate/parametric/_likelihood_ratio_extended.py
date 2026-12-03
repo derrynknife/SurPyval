@@ -604,7 +604,8 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
             d = dev(v)
             return (_LR_UNREACHABLE if d == np.inf else d) - crit
 
-        var = self.hess_inv[idx, idx]
+        cov = self._lr_wald_cov()
+        var = onp.nan if cov is None else cov[idx, idx]
         step = float(onp.sqrt(var)) if onp.isfinite(var) and var > 0 else 0.0
         step = step if step > 0 else _LR_EDGE_STEP
         prev = theta_hat
