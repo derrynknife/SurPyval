@@ -3088,18 +3088,7 @@ class Parametric(
         extended = self._lr_extended()
         fns: list[Callable[..., Any]]
         if extended is None:
-            s0 = float(getattr(self.dist, "support", (-np.inf, np.inf))[0])
-
-            def H0(t: float, theta: npt.NDArray) -> float:
-                tg = t - self.gamma
-                if tg <= s0:
-                    return 0.0
-                return float(np.ravel(self.dist.Hf(np.array([tg]), *theta))[0])
-
-            fns = [
-                lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
-                for a, g in zip(xs, gs)
-            ]
+            fns = self._cs_plain_fns(xs, gs)
         else:
 
             def at(phi: npt.NDArray, a: float, g: float) -> float:
@@ -3115,8 +3104,33 @@ class Parametric(
             lambda v: 1.0 / v,
             (_LN_TINY, _LN_MAX),
         )
-        out = self._summary_cb_lr(fns, alpha_ci, bound, "cs", scale)
+        out = self._summary_cb_lr(
+            fns,
+            alpha_ci,
+            bound,
+            "cs",
+            scale,
+            lambda limit: limit._cs_plain_fns(xs, gs),
+        )
         return np.reshape(out, (len(fns), -1))
+
+    def _cs_plain_fns(
+        self, xs: npt.NDArray, gs: npt.NDArray
+    ) -> list[Callable[..., Any]]:
+        """``_cs_cb_lr``'s functions of the core parameters of a model with
+        no extra parameters: the cumulative hazard over each window."""
+        s0 = float(getattr(self.dist, "support", (-np.inf, np.inf))[0])
+
+        def H0(t: float, theta: npt.NDArray) -> float:
+            tg = t - self.gamma
+            if tg <= s0:
+                return 0.0
+            return float(np.ravel(self.dist.Hf(np.array([tg]), *theta))[0])
+
+        return [
+            lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
+            for a, g in zip(xs, gs)
+        ]
 
     @positional_option(
         "a",
@@ -4559,30 +4573,17 @@ class Parametric(
         alpha_ci, bound = signed_side(alpha_ci, bound)
         self._ensure_surv_data()
         extended = self._lr_extended()
+
+        def limit_fns(limit: Parametric) -> list[Callable[..., Any]]:
+            # The same functions of a limit of the family (a plain model)
+            return limit._lr_plain_fns(kind, args)
+
         fns: list[Callable[..., Any]]
         if extended is None:
-            if kind == "qf":
-                fns = [
-                    lambda theta, a=a: self.dist.qf(np.array([a]), *theta)[0]
-                    for a in args
-                ]
-            elif kind == "mean":
-                fns = [lambda theta: self.dist.mean(*theta)]
-            elif kind == "rmst":
-                fns = [
-                    lambda theta, a=a: float(
-                        self._rmst_of([a], theta, 1.0, 0.0)[0]
-                    )
-                    for a in args
-                ]
-            else:
-                fns = [
-                    lambda theta, a=a: float(
-                        self.dist.mrl(a - self.gamma, *theta)
-                    )
-                    for a in args
-                ]
-            return self._summary_cb_lr(fns, alpha_ci, bound, kind, scale)
+            fns = self._lr_plain_fns(kind, args)
+            return self._summary_cb_lr(
+                fns, alpha_ci, bound, kind, scale, limit_fns
+            )
 
         def value_of(phi: npt.NDArray, a: Any) -> float:
             model = extended._at(phi)
@@ -4637,7 +4638,33 @@ class Parametric(
             if bound == "lower":
                 return found
             return np.column_stack([found[:, 0], inf])
-        return extended._summary_cb_lr(fns, alpha_ci, bound, kind, scale)
+        return extended._summary_cb_lr(
+            fns, alpha_ci, bound, kind, scale, limit_fns
+        )
+
+    def _lr_plain_fns(self, kind: str, args: Any) -> list[Callable[..., Any]]:
+        """``_lr_summary``'s functions of the core parameters of a model
+        with no extra parameters: the quantiles ``qf(args)``, the mean
+        (``args`` ``[None]``), the restricted means or the mean residual
+        lives at ``args`` (``kind``)."""
+        if kind == "qf":
+            return [
+                lambda theta, a=a: self.dist.qf(np.array([a]), *theta)[0]
+                for a in args
+            ]
+        if kind == "mean":
+            return [lambda theta: self.dist.mean(*theta)]
+        if kind == "rmst":
+            return [
+                lambda theta, a=a: float(
+                    self._rmst_of([a], theta, 1.0, 0.0)[0]
+                )
+                for a in args
+            ]
+        return [
+            lambda theta, a=a: float(self.dist.mrl(a - self.gamma, *theta))
+            for a in args
+        ]
 
     def _refuse_weighted_method(
         self, method: Any, bootstrap: bool = False

@@ -25,6 +25,29 @@ v0.32 (unreleased)
   ``z(1 - alpha_ci)``, as the Wald bounds have it: the lower bound at
   0.6 is the upper at 0.4 (10.640). Levels of 0.5 or below are
   unchanged.
+- A likelihood-ratio band or summary bound (``method="lr"`` on ``cb``,
+  ``quantile_cb``, ``mean_cb`` and the other summary bounds) of a model
+  whose likelihood region runs out to a limit of its family takes the
+  limit's own bound where it is beyond the members': the extreme over the
+  region is then approached along the valley to the limit, where the
+  searches stalled short of it, and a change of one ulp in the critical
+  value moved the bound. The limits are an offset LogNormal's or Gamma's
+  Normal, an offset Weibull's Gumbel and an offset LogLogistic's
+  Logistic (as the offset goes to minus infinity), and an ExpoWeibull's
+  power law (as ``beta`` goes to infinity with ``alpha`` at the largest
+  time). A parameter's side that runs to such a limit in the region is
+  the edge of its space, where its walk read a crossing that is not
+  there. On the conformance fixtures: an offset LogNormal's 99%
+  ``Hf(6)`` upper bound 0.203875 → 0.203887 and ``Hf(13)`` lower bound
+  0.198996 → 0.198521, its 99% ``qf(0.05)`` lower bound 1.08310 →
+  1.08183, its 95% one-sided ``Hf(13)`` lower bound 0.300677 → 0.300628,
+  and its ``mu`` upper bound 7.29, 9.51 and 11.71 at 80, 95 and 99% →
+  ``inf``; an ExpoWeibull's 95% ``qf(0.2)`` upper bound 7.943644 →
+  7.943657 and its 99% one-sided ``qf(0.05)`` lower bound 0.2401874 →
+  0.2401858, and its 99% lower bound on ``mu`` 6.8e-08 → 0; an offset
+  Weibull's 99% upper bound on ``beta`` 28071 → ``inf``. Other bounds of
+  these models move by less than 2.5e-3 (relative), each out to the
+  region's extreme.
 
 **Maintenance.**
 

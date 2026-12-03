@@ -843,17 +843,18 @@ def _space(model: "Parametric") -> tuple:
     return natural, model.bounds, free, edge, corner
 
 
-def offset_limit(model: "Parametric") -> Callable[[], "float | None"]:
-    """The negative log-likelihood, on the model's data, of the family its
-    distribution tends to as an offset runs to -inf
-    (``_offset_limit_family``: the Normal for a LogNormal or a Gamma),
-    fitted by maximum likelihood when first asked for; ``None`` for a fit
-    without an offset (or with a limited failure population or zero
-    inflation, which the limit has not), for a family with no such limit,
-    and where the limit's own fit is not a verified maximum."""
+def offset_limit_fit(model: "Parametric") -> Callable[[], "Parametric | None"]:
+    """The family the model's distribution tends to as an offset runs to
+    -inf (``_offset_limit_family``: the Normal for a LogNormal or a
+    Gamma), fitted to the model's data by maximum likelihood when first
+    asked for; ``None`` for a fit without an offset (or with a limited
+    failure population or zero inflation, which the limit has not), for a
+    family with no such limit, and where the limit's own fit is not a
+    verified maximum. The likelihood-ratio searches take the limit's own
+    bounds as candidates (``LikelihoodRatioSearches._lr_widen``)."""
     kept: list = []
 
-    def neg_ll() -> "float | None":
+    def fit() -> "Parametric | None":
         if not kept:
             kept.append(None)
             family = getattr(model.dist, "_offset_limit_family", None)
@@ -874,8 +875,22 @@ def offset_limit(model: "Parametric") -> Callable[[], "float | None"]:
                 except (ValueError, ArithmeticError):
                     return None
             if limit.maximum == "verified":
-                kept[0] = float(limit._neg_ll)
+                kept[0] = limit
         return kept[0]
+
+    return fit
+
+
+def offset_limit(model: "Parametric") -> Callable[[], "float | None"]:
+    """The negative log-likelihood, on the model's data, of the family its
+    distribution tends to as an offset runs to -inf, fitted when first
+    asked for (``offset_limit_fit``); ``None`` where there is no such
+    fit."""
+    fit = offset_limit_fit(model)
+
+    def neg_ll() -> "float | None":
+        limit = fit()
+        return None if limit is None else float(limit._neg_ll)
 
     return neg_ll
 

@@ -986,3 +986,110 @@ def test_one_sided_beyond_one_half_is_the_far_side(case, call, estimate):
     # On the far side: the lower bound at 0.6 at or above the estimate,
     # and the upper at or below it
     assert upper <= hat <= lower
+
+
+def _limit_and_crit(searches, alpha_ci, bound):
+    """A model's limit fit (``LimitFit``), its searches, and the critical
+    value its region has within the model's at ``alpha_ci``."""
+    (fit,) = searches._lr_limit_fits()
+    theirs = fit.model._lr_searches()
+    crit = search.critical_value(alpha_ci, bound)
+    d = 2.0 * (theirs._lr_reference_nll() - searches._lr_reference_nll())
+    assert 0.0 < d < crit
+    return fit, theirs, crit - d
+
+
+def test_an_offset_band_reaches_the_limit_model():
+    # An offset LogNormal tends to the Normal as its offset runs to minus
+    # infinity (sigma -> 0, mu -> infinity), and members as near it as any
+    # are in the region where its deviance is below the critical value.
+    # The band's search followed the valley there and stopped where it
+    # stalled: the 99% Hf(6) upper bound was 0.2039, or 0.1016 with a
+    # change of one ulp in the critical value. It is the Normal's own
+    # bound over its part of the region, and so is the Hf(13) lower one.
+    model = _fresh("LogNormal[offset]")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        band = model.cb(
+            [6.0, 13.0], on="Hf", alpha_ci=0.01, bound="two-sided", method="lr"
+        )
+    searches = model._lr_extended()
+    fit, theirs, crit = _limit_and_crit(searches, 0.01, "two-sided")
+    assert fit.model.dist.name == "Normal"
+    limit_band = theirs._cb_lr_at(
+        np.array([6.0, 13.0]), "Hf", crit, "two-sided"
+    )
+    assert band[0, 1] == limit_band[0, 1]
+    assert band[1, 0] == limit_band[1, 0]
+    # The Normal's extreme, found directly, is the bound; members of the
+    # family down the valley to it have its deviance and value in the
+    # limit.
+    m, s = _normal_extreme(theirs, 6.0, crit)
+    assert np.isclose(float(surv.Normal.Hf(6.0, m, s)), band[0, 1], rtol=1e-6)
+    depth = 1e7
+    phi = np.array(
+        [m - depth * np.exp(0.5 * (s / depth) ** 2), np.log(depth), s / depth]
+    )
+    deviance = 2.0 * (searches._lr_neg_ll(phi) - searches._lr_reference_nll())
+    assert abs(deviance - search.critical_value(0.01, "two-sided")) < 1e-4
+    hf = float(np.ravel(model.dist.Hf(np.array([6.0 - phi[0]]), *phi[1:]))[0])
+    assert abs(hf - band[0, 1]) < 1e-6 * band[0, 1]
+
+
+def _normal_extreme(searches, x, crit):
+    """Where a Normal's Hf(x) is largest over its region at ``crit``,
+    found directly (SLSQP on mu and log sigma)."""
+    nll_hat = searches._lr_reference_nll()
+
+    def theta(v):
+        return np.array([v[0], np.exp(v[1])])
+
+    res = minimize(
+        lambda v: -float(np.log(surv.Normal.Hf(x, *theta(v)))),
+        [searches.params[0], np.log(searches.params[1])],
+        method="SLSQP",
+        constraints=[
+            {
+                "type": "ineq",
+                "fun": lambda v: crit
+                - 2.0 * (searches._lr_neg_ll(theta(v)) - nll_hat),
+            }
+        ],
+        options={"ftol": 1e-14, "maxiter": 500},
+    )
+    return theta(res.x)
+
+
+def test_an_offset_parameter_runs_to_the_limit_with_the_offset():
+    # Where the offset's interval runs to minus infinity (the Normal in
+    # the region), mu runs to infinity and sigma to 0 on the way to the
+    # Normal: their sides are those edges. Their walks lost the valley
+    # and read a crossing that was not there (mu's 80% upper bound 7.29).
+    model = _fresh("LogNormal[offset]")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        gamma = model.param_cb("gamma", alpha_ci=0.2, method="lr")
+        mu = model.param_cb("mu", alpha_ci=0.2, method="lr")
+        sigma = model.param_cb("sigma", alpha_ci=0.2, method="lr")
+    assert gamma[0] == -np.inf
+    assert mu[1] == np.inf
+    assert sigma[0] == 0.0
+
+
+def test_an_expo_weibull_bound_reaches_its_power_law_limit():
+    # As beta grows with mu falling, the ExpoWeibull tends to the power
+    # law (x/alpha)**(beta mu) up to alpha, the four-parameter Beta with
+    # a = 0 and its second shape 1. The 95% qf(0.2) upper bound is that
+    # limit's: the searches found 7.94364 and 7.94366 down the valley,
+    # each short of it by where they stopped.
+    model = _fresh("ExpoWeibull")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        found = model.quantile_cb([0.2], alpha_ci=0.05, method="lr")
+    searches = model._lr_searches()
+    fit, theirs, crit = _limit_and_crit(searches, 0.05, "two-sided")
+    assert fit.model.dist.name == "Beta4"
+    np.testing.assert_array_equal(fit.model.params[1:3], [1.0, 0.0])
+    fns = fit.model._lr_plain_fns("qf", [0.2])
+    limit = theirs._summary_cb_lr_at(fns, crit, "two-sided", "qf")
+    assert found[0, 1] == limit[0, 1]
