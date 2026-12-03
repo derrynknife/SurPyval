@@ -1585,7 +1585,17 @@ class _PsiBoundSearch:
         best = None
         for k, end in self.faces():
             side = int(end == self.free_coords[k].ends[1])
-            walk = self.seeds[2 * k + side] if self.seeds else []
+            # The walk's points held in the box, as ``_take_walks`` holds
+            # them: beyond the other parameters' intervals a profile's
+            # minimum can be in another piece of the region (an offset
+            # Gamma's rate walked down to 0 found it with the offset on
+            # the first failure, where the likelihood is unbounded, and
+            # its qf(0.5) upper bound was 29.43 where the piece that holds
+            # the estimate reaches 14.57)
+            walk = [
+                self.model._lr_start(point, self.box)
+                for point in (self.seeds[2 * k + side] if self.seeds else [])
+            ]
             deepest = walk[-2:]
             if (
                 len(deepest) == 2
