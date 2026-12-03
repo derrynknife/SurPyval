@@ -937,6 +937,14 @@ _BEYOND_HALF = [
         lambda m: m.sf(5.0, m_Z(m)),
     ),
     (
+        # (its upper quantile is infinite where units may never fail)
+        "WeibullMixtureCure",
+        lambda m, a, b: m.quantile_cb(
+            [0.1, 0.5], np.zeros((1, 2)), alpha_ci=a, bound=b, method="lr"
+        ),
+        lambda m: m.qf(0.1, np.zeros((1, 2))),
+    ),
+    (
         # (a LikelihoodRegion's: ``profile_interval``)
         "ProportionalOdds",
         lambda m, a, b: m.param_cb("coef_1", a, b, method="lr"),
