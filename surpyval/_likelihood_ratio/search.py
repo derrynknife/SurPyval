@@ -1644,9 +1644,12 @@ class _PsiBoundSearch:
     ) -> tuple[float, npt.NDArray] | None:
         """The point the searches evaluated (psi and the likelihood both,
         ``psi_kept`` and ``nll_seen``) furthest out on ``direction``,
-        beyond ``answer`` (or any, where ``answer`` is ``nan``), that is
-        in the region: its deviance at most ``crit + _LR_NOISE``, as the
-        searches accept (``checks_out``), on the model's support, and
+        beyond ``answer`` by more than the checks' hair (``_lr_hair``:
+        within it the searches take two answers as the same extreme, and
+        settling from such a point only moves the answer by rounding), or
+        any, where ``answer`` is ``nan``, that is in the region: its
+        deviance at most ``crit + _LR_NOISE``, as the searches accept
+        (``checks_out``), on the model's support, and
         inside the box of the parameters' intervals, so in the piece of
         the region that holds the estimate (``_lr_region``). ``None``
         where there is none.
@@ -1664,7 +1667,9 @@ class _PsiBoundSearch:
                 continue
             if not 2.0 * (nll - self.nll_hat) <= limit:
                 continue
-            if np.isfinite(answer) and not direction * (psi - answer) > 0:
+            if np.isfinite(answer) and not (
+                direction * (psi - answer) > _lr_hair(answer)
+            ):
                 continue
             candidates.append((psi, u))
         candidates.sort(key=lambda c: -direction * c[0])
