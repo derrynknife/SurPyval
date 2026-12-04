@@ -13,6 +13,16 @@ v0.32 (unreleased)
 
 **Fixed.**
 
+- A regression model's likelihood-ratio interval on a parameter
+  (``param_cb(method="lr")``) no longer stops short of a point its own
+  searches found inside the likelihood region. Where a side's search
+  ended closer to the estimate than a point a probe or the walk had
+  found below the critical value, and the profile just beyond the answer
+  is below the critical value too, the walk goes on from there to the
+  crossing. A CrowAMSAA model with a gamma frailty, asked its other
+  levels first, gave a 1e-10 lower bound on ``alpha`` of 1.393, where the
+  profile deviance is 24.18 against 41.82; it is 0.0279, the profile's
+  first crossing.
 - A model's covariance (``hess_inv``) that is not a square matrix with a
   row for each parameter (1-D, a scalar, 3-D or the wrong size) is
   refused by the likelihood-ratio bounds and ``likelihood_contour``, with

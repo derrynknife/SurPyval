@@ -428,6 +428,26 @@ class LikelihoodRegion(LikelihoodRatioSearches):
                     value = self._walk_side(idx, crit, side)
                     cache[key] = (np.nan if value is None else value, False)
                     continue
+                reached = self._lr_reached.get((idx, float(crit), side))
+                if (
+                    reached is not None
+                    and np.isfinite(v)
+                    and side * (v - reached) < 0
+                ):
+                    # Short of a point a probe or walk found inside the
+                    # region. Where the profile just beyond the answer is
+                    # below crit too, the searches stopped before the
+                    # extreme, and the walk goes on from there; otherwise
+                    # the answer is the first crossing (the profile may
+                    # dip back below crit further out).
+                    beyond = self._beyond(idx, crit, side, v)
+                    if beyond is not None:
+                        value = self._walk_side(idx, crit, side, start=beyond)
+                        cache[key] = (
+                            np.nan if value is None else value,
+                            False,
+                        )
+                        continue
                 # At the end of the coordinate the bound is the edge
                 # of the space itself (a frailty variance of 0, not
                 # 2.2e-308), as the univariate walk gives it.
@@ -442,6 +462,39 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         if any(unsure for _, unsure in out):
             warn_unsettled(f"on '{self.names[idx]}'")
         return out[0][0], out[1][0]
+
+    @property
+    def _lr_reached(self) -> dict:
+        """The farthest point out on each side, in the search coordinate,
+        where a probe (``_probe_open``) or a walk (``_walk_side``) found
+        the profile below ``crit`` (``_reach``)."""
+        return self.__dict__.setdefault("_lr_reached_points", {})
+
+    def _beyond(
+        self, idx: int, crit: float, side: float, w: float
+    ) -> tuple[float, float] | None:
+        """``(w', D(w'))`` a thousandth of a Wald half-width beyond ``w``
+        on ``side``, ``D`` the profile deviance of parameter ``idx``,
+        where it is below ``crit`` (the region goes on past ``w``);
+        ``None`` where it is not (``w`` is a crossing, or the end)."""
+        coords, _ = self._lr_coords()
+        coord = coords[idx]
+        out = float(np.clip(w + side * 1e-3 * self._wald_u(idx), *coord.ends))
+        if out == w:
+            return None
+        deviance = self._profile_deviance(idx, self._lr_path(idx, side))
+        d = deviance(out)
+        return (out, d) if np.isfinite(d) and d < crit else None
+
+    def _reach(self, idx: int, crit: float, side: float, w: float) -> None:
+        """Keep ``w`` as the farthest point out on ``side`` where the
+        profile of parameter ``idx`` was found below ``crit``
+        (``_lr_reached``): a search stopped short of the profile's
+        minimum overstates the deviance, so the region reaches it."""
+        key = (idx, float(crit), side)
+        far = self._lr_reached.get(key)
+        if far is None or side * (w - far) > 0:
+            self._lr_reached[key] = float(w)
 
     @property
     def _lr_probes(self) -> dict:
@@ -520,6 +573,7 @@ class LikelihoodRegion(LikelihoodRatioSearches):
                     self._lr_probes[(idx, float(crit), side)] = v
                     return False
                 if np.isfinite(dev):
+                    self._reach(idx, crit, side, v)
                     if v == w:
                         break
                     targets.pop()
@@ -668,7 +722,12 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         return path
 
     def _walk_side(
-        self, idx: int, crit: float, side: float, bracket: bool = False
+        self,
+        idx: int,
+        crit: float,
+        side: float,
+        bracket: bool = False,
+        start: tuple[float, float] | None = None,
     ) -> float | None:
         """One side of the profile-likelihood interval on parameter
         ``idx``, by walking its profile out from the estimate
@@ -687,14 +746,28 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         coords, _ = self._lr_coords()
         coord = coords[idx]
         w_hat = float(np.clip(coord.to_u(self.params[idx]), *coord.ends))
+        d_hat = 0.0
+        if start is not None:
+            w_hat, d_hat = start
         end = coord.ends[1] if side > 0 else coord.ends[0]
+        profile = self._profile_deviance(
+            idx, self._lr_path(idx, side), bracket
+        )
+
+        def deviance(w: float) -> float:
+            d = profile(w)
+            if d < crit:
+                self._reach(idx, crit, side, w)
+            return d
+
         status, w = lr_walk(
-            self._profile_deviance(idx, self._lr_path(idx, side), bracket),
+            deviance,
             w_hat,
             self._wald_u(idx),
             side,
             crit,
             end=end,
+            d_hat=d_hat,
             per_step=True,
             max_steps=_LR_WALK_STEPS,
             bracket=bracket,
