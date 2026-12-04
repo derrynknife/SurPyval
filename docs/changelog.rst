@@ -100,8 +100,7 @@ v0.32 (unreleased)
   bound on the mean 37.33 → 1.8e308 (the region reaches means that
   overflow), and its lower bands on ``hf`` and ``df`` at one of the fixture's times
   3.2e-5 → 2.6e-5 and 3.0e-4 → 6.9e-6; a WeibullZeroInflated's lower
-  bound on its mean 1.888 → 1.801 and on a quantile 0.139 → 0.0072; a
-  gamma-frailty CrowAMSAA's lower bound on ``alpha`` 1.393 → 0.424. At
+  bound on its mean 1.888 → 1.801 and on a quantile 0.139 → 0.0072. At
   95 and 99%: a WeibullFrailty's upper bound on ``coef_1`` -0.18466 →
   -0.18172 (95%) and its 99% lower bound -1.7694 → -1.8057; a
   GammaFrailty's 99% upper bound on ``coef_1`` 0.0633 → 0.1062; an
