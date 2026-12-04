@@ -721,3 +721,42 @@ def test_a_band_is_never_short_of_a_point_its_searches_found_inside(
     assert [beyond for _, b, beyond in sides if np.isfinite(b)] == [
         [] for _, b, _ in sides if np.isfinite(b)
     ]
+
+
+def test_a_quantile_is_found_past_where_no_hazard_has_accumulated():
+    # An additive hazards model's cumulative hazard is negative early
+    # where a coefficient is negative. The quantile's Newton steps start
+    # at the estimate's quantile, and gave nan where the hazard had not
+    # accumulated there: the band's quantile was undefined over parts of
+    # the region, and its searches ended in whichever part they started.
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        return (t / 10.0) ** 3 - 0.01 * t
+
+    def h(t):
+        return 3.0 * t**2 / 1000.0 - 0.01
+
+    target = -np.log1p(-0.05)
+    t = _invert_H(H, h, target, 1.0, 0.0)
+    assert H(t) == pytest.approx(target, rel=1e-12)
+    assert H(1.0) < 0
+
+
+def test_an_additive_hazards_quantile_band_reaches_its_extreme():
+    # The 95% upper bound of the WeibullAH case's 5% quantile at its first
+    # row: 4.840 and 4.866 were each the extreme of the part of the region
+    # where the quantile could be worked out from the estimate's; over
+    # the whole region it is 4.8758, at a point on the critical value
+    # (3.8414595, crit + 6.5e-7) and on the additive hazards model's
+    # support (#837).
+    from surpyval.tests.conformance.registry import CASE_BY_NAME, Q_PROBS
+
+    case = CASE_BY_NAME["WeibullAH"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = case.fit(case.data())
+        bounds = model.quantile_cb(
+            Q_PROBS, case.Z[:5], alpha_ci=0.05, method="lr"
+        )
+    assert bounds[0, 1] == pytest.approx(4.875838066269076, rel=1e-6)
