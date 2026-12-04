@@ -83,6 +83,37 @@ v0.32 (unreleased)
   ``qf(0.2)`` 8.308 → 9.383; and its 80% one-sided bands at t = 9, 13
   and 18 move in likewise (``sf(18)`` upper 0.610 → 0.271). Each is now
   the first crossing of the function's profile from the estimate.
+- A likelihood-ratio bound found by the band searches (``method="lr"``
+  on ``param_cb``, ``cb``, ``quantile_cb``, ``mean_cb`` and the other
+  summary bounds of the regression, frailty, zero-inflated and offset
+  models) could stop short of a point the searches had themselves
+  evaluated inside the likelihood region: a WeibullAH's 1e-10 upper bound
+  on its 80% quantile was 178.255, where a point of the region on the way
+  has 178.268. The bound is now never short of the most extreme such
+  point (deviance within the searches' noise of the critical value, on
+  the model's support and in the box of the parameters' intervals) that
+  the straight line from the estimate reaches without leaving the region,
+  settled onto the boundary from there as from the answer, the further
+  of the two kept. On the conformance fixtures, at 1e-10: a WeibullAH's
+  80% quantile upper bound 178.255 → 178.268 (one-sided 162.72 →
+  162.88), its lower bound on ``coef_1`` -0.0127 → -0.0472, its upper
+  bound on the mean 37.33 → 1.8e308 (the region reaches means that
+  overflow), and its lower bands on ``hf`` and ``df`` at one of the fixture's times
+  3.2e-5 → 2.6e-5 and 3.0e-4 → 6.9e-6; a WeibullZeroInflated's lower
+  bound on its mean 1.888 → 1.801 and on a quantile 0.139 → 0.0072; a
+  gamma-frailty CrowAMSAA's lower bound on ``alpha`` 1.393 → 0.424. At
+  95 and 99%: a WeibullFrailty's upper bound on ``coef_1`` -0.18466 →
+  -0.18172 (95%) and its 99% lower bound -1.7694 → -1.8057; a
+  GammaFrailty's 99% upper bound on ``coef_1`` 0.0633 → 0.1062; an
+  ExponentialFrailty's 99% one-sided upper bound on ``coef_1`` 0.38827 →
+  0.39219; an offset Exponential's 95% bands (at one time ``ff`` upper
+  0.3050 → 0.3179 and ``sf`` lower 0.6950 → 0.6821). Every move is outward;
+  the frailty models' bounds are still short where their frailty
+  variance is estimated at 0, which the searches on the edge of a
+  parameter's space are to fix separately. The zero-inflated
+  Exponential's, Gamma's, LogNormal's and Weibull's 80% one-sided lower
+  bounds on ``qf(0.2)`` move out by 2e-6 to 4e-6 (relative), to points
+  within the searches' noise (1e-6 of deviance) of the boundary.
 
 **Maintenance.**
 
