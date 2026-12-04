@@ -25,13 +25,19 @@ v0.32 (unreleased)
   first crossing.
 - A regression model's likelihood-ratio quantile bounds
   (``quantile_cb(method="lr")``) reach the extreme of the quantile over
-  the likelihood region where the model's cumulative hazard is negative
-  early (an additive hazards model with a negative coefficient). The
-  quantile was worked out by Newton's steps from the estimate's
-  quantile, and gave ``nan`` wherever the hazard had not accumulated
-  there, so the searches found the extreme of only part of the region: a
-  WeibullAH 5% quantile's 95% upper bound of 4.840 is 4.876, at the
-  critical value and on the model's support.
+  the likelihood region. The quantile at each point of the region was
+  worked out by Newton's steps from the estimate's quantile, which gave
+  ``nan`` wherever the cumulative hazard had not yet accumulated there
+  (an additive hazards model with a negative coefficient), and stepped
+  back and forth without settling for small probabilities, so the
+  searches found the extreme of only part of the region. The crossing is
+  now bracketed first and solved inside the bracket, where the
+  cumulative hazard rises through the probability's level: a WeibullAH
+  1% quantile's 95% upper bound of 2.8685 is 3.1565, and its 5%
+  quantile's, 4.840, is 4.876, each at the critical value and on the
+  model's support. A WeibullZeroInflated median's 1e-10 lower bound,
+  0.139, is 0, as the zero mass reaches one half inside the region. Other
+  regression quantile bounds move by at most 5e-8 relative.
 - A model's covariance (``hess_inv``) that is not a square matrix with a
   row for each parameter (1-D, a scalar, 3-D or the wrong size) is
   refused by the likelihood-ratio bounds and ``likelihood_contour``, with
