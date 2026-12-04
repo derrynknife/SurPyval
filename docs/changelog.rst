@@ -87,32 +87,35 @@ v0.32 (unreleased)
   on ``param_cb``, ``cb``, ``quantile_cb``, ``mean_cb`` and the other
   summary bounds of the regression, frailty, zero-inflated and offset
   models) could stop short of a point the searches had themselves
-  evaluated inside the likelihood region: a WeibullAH's 1e-10 upper bound
-  on its 80% quantile was 178.255, where a point of the region on the way
-  has 178.268. The bound is now never short of the most extreme such
-  point (deviance within the searches' noise of the critical value, on
-  the model's support and in the box of the parameters' intervals) that
-  the straight line from the estimate reaches without leaving the region,
+  evaluated inside the likelihood region: an offset Exponential's 95%
+  upper bound on ``ff`` at one of its times was 0.3050, where a point of
+  the region on the way has 0.3179. The bound is now never short of the
+  most extreme such point (deviance at most the critical value, on the
+  model's support and in the box of the parameters' intervals) that the
+  straight line from the estimate reaches without leaving the region,
   settled onto the boundary from there as from the answer, the further
-  of the two kept. On the conformance fixtures, at 1e-10: a WeibullAH's
-  80% quantile upper bound 178.255 → 178.268 (one-sided 162.72 →
-  162.88), its lower bound on ``coef_1`` -0.0127 → -0.0472, its upper
-  bound on the mean 37.33 → 1.8e308 (the region reaches means that
-  overflow), and its lower bands on ``hf`` and ``df`` at one of the fixture's times
-  3.2e-5 → 2.6e-5 and 3.0e-4 → 6.9e-6; a WeibullZeroInflated's lower
-  bound on its mean 1.888 → 1.801 and on a quantile 0.139 → 0.0072. At
-  95 and 99%: a WeibullFrailty's upper bound on ``coef_1`` -0.18466 →
-  -0.18172 (95%) and its 99% lower bound -1.7694 → -1.8057; a
-  GammaFrailty's 99% upper bound on ``coef_1`` 0.0633 → 0.1062; an
-  ExponentialFrailty's 99% one-sided upper bound on ``coef_1`` 0.38827 →
-  0.39219; an offset Exponential's 95% bands (at one time ``ff`` upper
-  0.3050 → 0.3179 and ``sf`` lower 0.6950 → 0.6821). Every move is outward;
-  the frailty models' bounds are still short where their frailty
-  variance is estimated at 0, which the searches on the edge of a
-  parameter's space are to fix separately. The zero-inflated
-  Exponential's, Gamma's, LogNormal's and Weibull's 80% one-sided lower
-  bounds on ``qf(0.2)`` move out by 2e-6 to 4e-6 (relative), to points
-  within the searches' noise (1e-6 of deviance) of the boundary.
+  of the two kept. Where that bound is still well inside the region (by
+  more than 1e-3 of deviance), it warns that the search did not converge
+  there. A side whose searches failed is still ``nan``, with its warning.
+  Every move is outward. On the conformance fixtures: an offset
+  Exponential's 95% bands (``ff`` upper 0.3050 → 0.3179, ``sf`` lower
+  0.6950 → 0.6821 at that time) and its 99% lower bound on a quantile
+  (10.04240 → 10.04219); a WeibullFrailty's 95% upper bound on
+  ``coef_1`` -0.18466 → -0.18172 and its 99% lower bound -1.7694 →
+  -1.8057; a GammaFrailty's 99% upper bound on ``coef_1`` 0.0633 →
+  0.1062; an ExponentialFrailty's 99% one-sided upper bound on ``coef_1``
+  0.38827 → 0.39219. The frailty models' bounds are still short where
+  their frailty variance is estimated at 0, which the searches on the
+  edge of a parameter's space are to fix separately. At 1e-10 the
+  searches' paths, and so the points they pass, depend on the platform's
+  arithmetic and on BLAS's threads, and the bounds that move there move
+  by different amounts on different machines (on Python 3.11, scipy
+  1.17.1 and numpy 2.4.6 with one thread: a WeibullAH's lower bound on
+  ``coef_1`` -0.0127 → -0.0472, its one-sided upper bound on the mean
+  37.33 → 1.8e308, the largest float, where the region reaches
+  parameters whose hazard is negative at the row's covariates and the
+  mean is taken as infinite; a WeibullZeroInflated's lower bound on its
+  mean 1.888 → 1.801).
 
 **Maintenance.**
 

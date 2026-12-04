@@ -1374,3 +1374,119 @@ def test_a_covariance_given_as_lists_is_the_matrix(call):
     if call == "likelihood_contour":
         want, got = want.points, got.points
     np.testing.assert_array_equal(np.asarray(got), np.asarray(want))
+
+
+class _TwoPieces:
+    """A toy likelihood of two parameters whose region at ``crit = 1`` has
+    two pieces: one about the estimate (0, 0), one about (5, 0)."""
+
+    params = np.array([0.0, 0.0])
+
+    @staticmethod
+    def _lr_neg_ll(theta):
+        x, y = theta
+        return min(x**2 + y**2, (x - 5.0) ** 2 + y**2)
+
+    @staticmethod
+    def _lr_start(u, box):
+        lo = [b[0] for b in box]
+        hi = [b[1] for b in box]
+        return np.clip(u, lo, hi)
+
+
+def _toy_search(box=((-10.0, 10.0), (-10.0, 10.0)), support=None):
+    from surpyval._likelihood_ratio.search import _LRCoord, _PsiBoundSearch
+
+    s = _PsiBoundSearch.__new__(_PsiBoundSearch)
+    s.model = _TwoPieces()
+    s.psi_of = lambda theta: float(theta[0])
+    s.free = [0, 1]
+    s.crit = 1.0
+    s.theta_hat = np.array([0.0, 0.0])
+    s.nll_hat = 0.0
+    s.free_coords = [_LRCoord(None, None), _LRCoord(None, None)]
+    s.u_hat = np.array([0.0, 0.0])
+    s.box = [tuple(b) for b in box]
+    s.support = support
+    s.nll_seen = {}
+    s.psi_kept = {}
+    s.known = []
+    s.unsettled = set()
+    s.unsettled_sides = set()
+    s.settled_at = None
+    s.answers = {}
+    return s
+
+
+def _seen(s, *points):
+    for p in points:
+        u = np.array(p, dtype=float)
+        s.nll_seen[u.tobytes()] = (u, s.model._lr_neg_ll(u))
+        s.psi_kept[u.tobytes()] = float(u[0])
+
+
+def test_a_point_inside_from_another_piece_is_not_taken():
+    # (5, 0) is in the region (deviance 0) and in the box, but the line
+    # from the estimate to it leaves the region: the other piece. The
+    # most extreme point of the estimate's own piece, (0.6, 0) at a
+    # deviance of 0.72, is taken.
+    s = _toy_search()
+    _seen(s, (5.0, 0.0), (0.45, 0.1), (0.2, 0.0), (0.6, 0.0))
+    psi, u = s.inside_extreme(1.0, 0.3)
+    assert psi == 0.6 and s.joined(u, s.crit)
+    assert not s.joined(np.array([5.0, 0.0]), s.crit)
+
+
+def test_a_point_inside_is_taken_only_in_the_region_box_and_support():
+    # (0.6, 0) has a deviance of 0.72 and is inside the region, (0.75, 0)
+    # of 1.125 and is not; the box, and then the support, refuse (0.6, 0).
+    s = _toy_search(box=((-10.0, 0.55), (-10.0, 10.0)))
+    _seen(s, (0.75, 0.0), (0.6, 0.0), (0.5, 0.0))
+    assert s.inside_extreme(1.0, 0.3)[0] == 0.5
+    s = _toy_search(support=lambda theta: np.array([0.52 - theta[0]]))
+    _seen(s, (0.6, 0.0), (0.5, 0.0))
+    assert s.inside_extreme(1.0, 0.3)[0] == 0.5
+    # Within the checks' hair of the answer: not taken
+    s = _toy_search()
+    _seen(s, (0.3 + 1e-7, 0.0))
+    assert s.inside_extreme(1.0, 0.3) is None
+
+
+def test_points_of_one_refused_extreme_are_tried_once():
+    # A search's steps along the other piece's boundary leave many points
+    # within the checks' hair of one another, more than the tries allowed;
+    # the line test refuses the first, and the rest are passed over, so
+    # the estimate's own piece's point is still reached.
+    from surpyval._likelihood_ratio.search import _LR_JOIN_TRIES
+
+    s = _toy_search()
+    others = [(5.0 + 1e-8 * k, 0.0) for k in range(2 * _LR_JOIN_TRIES)]
+    _seen(s, *others, (0.6, 0.0))
+    psi, _ = s.inside_extreme(1.0, 0.3)
+    assert psi == 0.6
+
+
+def test_a_failed_or_infinite_side_takes_no_point_inside():
+    s = _toy_search()
+    _seen(s, (0.6, 0.0))
+    assert s.inside_extreme(1.0, np.nan) is None
+    assert s.inside_extreme(1.0, np.inf) is None
+    s._solve_side = lambda direction: np.nan
+    assert np.isnan(s.solve_side(1.0))
+
+
+def test_a_side_settles_from_the_answer_and_from_the_point_inside():
+    # The further of the two settled answers is kept: here the answer's
+    # (0.65) beyond the point inside's (0.6), as a boundary walked further
+    # from the answer than from the point (WeibullZeroInflated's mean).
+    s = _toy_search()
+    _seen(s, (0.6, 0.0))
+    s._solve_side = lambda direction: 0.3
+    settled = {0.3: 0.65, 0.6: 0.6}
+    s.settle = lambda direction, answer: settled[answer]
+    assert s.solve_side(1.0) == 0.65
+    settled = {0.3: 0.3, 0.6: 0.7}
+    assert s.solve_side(1.0) == 0.7
+    # settled from the point inside but not out to the boundary (its
+    # deviance 0.72 against 1): the side is unsettled, and warns
+    assert s.unsettled_sides == {1.0}

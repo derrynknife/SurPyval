@@ -642,20 +642,82 @@ def test_a_parameter_side_short_of_a_point_inside_the_region_is_walked_on():
     assert lo == pytest.approx(0.0279000834693, rel=1e-6)
 
 
-def test_a_band_is_never_short_of_a_point_its_searches_found_inside():
-    # The WeibullAH case's 80% quantile at its fourth row, at 1e-10: the
-    # band's searches evaluated a point of the region (deviance 41.821457
-    # against crit 41.821456 + 1e-6, on the support) where the quantile
-    # is 178.268392, and answered 178.255202, short of it. The bound is
-    # at least as far out as every point the searches evaluated inside
-    # the region, in the box of the parameters' intervals.
+@pytest.mark.parametrize(
+    "name, call",
+    [
+        # An offset Exponential's 95% band on ff: its upper bound at the
+        # third time was 0.3050, where a point of the region the searches
+        # evaluated has 0.3179.
+        (
+            "Exponential[offset]",
+            lambda m, case: m.cb(case.x, alpha_ci=0.05, on="ff", method="lr"),
+        ),
+        # A WeibullAH's 80% quantile at its fourth row, at 1e-10, where
+        # the searches' paths (and the points they pass) move with the
+        # platform's arithmetic and BLAS's threads.
+        (
+            "WeibullAH",
+            lambda m, case: m.quantile_cb(
+                [0.8], case.Z[3:4], alpha_ci=1e-10, method="lr"
+            ),
+        ),
+    ],
+    ids=["offset-exponential-ff", "weibull-ah-quantile"],
+)
+def test_a_band_is_never_short_of_a_point_its_searches_found_inside(
+    monkeypatch, name, call
+):
+    # No point the searches evaluated in the region (deviance at most
+    # crit), on the support, in the box of the parameters' intervals and
+    # joined to the estimate by a straight line in the region lies beyond
+    # either side's bound by more than the checks' hair. (The searches'
+    # points: those settling then evaluates on its way are not taken.)
+    from surpyval._likelihood_ratio import search as sm
+    from surpyval._likelihood_ratio.search import _lr_hair
     from surpyval.tests.conformance.registry import CASE_BY_NAME
 
-    case = CASE_BY_NAME["WeibullAH"]
+    sides = []
+    solve_side = sm._PsiBoundSearch.solve_side
+    searched = sm._PsiBoundSearch._solve_side
+
+    def recorded(self, direction):
+        keys = []
+
+        def searches(direction):
+            answer = searched(self, direction)
+            keys.extend(self.nll_seen)
+            return answer
+
+        self._solve_side = searches
+        bound = solve_side(self, direction)
+        del self._solve_side
+        beyond = []
+        for key in keys:
+            u, nll = self.nll_seen[key]
+            psi = self.psi_kept.get(key)
+            if psi is None or not np.isfinite(psi):
+                continue
+            if not 2.0 * (nll - self.nll_hat) <= self.crit:
+                continue
+            if not direction * (psi - bound) > _lr_hair(bound):
+                continue
+            if not np.array_equal(self.model._lr_start(u, self.box), u):
+                continue
+            if self.support is not None and not np.all(
+                np.asarray(self.support(self.theta_of(u)), float) >= 0
+            ):
+                continue
+            if self.joined(u, self.crit):
+                beyond.append(psi)
+        sides.append((direction, bound, beyond))
+        return bound
+
+    monkeypatch.setattr(sm._PsiBoundSearch, "solve_side", recorded)
+    case = CASE_BY_NAME[name]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = case.fit(case.data())
-        bounds = model.quantile_cb(
-            [0.8], case.Z[3:4], alpha_ci=1e-10, method="lr"
-        )
-    assert bounds[0, 1] >= 178.268391637 * (1 - 1e-9)
+        call(case.fit(case.data()), case)
+    assert sides
+    assert [beyond for _, b, beyond in sides if np.isfinite(b)] == [
+        [] for _, b, _ in sides if np.isfinite(b)
+    ]
