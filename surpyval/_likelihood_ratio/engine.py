@@ -311,12 +311,30 @@ class LikelihoodRatioSearches:
     def _lr_wald_cov(self) -> npt.NDArray | None:
         """The Wald covariance the searches take their scale from: the
         model's ``hess_inv`` (the region's or extended model's own, which
-        set it), as a float matrix, or ``None`` where there is none. The
-        one read of it: every scale below comes from here."""
+        set it), as a float matrix, or ``None`` where there is none (the
+        searches then go on without a Wald scale). The one read of it:
+        every scale below comes from here, so it is checked here. Anything
+        but a square matrix with a row for each parameter is refused, as
+        no scale can be read from it."""
         cov = getattr(self, "hess_inv", None)
-        if cov is None or np.ndim(cov) != 2:
+        if cov is None:
             return None
-        return np.asarray(cov, dtype=float)
+        k = len(self.params)
+        try:
+            out = np.asarray(cov, dtype=float)
+        except (TypeError, ValueError):
+            out = None
+        if out is None or out.shape != (k, k):
+            shape = "not an array" if out is None else f"shape {out.shape}"
+            raise ValueError(
+                f"The model's covariance 'hess_inv' has {shape}, not the "
+                f"({k}, {k}) matrix of its {k} parameters, so the "
+                "likelihood-ratio searches cannot take their scale from "
+                f"it. Set 'hess_inv' to the {k} x {k} inverse Hessian of "
+                "the fitted parameters, or to None for the searches to go "
+                "on without it."
+            )
+        return out
 
     def _lr_wald_sd_u(
         self, coords: list[_LRCoord], idxs: list[int], theta: Any

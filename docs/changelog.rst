@@ -13,6 +13,16 @@ v0.32 (unreleased)
 
 **Fixed.**
 
+- A model's covariance (``hess_inv``) that is not a square matrix with a
+  row for each parameter (1-D, a scalar, 3-D or the wrong size) is
+  refused by the likelihood-ratio bounds and ``likelihood_contour``, with
+  a ``ValueError`` that names it and says what to set. The contour had
+  fallen back silently to rays evenly spaced in the search coordinates,
+  and the other bounds raised an ``IndexError`` or went on without the
+  scale. A list of lists is read as the matrix, and ``None`` still means
+  no scale. A regression or frailty model's parameter estimated on the
+  edge of its space, given a variance for it, no longer raises
+  ``ZeroDivisionError`` in its likelihood-ratio bounds.
 - A one-sided likelihood-ratio bound at ``alpha_ci`` above one half
   (``method="lr"`` on ``param_cb``, ``cb``, ``quantile_cb``,
   ``mean_cb`` and the other summary bounds, of the parametric,
@@ -128,7 +138,8 @@ v0.32 (unreleased)
   likelihood-ratio bound is unchanged to the bit.
 - The likelihood-ratio searches read the model's covariance (their Wald
   scale) in one place, ``_lr_wald_cov``, in place of ten reads of
-  ``hess_inv``. Every likelihood-ratio bound is unchanged to the bit.
+  ``hess_inv``. Every likelihood-ratio bound of a fitted model is
+  unchanged to the bit.
 - Every calibration study runs in the release run, before each version
   is published, including the two that had moved to a weekly run and the
   calibration-marked tests outside the calibration studies, which no job

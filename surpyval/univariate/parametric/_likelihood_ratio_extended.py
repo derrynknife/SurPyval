@@ -32,7 +32,7 @@ from __future__ import annotations
 import warnings
 from collections.abc import Callable
 from copy import copy
-from typing import Any
+from typing import Any, cast
 
 import autograd.numpy as np
 import numpy as onp
@@ -604,8 +604,10 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
             d = dev(v)
             return (_LR_UNREACHABLE if d == np.inf else d) - crit
 
-        cov = self._lr_wald_cov()
-        var = onp.nan if cov is None else cov[idx, idx]
+        # Always a matrix here: these searches set their own
+        # (``_wald_covariance``, ``nan`` where it has no scale)
+        cov = cast(npt.NDArray, self._lr_wald_cov())
+        var = cov[idx, idx]
         step = float(onp.sqrt(var)) if onp.isfinite(var) and var > 0 else 0.0
         step = step if step > 0 else _LR_EDGE_STEP
         prev = theta_hat

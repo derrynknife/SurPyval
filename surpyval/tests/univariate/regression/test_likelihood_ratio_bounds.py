@@ -551,3 +551,60 @@ def test_837_additive_hazards_bound_reaches_the_edge_of_the_support():
         [b95[0], b99[0]], [-0.02651, -0.04187], atol=2e-5
     )
     assert b99[0] < b95[0] and b99[1] > b95[1]
+
+
+def _frailty_at_its_boundary():
+    # A frailty variance estimated at its boundary of 0 (no frailty in the
+    # data), given a covariance with a variance for it, as a model may
+    # carry: its search coordinate's slope there is 0.
+    from surpyval import Frailty
+    from surpyval.tests.univariate.regression.test_frailty_laplace_families import (  # noqa: E501
+        grouped,
+    )
+
+    x, Z, c, g = grouped(3, "inverse_gaussian", 0.0, G=50)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = Frailty(Weibull, family="inverse_gaussian").fit(
+            x, Z=Z, c=c, groups=g
+        )
+        ph = WeibullPH.fit(x, Z=Z, c=c)
+    assert model.theta == 0.0
+    region = model._lr_region()
+    k = len(region.params)
+    cov = np.zeros((k, k))
+    cov[:-1, :-1] = ph.covariance()
+    cov[-1, -1] = 0.01
+    region.hess_inv = cov
+    return model, region
+
+
+def test_a_parameter_on_the_edge_of_its_space_has_no_wald_scale():
+    # Its Wald standard error in the search coordinate divides by that
+    # slope of 0: it raised ZeroDivisionError, and is now taken as no
+    # scale (1), as a missing one is.
+    model, region = _frailty_at_its_boundary()
+    assert region._wald_u(len(region.params) - 1) == 1.0
+    with pytest.warns(RuntimeWarning, match="no upper end"):
+        lo, hi = model.param_cb("theta", alpha_ci=0.05, method="lr")
+    assert lo == 0.0
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="SurPyval#1575: the side search does not leave an estimate on "
+    "the edge of its space, so the interval is [0, inf]",
+)
+def test_a_parameter_on_the_edge_of_its_space_crosses_where_its_profile_does():
+    # The profile deviance at theta = 0.1 is 7.356, above the 95% critical
+    # value (3.841, checked against scripts/refactor/lr_reference.py), so
+    # the upper end is below 0.1.
+    model, region = _frailty_at_its_boundary()
+    idx = len(region.params) - 1
+    nll_hat = region._lr_neg_ll(np.asarray(region.params, dtype=float))
+    dev = 2.0 * (region._profile_neg_ll(idx, 0.1) - nll_hat)
+    assert dev == pytest.approx(7.356089, abs=1e-5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lo, hi = model.param_cb("theta", alpha_ci=0.05, method="lr")
+    assert lo == 0.0 and hi < 0.1
