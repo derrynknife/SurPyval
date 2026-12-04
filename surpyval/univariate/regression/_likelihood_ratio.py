@@ -428,6 +428,18 @@ class LikelihoodRegion(LikelihoodRatioSearches):
                     value = self._walk_side(idx, crit, side)
                     cache[key] = (np.nan if value is None else value, False)
                     continue
+                reached = self._lr_reached.get((idx, float(crit), side))
+                if (
+                    reached is not None
+                    and np.isfinite(v)
+                    and side * (v - reached) < 0
+                ):
+                    # Short of a point the walk found inside the region:
+                    # the searches stopped before the extreme. The walk
+                    # solves it.
+                    value = self._walk_side(idx, crit, side)
+                    cache[key] = (np.nan if value is None else value, False)
+                    continue
                 # At the end of the coordinate the bound is the edge
                 # of the space itself (a frailty variance of 0, not
                 # 2.2e-308), as the univariate walk gives it.
@@ -442,6 +454,13 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         if any(unsure for _, unsure in out):
             warn_unsettled(f"on '{self.names[idx]}'")
         return out[0][0], out[1][0]
+
+    @property
+    def _lr_reached(self) -> dict:
+        """The farthest point out on each side, in the search coordinate,
+        where a walk that brackets the crossing (``_walk_side``) found the
+        profile below ``crit``: the region reaches it."""
+        return self.__dict__.setdefault("_lr_reached_points", {})
 
     @property
     def _lr_probes(self) -> dict:
@@ -688,8 +707,20 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         coord = coords[idx]
         w_hat = float(np.clip(coord.to_u(self.params[idx]), *coord.ends))
         end = coord.ends[1] if side > 0 else coord.ends[0]
+        profile = self._profile_deviance(
+            idx, self._lr_path(idx, side), bracket
+        )
+        inside: list[float] = []
+
+        def deviance(w: float) -> float:
+            # The points the walk finds inside the region
+            d = profile(w)
+            if d < crit:
+                inside.append(w)
+            return d
+
         status, w = lr_walk(
-            self._profile_deviance(idx, self._lr_path(idx, side), bracket),
+            deviance,
             w_hat,
             self._wald_u(idx),
             side,
@@ -703,6 +734,10 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         name = self.names[idx]
         if status == "bracket":
             self._lr_probes[(idx, float(crit), side)] = w
+            if inside:
+                self._lr_reached[(idx, float(crit), side)] = max(
+                    inside, key=lambda v: side * v
+                )
             return None
         if status == "root":
             return coord.from_u(w)
