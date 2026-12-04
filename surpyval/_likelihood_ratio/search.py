@@ -1631,16 +1631,23 @@ class _PsiBoundSearch:
         whose answer's search did not converge is kept in
         ``unsettled_sides``. Never short of a point the searches
         evaluated inside the region (``inside_extreme``): such a point is
-        taken as the answer, and settled from there."""
+        settled from as well as the answer, and the further of the two
+        kept. (Settled from the answer alone, a WeibullZeroInflated's
+        1e-10 one-sided lower bound on the mean went along the boundary to
+        1.9365; from the point inside alone, it stayed at 1.9406.)"""
         answer = self._solve_side(direction)
         if answer in self.unsettled:
             self.unsettled_sides.add(direction)
         inside = self.inside_extreme(direction, answer)
-        if inside is not None:
-            psi, u = inside
-            self.known.append((psi, u))
-            answer = psi
-        return self.settle(direction, answer)
+        settled = self.settle(direction, answer)
+        if inside is None:
+            return settled
+        psi, u = inside
+        self.known.append((psi, u))
+        from_inside = self.settle(direction, psi)
+        if np.isnan(settled) or direction * (from_inside - settled) > 0:
+            return from_inside
+        return settled
 
     def inside_extreme(
         self, direction: float, answer: float
