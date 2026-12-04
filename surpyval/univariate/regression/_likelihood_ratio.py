@@ -1261,6 +1261,12 @@ def _invert_H(
         t = lower_edge + np.exp(s) if logged else s
         H_t = float(np.asarray(H(np.array([t])), dtype=float).reshape(-1)[0])
         h_t = float(np.asarray(h(np.array([t])), dtype=float).reshape(-1)[0])
+        if logged and np.isfinite(H_t) and H_t <= 0:
+            # No hazard accumulated yet (an additive hazards model's is
+            # negative early where a coefficient is): the quantile is
+            # further out. A factor of e out, as a step is at most.
+            s = s + 1.0
+            continue
         if not (np.isfinite(H_t) and H_t > 0 and np.isfinite(h_t) and h_t > 0):
             return np.nan
         # d log H / ds = h dt/ds / H
