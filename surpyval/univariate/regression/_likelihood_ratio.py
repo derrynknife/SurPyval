@@ -315,7 +315,7 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         search coordinates at the estimate and ``Sigma`` the Wald
         covariance there (the points of the Wald ellipsoid where its
         linear approximation is most extreme)."""
-        if self.hess_inv is None:
+        if self._lr_wald_cov() is None:
             return []
         L = self._lr_wald_factor(free)
         if L is None:
@@ -453,14 +453,8 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         """The Wald standard error of parameter ``idx`` in its search
         coordinate; 1 without a usable one."""
         coords, _ = self._lr_coords()
-        theta = float(self.params[idx])
-        cov = self.hess_inv
-        se = np.nan
-        if cov is not None:
-            with np.errstate(all="ignore"):
-                se = float(np.sqrt(cov[idx, idx])) / abs(
-                    coords[idx].slope(theta)
-                )
+        sd = self._lr_wald_sd_u(coords, [idx], self.params)
+        se = np.nan if sd is None else float(sd[0])
         return se if np.isfinite(se) and se > 0 else 1.0
 
     def _profile_deviance(
@@ -570,14 +564,9 @@ class LikelihoodRegion(LikelihoodRatioSearches):
             return float(self._lr_neg_ll(theta))
         u_hat = np.array([coords[j].to_u(self.params[j]) for j in others])
         scale = np.ones(len(others))
-        if self.hess_inv is not None:
-            slopes = np.array(
-                [coords[j].slope(self.params[j]) for j in others]
-            )
-            with np.errstate(all="ignore"):
-                sd = np.sqrt(np.diag(self.hess_inv)[others]) / np.abs(slopes)
-            if np.all(np.isfinite(sd) & (sd > 0)):
-                scale = sd
+        sd = self._lr_wald_sd_u(coords, others, self.params)
+        if sd is not None and np.all(np.isfinite(sd) & (sd > 0)):
+            scale = sd
         if precise:
             options = {"ftol": 1e-13, "gtol": 1e-8, "maxiter": 300}
         else:
@@ -664,15 +653,13 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         u_hat = np.array([coords[j].to_u(theta[j]) for j in others])
         w_hat = float(np.clip(coords[idx].to_u(theta[idx]), *coords[idx].ends))
         path.add(w_hat, u_hat)
-        cov = self.hess_inv
-        if cov is not None and others:
-            slopes = np.array(
-                [coords[j].slope(theta[j]) for j in [idx] + others]
-            )
+        cov_u = (
+            self._lr_wald_cov_u(coords, [idx] + others, theta)
+            if others
+            else None
+        )
+        if cov_u is not None:
             with np.errstate(all="ignore"):
-                cov_u = np.asarray(cov, dtype=float)[
-                    np.ix_([idx] + others, [idx] + others)
-                ] / np.outer(slopes, slopes)
                 step = float(np.sqrt(cov_u[0, 0]))
                 line = cov_u[1:, 0] / cov_u[0, 0]
             if np.isfinite(step) and step > 0 and np.all(np.isfinite(line)):

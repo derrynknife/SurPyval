@@ -308,6 +308,65 @@ class LikelihoodRatioSearches:
                 )
         return found
 
+    def _lr_wald_cov(self) -> npt.NDArray | None:
+        """The Wald covariance the searches take their scale from: the
+        model's ``hess_inv`` (the region's or extended model's own, which
+        set it), as a float matrix, or ``None`` where there is none (the
+        searches then go on without a Wald scale). The one read of it:
+        every scale below comes from here, so it is checked here. Anything
+        but a square matrix with a row for each parameter is refused, as
+        no scale can be read from it."""
+        cov = getattr(self, "hess_inv", None)
+        if cov is None:
+            return None
+        k = len(self.params)
+        try:
+            out = np.asarray(cov, dtype=float)
+        except (TypeError, ValueError):
+            out = None
+        if out is None or out.shape != (k, k):
+            shape = "not an array" if out is None else f"shape {out.shape}"
+            raise ValueError(
+                f"The model's covariance 'hess_inv' has {shape}, not the "
+                f"({k}, {k}) matrix of its {k} parameters, so the "
+                "likelihood-ratio searches cannot take their scale from "
+                f"it. Set 'hess_inv' to the {k} x {k} inverse Hessian of "
+                "the fitted parameters, or to None for the searches to go "
+                "on without it."
+            )
+        return out
+
+    def _lr_wald_sd_u(
+        self, coords: list[_LRCoord], idxs: list[int], theta: Any
+    ) -> npt.NDArray | None:
+        """The Wald standard errors of the parameters ``idxs`` in their
+        search coordinates (``coords``, the slopes at ``theta``), or
+        ``None`` without a covariance; not checked (``nan`` or 0 where
+        the covariance has no usable variance)."""
+        cov = self._lr_wald_cov()
+        if cov is None:
+            return None
+        slopes = np.array(
+            [coords[j].slope(theta[j]) for j in idxs], dtype=float
+        )
+        with np.errstate(all="ignore"):
+            return np.sqrt(np.diag(cov)[idxs]) / np.abs(slopes)
+
+    def _lr_wald_cov_u(
+        self, coords: list[_LRCoord], idxs: list[int], theta: Any
+    ) -> npt.NDArray | None:
+        """The Wald covariance of the parameters ``idxs`` in their search
+        coordinates (``coords``, the slopes at ``theta``), or ``None``
+        without one."""
+        cov = self._lr_wald_cov()
+        if cov is None:
+            return None
+        slopes = np.array(
+            [coords[j].slope(theta[j]) for j in idxs], dtype=float
+        )
+        with np.errstate(all="ignore"):
+            return cov[np.ix_(idxs, idxs)] / np.outer(slopes, slopes)
+
     def _lr_reference_nll(self) -> float:
         """The negative log-likelihood every deviance is measured from:
         the fit's, or the supremum's where the fit is not the maximum
@@ -691,14 +750,13 @@ class LikelihoodRatioSearches:
             return cache[key]
         nll_hat = self._lr_reference_nll()
 
-        hess_inv = getattr(self, "hess_inv", None)
+        cov = self._lr_wald_cov()
         if (
-            hess_inv is not None
-            and np.ndim(hess_inv) == 2
-            and np.isfinite(hess_inv[idx, idx])
-            and hess_inv[idx, idx] > 0
+            cov is not None
+            and np.isfinite(cov[idx, idx])
+            and cov[idx, idx] > 0
         ):
-            se = float(np.sqrt(hess_inv[idx, idx]))
+            se = float(np.sqrt(cov[idx, idx]))
         else:
             se = 0.5 * abs(theta_hat) if theta_hat != 0 else 1.0
 
@@ -1488,8 +1546,7 @@ class LikelihoodRatioSearches:
         """
         if not self._lr_traces(free):
             return None
-        hess_inv = getattr(self, "hess_inv", None)
-        if hess_inv is None or np.ndim(hess_inv) != 2:
+        if self._lr_wald_cov() is None:
             return None
         L = self._lr_wald_factor(free)
         excess, u_hat, nll_hat = self._lr_ray_excess(free, crit)
@@ -1543,14 +1600,9 @@ class LikelihoodRatioSearches:
         positive definite."""
         theta_hat = np.array(self.params, dtype=float)
         coords, _ = self._lr_coords()
-        slopes = np.array(
-            [coords[j].slope(theta_hat[j]) for j in free], dtype=float
-        )
-        hess_inv = getattr(self, "hess_inv", None)
-        if hess_inv is None:
+        cov_u = self._lr_wald_cov_u(coords, free, theta_hat)
+        if cov_u is None:
             return None
-        cov_u = np.asarray(hess_inv, dtype=float)[np.ix_(free, free)]
-        cov_u = cov_u / np.outer(slopes, slopes)
         try:
             L = np.linalg.cholesky(cov_u)
         except np.linalg.LinAlgError:

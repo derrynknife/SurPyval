@@ -1326,3 +1326,51 @@ def test_a_band_stays_in_the_piece_of_the_region_with_the_estimate():
         np.testing.assert_array_equal(
             u, model._lr_extended()._lr_start(u, found.box)
         )
+
+
+# -- the Wald covariance the searches read ------------------------------------
+
+
+def _weibull_fit():
+    x = np.random.default_rng(1574).weibull(1.8, 30) * 20.0
+    return surv.Weibull.fit(x)
+
+
+_LR_CALLS = {
+    "param_cb": lambda m: m.param_cb("beta", alpha_ci=0.1, method="lr"),
+    "cb": lambda m: m.cb([10.0, 20.0], on="sf", alpha_ci=0.1, method="lr"),
+    "likelihood_contour": lambda m: m.likelihood_contour(alpha_ci=0.1),
+}
+
+
+@pytest.mark.parametrize("call", sorted(_LR_CALLS))
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param(lambda h: np.diag(h), id="1-D"),
+        pytest.param(lambda h: float(h[0, 0]), id="scalar"),
+        pytest.param(lambda h: np.stack([h, h]), id="3-D"),
+        pytest.param(lambda h: np.eye(3), id="wrong-size"),
+    ],
+)
+def test_a_malformed_covariance_is_refused(call, bad):
+    # The searches read the covariance in one place (``_lr_wald_cov``),
+    # which refuses anything but a matrix with a row for each parameter:
+    # it fell back to no scale (the contour's rays evenly spaced in the
+    # search coordinates) or raised an IndexError deep in a search.
+    model = _weibull_fit()
+    model.hess_inv = bad(np.asarray(model.hess_inv, dtype=float))
+    with pytest.raises(ValueError, match=r"'hess_inv'.*\(2, 2\) matrix"):
+        _LR_CALLS[call](model)
+
+
+@pytest.mark.parametrize("call", sorted(_LR_CALLS))
+def test_a_covariance_given_as_lists_is_the_matrix(call):
+    model = _weibull_fit()
+    want = _LR_CALLS[call](model)
+    listed = _weibull_fit()
+    listed.hess_inv = np.asarray(listed.hess_inv, dtype=float).tolist()
+    got = _LR_CALLS[call](listed)
+    if call == "likelihood_contour":
+        want, got = want.points, got.points
+    np.testing.assert_array_equal(np.asarray(got), np.asarray(want))
