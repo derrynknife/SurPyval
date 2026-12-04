@@ -723,12 +723,18 @@ def test_a_band_is_never_short_of_a_point_its_searches_found_inside(
     ]
 
 
-def test_a_quantile_is_found_past_where_no_hazard_has_accumulated():
+@pytest.mark.parametrize("p", [0.5, 0.05, 0.01, 1e-3, 1e-4, 1e-6])
+@pytest.mark.parametrize("start", [0.3, 1.0, 3.0, 10.0, 100.0])
+def test_a_quantile_is_found_past_where_no_hazard_has_accumulated(p, start):
     # An additive hazards model's cumulative hazard is negative early
-    # where a coefficient is negative. The quantile's Newton steps start
-    # at the estimate's quantile, and gave nan where the hazard had not
-    # accumulated there: the band's quantile was undefined over parts of
-    # the region, and its searches ended in whichever part they started.
+    # where a coefficient is (here below sqrt(10)). The quantile's Newton
+    # steps started at the estimate's quantile and gave nan where the
+    # hazard had not accumulated there; stepping out by a factor of e and
+    # back by Newton's step then cycled for small p. The crossing is now
+    # bracketed and Newton's steps kept inside the bracket: the root
+    # brentq finds in the bracket past the zero of H.
+    from scipy.optimize import brentq
+
     from surpyval.univariate.regression._likelihood_ratio import _invert_H
 
     def H(t):
@@ -737,10 +743,35 @@ def test_a_quantile_is_found_past_where_no_hazard_has_accumulated():
     def h(t):
         return 3.0 * t**2 / 1000.0 - 0.01
 
-    target = -np.log1p(-0.05)
-    t = _invert_H(H, h, target, 1.0, 0.0)
-    assert H(t) == pytest.approx(target, rel=1e-12)
-    assert H(1.0) < 0
+    target = -np.log1p(-p)
+    want = brentq(
+        lambda t: H(t) - target, np.sqrt(10.0), 1e3, xtol=1e-15, rtol=1e-15
+    )
+    assert _invert_H(H, h, target, start, 0.0) == pytest.approx(
+        want, rel=1e-12
+    )
+
+
+@pytest.mark.parametrize("p", [0.5, 0.01, 1e-6])
+@pytest.mark.parametrize("start", [-5.0, 0.5, 3.0])
+def test_a_quantile_on_the_whole_line_is_bracketed_too(p, start):
+    # A baseline on the whole line (NormalAH, GumbelAH, LogisticAH) has
+    # H = H_0(t) + t beta'Z, negative where t beta'Z outweighs H_0: the
+    # crossing is bracketed in t, the first step |start|.
+    from scipy.optimize import brentq
+
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        return np.exp(t / 2.0) + 0.3 * t
+
+    def h(t):
+        return 0.5 * np.exp(t / 2.0) + 0.3
+
+    target = -np.log1p(-p)
+    want = brentq(lambda t: H(t) - target, -50.0, 50.0, xtol=1e-15)
+    got = _invert_H(H, h, target, start, -np.inf)
+    assert got == pytest.approx(want, rel=1e-12, abs=1e-12)
 
 
 def test_an_additive_hazards_quantile_band_reaches_its_extreme():

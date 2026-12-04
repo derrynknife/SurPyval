@@ -1250,33 +1250,88 @@ def _invert_H(
     start: float,
     lower_edge: float,
 ) -> float:
-    """The time at which the cumulative hazard ``H`` reaches ``target``:
-    Newton's steps on ``log H`` in ``log(t - lower_edge)`` (or in ``t``
-    for a support with no start) from ``start``, the quantile at the
-    estimate, near which the searches ask; ``nan`` where they do not
-    settle in 100 steps."""
+    """The time at which the cumulative hazard ``H`` reaches ``target``,
+    searched in ``s = log(t - lower_edge)`` (in ``t`` for a support with
+    no start) from ``start``, the quantile at the estimate, near which the
+    searches ask; ``nan`` where it is not found.
+
+    The crossing is first bracketed: from ``start``, steps out (up where
+    ``H`` is below ``target``, down where it is at or above it), each
+    twice the one before, to the first point on the other side; the
+    bracket is then the last two points. The first step is 1 in ``s`` (a
+    factor of e), or ``|start|`` in ``t``. ``H`` need not be positive at
+    ``start``: an additive hazards model's is negative early where a
+    coefficient is, and its quantile is further out. Within the bracket,
+    Newton's steps on ``log H`` (at most 1 in ``s``), from ``start``,
+    where ``H`` and ``h`` are positive and the step stays inside the
+    bracket, and otherwise its midpoint; each point solved narrows it.
+
+    The crossing found is the one in the bracket nearest ``start``. It is
+    the first (the quantile) where ``H``, once at ``target``, does not
+    fall back below it, as for a hazard that stays non-negative once the
+    cumulative hazard is positive (an additive hazards model's, whose
+    baseline hazard is constant or rises, or a proportional one's): a
+    cumulative hazard that falls back can have an earlier crossing
+    below the bracket, or a later one stepped over."""
     logged = np.isfinite(lower_edge)
-    s = np.log(start - lower_edge) if logged else start
+
+    def t_of(s: float) -> float:
+        return float(lower_edge + np.exp(s)) if logged else float(s)
+
+    def at(s: float) -> tuple[float, float]:
+        t = np.array([t_of(s)])
+        H_t = float(np.asarray(H(t), dtype=float).reshape(-1)[0])
+        h_t = float(np.asarray(h(t), dtype=float).reshape(-1)[0])
+        return H_t, h_t
+
+    s0 = float(np.log(start - lower_edge)) if logged else float(start)
+    H0, h0 = at(s0)
+    if np.isnan(H0):
+        return np.nan
+    # The bracket: a below the target, b at or above it
+    step = 1.0 if logged else (abs(s0) if s0 != 0.0 else 1.0)
+    up = H0 < target
+    a, b = (s0, np.inf) if up else (-np.inf, s0)
+    s = s0
     for _ in range(100):
-        t = lower_edge + np.exp(s) if logged else s
-        H_t = float(np.asarray(H(np.array([t])), dtype=float).reshape(-1)[0])
-        h_t = float(np.asarray(h(np.array([t])), dtype=float).reshape(-1)[0])
-        if logged and np.isfinite(H_t) and H_t <= 0:
-            # No hazard accumulated yet (an additive hazards model's is
-            # negative early where a coefficient is): the quantile is
-            # further out. A factor of e out, as a step is at most.
-            s = s + 1.0
-            continue
-        if not (np.isfinite(H_t) and H_t > 0 and np.isfinite(h_t) and h_t > 0):
+        s = s + step if up else s - step
+        step *= 2.0
+        H_s, _ = at(s)
+        if np.isnan(H_s) or not np.isfinite(t_of(s)):
             return np.nan
-        # d log H / ds = h dt/ds / H
-        slope = h_t * (t - lower_edge if logged else 1.0) / H_t
-        step = (np.log(H_t) - np.log(target)) / slope
-        # (at most a factor of e a step, on the log scale)
-        step = float(np.clip(step, -1.0, 1.0)) if logged else step
-        s = s - step
-        if abs(step) <= 1e-13 * max(1.0, abs(s)):
-            return float(lower_edge + np.exp(s) if logged else s)
+        if H_s >= target:
+            b = s
+        else:
+            a = s
+        if up == (H_s >= target):
+            break
+    else:
+        return np.nan
+    if not (np.isfinite(a) and np.isfinite(b)):
+        return np.nan
+    s, H_s, h_s = s0, H0, h0
+    for _ in range(200):
+        if H_s >= target:
+            b = min(b, s)
+        else:
+            a = max(a, s)
+        nxt = 0.5 * (a + b)
+        if np.isfinite(H_s) and H_s > 0 and np.isfinite(h_s) and h_s > 0:
+            # d log H / ds = h dt/ds / H
+            slope = h_s * (t_of(s) - lower_edge if logged else 1.0) / H_s
+            newton = (np.log(H_s) - np.log(target)) / slope
+            if logged:
+                newton = float(np.clip(newton, -1.0, 1.0))
+            if a < s - newton < b:
+                nxt = s - newton
+        if abs(nxt - s) <= 1e-13 * max(1.0, abs(s)):
+            return t_of(nxt)
+        if b - a <= 1e-13 * max(1.0, abs(b)):
+            return t_of(b)
+        s = nxt
+        H_s, h_s = at(s)
+        if np.isnan(H_s):
+            return np.nan
     return np.nan
 
 
