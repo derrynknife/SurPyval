@@ -774,6 +774,54 @@ def test_a_quantile_on_the_whole_line_is_bracketed_too(p, start):
     assert got == pytest.approx(want, rel=1e-12, abs=1e-12)
 
 
+@pytest.mark.parametrize("target", [0.01, 1.0, 2.4])
+@pytest.mark.parametrize("start", [1e-3, 1.0, 50.0, 240.0, 400.0, 795.0])
+def test_a_quantile_is_where_the_hazard_rises_through_it(target, start):
+    # A falling baseline hazard and a negative coefficient: H rises to a
+    # top at t = 250 (H = 2.5), then falls back through every positive
+    # target. The quantile is where H rises through the target (h > 0),
+    # from starts below it, between the crossings and past where it falls
+    # back; doubling steps that pass over the top find it by h's sign.
+    from scipy.optimize import brentq
+
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        return np.sqrt(t / 10.0) - 0.01 * t
+
+    def h(t):
+        return 0.5 / np.sqrt(10.0 * t) - 0.01
+
+    want = brentq(lambda t: H(t) - target, 1e-12, 250.0, xtol=1e-15)
+    with np.errstate(all="ignore"):
+        got = _invert_H(H, h, target, start, 0.0)
+        assert got == pytest.approx(want, rel=1e-12)
+        # Above the top there is no quantile
+        assert np.isnan(_invert_H(H, h, 2.6, start, 0.0))
+
+
+@pytest.mark.parametrize("start", [-20.0, -1.0, 0.5, 4.0])
+def test_a_quantile_on_the_whole_line_is_where_the_hazard_rises(start):
+    # H = exp(t / 2) - 0.3 t falls from +inf to a bottom at t = 2 ln 0.6
+    # and then rises: the quantile is the crossing where it rises, never
+    # the one far below, where h is negative.
+    from scipy.optimize import brentq
+
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        return np.exp(t / 2.0) - 0.3 * t
+
+    def h(t):
+        return 0.5 * np.exp(t / 2.0) - 0.3
+
+    bottom = 2.0 * np.log(0.6)
+    target = 1.5
+    want = brentq(lambda t: H(t) - target, bottom, 50.0, xtol=1e-15)
+    got = _invert_H(H, h, target, start, -np.inf)
+    assert got == pytest.approx(want, rel=1e-12)
+
+
 def test_an_additive_hazards_quantile_band_reaches_its_extreme():
     # The 95% upper bound of the WeibullAH case's 5% quantile at its first
     # row: 4.840 and 4.866 were each the extreme of the part of the region
