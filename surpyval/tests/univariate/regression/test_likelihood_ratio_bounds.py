@@ -612,14 +612,15 @@ def test_a_parameter_on_the_edge_of_its_space_crosses_where_its_profile_does():
 
 def test_a_parameter_side_short_of_a_point_inside_the_region_is_walked_on():
     # The CrowAMSAA model with a gamma frailty, its parameters' intervals
-    # asked in the order the refactor snapshot asks them: at 1e-10 the
-    # lower side of alpha was probed and walked (bracketing the crossing
-    # from a point the probes had found inside the region, alpha 0.00592
-    # or so), and the searches then stopped at 1.393, where the profile
-    # deviance is 24.18 against 41.82. An answer short of a point a probe
-    # or walk found inside the region, with the profile just beyond it
-    # still below crit, is walked on from there: to 0.0279000819
-    # (scripts/refactor/lr_reference.py's first crossing).
+    # asked in the order the refactor snapshot asks them: at 1e-10 a probe
+    # of the lower side of alpha found a point inside the region (alpha
+    # 0.0319, recorded as the side's farthest point inside), and the
+    # searches then stopped at 1.393, where the profile deviance is 24.18
+    # against 41.82. An answer short of a point a probe or walk found
+    # inside the region, with the profile just beyond it still below crit,
+    # is walked on from there: to the first crossing, 0.0279000834693
+    # (scripts/refactor/lr_reference.py: deviance 41.8214562029 against
+    # crit 41.8214562030).
     from surpyval.tests.conformance.registry import CASE_BY_NAME
 
     case = CASE_BY_NAME["CrowAMSAA[frailty=gamma]"]
@@ -638,4 +639,4 @@ def test_a_parameter_side_short_of_a_point_inside_the_region_is_walked_on():
             for name in ("alpha", "beta", "theta"):
                 model.param_cb(name, alpha_ci=a, bound=side, method="lr")
         lo, hi = model.param_cb("alpha", alpha_ci=1e-10, method="lr")
-    assert lo == pytest.approx(0.02790008188, rel=1e-6)
+    assert lo == pytest.approx(0.0279000834693, rel=1e-6)
