@@ -23,6 +23,15 @@ v0.32 (unreleased)
   levels first, gave a 1e-10 lower bound on ``alpha`` of 1.393, where the
   profile deviance is 24.18 against 41.82; it is 0.0279, the profile's
   first crossing.
+- A regression model's likelihood-ratio quantile bounds
+  (``quantile_cb(method="lr")``) reach the extreme of the quantile over
+  the likelihood region where the model's cumulative hazard is negative
+  early (an additive hazards model with a negative coefficient). The
+  quantile was worked out by Newton's steps from the estimate's
+  quantile, and gave ``nan`` wherever the hazard had not accumulated
+  there, so the searches found the extreme of only part of the region: a
+  WeibullAH 5% quantile's 95% upper bound of 4.840 is 4.876, at the
+  critical value and on the model's support.
 - A model's covariance (``hess_inv``) that is not a square matrix with a
   row for each parameter (1-D, a scalar, 3-D or the wrong size) is
   refused by the likelihood-ratio bounds and ``likelihood_contour``, with
