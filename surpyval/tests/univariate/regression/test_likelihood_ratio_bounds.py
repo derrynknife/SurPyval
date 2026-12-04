@@ -640,3 +640,22 @@ def test_a_parameter_side_short_of_a_point_inside_the_region_is_walked_on():
                 model.param_cb(name, alpha_ci=a, bound=side, method="lr")
         lo, hi = model.param_cb("alpha", alpha_ci=1e-10, method="lr")
     assert lo == pytest.approx(0.0279000834693, rel=1e-6)
+
+
+def test_a_band_is_never_short_of_a_point_its_searches_found_inside():
+    # The WeibullAH case's 80% quantile at its fourth row, at 1e-10: the
+    # band's searches evaluated a point of the region (deviance 41.821457
+    # against crit 41.821456 + 1e-6, on the support) where the quantile
+    # is 178.268392, and answered 178.255202, short of it. The bound is
+    # at least as far out as every point the searches evaluated inside
+    # the region, in the box of the parameters' intervals.
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME["WeibullAH"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = case.fit(case.data())
+        bounds = model.quantile_cb(
+            [0.8], case.Z[3:4], alpha_ci=1e-10, method="lr"
+        )
+    assert bounds[0, 1] >= 178.268391637 * (1 - 1e-9)
