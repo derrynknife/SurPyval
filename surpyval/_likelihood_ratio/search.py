@@ -38,6 +38,9 @@ _FLOAT_MAX = float(np.finfo(float).max)
 # The profile deviance is solved to about 1e-8 (the searches' tolerances);
 # this is the slack the likelihood-ratio walk allows it (``_lr_walk``).
 _LR_NOISE = 1e-6
+# The points along the line from the estimate to a point of the region
+# at which ``_PsiBoundSearch.joined`` checks the line stays in it.
+_LR_JOIN_POINTS = 32
 # The largest factor by which the profile deviance's rise from one step of
 # the likelihood-ratio walk to the next may shrink for a walk that has run
 # into noise to read it as having converged to a limit (``_lr_walk``).
@@ -1651,8 +1654,13 @@ class _PsiBoundSearch:
         deviance at most ``crit + _LR_NOISE``, as the searches accept
         (``checks_out``), on the model's support, and
         inside the box of the parameters' intervals, so in the piece of
-        the region that holds the estimate (``_lr_region``). ``None``
-        where there is none.
+        the region that holds the estimate (``_lr_region``). A point is
+        taken only where the straight line to it from the estimate stays
+        in the region (``joined``): the box can hold more than one piece,
+        and a WeibullAH's 1e-10 lower bound on ``coef_1`` would otherwise
+        have been taken from a piece cut off from the estimate's by the
+        model's support (-0.071, where the profile's first crossing is
+        near -0.01). ``None`` where there is none.
 
         A search can end short of a point it passed through inside the
         region: a WeibullAH 80% quantile's 1e-10 upper bound was 178.255
@@ -1681,8 +1689,31 @@ class _PsiBoundSearch:
                     edge = np.asarray(self.support(self.theta_of(u)), float)
                 if not np.all(edge >= 0):
                     continue
+            if not self.joined(u, limit):
+                continue
             return psi, u
         return None
+
+    def joined(self, u: npt.NDArray, limit: float) -> bool:
+        """Whether the straight line from the estimate to ``u`` stays in
+        the region (deviance at most ``limit``, on the model's support)
+        at ``_LR_JOIN_POINTS`` points evenly along it, so that ``u`` is
+        in the estimate's piece of it as far as the engine can tell. A
+        line that leaves the region does not show that ``u`` is in
+        another piece (the region need not be convex), so a point it
+        refuses may be one the searches should have reached."""
+        for f in np.linspace(0.0, 1.0, _LR_JOIN_POINTS + 2)[1:-1]:
+            v = self.u_hat + f * (np.asarray(u, float) - self.u_hat)
+            theta = self.theta_of(v)
+            with np.errstate(all="ignore"):
+                nll = float(self.model._lr_neg_ll(theta))
+                if not 2.0 * (nll - self.nll_hat) <= limit:
+                    return False
+                if self.support is not None and not np.all(
+                    np.asarray(self.support(theta), float) >= 0
+                ):
+                    return False
+        return True
 
     def settle(self, direction: float, answer: float) -> float:
         """``answer``, found at a point of the region the searches know,
