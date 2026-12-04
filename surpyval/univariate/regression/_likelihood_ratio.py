@@ -458,9 +458,19 @@ class LikelihoodRegion(LikelihoodRatioSearches):
     @property
     def _lr_reached(self) -> dict:
         """The farthest point out on each side, in the search coordinate,
-        where a walk that brackets the crossing (``_walk_side``) found the
-        profile below ``crit``: the region reaches it."""
+        where a probe (``_probe_open``) or a walk (``_walk_side``) found
+        the profile below ``crit`` (``_reach``)."""
         return self.__dict__.setdefault("_lr_reached_points", {})
+
+    def _reach(self, idx: int, crit: float, side: float, w: float) -> None:
+        """Keep ``w`` as the farthest point out on ``side`` where the
+        profile of parameter ``idx`` was found below ``crit``
+        (``_lr_reached``): a search stopped short of the profile's
+        minimum overstates the deviance, so the region reaches it."""
+        key = (idx, float(crit), side)
+        far = self._lr_reached.get(key)
+        if far is None or side * (w - far) > 0:
+            self._lr_reached[key] = float(w)
 
     @property
     def _lr_probes(self) -> dict:
@@ -539,6 +549,7 @@ class LikelihoodRegion(LikelihoodRatioSearches):
                     self._lr_probes[(idx, float(crit), side)] = v
                     return False
                 if np.isfinite(dev):
+                    self._reach(idx, crit, side, v)
                     if v == w:
                         break
                     targets.pop()
@@ -710,13 +721,11 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         profile = self._profile_deviance(
             idx, self._lr_path(idx, side), bracket
         )
-        inside: list[float] = []
 
         def deviance(w: float) -> float:
-            # The points the walk finds inside the region
             d = profile(w)
             if d < crit:
-                inside.append(w)
+                self._reach(idx, crit, side, w)
             return d
 
         status, w = lr_walk(
@@ -734,10 +743,6 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         name = self.names[idx]
         if status == "bracket":
             self._lr_probes[(idx, float(crit), side)] = w
-            if inside:
-                self._lr_reached[(idx, float(crit), side)] = max(
-                    inside, key=lambda v: side * v
-                )
             return None
         if status == "root":
             return coord.from_u(w)
