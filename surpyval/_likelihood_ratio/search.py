@@ -704,6 +704,10 @@ class _PsiBoundSearch:
         self.ladder_ids: set[int] = set()
         # psi at each point asked for (``psi_u``).
         self.psi_kept: dict[bytes, float] = {}
+        # The negative log-likelihood at each point asked for
+        # (``nll_of``), with the point: with ``psi_kept``, every point the
+        # searches evaluated both at (``inside_extreme``).
+        self.nll_seen: dict[bytes, tuple[npt.NDArray, float]] = {}
         # The searches' scale (``_wald_sd``): ``solve`` and the search
         # from the trace run in z, u = u_hat + scale z.
         self.scale = _wald_sd(model, self.coords, free)
@@ -768,7 +772,10 @@ class _PsiBoundSearch:
 
     def nll_of(self, u: npt.NDArray) -> float:
         nll = self.model._lr_neg_ll(self.theta_of(u))
-        return nll if np.isfinite(nll) else np.inf
+        nll = nll if np.isfinite(nll) else np.inf
+        point = np.array(u, dtype=float)
+        self.nll_seen[point.tobytes()] = (point, float(nll))
+        return nll
 
     def psi_u(self, u: npt.NDArray) -> float:
         if not onp.isfinite(u).all():
@@ -1619,11 +1626,58 @@ class _PsiBoundSearch:
     def solve_side(self, direction: float) -> float:
         """The bound on one side: ``direction`` -1 lower, 1 upper. A side
         whose answer's search did not converge is kept in
-        ``unsettled_sides``."""
+        ``unsettled_sides``. Never short of a point the searches
+        evaluated inside the region (``inside_extreme``): such a point is
+        taken as the answer, and settled from there."""
         answer = self._solve_side(direction)
         if answer in self.unsettled:
             self.unsettled_sides.add(direction)
+        inside = self.inside_extreme(direction, answer)
+        if inside is not None:
+            psi, u = inside
+            self.known.append((psi, u))
+            answer = psi
         return self.settle(direction, answer)
+
+    def inside_extreme(
+        self, direction: float, answer: float
+    ) -> tuple[float, npt.NDArray] | None:
+        """The point the searches evaluated (psi and the likelihood both,
+        ``psi_kept`` and ``nll_seen``) furthest out on ``direction``,
+        beyond ``answer`` (or any, where ``answer`` is ``nan``), that is
+        in the region: its deviance at most ``crit + _LR_NOISE``, as the
+        searches accept (``checks_out``), on the model's support, and
+        inside the box of the parameters' intervals, so in the piece of
+        the region that holds the estimate (``_lr_region``). ``None``
+        where there is none.
+
+        A search can end short of a point it passed through inside the
+        region: a WeibullAH 80% quantile's 1e-10 upper bound was 178.255
+        where a point of the region evaluated on the way has 178.268, and
+        with another path to the same region 105.31 where one has 187.19.
+        """
+        limit = self.crit + _LR_NOISE
+        candidates = []
+        for key, (u, nll) in self.nll_seen.items():
+            psi = self.psi_kept.get(key)
+            if psi is None or not np.isfinite(psi):
+                continue
+            if not 2.0 * (nll - self.nll_hat) <= limit:
+                continue
+            if np.isfinite(answer) and not direction * (psi - answer) > 0:
+                continue
+            candidates.append((psi, u))
+        candidates.sort(key=lambda c: -direction * c[0])
+        for psi, u in candidates:
+            if not np.array_equal(self.model._lr_start(u, self.box), u):
+                continue
+            if self.support is not None:
+                with np.errstate(all="ignore"):
+                    edge = np.asarray(self.support(self.theta_of(u)), float)
+                if not np.all(edge >= 0):
+                    continue
+            return psi, u
+        return None
 
     def settle(self, direction: float, answer: float) -> float:
         """``answer``, found at a point of the region the searches know,
