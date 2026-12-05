@@ -2993,12 +2993,7 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         self._check_summary_cb(alpha_ci, bound, "cs_cb")
         check_option("on", on, ("sf", "ff", "Hf"))
-        if isinstance(method, str) and method.lower() == "bootstrap":
-            raise ValueError(
-                "cs_cb has no bootstrap bound: use method='wald' (the "
-                "default) or method='lr', or bound(...) the refits of "
-                "bootstrap() and take each one's cs(x, given)."
-            )
+        self._refuse_bootstrap_summary("cs_cb", method, "cs(x, given)")
         self._refuse_hr_bound("cs_cb", method)
         self._refuse_weighted_method(method)
         xs, gs = np.broadcast_arrays(
@@ -4003,7 +3998,9 @@ class Parametric(
             parameters' likelihood region (with an offset, a limited
             failure population or zero inflation, over every fitted
             parameter; a limited failure population's upper bound is
-            ``inf``).
+            ``inf``). There is no bootstrap of it: use ``method='lr'``,
+            or ``bootstrap()`` and the percentiles of each refit's
+            ``mean()``.
 
         Returns
         -------
@@ -4032,6 +4029,7 @@ class Parametric(
         """
         check_alpha_ci(alpha_ci)
         self._check_summary_cb(alpha_ci, bound, "mean_cb")
+        self._refuse_bootstrap_summary("mean_cb", method, "mean()")
         if self.lfp_p < 1:
             # A fraction 1 - p never fails: E[T] is infinite (#404).
             inf = np.inf
@@ -4696,6 +4694,20 @@ class Parametric(
             "is for a probability-plotting fit, which cannot carry hr; "
             "use method='wald', 'lr' or 'bootstrap', which hold hr fixed."
         )
+
+    @staticmethod
+    def _refuse_bootstrap_summary(what: str, method: Any, call: str) -> None:
+        """Refuse ``method="bootstrap"`` on a bound that has none, saying
+        which methods it has and how to get the interval from the model's
+        own refits."""
+        if isinstance(method, str) and method.lower() == "bootstrap":
+            raise ValueError(
+                f"{what} has no bootstrap bound (method='bootstrap'): use "
+                "method='wald' (the default) or method='lr'. For a "
+                "bootstrap interval, refit with boot = "
+                "model.bootstrap(n_boot, random_state) and take the "
+                f"percentiles of [m.{call} for m in boot.models]."
+            )
 
     @staticmethod
     def _is_pivotal(method: Any) -> bool:

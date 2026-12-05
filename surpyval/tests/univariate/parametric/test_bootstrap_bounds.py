@@ -128,8 +128,24 @@ def test_645_what_cannot_be_resampled_is_refused(build, match):
 
 def test_645_bootstrap_is_refused_where_not_offered():
     m = W.fit(W.random(30, 10, 3, random_state=5))
-    with pytest.raises(ValueError, match="method"):
-        m.mean_cb(method="bootstrap")
+    # The refusal says why, what to use instead, and how to get the
+    # interval from the model's own refits (principles 2 and 22).
+    for call, value in (
+        (lambda: m.mean_cb(method="bootstrap"), "mean()"),
+        (lambda: m.cs_cb(1.0, 8.0, method="Bootstrap"), "cs(x, given)"),
+    ):
+        with pytest.raises(ValueError) as refusal:
+            call()
+        message = str(refusal.value)
+        assert "has no bootstrap bound" in message
+        assert "method='wald'" in message and "method='lr'" in message
+        assert "model.bootstrap(n_boot, random_state)" in message
+        assert f"m.{value} for m in boot.models" in message
+    # ... and what it points to works
+    boot = m.bootstrap(20, random_state=1)
+    means = [refit.mean() for refit in boot.models]
+    assert len(means) == 20 and np.all(np.isfinite(means))
+    assert np.all(np.isfinite([r.cs(1.0, 8.0) for r in boot.models]))
 
 
 def test_645_gamma_wald_refusal_points_at_the_bootstrap(offset_model):
