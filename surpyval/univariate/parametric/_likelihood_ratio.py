@@ -22,7 +22,7 @@ import numpy.typing as npt
 from autograd import grad
 
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
-from surpyval._likelihood_ratio.search import LikelihoodProblem
+from surpyval._likelihood_ratio.search import LikelihoodProblem, LimitFit
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
@@ -106,6 +106,17 @@ class ParametricProblem(LikelihoodProblem):
 
     def lean_neg_ll(self, lean: tuple, theta: npt.NDArray) -> float:
         return _lean_neg_ll(self.model.dist, lean, theta)
+
+    def limit_fits(self) -> list[LimitFit]:
+        """The models the family tends to at the edges of its parameters'
+        space, fitted to the model's data (``family._lr_limit_fits``):
+        none for a model with a parameter fixed at fit time, which a limit
+        cannot follow."""
+        m = self.model
+        find = getattr(m.dist, "_lr_limit_fits", None)
+        if find is None or m._user_fixed_idx():
+            return []
+        return list(find(m))
 
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         """The negative log-likelihood at ``theta`` where there is no lean

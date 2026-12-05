@@ -13,6 +13,43 @@ v0.32 (unreleased)
 
 **Fixed.**
 
+- A regression model's likelihood-ratio interval on a parameter
+  (``param_cb(method="lr")``) no longer stops short of a point its own
+  searches found inside the likelihood region. Where a side's search
+  ended closer to the estimate than a point a probe or the walk had
+  found below the critical value, and the profile just beyond the answer
+  is below the critical value too, the walk goes on from there to the
+  crossing. A CrowAMSAA model with a gamma frailty, asked its other
+  levels first, gave a 1e-10 lower bound on ``alpha`` of 1.393, where the
+  profile deviance is 24.18 against 41.82; it is 0.0279, the profile's
+  first crossing.
+- A regression model's likelihood-ratio quantile bounds
+  (``quantile_cb(method="lr")``) reach the extreme of the quantile over
+  the likelihood region. The quantile at each point of the region was
+  worked out by Newton's steps from the estimate's quantile, which gave
+  ``nan`` wherever the cumulative hazard had not yet accumulated there
+  (an additive hazards model with a negative coefficient), and stepped
+  back and forth without settling for small probabilities, so the
+  searches found the extreme of only part of the region. The crossing is
+  now bracketed first and solved inside the bracket, where the
+  cumulative hazard rises through the probability's level: a WeibullAH
+  1% quantile's 95% upper bound of 2.8685 is 3.1565, and its 5%
+  quantile's, 4.840, is 4.876 (4.8753 on some platforms, where the
+  searches end short of the extreme by 1e-4), each on the model's
+  support. A WeibullZeroInflated median's 1e-10 lower bound, 0.139, is
+  0 or within 1e-3 of it as the platform's arithmetic falls, as the zero
+  mass reaches one half inside the region. Other regression quantile
+  bounds move by at most 5e-8 relative.
+- A model's covariance (``hess_inv``) that is not a square matrix with a
+  row for each parameter (1-D, a scalar, 3-D or the wrong size) is
+  refused by the likelihood-ratio bounds and ``likelihood_contour``, with
+  a ``ValueError`` that names it and says what to set. The contour had
+  fallen back silently to rays evenly spaced in the search coordinates,
+  and the other bounds raised an ``IndexError`` or went on without the
+  scale. A list of lists is read as the matrix, and ``None`` still means
+  no scale. A regression or frailty model's parameter estimated on the
+  edge of its space, given a variance for it, no longer raises
+  ``ZeroDivisionError`` in its likelihood-ratio bounds.
 - A one-sided likelihood-ratio bound at ``alpha_ci`` above one half
   (``method="lr"`` on ``param_cb``, ``cb``, ``quantile_cb``,
   ``mean_cb`` and the other summary bounds, of the parametric,
@@ -31,6 +68,122 @@ v0.32 (unreleased)
   from 1e-16 (so no bound), and 4e-9 relative off at 1e-10. Bounds at the
   usual levels move in their last digits (the critical value by an
   ulp or two).
+- A likelihood-ratio band or summary bound (``method="lr"`` on ``cb``,
+  ``quantile_cb``, ``mean_cb`` and the other summary bounds) of a model
+  whose likelihood region runs out to a limit of its family takes the
+  limit's own bound where it is beyond the members': the extreme over the
+  region is then approached along the valley to the limit, where the
+  searches stalled short of it, and a change of one ulp in the critical
+  value moved the bound. The limits are an offset LogNormal's or Gamma's
+  Normal, an offset Weibull's Gumbel and an offset LogLogistic's
+  Logistic, and an offset GeneralizedGamma's or GeneralizedF's Normal
+  (as the offset goes to minus infinity), and an ExpoWeibull's
+  power law (as ``beta`` goes to infinity with ``alpha`` at the largest
+  time). A parameter's side that runs to such a limit in the region is
+  the edge of its space, where its walk read a crossing that is not
+  there. On the conformance fixtures: an offset LogNormal's 99%
+  ``Hf(6)`` upper bound 0.203875 → 0.203887 and ``Hf(13)`` lower bound
+  0.198996 → 0.198521, its 99% ``qf(0.05)`` lower bound 1.08310 →
+  1.08183, its 95% one-sided ``Hf(13)`` lower bound 0.300677 → 0.300628,
+  and its ``mu`` upper bound 7.29, 9.51 and 11.71 at 80, 95 and 99% →
+  ``inf``; an ExpoWeibull's 95% ``qf(0.2)`` upper bound 7.943644 →
+  7.943657 and its 99% one-sided ``qf(0.05)`` lower bound 0.2401874 →
+  0.2401858, and its 99% lower bound on ``mu`` 6.8e-08 → 0; an offset
+  Weibull's 99% upper bound on ``beta`` 28071 → ``inf``. Other bounds of
+  these models move by less than 2.5e-3 (relative), each out to the
+  region's extreme.
+- A likelihood-ratio band or summary bound could be the extreme of
+  another piece of the likelihood region than the one that holds the
+  estimate: the searches started from the points of the parameters'
+  walks, and a walk can leave the box of the other parameters'
+  intervals, which holds that piece (an offset Gamma's rate walked down
+  to 0 found its profile's minimum with the offset on the first failure,
+  where the likelihood is unbounded). The walks' points are now held in
+  the box, as the searches' other starts are. On the conformance
+  fixture, an offset Gamma's 80% one-sided upper bounds on ``qf(0.5)``,
+  ``qf(0.8)``, ``qf(0.95)`` and the mean were 29.43, 116.09, 300.53 and
+  75.64, and are 14.573, 19.730, 27.589 and 15.446; its lower bound on
+  ``qf(0.2)`` 8.308 → 9.383; and its 80% one-sided bands at t = 9, 13
+  and 18 move in likewise (``sf(18)`` upper 0.610 → 0.271). Each is now
+  the first crossing of the function's profile from the estimate.
+- A likelihood-ratio bound found by the band searches (``method="lr"``
+  on ``param_cb``, ``cb``, ``quantile_cb``, ``mean_cb`` and the other
+  summary bounds of the regression, frailty, zero-inflated and offset
+  models) could stop short of a point the searches had themselves
+  evaluated inside the likelihood region: an offset Exponential's 95%
+  upper bound on ``ff`` at one of its times was 0.3050, where a point of
+  the region on the way has 0.3179. The bound is now never short of the
+  most extreme such point (deviance at most the critical value, on the
+  model's support and in the box of the parameters' intervals) that the
+  straight line from the estimate reaches without leaving the region,
+  settled onto the boundary from there as from the answer, the further
+  of the two kept. Where that bound is still well inside the region (by
+  more than 1e-3 of deviance), it warns that the search did not converge
+  there. A side whose searches failed is still ``nan``, with its warning.
+  Every move is outward. On the conformance fixtures: an offset
+  Exponential's 95% bands (``ff`` upper 0.3050 → 0.3179, ``sf`` lower
+  0.6950 → 0.6821 at that time) and its 99% lower bound on a quantile
+  (10.04240 → 10.04219). (The frailty models' bounds that this moved
+  out, where their frailty variance is estimated at 0, are taken
+  further out by the edge coordinate below, and are its.) At 1e-10 the
+  searches' paths, and so the points they pass, depend on the platform's
+  arithmetic and on BLAS's threads, and the bounds that move there move
+  by different amounts on different machines (on Python 3.11, scipy
+  1.17.1 and numpy 2.4.6 with one thread: a WeibullAH's lower bound on
+  ``coef_1`` -0.0127 → -0.0472, its one-sided upper bound on the mean
+  37.33 → 1.8e308, the largest float, where the region reaches
+  parameters whose hazard is negative at the row's covariates and the
+  mean is taken as infinite; a WeibullZeroInflated's lower bound on its
+  mean 1.888 → 1.801).
+- The likelihood-ratio intervals and bands (``method="lr"``) of a model
+  whose parameter is estimated on the edge of its space, such as a
+  frailty variance of 0 (no frailty in the data), stopped short. The
+  searches moved that parameter in its log coordinate, whose slope at 0
+  is 0, so it stayed on the edge while the other parameters' profiles
+  needed it off. The interval on the parameter itself was ``[0, inf]``
+  (#1575), and the others ended where the profile deviance was still up
+  to 1.03 below the critical value (#1578). Such a parameter now has a
+  coordinate that is finite at the edge, keeps to the parameter's space,
+  and is scaled by where the likelihood changes (the distance from the
+  edge at which the deviance with the others held reaches 1), not by the
+  data's units. Every bound of a model whose estimate is not on an edge
+  is unchanged. On the conformance fixtures:
+
+  - WeibullFrailty's 95% interval on ``coef_1`` (-1.54328, -0.18466) →
+    (-1.54393, -0.17364), and at 99% (-1.76941, 0.02544) → (-1.83073,
+    0.14884). Its 99% lower bound on ``alpha`` goes 8.55212 → 8.53956.
+  - GammaFrailty's 99% interval on ``coef_1`` (-1.70903, 0.06330) →
+    (-1.73390, 0.15255).
+  - ExponentialFrailty's 99% interval on ``coef_1`` (-1.21091, 0.46883) →
+    (-1.21463, 0.49198).
+  - LogNormalFrailty's 95% lower bounds on ``mu`` 1.89775 → 1.89708 and
+    ``coef_0`` 0.37246 → 0.36559, upper bound on ``sigma`` 0.82507 →
+    0.82704, and interval on ``coef_1`` (-1.39709, -0.07435) →
+    (-1.40673, -0.07398).
+  - The inverse Gaussian-frailty Weibull's upper bounds on ``theta`` were
+    ``inf`` and are 0.4329 (95%) and 1.1444 (99%), and its 99% interval
+    on ``coef_1`` (-1.76941, 0.02544) → (-1.84363, 0.11960).
+  - The lognormal-frailty Weibull's 99% interval on ``coef_1``
+    (-1.75412, 0.02544) → (-1.84039, 0.12084), and its lower bound on
+    ``alpha`` 8.74014 → 8.55212.
+  - The positive-stable-frailty Weibull's one-sided bounds on ``theta``
+    at 80 and 95% (on the far side) were 1 and are 0.0376 and 0.1348.
+
+  Each new end is the profile's first crossing (checked with the
+  reference profile in ``scripts/refactor/lr_reference.py``, started off
+  the edge where its own start sits on it). At 1e-10 several bounds move
+  much further, out along the valley where the frailty variance grows:
+  an ExponentialFrailty's upper bound on ``failure_rate`` 0.365 → 45253,
+  and a GammaFrailty's on ``beta`` 1.62 → 11572. A GammaFrailty's upper
+  bound on ``alpha`` at 1e-10 was 12.24, where the profile is still 15
+  below the critical value; the walk now runs out of steps before the
+  crossing (its profile deviance is 39.0 against 41.8 at ``alpha`` 1411),
+  and the bound is ``nan``, with one warning that says how far the walk
+  got and names ``method="wald"``; the Wald upper bound there, 16.1, is
+  itself far inside the region. A parameter on an edge whose deviance,
+  with the others held, does not rise by 1 anywhere in its space has no
+  scale for the edge coordinate and keeps its plain coordinate, as
+  before.
 
 **Maintenance.**
 
@@ -49,6 +202,10 @@ v0.32 (unreleased)
   without its gradient, a zero-inflated model's) are held, at each of
   those levels, within budgets on the likelihoods they ask for and on
   their time.
+- ``scripts/refactor/lr_reference.py``: a reference for judging changes
+  to the likelihood-ratio searches (profile deviances, a function's
+  profile deviance and its extreme over the region), with its own
+  coordinates and scipy's optimisers at fixed settings.
 - ``snapshot.py record --lr`` also records each likelihood-ratio bound
   one-sided at ``alpha_ci`` 0.8 and 0.95 and every side at 1e-10, after
   the option sweep's levels (which it records as before).
@@ -90,6 +247,10 @@ v0.32 (unreleased)
 - The likelihood-ratio searches take their critical value from one
   function, ``critical_value``, in place of six copies. Every
   likelihood-ratio bound is unchanged to the bit.
+- The likelihood-ratio searches read the model's covariance (their Wald
+  scale) in one place, ``_lr_wald_cov``, in place of ten reads of
+  ``hess_inv``. Every likelihood-ratio bound of a fitted model is
+  unchanged to the bit.
 - Every calibration study runs in the release run, before each version
   is published, including the two that had moved to a weekly run and the
   calibration-marked tests outside the calibration studies, which no job

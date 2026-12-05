@@ -30,10 +30,12 @@ from scipy.special import expit
 from surpyval._likelihood_ratio.search import (
     _LN_MAX,
     _LN_TINY,
+    _LR_EDGE_FLAT,
     _LR_MEMO_SIZE,
     _LR_NOISE,
     _LR_RESOLVED,
     LikelihoodProblem,
+    LimitFit,
     _lr_follow_valley,
     _lr_walk,
     _LRCoord,
@@ -172,11 +174,13 @@ class LikelihoodRatioSearches:
         not the maximum, and the likelihood's supremum is there. ``None``
         for a family without such a limit; a distribution with one gives
         it as ``_lr_limit_nlls`` (the GeneralizedF's, as P runs to
-        infinity). See ``ExtendedLikelihoodRatio._lr_supremum_nll``."""
-        limits = self._lr_family_limits()
-        if not limits:
+        infinity) or fits it as ``_lr_limit_fits`` (``_lr_limit_fits``).
+        See ``ExtendedLikelihoodRatio._lr_supremum_nll``."""
+        nlls = list(self._lr_family_limits().values())
+        nlls += [float(fit.model._neg_ll) for fit in self._lr_limit_fits()]
+        if not nlls:
             return None
-        return float(min(limits.values()))
+        return float(min(nlls))
 
     def _lr_family_limits(self) -> dict:
         """The distribution's limits at the edges of its parameters'
@@ -200,6 +204,183 @@ class LikelihoodRatioSearches:
             kept = (key, limits)
             self.__dict__["_lr_limits_kept"] = kept
         return kept[1]
+
+    def _lr_limit_fits(self) -> list[LimitFit]:
+        """The models the family tends to at the edges of its parameters'
+        space, fitted to the data (``LikelihoodProblem.limit_fits``), with
+        a finite likelihood, kept."""
+        key = (
+            np.asarray(self.params, dtype=float).tobytes(),
+            id(self.surv_data),
+        )
+        kept = self.__dict__.get("_lr_limit_fits_kept")
+        if kept is None or kept[0] != key:
+            with np.errstate(all="ignore"):
+                fits = [
+                    fit
+                    for fit in self._lr_problem().limit_fits()
+                    if onp.isfinite(float(fit.model._neg_ll))
+                ]
+            kept = (key, fits)
+            self.__dict__["_lr_limit_fits_kept"] = kept
+        return kept[1]
+
+    def _lr_limit_deviance(self, fit: LimitFit, crit: float) -> float | None:
+        """The deviance of the limit ``fit`` (``LimitFit``) from the
+        reference (``_lr_reference_nll``) where the limit is in the piece
+        of the region at ``crit`` that holds the estimate, else ``None``.
+
+        It is there where its deviance is below ``crit`` and the side of
+        its path (the offset's lower side) is the edge at ``crit``: the
+        profile out to the limit stays inside the region all the way. The
+        deviance is measured from the reference to the limit's own
+        (``fit.model``'s searches'), so that the limit's region at
+        ``crit`` less it is the region's part at the limit."""
+        theirs = fit.model._lr_searches()._lr_reference_nll()
+        d = 2.0 * (theirs - self._lr_reference_nll())
+        if not (onp.isfinite(d) and d < crit):
+            return None
+        idx, direction = fit.path
+        coords, _ = self._lr_coords()
+        with ignoring_warnings():
+            side = self._lr_param_side(idx, crit, direction)
+        if side != coords[idx].edge(direction):
+            return None
+        return float(max(d, 0.0))
+
+    def _lr_limit_side(self, idx: int, crit: float, direction: Any) -> bool:
+        """Whether the side ``direction`` of parameter ``idx``'s interval
+        at ``crit`` runs to a limit of the family in the region
+        (``_lr_limit_deviance``; ``LimitFit.sides``): it is then the edge
+        of the parameter's space. Its walk lost the profile in the valley
+        to the limit, and read a crossing where there was none (an offset
+        LogNormal's ``mu`` upper bound of 7.29 with the offset's lower
+        bound minus infinity, where ``mu`` runs to infinity on the way to
+        the Normal)."""
+        side = (idx, float(np.sign(direction)))
+        return any(
+            side in fit.sides
+            and self._lr_limit_deviance(fit, crit) is not None
+            for fit in self._lr_limit_fits()
+        )
+
+    def _lr_widen(
+        self,
+        found: Any,
+        crit: float,
+        bound: str,
+        theirs: Callable[[Any, float], Any],
+    ) -> Any:
+        """Bounds ``found`` at ``crit`` (shaped as ``bound`` asks: rows of
+        ``[lower, upper]``, or one side), each taken out to the same bound
+        on each limit of the family in the region (``_lr_limit_deviance``)
+        where that is more extreme: ``theirs(searches, crit_limit)``, from
+        the limit's own searches at the critical value its region has
+        within the region (``LimitFit``).
+
+        The extreme over the region is the more extreme of the members'
+        and the limit's, and the members' searches stop short of the
+        limit wherever they stall on the valley to it: an offset
+        LogNormal's 99% ``Hf(6)`` upper bound was 0.2039 or 0.1016 with a
+        change of one ulp in the critical value, where the Normal it tends
+        to gives 0.20389. A side not found (``nan``) stays so, and a
+        limit's side not found is not taken."""
+        for fit in self._lr_limit_fits():
+            d = self._lr_limit_deviance(fit, crit)
+            if d is None:
+                continue
+            with ignoring_warnings(), np.errstate(all="ignore"):
+                other = onp.asarray(
+                    theirs(fit.model._lr_searches(), crit - d), dtype=float
+                )
+            found = onp.array(found, dtype=float)
+            # One column per side, -1 the lower and 1 the upper
+            signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,)}.get(
+                bound, (1.0,)
+            )
+            ours = found.reshape(len(found), -1)
+            other = other.reshape(ours.shape)
+            for k, sign in enumerate(signs):
+                a, b = ours[:, k], other[:, k]
+                ours[:, k] = onp.where(
+                    onp.isnan(a) | onp.isnan(b),
+                    a,
+                    sign * onp.maximum(sign * a, sign * b),
+                )
+        return found
+
+    def _lr_wald_cov(self) -> npt.NDArray | None:
+        """The Wald covariance the searches take their scale from: the
+        model's ``hess_inv`` (the region's or extended model's own, which
+        set it), as a float matrix, or ``None`` where there is none (the
+        searches then go on without a Wald scale). The one read of it:
+        every scale below comes from here, so it is checked here. Anything
+        but a square matrix with a row for each parameter is refused, as
+        no scale can be read from it."""
+        cov = getattr(self, "hess_inv", None)
+        if cov is None:
+            return None
+        k = len(self.params)
+        try:
+            out = np.asarray(cov, dtype=float)
+        except (TypeError, ValueError):
+            out = None
+        if out is None or out.shape != (k, k):
+            shape = "not an array" if out is None else f"shape {out.shape}"
+            raise ValueError(
+                f"The model's covariance 'hess_inv' has {shape}, not the "
+                f"({k}, {k}) matrix of its {k} parameters, so the "
+                "likelihood-ratio searches cannot take their scale from "
+                f"it. Set 'hess_inv' to the {k} x {k} inverse Hessian of "
+                "the fitted parameters, or to None for the searches to go "
+                "on without it."
+            )
+        return out
+
+    def _lr_wald_sd_u(
+        self, coords: list[_LRCoord], idxs: list[int], theta: Any
+    ) -> npt.NDArray | None:
+        """The Wald standard errors of the parameters ``idxs`` in their
+        search coordinates (``coords``, the slopes at ``theta``), or
+        ``None`` without a covariance; not checked (``nan`` or 0 where
+        the covariance has no usable variance)."""
+        cov = self._lr_wald_cov()
+        if cov is None:
+            return None
+        slopes = np.array(
+            [coords[j].slope(theta[j]) for j in idxs], dtype=float
+        )
+        with np.errstate(all="ignore"):
+            sd = np.sqrt(np.diag(cov)[idxs]) / np.abs(slopes)
+        # On the edge of its space a parameter's Wald variance is no scale
+        # (the inverse Hessian at a bound): its edge coordinate is in the
+        # likelihood's own units there (``_LRCoord``), 1 a unit
+        held = onp.array([coords[j].held for j in idxs], dtype=bool)
+        return onp.where(held, 1.0, sd) if held.any() else sd
+
+    def _lr_wald_cov_u(
+        self, coords: list[_LRCoord], idxs: list[int], theta: Any
+    ) -> npt.NDArray | None:
+        """The Wald covariance of the parameters ``idxs`` in their search
+        coordinates (``coords``, the slopes at ``theta``), or ``None``
+        without one."""
+        cov = self._lr_wald_cov()
+        if cov is None:
+            return None
+        slopes = np.array(
+            [coords[j].slope(theta[j]) for j in idxs], dtype=float
+        )
+        with np.errstate(all="ignore"):
+            out = cov[np.ix_(idxs, idxs)] / np.outer(slopes, slopes)
+        # A parameter on the edge of its space: unit variance in its edge
+        # coordinate, uncorrelated (``_lr_wald_sd_u``)
+        held = onp.array([coords[j].held for j in idxs], dtype=bool)
+        if held.any():
+            out = onp.array(out, dtype=float)
+            out[held, :] = 0.0
+            out[:, held] = 0.0
+            out[held, held] = 1.0
+        return out
 
     def _lr_reference_nll(self) -> float:
         """The negative log-likelihood every deviance is measured from:
@@ -284,12 +465,17 @@ class LikelihoodRatioSearches:
         """Each core parameter's likelihood-ratio search coordinate
         (``_LRCoord``), and its box in that coordinate: the data-derived
         limits of ``_lr_limits``, ``None`` where the limit is the declared
-        bound (which the coordinate maps to infinity)."""
+        bound (which the coordinate maps to infinity). A parameter
+        estimated on the edge of its space has the edge coordinate
+        (``_lr_edges``)."""
         coords, boxes = [], []
-        for (lo, hi), (l_lo, l_hi) in zip(
-            self._lr_declared_bounds(), self._lr_limits(), strict=True
+        for (lo, hi), (l_lo, l_hi), edges in zip(
+            self._lr_declared_bounds(),
+            self._lr_limits(),
+            self._lr_edges(),
+            strict=True,
         ):
-            coord = _LRCoord(lo, hi)
+            coord = _LRCoord(lo, hi, edges)
             coords.append(coord)
             boxes.append(
                 (
@@ -298,6 +484,97 @@ class LikelihoodRatioSearches:
                 )
             )
         return coords, boxes
+
+    def _lr_edges(self) -> list[tuple[float | None, float | None]]:
+        """For each core parameter, the scale of the edge coordinate at its
+        lower and upper bound (``_LRCoord``), ``None`` where it is not
+        estimated on that edge; kept for the estimate.
+
+        A parameter is on an edge of its space where halving its distance
+        from it changes the deviance by at most ``_LR_EDGE_FLAT`` (1e-9),
+        the others held at the estimate: an estimate in the space's
+        interior is at a minimum of the likelihood, which halving its
+        distance from a bound moves by far more (a WeibullFrailty's
+        Weibull ``beta`` by 27, its frailty variance of 2.8e-17 by 0); and
+        where its distance is at most 1e-6 of the edge's scale
+        (``_lr_edge_scale``), as the frailty variances' 1e-17 to 1e-21
+        and 0 are."""
+        theta = onp.asarray(self.params, dtype=float)
+        key = theta.tobytes()
+        kept = self.__dict__.get("_lr_edges_kept")
+        if kept is not None and kept[0] == key:
+            return kept[1]
+        out: list[tuple[float | None, float | None]] = []
+        held = set(self._user_fixed_idx())
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            nll_hat = float(self._lr_neg_ll(theta))
+            for j, (lo, hi) in enumerate(self._lr_declared_bounds()):
+                found: list[float | None] = [None, None]
+                for k, edge in enumerate((lo, hi)):
+                    if j in held or edge is None or not onp.isfinite(nll_hat):
+                        continue
+                    edge = float(edge)
+                    far = abs(theta[j] - edge)
+                    half = theta.copy()
+                    half[j] = edge + 0.5 * (theta[j] - edge)
+                    flat = 2.0 * (float(self._lr_neg_ll(half)) - nll_hat)
+                    if not abs(flat) <= _LR_EDGE_FLAT:
+                        continue
+                    other = hi if k == 0 else lo
+                    width = onp.inf if other is None else abs(other - edge)
+                    scale = self._lr_edge_scale(
+                        j, edge, 1.0 if k == 0 else -1.0, width, nll_hat
+                    )
+                    if scale is not None and far <= 1e-6 * scale:
+                        found[k] = scale
+                out.append((found[0], found[1]))
+        self.__dict__["_lr_edges_kept"] = (key, out)
+        return out
+
+    def _lr_edge_scale(
+        self,
+        idx: int,
+        edge: float,
+        inward: float,
+        width: float,
+        nll_hat: float,
+    ) -> float | None:
+        """The distance from ``edge`` into the space (``inward``) at which
+        the deviance of parameter ``idx``, the others held at the
+        estimate, has risen to 1: the first such distance among powers of
+        ten (searched from 1, down while the deviance there is 1 or more,
+        else up), solved between its neighbours; at most ``width``, the
+        space's. ``None`` where the deviance does not reach 1 in it."""
+        theta = onp.asarray(self.params, dtype=float)
+
+        def deviance(log_d: float) -> float:
+            moved = theta.copy()
+            moved[idx] = edge + inward * float(onp.exp(log_d))
+            v = 2.0 * (float(self._lr_neg_ll(moved)) - nll_hat)
+            return v if onp.isfinite(v) else onp.inf
+
+        step = float(onp.log(10.0))
+        top = float(onp.log(width)) if onp.isfinite(width) else _LN_MAX
+        log_d = min(0.0, top)
+        if deviance(log_d) >= 1.0:
+            while log_d > -_LN_MAX and deviance(log_d - step) >= 1.0:
+                log_d -= step
+            low, high = log_d - step, log_d
+        else:
+            while True:
+                if log_d >= top:
+                    return None
+                nxt = min(log_d + step, top)
+                if deviance(nxt) >= 1.0:
+                    low, high = log_d, nxt
+                    break
+                log_d = nxt
+        if not deviance(low) < 1.0:
+            return float(onp.exp(high))
+        root = brentq(
+            lambda v: deviance(v) - 1.0, low, high, xtol=1e-6, rtol=1e-6
+        )
+        return float(onp.exp(root))
 
     @staticmethod
     def _lr_box(coords: list, limits: list) -> list[tuple[Any, Any]]:
@@ -584,14 +861,13 @@ class LikelihoodRatioSearches:
             return cache[key]
         nll_hat = self._lr_reference_nll()
 
-        hess_inv = getattr(self, "hess_inv", None)
+        cov = self._lr_wald_cov()
         if (
-            hess_inv is not None
-            and np.ndim(hess_inv) == 2
-            and np.isfinite(hess_inv[idx, idx])
-            and hess_inv[idx, idx] > 0
+            cov is not None
+            and np.isfinite(cov[idx, idx])
+            and cov[idx, idx] > 0
         ):
-            se = float(np.sqrt(hess_inv[idx, idx]))
+            se = float(np.sqrt(cov[idx, idx]))
         else:
             se = 0.5 * abs(theta_hat) if theta_hat != 0 else 1.0
 
@@ -661,7 +937,13 @@ class LikelihoodRatioSearches:
                 stop=limits[idx][1] if direction > 0 else limits[idx][0],
                 d_hat=d_hat,
             )
-        if status in ("root", "stop"):
+        if self._lr_limit_side(idx, crit, direction):
+            # The side runs to a limit of the family that is in the
+            # region: no value out to the edge is excluded. (The walk is
+            # still run: the points it solves on the way along the valley
+            # to the limit are where the band's searches start from.)
+            value = float(coord.edge(direction))
+        elif status in ("root", "stop"):
             value = coord.from_u(w)
         elif status == "edge":
             value = float(coord.edge(direction))
@@ -732,19 +1014,46 @@ class LikelihoodRatioSearches:
         bound: str,
         what: str,
         scale: tuple | None = None,
+        limit_fns: Callable[[Any], list] | None = None,
     ) -> npt.NDArray:
         """Likelihood-ratio bounds on the functions ``fns`` of the core
         parameters (a quantile, the mean): the extreme of each over the
         parameters' likelihood region, searched as ``_cb_lr`` searches for
         a function of time, on the scale of ``_summary_scale`` (or the
         ``scale`` given, in its form: the log for the mean residual
-        life)."""
+        life). ``limit_fns(model)`` gives the same functions of a limit
+        of the family (``_lr_widen``), a plain :class:`Parametric`
+        model."""
         self._ensure_surv_data()
         extended = self._lr_extended()
         if extended is not None:
-            return extended._summary_cb_lr(fns, alpha_ci, bound, what, scale)
+            return extended._summary_cb_lr(
+                fns, alpha_ci, bound, what, scale, limit_fns
+            )
         alpha_ci, bound = signed_side(alpha_ci, bound)
         crit = critical_value(alpha_ci, bound)
+        found = self._summary_cb_lr_at(fns, crit, bound, what, scale)
+        if limit_fns is None:
+            return found
+        return self._lr_widen(
+            found,
+            crit,
+            bound,
+            lambda searches, c: searches._summary_cb_lr_at(
+                limit_fns(searches.model), c, bound, what, scale
+            ),
+        )
+
+    def _summary_cb_lr_at(
+        self,
+        fns: list,
+        crit: float,
+        bound: str,
+        what: str,
+        scale: tuple | None = None,
+    ) -> npt.NDArray:
+        """``_summary_cb_lr`` at the critical value ``crit``, on the side
+        ``bound`` (``signed_side``'s), without the family's limits."""
         want_lower = bound in ("two-sided", "lower")
         want_upper = bound in ("two-sided", "upper")
         theta_hat = np.array(self.params, dtype=float)
@@ -765,7 +1074,7 @@ class LikelihoodRatioSearches:
                 np.arange(n, dtype=float),
                 lambda i, theta: fns[int(i)](theta),
                 free[0],
-                alpha_ci,
+                crit,
                 bound,
             )
             if band is not None:
@@ -901,7 +1210,17 @@ class LikelihoodRatioSearches:
         check_option("on", on, CB_ON)
 
         crit = critical_value(alpha_ci, bound)
+        found = self._cb_lr_at(t, on, crit, bound)
+        return self._lr_widen(
+            found,
+            crit,
+            bound,
+            lambda searches, c: searches._cb_lr_at(t, on, c, bound),
+        )
 
+    def _cb_lr_at(self, t: Any, on: str, crit: float, bound: str) -> Any:
+        """``_cb_lr`` at the critical value ``crit``, on the side ``bound``
+        (``signed_side``'s), without the family's limits."""
         t = np.atleast_1d(t).astype(float)
         theta_hat = np.array(self.params, dtype=float)
         user_fixed = self._user_fixed_idx()
@@ -916,7 +1235,7 @@ class LikelihoodRatioSearches:
             return at
         if len(free) == 1:
             band = self._cb_lr_one_param(
-                t, self._cb_lr_on_func(on), free[0], alpha_ci, bound
+                t, self._cb_lr_on_func(on), free[0], crit, bound
             )
             if band is not None:
                 return band
@@ -1338,8 +1657,7 @@ class LikelihoodRatioSearches:
         """
         if not self._lr_traces(free):
             return None
-        hess_inv = getattr(self, "hess_inv", None)
-        if hess_inv is None or np.ndim(hess_inv) != 2:
+        if self._lr_wald_cov() is None:
             return None
         L = self._lr_wald_factor(free)
         excess, u_hat, nll_hat = self._lr_ray_excess(free, crit)
@@ -1393,14 +1711,9 @@ class LikelihoodRatioSearches:
         positive definite."""
         theta_hat = np.array(self.params, dtype=float)
         coords, _ = self._lr_coords()
-        slopes = np.array(
-            [coords[j].slope(theta_hat[j]) for j in free], dtype=float
-        )
-        hess_inv = getattr(self, "hess_inv", None)
-        if hess_inv is None:
+        cov_u = self._lr_wald_cov_u(coords, free, theta_hat)
+        if cov_u is None:
             return None
-        cov_u = np.asarray(hess_inv, dtype=float)[np.ix_(free, free)]
-        cov_u = cov_u / np.outer(slopes, slopes)
         try:
             L = np.linalg.cholesky(cov_u)
         except np.linalg.LinAlgError:
@@ -1495,7 +1808,7 @@ class LikelihoodRatioSearches:
         return out
 
     def _cb_lr_one_param(
-        self, t: Any, g: Any, j: int, alpha_ci: float, bound: str
+        self, t: Any, g: Any, j: int, crit: float, bound: str
     ) -> Any:
         """The likelihood-ratio band of a model with one free parameter.
 
@@ -1508,12 +1821,11 @@ class LikelihoodRatioSearches:
         sweep but 0.0652 queried alone (#421). ``None`` (the general
         search is used instead) where the interval cannot be found.
         """
-        # A one-sided bound at alpha is an end of the two-sided region at
-        # 2 alpha: the same chi-squared critical value.
-        level = alpha_ci if bound == "two-sided" else 2.0 * alpha_ci
-        if not 0 < level < 1:
+        # (a one-sided bound at alpha is an end of the two-sided region at
+        # 2 alpha, at the same critical value; at a level of 0 or 1 there
+        # is no interval)
+        if not 0 < crit < np.inf:
             return None
-        crit = critical_value(level, "two-sided")
         with ignoring_warnings():
             ends = np.array(
                 [self._lr_param_side(j, crit, d) for d in (-1.0, 1.0)]

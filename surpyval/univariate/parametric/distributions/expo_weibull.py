@@ -484,6 +484,55 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             beta = 1.0
         return alpha, beta
 
+    def _lr_limit_fits(self, model: Any) -> list:
+        """The likelihood-ratio searches' limit of the family
+        (``LimitFit``): as ``beta`` grows with ``mu`` falling, ``F`` tends
+        to the power law ``(x/alpha)**(beta mu)`` up to ``alpha``, the
+        four-parameter Beta with its lower end at 0 and its second shape
+        1, fitted to ``model``'s data; ``beta``'s upper side leads to it
+        and ``mu``'s lower side runs to it. None for an offset,
+        limited-failure, zero-inflated or hazard-ratio model, or where no
+        fit of it is a verified maximum. (The other limit, as ``mu``
+        grows, a largest extreme value law of ``x**beta``, is no family
+        of the package's, and is not a candidate.)
+
+        Its upper end is fitted at the largest time, the least it can be,
+        with its searches free to move it up from there (the power law's
+        likelihood falls as the end moves up past an exact failure, and
+        the fitter, which reads an end on the largest time as no finite
+        maximum, stopped 0.12 short of its best on the registry's
+        ExpoWeibull data), unless a fit with the end free is better."""
+        from surpyval._likelihood_ratio.search import LimitFit
+        from surpyval.univariate.parametric import Beta4
+        from surpyval.utils.no_maximum import quiet_maximum_warnings
+        from surpyval.utils.warnings import ignoring_warnings
+
+        if model.offset or model.lfp or model.zi or model.hr != 1:
+            return []
+        data = model.surv_data
+        x = onp.asarray(data.x, dtype=float)
+        x = x[onp.isfinite(x)]
+        if x.size == 0 or x.max() <= 0:
+            return []
+        fits = []
+        with ignoring_warnings(), quiet_maximum_warnings():
+            for fixed in (
+                {"beta": 1.0, "a": 0.0, "b": float(x.max())},
+                {"beta": 1.0, "a": 0.0},
+            ):
+                try:
+                    fit = Beta4._fit_from_surpyval_data(data, fixed=fixed)
+                except (ValueError, ArithmeticError):
+                    continue
+                if fit.maximum == "verified" and onp.isfinite(fit._neg_ll):
+                    fits.append(fit)
+        if not fits:
+            return []
+        limit = min(fits, key=lambda fit: float(fit._neg_ll))
+        # The end is free in the searches
+        limit.fitting_info = {**limit.fitting_info, "fixed_idx": [1, 2]}
+        return [LimitFit(limit, (1, 1.0), ((2, -1.0),))]
+
     def _runaway_advice(
         self, runaway: list[str], values: dict, offset: bool = False
     ) -> str:

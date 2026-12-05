@@ -315,7 +315,7 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         search coordinates at the estimate and ``Sigma`` the Wald
         covariance there (the points of the Wald ellipsoid where its
         linear approximation is most extreme)."""
-        if self.hess_inv is None:
+        if self._lr_wald_cov() is None:
             return []
         L = self._lr_wald_factor(free)
         if L is None:
@@ -428,6 +428,26 @@ class LikelihoodRegion(LikelihoodRatioSearches):
                     value = self._walk_side(idx, crit, side)
                     cache[key] = (np.nan if value is None else value, False)
                     continue
+                reached = self._lr_reached.get((idx, float(crit), side))
+                if (
+                    reached is not None
+                    and np.isfinite(v)
+                    and side * (v - reached) < 0
+                ):
+                    # Short of a point a probe or walk found inside the
+                    # region. Where the profile just beyond the answer is
+                    # below crit too, the searches stopped before the
+                    # extreme, and the walk goes on from there; otherwise
+                    # the answer is the first crossing (the profile may
+                    # dip back below crit further out).
+                    beyond = self._beyond(idx, crit, side, v)
+                    if beyond is not None:
+                        value = self._walk_side(idx, crit, side, start=beyond)
+                        cache[key] = (
+                            np.nan if value is None else value,
+                            False,
+                        )
+                        continue
                 # At the end of the coordinate the bound is the edge
                 # of the space itself (a frailty variance of 0, not
                 # 2.2e-308), as the univariate walk gives it.
@@ -444,6 +464,39 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         return out[0][0], out[1][0]
 
     @property
+    def _lr_reached(self) -> dict:
+        """The farthest point out on each side, in the search coordinate,
+        where a probe (``_probe_open``) or a walk (``_walk_side``) found
+        the profile below ``crit`` (``_reach``)."""
+        return self.__dict__.setdefault("_lr_reached_points", {})
+
+    def _beyond(
+        self, idx: int, crit: float, side: float, w: float
+    ) -> tuple[float, float] | None:
+        """``(w', D(w'))`` a thousandth of a Wald half-width beyond ``w``
+        on ``side``, ``D`` the profile deviance of parameter ``idx``,
+        where it is below ``crit`` (the region goes on past ``w``);
+        ``None`` where it is not (``w`` is a crossing, or the end)."""
+        coords, _ = self._lr_coords()
+        coord = coords[idx]
+        out = float(np.clip(w + side * 1e-3 * self._wald_u(idx), *coord.ends))
+        if out == w:
+            return None
+        deviance = self._profile_deviance(idx, self._lr_path(idx, side))
+        d = deviance(out)
+        return (out, d) if np.isfinite(d) and d < crit else None
+
+    def _reach(self, idx: int, crit: float, side: float, w: float) -> None:
+        """Keep ``w`` as the farthest point out on ``side`` where the
+        profile of parameter ``idx`` was found below ``crit``
+        (``_lr_reached``): a search stopped short of the profile's
+        minimum overstates the deviance, so the region reaches it."""
+        key = (idx, float(crit), side)
+        far = self._lr_reached.get(key)
+        if far is None or side * (w - far) > 0:
+            self._lr_reached[key] = float(w)
+
+    @property
     def _lr_probes(self) -> dict:
         """Where each side was probed (``_probe_open``), in the search
         coordinate, where the profile was at ``crit`` or above."""
@@ -453,14 +506,8 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         """The Wald standard error of parameter ``idx`` in its search
         coordinate; 1 without a usable one."""
         coords, _ = self._lr_coords()
-        theta = float(self.params[idx])
-        cov = self.hess_inv
-        se = np.nan
-        if cov is not None:
-            with np.errstate(all="ignore"):
-                se = float(np.sqrt(cov[idx, idx])) / abs(
-                    coords[idx].slope(theta)
-                )
+        sd = self._lr_wald_sd_u(coords, [idx], self.params)
+        se = np.nan if sd is None else float(sd[0])
         return se if np.isfinite(se) and se > 0 else 1.0
 
     def _profile_deviance(
@@ -526,6 +573,7 @@ class LikelihoodRegion(LikelihoodRatioSearches):
                     self._lr_probes[(idx, float(crit), side)] = v
                     return False
                 if np.isfinite(dev):
+                    self._reach(idx, crit, side, v)
                     if v == w:
                         break
                     targets.pop()
@@ -570,14 +618,9 @@ class LikelihoodRegion(LikelihoodRatioSearches):
             return float(self._lr_neg_ll(theta))
         u_hat = np.array([coords[j].to_u(self.params[j]) for j in others])
         scale = np.ones(len(others))
-        if self.hess_inv is not None:
-            slopes = np.array(
-                [coords[j].slope(self.params[j]) for j in others]
-            )
-            with np.errstate(all="ignore"):
-                sd = np.sqrt(np.diag(self.hess_inv)[others]) / np.abs(slopes)
-            if np.all(np.isfinite(sd) & (sd > 0)):
-                scale = sd
+        sd = self._lr_wald_sd_u(coords, others, self.params)
+        if sd is not None and np.all(np.isfinite(sd) & (sd > 0)):
+            scale = sd
         if precise:
             options = {"ftol": 1e-13, "gtol": 1e-8, "maxiter": 300}
         else:
@@ -664,15 +707,13 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         u_hat = np.array([coords[j].to_u(theta[j]) for j in others])
         w_hat = float(np.clip(coords[idx].to_u(theta[idx]), *coords[idx].ends))
         path.add(w_hat, u_hat)
-        cov = self.hess_inv
-        if cov is not None and others:
-            slopes = np.array(
-                [coords[j].slope(theta[j]) for j in [idx] + others]
-            )
+        cov_u = (
+            self._lr_wald_cov_u(coords, [idx] + others, theta)
+            if others
+            else None
+        )
+        if cov_u is not None:
             with np.errstate(all="ignore"):
-                cov_u = np.asarray(cov, dtype=float)[
-                    np.ix_([idx] + others, [idx] + others)
-                ] / np.outer(slopes, slopes)
                 step = float(np.sqrt(cov_u[0, 0]))
                 line = cov_u[1:, 0] / cov_u[0, 0]
             if np.isfinite(step) and step > 0 and np.all(np.isfinite(line)):
@@ -681,7 +722,12 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         return path
 
     def _walk_side(
-        self, idx: int, crit: float, side: float, bracket: bool = False
+        self,
+        idx: int,
+        crit: float,
+        side: float,
+        bracket: bool = False,
+        start: tuple[float, float] | None = None,
     ) -> float | None:
         """One side of the profile-likelihood interval on parameter
         ``idx``, by walking its profile out from the estimate
@@ -700,14 +746,32 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         coords, _ = self._lr_coords()
         coord = coords[idx]
         w_hat = float(np.clip(coord.to_u(self.params[idx]), *coord.ends))
+        d_hat = 0.0
+        if start is not None:
+            w_hat, d_hat = start
         end = coord.ends[1] if side > 0 else coord.ends[0]
+        profile = self._profile_deviance(
+            idx, self._lr_path(idx, side), bracket
+        )
+
+        last = [np.nan, np.nan]
+
+        def deviance(w: float) -> float:
+            d = profile(w)
+            if d < crit:
+                self._reach(idx, crit, side, w)
+            if np.isfinite(d):
+                last[:] = [w, d]
+            return d
+
         status, w = lr_walk(
-            self._profile_deviance(idx, self._lr_path(idx, side), bracket),
+            deviance,
             w_hat,
             self._wald_u(idx),
             side,
             crit,
             end=end,
+            d_hat=d_hat,
             per_step=True,
             max_steps=_LR_WALK_STEPS,
             bracket=bracket,
@@ -733,7 +797,7 @@ class LikelihoodRegion(LikelihoodRatioSearches):
                 )
             return edge
         where = coord.from_u(w)
-        warnings.warn(
+        message = (
             f"The likelihood-ratio {which} bound on '{name}' could not be "
             "found: its profile likelihood is still below the critical "
             "value"
@@ -741,13 +805,22 @@ class LikelihoodRegion(LikelihoodRatioSearches):
                 f" at {name} = {where:.6g}, beyond which it could not be "
                 "solved precisely"
                 if np.isfinite(where)
-                else f" after {_LR_WALK_STEPS} steps out"
+                else f" after {_LR_WALK_STEPS} steps out (the last solved "
+                f"at {name} = {coord.from_u(last[0]):.6g}, a deviance of "
+                f"{last[1]:.6g} against {crit:.6g})"
             )
             + ". nan is returned for it; method='wald' gives a bound in "
-            "its place.",
-            RuntimeWarning,
-            stacklevel=caller_stacklevel(),
+            "its place."
         )
+        # Kept for ``profile_interval``, which says it again when the
+        # side is asked for from the cache, and not its own reason
+        self.__dict__.setdefault("_lr_walk_notes", {})[
+            (idx, float(crit), side)
+        ] = message
+        self.__dict__.setdefault("_lr_walk_warned", []).append(
+            (idx, float(crit), side)
+        )
+        warnings.warn(message, RuntimeWarning, stacklevel=caller_stacklevel())
         return np.nan
 
 
@@ -1190,28 +1263,211 @@ def _invert_H(
     start: float,
     lower_edge: float,
 ) -> float:
-    """The time at which the cumulative hazard ``H`` reaches ``target``:
-    Newton's steps on ``log H`` in ``log(t - lower_edge)`` (or in ``t``
-    for a support with no start) from ``start``, the quantile at the
-    estimate, near which the searches ask; ``nan`` where they do not
-    settle in 100 steps."""
-    logged = np.isfinite(lower_edge)
-    s = np.log(start - lower_edge) if logged else start
-    for _ in range(100):
-        t = lower_edge + np.exp(s) if logged else s
-        H_t = float(np.asarray(H(np.array([t])), dtype=float).reshape(-1)[0])
-        h_t = float(np.asarray(h(np.array([t])), dtype=float).reshape(-1)[0])
-        if not (np.isfinite(H_t) and H_t > 0 and np.isfinite(h_t) and h_t > 0):
+    """The time at which the cumulative hazard ``H`` rises through
+    ``target``, searched in ``s = log(t - lower_edge)`` (in ``t`` for a
+    support with no start) from ``start``, the quantile at the estimate,
+    near which the searches ask; ``nan`` where it is not found.
+
+    The crossing is first bracketed, ``a < b`` with ``H(a) < target <=
+    H(b)``, so that ``H`` rises through ``target`` inside it
+    (``_HCrossing.bracket``), and then solved inside the bracket
+    (``_HCrossing.solve``). ``H`` need not be positive at ``start``: an
+    additive hazards model's is negative early where a coefficient is,
+    and its quantile is further out.
+
+    The crossing found is one where ``H`` rises through ``target``,
+    never one where it falls back through it (where ``h`` is negative,
+    outside an additive model's support). It is the first, the quantile,
+    where the hazard changes sign at most from negative to positive to
+    negative, as ``h_0 + beta'Z`` does for a baseline hazard that is
+    monotone or has one peak (every named additive hazards model's:
+    Exponential, Weibull, Gamma, Gumbel, Normal, Logistic and LogNormal):
+    ``H`` then rises through a positive ``target`` once. A hazard that
+    falls below 0 and rises again (a baseline with a bathtub hazard and a
+    negative coefficient) can make ``H`` rise through ``target`` twice,
+    and the crossing found is then the one bracketed from ``start``.
+    ``nan`` where a step passes over a whole top and bottom of ``H``
+    unseen, or, above the start of a support, ``start`` is where ``h`` is
+    negative and ``H`` is not positive past a top."""
+    crossing = _HCrossing(H, h, target, lower_edge)
+    s0 = crossing.s_of(start)
+    H0, h0 = crossing.at(s0)
+    if np.isnan(H0) or np.isnan(h0):
+        return np.nan
+    bracket = crossing.bracket(s0, H0, h0)
+    if bracket is None:
+        return np.nan
+    return crossing.solve(s0, H0, h0, *bracket)
+
+
+class _HCrossing:
+    """Where a cumulative hazard ``H`` (hazard ``h``) rises through
+    ``target``, in ``s = log(t - lower_edge)``, or ``t`` itself for a
+    support with no start: ``_invert_H``'s searches."""
+
+    def __init__(
+        self,
+        H: Callable[[npt.NDArray], Any],
+        h: Callable[[npt.NDArray], Any],
+        target: float,
+        lower_edge: float,
+    ) -> None:
+        self.H = H
+        self.h = h
+        self.target = target
+        self.lower_edge = lower_edge
+        self.logged = bool(np.isfinite(lower_edge))
+
+    def s_of(self, t: float) -> float:
+        if self.logged:
+            return float(np.log(t - self.lower_edge))
+        return float(t)
+
+    def t_of(self, s: float) -> float:
+        if self.logged:
+            return float(self.lower_edge + np.exp(s))
+        return float(s)
+
+    def at(self, s: float) -> tuple[float, float]:
+        t = np.array([self.t_of(s)])
+        H_t = float(np.asarray(self.H(t), dtype=float).reshape(-1)[0])
+        h_t = float(np.asarray(self.h(t), dtype=float).reshape(-1)[0])
+        return H_t, h_t
+
+    def bracket(
+        self, s0: float, H0: float, h0: float
+    ) -> tuple[float, float, float, float] | None:
+        """``(a, b, H(b), h(b))``, ``a < b`` with ``H(a) < target <=
+        H(b)``, stepped out from ``s0``: to a point at or above
+        ``target`` (up where ``h`` is not negative at ``s0``, or ``H`` is
+        not positive there; down otherwise, as ``H`` is then falling from
+        a top below ``s0``), and then down from it to a point below
+        ``target``; on the whole line, where ``h`` is negative at ``s0``
+        (below a bottom of ``H``, as for a rising baseline hazard and a
+        negative coefficient), up to a point below ``target`` and then
+        up to one above. ``None`` where a search finds no such point."""
+        if H0 >= self.target and h0 < 0 and not self.logged:
+            lowest = self.seek(s0, h0, 1.0, False)
+            if lowest is None:
+                return None
+            found = self.seek(lowest[0], lowest[2], 1.0, True)
+            if found is None:
+                return None
+            return lowest[0], *found[:3]
+        if H0 >= self.target:
+            found = (s0, H0, h0, np.nan)
+        else:
+            ahead = -1.0 if (self.logged and h0 < 0 and H0 > 0) else 1.0
+            seen = self.seek(s0, h0, ahead, True)
+            if seen is None:
+                return None
+            found = seen
+            if ahead > 0:
+                # The point before, below the target
+                return found[3], *found[:3]
+        below = self.seek(found[0], found[2], -1.0, False)
+        if below is None:
+            return None
+        return below[0], *found[:3]
+
+    def seek(
+        self, s: float, h_s: float, ahead: float, above: bool
+    ) -> tuple[float, float, float, float] | None:
+        """The first point ``(s, H, h)`` on the side of ``target`` asked
+        (``above``, at or above it), stepping from ``s`` in the direction
+        ``ahead`` (+1 up, -1 down), each step twice the one before (the
+        first 1 in ``s``, a factor of e, or ``|s|`` in ``t``). Where a
+        step passes a turn of ``H`` (a top where ``H`` was rising to
+        ``target``, a bottom where it was falling to it: ``h`` changing
+        sign against the step), the turn is the point, found between the
+        step's ends by bisecting on the sign of ``h``; ``None`` if it is
+        not on the side asked, as ``H`` turns away from ``target`` there,
+        or no point is found in 100 steps. With it, the point before it,
+        on the other side."""
+        step = 1.0 if self.logged else (abs(s) if s != 0.0 else 1.0)
+        toward = ahead if above else -ahead
+        for _ in range(100):
+            nxt = s + ahead * step
+            step *= 2.0
+            H_n, h_n = self.at(nxt)
+            if np.isnan(H_n) or np.isnan(h_n):
+                return None
+            if not np.isfinite(self.t_of(nxt)):
+                return None
+            if toward * h_s >= 0 > toward * h_n:
+                nxt = self.turn(s, nxt, toward)
+                H_n, h_n = self.at(nxt)
+                if (H_n >= self.target) != above:
+                    return None
+            if (H_n >= self.target) == above:
+                return nxt, H_n, h_n, s
+            s, h_s = nxt, h_n
+        return None
+
+    def turn(self, near: float, far: float, toward: float) -> float:
+        """The turn of ``H`` between ``near``, where ``toward * h`` is not
+        negative, and ``far``, where it is: bisected on its sign."""
+        for _ in range(200):
+            mid = 0.5 * (near + far)
+            if abs(far - near) <= 1e-13 * max(1.0, abs(mid)):
+                break
+            if toward * self.at(mid)[1] >= 0:
+                near = mid
+            else:
+                far = mid
+        return near
+
+    def solve(
+        self,
+        s0: float,
+        H0: float,
+        h0: float,
+        a: float,
+        b: float,
+        H_b: float,
+        h_b: float,
+    ) -> float:
+        """The crossing inside the bracket ``(a, b)``: Newton's steps on
+        ``log H`` (at most 1 in ``s``), from ``s0`` where it is in the
+        bracket and from ``b`` otherwise, where ``H`` and ``h`` are
+        positive and the step stays inside the bracket, and otherwise the
+        bracket's midpoint; each point solved narrows it."""
+        if a <= s0 <= b:
+            s, H_s, h_s = s0, H0, h0
+        else:
+            s, H_s, h_s = b, H_b, h_b
+        for _ in range(200):
+            if H_s >= self.target:
+                b = min(b, s)
+            else:
+                a = max(a, s)
+            nxt = 0.5 * (a + b)
+            newton = self.newton(s, H_s, h_s)
+            if a < s - newton < b:
+                nxt = s - newton
+            if abs(nxt - s) <= 1e-13 * max(1.0, abs(s)):
+                return self.t_of(nxt)
+            if b - a <= 1e-13 * max(1.0, abs(b)):
+                return self.t_of(b)
+            s = nxt
+            H_s, h_s = self.at(s)
+            if np.isnan(H_s):
+                return np.nan
+        return np.nan
+
+    def newton(self, s: float, H_s: float, h_s: float) -> float:
+        """Newton's step on ``log H`` at ``s`` (clipped to 1 in the log
+        coordinate), or ``nan`` where ``H`` or ``h`` is not positive."""
+        if not (np.isfinite(H_s) and H_s > 0 and np.isfinite(h_s)):
+            return np.nan
+        if h_s <= 0:
             return np.nan
         # d log H / ds = h dt/ds / H
-        slope = h_t * (t - lower_edge if logged else 1.0) / H_t
-        step = (np.log(H_t) - np.log(target)) / slope
-        # (at most a factor of e a step, on the log scale)
-        step = float(np.clip(step, -1.0, 1.0)) if logged else step
-        s = s - step
-        if abs(step) <= 1e-13 * max(1.0, abs(s)):
-            return float(lower_edge + np.exp(s) if logged else s)
-    return np.nan
+        dt_ds = self.t_of(s) - self.lower_edge if self.logged else 1.0
+        step = (np.log(H_s) - np.log(self.target)) / (h_s * dt_ds / H_s)
+        if self.logged:
+            return float(np.clip(step, -1.0, 1.0))
+        return float(step)
 
 
 def lr_search(model: Any, reported: bool) -> RegressionLikelihoodRatio:
@@ -1292,17 +1548,35 @@ def profile_interval(
         return np.array([value, value] if bound == "two-sided" else [value])
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
-    found = search.param_sides(idx, critical_value(alpha_ci, bound), want)
-    for which, w, value in zip(("lower", "upper"), want, found):
-        if w and np.isnan(value):
-            warnings.warn(
-                f"The likelihood-ratio {which} bound on '{name}' could "
-                "not be found (the constrained optimiser failed from every "
-                "start); nan is returned for it. method='wald' gives a "
-                "bound in its place.",
-                RuntimeWarning,
-                stacklevel=caller_stacklevel(),
-            )
+    crit = critical_value(alpha_ci, bound)
+    warned = search.__dict__.setdefault("_lr_walk_warned", [])
+    before = len(warned)
+    found = search.param_sides(idx, crit, want)
+    notes = search.__dict__.get("_lr_walk_notes", {})
+    for which, side, w, value in zip(
+        ("lower", "upper"), (-1.0, 1.0), want, found
+    ):
+        if not (w and np.isnan(value)):
+            continue
+        key = (idx, float(crit), side)
+        if key in notes:
+            # The walk's own reason, once: it warned in this call, or
+            # the side came from the cache
+            if key not in warned[before:]:
+                warnings.warn(
+                    notes[key],
+                    RuntimeWarning,
+                    stacklevel=caller_stacklevel(),
+                )
+            continue
+        warnings.warn(
+            f"The likelihood-ratio {which} bound on '{name}' could "
+            "not be found (the constrained optimiser failed from every "
+            "start); nan is returned for it. method='wald' gives a "
+            "bound in its place.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
     return np.array([v for w, v in zip(want, found) if w])
 
 

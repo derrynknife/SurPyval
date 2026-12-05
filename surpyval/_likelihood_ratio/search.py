@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 import autograd.numpy as np
@@ -37,6 +38,20 @@ _FLOAT_MAX = float(np.finfo(float).max)
 # The profile deviance is solved to about 1e-8 (the searches' tolerances);
 # this is the slack the likelihood-ratio walk allows it (``_lr_walk``).
 _LR_NOISE = 1e-6
+# The points along the line from the estimate to a point of the region
+# at which ``_PsiBoundSearch.joined`` checks the line stays in it.
+_LR_JOIN_POINTS = 32
+# The most points of the region beyond a band's answer whose lines from
+# the estimate ``_PsiBoundSearch.inside_extreme`` tries, the most extreme
+# first.
+_LR_JOIN_TRIES = 64
+# How far inside the region a band's bound settled from a point inside
+# may end (in deviance) before its side is said to be unsettled.
+_LR_SHORT = 1e-3
+# The most a parameter's deviance changes as its distance from a bound of
+# its space is halved, the others held, for its estimate to be on that
+# edge (``LikelihoodRatioSearches._lr_edges``).
+_LR_EDGE_FLAT = 1e-9
 # The largest factor by which the profile deviance's rise from one step of
 # the likelihood-ratio walk to the next may shrink for a walk that has run
 # into noise to read it as having converged to a limit (``_lr_walk``).
@@ -98,11 +113,40 @@ class _LRCoord:
     the fitter searches it, but a plain log throughout, which is the same
     at every scale. ``ends`` are the coordinate's values beyond which the
     parameter is no longer a double distinct from the edge of its space.
+
+    A parameter estimated on the edge of its space (a frailty variance of
+    1e-17 or 0) is given an edge coordinate instead, ``edges`` the scale
+    ``s`` at its lower and upper bound (``None`` for none): the same
+    coordinate with that bound moved out by ``s`` (the log of the
+    distance from ``lo - s``), so that the edge itself is at a finite
+    end of the coordinate (``log s``), where the parameter moves by ``s``
+    a unit, not by 1e-17. In the log of the distance from the edge the
+    likelihood is flat there to within the parameter's 1e-17, and the
+    searches' steps and differences could not move it off the edge (a
+    WeibullFrailty's interval on a coefficient short of its first
+    crossing, as the frailty variance at the profile's minimum is 0.05).
+    The parameter is held to its space: a coordinate below that end is
+    the edge (``from_u``). ``s`` is the distance from the edge at which
+    the deviance has risen by 1 (``_lr_edge_scale``), so a unit of the
+    coordinate is the likelihood's own scale there, whatever the
+    parameter's units.
     """
 
-    def __init__(self, lo: Any, hi: Any) -> None:
+    def __init__(
+        self,
+        lo: Any,
+        hi: Any,
+        edges: tuple[float | None, float | None] = (None, None),
+    ) -> None:
         self.lo = -np.inf if lo is None else float(lo)
         self.hi = np.inf if hi is None else float(hi)
+        self.edges = edges
+        # The bounds the coordinate is taken from: the space's, or, at an
+        # edge, moved out by its scale
+        s_lo, s_hi = edges
+        self._lo = self.lo if s_lo is None else self.lo - s_lo
+        self._hi = self.hi if s_hi is None else self.hi + s_hi
+        self.held = s_lo is not None or s_hi is not None
         eps = np.finfo(float).eps
 
         def floor(edge: float) -> float:
@@ -112,58 +156,78 @@ class _LRCoord:
 
         if np.isfinite(self.lo) and np.isfinite(self.hi):
             self.kind = "logit"
-            log_width = float(np.log(self.hi - self.lo))
+            log_width = float(np.log(self._hi - self._lo))
             # expit rounds to 1 above -log(eps): 36.04 at most.
             self.ends = (
-                floor(self.lo) - log_width,
-                min(-float(np.log(eps)), log_width - floor(self.hi)),
+                floor(self._lo) - log_width,
+                min(-float(np.log(eps)), log_width - floor(self._hi)),
             )
         elif np.isfinite(self.lo):
             self.kind = "log"
-            self.ends = (floor(self.lo), _LN_MAX)
+            self.ends = (floor(self._lo), _LN_MAX)
         elif np.isfinite(self.hi):
             self.kind = "neglog"
-            self.ends = (-_LN_MAX, -floor(self.hi))
+            self.ends = (-_LN_MAX, -floor(self._hi))
         else:
             self.kind = "identity"
             self.ends = (-_FLOAT_MAX, _FLOAT_MAX)
+        if self.held:
+            self.ends = (
+                self.ends[0] if s_lo is None else self.to_u(self.lo),
+                self.ends[1] if s_hi is None else self.to_u(self.hi),
+            )
 
     def to_u(self, theta: float) -> float:
         with np.errstate(all="ignore"):
             if self.kind == "log":
-                return float(np.log(theta - self.lo))
+                return float(np.log(theta - self._lo))
             if self.kind == "neglog":
-                return float(-np.log(self.hi - theta))
+                return float(-np.log(self._hi - theta))
             if self.kind == "logit":
-                return float(np.log(theta - self.lo) - np.log(self.hi - theta))
+                return float(
+                    np.log(theta - self._lo) - np.log(self._hi - theta)
+                )
         return float(theta)
 
     def from_u(self, u: float) -> float:
+        if self.held:
+            # Held to the space: at or beyond the edge's end of the
+            # coordinate the parameter is the edge exactly (the
+            # exponential there is ``s`` less its rounding, not 0)
+            s_lo, s_hi = self.edges
+            if s_lo is not None and u <= self.ends[0]:
+                return self.lo
+            if s_hi is not None and u >= self.ends[1]:
+                return self.hi
+            return float(min(max(self._from_u(u), self.lo), self.hi))
+        return self._from_u(u)
+
+    def _from_u(self, u: float) -> float:
         # Plain numpy where the exponential cannot overflow: the searches
         # map every point they evaluate, and autograd's wrapper and the
         # error state took longer than the exponential (#519).
         if self.kind == "log" and u < _LN_MAX:
-            return float(self.lo + onp.exp(u))
+            return float(self._lo + onp.exp(u))
         if self.kind == "neglog" and -u < _LN_MAX:
-            return float(self.hi - onp.exp(-u))
+            return float(self._hi - onp.exp(-u))
         with np.errstate(all="ignore"):
             if self.kind == "log":
-                return float(self.lo + np.exp(u))
+                return float(self._lo + np.exp(u))
             if self.kind == "neglog":
-                return float(self.hi - np.exp(-u))
+                return float(self._hi - np.exp(-u))
             if self.kind == "logit":
-                return float(self.lo + (self.hi - self.lo) * expit(u))
+                return float(self._lo + (self._hi - self._lo) * expit(u))
         return float(u)
 
     def slope(self, theta: float) -> float:
         """d theta / d u at ``theta``."""
         if self.kind == "log":
-            return float(theta - self.lo)
+            return float(theta - self._lo)
         if self.kind == "neglog":
-            return float(self.hi - theta)
+            return float(self._hi - theta)
         if self.kind == "logit":
             return float(
-                (theta - self.lo) * (self.hi - theta) / (self.hi - self.lo)
+                (theta - self._lo) * (self._hi - theta) / (self._hi - self._lo)
             )
         return 1.0
 
@@ -519,14 +583,10 @@ def _wald_sd(model: Any, coords: list[_LRCoord], free: list[int]) -> Any:
     against 1). A constrained search that took 40 to 90 evaluations from
     a point beside its answer takes 5.
     """
-    hess_inv = getattr(model, "hess_inv", None)
-    if hess_inv is None or np.ndim(hess_inv) != 2:
-        return None
     theta = np.asarray(model.params, dtype=float)
-    slopes = np.array([coords[j].slope(theta[j]) for j in free], dtype=float)
-    with np.errstate(all="ignore"):
-        sd = np.sqrt(np.diag(np.asarray(hess_inv, dtype=float))[free])
-        sd = sd / np.abs(slopes)
+    sd = model._lr_wald_sd_u(coords, free, theta)
+    if sd is None:
+        return None
     adjust = model._lr_problem().search_sd()
     if adjust is not None:
         # A family whose Wald standard error is no scale for a search at
@@ -707,6 +767,10 @@ class _PsiBoundSearch:
         self.ladder_ids: set[int] = set()
         # psi at each point asked for (``psi_u``).
         self.psi_kept: dict[bytes, float] = {}
+        # The negative log-likelihood at each point asked for
+        # (``nll_of``), with the point: with ``psi_kept``, every point the
+        # searches evaluated both at (``inside_extreme``).
+        self.nll_seen: dict[bytes, tuple[npt.NDArray, float]] = {}
         # The searches' scale (``_wald_sd``): ``solve`` and the search
         # from the trace run in z, u = u_hat + scale z.
         self.scale = _wald_sd(model, self.coords, free)
@@ -723,6 +787,9 @@ class _PsiBoundSearch:
         self.fd_step = _LR_FD_STEP
         self.unsettled: set[float] = set()
         self.unsettled_sides: set[float] = set()
+        # The point ``settle`` last ended at (``None`` where it kept the
+        # answer as it was)
+        self.settled_at: npt.NDArray | None = None
         # The most extreme answer that has checked out on each side
         # (``checks_out``)
         self.checked: dict[float, float] = {}
@@ -771,7 +838,10 @@ class _PsiBoundSearch:
 
     def nll_of(self, u: npt.NDArray) -> float:
         nll = self.model._lr_neg_ll(self.theta_of(u))
-        return nll if np.isfinite(nll) else np.inf
+        nll = nll if np.isfinite(nll) else np.inf
+        point = np.array(u, dtype=float)
+        self.nll_seen[point.tobytes()] = (point, float(nll))
+        return nll
 
     def psi_u(self, u: npt.NDArray) -> float:
         if not onp.isfinite(u).all():
@@ -879,17 +949,11 @@ class _PsiBoundSearch:
     def _wald_scale(self) -> None:
         """The first step (the Wald standard error on the psi scale) and
         the Cholesky factor of the Wald covariance."""
-        hess_inv = getattr(self.model, "hess_inv", None)
+        cov_u = self.model._lr_wald_cov_u(
+            self.coords, self.free, self.theta_hat
+        )
         step = np.nan
-        if hess_inv is not None and np.ndim(hess_inv) == 2:
-            slopes = np.array(
-                [self.coords[j].slope(self.theta_hat[j]) for j in self.free],
-                dtype=float,
-            )
-            cov_u = np.asarray(hess_inv, dtype=float)[
-                np.ix_(self.free, self.free)
-            ]
-            cov_u = cov_u / np.outer(slopes, slopes)
+        if cov_u is not None:
             grad = central_gradient(self.psi_u, self.u_hat)
             step = float(np.sqrt(grad @ cov_u @ grad))
             try:
@@ -1584,7 +1648,17 @@ class _PsiBoundSearch:
         best = None
         for k, end in self.faces():
             side = int(end == self.free_coords[k].ends[1])
-            walk = self.seeds[2 * k + side] if self.seeds else []
+            # The walk's points held in the box, as ``_take_walks`` holds
+            # them: beyond the other parameters' intervals a profile's
+            # minimum can be in another piece of the region (an offset
+            # Gamma's rate walked down to 0 found it with the offset on
+            # the first failure, where the likelihood is unbounded, and
+            # its qf(0.5) upper bound was 29.43 where the piece that holds
+            # the estimate reaches 14.57)
+            walk = [
+                self.model._lr_start(point, self.box)
+                for point in (self.seeds[2 * k + side] if self.seeds else [])
+            ]
             deepest = walk[-2:]
             if (
                 len(deepest) == 2
@@ -1618,11 +1692,136 @@ class _PsiBoundSearch:
     def solve_side(self, direction: float) -> float:
         """The bound on one side: ``direction`` -1 lower, 1 upper. A side
         whose answer's search did not converge is kept in
-        ``unsettled_sides``."""
+        ``unsettled_sides``. Never short of a point the searches
+        evaluated inside the region (``inside_extreme``): such a point is
+        settled from as well as the answer, and the further of the two
+        kept. (Settled from the answer alone, a WeibullZeroInflated's
+        1e-10 one-sided lower bound on the mean went along the boundary to
+        1.9365; from the point inside alone, it stayed at 1.9406.) Where
+        the point inside's bound wins but settling left it inside the
+        region by more than ``_LR_SHORT`` of deviance, the side is
+        unsettled: the searches did not reach the boundary there."""
         answer = self._solve_side(direction)
         if answer in self.unsettled:
             self.unsettled_sides.add(direction)
-        return self.settle(direction, answer)
+        inside = self.inside_extreme(direction, answer)
+        settled = self.settle(direction, answer)
+        if inside is None:
+            return settled
+        psi, u = inside
+        self.known.append((psi, u))
+        from_inside = self.settle(direction, psi)
+        if not direction * (from_inside - settled) > 0:
+            return settled
+        # The searches stopped short of the region's extreme there; where
+        # settling did not take the point out to the boundary either, the
+        # bound is short of it, and the side is said to be unsettled
+        # (``warn_unsettled``). (Settling evaluates points as well, and
+        # can pass points of the region beyond where it ends, along a
+        # valley it creeps out of: a WeibullAH's 1e-10 80% quantile bound,
+        # settled at log 5.11569, passed one at 5.11576, and settling from
+        # that one passed another further out. Those are not taken.)
+        at = u if self.settled_at is None else self.settled_at
+        # (``answers``, where later times' searches start, keeps the
+        # searches' own answer: started from this bound, a WeibullAH's
+        # 1e-10 lower band on ``hf`` at its second time moved in, 0.0232
+        # to 0.0299)
+        if not self.dev_u(at) >= self.crit - _LR_SHORT:
+            self.unsettled_sides.add(direction)
+        return from_inside
+
+    def inside_extreme(
+        self, direction: float, answer: float
+    ) -> tuple[float, npt.NDArray] | None:
+        """The point the searches evaluated (psi and the likelihood both,
+        ``psi_kept`` and ``nll_seen``) furthest out on ``direction``,
+        beyond a finite ``answer`` by more than the checks' hair
+        (``_lr_hair``: within it the searches take two answers as the same
+        extreme, and settling from such a point only moves the answer by
+        rounding), that is in the region: its deviance at most ``crit``
+        (not the searches' ``crit + _LR_NOISE``: a point that far out is
+        past the boundary, and ``settle`` takes it back only within the
+        hair, so four zero-inflated 80% bounds ended 4e-7 to 1e-6 of
+        deviance outside the region), on the model's support, and inside
+        the box of the parameters' intervals, so in the piece of the
+        region that holds the estimate (``_lr_region``). A point is taken
+        only where the straight line to it from the estimate stays in the
+        region (``joined``), tried on the ``_LR_JOIN_TRIES`` most extreme
+        points at most (a point within the hair of one refused is not
+        tried: an ExponentialFrailty's 1e-10 upper bound on its rate had
+        eight such points, of one piece, before one of the estimate's):
+        the box can hold more than one piece,
+        and a WeibullAH's 1e-10 lower bound on ``coef_1`` would otherwise
+        have been taken from a piece cut off from the estimate's by the
+        model's support (-0.071, where the profile's first crossing is
+        near -0.01). ``None`` where there is none, and for an answer that
+        is not finite: ``nan`` is a side whose searches failed, which
+        keeps its failure and its warning.
+
+        A search can end short of a point it passed through inside the
+        region: a WeibullAH 80% quantile's 1e-10 upper bound was 178.255
+        where a point of the region evaluated on the way has 178.268, and
+        with another path to the same region 105.31 where one has 187.19.
+        """
+        if not np.isfinite(answer):
+            # (``nan``, a side the searches failed, keeps its failure and
+            # its warning; nothing is beyond an infinite answer)
+            return None
+        limit = self.crit
+        candidates = []
+        for key, (u, nll) in self.nll_seen.items():
+            psi = self.psi_kept.get(key)
+            if psi is None or not np.isfinite(psi):
+                continue
+            if not 2.0 * (nll - self.nll_hat) <= limit:
+                continue
+            if not direction * (psi - answer) > _lr_hair(answer):
+                continue
+            candidates.append((psi, u))
+        candidates.sort(key=lambda c: -direction * c[0])
+        tries = 0
+        refused = None
+        for psi, u in candidates:
+            if not np.array_equal(self.model._lr_start(u, self.box), u):
+                continue
+            if self.support is not None:
+                with np.errstate(all="ignore"):
+                    edge = np.asarray(self.support(self.theta_of(u)), float)
+                if not np.all(edge >= 0):
+                    continue
+            if refused is not None and abs(psi - refused) <= _lr_hair(psi):
+                # (the same extreme as a point the line test refused: a
+                # search's steps along the boundary give many)
+                continue
+            if tries == _LR_JOIN_TRIES:
+                return None
+            tries += 1
+            if not self.joined(u, limit):
+                refused = psi
+                continue
+            return psi, u
+        return None
+
+    def joined(self, u: npt.NDArray, limit: float) -> bool:
+        """Whether the straight line from the estimate to ``u`` stays in
+        the region (deviance at most ``limit``, on the model's support)
+        at ``_LR_JOIN_POINTS`` points evenly along it, so that ``u`` is
+        in the estimate's piece of it as far as the engine can tell. A
+        line that leaves the region does not show that ``u`` is in
+        another piece (the region need not be convex), so a point it
+        refuses may be one the searches should have reached."""
+        for f in np.linspace(0.0, 1.0, _LR_JOIN_POINTS + 2)[1:-1]:
+            v = self.u_hat + f * (np.asarray(u, float) - self.u_hat)
+            theta = self.theta_of(v)
+            with np.errstate(all="ignore"):
+                nll = float(self.model._lr_neg_ll(theta))
+                if not 2.0 * (nll - self.nll_hat) <= limit:
+                    return False
+                if self.support is not None and not np.all(
+                    np.asarray(self.support(theta), float) >= 0
+                ):
+                    return False
+        return True
 
     def settle(self, direction: float, answer: float) -> float:
         """``answer``, found at a point of the region the searches know,
@@ -1663,6 +1862,7 @@ class _PsiBoundSearch:
         the differences have lost the valley (an ExpoWeibull's as
         ``beta -> inf``, whose width in ``log(alpha)`` shrinks as
         ``1 / beta``), and the answer is kept as the searches found it."""
+        self.settled_at = None
         at = [u for psi, u in self.known if psi == answer]
         if not at or not np.isfinite(answer):
             return answer
@@ -1697,7 +1897,10 @@ class _PsiBoundSearch:
             ):
                 x = y
         settled = self.psi_u(x)
-        return settled if np.isfinite(settled) else answer
+        if not np.isfinite(settled):
+            return answer
+        self.settled_at = x
+        return settled
 
     def _back_by_coordinate(
         self, outside: npt.NDArray, level: float
@@ -2010,6 +2213,37 @@ def critical_value(alpha_ci: float, bound: str) -> float:
     return float(z(tail) ** 2)
 
 
+@dataclass(frozen=True)
+class LimitFit:
+    """A model the family tends to at an edge of its parameters' space,
+    fitted to the same data: the Normal an offset LogNormal or Gamma tends
+    to as its offset runs to minus infinity, the power law an ExpoWeibull
+    tends to as ``beta`` runs to infinity with ``mu`` falling to 0.
+
+    No member of the family is the limit, but members come as near it as
+    any, with likelihoods as near its own, so where its deviance is below
+    the critical value, members as near it as any are in the region: its
+    own region (measured from the same reference) is part of the
+    region's closure, and a function's extreme over the region is the
+    more extreme of the members' and the limit's. The searches reach the
+    limit only along a valley whose likelihood loses its digits on the
+    way (a LogNormal's ``sigma`` at 1e-9 with ``gamma`` at -3e9), and
+    stopped wherever they stalled on it, so the limit is taken as a
+    candidate of its own (``LikelihoodRatioSearches._lr_widen``).
+
+    ``model`` is the limit's own fit (a plain :class:`Parametric`);
+    ``path`` the side ``(idx, direction)`` of a parameter's interval
+    whose profile leads to it (the offset's lower side), whose edge at a
+    level says the limit is in the piece of the region that holds the
+    estimate there; ``sides`` the other sides that run to it (an offset
+    LogNormal's ``mu`` upward and ``sigma`` downward), which are then
+    their edges too."""
+
+    model: Any
+    path: tuple[int, float]
+    sides: tuple[tuple[int, float], ...] = ()
+
+
 class LikelihoodProblem:
     """What a likelihood-ratio search moves over: the negative
     log-likelihood of a fitted model as a function of its parameters,
@@ -2054,6 +2288,11 @@ class LikelihoodProblem:
         space, ``f(neg_ll, params) -> {(idx, direction): nll}``
         (``family._lr_limit_nlls``), or ``None``."""
         return getattr(self.family, "_lr_limit_nlls", None)
+
+    def limit_fits(self) -> list[LimitFit]:
+        """The models the family tends to at the edges of its parameters'
+        space, fitted to the data (``LimitFit``); none by default."""
+        return []
 
     def profile_starts(self) -> Callable[..., list] | None:
         """The family's own starts for a profile,
