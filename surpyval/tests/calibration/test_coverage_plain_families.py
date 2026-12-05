@@ -122,6 +122,34 @@ before the settings were fixed:
 
 Each study runs its replicates on every core (``process_pool``).
 
+Results (the first full run, 5 December 2026, these seeds)
+----------------------------------------------------------
+91 studies (the two probability models among them) and 2,096 cells; no
+fit raised and no bound was ``nan``. On three local cores the Wald
+studies took 48 minutes, the likelihood-ratio studies 95 and the
+bootstrap studies 62.
+
+- Wald (50 studies, 1,136 cells): 1,120 inside tolerance, covering
+  0.903 to 0.987 (mean 0.949). The 16 outside, in 12 studies: ``df`` at
+  the median of the one-parameter families (Exponential 0.908 to 0.911
+  on censored and truncated data, Rayleigh 0.906 and 0.918, Geometric
+  0.890 and 0.904, Poisson 1.000; #1587); the Gamma's 10% quantile and
+  density there on truncated data (0.905 and 0.916; #1586); the
+  BetaGeometric's mean on right-censored data (0.893; #1588); and the
+  Beta4's four parameters (0.680 to 0.827; #1589).
+- Likelihood ratio (33 studies, 706 cells): 683 inside tolerance,
+  covering 0.910 to 0.977 (mean 0.947). Outside: all 21 cells of the
+  Uniform (0.533 to 0.837: the critical value is a chi-square(1)'s for
+  an end of the support; #1584), and the Poisson's ``df`` at the median
+  (no fault of the bound; see ``SHORTFALL``).
+- Bootstrap (6 studies, 246 cells at 90% and 95%): the five studies of
+  the Weibull, Exponential, Rayleigh and Normal are inside tolerance in
+  every cell (0.850 to 0.917 at 90%, mean 0.898; 0.923 to 0.967 at 95%,
+  mean 0.946). The Uniform's intervals on its ends never held the truth
+  (0.000; 32 of its 42 cells outside; #1585).
+
+Each is a strict expected failure in ``SHORTFALL``, with its numbers.
+
 The probability models
 ----------------------
 A Bernoulli or Binomial fit has one bound, ``param_cb("p")``, in closed
@@ -134,7 +162,9 @@ at ``p`` = 0.3 and 95%. The exact (Clopper-Pearson) interval must cover
 at least 95%; the others within 0.02 of it: there is no Monte Carlo
 error, but the coverage of an interval from a count moves up and down
 with ``p`` by a point or so at 100 to 200 trials (Brown, Cai and
-DasGupta, 2001), so the slack is 0.02, not 0.01.
+DasGupta, 2001), so the slack is 0.02, not 0.01. The Bernoulli's four
+intervals cover 0.963, 0.963, 0.950 and 0.950, and the Binomial's 0.955,
+0.947, 0.947 and 0.947.
 """
 
 import json
@@ -519,10 +549,207 @@ def _save(cells, name):
             json.dump(cells, handle, indent=1)
 
 
-# Known shortfalls, by (family, data, method): strict xfails that give
-# the numbers and name the issue. Never met by a change of seed,
+# Known shortfalls, by (family, data, method): the reason, with the numbers
+# and the issue, and the cells (target, level) outside their tolerance on
+# the first full run (5 December 2026). Each is a strict expected failure
+# while exactly those cells are outside: never met by a change of seed,
 # replicate count or tolerance.
-SHORTFALL: dict = {}
+SHORTFALL: dict = {
+    ("Beta4", "complete", "wald"): (
+        "#1589: the Wald bounds on the parameters covered 0.827 (alpha), "
+        "0.790 (beta), 0.680 (a) and 0.740 (b), every miss on the side of a "
+        "narrower support and smaller shapes; alpha = 2 is on the edge of "
+        "where an end of the support is a regular parameter. The bounds on "
+        "the 21 functions covered 0.903 to 0.963",
+        (
+            ("param:alpha", 0.95),
+            ("param:beta", 0.95),
+            ("param:a", 0.95),
+            ("param:b", 0.95),
+        ),
+    ),
+    ("BetaGeometric", "right", "wald"): (
+        "#1588: the Wald mean_cb on right-censored data covered 0.893, every"
+        " miss with the mean above the bound (0.107): the mean, (a + b - 1) "
+        "/ (a - 1), has a pole at a = 1 that a symmetric interval on its log"
+        " does not follow; the likelihood-ratio bound covers 0.970 (other "
+        "seeds)",
+        (("mean", 0.95),),
+    ),
+    ("Exponential", "interval", "wald"): (
+        "#1587: the Wald bound on df is the delta method on its log, whose "
+        "width goes to 0 where df is stationary in the parameter, as it "
+        "nearly is at the median of a one-parameter family; df at the median"
+        " covered 0.909 (0.085 with the truth below the bound, 0.006 above);"
+        " the likelihood-ratio bound is nominal",
+        (("df@0.5", 0.95),),
+    ),
+    ("Exponential", "right", "wald"): (
+        "#1587: the Wald bound on df is the delta method on its log, whose "
+        "width goes to 0 where df is stationary in the parameter, as it "
+        "nearly is at the median of a one-parameter family; df at the median"
+        " covered 0.908 (0.088 with the truth below the bound, 0.004 above);"
+        " the likelihood-ratio bound is nominal",
+        (("df@0.5", 0.95),),
+    ),
+    ("Exponential", "truncated", "wald"): (
+        "#1587: the Wald bound on df is the delta method on its log, whose "
+        "width goes to 0 where df is stationary in the parameter, as it "
+        "nearly is at the median of a one-parameter family; df at the median"
+        " covered 0.911 (0.08 with the truth below the bound, 0.009 above); "
+        "the likelihood-ratio bound is nominal",
+        (("df@0.5", 0.95),),
+    ),
+    ("Gamma", "truncated", "wald"): (
+        "#1586: on left-truncated data the Wald bounds on the lower tail "
+        "miss on one side at n = 100: quantile_cb(0.1) covered 0.905 (0.095 "
+        "with the truth below the bound, none above) and df at the 10% "
+        "quantile 0.916 (0.067, 0.017); the likelihood-ratio bounds on the "
+        "same design cover 0.953 and 0.980, and the Wald bounds 0.946 and "
+        "0.939 at n = 400 (other seeds)",
+        (
+            ("df@0.1", 0.95),
+            ("quantile@0.1", 0.95),
+        ),
+    ),
+    ("Geometric", "complete", "wald"): (
+        "#1587: the Wald bound on df is the delta method on its log (logit),"
+        " whose width goes to 0 where df is stationary in the parameter, as "
+        "it nearly is at the median of a one-parameter family; df at the "
+        "median covered 0.904 (0.093 with the truth below the bound, 0.003 "
+        "above); the likelihood-ratio bound is nominal",
+        (("df@0.5", 0.95),),
+    ),
+    ("Geometric", "right", "wald"): (
+        "#1587: the Wald bound on df is the delta method on its log (logit),"
+        " whose width goes to 0 where df is stationary in the parameter, as "
+        "it nearly is at the median of a one-parameter family; df at the "
+        "median covered 0.89 (0.107 with the truth below the bound, 0.003 "
+        "above); the likelihood-ratio bound is nominal",
+        (("df@0.5", 0.95),),
+    ),
+    ("Poisson", "complete", "lr"): (
+        "no fault of the bound (see #1587): the truth, the Poisson mass at 5"
+        " with mu = 5, is the largest value df(5) takes over mu, and the "
+        "likelihood-ratio upper bound is that maximum found to the search's "
+        "tolerance (7e-12 below it on a sample checked), so the exact "
+        "comparison counts a miss whenever the interval on mu holds 5: "
+        "covered 0.1133 (0.8867 with the truth above the bound)",
+        (("df@0.5", 0.95),),
+    ),
+    ("Poisson", "complete", "wald"): (
+        "#1587: df at the median, 5, is the Poisson mass at its own mean, "
+        "the largest value it takes over mu, so the estimate is never above "
+        "the truth and the Wald bound, whose width goes to 0 there, covered "
+        "1.000 (tolerance to 0.981)",
+        (("df@0.5", 0.95),),
+    ),
+    ("Poisson", "right", "lr"): (
+        "no fault of the bound (see #1587): the truth, the Poisson mass at 5"
+        " with mu = 5, is the largest value df(5) takes over mu, and the "
+        "likelihood-ratio upper bound is that maximum found to the search's "
+        "tolerance (7e-12 below it on a sample checked), so the exact "
+        "comparison counts a miss whenever the interval on mu holds 5: "
+        "covered 0.16 (0.84 with the truth above the bound)",
+        (("df@0.5", 0.95),),
+    ),
+    ("Poisson", "right", "wald"): (
+        "#1587: df at the median, 5, is the Poisson mass at its own mean, "
+        "the largest value it takes over mu, so the estimate is never above "
+        "the truth and the Wald bound, whose width goes to 0 there, covered "
+        "1.000 (tolerance to 0.981)",
+        (("df@0.5", 0.95),),
+    ),
+    ("Rayleigh", "complete", "wald"): (
+        "#1587: the Wald bound on df is the delta method on its log, whose "
+        "width goes to 0 where df is stationary in the parameter, as it "
+        "nearly is at the median of a one-parameter family; df at the median"
+        " covered 0.918 (0.079 with the truth below the bound, 0.003 above);"
+        " the likelihood-ratio bound is nominal",
+        (("df@0.5", 0.95),),
+    ),
+    ("Rayleigh", "right", "wald"): (
+        "#1587: the Wald bound on df is the delta method on its log, whose "
+        "width goes to 0 where df is stationary in the parameter, as it "
+        "nearly is at the median of a one-parameter family; df at the median"
+        " covered 0.906 (0.091 with the truth below the bound, 0.003 above);"
+        " the likelihood-ratio bound is nominal",
+        (("df@0.5", 0.95),),
+    ),
+    ("Uniform", "complete", "bootstrap"): (
+        "#1585: every refit's ends are inside the estimate's, so the "
+        "percentile intervals on a and b never hold the truth (covered "
+        "0.000), and 32 of the 42 cells are outside tolerance; the ten "
+        "inside are at the median, the 50% quantile and the restricted mean",
+        (
+            ("param:a", 0.9),
+            ("param:b", 0.9),
+            ("sf@0.1", 0.9),
+            ("sf@0.9", 0.9),
+            ("ff@0.1", 0.9),
+            ("ff@0.9", 0.9),
+            ("Hf@0.1", 0.9),
+            ("Hf@0.9", 0.9),
+            ("hf@0.1", 0.9),
+            ("hf@0.5", 0.9),
+            ("hf@0.9", 0.9),
+            ("df@0.1", 0.9),
+            ("df@0.5", 0.9),
+            ("df@0.9", 0.9),
+            ("quantile@0.1", 0.9),
+            ("mrl", 0.9),
+            ("param:a", 0.95),
+            ("param:b", 0.95),
+            ("sf@0.1", 0.95),
+            ("sf@0.9", 0.95),
+            ("ff@0.1", 0.95),
+            ("ff@0.9", 0.95),
+            ("Hf@0.1", 0.95),
+            ("Hf@0.9", 0.95),
+            ("hf@0.1", 0.95),
+            ("hf@0.5", 0.95),
+            ("hf@0.9", 0.95),
+            ("df@0.1", 0.95),
+            ("df@0.5", 0.95),
+            ("df@0.9", 0.95),
+            ("quantile@0.1", 0.95),
+            ("mrl", 0.95),
+        ),
+    ),
+    ("Uniform", "complete", "lr"): (
+        "#1584: the likelihood-ratio bounds use the chi-square(1) critical "
+        "value, but an end of the support's deviance is chi-square(2): the "
+        "bounds on a and b covered 0.830 and 0.837 (1 - exp(-3.84 / 2) = "
+        "0.853 in the limit), and the 21 cells 0.533 to 0.837",
+        (
+            ("param:a", 0.95),
+            ("param:b", 0.95),
+            ("sf@0.1", 0.95),
+            ("sf@0.5", 0.95),
+            ("sf@0.9", 0.95),
+            ("ff@0.1", 0.95),
+            ("ff@0.5", 0.95),
+            ("ff@0.9", 0.95),
+            ("Hf@0.1", 0.95),
+            ("Hf@0.5", 0.95),
+            ("Hf@0.9", 0.95),
+            ("hf@0.1", 0.95),
+            ("hf@0.5", 0.95),
+            ("hf@0.9", 0.95),
+            ("df@0.1", 0.95),
+            ("df@0.5", 0.95),
+            ("df@0.9", 0.95),
+            ("quantile@0.1", 0.95),
+            ("quantile@0.5", 0.95),
+            ("mean", 0.95),
+            ("cs", 0.95),
+        ),
+    ),
+}
+
+
+class KnownShortfall(AssertionError):
+    """Exactly the cells of ``SHORTFALL`` are outside their tolerance."""
 
 
 def _cases(method):
@@ -534,7 +761,9 @@ def _cases(method):
             marks=(
                 [
                     pytest.mark.xfail(
-                        strict=True, reason=SHORTFALL[(name, data, method)]
+                        strict=True,
+                        raises=KnownShortfall,
+                        reason=SHORTFALL[(name, data, method)][0],
                     )
                 ]
                 if (name, data, method) in SHORTFALL
@@ -549,8 +778,21 @@ def _cases(method):
 def _check(name, data, method):
     # Every cell is printed before any failure is raised, so a run's log
     # holds the whole table.
-    _, bad = _study(name, data, method)
-    assert not bad, "\n".join(bad)
+    cells, bad = _study(name, data, method)
+    if (name, data, method) not in SHORTFALL:
+        assert not bad, "\n".join(bad)
+        return
+    # A known shortfall is an expected failure only while exactly its
+    # cells are outside their tolerance: another cell failing, or one of
+    # them passing, fails the test.
+    reason, known = SHORTFALL[(name, data, method)]
+    failed = {(c["target"], c["level"]) for c in cells if not c["ok"]}
+    assert failed == set(known), (
+        f"the cells outside their tolerance are {sorted(failed)}, and the "
+        f"known shortfall is {sorted(known)}: a cell that now passes "
+        "leaves SHORTFALL, and a new one is investigated.\n" + "\n".join(bad)
+    )
+    raise KnownShortfall(reason)
 
 
 @pytest.mark.parametrize("name, data", _cases("wald"))
