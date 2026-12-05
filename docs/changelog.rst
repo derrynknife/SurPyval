@@ -117,13 +117,9 @@ v0.32 (unreleased)
   Every move is outward. On the conformance fixtures: an offset
   Exponential's 95% bands (``ff`` upper 0.3050 → 0.3179, ``sf`` lower
   0.6950 → 0.6821 at that time) and its 99% lower bound on a quantile
-  (10.04240 → 10.04219); a WeibullFrailty's 95% upper bound on
-  ``coef_1`` -0.18466 → -0.18172 and its 99% lower bound -1.7694 →
-  -1.8057; a GammaFrailty's 99% upper bound on ``coef_1`` 0.0633 →
-  0.1062; an ExponentialFrailty's 99% one-sided upper bound on ``coef_1``
-  0.38827 → 0.39219. The frailty models' bounds are still short where
-  their frailty variance is estimated at 0, which the searches on the
-  edge of a parameter's space are to fix separately. At 1e-10 the
+  (10.04240 → 10.04219). (The frailty models' bounds that this moved
+  out, where their frailty variance is estimated at 0, are taken
+  further out by the edge coordinate below, and are its.) At 1e-10 the
   searches' paths, and so the points they pass, depend on the platform's
   arithmetic and on BLAS's threads, and the bounds that move there move
   by different amounts on different machines (on Python 3.11, scipy
@@ -133,6 +129,55 @@ v0.32 (unreleased)
   parameters whose hazard is negative at the row's covariates and the
   mean is taken as infinite; a WeibullZeroInflated's lower bound on its
   mean 1.888 → 1.801).
+- The likelihood-ratio intervals and bands (``method="lr"``) of a model
+  whose parameter is estimated on the edge of its space, such as a
+  frailty variance of 0 (no frailty in the data), stopped short. The
+  searches moved that parameter in its log coordinate, whose slope at 0
+  is 0, so it stayed on the edge while the other parameters' profiles
+  needed it off. The interval on the parameter itself was ``[0, inf]``
+  (#1575), and the others ended where the profile deviance was still up
+  to 1.03 below the critical value (#1578). Such a parameter now has a
+  coordinate that is finite at the edge, keeps to the parameter's space,
+  and is scaled by where the likelihood changes (the distance from the
+  edge at which the deviance with the others held reaches 1), not by the
+  data's units. Every bound of a model whose estimate is not on an edge
+  is unchanged. On the conformance fixtures:
+
+  - WeibullFrailty's 95% interval on ``coef_1`` (-1.54328, -0.18466) →
+    (-1.54393, -0.17364), and at 99% (-1.76941, 0.02544) → (-1.83073,
+    0.14884). Its 99% lower bound on ``alpha`` goes 8.55212 → 8.53956.
+  - GammaFrailty's 99% interval on ``coef_1`` (-1.70903, 0.06330) →
+    (-1.73390, 0.15255).
+  - ExponentialFrailty's 99% interval on ``coef_1`` (-1.21091, 0.46883) →
+    (-1.21463, 0.49198).
+  - LogNormalFrailty's 95% lower bounds on ``mu`` 1.89775 → 1.89708 and
+    ``coef_0`` 0.37246 → 0.36559, upper bound on ``sigma`` 0.82507 →
+    0.82704, and interval on ``coef_1`` (-1.39709, -0.07435) →
+    (-1.40673, -0.07398).
+  - The inverse Gaussian-frailty Weibull's upper bounds on ``theta`` were
+    ``inf`` and are 0.4329 (95%) and 1.1444 (99%), and its 99% interval
+    on ``coef_1`` (-1.76941, 0.02544) → (-1.84363, 0.11960).
+  - The lognormal-frailty Weibull's 99% interval on ``coef_1``
+    (-1.75412, 0.02544) → (-1.84039, 0.12084), and its lower bound on
+    ``alpha`` 8.74014 → 8.55212.
+  - The positive-stable-frailty Weibull's one-sided bounds on ``theta``
+    at 80 and 95% (on the far side) were 1 and are 0.0376 and 0.1348.
+
+  Each new end is the profile's first crossing (checked with the
+  reference profile in ``scripts/refactor/lr_reference.py``, started off
+  the edge where its own start sits on it). At 1e-10 several bounds move
+  much further, out along the valley where the frailty variance grows:
+  an ExponentialFrailty's upper bound on ``failure_rate`` 0.365 → 45253,
+  and a GammaFrailty's on ``beta`` 1.62 → 11572. A GammaFrailty's upper
+  bound on ``alpha`` at 1e-10 was 12.24, where the profile is still 15
+  below the critical value; the walk now runs out of steps before the
+  crossing (its profile deviance is 39.0 against 41.8 at ``alpha`` 1411),
+  and the bound is ``nan``, with one warning that says how far the walk
+  got and names ``method="wald"``; the Wald upper bound there, 16.1, is
+  itself far inside the region. A parameter on an edge whose deviance,
+  with the others held, does not rise by 1 anywhere in its space has no
+  scale for the edge coordinate and keeps its plain coordinate, as
+  before.
 
 **Maintenance.**
 

@@ -754,10 +754,14 @@ class LikelihoodRegion(LikelihoodRatioSearches):
             idx, self._lr_path(idx, side), bracket
         )
 
+        last = [np.nan, np.nan]
+
         def deviance(w: float) -> float:
             d = profile(w)
             if d < crit:
                 self._reach(idx, crit, side, w)
+            if np.isfinite(d):
+                last[:] = [w, d]
             return d
 
         status, w = lr_walk(
@@ -793,7 +797,7 @@ class LikelihoodRegion(LikelihoodRatioSearches):
                 )
             return edge
         where = coord.from_u(w)
-        warnings.warn(
+        message = (
             f"The likelihood-ratio {which} bound on '{name}' could not be "
             "found: its profile likelihood is still below the critical "
             "value"
@@ -801,13 +805,22 @@ class LikelihoodRegion(LikelihoodRatioSearches):
                 f" at {name} = {where:.6g}, beyond which it could not be "
                 "solved precisely"
                 if np.isfinite(where)
-                else f" after {_LR_WALK_STEPS} steps out"
+                else f" after {_LR_WALK_STEPS} steps out (the last solved "
+                f"at {name} = {coord.from_u(last[0]):.6g}, a deviance of "
+                f"{last[1]:.6g} against {crit:.6g})"
             )
             + ". nan is returned for it; method='wald' gives a bound in "
-            "its place.",
-            RuntimeWarning,
-            stacklevel=caller_stacklevel(),
+            "its place."
         )
+        # Kept for ``profile_interval``, which says it again when the
+        # side is asked for from the cache, and not its own reason
+        self.__dict__.setdefault("_lr_walk_notes", {})[
+            (idx, float(crit), side)
+        ] = message
+        self.__dict__.setdefault("_lr_walk_warned", []).append(
+            (idx, float(crit), side)
+        )
+        warnings.warn(message, RuntimeWarning, stacklevel=caller_stacklevel())
         return np.nan
 
 
@@ -1535,17 +1548,35 @@ def profile_interval(
         return np.array([value, value] if bound == "two-sided" else [value])
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
-    found = search.param_sides(idx, critical_value(alpha_ci, bound), want)
-    for which, w, value in zip(("lower", "upper"), want, found):
-        if w and np.isnan(value):
-            warnings.warn(
-                f"The likelihood-ratio {which} bound on '{name}' could "
-                "not be found (the constrained optimiser failed from every "
-                "start); nan is returned for it. method='wald' gives a "
-                "bound in its place.",
-                RuntimeWarning,
-                stacklevel=caller_stacklevel(),
-            )
+    crit = critical_value(alpha_ci, bound)
+    warned = search.__dict__.setdefault("_lr_walk_warned", [])
+    before = len(warned)
+    found = search.param_sides(idx, crit, want)
+    notes = search.__dict__.get("_lr_walk_notes", {})
+    for which, side, w, value in zip(
+        ("lower", "upper"), (-1.0, 1.0), want, found
+    ):
+        if not (w and np.isnan(value)):
+            continue
+        key = (idx, float(crit), side)
+        if key in notes:
+            # The walk's own reason, once: it warned in this call, or
+            # the side came from the cache
+            if key not in warned[before:]:
+                warnings.warn(
+                    notes[key],
+                    RuntimeWarning,
+                    stacklevel=caller_stacklevel(),
+                )
+            continue
+        warnings.warn(
+            f"The likelihood-ratio {which} bound on '{name}' could "
+            "not be found (the constrained optimiser failed from every "
+            "start); nan is returned for it. method='wald' gives a "
+            "bound in its place.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
     return np.array([v for w, v in zip(want, found) if w])
 
 

@@ -580,22 +580,20 @@ def _frailty_at_its_boundary():
 
 
 def test_a_parameter_on_the_edge_of_its_space_has_no_wald_scale():
-    # Its Wald standard error in the search coordinate divides by that
-    # slope of 0: it raised ZeroDivisionError, and is now taken as no
-    # scale (1), as a missing one is.
+    # Its Wald standard error in the log coordinate divided by that slope
+    # of 0 (ZeroDivisionError, #1574). It has the edge coordinate
+    # (``_LRCoord``), in which its Wald variance is no scale: 1 a unit,
+    # the likelihood's own scale there.
     model, region = _frailty_at_its_boundary()
-    assert region._wald_u(len(region.params) - 1) == 1.0
-    with pytest.warns(RuntimeWarning, match="no upper end"):
-        lo, hi = model.param_cb("theta", alpha_ci=0.05, method="lr")
-    assert lo == 0.0
+    idx = len(region.params) - 1
+    coords, _ = region._lr_coords()
+    assert coords[idx].held and coords[idx].from_u(coords[idx].ends[0]) == 0
+    assert region._wald_u(idx) == 1.0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SurPyval#1575: the side search does not leave an estimate on "
-    "the edge of its space, so the interval is [0, inf]",
-)
 def test_a_parameter_on_the_edge_of_its_space_crosses_where_its_profile_does():
+    # #1575: the interval was [0, inf], the side search not leaving the
+    # edge (the log coordinate's slope there is the estimate, 0).
     # The profile deviance at theta = 0.1 is 7.356, above the 95% critical
     # value (3.841, checked against scripts/refactor/lr_reference.py), so
     # the upper end is below 0.1.
@@ -607,7 +605,104 @@ def test_a_parameter_on_the_edge_of_its_space_crosses_where_its_profile_does():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         lo, hi = model.param_cb("theta", alpha_ci=0.05, method="lr")
-    assert lo == 0.0 and hi < 0.1
+    # The first crossing (scripts/refactor/lr_reference.py): 0.0501820117
+    assert lo == 0.0 and hi == pytest.approx(0.05018201171560214, rel=1e-6)
+
+
+# Frailty variances estimated on the edge of their space (0): each
+# interval is the first crossing of the profile deviance, which
+# scripts/refactor/lr_reference.py puts within 1.3e-10 of the critical
+# value at each end (dev's ends were short: the profile there was 0.007
+# to 1.03 below it).
+@pytest.mark.parametrize(
+    "name, alpha, param, lo, hi",
+    [
+        # dev (-1.54328, -0.18466)
+        ("WeibullFrailty", 0.05, "coef_1", -1.5439321112681, -0.1736383755029),
+        # dev (-1.76941, 0.02544)
+        ("WeibullFrailty", 0.01, "coef_1", -1.8307330365158, 0.1488365836903),
+        # dev lower 8.55212
+        ("WeibullFrailty", 0.01, "alpha", 8.5395560636249, 16.728509899364),
+        # dev (-1.70903, 0.06330)
+        ("GammaFrailty", 0.01, "coef_1", -1.7339045407316, 0.1525504538093),
+        # dev (-1.21091, 0.46883)
+        ("ExponentialFrailty", 0.01, "coef_1", -1.2146337953107, 0.4919806047),
+        # dev lower 1.89775 (#1578)
+        ("LogNormalFrailty", 0.05, "mu", 1.8970750197994, 2.5868382752817),
+        # dev (-1.39709, -0.07435) (#1578)
+        ("LogNormalFrailty", 0.05, "coef_1", -1.4067250846664, -0.0739819965),
+    ],
+)
+def test_a_frailty_variance_on_its_edge_leaves_the_intervals_whole(
+    name, alpha, param, lo, hi
+):
+    # The other parameters' intervals: the searches hold the variance on
+    # its edge or move it off as the likelihood does (the edge
+    # coordinate), where the log coordinate's slope of 0 held it there.
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME[name]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = case.fit(case.data())
+        got = model.param_cb(param, alpha_ci=alpha, method="lr")
+    np.testing.assert_allclose(got, [lo, hi], rtol=1e-6)
+
+
+def test_a_variance_off_its_edge_keeps_the_log_coordinate():
+    # A frailty variance estimated inside its space (0.26) has no edge
+    # coordinate: every parameter keeps its plain coordinate (the
+    # variance its log), and its intervals are those of the log
+    # coordinate (to rounding: BLAS's threads move the last digits).
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME["CrowAMSAA[frailty=gamma]"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = case.fit(case.data())
+        got = model.param_cb("alpha", alpha_ci=0.05, method="lr")
+        region = model._lr_region
+        region = region() if callable(region) else region
+        coords, _ = region._lr_coords()
+    assert not any(c.held for c in coords)
+    assert all(c.edges == (None, None) for c in coords)
+    assert coords[region.names.index("theta")].kind == "log"
+    np.testing.assert_allclose(
+        got, [9.40112738311353, 25.063507169352395], rtol=1e-12
+    )
+
+
+@pytest.mark.parametrize(
+    "lo, hi, edges, theta",
+    [
+        (0.0, None, (0.05, None), 0.3),  # log, at its lower edge
+        (None, 0.0, (None, 0.05), -0.3),  # neglog, at its upper edge
+        (0.0, 1.0, (0.05, None), 0.3),  # logit, at its lower edge
+        (0.0, 1.0, (None, 0.05), 0.7),  # logit, at its upper edge
+        (0.0, 1.0, (0.05, 0.02), 0.4),  # logit, at both
+    ],
+)
+def test_an_edge_coordinate_reaches_its_edge_and_keeps_to_its_space(
+    lo, hi, edges, theta
+):
+    from surpyval._likelihood_ratio.search import _LRCoord
+
+    coord = _LRCoord(lo, hi, edges)
+    assert coord.held
+    # Inside, the coordinate and the parameter go to and fro
+    u = coord.to_u(theta)
+    assert coord.from_u(u) == pytest.approx(theta, rel=1e-14)
+    for k, (edge, s) in enumerate(zip((lo, hi), edges)):
+        if s is None:
+            continue
+        end = coord.ends[k]
+        # The edge is at a finite end of the coordinate, exactly
+        assert np.isfinite(end) and coord.from_u(end) == edge
+        # where the parameter moves by about s a unit, not by 0
+        assert coord.slope(edge) == pytest.approx(s, rel=0.1)
+        # and beyond it the parameter is held at the edge
+        beyond = end + (5.0 if k == 1 else -5.0)
+        assert coord.from_u(beyond) == edge
 
 
 def test_a_parameter_side_short_of_a_point_inside_the_region_is_walked_on():
