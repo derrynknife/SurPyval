@@ -34,10 +34,12 @@ v0.32 (unreleased)
   now bracketed first and solved inside the bracket, where the
   cumulative hazard rises through the probability's level: a WeibullAH
   1% quantile's 95% upper bound of 2.8685 is 3.1565, and its 5%
-  quantile's, 4.840, is 4.876, each at the critical value and on the
-  model's support. A WeibullZeroInflated median's 1e-10 lower bound,
-  0.139, is 0, as the zero mass reaches one half inside the region. Other
-  regression quantile bounds move by at most 5e-8 relative.
+  quantile's, 4.840, is 4.876 (4.8753 on some platforms, where the
+  searches end short of the extreme by 1e-4), each on the model's
+  support. A WeibullZeroInflated median's 1e-10 lower bound, 0.139, is
+  0 or within 1e-3 of it as the platform's arithmetic falls, as the zero
+  mass reaches one half inside the region. Other regression quantile
+  bounds move by at most 5e-8 relative.
 - A model's covariance (``hess_inv``) that is not a square matrix with a
   row for each parameter (1-D, a scalar, 3-D or the wrong size) is
   refused by the likelihood-ratio bounds and ``likelihood_contour``, with
