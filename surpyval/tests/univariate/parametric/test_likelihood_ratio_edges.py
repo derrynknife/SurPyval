@@ -1008,6 +1008,17 @@ def test_the_critical_value_keeps_its_digits_at_a_tiny_level(alpha):
     assert search.critical_value(alpha, "upper") == one
 
 
+@pytest.mark.parametrize("alpha", [0.6, 0.9, 1 - 1e-10])
+def test_a_one_sided_critical_value_above_one_half_is_its_complements(alpha):
+    # signed_side turns a one-sided bound beyond one half over; its
+    # critical value is the one at 1 - alpha_ci, from the smaller tail.
+    from scipy.special import chdtri
+
+    got = search.critical_value(alpha, "lower")
+    assert got == search.critical_value(1 - alpha, "lower")
+    assert got == pytest.approx(chdtri(1, 2 * (1 - alpha)), rel=1e-13)
+
+
 def test_a_bound_at_a_tiny_level_is_the_closed_form_one():
     # An Exponential's profile deviance in its rate is closed form,
     # 2 [d log(lam_hat / lam) - d + lam T]: its likelihood-ratio interval

@@ -67,7 +67,23 @@ v0.32 (unreleased)
   levels: 64.22 for 64.43 at ``alpha_ci = 1e-15`` (two-sided), ``inf``
   from 1e-16 (so no bound), and 4e-9 relative off at 1e-10. Bounds at the
   usual levels move in their last digits (the critical value by an
-  ulp or two).
+  ulp or two): at 80, 95 and 99% no bound moves by more than 1e-6
+  relative, and an offset LogNormal's bands at two times (t = 13 at 95%,
+  t = 18 at 99%) no longer warn that their search did not converge. At
+  1e-10 the old value was 1.6e-7 short and every bound there moves; those
+  beyond 1e-6 relative: the WeibullAH coefficients and ``beta`` (outward,
+  to 1.3e-5); the WeibullAH quantile band's 1e-10 bounds (two-sided at
+  p = 0.2 upper 10.873 to 9.745, at 0.8 upper 187.93 to 141.06, at 0.95
+  lower 8.289 to 7.672; one-sided at 0.8 lower 2.971 to 3.008 and upper
+  173.04 to 161.93), its cumulative hazard's upper bound (0.9999993 to
+  0.9999291) and ``df``'s (0.1562818 to 0.1562826); the zero-inflated
+  Weibull's mean (two-sided lower 1.801 to 1.577, one-sided 1.937 to 1.611)
+  and its median's lower bound (0 to 7.3e-5, one-sided 3.27e-5 to
+  5.41e-5); GammaFrailty's upper bound on ``beta`` (11572 to ``nan``, with
+  the warning that it could not be found); and the warnings of some of
+  these bands and an offset Exponential's ``df`` band at t = 6. Some of the
+  1e-10 bounds move inward, short of points the earlier search found inside
+  the region: a fault of the band search, not of the critical value.
 - A likelihood-ratio band or summary bound (``method="lr"`` on ``cb``,
   ``quantile_cb``, ``mean_cb`` and the other summary bounds) of a model
   whose likelihood region runs out to a limit of its family takes the
