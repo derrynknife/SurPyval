@@ -346,10 +346,10 @@ def test_no_covariance_refusal_says_which_bounds_to_use():
         message = str(refusal.value)
         assert "no parameter covariance" in message
         assert "sample's extremes" in message
-        assert "method='lr'" in message and "method='bootstrap'" in message
+        # (not the bootstrap, whose intervals on a Uniform's ends stop
+        # at the estimate)
+        assert "method='lr'" in message and "bootstrap" not in message
     assert np.all(np.isfinite(m.cb([5.0], method="lr")))
-    boot = dict(method="bootstrap", n_boot=20, random_state=1)
-    assert np.all(np.isfinite(m.cb([5.0], **boot)))
     # A model built from its parameters has no data to bound with, and
     # keeps the plain refusal.
     with pytest.raises(ValueError) as refusal:

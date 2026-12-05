@@ -4809,14 +4809,18 @@ class Parametric(
         # A maximum likelihood fit still has the bounds that need no
         # covariance: say which (principles 2 and 22).
         why = ""
-        if self.dist.name == "Uniform":
+        uniform = self.dist.name == "Uniform"
+        if uniform:
             why = (
                 " A Uniform's estimates are the sample's extremes, where "
                 "the likelihood's curvature says nothing about their "
                 "uncertainty, so it has no Wald bounds."
             )
         use = "method='lr' (the likelihood-ratio bound, on every bound)"
-        if not getattr(self.dist, "discrete", False):
+        # (Not the bootstrap for a Uniform: every refit's ends are inside
+        # the estimate's, so its percentile intervals on them stop at the
+        # estimate and never hold the truth.)
+        if not getattr(self.dist, "discrete", False) and not uniform:
             use += (
                 " or method='bootstrap' (on cb, param_cb, quantile_cb, "
                 "rmst_cb and mrl_cb)"

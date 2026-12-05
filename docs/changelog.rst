@@ -23,8 +23,9 @@ v0.32 (unreleased)
 - A maximum likelihood fit that carries no parameter covariance (a
   ``Uniform``, by design; any fit whose Hessian was singular) refuses
   its Wald bounds saying which bounds it does have:
-  ``method="lr"`` on every bound and, for a continuous distribution,
-  ``method="bootstrap"``; a ``Uniform`` says why it has no covariance.
+  ``method="lr"`` on every bound and, for a continuous distribution
+  other than the ``Uniform``, ``method="bootstrap"``; a ``Uniform``
+  says why it has no covariance.
   The refusal said only that the bounds were unavailable.
 - ``quantile_cb(method="bootstrap")`` of a discrete distribution
   refuses as ``cb`` and ``param_cb`` do (bootstrap bounds are for
