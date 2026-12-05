@@ -816,3 +816,143 @@ def test_a_band_is_never_short_of_a_point_its_searches_found_inside(
     assert [beyond for _, b, beyond in sides if np.isfinite(b)] == [
         [] for _, b, _ in sides if np.isfinite(b)
     ]
+
+
+@pytest.mark.parametrize("p", [0.5, 0.05, 0.01, 1e-3, 1e-4, 1e-6])
+@pytest.mark.parametrize("start", [0.3, 1.0, 3.0, 10.0, 100.0])
+def test_a_quantile_is_found_past_where_no_hazard_has_accumulated(p, start):
+    # An additive hazards model's cumulative hazard is negative early
+    # where a coefficient is (here below sqrt(10)). The quantile's Newton
+    # steps started at the estimate's quantile and gave nan where the
+    # hazard had not accumulated there; stepping out by a factor of e and
+    # back by Newton's step then cycled for small p. The crossing is now
+    # bracketed and Newton's steps kept inside the bracket: the root
+    # brentq finds in the bracket past the zero of H.
+    from scipy.optimize import brentq
+
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        return (t / 10.0) ** 3 - 0.01 * t
+
+    def h(t):
+        return 3.0 * t**2 / 1000.0 - 0.01
+
+    target = -np.log1p(-p)
+    want = brentq(
+        lambda t: H(t) - target, np.sqrt(10.0), 1e3, xtol=1e-15, rtol=1e-15
+    )
+    assert _invert_H(H, h, target, start, 0.0) == pytest.approx(
+        want, rel=1e-12
+    )
+
+
+@pytest.mark.parametrize("p", [0.5, 0.01, 1e-6])
+@pytest.mark.parametrize("start", [-5.0, 0.5, 3.0])
+def test_a_quantile_on_the_whole_line_is_bracketed_too(p, start):
+    # A baseline on the whole line (NormalAH, GumbelAH, LogisticAH) has
+    # H = H_0(t) + t beta'Z, negative where t beta'Z outweighs H_0: the
+    # crossing is bracketed in t, the first step |start|.
+    from scipy.optimize import brentq
+
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        return np.exp(t / 2.0) + 0.3 * t
+
+    def h(t):
+        return 0.5 * np.exp(t / 2.0) + 0.3
+
+    target = -np.log1p(-p)
+    want = brentq(lambda t: H(t) - target, -50.0, 50.0, xtol=1e-15)
+    got = _invert_H(H, h, target, start, -np.inf)
+    assert got == pytest.approx(want, rel=1e-12, abs=1e-12)
+
+
+@pytest.mark.parametrize("target", [0.01, 1.0, 2.4])
+@pytest.mark.parametrize("start", [1e-3, 1.0, 50.0, 240.0, 400.0, 795.0])
+def test_a_quantile_is_where_the_hazard_rises_through_it(target, start):
+    # A falling baseline hazard and a negative coefficient: H rises to a
+    # top at t = 250 (H = 2.5), then falls back through every positive
+    # target. The quantile is where H rises through the target (h > 0),
+    # from starts below it, between the crossings and past where it falls
+    # back; doubling steps that pass over the top find it by h's sign.
+    from scipy.optimize import brentq
+
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        return np.sqrt(t / 10.0) - 0.01 * t
+
+    def h(t):
+        return 0.5 / np.sqrt(10.0 * t) - 0.01
+
+    want = brentq(lambda t: H(t) - target, 1e-12, 250.0, xtol=1e-15)
+    with np.errstate(all="ignore"):
+        got = _invert_H(H, h, target, start, 0.0)
+        assert got == pytest.approx(want, rel=1e-12)
+        # Above the top there is no quantile
+        assert np.isnan(_invert_H(H, h, 2.6, start, 0.0))
+
+
+@pytest.mark.parametrize("start", [-20.0, -1.0, 0.5, 4.0])
+def test_a_quantile_on_the_whole_line_is_where_the_hazard_rises(start):
+    # H = exp(t / 2) - 0.3 t falls from +inf to a bottom at t = 2 ln 0.6
+    # and then rises: the quantile is the crossing where it rises, never
+    # the one far below, where h is negative.
+    from scipy.optimize import brentq
+
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        return np.exp(t / 2.0) - 0.3 * t
+
+    def h(t):
+        return 0.5 * np.exp(t / 2.0) - 0.3
+
+    bottom = 2.0 * np.log(0.6)
+    target = 1.5
+    want = brentq(lambda t: H(t) - target, bottom, 50.0, xtol=1e-15)
+    got = _invert_H(H, h, target, start, -np.inf)
+    assert got == pytest.approx(want, rel=1e-12)
+
+
+def test_an_additive_hazards_quantile_band_reaches_its_extreme(monkeypatch):
+    # The 95% upper bound of the WeibullAH case's 5% quantile at its first
+    # row: 4.840 and 4.866 were each the extreme of the part of the region
+    # where the quantile could be worked out from the estimate's; over
+    # the whole region it is about 4.8758, on the additive hazards
+    # model's support (#837). Where the searches end near there moves
+    # with the platform and BLAS's threads (4.87532 to 4.87584), so the
+    # bound is checked to be past the part dev reached and at a point of
+    # the region: the deviance at the point it was found at is at most
+    # the critical value and the engine's noise, so it is not past the
+    # region's extreme.
+    from surpyval._likelihood_ratio import search as sm
+    from surpyval.tests.conformance.registry import CASE_BY_NAME, Q_PROBS
+
+    found = []
+    solve_side = sm._PsiBoundSearch.solve_side
+
+    def recorded(self, direction):
+        bound = solve_side(self, direction)
+        at = [
+            2.0 * (nll - self.nll_hat) - self.crit
+            for key, (_, nll) in self.nll_seen.items()
+            if self.psi_kept.get(key) == bound
+        ]
+        found.append(min(at) if at else None)
+        return bound
+
+    monkeypatch.setattr(sm._PsiBoundSearch, "solve_side", recorded)
+    case = CASE_BY_NAME["WeibullAH"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = case.fit(case.data())
+        bounds = model.quantile_cb(
+            Q_PROBS, case.Z[:5], alpha_ci=0.05, method="lr"
+        )
+    assert bounds[0, 1] > 4.87
+    # the first search's upper side is the 5% quantile's at the first row
+    assert found[1] is not None
+    assert all(d <= sm._LR_NOISE for d in found if d is not None)

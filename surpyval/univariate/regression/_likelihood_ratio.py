@@ -1263,28 +1263,211 @@ def _invert_H(
     start: float,
     lower_edge: float,
 ) -> float:
-    """The time at which the cumulative hazard ``H`` reaches ``target``:
-    Newton's steps on ``log H`` in ``log(t - lower_edge)`` (or in ``t``
-    for a support with no start) from ``start``, the quantile at the
-    estimate, near which the searches ask; ``nan`` where they do not
-    settle in 100 steps."""
-    logged = np.isfinite(lower_edge)
-    s = np.log(start - lower_edge) if logged else start
-    for _ in range(100):
-        t = lower_edge + np.exp(s) if logged else s
-        H_t = float(np.asarray(H(np.array([t])), dtype=float).reshape(-1)[0])
-        h_t = float(np.asarray(h(np.array([t])), dtype=float).reshape(-1)[0])
-        if not (np.isfinite(H_t) and H_t > 0 and np.isfinite(h_t) and h_t > 0):
+    """The time at which the cumulative hazard ``H`` rises through
+    ``target``, searched in ``s = log(t - lower_edge)`` (in ``t`` for a
+    support with no start) from ``start``, the quantile at the estimate,
+    near which the searches ask; ``nan`` where it is not found.
+
+    The crossing is first bracketed, ``a < b`` with ``H(a) < target <=
+    H(b)``, so that ``H`` rises through ``target`` inside it
+    (``_HCrossing.bracket``), and then solved inside the bracket
+    (``_HCrossing.solve``). ``H`` need not be positive at ``start``: an
+    additive hazards model's is negative early where a coefficient is,
+    and its quantile is further out.
+
+    The crossing found is one where ``H`` rises through ``target``,
+    never one where it falls back through it (where ``h`` is negative,
+    outside an additive model's support). It is the first, the quantile,
+    where the hazard changes sign at most from negative to positive to
+    negative, as ``h_0 + beta'Z`` does for a baseline hazard that is
+    monotone or has one peak (every named additive hazards model's:
+    Exponential, Weibull, Gamma, Gumbel, Normal, Logistic and LogNormal):
+    ``H`` then rises through a positive ``target`` once. A hazard that
+    falls below 0 and rises again (a baseline with a bathtub hazard and a
+    negative coefficient) can make ``H`` rise through ``target`` twice,
+    and the crossing found is then the one bracketed from ``start``.
+    ``nan`` where a step passes over a whole top and bottom of ``H``
+    unseen, or, above the start of a support, ``start`` is where ``h`` is
+    negative and ``H`` is not positive past a top."""
+    crossing = _HCrossing(H, h, target, lower_edge)
+    s0 = crossing.s_of(start)
+    H0, h0 = crossing.at(s0)
+    if np.isnan(H0) or np.isnan(h0):
+        return np.nan
+    bracket = crossing.bracket(s0, H0, h0)
+    if bracket is None:
+        return np.nan
+    return crossing.solve(s0, H0, h0, *bracket)
+
+
+class _HCrossing:
+    """Where a cumulative hazard ``H`` (hazard ``h``) rises through
+    ``target``, in ``s = log(t - lower_edge)``, or ``t`` itself for a
+    support with no start: ``_invert_H``'s searches."""
+
+    def __init__(
+        self,
+        H: Callable[[npt.NDArray], Any],
+        h: Callable[[npt.NDArray], Any],
+        target: float,
+        lower_edge: float,
+    ) -> None:
+        self.H = H
+        self.h = h
+        self.target = target
+        self.lower_edge = lower_edge
+        self.logged = bool(np.isfinite(lower_edge))
+
+    def s_of(self, t: float) -> float:
+        if self.logged:
+            return float(np.log(t - self.lower_edge))
+        return float(t)
+
+    def t_of(self, s: float) -> float:
+        if self.logged:
+            return float(self.lower_edge + np.exp(s))
+        return float(s)
+
+    def at(self, s: float) -> tuple[float, float]:
+        t = np.array([self.t_of(s)])
+        H_t = float(np.asarray(self.H(t), dtype=float).reshape(-1)[0])
+        h_t = float(np.asarray(self.h(t), dtype=float).reshape(-1)[0])
+        return H_t, h_t
+
+    def bracket(
+        self, s0: float, H0: float, h0: float
+    ) -> tuple[float, float, float, float] | None:
+        """``(a, b, H(b), h(b))``, ``a < b`` with ``H(a) < target <=
+        H(b)``, stepped out from ``s0``: to a point at or above
+        ``target`` (up where ``h`` is not negative at ``s0``, or ``H`` is
+        not positive there; down otherwise, as ``H`` is then falling from
+        a top below ``s0``), and then down from it to a point below
+        ``target``; on the whole line, where ``h`` is negative at ``s0``
+        (below a bottom of ``H``, as for a rising baseline hazard and a
+        negative coefficient), up to a point below ``target`` and then
+        up to one above. ``None`` where a search finds no such point."""
+        if H0 >= self.target and h0 < 0 and not self.logged:
+            lowest = self.seek(s0, h0, 1.0, False)
+            if lowest is None:
+                return None
+            found = self.seek(lowest[0], lowest[2], 1.0, True)
+            if found is None:
+                return None
+            return lowest[0], *found[:3]
+        if H0 >= self.target:
+            found = (s0, H0, h0, np.nan)
+        else:
+            ahead = -1.0 if (self.logged and h0 < 0 and H0 > 0) else 1.0
+            seen = self.seek(s0, h0, ahead, True)
+            if seen is None:
+                return None
+            found = seen
+            if ahead > 0:
+                # The point before, below the target
+                return found[3], *found[:3]
+        below = self.seek(found[0], found[2], -1.0, False)
+        if below is None:
+            return None
+        return below[0], *found[:3]
+
+    def seek(
+        self, s: float, h_s: float, ahead: float, above: bool
+    ) -> tuple[float, float, float, float] | None:
+        """The first point ``(s, H, h)`` on the side of ``target`` asked
+        (``above``, at or above it), stepping from ``s`` in the direction
+        ``ahead`` (+1 up, -1 down), each step twice the one before (the
+        first 1 in ``s``, a factor of e, or ``|s|`` in ``t``). Where a
+        step passes a turn of ``H`` (a top where ``H`` was rising to
+        ``target``, a bottom where it was falling to it: ``h`` changing
+        sign against the step), the turn is the point, found between the
+        step's ends by bisecting on the sign of ``h``; ``None`` if it is
+        not on the side asked, as ``H`` turns away from ``target`` there,
+        or no point is found in 100 steps. With it, the point before it,
+        on the other side."""
+        step = 1.0 if self.logged else (abs(s) if s != 0.0 else 1.0)
+        toward = ahead if above else -ahead
+        for _ in range(100):
+            nxt = s + ahead * step
+            step *= 2.0
+            H_n, h_n = self.at(nxt)
+            if np.isnan(H_n) or np.isnan(h_n):
+                return None
+            if not np.isfinite(self.t_of(nxt)):
+                return None
+            if toward * h_s >= 0 > toward * h_n:
+                nxt = self.turn(s, nxt, toward)
+                H_n, h_n = self.at(nxt)
+                if (H_n >= self.target) != above:
+                    return None
+            if (H_n >= self.target) == above:
+                return nxt, H_n, h_n, s
+            s, h_s = nxt, h_n
+        return None
+
+    def turn(self, near: float, far: float, toward: float) -> float:
+        """The turn of ``H`` between ``near``, where ``toward * h`` is not
+        negative, and ``far``, where it is: bisected on its sign."""
+        for _ in range(200):
+            mid = 0.5 * (near + far)
+            if abs(far - near) <= 1e-13 * max(1.0, abs(mid)):
+                break
+            if toward * self.at(mid)[1] >= 0:
+                near = mid
+            else:
+                far = mid
+        return near
+
+    def solve(
+        self,
+        s0: float,
+        H0: float,
+        h0: float,
+        a: float,
+        b: float,
+        H_b: float,
+        h_b: float,
+    ) -> float:
+        """The crossing inside the bracket ``(a, b)``: Newton's steps on
+        ``log H`` (at most 1 in ``s``), from ``s0`` where it is in the
+        bracket and from ``b`` otherwise, where ``H`` and ``h`` are
+        positive and the step stays inside the bracket, and otherwise the
+        bracket's midpoint; each point solved narrows it."""
+        if a <= s0 <= b:
+            s, H_s, h_s = s0, H0, h0
+        else:
+            s, H_s, h_s = b, H_b, h_b
+        for _ in range(200):
+            if H_s >= self.target:
+                b = min(b, s)
+            else:
+                a = max(a, s)
+            nxt = 0.5 * (a + b)
+            newton = self.newton(s, H_s, h_s)
+            if a < s - newton < b:
+                nxt = s - newton
+            if abs(nxt - s) <= 1e-13 * max(1.0, abs(s)):
+                return self.t_of(nxt)
+            if b - a <= 1e-13 * max(1.0, abs(b)):
+                return self.t_of(b)
+            s = nxt
+            H_s, h_s = self.at(s)
+            if np.isnan(H_s):
+                return np.nan
+        return np.nan
+
+    def newton(self, s: float, H_s: float, h_s: float) -> float:
+        """Newton's step on ``log H`` at ``s`` (clipped to 1 in the log
+        coordinate), or ``nan`` where ``H`` or ``h`` is not positive."""
+        if not (np.isfinite(H_s) and H_s > 0 and np.isfinite(h_s)):
+            return np.nan
+        if h_s <= 0:
             return np.nan
         # d log H / ds = h dt/ds / H
-        slope = h_t * (t - lower_edge if logged else 1.0) / H_t
-        step = (np.log(H_t) - np.log(target)) / slope
-        # (at most a factor of e a step, on the log scale)
-        step = float(np.clip(step, -1.0, 1.0)) if logged else step
-        s = s - step
-        if abs(step) <= 1e-13 * max(1.0, abs(s)):
-            return float(lower_edge + np.exp(s) if logged else s)
-    return np.nan
+        dt_ds = self.t_of(s) - self.lower_edge if self.logged else 1.0
+        step = (np.log(H_s) - np.log(self.target)) / (h_s * dt_ds / H_s)
+        if self.logged:
+            return float(np.clip(step, -1.0, 1.0))
+        return float(step)
 
 
 def lr_search(model: Any, reported: bool) -> RegressionLikelihoodRatio:
