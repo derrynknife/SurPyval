@@ -327,3 +327,50 @@ def test_286_plain_and_offset_bounds_stay_percentile(offset_model):
     _boot(offset_model.quantile_cb, [0.1], random_state=11)
     assert offset_model._bootstrap_refits[(40, 11)].jack is None
     assert not boot._accelerated(offset_model)
+
+
+def test_no_covariance_refusal_says_which_bounds_to_use():
+    """A maximum likelihood fit with no covariance (the Uniform, #460)
+    refuses its Wald bounds saying why and which bounds it has
+    (principles 2 and 22), and those work."""
+    x = np.linspace(2.0, 15.0, 40)
+    m = surv.Uniform.fit(x)
+    for call in (
+        lambda: m.cb([5.0]),
+        lambda: m.param_cb("a"),
+        lambda: m.quantile_cb(0.5),
+        lambda: m.mean_cb(),
+    ):
+        with pytest.raises(ValueError) as refusal:
+            call()
+        message = str(refusal.value)
+        assert "no parameter covariance" in message
+        assert "sample's extremes" in message
+        assert "method='lr'" in message and "method='bootstrap'" in message
+    assert np.all(np.isfinite(m.cb([5.0], method="lr")))
+    boot = dict(method="bootstrap", n_boot=20, random_state=1)
+    assert np.all(np.isfinite(m.cb([5.0], **boot)))
+    # A model built from its parameters has no data to bound with, and
+    # keeps the plain refusal.
+    with pytest.raises(ValueError) as refusal:
+        surv.Weibull.from_params([10.0, 2.0]).covariance()
+    assert "method='lr'" not in str(refusal.value)
+
+
+def test_discrete_quantile_cb_bootstrap_refusal_says_why():
+    """quantile_cb refuses the bootstrap of a discrete fit as cb and
+    param_cb do: saying it is for continuous distributions, and what to
+    use."""
+    m = surv.Poisson.fit([3, 5, 4, 6, 5, 7, 2, 5, 4, 6])
+    messages = []
+    for call in (
+        lambda: m.quantile_cb(0.5, method="bootstrap"),
+        lambda: m.cb([5], method="bootstrap"),
+        lambda: m.param_cb("mu", method="bootstrap"),
+    ):
+        with pytest.raises(ValueError) as refusal:
+            call()
+        messages.append(str(refusal.value))
+    assert len(set(messages)) == 1
+    assert "continuous distributions" in messages[0]
+    assert "method='wald' or method='lr'" in messages[0]

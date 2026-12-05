@@ -3951,6 +3951,11 @@ class Parametric(
             )
         if self.dist.discrete:
             self._refuse_weighted_method(method)
+            if isinstance(method, str) and method.lower() == "bootstrap":
+                # The refusal of cb and param_cb, which says why
+                from . import _bootstrap
+
+                _bootstrap.check_resamplable(self)
             self._is_lr(method)  # checks the name
             return self._quantile_cb_discrete(probs, alpha_ci, bound, method)
         self._refuse_weighted_method(method, bootstrap=True)
@@ -4798,7 +4803,28 @@ class Parametric(
                 + note[0].upper()
                 + note[1:]
             )
-        return no_covariance_error(_NO_COVARIANCE_WHY)
+        error = no_covariance_error(_NO_COVARIANCE_WHY)
+        if self.method != "MLE" or self.data is None:
+            return error
+        # A maximum likelihood fit still has the bounds that need no
+        # covariance: say which (principles 2 and 22).
+        why = ""
+        if self.dist.name == "Uniform":
+            why = (
+                " A Uniform's estimates are the sample's extremes, where "
+                "the likelihood's curvature says nothing about their "
+                "uncertainty, so it has no Wald bounds."
+            )
+        use = "method='lr' (the likelihood-ratio bound, on every bound)"
+        if not getattr(self.dist, "discrete", False):
+            use += (
+                " or method='bootstrap' (on cb, param_cb, quantile_cb, "
+                "rmst_cb and mrl_cb)"
+            )
+        return ValueError(
+            f"{error}{why} The bounds that need no covariance are "
+            f"available: use {use}."
+        )
 
     def _refuse_probability_model(self, what: str) -> None:
         """The one message for the bounds a Bernoulli,

@@ -1,0 +1,1380 @@
+{
+ "Poisson": {
+  "wald|cb:sf": [
+   "ok",
+   0.001,
+   [
+    0.2899,
+    0.4778
+   ]
+  ],
+  "wald|cb:ff": [
+   "ok",
+   0.001,
+   [
+    0.5222,
+    0.7101
+   ]
+  ],
+  "wald|cb:Hf": [
+   "ok",
+   0.001,
+   [
+    0.7385,
+    1.2381
+   ]
+  ],
+  "wald|cb:hf": [
+   "ok",
+   0.001,
+   [
+    0.2653,
+    0.372
+   ]
+  ],
+  "wald|cb:df": [
+   "ok",
+   0.001,
+   [
+    0.1749,
+    0.176
+   ]
+  ],
+  "wald|param_cb": [
+   "ok",
+   0.0,
+   [
+    4.4605,
+    5.5455
+   ]
+  ],
+  "wald|quantile_cb": [
+   "ok",
+   0.007,
+   [
+    2.0,
+    3.0
+   ]
+  ],
+  "wald|mean_cb": [
+   "ok",
+   0.0,
+   [
+    4.4558,
+    5.5403
+   ]
+  ],
+  "wald|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (Poisson): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "wald|mrl_cb": [
+   "ok",
+   0.003,
+   [
+    2.0616,
+    2.5074
+   ]
+  ],
+  "wald|cs_cb": [
+   "ok",
+   0.001,
+   [
+    0.5611,
+    0.6673
+   ]
+  ],
+  "lr|cb:sf": [
+   "ok",
+   0.019,
+   [
+    0.2892,
+    0.4774
+   ]
+  ],
+  "lr|cb:ff": [
+   "ok",
+   0.001,
+   [
+    0.5226,
+    0.7108
+   ]
+  ],
+  "lr|cb:Hf": [
+   "ok",
+   0.008,
+   [
+    0.7393,
+    1.2408
+   ]
+  ],
+  "lr|cb:hf": [
+   "ok",
+   0.013,
+   [
+    0.2635,
+    0.3701
+   ]
+  ],
+  "lr|cb:df": [
+   "ok",
+   0.005,
+   [
+    0.1699,
+    0.1755
+   ]
+  ],
+  "lr|param_cb": [
+   "ok",
+   0.0,
+   [
+    4.4535,
+    5.5372
+   ]
+  ],
+  "lr|quantile_cb": [
+   "ok",
+   0.012,
+   [
+    2.0,
+    3.0
+   ]
+  ],
+  "lr|mean_cb": [
+   "ok",
+   0.0,
+   [
+    4.4535,
+    5.5372
+   ]
+  ],
+  "lr|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (Poisson): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "lr|mrl_cb": [
+   "ok",
+   0.041,
+   [
+    2.0704,
+    2.5181
+   ]
+  ],
+  "lr|cs_cb": [
+   "ok",
+   0.015,
+   [
+    0.5639,
+    0.6698
+   ]
+  ],
+  "bootstrap|cb:sf": [
+   "ERR",
+   0.211,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:ff": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:Hf": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:hf": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:df": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|param_cb": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|quantile_cb": [
+   "ERR",
+   0.0,
+   "ValueError: 'method' must be one of 'wald' or 'lr'; got 'bootstrap'. Case does not matter, and 'likelihood', 'likelihood-ratio' and 'profile' also mean 'lr'."
+  ],
+  "bootstrap|mean_cb": [
+   "ERR",
+   0.0,
+   "TypeError: Parametric.mean_cb() got an unexpected keyword argument 'n_boot'"
+  ],
+  "bootstrap|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (Poisson): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "bootstrap|mrl_cb": [
+   "ERR",
+   0.001,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cs_cb": [
+   "ERR",
+   0.0,
+   "TypeError: Parametric.cs_cb() got an unexpected keyword argument 'n_boot'"
+  ]
+ },
+ "Geometric": {
+  "wald|cb:sf": [
+   "ok",
+   0.001,
+   [
+    0.3267,
+    0.5158
+   ]
+  ],
+  "wald|cb:ff": [
+   "ok",
+   0.001,
+   [
+    0.4842,
+    0.6733
+   ]
+  ],
+  "wald|cb:Hf": [
+   "ok",
+   0.001,
+   [
+    0.662,
+    1.1187
+   ]
+  ],
+  "wald|cb:hf": [
+   "ok",
+   0.001,
+   [
+    0.1538,
+    0.2459
+   ]
+  ],
+  "wald|cb:df": [
+   "ok",
+   0.0,
+   [
+    0.0956,
+    0.1085
+   ]
+  ],
+  "wald|param_cb": [
+   "ok",
+   0.0,
+   [
+    0.1538,
+    0.2459
+   ]
+  ],
+  "wald|quantile_cb": [
+   "ok",
+   0.002,
+   [
+    1.0,
+    1.0
+   ]
+  ],
+  "wald|mean_cb": [
+   "ok",
+   0.0,
+   [
+    4.0381,
+    6.4593
+   ]
+  ],
+  "wald|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (Geometric): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "wald|mrl_cb": [
+   "ok",
+   0.0,
+   [
+    4.0381,
+    6.4593
+   ]
+  ],
+  "wald|cs_cb": [
+   "ok",
+   0.001,
+   [
+    0.7118,
+    0.8178
+   ]
+  ],
+  "lr|cb:sf": [
+   "ok",
+   0.004,
+   [
+    0.326,
+    0.5155
+   ]
+  ],
+  "lr|cb:ff": [
+   "ok",
+   0.001,
+   [
+    0.4845,
+    0.674
+   ]
+  ],
+  "lr|cb:Hf": [
+   "ok",
+   0.001,
+   [
+    0.6625,
+    1.1209
+   ]
+  ],
+  "lr|cb:hf": [
+   "ok",
+   0.001,
+   [
+    0.1526,
+    0.2444
+   ]
+  ],
+  "lr|cb:df": [
+   "ok",
+   0.001,
+   [
+    0.0929,
+    0.1054
+   ]
+  ],
+  "lr|param_cb": [
+   "ok",
+   0.0,
+   [
+    0.1526,
+    0.2444
+   ]
+  ],
+  "lr|quantile_cb": [
+   "ok",
+   0.005,
+   [
+    1.0,
+    1.0
+   ]
+  ],
+  "lr|mean_cb": [
+   "ok",
+   0.0,
+   [
+    4.0918,
+    6.5513
+   ]
+  ],
+  "lr|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (Geometric): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "lr|mrl_cb": [
+   "ok",
+   0.004,
+   [
+    4.0918,
+    6.5513
+   ]
+  ],
+  "lr|cs_cb": [
+   "ok",
+   0.003,
+   [
+    0.7144,
+    0.8197
+   ]
+  ],
+  "bootstrap|cb:sf": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:ff": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:Hf": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:hf": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:df": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|param_cb": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|quantile_cb": [
+   "ERR",
+   0.0,
+   "ValueError: 'method' must be one of 'wald' or 'lr'; got 'bootstrap'. Case does not matter, and 'likelihood', 'likelihood-ratio' and 'profile' also mean 'lr'."
+  ],
+  "bootstrap|mean_cb": [
+   "ERR",
+   0.0,
+   "TypeError: Parametric.mean_cb() got an unexpected keyword argument 'n_boot'"
+  ],
+  "bootstrap|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (Geometric): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "bootstrap|mrl_cb": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cs_cb": [
+   "ERR",
+   0.0,
+   "TypeError: Parametric.cs_cb() got an unexpected keyword argument 'n_boot'"
+  ]
+ },
+ "NegativeBinomial": {
+  "wald|cb:sf": [
+   "ok",
+   0.002,
+   [
+    0.3163,
+    0.5072
+   ]
+  ],
+  "wald|cb:ff": [
+   "ok",
+   0.001,
+   [
+    0.4928,
+    0.6837
+   ]
+  ],
+  "wald|cb:Hf": [
+   "ok",
+   0.001,
+   [
+    0.6789,
+    1.1511
+   ]
+  ],
+  "wald|cb:hf": [
+   "ok",
+   0.005,
+   [
+    0.1916,
+    0.3228
+   ]
+  ],
+  "wald|cb:df": [
+   "ok",
+   0.003,
+   [
+    0.1109,
+    0.1686
+   ]
+  ],
+  "wald|param_cb": [
+   "ok",
+   0.0,
+   [
+    1.9027,
+    9.0779,
+    0.2919,
+    0.6909
+   ]
+  ],
+  "wald|quantile_cb": [
+   "ok",
+   0.006,
+   [
+    2.0,
+    2.0
+   ]
+  ],
+  "wald|mean_cb": [
+   "ok",
+   0.0,
+   [
+    4.624,
+    6.1436
+   ]
+  ],
+  "wald|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (NegativeBinomial): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "wald|mrl_cb": [
+   "ok",
+   0.011,
+   [
+    2.4008,
+    4.2275
+   ]
+  ],
+  "wald|cs_cb": [
+   "ok",
+   0.003,
+   [
+    0.4897,
+    0.7001
+   ]
+  ],
+  "lr|cb:sf": [
+   "ok",
+   5.2,
+   [
+    0.3155,
+    0.5068
+   ]
+  ],
+  "lr|cb:ff": [
+   "ok",
+   0.0,
+   [
+    0.4932,
+    0.6845
+   ]
+  ],
+  "lr|cb:Hf": [
+   "ok",
+   0.0,
+   [
+    0.6796,
+    1.1537
+   ]
+  ],
+  "lr|cb:hf": [
+   "ok",
+   0.238,
+   [
+    0.19,
+    0.3207
+   ]
+  ],
+  "lr|cb:df": [
+   "ok",
+   0.172,
+   [
+    0.1097,
+    0.1671
+   ]
+  ],
+  "lr|param_cb": [
+   "ok",
+   0.0,
+   [
+    2.0924,
+    11.2381,
+    0.3068,
+    0.731
+   ]
+  ],
+  "lr|quantile_cb": [
+   "ok",
+   0.275,
+   [
+    2.0,
+    2.0
+   ]
+  ],
+  "lr|mean_cb": [
+   "ok",
+   0.092,
+   [
+    4.6579,
+    6.2338
+   ]
+  ],
+  "lr|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (NegativeBinomial): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "lr|mrl_cb": [
+   "ok",
+   0.643,
+   [
+    2.464,
+    4.3553
+   ]
+  ],
+  "lr|cs_cb": [
+   "ok",
+   0.155,
+   [
+    0.4945,
+    0.7038
+   ]
+  ],
+  "bootstrap|cb:sf": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:ff": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:Hf": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:hf": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:df": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|param_cb": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|quantile_cb": [
+   "ERR",
+   0.0,
+   "ValueError: 'method' must be one of 'wald' or 'lr'; got 'bootstrap'. Case does not matter, and 'likelihood', 'likelihood-ratio' and 'profile' also mean 'lr'."
+  ],
+  "bootstrap|mean_cb": [
+   "ERR",
+   0.0,
+   "TypeError: Parametric.mean_cb() got an unexpected keyword argument 'n_boot'"
+  ],
+  "bootstrap|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (NegativeBinomial): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "bootstrap|mrl_cb": [
+   "ERR",
+   0.002,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cs_cb": [
+   "ERR",
+   0.0,
+   "TypeError: Parametric.cs_cb() got an unexpected keyword argument 'n_boot'"
+  ]
+ },
+ "DiscreteWeibull": {
+  "wald|cb:sf": [
+   "ok",
+   0.001,
+   [
+    0.3498,
+    0.5399
+   ]
+  ],
+  "wald|cb:ff": [
+   "ok",
+   0.001,
+   [
+    0.4601,
+    0.6502
+   ]
+  ],
+  "wald|cb:Hf": [
+   "ok",
+   0.001,
+   [
+    0.6164,
+    1.0503
+   ]
+  ],
+  "wald|cb:hf": [
+   "ok",
+   0.001,
+   [
+    0.2185,
+    0.3513
+   ]
+  ],
+  "wald|cb:df": [
+   "ok",
+   0.001,
+   [
+    0.1414,
+    0.2083
+   ]
+  ],
+  "wald|param_cb": [
+   "ok",
+   0.0,
+   [
+    0.881,
+    0.9651,
+    1.4538,
+    2.2184
+   ]
+  ],
+  "wald|quantile_cb": [
+   "ok",
+   0.002,
+   [
+    1.0,
+    2.0
+   ]
+  ],
+  "wald|mean_cb": [
+   "ok",
+   0.001,
+   [
+    3.9446,
+    5.1064
+   ]
+  ],
+  "wald|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (DiscreteWeibull): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "wald|mrl_cb": [
+   "ok",
+   0.001,
+   [
+    2.018,
+    3.3283
+   ]
+  ],
+  "wald|cs_cb": [
+   "ok",
+   0.001,
+   [
+    0.5039,
+    0.7041
+   ]
+  ],
+  "lr|cb:sf": [
+   "ok",
+   3.016,
+   [
+    0.3493,
+    0.5398
+   ]
+  ],
+  "lr|cb:ff": [
+   "ok",
+   0.0,
+   [
+    0.4602,
+    0.6507
+   ]
+  ],
+  "lr|cb:Hf": [
+   "ok",
+   0.0,
+   [
+    0.6166,
+    1.052
+   ]
+  ],
+  "lr|cb:hf": [
+   "ok",
+   0.06,
+   [
+    0.2169,
+    0.3495
+   ]
+  ],
+  "lr|cb:df": [
+   "ok",
+   0.072,
+   [
+    0.1397,
+    0.2061
+   ]
+  ],
+  "lr|param_cb": [
+   "ok",
+   0.0,
+   [
+    0.8844,
+    0.9663,
+    1.4372,
+    2.1966
+   ]
+  ],
+  "lr|quantile_cb": [
+   "ok",
+   0.617,
+   [
+    1.0,
+    2.0
+   ]
+  ],
+  "lr|mean_cb": [
+   "ok",
+   0.06,
+   [
+    3.9631,
+    5.1645
+   ]
+  ],
+  "lr|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (DiscreteWeibull): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "lr|mrl_cb": [
+   "ok",
+   0.084,
+   [
+    2.0767,
+    3.4485
+   ]
+  ],
+  "lr|cs_cb": [
+   "ok",
+   0.049,
+   [
+    0.5093,
+    0.7082
+   ]
+  ],
+  "bootstrap|cb:sf": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:ff": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:Hf": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:hf": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:df": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|param_cb": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|quantile_cb": [
+   "ERR",
+   0.0,
+   "ValueError: 'method' must be one of 'wald' or 'lr'; got 'bootstrap'. Case does not matter, and 'likelihood', 'likelihood-ratio' and 'profile' also mean 'lr'."
+  ],
+  "bootstrap|mean_cb": [
+   "ERR",
+   0.0,
+   "TypeError: Parametric.mean_cb() got an unexpected keyword argument 'n_boot'"
+  ],
+  "bootstrap|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (DiscreteWeibull): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "bootstrap|mrl_cb": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cs_cb": [
+   "ERR",
+   0.0,
+   "TypeError: Parametric.cs_cb() got an unexpected keyword argument 'n_boot'"
+  ]
+ },
+ "BetaGeometric": {
+  "wald|cb:sf": [
+   "ok",
+   0.013,
+   [
+    0.3836,
+    0.5663
+   ]
+  ],
+  "wald|cb:ff": [
+   "ok",
+   0.014,
+   [
+    0.4337,
+    0.6164
+   ]
+  ],
+  "wald|cb:Hf": [
+   "ok",
+   0.014,
+   [
+    0.5686,
+    0.9582
+   ]
+  ],
+  "wald|cb:hf": [
+   "ok",
+   0.014,
+   [
+    0.2486,
+    0.3822
+   ]
+  ],
+  "wald|cb:df": [
+   "ok",
+   0.007,
+   [
+    0.1902,
+    0.2408
+   ]
+  ],
+  "wald|param_cb": [
+   "ok",
+   0.0,
+   [
+    0.0,
+    1.925710356105617e+101,
+    0.0,
+    4.2717789790594735e+101
+   ]
+  ],
+  "wald|quantile_cb": [
+   "ok",
+   0.017,
+   [
+    1.0,
+    1.0
+   ]
+  ],
+  "wald|mean_cb": [
+   "ok",
+   0.0,
+   [
+    2.5883,
+    3.9824
+   ]
+  ],
+  "wald|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (BetaGeometric): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "wald|mrl_cb": [
+   "ok",
+   0.003,
+   [
+    2.5882,
+    3.9827
+   ]
+  ],
+  "wald|cs_cb": [
+   "ok",
+   0.013,
+   [
+    0.7477,
+    0.8416
+   ]
+  ],
+  "lr|cb:sf": [
+   "ok",
+   4.407,
+   [
+    0.3786,
+    0.5665
+   ]
+  ],
+  "lr|cb:ff": [
+   "ok",
+   0.0,
+   [
+    0.4335,
+    0.6214
+   ]
+  ],
+  "lr|cb:Hf": [
+   "ok",
+   0.0,
+   [
+    0.5682,
+    0.9712
+   ]
+  ],
+  "lr|cb:hf": [
+   "ok",
+   0.72,
+   [
+    0.0,
+    0.3809
+   ]
+  ],
+  "lr|cb:df": [
+   "ok",
+   1.146,
+   [
+    0.1856,
+    0.2358
+   ]
+  ],
+  "lr|param_cb": [
+   "ok",
+   0.0,
+   [
+    1.7524,
+    2.392382332812163e+259,
+    3.1105,
+    Infinity
+   ]
+  ],
+  "lr|quantile_cb": [
+   "ok",
+   1.103,
+   [
+    1.0,
+    1.0
+   ]
+  ],
+  "lr|mean_cb": [
+   "ok",
+   1.351,
+   [
+    2.6256,
+    Infinity
+   ]
+  ],
+  "lr|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (BetaGeometric): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "lr|mrl_cb": [
+   "ok",
+   0.643,
+   [
+    NaN,
+    NaN
+   ]
+  ],
+  "lr|cs_cb": [
+   "ok",
+   2.988,
+   [
+    0.3305,
+    0.8467
+   ]
+  ],
+  "bootstrap|cb:sf": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:ff": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:Hf": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:hf": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cb:df": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|param_cb": [
+   "ERR",
+   0.0,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|quantile_cb": [
+   "ERR",
+   0.0,
+   "ValueError: 'method' must be one of 'wald' or 'lr'; got 'bootstrap'. Case does not matter, and 'likelihood', 'likelihood-ratio' and 'profile' also mean 'lr'."
+  ],
+  "bootstrap|mean_cb": [
+   "ERR",
+   0.0,
+   "TypeError: Parametric.mean_cb() got an unexpected keyword argument 'n_boot'"
+  ],
+  "bootstrap|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: rmst_cb is not available for a discrete distribution (BetaGeometric): its restricted mean is a sum of sf over the counts below tau, model.sf(numpy.arange(tau)).sum() for integer tau."
+  ],
+  "bootstrap|mrl_cb": [
+   "ERR",
+   0.001,
+   "ValueError: Bootstrap bounds are for continuous distributions; for a discrete one use method='wald' or method='lr'."
+  ],
+  "bootstrap|cs_cb": [
+   "ERR",
+   0.0,
+   "TypeError: Parametric.cs_cb() got an unexpected keyword argument 'n_boot'"
+  ]
+ },
+ "Uniform": {
+  "wald|cb:sf": [
+   "ERR",
+   0.0,
+   "ValueError: The model carries no parameter covariance (the Hessian was singular at the optimum, or the model was not fit by MLE); its standard errors and confidence bounds are unavailable."
+  ],
+  "wald|cb:ff": [
+   "ERR",
+   0.0,
+   "ValueError: The model carries no parameter covariance (the Hessian was singular at the optimum, or the model was not fit by MLE); its standard errors and confidence bounds are unavailable."
+  ],
+  "wald|cb:Hf": [
+   "ERR",
+   0.0,
+   "ValueError: The model carries no parameter covariance (the Hessian was singular at the optimum, or the model was not fit by MLE); its standard errors and confidence bounds are unavailable."
+  ],
+  "wald|cb:hf": [
+   "ERR",
+   0.0,
+   "ValueError: The model carries no parameter covariance (the Hessian was singular at the optimum, or the model was not fit by MLE); its standard errors and confidence bounds are unavailable."
+  ],
+  "wald|cb:df": [
+   "ERR",
+   0.0,
+   "ValueError: The model carries no parameter covariance (the Hessian was singular at the optimum, or the model was not fit by MLE); its standard errors and confidence bounds are unavailable."
+  ],
+  "wald|param_cb": [
+   "ERR",
+   0.0,
+   "ValueError: The model carries no parameter covariance (the Hessian was singular at the optimum, or the model was not fit by MLE); its standard errors and confidence bounds are unavailable."
+  ],
+  "wald|quantile_cb": [
+   "ERR",
+   0.0,
+   "ValueError: The model carries no parameter covariance (the Hessian was singular at the optimum, or the model was not fit by MLE); its standard errors and confidence bounds are unavailable."
+  ],
+  "wald|mean_cb": [
+   "ERR",
+   0.0,
+   "ValueError: The model carries no parameter covariance (the Hessian was singular at the optimum, or the model was not fit by MLE); its standard errors and confidence bounds are unavailable."
+  ],
+  "wald|rmst_cb": [
+   "ERR",
+   0.0,
+   "ValueError: The model carries no parameter covariance (the Hessian was singular at the optimum, or the model was not fit by MLE); its standard errors and confidence bounds are unavailable."
+  ],
+  "wald|mrl_cb": [
+   "ERR",
+   0.018,
+   "ValueError: The model carries no parameter covariance (the Hessian was singular at the optimum, or the model was not fit by MLE); its standard errors and confidence bounds are unavailable."
+  ],
+  "wald|cs_cb": [
+   "ERR",
+   0.0,
+   "ValueError: The model carries no parameter covariance (the Hessian was singular at the optimum, or the model was not fit by MLE); its standard errors and confidence bounds are unavailable."
+  ],
+  "lr|cb:sf": [
+   "ok",
+   0.027,
+   [
+    0.4837,
+    0.5028
+   ]
+  ],
+  "lr|cb:ff": [
+   "ok",
+   0.0,
+   [
+    0.4972,
+    0.5163
+   ]
+  ],
+  "lr|cb:Hf": [
+   "ok",
+   0.0,
+   [
+    0.6877,
+    0.7262
+   ]
+  ],
+  "lr|cb:hf": [
+   "ok",
+   0.012,
+   [
+    0.154,
+    0.16
+   ]
+  ],
+  "lr|cb:df": [
+   "ok",
+   0.012,
+   [
+    0.0774,
+    0.0789
+   ]
+  ],
+  "lr|param_cb": [
+   "ok",
+   0.0,
+   [
+    1.8299,
+    2.0757,
+    14.7496,
+    14.9954
+   ]
+  ],
+  "lr|quantile_cb": [
+   "ok",
+   0.009,
+   [
+    3.1219,
+    3.3677
+   ]
+  ],
+  "lr|mean_cb": [
+   "ok",
+   0.008,
+   [
+    8.2898,
+    8.5355
+   ]
+  ],
+  "lr|rmst_cb": [
+   "ok",
+   0.833,
+   [
+    6.7782,
+    6.9028
+   ]
+  ],
+  "lr|mrl_cb": [
+   "ok",
+   1.449,
+   [
+    3.1248,
+    3.2477
+   ]
+  ],
+  "lr|cs_cb": [
+   "ok",
+   0.025,
+   [
+    0.592,
+    0.6074
+   ]
+  ],
+  "bootstrap|cb:sf": [
+   "ok",
+   0.036,
+   [
+    0.4836,
+    0.5048
+   ]
+  ],
+  "bootstrap|cb:ff": [
+   "ok",
+   0.002,
+   [
+    0.4952,
+    0.5164
+   ]
+  ],
+  "bootstrap|cb:Hf": [
+   "ok",
+   0.002,
+   [
+    0.6836,
+    0.7266
+   ]
+  ],
+  "bootstrap|cb:hf": [
+   "ok",
+   0.002,
+   [
+    0.1601,
+    0.1601
+   ]
+  ],
+  "bootstrap|cb:df": [
+   "ok",
+   0.001,
+   [
+    0.0793,
+    0.0793
+   ]
+  ],
+  "bootstrap|param_cb": [
+   "ok",
+   0.0,
+   [
+    2.0769,
+    2.0769,
+    14.7469,
+    14.7469
+   ]
+  ],
+  "bootstrap|quantile_cb": [
+   "ok",
+   0.001,
+   [
+    3.3207,
+    3.3535
+   ]
+  ],
+  "bootstrap|mean_cb": [
+   "ERR",
+   0.0,
+   "TypeError: Parametric.mean_cb() got an unexpected keyword argument 'n_boot'"
+  ],
+  "bootstrap|rmst_cb": [
+   "ok",
+   0.464,
+   [
+    6.8414,
+    6.9245
+   ]
+  ],
+  "bootstrap|mrl_cb": [
+   "ok",
+   0.65,
+   [
+    3.1235,
+    3.1235
+   ]
+  ],
+  "bootstrap|cs_cb": [
+   "ERR",
+   0.0,
+   "TypeError: Parametric.cs_cb() got an unexpected keyword argument 'n_boot'"
+  ]
+ }
+}
