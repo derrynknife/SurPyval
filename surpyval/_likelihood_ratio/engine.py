@@ -30,6 +30,7 @@ from scipy.special import expit
 from surpyval._likelihood_ratio.search import (
     _LN_MAX,
     _LN_TINY,
+    _LR_EDGE_FLAT,
     _LR_MEMO_SIZE,
     _LR_NOISE,
     _LR_RESOLVED,
@@ -350,7 +351,12 @@ class LikelihoodRatioSearches:
             [coords[j].slope(theta[j]) for j in idxs], dtype=float
         )
         with np.errstate(all="ignore"):
-            return np.sqrt(np.diag(cov)[idxs]) / np.abs(slopes)
+            sd = np.sqrt(np.diag(cov)[idxs]) / np.abs(slopes)
+        # On the edge of its space a parameter's Wald variance is no scale
+        # (the inverse Hessian at a bound): its edge coordinate is in the
+        # likelihood's own units there (``_LRCoord``), 1 a unit
+        held = onp.array([coords[j].held for j in idxs], dtype=bool)
+        return onp.where(held, 1.0, sd) if held.any() else sd
 
     def _lr_wald_cov_u(
         self, coords: list[_LRCoord], idxs: list[int], theta: Any
@@ -365,7 +371,16 @@ class LikelihoodRatioSearches:
             [coords[j].slope(theta[j]) for j in idxs], dtype=float
         )
         with np.errstate(all="ignore"):
-            return cov[np.ix_(idxs, idxs)] / np.outer(slopes, slopes)
+            out = cov[np.ix_(idxs, idxs)] / np.outer(slopes, slopes)
+        # A parameter on the edge of its space: unit variance in its edge
+        # coordinate, uncorrelated (``_lr_wald_sd_u``)
+        held = onp.array([coords[j].held for j in idxs], dtype=bool)
+        if held.any():
+            out = onp.array(out, dtype=float)
+            out[held, :] = 0.0
+            out[:, held] = 0.0
+            out[held, held] = 1.0
+        return out
 
     def _lr_reference_nll(self) -> float:
         """The negative log-likelihood every deviance is measured from:
@@ -450,12 +465,17 @@ class LikelihoodRatioSearches:
         """Each core parameter's likelihood-ratio search coordinate
         (``_LRCoord``), and its box in that coordinate: the data-derived
         limits of ``_lr_limits``, ``None`` where the limit is the declared
-        bound (which the coordinate maps to infinity)."""
+        bound (which the coordinate maps to infinity). A parameter
+        estimated on the edge of its space has the edge coordinate
+        (``_lr_edges``)."""
         coords, boxes = [], []
-        for (lo, hi), (l_lo, l_hi) in zip(
-            self._lr_declared_bounds(), self._lr_limits(), strict=True
+        for (lo, hi), (l_lo, l_hi), edges in zip(
+            self._lr_declared_bounds(),
+            self._lr_limits(),
+            self._lr_edges(),
+            strict=True,
         ):
-            coord = _LRCoord(lo, hi)
+            coord = _LRCoord(lo, hi, edges)
             coords.append(coord)
             boxes.append(
                 (
@@ -464,6 +484,97 @@ class LikelihoodRatioSearches:
                 )
             )
         return coords, boxes
+
+    def _lr_edges(self) -> list[tuple[float | None, float | None]]:
+        """For each core parameter, the scale of the edge coordinate at its
+        lower and upper bound (``_LRCoord``), ``None`` where it is not
+        estimated on that edge; kept for the estimate.
+
+        A parameter is on an edge of its space where halving its distance
+        from it changes the deviance by at most ``_LR_EDGE_FLAT`` (1e-9),
+        the others held at the estimate: an estimate in the space's
+        interior is at a minimum of the likelihood, which halving its
+        distance from a bound moves by far more (a WeibullFrailty's
+        Weibull ``beta`` by 27, its frailty variance of 2.8e-17 by 0); and
+        where its distance is at most 1e-6 of the edge's scale
+        (``_lr_edge_scale``), as the frailty variances' 1e-17 to 1e-21
+        and 0 are."""
+        theta = onp.asarray(self.params, dtype=float)
+        key = theta.tobytes()
+        kept = self.__dict__.get("_lr_edges_kept")
+        if kept is not None and kept[0] == key:
+            return kept[1]
+        out: list[tuple[float | None, float | None]] = []
+        held = set(self._user_fixed_idx())
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            nll_hat = float(self._lr_neg_ll(theta))
+            for j, (lo, hi) in enumerate(self._lr_declared_bounds()):
+                found: list[float | None] = [None, None]
+                for k, edge in enumerate((lo, hi)):
+                    if j in held or edge is None or not onp.isfinite(nll_hat):
+                        continue
+                    edge = float(edge)
+                    far = abs(theta[j] - edge)
+                    half = theta.copy()
+                    half[j] = edge + 0.5 * (theta[j] - edge)
+                    flat = 2.0 * (float(self._lr_neg_ll(half)) - nll_hat)
+                    if not abs(flat) <= _LR_EDGE_FLAT:
+                        continue
+                    other = hi if k == 0 else lo
+                    width = onp.inf if other is None else abs(other - edge)
+                    scale = self._lr_edge_scale(
+                        j, edge, 1.0 if k == 0 else -1.0, width, nll_hat
+                    )
+                    if scale is not None and far <= 1e-6 * scale:
+                        found[k] = scale
+                out.append((found[0], found[1]))
+        self.__dict__["_lr_edges_kept"] = (key, out)
+        return out
+
+    def _lr_edge_scale(
+        self,
+        idx: int,
+        edge: float,
+        inward: float,
+        width: float,
+        nll_hat: float,
+    ) -> float | None:
+        """The distance from ``edge`` into the space (``inward``) at which
+        the deviance of parameter ``idx``, the others held at the
+        estimate, has risen to 1: the first such distance among powers of
+        ten (searched from 1, down while the deviance there is 1 or more,
+        else up), solved between its neighbours; at most ``width``, the
+        space's. ``None`` where the deviance does not reach 1 in it."""
+        theta = onp.asarray(self.params, dtype=float)
+
+        def deviance(log_d: float) -> float:
+            moved = theta.copy()
+            moved[idx] = edge + inward * float(onp.exp(log_d))
+            v = 2.0 * (float(self._lr_neg_ll(moved)) - nll_hat)
+            return v if onp.isfinite(v) else onp.inf
+
+        step = float(onp.log(10.0))
+        top = float(onp.log(width)) if onp.isfinite(width) else _LN_MAX
+        log_d = min(0.0, top)
+        if deviance(log_d) >= 1.0:
+            while log_d > -_LN_MAX and deviance(log_d - step) >= 1.0:
+                log_d -= step
+            low, high = log_d - step, log_d
+        else:
+            while True:
+                if log_d >= top:
+                    return None
+                nxt = min(log_d + step, top)
+                if deviance(nxt) >= 1.0:
+                    low, high = log_d, nxt
+                    break
+                log_d = nxt
+        if not deviance(low) < 1.0:
+            return float(onp.exp(high))
+        root = brentq(
+            lambda v: deviance(v) - 1.0, low, high, xtol=1e-6, rtol=1e-6
+        )
+        return float(onp.exp(root))
 
     @staticmethod
     def _lr_box(coords: list, limits: list) -> list[tuple[Any, Any]]:
