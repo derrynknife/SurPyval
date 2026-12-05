@@ -822,18 +822,34 @@ def test_a_quantile_on_the_whole_line_is_where_the_hazard_rises(start):
     assert got == pytest.approx(want, rel=1e-12)
 
 
-def test_an_additive_hazards_quantile_band_reaches_its_extreme():
+def test_an_additive_hazards_quantile_band_reaches_its_extreme(monkeypatch):
     # The 95% upper bound of the WeibullAH case's 5% quantile at its first
     # row: 4.840 and 4.866 were each the extreme of the part of the region
     # where the quantile could be worked out from the estimate's; over
-    # the whole region it is 4.8758, at a point on the critical value
-    # (3.8414595, crit + 6.5e-7) and on the additive hazards model's
-    # support (#837). The searches' end within that moves with the
-    # platform and BLAS's threads (4.87532 on Python 3.13, scipy 1.18.1,
-    # numpy 2.5.5 with default threads): the bound is past the part dev
-    # reached and never past the region's extreme.
+    # the whole region it is about 4.8758, on the additive hazards
+    # model's support (#837). Where the searches end near there moves
+    # with the platform and BLAS's threads (4.87532 to 4.87584), so the
+    # bound is checked to be past the part dev reached and at a point of
+    # the region: the deviance at the point it was found at is at most
+    # the critical value and the engine's noise, so it is not past the
+    # region's extreme.
+    from surpyval._likelihood_ratio import search as sm
     from surpyval.tests.conformance.registry import CASE_BY_NAME, Q_PROBS
 
+    found = []
+    solve_side = sm._PsiBoundSearch.solve_side
+
+    def recorded(self, direction):
+        bound = solve_side(self, direction)
+        at = [
+            2.0 * (nll - self.nll_hat) - self.crit
+            for key, (_, nll) in self.nll_seen.items()
+            if self.psi_kept.get(key) == bound
+        ]
+        found.append(min(at) if at else None)
+        return bound
+
+    monkeypatch.setattr(sm._PsiBoundSearch, "solve_side", recorded)
     case = CASE_BY_NAME["WeibullAH"]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -841,4 +857,7 @@ def test_an_additive_hazards_quantile_band_reaches_its_extreme():
         bounds = model.quantile_cb(
             Q_PROBS, case.Z[:5], alpha_ci=0.05, method="lr"
         )
-    assert 4.87 < bounds[0, 1] <= 4.875838066269076 * (1 + 1e-6)
+    assert bounds[0, 1] > 4.87
+    # the first search's upper side is the 5% quantile's at the first row
+    assert found[1] is not None
+    assert all(d <= sm._LR_NOISE for d in found if d is not None)
