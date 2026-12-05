@@ -13,6 +13,26 @@ v0.32 (unreleased)
 
 **Fixed.**
 
+- ``mean_cb(method="bootstrap")`` and ``cs_cb(method="bootstrap")`` of a
+  parametric model, which have no bootstrap bound, say so and what to do
+  instead: use ``method="wald"`` or ``"lr"``, or take the percentiles of
+  each refit's ``mean()`` or ``cs(x, given)`` over
+  ``model.bootstrap(n_boot, random_state).models``. ``mean_cb``'s refusal
+  said only that ``method`` must be ``'wald'`` or ``'lr'``, and
+  ``cs_cb``'s pointed to a ``bound(...)`` that does not exist.
+- A maximum likelihood fit that carries no parameter covariance (a
+  ``Uniform``, by design; any fit whose Hessian was singular) refuses
+  its Wald bounds saying which bounds it does have:
+  ``method="lr"`` on every bound and, for a continuous distribution
+  other than the ``Uniform``, ``method="bootstrap"`` (a weighted fit,
+  which has no likelihood-ratio bounds, the bootstrap alone); a
+  ``Uniform`` says why it has no covariance, and that its
+  likelihood-ratio bounds cover less than their level (#1584).
+  The refusal said only that the bounds were unavailable.
+- ``quantile_cb(method="bootstrap")`` of a discrete distribution
+  refuses as ``cb`` and ``param_cb`` do (bootstrap bounds are for
+  continuous distributions; use ``'wald'`` or ``'lr'``), where it said
+  only that ``method`` must be ``'wald'`` or ``'lr'``.
 - A regression model's likelihood-ratio interval on a parameter
   (``param_cb(method="lr")``) no longer stops short of a point its own
   searches found inside the likelihood region. Where a side's search
