@@ -988,6 +988,59 @@ def test_one_sided_beyond_one_half_is_the_far_side(case, call, estimate):
     assert upper <= hat <= lower
 
 
+# ---------------------------------------------------------------------------
+# The critical value at a tiny level
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "alpha", [0.2, 0.05, 0.01, 1e-10, 1e-15, 1e-16, 1e-30, 1e-300]
+)
+def test_the_critical_value_keeps_its_digits_at_a_tiny_level(alpha):
+    # z(1 - tail) ** 2 lost the tail's digits as it shrank: 64.22 for
+    # 64.43 at alpha_ci = 1e-15 two-sided, and inf from 1e-16. It is
+    # z(tail) ** 2, checked against the chi-squared quantile (scipy's
+    # chdtri, by the incomplete gamma function, not by ndtri).
+    from scipy.special import chdtri
+
+    two = search.critical_value(alpha, "two-sided")
+    one = search.critical_value(alpha, "lower")
+    assert two == pytest.approx(chdtri(1, alpha), rel=1e-13)
+    assert one == pytest.approx(chdtri(1, 2 * alpha), rel=1e-13)
+    assert search.critical_value(alpha, "upper") == one
+
+
+@pytest.mark.parametrize("alpha", [0.6, 0.9, 1 - 1e-10])
+def test_a_one_sided_critical_value_above_one_half_is_its_complements(alpha):
+    # signed_side turns a one-sided bound beyond one half over; its
+    # critical value is the one at 1 - alpha_ci, from the smaller tail.
+    from scipy.special import chdtri
+
+    got = search.critical_value(alpha, "lower")
+    assert got == search.critical_value(1 - alpha, "lower")
+    assert got == pytest.approx(chdtri(1, 2 * (1 - alpha)), rel=1e-13)
+
+
+def test_a_bound_at_a_tiny_level_is_the_closed_form_one():
+    # An Exponential's profile deviance in its rate is closed form,
+    # 2 [d log(lam_hat / lam) - d + lam T]: its likelihood-ratio interval
+    # at alpha_ci = 1e-12 is where that reaches the chi-squared quantile.
+    from scipy.special import chdtri
+
+    x = np.array([0.4, 1.1, 1.7, 2.2, 3.0, 3.6, 4.9, 6.1, 7.4, 9.8])
+    model = surv.Exponential.fit(x)
+    d, total = x.size, x.sum()
+    lam_hat = d / total
+    alpha = 1e-12
+    crit = chdtri(1, alpha)
+
+    def excess(lam):
+        return 2 * (d * np.log(lam_hat / lam) - d + lam * total) - crit
+
+    lower = brentq(excess, lam_hat * 1e-6, lam_hat, xtol=1e-16, rtol=1e-15)
+    upper = brentq(excess, lam_hat, lam_hat * 1e3, xtol=1e-16, rtol=1e-15)
+    got = model.param_cb("failure_rate", alpha_ci=alpha, method="lr")
+    np.testing.assert_allclose(got, [lower, upper], rtol=1e-8)
+
+
 def _limit_and_crit(searches, alpha_ci, bound):
     """A model's limit fit (``LimitFit``), its searches, and the critical
     value its region has within the model's at ``alpha_ci``."""

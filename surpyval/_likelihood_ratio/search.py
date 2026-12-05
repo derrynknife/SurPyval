@@ -2201,10 +2201,16 @@ def signed_side(alpha_ci: float, bound: str) -> tuple[float, str]:
 
 def critical_value(alpha_ci: float, bound: str) -> float:
     """The chi-squared (one degree of freedom) critical value of a
-    likelihood-ratio bound at ``alpha_ci``: ``z(1 - tail) ** 2``, where
-    one side of a two-sided bound takes ``tail = alpha_ci / 2``."""
+    likelihood-ratio bound at ``alpha_ci``: ``z(tail) ** 2``, where one
+    side of a two-sided bound takes ``tail = alpha_ci / 2`` (and a
+    one-sided bound beyond one half, whose side ``signed_side`` turns
+    over, ``1 - alpha_ci``). The quantile of the tail itself, not of
+    ``1 - tail``: ``1 - tail`` rounds away the tail's digits as it
+    shrinks (64.22 for 64.43 at ``alpha_ci = 1e-15``, and ``inf`` below
+    about ``1e-16``)."""
     tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
-    return float(z(1.0 - tail) ** 2)
+    tail = min(tail, 1.0 - tail)
+    return float(z(tail) ** 2)
 
 
 @dataclass(frozen=True)
