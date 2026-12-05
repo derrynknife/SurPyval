@@ -100,13 +100,9 @@ v0.32 (unreleased)
   Every move is outward. On the conformance fixtures: an offset
   Exponential's 95% bands (``ff`` upper 0.3050 → 0.3179, ``sf`` lower
   0.6950 → 0.6821 at that time) and its 99% lower bound on a quantile
-  (10.04240 → 10.04219); a WeibullFrailty's 95% upper bound on
-  ``coef_1`` -0.18466 → -0.18172 and its 99% lower bound -1.7694 →
-  -1.8057; a GammaFrailty's 99% upper bound on ``coef_1`` 0.0633 →
-  0.1062; an ExponentialFrailty's 99% one-sided upper bound on ``coef_1``
-  0.38827 → 0.39219. The frailty models' bounds are still short where
-  their frailty variance is estimated at 0, which the searches on the
-  edge of a parameter's space are to fix separately. At 1e-10 the
+  (10.04240 → 10.04219). (The frailty models' bounds that this moved
+  out, where their frailty variance is estimated at 0, are taken
+  further out by the edge coordinate below, and are its.) At 1e-10 the
   searches' paths, and so the points they pass, depend on the platform's
   arithmetic and on BLAS's threads, and the bounds that move there move
   by different amounts on different machines (on Python 3.11, scipy
