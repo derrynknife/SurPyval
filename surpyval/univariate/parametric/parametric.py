@@ -4700,16 +4700,20 @@ class Parametric(
             "use method='wald', 'lr' or 'bootstrap', which hold hr fixed."
         )
 
-    @staticmethod
-    def _refuse_bootstrap_summary(what: str, method: Any, call: str) -> None:
+    def _refuse_bootstrap_summary(
+        self, what: str, method: Any, call: str
+    ) -> None:
         """Refuse ``method="bootstrap"`` on a bound that has none, saying
         which methods it has and how to get the interval from the model's
         own refits."""
         if isinstance(method, str) and method.lower() == "bootstrap":
+            use = "method='wald' (the default) or method='lr'"
+            if self.dist.name == "Uniform":
+                # No covariance, so no Wald bound either (#460)
+                use = "method='lr' (a Uniform has no Wald bounds)"
             raise ValueError(
                 f"{what} has no bootstrap bound (method='bootstrap'): use "
-                "method='wald' (the default) or method='lr'. For a "
-                "bootstrap interval, refit with boot = "
+                f"{use}. For a bootstrap interval, refit with boot = "
                 "model.bootstrap(n_boot, random_state) and take the "
                 f"percentiles of [m.{call} for m in boot.models]."
             )
@@ -4816,15 +4820,30 @@ class Parametric(
                 "the likelihood's curvature says nothing about their "
                 "uncertainty, so it has no Wald bounds."
             )
-        use = "method='lr' (the likelihood-ratio bound, on every bound)"
-        # (Not the bootstrap for a Uniform: every refit's ends are inside
-        # the estimate's, so its percentile intervals on them stop at the
-        # estimate and never hold the truth.)
-        if not getattr(self.dist, "discrete", False) and not uniform:
-            use += (
-                " or method='bootstrap' (on cb, param_cb, quantile_cb, "
-                "rmst_cb and mrl_cb)"
+        discrete = bool(getattr(self.dist, "discrete", False))
+        boot = (
+            "method='bootstrap' (on cb, param_cb, quantile_cb, rmst_cb "
+            "and mrl_cb)"
+        )
+        if self.weighted:
+            # Weights refuse the likelihood-ratio bounds; the case
+            # bootstrap is what is left, for a continuous distribution.
+            if discrete:
+                return error
+            use = boot
+        elif uniform:
+            # Not the bootstrap: every refit's ends are inside the
+            # estimate's, so its percentile intervals on them stop at
+            # the estimate and never hold the truth (#1585).
+            use = (
+                "method='lr' (the likelihood-ratio bound, on every "
+                "bound; on a Uniform it covers less than its level, "
+                "about 83 to 85% at a nominal 95%, #1584)"
             )
+        else:
+            use = "method='lr' (the likelihood-ratio bound, on every bound)"
+            if not discrete:
+                use += " or " + boot
         return ValueError(
             f"{error}{why} The bounds that need no covariance are "
             f"available: use {use}."

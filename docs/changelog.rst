@@ -24,8 +24,10 @@ v0.32 (unreleased)
   ``Uniform``, by design; any fit whose Hessian was singular) refuses
   its Wald bounds saying which bounds it does have:
   ``method="lr"`` on every bound and, for a continuous distribution
-  other than the ``Uniform``, ``method="bootstrap"``; a ``Uniform``
-  says why it has no covariance.
+  other than the ``Uniform``, ``method="bootstrap"`` (a weighted fit,
+  which has no likelihood-ratio bounds, the bootstrap alone); a
+  ``Uniform`` says why it has no covariance, and that its
+  likelihood-ratio bounds cover less than their level (#1584).
   The refusal said only that the bounds were unavailable.
 - ``quantile_cb(method="bootstrap")`` of a discrete distribution
   refuses as ``cb`` and ``param_cb`` do (bootstrap bounds are for

@@ -349,7 +349,16 @@ def test_no_covariance_refusal_says_which_bounds_to_use():
         # (not the bootstrap, whose intervals on a Uniform's ends stop
         # at the estimate)
         assert "method='lr'" in message and "bootstrap" not in message
+        # ... and says that bound is short of its level on a Uniform
+        assert "#1584" in message
     assert np.all(np.isfinite(m.cb([5.0], method="lr")))
+    # A bound with no bootstrap does not send a Uniform to its Wald
+    # bound, which it does not have.
+    with pytest.raises(ValueError) as refusal:
+        m.mean_cb(method="bootstrap")
+    assert "method='wald'" not in str(refusal.value)
+    assert "method='lr'" in str(refusal.value)
+    assert np.all(np.isfinite(m.mean_cb(method="lr")))
     # A model built from its parameters has no data to bound with, and
     # keeps the plain refusal.
     with pytest.raises(ValueError) as refusal:
@@ -374,3 +383,27 @@ def test_discrete_quantile_cb_bootstrap_refusal_says_why():
     assert len(set(messages)) == 1
     assert "continuous distributions" in messages[0]
     assert "method='wald' or method='lr'" in messages[0]
+
+
+def test_no_covariance_refusal_of_a_weighted_fit_names_what_it_takes():
+    """A weighted fit refuses the likelihood-ratio bounds, so with no
+    covariance its refusal names the bootstrap alone, which works."""
+    x = np.linspace(1.0, 20.0, 30)
+    m = surv.Weibull.fit(x, w=np.linspace(0.5, 1.5, 30))
+    m._covariance = None
+    m.hess_inv = None
+    with pytest.raises(ValueError) as refusal:
+        m.cb([5.0])
+    message = str(refusal.value)
+    assert "method='bootstrap'" in message and "method='lr'" not in message
+    with pytest.raises(ValueError, match="weights"):
+        m.cb([5.0], method="lr")
+    boot = dict(method="bootstrap", n_boot=10, random_state=1)
+    assert np.all(np.isfinite(m.cb([5.0], **boot)))
+    # A weighted discrete fit has neither: the plain refusal.
+    d = surv.Poisson.fit([3, 5, 4, 6, 5, 7], w=[1.0, 2.0, 1.0, 1.5, 1.0, 2.0])
+    d._covariance = None
+    d.hess_inv = None
+    with pytest.raises(ValueError) as refusal:
+        d.cb([5])
+    assert "method=" not in str(refusal.value)
