@@ -38,6 +38,10 @@ _FLOAT_MAX = float(np.finfo(float).max)
 # The profile deviance is solved to about 1e-8 (the searches' tolerances);
 # this is the slack the likelihood-ratio walk allows it (``_lr_walk``).
 _LR_NOISE = 1e-6
+# The most a parameter's deviance changes as its distance from a bound of
+# its space is halved, the others held, for its estimate to be on that
+# edge (``LikelihoodRatioSearches._lr_edges``).
+_LR_EDGE_FLAT = 1e-9
 # The largest factor by which the profile deviance's rise from one step of
 # the likelihood-ratio walk to the next may shrink for a walk that has run
 # into noise to read it as having converged to a limit (``_lr_walk``).
@@ -99,11 +103,40 @@ class _LRCoord:
     the fitter searches it, but a plain log throughout, which is the same
     at every scale. ``ends`` are the coordinate's values beyond which the
     parameter is no longer a double distinct from the edge of its space.
+
+    A parameter estimated on the edge of its space (a frailty variance of
+    1e-17 or 0) is given an edge coordinate instead, ``edges`` the scale
+    ``s`` at its lower and upper bound (``None`` for none): the same
+    coordinate with that bound moved out by ``s`` (the log of the
+    distance from ``lo - s``), so that the edge itself is at a finite
+    end of the coordinate (``log s``), where the parameter moves by ``s``
+    a unit, not by 1e-17. In the log of the distance from the edge the
+    likelihood is flat there to within the parameter's 1e-17, and the
+    searches' steps and differences could not move it off the edge (a
+    WeibullFrailty's interval on a coefficient short of its first
+    crossing, as the frailty variance at the profile's minimum is 0.05).
+    The parameter is held to its space: a coordinate below that end is
+    the edge (``from_u``). ``s`` is the distance from the edge at which
+    the deviance has risen by 1 (``_lr_edge_scale``), so a unit of the
+    coordinate is the likelihood's own scale there, whatever the
+    parameter's units.
     """
 
-    def __init__(self, lo: Any, hi: Any) -> None:
+    def __init__(
+        self,
+        lo: Any,
+        hi: Any,
+        edges: tuple[float | None, float | None] = (None, None),
+    ) -> None:
         self.lo = -np.inf if lo is None else float(lo)
         self.hi = np.inf if hi is None else float(hi)
+        self.edges = edges
+        # The bounds the coordinate is taken from: the space's, or, at an
+        # edge, moved out by its scale
+        s_lo, s_hi = edges
+        self._lo = self.lo if s_lo is None else self.lo - s_lo
+        self._hi = self.hi if s_hi is None else self.hi + s_hi
+        self.held = s_lo is not None or s_hi is not None
         eps = np.finfo(float).eps
 
         def floor(edge: float) -> float:
@@ -113,58 +146,78 @@ class _LRCoord:
 
         if np.isfinite(self.lo) and np.isfinite(self.hi):
             self.kind = "logit"
-            log_width = float(np.log(self.hi - self.lo))
+            log_width = float(np.log(self._hi - self._lo))
             # expit rounds to 1 above -log(eps): 36.04 at most.
             self.ends = (
-                floor(self.lo) - log_width,
-                min(-float(np.log(eps)), log_width - floor(self.hi)),
+                floor(self._lo) - log_width,
+                min(-float(np.log(eps)), log_width - floor(self._hi)),
             )
         elif np.isfinite(self.lo):
             self.kind = "log"
-            self.ends = (floor(self.lo), _LN_MAX)
+            self.ends = (floor(self._lo), _LN_MAX)
         elif np.isfinite(self.hi):
             self.kind = "neglog"
-            self.ends = (-_LN_MAX, -floor(self.hi))
+            self.ends = (-_LN_MAX, -floor(self._hi))
         else:
             self.kind = "identity"
             self.ends = (-_FLOAT_MAX, _FLOAT_MAX)
+        if self.held:
+            self.ends = (
+                self.ends[0] if s_lo is None else self.to_u(self.lo),
+                self.ends[1] if s_hi is None else self.to_u(self.hi),
+            )
 
     def to_u(self, theta: float) -> float:
         with np.errstate(all="ignore"):
             if self.kind == "log":
-                return float(np.log(theta - self.lo))
+                return float(np.log(theta - self._lo))
             if self.kind == "neglog":
-                return float(-np.log(self.hi - theta))
+                return float(-np.log(self._hi - theta))
             if self.kind == "logit":
-                return float(np.log(theta - self.lo) - np.log(self.hi - theta))
+                return float(
+                    np.log(theta - self._lo) - np.log(self._hi - theta)
+                )
         return float(theta)
 
     def from_u(self, u: float) -> float:
+        if self.held:
+            # Held to the space: at or beyond the edge's end of the
+            # coordinate the parameter is the edge exactly (the
+            # exponential there is ``s`` less its rounding, not 0)
+            s_lo, s_hi = self.edges
+            if s_lo is not None and u <= self.ends[0]:
+                return self.lo
+            if s_hi is not None and u >= self.ends[1]:
+                return self.hi
+            return float(min(max(self._from_u(u), self.lo), self.hi))
+        return self._from_u(u)
+
+    def _from_u(self, u: float) -> float:
         # Plain numpy where the exponential cannot overflow: the searches
         # map every point they evaluate, and autograd's wrapper and the
         # error state took longer than the exponential (#519).
         if self.kind == "log" and u < _LN_MAX:
-            return float(self.lo + onp.exp(u))
+            return float(self._lo + onp.exp(u))
         if self.kind == "neglog" and -u < _LN_MAX:
-            return float(self.hi - onp.exp(-u))
+            return float(self._hi - onp.exp(-u))
         with np.errstate(all="ignore"):
             if self.kind == "log":
-                return float(self.lo + np.exp(u))
+                return float(self._lo + np.exp(u))
             if self.kind == "neglog":
-                return float(self.hi - np.exp(-u))
+                return float(self._hi - np.exp(-u))
             if self.kind == "logit":
-                return float(self.lo + (self.hi - self.lo) * expit(u))
+                return float(self._lo + (self._hi - self._lo) * expit(u))
         return float(u)
 
     def slope(self, theta: float) -> float:
         """d theta / d u at ``theta``."""
         if self.kind == "log":
-            return float(theta - self.lo)
+            return float(theta - self._lo)
         if self.kind == "neglog":
-            return float(self.hi - theta)
+            return float(self._hi - theta)
         if self.kind == "logit":
             return float(
-                (theta - self.lo) * (self.hi - theta) / (self.hi - self.lo)
+                (theta - self._lo) * (self._hi - theta) / (self._hi - self._lo)
             )
         return 1.0
 
