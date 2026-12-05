@@ -133,15 +133,31 @@ bootstrap studies 62.
   0.903 to 0.987 (mean 0.949). The 16 outside, in 12 studies: ``df`` at
   the median of the one-parameter families (Exponential 0.908 to 0.911
   on censored and truncated data, Rayleigh 0.906 and 0.918, Geometric
-  0.890 and 0.904, Poisson 1.000; #1587); the Gamma's 10% quantile and
+  0.890 and 0.904; #1587), and the Poisson's (1.000: a design gap,
+  below); the Gamma's 10% quantile and
   density there on truncated data (0.905 and 0.916; #1586); the
   BetaGeometric's mean on right-censored data (0.893; #1588); and the
-  Beta4's four parameters (0.680 to 0.827; #1589).
+  Beta4's four parameters (0.680 to 0.827; #1589: not only the edge
+  ``alpha`` = 2 is on, as ``b``, with the regular ``beta`` = 3, covers
+  0.740).
 - Likelihood ratio (33 studies, 706 cells): 683 inside tolerance,
   covering 0.910 to 0.977 (mean 0.947). Outside: all 21 cells of the
   Uniform (0.533 to 0.837: the critical value is a chi-square(1)'s for
   an end of the support; #1584), and the Poisson's ``df`` at the median
-  (no fault of the bound; see ``SHORTFALL``).
+  (0.113 and 0.160: a design gap, below).
+
+*A design gap: the Poisson's* ``df`` *at the median.* The Poisson's
+truth is ``mu`` = 5 and its median is 5, so that cell's truth is the
+mass at its own mean: the truth is at the mass's maximum over ``mu``.
+The estimate of it is then never above the truth, a correct upper
+bound is that maximum itself, and whether the truth is "inside" is
+decided by rounding (the likelihood-ratio bound was within an ulp or
+the search's tolerance of it, 7e-12 below on a sample checked). The
+four cells (Wald 1.000 twice; likelihood ratio 0.113 and 0.160) say
+nothing about either bound's coverage. They stay, as the truth and the
+comparison were fixed before the run, recorded in ``SHORTFALL`` as a
+design gap and not under #1587; a truth off the whole numbers would
+make the cell informative, which is the maintainer's to choose.
 - Bootstrap (6 studies, 246 cells at 90% and 95%): the five studies of
   the Weibull, Exponential, Rayleigh and Normal are inside tolerance in
   every cell (0.850 to 0.917 at 90%, mean 0.898; 0.923 to 0.967 at 95%,
@@ -550,131 +566,144 @@ def _save(cells, name):
 
 
 # Known shortfalls, by (family, data, method): the reason, with the numbers
-# and the issue, and the cells (target, level) outside their tolerance on
-# the first full run (5 December 2026). Each is a strict expected failure
-# while exactly those cells are outside: never met by a change of seed,
-# replicate count or tolerance.
+# and the issue, and the cells outside their tolerance on the first full
+# run (5 December 2026) as (target, level, the coverage then). Each is a
+# strict expected failure while exactly those cells are outside and none
+# has fallen by more than its tolerance below its recorded coverage: never
+# met by a change of seed, replicate count or tolerance. A recorded
+# coverage of None is a cell decided by rounding (a design gap, see its
+# reason), which has no such floor.
 SHORTFALL: dict = {
     ("Beta4", "complete", "wald"): (
         "#1589: the Wald bounds on the parameters covered 0.827 (alpha), "
-        "0.790 (beta), 0.680 (a) and 0.740 (b), every miss on the side of a "
-        "narrower support and smaller shapes; alpha = 2 is on the edge of "
-        "where an end of the support is a regular parameter. The bounds on "
-        "the 21 functions covered 0.903 to 0.963",
+        "0.790 (beta), 0.680 (a) and 0.740 (b), every miss on the side of a"
+        " narrower support and smaller shapes; alpha = 2 is on the edge of "
+        "where an end of the support is a regular parameter, but that is "
+        "not the whole story: b, whose shape beta = 3 is regular, covered "
+        "no better than a. The bounds on the 21 functions covered 0.903 to "
+        "0.963",
         (
-            ("param:alpha", 0.95),
-            ("param:beta", 0.95),
-            ("param:a", 0.95),
-            ("param:b", 0.95),
+            ("param:alpha", 0.95, 0.8267),
+            ("param:beta", 0.95, 0.79),
+            ("param:a", 0.95, 0.68),
+            ("param:b", 0.95, 0.74),
         ),
     ),
     ("BetaGeometric", "right", "wald"): (
-        "#1588: the Wald mean_cb on right-censored data covered 0.893, every"
-        " miss with the mean above the bound (0.107): the mean, (a + b - 1) "
-        "/ (a - 1), has a pole at a = 1 that a symmetric interval on its log"
-        " does not follow; the likelihood-ratio bound covers 0.970 (other "
-        "seeds)",
-        (("mean", 0.95),),
+        "#1588: the Wald mean_cb on right-censored data covered 0.893, "
+        "every miss with the mean above the bound (0.107): the mean, (a + b"
+        " - 1) / (a - 1), has a pole at a = 1 that a symmetric interval on "
+        "its log does not follow; the likelihood-ratio bound covers 0.970 "
+        "(other seeds)",
+        (("mean", 0.95, 0.8933),),
     ),
     ("Exponential", "interval", "wald"): (
         "#1587: the Wald bound on df is the delta method on its log, whose "
         "width goes to 0 where df is stationary in the parameter, as it "
-        "nearly is at the median of a one-parameter family; df at the median"
-        " covered 0.909 (0.085 with the truth below the bound, 0.006 above);"
-        " the likelihood-ratio bound is nominal",
-        (("df@0.5", 0.95),),
+        "nearly is at the median of a one-parameter family; df at the "
+        "median covered 0.909 (0.085 with the truth below the bound, 0.006 "
+        "above); the likelihood-ratio bound is nominal",
+        (("df@0.5", 0.95, 0.909),),
     ),
     ("Exponential", "right", "wald"): (
         "#1587: the Wald bound on df is the delta method on its log, whose "
         "width goes to 0 where df is stationary in the parameter, as it "
-        "nearly is at the median of a one-parameter family; df at the median"
-        " covered 0.908 (0.088 with the truth below the bound, 0.004 above);"
-        " the likelihood-ratio bound is nominal",
-        (("df@0.5", 0.95),),
+        "nearly is at the median of a one-parameter family; df at the "
+        "median covered 0.908 (0.088 with the truth below the bound, 0.004 "
+        "above); the likelihood-ratio bound is nominal",
+        (("df@0.5", 0.95, 0.908),),
     ),
     ("Exponential", "truncated", "wald"): (
         "#1587: the Wald bound on df is the delta method on its log, whose "
         "width goes to 0 where df is stationary in the parameter, as it "
-        "nearly is at the median of a one-parameter family; df at the median"
-        " covered 0.911 (0.08 with the truth below the bound, 0.009 above); "
-        "the likelihood-ratio bound is nominal",
-        (("df@0.5", 0.95),),
+        "nearly is at the median of a one-parameter family; df at the "
+        "median covered 0.911 (0.08 with the truth below the bound, 0.009 "
+        "above); the likelihood-ratio bound is nominal",
+        (("df@0.5", 0.95, 0.911),),
     ),
     ("Gamma", "truncated", "wald"): (
         "#1586: on left-truncated data the Wald bounds on the lower tail "
-        "miss on one side at n = 100: quantile_cb(0.1) covered 0.905 (0.095 "
-        "with the truth below the bound, none above) and df at the 10% "
+        "miss on one side at n = 100: quantile_cb(0.1) covered 0.905 (0.095"
+        " with the truth below the bound, none above) and df at the 10% "
         "quantile 0.916 (0.067, 0.017); the likelihood-ratio bounds on the "
         "same design cover 0.953 and 0.980, and the Wald bounds 0.946 and "
         "0.939 at n = 400 (other seeds)",
         (
-            ("df@0.1", 0.95),
-            ("quantile@0.1", 0.95),
+            ("df@0.1", 0.95, 0.916),
+            ("quantile@0.1", 0.95, 0.905),
         ),
     ),
     ("Geometric", "complete", "wald"): (
-        "#1587: the Wald bound on df is the delta method on its log (logit),"
-        " whose width goes to 0 where df is stationary in the parameter, as "
-        "it nearly is at the median of a one-parameter family; df at the "
-        "median covered 0.904 (0.093 with the truth below the bound, 0.003 "
-        "above); the likelihood-ratio bound is nominal",
-        (("df@0.5", 0.95),),
+        "#1587: the Wald bound on df is the delta method on its log "
+        "(logit), whose width goes to 0 where df is stationary in the "
+        "parameter, as it nearly is at the median of a one-parameter "
+        "family; df at the median covered 0.904 (0.093 with the truth below"
+        " the bound, 0.003 above); the likelihood-ratio bound is nominal",
+        (("df@0.5", 0.95, 0.904),),
     ),
     ("Geometric", "right", "wald"): (
-        "#1587: the Wald bound on df is the delta method on its log (logit),"
-        " whose width goes to 0 where df is stationary in the parameter, as "
-        "it nearly is at the median of a one-parameter family; df at the "
-        "median covered 0.89 (0.107 with the truth below the bound, 0.003 "
-        "above); the likelihood-ratio bound is nominal",
-        (("df@0.5", 0.95),),
+        "#1587: the Wald bound on df is the delta method on its log "
+        "(logit), whose width goes to 0 where df is stationary in the "
+        "parameter, as it nearly is at the median of a one-parameter "
+        "family; df at the median covered 0.89 (0.107 with the truth below "
+        "the bound, 0.003 above); the likelihood-ratio bound is nominal",
+        (("df@0.5", 0.95, 0.89),),
     ),
     ("Poisson", "complete", "lr"): (
-        "no fault of the bound (see #1587): the truth, the Poisson mass at 5"
-        " with mu = 5, is the largest value df(5) takes over mu, and the "
-        "likelihood-ratio upper bound is that maximum found to the search's "
-        "tolerance (7e-12 below it on a sample checked), so the exact "
-        "comparison counts a miss whenever the interval on mu holds 5: "
-        "covered 0.1133 (0.8867 with the truth above the bound)",
-        (("df@0.5", 0.95),),
+        "design gap, not a shortfall of the bound: the truth is at the "
+        "mass's maximum (df at the median, 5, is the Poisson mass at its "
+        "own mean, the largest value it takes over mu); the likelihood-"
+        "ratio upper bound is that maximum to within an ulp or the search's"
+        " tolerance, so the comparison is decided by rounding: covered "
+        "0.1133 (0.8867 with the truth above the bound). Uninformative by "
+        "the study's choice of truth, which stays as fixed; the comparison "
+        "is left as it is",
+        (("df@0.5", 0.95, None),),
     ),
     ("Poisson", "complete", "wald"): (
-        "#1587: df at the median, 5, is the Poisson mass at its own mean, "
-        "the largest value it takes over mu, so the estimate is never above "
-        "the truth and the Wald bound, whose width goes to 0 there, covered "
-        "1.000 (tolerance to 0.981)",
-        (("df@0.5", 0.95),),
+        "design gap, not a shortfall of the bound: the truth is at the "
+        "mass's maximum (df at the median, 5, is the Poisson mass at its "
+        "own mean, the largest value it takes over mu), so the estimate is "
+        "never above it and the cell cannot show the level; the Wald bound "
+        "covered 1.000 (tolerance to 0.981). Uninformative by the study's "
+        "choice of truth, which stays as fixed",
+        (("df@0.5", 0.95, 1.0),),
     ),
     ("Poisson", "right", "lr"): (
-        "no fault of the bound (see #1587): the truth, the Poisson mass at 5"
-        " with mu = 5, is the largest value df(5) takes over mu, and the "
-        "likelihood-ratio upper bound is that maximum found to the search's "
-        "tolerance (7e-12 below it on a sample checked), so the exact "
-        "comparison counts a miss whenever the interval on mu holds 5: "
-        "covered 0.16 (0.84 with the truth above the bound)",
-        (("df@0.5", 0.95),),
+        "design gap, not a shortfall of the bound: the truth is at the "
+        "mass's maximum (df at the median, 5, is the Poisson mass at its "
+        "own mean, the largest value it takes over mu); the likelihood-"
+        "ratio upper bound is that maximum to within an ulp or the search's"
+        " tolerance, so the comparison is decided by rounding: covered 0.16"
+        " (0.84 with the truth above the bound). Uninformative by the "
+        "study's choice of truth, which stays as fixed; the comparison is "
+        "left as it is",
+        (("df@0.5", 0.95, None),),
     ),
     ("Poisson", "right", "wald"): (
-        "#1587: df at the median, 5, is the Poisson mass at its own mean, "
-        "the largest value it takes over mu, so the estimate is never above "
-        "the truth and the Wald bound, whose width goes to 0 there, covered "
-        "1.000 (tolerance to 0.981)",
-        (("df@0.5", 0.95),),
+        "design gap, not a shortfall of the bound: the truth is at the "
+        "mass's maximum (df at the median, 5, is the Poisson mass at its "
+        "own mean, the largest value it takes over mu), so the estimate is "
+        "never above it and the cell cannot show the level; the Wald bound "
+        "covered 1.000 (tolerance to 0.981). Uninformative by the study's "
+        "choice of truth, which stays as fixed",
+        (("df@0.5", 0.95, 1.0),),
     ),
     ("Rayleigh", "complete", "wald"): (
         "#1587: the Wald bound on df is the delta method on its log, whose "
         "width goes to 0 where df is stationary in the parameter, as it "
-        "nearly is at the median of a one-parameter family; df at the median"
-        " covered 0.918 (0.079 with the truth below the bound, 0.003 above);"
-        " the likelihood-ratio bound is nominal",
-        (("df@0.5", 0.95),),
+        "nearly is at the median of a one-parameter family; df at the "
+        "median covered 0.918 (0.079 with the truth below the bound, 0.003 "
+        "above); the likelihood-ratio bound is nominal",
+        (("df@0.5", 0.95, 0.918),),
     ),
     ("Rayleigh", "right", "wald"): (
         "#1587: the Wald bound on df is the delta method on its log, whose "
         "width goes to 0 where df is stationary in the parameter, as it "
-        "nearly is at the median of a one-parameter family; df at the median"
-        " covered 0.906 (0.091 with the truth below the bound, 0.003 above);"
-        " the likelihood-ratio bound is nominal",
-        (("df@0.5", 0.95),),
+        "nearly is at the median of a one-parameter family; df at the "
+        "median covered 0.906 (0.091 with the truth below the bound, 0.003 "
+        "above); the likelihood-ratio bound is nominal",
+        (("df@0.5", 0.95, 0.906),),
     ),
     ("Uniform", "complete", "bootstrap"): (
         "#1585: every refit's ends are inside the estimate's, so the "
@@ -682,38 +711,38 @@ SHORTFALL: dict = {
         "0.000), and 32 of the 42 cells are outside tolerance; the ten "
         "inside are at the median, the 50% quantile and the restricted mean",
         (
-            ("param:a", 0.9),
-            ("param:b", 0.9),
-            ("sf@0.1", 0.9),
-            ("sf@0.9", 0.9),
-            ("ff@0.1", 0.9),
-            ("ff@0.9", 0.9),
-            ("Hf@0.1", 0.9),
-            ("Hf@0.9", 0.9),
-            ("hf@0.1", 0.9),
-            ("hf@0.5", 0.9),
-            ("hf@0.9", 0.9),
-            ("df@0.1", 0.9),
-            ("df@0.5", 0.9),
-            ("df@0.9", 0.9),
-            ("quantile@0.1", 0.9),
-            ("mrl", 0.9),
-            ("param:a", 0.95),
-            ("param:b", 0.95),
-            ("sf@0.1", 0.95),
-            ("sf@0.9", 0.95),
-            ("ff@0.1", 0.95),
-            ("ff@0.9", 0.95),
-            ("Hf@0.1", 0.95),
-            ("Hf@0.9", 0.95),
-            ("hf@0.1", 0.95),
-            ("hf@0.5", 0.95),
-            ("hf@0.9", 0.95),
-            ("df@0.1", 0.95),
-            ("df@0.5", 0.95),
-            ("df@0.9", 0.95),
-            ("quantile@0.1", 0.95),
-            ("mrl", 0.95),
+            ("param:a", 0.9, 0.0),
+            ("param:b", 0.9, 0.0),
+            ("sf@0.1", 0.9, 0.33),
+            ("sf@0.9", 0.9, 0.36),
+            ("ff@0.1", 0.9, 0.33),
+            ("ff@0.9", 0.9, 0.36),
+            ("Hf@0.1", 0.9, 0.33),
+            ("Hf@0.9", 0.9, 0.36),
+            ("hf@0.1", 0.9, 0.0),
+            ("hf@0.5", 0.9, 0.0),
+            ("hf@0.9", 0.9, 0.0),
+            ("df@0.1", 0.9, 0.0),
+            ("df@0.5", 0.9, 0.0),
+            ("df@0.9", 0.9, 0.0033),
+            ("quantile@0.1", 0.9, 0.33),
+            ("mrl", 0.9, 0.0),
+            ("param:a", 0.95, 0.0),
+            ("param:b", 0.95, 0.0),
+            ("sf@0.1", 0.95, 0.3533),
+            ("sf@0.9", 0.95, 0.4),
+            ("ff@0.1", 0.95, 0.3533),
+            ("ff@0.9", 0.95, 0.4),
+            ("Hf@0.1", 0.95, 0.3533),
+            ("Hf@0.9", 0.95, 0.4),
+            ("hf@0.1", 0.95, 0.0),
+            ("hf@0.5", 0.95, 0.0),
+            ("hf@0.9", 0.95, 0.0),
+            ("df@0.1", 0.95, 0.0),
+            ("df@0.5", 0.95, 0.0),
+            ("df@0.9", 0.95, 0.0067),
+            ("quantile@0.1", 0.95, 0.3533),
+            ("mrl", 0.95, 0.0),
         ),
     ),
     ("Uniform", "complete", "lr"): (
@@ -722,27 +751,27 @@ SHORTFALL: dict = {
         "bounds on a and b covered 0.830 and 0.837 (1 - exp(-3.84 / 2) = "
         "0.853 in the limit), and the 21 cells 0.533 to 0.837",
         (
-            ("param:a", 0.95),
-            ("param:b", 0.95),
-            ("sf@0.1", 0.95),
-            ("sf@0.5", 0.95),
-            ("sf@0.9", 0.95),
-            ("ff@0.1", 0.95),
-            ("ff@0.5", 0.95),
-            ("ff@0.9", 0.95),
-            ("Hf@0.1", 0.95),
-            ("Hf@0.5", 0.95),
-            ("Hf@0.9", 0.95),
-            ("hf@0.1", 0.95),
-            ("hf@0.5", 0.95),
-            ("hf@0.9", 0.95),
-            ("df@0.1", 0.95),
-            ("df@0.5", 0.95),
-            ("df@0.9", 0.95),
-            ("quantile@0.1", 0.95),
-            ("quantile@0.5", 0.95),
-            ("mean", 0.95),
-            ("cs", 0.95),
+            ("param:a", 0.95, 0.83),
+            ("param:b", 0.95, 0.8367),
+            ("sf@0.1", 0.95, 0.8333),
+            ("sf@0.5", 0.95, 0.8267),
+            ("sf@0.9", 0.95, 0.8267),
+            ("ff@0.1", 0.95, 0.8333),
+            ("ff@0.5", 0.95, 0.8267),
+            ("ff@0.9", 0.95, 0.8267),
+            ("Hf@0.1", 0.95, 0.8333),
+            ("Hf@0.5", 0.95, 0.8267),
+            ("Hf@0.9", 0.95, 0.8267),
+            ("hf@0.1", 0.95, 0.8367),
+            ("hf@0.5", 0.95, 0.8367),
+            ("hf@0.9", 0.95, 0.8367),
+            ("df@0.1", 0.95, 0.5333),
+            ("df@0.5", 0.95, 0.5333),
+            ("df@0.9", 0.95, 0.5333),
+            ("quantile@0.1", 0.95, 0.8333),
+            ("quantile@0.5", 0.95, 0.8267),
+            ("mean", 0.95, 0.8267),
+            ("cs", 0.95, 0.8367),
         ),
     ),
 }
@@ -786,11 +815,28 @@ def _check(name, data, method):
     # cells are outside their tolerance: another cell failing, or one of
     # them passing, fails the test.
     reason, known = SHORTFALL[(name, data, method)]
+    listed = {(target, level) for target, level, _ in known}
     failed = {(c["target"], c["level"]) for c in cells if not c["ok"]}
-    assert failed == set(known), (
+    assert failed == listed, (
         f"the cells outside their tolerance are {sorted(failed)}, and the "
-        f"known shortfall is {sorted(known)}: a cell that now passes "
+        f"known shortfall is {sorted(listed)}: a cell that now passes "
         "leaves SHORTFALL, and a new one is investigated.\n" + "\n".join(bad)
+    )
+    # A listed cell that has got worse is a failure too: its coverage
+    # may not fall by more than its tolerance below what was recorded.
+    now = {(c["target"], c["level"]): c for c in cells}
+    worse = [
+        "{} at {:.0%}: {:.4f}, recorded {:.4f} (tolerance {:.4f})".format(
+            target, level, cell["coverage"], recorded, cell["tolerance"]
+        )
+        for target, level, recorded in known
+        if recorded is not None
+        for cell in [now[(target, level)]]
+        if cell["coverage"] < recorded - cell["tolerance"]
+    ]
+    assert not worse, (
+        "a known shortfall has got worse by more than its tolerance:\n"
+        + "\n".join(worse)
     )
     raise KnownShortfall(reason)
 
