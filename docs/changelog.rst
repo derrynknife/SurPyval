@@ -83,6 +83,35 @@ v0.32 (unreleased)
   ``qf(0.2)`` 8.308 → 9.383; and its 80% one-sided bands at t = 9, 13
   and 18 move in likewise (``sf(18)`` upper 0.610 → 0.271). Each is now
   the first crossing of the function's profile from the estimate.
+- A likelihood-ratio bound found by the band searches (``method="lr"``
+  on ``param_cb``, ``cb``, ``quantile_cb``, ``mean_cb`` and the other
+  summary bounds of the regression, frailty, zero-inflated and offset
+  models) could stop short of a point the searches had themselves
+  evaluated inside the likelihood region: an offset Exponential's 95%
+  upper bound on ``ff`` at one of its times was 0.3050, where a point of
+  the region on the way has 0.3179. The bound is now never short of the
+  most extreme such point (deviance at most the critical value, on the
+  model's support and in the box of the parameters' intervals) that the
+  straight line from the estimate reaches without leaving the region,
+  settled onto the boundary from there as from the answer, the further
+  of the two kept. Where that bound is still well inside the region (by
+  more than 1e-3 of deviance), it warns that the search did not converge
+  there. A side whose searches failed is still ``nan``, with its warning.
+  Every move is outward. On the conformance fixtures: an offset
+  Exponential's 95% bands (``ff`` upper 0.3050 → 0.3179, ``sf`` lower
+  0.6950 → 0.6821 at that time) and its 99% lower bound on a quantile
+  (10.04240 → 10.04219). (The frailty models' bounds that this moved
+  out, where their frailty variance is estimated at 0, are taken
+  further out by the edge coordinate below, and are its.) At 1e-10 the
+  searches' paths, and so the points they pass, depend on the platform's
+  arithmetic and on BLAS's threads, and the bounds that move there move
+  by different amounts on different machines (on Python 3.11, scipy
+  1.17.1 and numpy 2.4.6 with one thread: a WeibullAH's lower bound on
+  ``coef_1`` -0.0127 → -0.0472, its one-sided upper bound on the mean
+  37.33 → 1.8e308, the largest float, where the region reaches
+  parameters whose hazard is negative at the row's covariates and the
+  mean is taken as infinite; a WeibullZeroInflated's lower bound on its
+  mean 1.888 → 1.801).
 - The likelihood-ratio intervals and bands (``method="lr"``) of a model
   whose parameter is estimated on the edge of its space, such as a
   frailty variance of 0 (no frailty in the data), stopped short. The
