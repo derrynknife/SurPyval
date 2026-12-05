@@ -637,6 +637,35 @@ _NAMED: tuple[Group, ...] = (
         workers="2",
         job_timeout=50,
     ),
+    # Every bound of the plain parametric families, by every method
+    # (test_coverage_plain_families.py): each study runs its replicates
+    # on every core, so without xdist. Not yet timed on a runner: on
+    # three busy local cores (5 December 2026) the Wald studies and the
+    # probability models took WALD minutes, the likelihood-ratio
+    # studies LR and the bootstrap studies BOOT.
+    Group(
+        "plain-families-wald",
+        (_c("test_coverage_plain_families.py"),),
+        workers="0",
+        job_timeout=120,
+    ),
+    Group(
+        "plain-families-lr",
+        (
+            _c(
+                "test_coverage_plain_families.py::"
+                "test_likelihood_ratio_coverage"
+            ),
+        ),
+        workers="0",
+        job_timeout=180,
+    ),
+    Group(
+        "plain-families-bootstrap",
+        (_c("test_coverage_plain_families.py::test_bootstrap_coverage"),),
+        workers="0",
+        job_timeout=120,
+    ),
     # The two longest studies, which ran weekly from 28 November to
     # 2 December 2026 and are back in the release run (the maintainer's
     # decision of 2 December 2026), each with the most a job can have.
