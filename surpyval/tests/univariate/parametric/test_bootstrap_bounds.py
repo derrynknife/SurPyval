@@ -350,7 +350,7 @@ def test_no_covariance_refusal_says_which_bounds_to_use():
         # at the estimate)
         assert "method='lr'" in message and "bootstrap" not in message
         # ... and says that bound is short of its level on a Uniform
-        assert "#1584" in message
+        assert "covers less than its level" in message
     assert np.all(np.isfinite(m.cb([5.0], method="lr")))
     # A bound with no bootstrap does not send a Uniform to its Wald
     # bound, which it does not have.
