@@ -10,3 +10,4 @@ test_bootstrap_coverage[LogNormal-complete] rc=0 seconds=734
 test_bootstrap_coverage[LogNormal-right] rc=0 seconds=1130
 test_bootstrap_coverage[LogNormal-truncated] rc=0 seconds=2048
 test_bootstrap_coverage[Gamma-complete] rc=0 seconds=1429
+test_bootstrap_coverage[Gamma-right] rc=0 seconds=2187
