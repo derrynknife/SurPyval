@@ -13,6 +13,14 @@ v0.32 (unreleased)
 
 **Fixed.**
 
+- The confidence bounds of a gamma or Wiener wear process
+  (``GammaProcessModel.cb``, ``WienerProcessModel.cb``, and so a
+  fitted process's) hold their digits where the chance of having
+  reached the limit is very small or very near 1. The delta method
+  differenced ``sf``, which near 1 is rounding noise once ``ff`` falls
+  below about 1e-9, so a band could read 1 (or 0) at isolated times
+  there; it now differences whichever of ``sf`` and ``ff`` is smaller.
+  Elsewhere the bounds are unchanged to rounding.
 - ``mean_cb(method="bootstrap")`` and ``cs_cb(method="bootstrap")`` of a
   parametric model, which have no bootstrap bound, say so and what to do
   instead: use ``method="wald"`` or ``"lr"``, or take the percentiles of
