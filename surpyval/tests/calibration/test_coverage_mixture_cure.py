@@ -71,8 +71,18 @@ def _wald(r):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = sp.WeibullMixtureCure.fit(x, Z, c=c)
-        bounds = np.array([model.param_cb(n) for n in model.parameter_names])
-        band = np.ravel(model.cb([QUERY[0]], QUERY[1]))
+        try:
+            bounds = np.array(
+                [model.param_cb(n) for n in model.parameter_names]
+            )
+            band = np.ravel(model.cb([QUERY[0]], QUERY[1]))
+        except ValueError as error:
+            # A refit whose share that can ever fail ran to its limit has
+            # no Wald bounds (refused): a failed interval, a miss.
+            if "No Wald bounds" not in str(error):
+                raise
+            k = len(model.parameter_names)
+            bounds, band = np.full((k, 2), np.nan), np.full(2, np.nan)
     return bounds[:, 0], bounds[:, 1], band
 
 
