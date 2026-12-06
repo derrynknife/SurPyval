@@ -701,9 +701,7 @@ def _one_blas_thread():
     """One BLAS thread where ``threadpoolctl`` is installed (it comes
     with scikit-learn); the environment's threads otherwise."""
     try:
-        from threadpoolctl import (  # type: ignore[import-untyped]
-            threadpool_limits,
-        )
+        from threadpoolctl import threadpool_limits
     except ImportError:  # pragma: no cover
         return contextlib.nullcontext()
     return threadpool_limits(limits=1, user_api="blas")
