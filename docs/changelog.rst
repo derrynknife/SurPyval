@@ -1,8 +1,12 @@
 Changelog
 =========
 
-v0.32 (unreleased)
-------------------
+v0.32 (6 December 2026)
+-----------------------
+
+**Upgrading from 0.31.** The one name 0.31 deprecated is removed (see
+**Removed**). The wear-process bounds and ``aic_c()`` (under **Changed**
+and **Fixed**) are the results that change on purpose.
 
 **Added.**
 
@@ -29,6 +33,13 @@ v0.32 (unreleased)
   ``DiscreteTimeRegression`` is ``nan`` where the small-sample
   correction is undefined (``n <= k + 1``), as on every other model
   (``corrected_aic``); it was ``inf``. Elsewhere the values are the same.
+
+**Removed.**
+
+- ``Dabrowska.fit(..., estimator="volterra")``, deprecated in v0.31:
+  use ``estimator="prentice-cai"``, the same estimate. The old name is
+  refused, saying so (R ``mhazard``'s "volterra" is a different
+  estimate, which SurPyval does not offer).
 
 **Fixed.**
 

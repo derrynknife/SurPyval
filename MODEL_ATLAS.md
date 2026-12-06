@@ -6,7 +6,7 @@
 > under "Gaps" and "Remaining gaps" below. Keep it as a map for placing new
 > models consistently and for seeing what the full landscape looks like; do
 > not treat a gap as work that is scheduled. Last brought up to date with
-> `dev` on 1 Dec 2026 (v0.31).
+> `dev` on 6 Dec 2026 (v0.32).
 
 Every model is fully specified by picking one value on each of the orthogonal
 axes below.
