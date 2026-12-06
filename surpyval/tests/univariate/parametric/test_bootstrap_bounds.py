@@ -128,8 +128,24 @@ def test_645_what_cannot_be_resampled_is_refused(build, match):
 
 def test_645_bootstrap_is_refused_where_not_offered():
     m = W.fit(W.random(30, 10, 3, random_state=5))
-    with pytest.raises(ValueError, match="method"):
-        m.mean_cb(method="bootstrap")
+    # The refusal says why, what to use instead, and how to get the
+    # interval from the model's own refits (principles 2 and 22).
+    for call, value in (
+        (lambda: m.mean_cb(method="bootstrap"), "mean()"),
+        (lambda: m.cs_cb(1.0, 8.0, method="Bootstrap"), "cs(x, given)"),
+    ):
+        with pytest.raises(ValueError) as refusal:
+            call()
+        message = str(refusal.value)
+        assert "has no bootstrap bound" in message
+        assert "method='wald'" in message and "method='lr'" in message
+        assert "model.bootstrap(n_boot, random_state)" in message
+        assert f"m.{value} for m in boot.models" in message
+    # ... and what it points to works
+    boot = m.bootstrap(20, random_state=1)
+    means = [refit.mean() for refit in boot.models]
+    assert len(means) == 20 and np.all(np.isfinite(means))
+    assert np.all(np.isfinite([r.cs(1.0, 8.0) for r in boot.models]))
 
 
 def test_645_gamma_wald_refusal_points_at_the_bootstrap(offset_model):
@@ -311,3 +327,83 @@ def test_286_plain_and_offset_bounds_stay_percentile(offset_model):
     _boot(offset_model.quantile_cb, [0.1], random_state=11)
     assert offset_model._bootstrap_refits[(40, 11)].jack is None
     assert not boot._accelerated(offset_model)
+
+
+def test_no_covariance_refusal_says_which_bounds_to_use():
+    """A maximum likelihood fit with no covariance (the Uniform, #460)
+    refuses its Wald bounds saying why and which bounds it has
+    (principles 2 and 22), and those work."""
+    x = np.linspace(2.0, 15.0, 40)
+    m = surv.Uniform.fit(x)
+    for call in (
+        lambda: m.cb([5.0]),
+        lambda: m.param_cb("a"),
+        lambda: m.quantile_cb(0.5),
+        lambda: m.mean_cb(),
+    ):
+        with pytest.raises(ValueError) as refusal:
+            call()
+        message = str(refusal.value)
+        assert "no parameter covariance" in message
+        assert "sample's extremes" in message
+        # (not the bootstrap, whose intervals on a Uniform's ends stop
+        # at the estimate)
+        assert "method='lr'" in message and "bootstrap" not in message
+        # ... and says that bound is short of its level on a Uniform
+        assert "#1584" in message
+    assert np.all(np.isfinite(m.cb([5.0], method="lr")))
+    # A bound with no bootstrap does not send a Uniform to its Wald
+    # bound, which it does not have.
+    with pytest.raises(ValueError) as refusal:
+        m.mean_cb(method="bootstrap")
+    assert "method='wald'" not in str(refusal.value)
+    assert "method='lr'" in str(refusal.value)
+    assert np.all(np.isfinite(m.mean_cb(method="lr")))
+    # A model built from its parameters has no data to bound with, and
+    # keeps the plain refusal.
+    with pytest.raises(ValueError) as refusal:
+        surv.Weibull.from_params([10.0, 2.0]).covariance()
+    assert "method='lr'" not in str(refusal.value)
+
+
+def test_discrete_quantile_cb_bootstrap_refusal_says_why():
+    """quantile_cb refuses the bootstrap of a discrete fit as cb and
+    param_cb do: saying it is for continuous distributions, and what to
+    use."""
+    m = surv.Poisson.fit([3, 5, 4, 6, 5, 7, 2, 5, 4, 6])
+    messages = []
+    for call in (
+        lambda: m.quantile_cb(0.5, method="bootstrap"),
+        lambda: m.cb([5], method="bootstrap"),
+        lambda: m.param_cb("mu", method="bootstrap"),
+    ):
+        with pytest.raises(ValueError) as refusal:
+            call()
+        messages.append(str(refusal.value))
+    assert len(set(messages)) == 1
+    assert "continuous distributions" in messages[0]
+    assert "method='wald' or method='lr'" in messages[0]
+
+
+def test_no_covariance_refusal_of_a_weighted_fit_names_what_it_takes():
+    """A weighted fit refuses the likelihood-ratio bounds, so with no
+    covariance its refusal names the bootstrap alone, which works."""
+    x = np.linspace(1.0, 20.0, 30)
+    m = surv.Weibull.fit(x, w=np.linspace(0.5, 1.5, 30))
+    m._covariance = None
+    m.hess_inv = None
+    with pytest.raises(ValueError) as refusal:
+        m.cb([5.0])
+    message = str(refusal.value)
+    assert "method='bootstrap'" in message and "method='lr'" not in message
+    with pytest.raises(ValueError, match="weights"):
+        m.cb([5.0], method="lr")
+    boot = dict(method="bootstrap", n_boot=10, random_state=1)
+    assert np.all(np.isfinite(m.cb([5.0], **boot)))
+    # A weighted discrete fit has neither: the plain refusal.
+    d = surv.Poisson.fit([3, 5, 4, 6, 5, 7], w=[1.0, 2.0, 1.0, 1.5, 1.0, 2.0])
+    d._covariance = None
+    d.hess_inv = None
+    with pytest.raises(ValueError) as refusal:
+        d.cb([5])
+    assert "method=" not in str(refusal.value)

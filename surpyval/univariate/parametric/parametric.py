@@ -2993,12 +2993,7 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         self._check_summary_cb(alpha_ci, bound, "cs_cb")
         check_option("on", on, ("sf", "ff", "Hf"))
-        if isinstance(method, str) and method.lower() == "bootstrap":
-            raise ValueError(
-                "cs_cb has no bootstrap bound: use method='wald' (the "
-                "default) or method='lr', or bound(...) the refits of "
-                "bootstrap() and take each one's cs(x, given)."
-            )
+        self._refuse_bootstrap_summary("cs_cb", method, "cs(x, given)")
         self._refuse_hr_bound("cs_cb", method)
         self._refuse_weighted_method(method)
         xs, gs = np.broadcast_arrays(
@@ -3956,6 +3951,11 @@ class Parametric(
             )
         if self.dist.discrete:
             self._refuse_weighted_method(method)
+            if isinstance(method, str) and method.lower() == "bootstrap":
+                # The refusal of cb and param_cb, which says why
+                from . import _bootstrap
+
+                _bootstrap.check_resamplable(self)
             self._is_lr(method)  # checks the name
             return self._quantile_cb_discrete(probs, alpha_ci, bound, method)
         self._refuse_weighted_method(method, bootstrap=True)
@@ -4003,7 +4003,9 @@ class Parametric(
             parameters' likelihood region (with an offset, a limited
             failure population or zero inflation, over every fitted
             parameter; a limited failure population's upper bound is
-            ``inf``).
+            ``inf``). There is no bootstrap of it: use ``method='lr'``,
+            or ``bootstrap()`` and the percentiles of each refit's
+            ``mean()``.
 
         Returns
         -------
@@ -4032,6 +4034,7 @@ class Parametric(
         """
         check_alpha_ci(alpha_ci)
         self._check_summary_cb(alpha_ci, bound, "mean_cb")
+        self._refuse_bootstrap_summary("mean_cb", method, "mean()")
         if self.lfp_p < 1:
             # A fraction 1 - p never fails: E[T] is infinite (#404).
             inf = np.inf
@@ -4697,6 +4700,24 @@ class Parametric(
             "use method='wald', 'lr' or 'bootstrap', which hold hr fixed."
         )
 
+    def _refuse_bootstrap_summary(
+        self, what: str, method: Any, call: str
+    ) -> None:
+        """Refuse ``method="bootstrap"`` on a bound that has none, saying
+        which methods it has and how to get the interval from the model's
+        own refits."""
+        if isinstance(method, str) and method.lower() == "bootstrap":
+            use = "method='wald' (the default) or method='lr'"
+            if self.dist.name == "Uniform":
+                # No covariance, so no Wald bound either (#460)
+                use = "method='lr' (a Uniform has no Wald bounds)"
+            raise ValueError(
+                f"{what} has no bootstrap bound (method='bootstrap'): use "
+                f"{use}. For a bootstrap interval, refit with boot = "
+                "model.bootstrap(n_boot, random_state) and take the "
+                f"percentiles of [m.{call} for m in boot.models]."
+            )
+
     @staticmethod
     def _is_pivotal(method: Any) -> bool:
         """Whether ``method`` asks for the pivotal Monte Carlo bound of a
@@ -4786,7 +4807,47 @@ class Parametric(
                 + note[0].upper()
                 + note[1:]
             )
-        return no_covariance_error(_NO_COVARIANCE_WHY)
+        error = no_covariance_error(_NO_COVARIANCE_WHY)
+        if self.method != "MLE" or self.data is None:
+            return error
+        # A maximum likelihood fit still has the bounds that need no
+        # covariance: say which (principles 2 and 22).
+        why = ""
+        uniform = self.dist.name == "Uniform"
+        if uniform:
+            why = (
+                " A Uniform's estimates are the sample's extremes, where "
+                "the likelihood's curvature says nothing about their "
+                "uncertainty, so it has no Wald bounds."
+            )
+        discrete = bool(getattr(self.dist, "discrete", False))
+        boot = (
+            "method='bootstrap' (on cb, param_cb, quantile_cb, rmst_cb "
+            "and mrl_cb)"
+        )
+        if self.weighted:
+            # Weights refuse the likelihood-ratio bounds; the case
+            # bootstrap is what is left, for a continuous distribution.
+            if discrete:
+                return error
+            use = boot
+        elif uniform:
+            # Not the bootstrap: every refit's ends are inside the
+            # estimate's, so its percentile intervals on them stop at
+            # the estimate and never hold the truth (#1585).
+            use = (
+                "method='lr' (the likelihood-ratio bound, on every "
+                "bound; on a Uniform it covers less than its level, "
+                "about 83 to 85% at a nominal 95%, #1584)"
+            )
+        else:
+            use = "method='lr' (the likelihood-ratio bound, on every bound)"
+            if not discrete:
+                use += " or " + boot
+        return ValueError(
+            f"{error}{why} The bounds that need no covariance are "
+            f"available: use {use}."
+        )
 
     def _refuse_probability_model(self, what: str) -> None:
         """The one message for the bounds a Bernoulli,
