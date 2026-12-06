@@ -1,0 +1,6 @@
+LogNormal right lr rmst 95%: 0.9500 (below 0.0267, above 0.0233, no bound 0.0000; tolerance +/- 0.0477)
+LogNormal right lr mrl 95%: 0.9367 (below 0.0300, above 0.0333, no bound 0.0000; tolerance +/- 0.0477)
+.
+========================= pooled calibration coverage ==========================
+surpyval/tests/calibration/test_coverage_gamma_lognormal.py::test_likelihood_ratio_coverage[LogNormal-right] at 0.95: mean 0.9433 over 2 cells (-0.7 points; 1 below nominal)
+1 passed in 588.01s (0:09:48)

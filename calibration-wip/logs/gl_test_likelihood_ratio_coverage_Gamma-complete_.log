@@ -1,0 +1,6 @@
+Gamma complete lr rmst 95%: 0.9667 (below 0.0200, above 0.0133, no bound 0.0000; tolerance +/- 0.0477)
+Gamma complete lr mrl 95%: 0.9667 (below 0.0200, above 0.0133, no bound 0.0000; tolerance +/- 0.0477)
+.
+========================= pooled calibration coverage ==========================
+surpyval/tests/calibration/test_coverage_gamma_lognormal.py::test_likelihood_ratio_coverage[Gamma-complete] at 0.95: mean 0.9667 over 2 cells (+1.7 points; 0 below nominal)
+1 passed in 1137.30s (0:18:57)

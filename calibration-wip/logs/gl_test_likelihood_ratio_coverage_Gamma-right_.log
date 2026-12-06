@@ -1,0 +1,6 @@
+Gamma right lr rmst 95%: 0.9400 (below 0.0200, above 0.0400, no bound 0.0000; tolerance +/- 0.0477)
+Gamma right lr mrl 95%: 0.9033 (below 0.0433, above 0.0533, no bound 0.0000; tolerance +/- 0.0477)
+.
+========================= pooled calibration coverage ==========================
+surpyval/tests/calibration/test_coverage_gamma_lognormal.py::test_likelihood_ratio_coverage[Gamma-right] at 0.95: mean 0.9217 over 2 cells (-2.8 points; 2 below nominal)
+1 passed in 1738.60s (0:28:58)
