@@ -668,6 +668,62 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=4200,
         job_timeout=125,
     ),
+    # The Gamma's and LogNormal's bounds the study above leaves out
+    # (test_coverage_gamma_lognormal.py), a family and method a group;
+    # each study runs its replicates on every core. Not yet timed on a
+    # runner: on three local cores (6 December 2026) the groups took
+    # 116 minutes (the longest study 40), 49 (18), 115 (55) and 65 (34).
+    Group(
+        "gamma-lognormal-lr-gamma",
+        tuple(
+            _c(
+                "test_coverage_gamma_lognormal.py::"
+                f"test_likelihood_ratio_coverage[Gamma-{data}]"
+            )
+            for data in ("complete", "right", "interval", "truncated")
+        ),
+        workers="0",
+        test_timeout=4900,
+        job_timeout=230,
+    ),
+    Group(
+        "gamma-lognormal-lr-lognormal",
+        tuple(
+            _c(
+                "test_coverage_gamma_lognormal.py::"
+                f"test_likelihood_ratio_coverage[LogNormal-{data}]"
+            )
+            for data in ("complete", "right", "interval", "truncated")
+        ),
+        workers="0",
+        job_timeout=100,
+    ),
+    Group(
+        "gamma-lognormal-bootstrap-gamma",
+        tuple(
+            _c(
+                "test_coverage_gamma_lognormal.py::"
+                f"test_bootstrap_coverage[Gamma-{data}]"
+            )
+            for data in ("complete", "right", "truncated")
+        ),
+        workers="0",
+        test_timeout=6600,
+        job_timeout=230,
+    ),
+    Group(
+        "gamma-lognormal-bootstrap-lognormal",
+        tuple(
+            _c(
+                "test_coverage_gamma_lognormal.py::"
+                f"test_bootstrap_coverage[LogNormal-{data}]"
+            )
+            for data in ("complete", "right", "truncated")
+        ),
+        workers="0",
+        test_timeout=4200,
+        job_timeout=140,
+    ),
     # The two longest studies, which ran weekly from 28 November to
     # 2 December 2026 and are back in the release run (the maintainer's
     # decision of 2 December 2026), each with the most a job can have.

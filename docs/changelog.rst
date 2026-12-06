@@ -268,6 +268,16 @@ and **Fixed**) are the results that change on purpose.
   on the 10% quantile under left truncation (#1586), a BetaGeometric's
   on its mean under right censoring (#1588) and a Beta4's on its
   parameters (#1589) fall short at the study's sample sizes.
+- A calibration study of the Gamma's and LogNormal's bounds that study
+  left out for their cost (``test_coverage_gamma_lognormal.py``, by the
+  same design): the bootstrap bounds on complete, right-censored and
+  left-truncated data, the likelihood-ratio bounds on interval-censored
+  and left-truncated data, and the likelihood-ratio ``rmst_cb`` and
+  ``mrl_cb``. All 338 cells of its 14 studies are inside tolerance: the
+  likelihood-ratio bounds cover 0.903 to 0.973 at 95% (mean 0.946) and
+  the bootstrap's 0.920 to 0.977 (mean 0.951; 0.857 to 0.940 at 90%).
+  It adds about five and three quarter hours on three cores to a
+  release run.
 - Each pytest-xdist worker runs BLAS on one thread, as CI does (the root
   ``conftest.py``, through ``threadpoolctl``): with ``-n`` every worker's
   BLAS started a thread per core, which made likelihood-ratio bounds
