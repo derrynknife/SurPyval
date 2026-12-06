@@ -671,9 +671,8 @@ _NAMED: tuple[Group, ...] = (
     # The Gamma's and LogNormal's bounds the study above leaves out
     # (test_coverage_gamma_lognormal.py), a family and method a group;
     # each study runs its replicates on every core. Not yet timed on a
-    # runner: the limits are from one replicate's time on one core
-    # (6 December 2026), which gives on three cores about 95 minutes
-    # (the longest study 28), 45 (15), 115 (50) and 70 (35).
+    # runner: on three local cores (6 December 2026) the groups took
+    # 116 minutes (the longest study 40), 49 (18), 115 (55) and 65 (34).
     Group(
         "gamma-lognormal-lr-gamma",
         tuple(
@@ -684,7 +683,8 @@ _NAMED: tuple[Group, ...] = (
             for data in ("complete", "right", "interval", "truncated")
         ),
         workers="0",
-        job_timeout=190,
+        test_timeout=4900,
+        job_timeout=230,
     ),
     Group(
         "gamma-lognormal-lr-lognormal",
@@ -708,7 +708,7 @@ _NAMED: tuple[Group, ...] = (
             for data in ("complete", "right", "truncated")
         ),
         workers="0",
-        test_timeout=6000,
+        test_timeout=6600,
         job_timeout=230,
     ),
     Group(

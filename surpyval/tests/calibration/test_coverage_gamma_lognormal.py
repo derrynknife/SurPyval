@@ -58,6 +58,35 @@ likelihood-ratio bounds 6 (Gamma) and 2 to 5 (LogNormal) on interval
 and truncated data. On three cores that is about 30, 35 and 50 minutes
 for the Gamma's bootstrap studies and three hours for the six, and two
 and a quarter hours for the eight likelihood-ratio studies.
+
+Results (the first full run, 6 December 2026, these seeds)
+----------------------------------------------------------
+14 studies and 338 cells, every one inside its tolerance; no fit
+raised and no bound was ``nan``. Nothing is in ``SHORTFALL``.
+
+- Likelihood ratio (8 studies, 100 cells at 95%): 0.903 to 0.973, mean
+  0.946. On interval-censored data the 23 bounds covered 0.937 to
+  0.953 (Gamma) and 0.937 to 0.957 (LogNormal); on left-truncated data
+  0.933 to 0.973 and 0.927 to 0.957. ``rmst_cb`` and ``mrl_cb`` on
+  complete and right-censored data covered 0.967, 0.967, 0.940 and
+  0.903 (Gamma) and 0.927, 0.943, 0.950 and 0.937 (LogNormal). The
+  lowest cell, the Gamma's ``mrl_cb`` on right-censored data (0.903,
+  with 0.043 of the truths below the bound and 0.053 above), is 0.001
+  inside the tolerance and 3.7 standard errors below the level: no
+  failure by the rule fixed beforehand, and the cell to watch.
+- Bootstrap (6 studies, 119 cells at each level): 0.857 to 0.940 at
+  90% (mean 0.904) and 0.920 to 0.977 at 95% (mean 0.951). By study,
+  at 95%: Gamma 0.923 to 0.957 (complete), 0.943 to 0.977 (right) and
+  0.930 to 0.967 (truncated); LogNormal 0.947 to 0.973, 0.943 to 0.967
+  and 0.920 to 0.957. The lowest cells are the density's and hazard's
+  in a tail (``df`` at the 10% quantile on truncated data, 0.857 at
+  90% for both families; the Gamma's ``hf`` at the 90% quantile on
+  complete data, 0.857).
+
+On three cores the eight likelihood-ratio studies took 165 minutes
+(Gamma 19, 29, 40 and 28 for complete, right, interval and truncated;
+LogNormal 8, 10, 13 and 18) and the six bootstrap studies 180 (Gamma
+24, 36 and 55; LogNormal 12, 19 and 34): five and three quarter hours.
 """
 
 import pytest
