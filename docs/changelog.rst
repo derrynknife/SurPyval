@@ -201,6 +201,21 @@ v0.32 (unreleased)
 
 **Maintenance.**
 
+- A calibration study of every confidence bound of the plain parametric
+  distributions (``test_coverage_plain_families.py``): 23 families on
+  complete and right-censored data (four also on interval-censored and
+  left-truncated data), each bound by Wald, most by likelihood ratio and
+  six studies by bootstrap, and the Bernoulli's and Binomial's four
+  intervals by their exact coverage. Of its 2,096 cells 2,025 are inside
+  tolerance. The others are recorded as expected failures with their
+  issues: a ``Uniform``'s likelihood-ratio bounds cover about 83% at
+  95% (#1584) and its bootstrap bounds on the ends never hold the truth
+  (#1585); the Wald bound on ``df`` covers 89% to 92% at the median of
+  a one-parameter distribution (#1587; the Poisson's four cells there
+  are a gap of the design, their truth being the mass's maximum); a Gamma's Wald bounds
+  on the 10% quantile under left truncation (#1586), a BetaGeometric's
+  on its mean under right censoring (#1588) and a Beta4's on its
+  parameters (#1589) fall short at the study's sample sizes.
 - Each pytest-xdist worker runs BLAS on one thread, as CI does (the root
   ``conftest.py``, through ``threadpoolctl``): with ``-n`` every worker's
   BLAS started a thread per core, which made likelihood-ratio bounds

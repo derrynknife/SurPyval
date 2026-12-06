@@ -262,8 +262,11 @@ Uncertainty
 
     *Partly checked* by the calibration studies
     (``surpyval/tests/calibration``, run on demand), which cover the main
-    parametric (the likelihood-ratio bounds of offset, limited-failure and
-    zero-inflated models among them, with ``lfp_p`` on its edge),
+    parametric (every bound of the plain distributions by Wald, most by
+    likelihood ratio and a few by bootstrap, in
+    ``test_coverage_plain_families.py``, which lists what it leaves out;
+    the likelihood-ratio bounds of offset, limited-failure and
+    zero-inflated models, with ``lfp_p`` on its edge),
     non-parametric, Cox, regression, degradation and recurrent bounds and
     the hypothesis tests, not every model.
 
