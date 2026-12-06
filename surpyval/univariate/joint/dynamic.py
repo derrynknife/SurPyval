@@ -107,6 +107,73 @@ class DynamicPrediction:
         self._ages, self._values = ages, values
         self._missing = not bool(np.all(np.isfinite(z)))
 
+    # -- the model's parameters ----------------------------------------------
+
+    @property
+    def params(self) -> npt.NDArray:
+        """The joint model's parameters (``model.params``)."""
+        return np.asarray(self.model.params, dtype=float)
+
+    @property
+    def covariance_names(self) -> list[str]:
+        """The joint model's ``covariance_names``: the order of
+        :meth:`covariance` and of the vector :meth:`with_params` takes."""
+        return self.model.covariance_names
+
+    @property
+    def parameter_bounds(self) -> list[tuple[float | None, float | None]]:
+        """The joint model's ``parameter_bounds``."""
+        return self.model.parameter_bounds
+
+    def covariance(self) -> npt.NDArray:
+        """The joint model's parameter covariance (``model.covariance()``;
+        ``nan`` for the entries the fit did not estimate)."""
+        return self.model.covariance()
+
+    def with_params(self, params: npt.ArrayLike) -> DynamicPrediction:
+        """
+        The same item's prediction from the joint model at other
+        parameters: ``model.with_params(params).predict(...)`` with this
+        prediction's covariates, readings and age now. Use it to carry
+        the fit's parameter uncertainty into a prediction, from draws of
+        :meth:`covariance`.
+
+        Parameters
+        ----------
+        params : array like
+            Every parameter, in the order of :attr:`covariance_names`
+            (see :meth:`JointModel.with_params`).
+
+        Returns
+        -------
+        DynamicPrediction
+            The prediction from the rebuilt model, which has no
+            covariance, so its :meth:`cb` refuses.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import ItemLifetime, SurpyvalData, WeibullJointPH
+        >>> rng = np.random.default_rng(3)
+        >>> items = []
+        >>> for k in range(60):
+        ...     start, rate = rng.normal(2.0, 0.4), rng.normal(0.02, 0.005)
+        ...     life = 100 * rng.weibull(2.0) * np.exp(-0.9 * (start - 2))
+        ...     end = min(life, 120.0)
+        ...     ages = np.arange(0.0, end, 10.0)
+        ...     y = start + rate * ages + rng.normal(0, 0.2, ages.size)
+        ...     outcome = "observed" if life < 120 else "right_censored"
+        ...     items.append(
+        ...         ItemLifetime(k, **{outcome: end},
+        ...                      markers=dict(zip(ages, y)))
+        ...     )
+        >>> model = WeibullJointPH.fit(SurpyvalData.from_items(items))
+        >>> pred = model.predict(markers={0: 2.1, 20: 2.5}, given=20)
+        >>> bool(pred.with_params(pred.params).sf(60) == pred.sf(60))
+        True
+        """
+        return DynamicPrediction(self.model.with_params(params), *self._args)
+
     # -- the failure age ---------------------------------------------------
 
     def _log_sf_hf(self, x: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
