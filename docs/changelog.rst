@@ -4,6 +4,25 @@ Changelog
 v0.32 (unreleased)
 ------------------
 
+**Added.**
+
+- A joint (marker-and-lifetime) model can be rebuilt at other
+  parameters: ``JointModel.with_params(params)`` keeps the structure
+  (path model, varying parameters, links, covariates, causes, marker
+  reference) and gives a model built from parameters, with no
+  covariance or likelihood. ``covariance_names`` and
+  ``parameter_bounds`` say the order of the vector and each entry's
+  range (spreads, the noise and the Weibull ``alpha`` and ``beta``
+  positive, correlations in (-1, 1)); a set of correlations that is
+  not a valid correlation matrix is refused, and the entries the fit
+  did not estimate are held at their fitted values. A unit's
+  ``DynamicPrediction`` has the same: ``params``,
+  ``covariance_names``, ``parameter_bounds``, ``covariance()`` and
+  ``with_params(params)``, the same unit's prediction from the
+  rebuilt model. Together they carry a joint fit's parameter
+  uncertainty into anything computed from a prediction, from draws of
+  ``covariance()``.
+
 **Changed.**
 
 - ``aic_c()`` of ``JelinskiMoranda``, ``LittlewoodVerrall`` and
