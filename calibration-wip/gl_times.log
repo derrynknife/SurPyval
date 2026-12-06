@@ -5,3 +5,4 @@ test_likelihood_ratio_coverage[LogNormal-truncated] rc=0 seconds=1082
 test_likelihood_ratio_coverage[Gamma-complete] rc=0 seconds=1138
 test_likelihood_ratio_coverage[Gamma-right] rc=0 seconds=1740
 test_likelihood_ratio_coverage[Gamma-interval] rc=0 seconds=2415
+test_likelihood_ratio_coverage[Gamma-truncated] rc=0 seconds=1653
