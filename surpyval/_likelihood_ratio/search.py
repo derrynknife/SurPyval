@@ -2338,3 +2338,14 @@ class LikelihoodProblem:
         """The model's function ``name`` as a band evaluates it,
         ``f(x, *theta)``."""
         raise NotImplementedError
+
+
+# The names the parametric searches outside this package read, public
+# here so that a module elsewhere imports no private name (the engine's
+# own code keeps the private spellings).
+LN_MAX = _LN_MAX
+LN_TINY = _LN_TINY
+LR_RESOLVED = _LR_RESOLVED
+LR_UNREACHABLE = _LR_UNREACHABLE
+LRCoord = _LRCoord
+PsiBoundSearch = _PsiBoundSearch

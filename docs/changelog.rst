@@ -43,6 +43,20 @@ and **Fixed**) are the results that change on purpose.
 
 **Fixed.**
 
+- A mixture-cure fit (``MixtureCure``, ``WeibullMixtureCure`` and the
+  rest) whose share that can ever fail runs to its limit (``lfp_p`` at
+  ``Z = 0`` within 1e-6 of 0 or 1), or whose likelihood has no finite
+  maximum, no longer gives Wald bounds that mean nothing: ``cb``,
+  ``quantile_cb``, ``param_cb`` and the other Wald bounds refuse, saying
+  why and naming ``method="lr"`` and ``"bootstrap"``, which still
+  answer. ``covariance()`` warns when the matrix is not positive
+  definite. On the Rossi data with ``fin``, ``age`` and ``prio`` (the
+  follow-up ends before the survival levels off) every family's share
+  reached 1: the Weibull and log-logistic bands were ``nan`` with no
+  word, the Exponential's covariance had a smallest eigenvalue of -216
+  and the share a standard error of about 1e-14, and the log-normal's
+  lower bounds on its quantiles fell as ``p`` rose (21 at 0.1, 0.3 at
+  0.5). Well-posed fits are unchanged.
 - The confidence bounds of a gamma or Wiener wear process
   (``GammaProcessModel.cb``, ``WienerProcessModel.cb``, and so a
   fitted process's) hold their digits where the chance of having

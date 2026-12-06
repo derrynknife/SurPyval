@@ -2618,7 +2618,7 @@ several levels, with each estimate marked:
     :hide-output:
 
     plt.close(out.fig)
-    _ll = np.array([-old._lr_neg_ll(p) for p in contour.points])
+    _ll = np.array([-old._lr_searches()._lr_neg_ll(p) for p in contour.points])
     assert np.allclose(_ll, contour.log_likelihood_cut, atol=1e-6)
 
 The contour is where the log-likelihood has fallen from its maximum by half the

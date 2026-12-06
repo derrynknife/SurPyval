@@ -18,9 +18,9 @@ from scipy.special import ndtri as z
 
 import surpyval as surv
 from surpyval import ParametricDistribution
+from surpyval._likelihood_ratio.search import LN_MAX as _LN_MAX
+from surpyval._likelihood_ratio.search import LN_TINY as _LN_TINY
 from surpyval._likelihood_ratio.search import (
-    _LN_MAX,
-    _LN_TINY,
     central_gradient,
     central_jacobian,
 )
@@ -4838,7 +4838,7 @@ class Parametric(
             use = (
                 "method='lr' (the likelihood-ratio bound, on every "
                 "bound; on a Uniform it covers less than its level, "
-                "about 83 to 85% at a nominal 95%, #1584)"
+                "about 83 to 85% at a nominal 95%)"
             )
         else:
             use = "method='lr' (the likelihood-ratio bound, on every bound)"

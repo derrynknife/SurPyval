@@ -7,7 +7,12 @@ import os
 import numpy as np  # noqa: F401  (loads the BLAS whose pool is checked)
 import pytest
 
-from conftest import BLAS_THREAD_VARIABLES
+# The root conftest is the repository's, not the package's: an installed
+# package's tests (the wheel check) run without it, and so without the pin.
+conftest = pytest.importorskip(
+    "conftest", reason="the repository's root conftest is not installed"
+)
+BLAS_THREAD_VARIABLES = conftest.BLAS_THREAD_VARIABLES
 
 
 def test_each_xdist_worker_runs_one_blas_thread(request):

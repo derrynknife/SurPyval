@@ -184,6 +184,10 @@ module = [
     # development requirements.
     'mpmath',
     'lifelines',
+    # Test tooling the root conftest uses (one BLAS thread in each xdist
+    # worker, the shared-unit scheduler); neither ships type hints.
+    'threadpoolctl',
+    'xdist.*',
 ]
 ignore_missing_imports = true
 

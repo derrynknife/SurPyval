@@ -40,17 +40,13 @@ import numpy.typing as npt
 from scipy.optimize import brentq
 
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
-from surpyval._likelihood_ratio.search import (
-    _LR_RESOLVED,
-    _LR_UNREACHABLE,
-    LikelihoodProblem,
-    LimitFit,
-    _LRCoord,
-    _LRPath,
-    _PsiBoundSearch,
-    critical_value,
-    signed_side,
-)
+from surpyval._likelihood_ratio.search import LR_RESOLVED as _LR_RESOLVED
+from surpyval._likelihood_ratio.search import LR_UNREACHABLE as _LR_UNREACHABLE
+from surpyval._likelihood_ratio.search import LikelihoodProblem, LimitFit
+from surpyval._likelihood_ratio.search import LRCoord as _LRCoord
+from surpyval._likelihood_ratio.search import LRPath as _LRPath
+from surpyval._likelihood_ratio.search import PsiBoundSearch as _PsiBoundSearch
+from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import caller_stacklevel
 
