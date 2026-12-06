@@ -8,3 +8,4 @@ test_likelihood_ratio_coverage[Gamma-interval] rc=0 seconds=2415
 test_likelihood_ratio_coverage[Gamma-truncated] rc=0 seconds=1653
 test_bootstrap_coverage[LogNormal-complete] rc=0 seconds=734
 test_bootstrap_coverage[LogNormal-right] rc=0 seconds=1130
+test_bootstrap_coverage[LogNormal-truncated] rc=0 seconds=2048
