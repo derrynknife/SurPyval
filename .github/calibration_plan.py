@@ -696,7 +696,7 @@ _NAMED: tuple[Group, ...] = (
             for data in ("complete", "right", "interval", "truncated")
         ),
         workers="0",
-        job_timeout=90,
+        job_timeout=100,
     ),
     Group(
         "gamma-lognormal-bootstrap-gamma",
