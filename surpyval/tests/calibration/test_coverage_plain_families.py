@@ -402,10 +402,12 @@ def _call(found, errors, label, bound, levels):
 
 
 def _replicate(job):
-    seed, name, data, method = job
+    # ``targets`` is None for every bound of ``_targets``; a study of
+    # some of them alone (``test_coverage_gamma_lognormal``) names them.
+    seed, name, data, method, targets = job
     dist = getattr(sp, name)
     levels = LEVELS[method]
-    targets = _targets(name, method)
+    targets = targets or _targets(name, method)
     _, q = _truth(name)
     x = q[[0, 1, 3]]
     rng = np.random.default_rng(seed)
@@ -422,6 +424,8 @@ def _replicate(job):
         except Exception as error:  # noqa: BLE001 (counted and reported)
             return found, {"fit": f"{type(error).__name__}: {error}"[:300]}
         for p in dist.parameter_names:
+            if f"param:{p}" not in targets:
+                continue
             _call(
                 found,
                 errors,
@@ -432,6 +436,8 @@ def _replicate(job):
                 levels,
             )
         for on in ON:
+            if f"{on}@{PROBS[0]}" not in targets:
+                continue
             _call(
                 found,
                 errors,
@@ -441,15 +447,16 @@ def _replicate(job):
                 ),
                 levels,
             )
-        _call(
-            found,
-            errors,
-            tuple(f"quantile@{p}" for p in QUANTILES),
-            lambda a: model.quantile_cb(
-                np.array(QUANTILES), alpha_ci=a, method=method, **more
-            ),
-            levels,
-        )
+        if f"quantile@{QUANTILES[0]}" in targets:
+            _call(
+                found,
+                errors,
+                tuple(f"quantile@{p}" for p in QUANTILES),
+                lambda a: model.quantile_cb(
+                    np.array(QUANTILES), alpha_ci=a, method=method, **more
+                ),
+                levels,
+            )
         summaries = {
             "mean": lambda a: model.mean_cb(alpha_ci=a, method=method),
             "cs": lambda a: model.cs_cb(
@@ -475,9 +482,9 @@ def _pool_size():
     )
 
 
-def _seeds(name, data, method, reps):
+def _seeds(name, data, method, reps, seed=SEED):
     key = [
-        SEED,
+        seed,
         list(FAMILIES).index(name),
         DATA.index(data),
         METHODS.index(method),
@@ -491,14 +498,21 @@ def _at_least(name, target):
     return FAMILIES[name].discrete and target.startswith("quantile@")
 
 
-def _study(name, data, method, reps=None):
-    """Run a study; returns its cells (dicts) and the failures' lines."""
+def _study(name, data, method, reps=None, targets=None, seed=SEED, tag=""):
+    """Run a study; returns its cells (dicts) and the failures' lines.
+
+    ``targets`` (every bound of ``_targets`` if None), ``seed`` and
+    ``tag`` (which ends the name its cells are saved under) are another
+    module's study of the same design."""
     reps = reps or _reps(name, method)
-    jobs = [(s, name, data, method) for s in _seeds(name, data, method, reps)]
+    jobs = [
+        (s, name, data, method, targets)
+        for s in _seeds(name, data, method, reps, seed)
+    ]
     with process_pool(max_workers=_pool_size()) as pool:
         rows = list(pool.map(_replicate, jobs, chunksize=4))
     truth, _ = _truth(name)
-    targets = _targets(name, method)
+    targets = targets or _targets(name, method)
     problems: dict = {}
     for _, errors in rows:
         for label, message in errors.items():
@@ -551,7 +565,7 @@ def _study(name, data, method, reps=None):
                 bad.append(line)
             cells.append(cell)
         POOLED.append((nominal, pooled))
-    _save(cells, f"{name}-{data}-{method}")
+    _save(cells, f"{name}-{data}-{method}{tag}")
     return cells, bad
 
 
@@ -808,13 +822,18 @@ def _check(name, data, method):
     # Every cell is printed before any failure is raised, so a run's log
     # holds the whole table.
     cells, bad = _study(name, data, method)
-    if (name, data, method) not in SHORTFALL:
+    _judge(cells, bad, SHORTFALL.get((name, data, method)))
+
+
+def _judge(cells, bad, shortfall):
+    """Pass, fail, or raise ``KnownShortfall`` for a study's cells."""
+    if shortfall is None:
         assert not bad, "\n".join(bad)
         return
     # A known shortfall is an expected failure only while exactly its
     # cells are outside their tolerance: another cell failing, or one of
     # them passing, fails the test.
-    reason, known = SHORTFALL[(name, data, method)]
+    reason, known = shortfall
     listed = {(target, level) for target, level, _ in known}
     failed = {(c["target"], c["level"]) for c in cells if not c["ok"]}
     assert failed == listed, (

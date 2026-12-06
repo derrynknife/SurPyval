@@ -668,6 +668,62 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=4200,
         job_timeout=125,
     ),
+    # The Gamma's and LogNormal's bounds the study above leaves out
+    # (test_coverage_gamma_lognormal.py), a family and method a group;
+    # each study runs its replicates on every core. Not yet timed on a
+    # runner: the limits are from one replicate's time on one core
+    # (6 December 2026), which gives on three cores about 95 minutes
+    # (the longest study 28), 45 (15), 115 (50) and 70 (35).
+    Group(
+        "gamma-lognormal-lr-gamma",
+        tuple(
+            _c(
+                "test_coverage_gamma_lognormal.py::"
+                f"test_likelihood_ratio_coverage[Gamma-{data}]"
+            )
+            for data in ("complete", "right", "interval", "truncated")
+        ),
+        workers="0",
+        job_timeout=190,
+    ),
+    Group(
+        "gamma-lognormal-lr-lognormal",
+        tuple(
+            _c(
+                "test_coverage_gamma_lognormal.py::"
+                f"test_likelihood_ratio_coverage[LogNormal-{data}]"
+            )
+            for data in ("complete", "right", "interval", "truncated")
+        ),
+        workers="0",
+        job_timeout=90,
+    ),
+    Group(
+        "gamma-lognormal-bootstrap-gamma",
+        tuple(
+            _c(
+                "test_coverage_gamma_lognormal.py::"
+                f"test_bootstrap_coverage[Gamma-{data}]"
+            )
+            for data in ("complete", "right", "truncated")
+        ),
+        workers="0",
+        test_timeout=6000,
+        job_timeout=230,
+    ),
+    Group(
+        "gamma-lognormal-bootstrap-lognormal",
+        tuple(
+            _c(
+                "test_coverage_gamma_lognormal.py::"
+                f"test_bootstrap_coverage[LogNormal-{data}]"
+            )
+            for data in ("complete", "right", "truncated")
+        ),
+        workers="0",
+        test_timeout=4200,
+        job_timeout=140,
+    ),
     # The two longest studies, which ran weekly from 28 November to
     # 2 December 2026 and are back in the release run (the maintainer's
     # decision of 2 December 2026), each with the most a job can have.
