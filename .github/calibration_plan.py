@@ -416,13 +416,15 @@ _NAMED: tuple[Group, ...] = (
     ),
     # 51 minutes in one group: the recovery study 29.5 minutes, the two
     # size studies 15 and 6. Its pool takes every core, one study at a
-    # time, so the recovery study has a group of its own.
+    # time, so the recovery study has a group of its own. It has since
+    # taken 59.7 minutes (6 Dec 2026) and passed 60 on the 0.32 release
+    # run, so its budget is twice that.
     Group(
         "pool-joint-frailty",
         (_c("test_coverage_joint_frailty.py::" "test_recovery_and_coverage"),),
         workers="0",
-        test_timeout=3600,
-        job_timeout=65,
+        test_timeout=7200,
+        job_timeout=130,
     ),
     Group(
         "pool-joint-frailty-size",
