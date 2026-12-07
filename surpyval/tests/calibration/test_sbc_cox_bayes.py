@@ -241,8 +241,11 @@ def _check(label, ranks, refused):
     assert (
         not stale
     ), f"{label}: recorded as failing in _FOUND, but " + "; ".join(stale)
-    for said in excused:
-        print(f"{label}: expected failure, {said}")
+    if excused:
+        # the cell still fails its rule: the scenario reports as an
+        # expected failure, not as a pass
+        why = [_FOUND[(label, said.split(":")[0])] for said in excused]
+        pytest.xfail("; ".join(excused) + ". " + " ".join(why))
 
 
 @pytest.mark.parametrize("label", sorted(SCENARIOS))
@@ -265,14 +268,16 @@ def _uniform(n, cover, rng):
 
 def test_the_expected_failure_covers_one_cell_only():
     """The check itself (no fit): with the recorded cell failing as
-    recorded it passes; another cell of that scenario failing, the
+    recorded it reports an expected failure (not a pass); another cell
+    of that scenario failing, the
     recorded cell's ranks not uniform, a refused fit, or the recorded
     cell passing, each fails."""
     rng = np.random.default_rng(12599)
     label = "one coefficient"
     good = {k: _uniform(500, 0.95, rng) for k in ("coef_0", "H0", "sf")}
     as_found = dict(good, coef_0=_uniform(500, 0.972, rng))
-    _check(label, as_found, [])
+    with pytest.raises(pytest.xfail.Exception, match="coverage 0.972"):
+        _check(label, as_found, [])
     with pytest.raises(AssertionError, match="H0: 95% coverage"):
         _check(label, dict(as_found, H0=_uniform(500, 0.90, rng)), [])
     with pytest.raises(AssertionError, match="sf: 95% coverage"):

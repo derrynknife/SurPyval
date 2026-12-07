@@ -1281,3 +1281,40 @@ def test_breslows_ties_and_the_origin_of_a_guess():
     assert "depends on where the covariates are measured from" in (
         sp.CoxPH.fit_bayes.__doc__
     )
+
+
+def test_strata_with_the_same_rows_do_not_share_their_draws():
+    """Draws are combined across strata (a contrast between two, by
+    function_cri), so two strata whose rows sit at the same places on
+    their grids (here, the same times and codes) have streams of their
+    own: their baseline draws are not each other's, and are
+    uncorrelated given the coefficients."""
+    rng = np.random.default_rng(470080)
+    n = 40
+    x = np.sort(rng.exponential(8.0, n)) + 0.1
+    c = (np.arange(n) % 4 == 0).astype(int)
+    Z = rng.normal(size=(2 * n, 1))
+    model = quietly(
+        sp.CoxPH.fit_bayes,
+        np.r_[x, x],
+        Z,
+        np.r_[c, c],
+        strata=np.repeat(["a", "b"], n),
+    )
+    first, second = model.target.strata
+    assert np.array_equal(first.d, second.d)
+    assert first.stream != second.stream
+    a, b = (cum[:, -1] for cum in model._joint()["cum"])
+    assert not np.array_equal(a, b)
+    # given the coefficients the two are independent; over their draws
+    # they share only the coefficient
+    resid = np.log(a) - np.log(b)
+    assert np.std(resid) > 0.1
+    lo, hi = model.function_cri(
+        lambda m: m.Hf(x[-1], [[0.0]], stratum="a")
+        - m.Hf(x[-1], [[0.0]], stratum="b")
+    )
+    assert lo < 0 < hi
+    # the first of them has the stream it has alone
+    alone = quietly(sp.CoxPH.fit_bayes, x, Z[:n], c)
+    assert alone.target.strata[0].stream == first.stream

@@ -265,11 +265,6 @@ class Stratum:
         self.d = np.bincount(at, weights=self.n[event], minlength=J)[:J]
         #: Each height's posterior shape given the coefficients.
         self.A = self.a + self.d
-        #: The key of this stratum's stream of gamma draws: its own
-        #: failures by interval, so that its draws depend neither on its
-        #: label, nor on its place among the strata, nor on the unit of
-        #: time.
-        self.stream = int(zlib.crc32(self.d.tobytes()))
         with np.errstate(divide="ignore"):
             self.log_b = np.log(self.b)
         # The risk set is constant between the times at which a unit
@@ -298,6 +293,24 @@ class Stratum:
         #: where the cuts are every time in the data).
         self._starts = np.searchsorted(fine, self.cuts[:-1])
         self._same = G == J
+        #: The key of this stratum's stream of gamma draws: its own rows
+        #: as places on its grid (where each enters and leaves, its
+        #: code, and the count at each), sorted. So its draws depend
+        #: neither on its label, nor on its place among the strata, nor
+        #: on the unit of time. Draws are combined across strata (``function_cri`` of
+        #: a contrast between two strata), so two strata must not share
+        #: a stream: ``CoxTarget`` adds to the key of a stratum whose
+        #: rows are, place for place, another's (see ``_distinct``).
+        # (counts pooled by place: a row of count 2 is two rows)
+        places, at = np.unique(
+            np.column_stack([leave, enter, self.c]),
+            axis=0,
+            return_inverse=True,
+        )
+        counts = np.bincount(np.ravel(at), weights=self.n)
+        self.stream = int(
+            zlib.crc32(places.astype(np.int64).tobytes() + counts.tobytes())
+        )
 
     def log_exposure(self, beta: npt.NDArray) -> npt.NDArray:
         """The log of the time at risk in each interval at rows of
@@ -811,6 +824,7 @@ class CoxTarget(Target):
                     grid["b"],
                 )
             )
+        _distinct(self.strata)
         event = r["c"] == 0
         #: The failures' covariates, summed (less the centre).
         self._events = np.sum(
@@ -970,6 +984,20 @@ class CoxTarget(Target):
 # ---------------------------------------------------------------------------
 # Fitting
 # ---------------------------------------------------------------------------
+def _distinct(strata: list) -> None:
+    """Give strata whose rows are the same, place for place, streams
+    of their own: the second and later of them (in the strata's order)
+    take the key and their turn among them. Only then does a stream
+    depend on the order of the strata, and only among strata the key
+    cannot tell apart."""
+    seen: dict[int, int] = {}
+    for s in strata:
+        turn = seen.get(s.stream, 0)
+        seen[s.stream] = turn + 1
+        if turn:
+            s.stream = int(zlib.crc32(f"{s.stream}:{turn}".encode()))
+
+
 def _strength(value: Any) -> float:
     try:
         out = float(value)
