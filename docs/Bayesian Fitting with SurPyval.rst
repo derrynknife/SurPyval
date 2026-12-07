@@ -499,13 +499,26 @@ A coefficient of ``exp(beta'Z)`` that is given no prior gets
 ``Normal(0, 2.5 / sd)``, ``sd`` its covariate's standard deviation in the
 data: a change of 2.5 in the log hazard (or the log life) for one
 standard deviation of the covariate is one prior standard deviation,
-which is weak, and the same whatever the covariate's unit. The summary
+which is weak, and the same whatever the covariate's unit. The
+proportional odds fitters (``WeibullPO.fit_bayes`` and the others) take
+the same default, on the log odds ratio. An additive hazards
+coefficient (``ExponentialAH.fit_bayes`` and the others) is a hazard
+added per unit of its covariate, so its default is
+``Normal(0, 2.5 r / sd)`` with ``r`` the data's failures per unit of
+time at risk: weak, and the same whatever the unit of time. An additive
+hazards fit that ends with the hazard at 0 at an observation (the edge
+of where the model is defined; ``fit`` warns of it) has no normal
+approximation and is refused, saying what to use; and as for the
+maximum-likelihood fit, its survival (and so a credible interval's
+end) can exceed 1 at covariates where the hazard would be below 0. The summary
 and ``model.default_priors`` say which priors were chosen this way. Any
 other parameter with no prior is flat on its unconstrained scale, as for
 a distribution, and refused where the data do not determine it. Not
 covered, and refused with what to use: weights, penalties (a prior on a
 coefficient is the Bayesian penalty), time-varying covariates, the
-semi-parametric Cox model and the other regression families.
+semi-parametric Cox model and the regression families other than
+proportional hazards, accelerated failure time, proportional odds,
+additive hazards and accelerated life.
 
 
 Cured fractions and mixtures

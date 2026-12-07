@@ -25,7 +25,10 @@ How it is computed
 - A coefficient of ``exp(beta'Z)`` with no prior gets
   ``Normal(0, 2.5 / sd)``, ``sd`` its covariate's standard deviation in
   the data (:data:`COEFFICIENT_SCALE`): weakly informative, and the same
-  whatever the covariate's unit. Every other parameter with no prior is
+  whatever the covariate's unit; a proportional odds model's the same,
+  on its log odds ratio; an additive hazards model's, a hazard per unit
+  of the covariate, ``Normal(0, 2.5 r / sd)`` with ``r`` the data's
+  failures per unit of time at risk. Every other parameter with no prior is
   flat on its unconstrained scale, as for ``Weibull.fit_bayes``. The
   defaults used are listed on the result (``default_priors``) and in its
   summary.
@@ -150,8 +153,9 @@ def _coefficient_names(mle: Any, data: Any = None) -> list[str]:
     """The parameters that are coefficients of the covariates: those of
     ``exp(beta'Z)`` in a proportional hazards, accelerated failure time
     or proportional odds model with the log-linear link, and of the
-    hazard added, ``beta'Z``, in an additive hazards model. (An accelerated life model's are its life model's
-    parameters, and a custom ``phi``'s need not be one per covariate.)"""
+    hazard added, ``beta'Z``, in an additive hazards model. (An
+    accelerated life model's are its life model's parameters, and a
+    custom ``phi``'s need not be one per covariate.)"""
     from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 
     if mle.kind == "Accelerated Life":

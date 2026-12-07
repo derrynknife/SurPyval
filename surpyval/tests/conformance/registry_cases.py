@@ -6124,6 +6124,16 @@ _DISCRETE_TIME_BOUNDS = tuple(
     for method, kind in (("cb", "function"), ("param_cb", "param"))
     for how in ("wald", "lr", "bootstrap")
 )
+# An additive hazards model's survival can exceed 1 at covariates where
+# a draw's hazard, h0 + beta'Z, is below 0 (principle 9's documented
+# exception for the parametric additive hazards models): the posterior
+# is held inside the support at the data's rows, not at every row asked
+# for, so a credible interval's end can leave [0, 1] too.
+_OWN_BOUNDS["ExponentialAH[bayes]"] = (
+    Bound("cri", on=("sf", "ff", "Hf", "df"), wald=False, in_range=False),
+    Bound("quantile_cri", point="qf", wald=False),
+    Bound("param_cri", kind="param", wald=False),
+)
 _OWN_BOUNDS["DiscreteTimeRegression"] = _DISCRETE_TIME_BOUNDS
 _OWN_BOUNDS["DiscreteTimeRegression[logit,constant]"] = _DISCRETE_TIME_BOUNDS
 

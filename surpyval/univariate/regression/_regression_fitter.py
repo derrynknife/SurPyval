@@ -98,9 +98,9 @@ class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
         on the baseline's parameters times the likelihood ``fit`` uses,
         approximated by a normal at the posterior's peak (the Laplace
         engine, checked against the exact posterior). For the
-        proportional hazards, accelerated failure time and accelerated
-        life fitters. For the exact posterior, sample it with PyMC
-        through ``surpyval.pymc``.
+        proportional hazards, accelerated failure time, proportional
+        odds, additive hazards and accelerated life fitters. For the
+        exact posterior, sample it with PyMC through ``surpyval.pymc``.
 
         Parameters
         ----------
