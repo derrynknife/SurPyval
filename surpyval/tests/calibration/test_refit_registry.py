@@ -1885,6 +1885,7 @@ EXCLUDED: dict[str, str] = {
             "MultiState",
             "MultiStateProportionalHazards",
             "MultiStateProportionalHazards[shared]",
+            "MultiStateProportionalHazards[reset]",
         ),
         "no simulation from the model: its fit is a step estimate of the "
         "transition hazards with no shape beyond the data, and the models "

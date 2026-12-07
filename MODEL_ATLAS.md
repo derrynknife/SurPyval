@@ -128,7 +128,7 @@ Worked classifications:
 | ParametricMultiState / ParametricMultiStateRegression with `clock="reset"` (semi-Markov: hazards of the time in the state) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
 | PanelMultiState, PanelMultiStateRegression (a Markov model of states seen only at visits: the moves interval censored) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
 | PanelMultiState, PanelMultiStateRegression with `misclassification=` (a hidden Markov model: a visit can record the wrong state) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
-| (not built yet) semi-Markov Cox per transition | univariate | single_event | single/competing | multi_state | with | continuous | semiparametric |
+| MultiStateProportionalHazards with `clock="reset"` (semi-Markov Cox: a Cox model per transition on the time in the state; exact occupation probabilities, bootstrap bounds) | univariate | single_event | single/competing | multi_state | with | continuous | semiparametric |
 
 Most models SurPyval ships are `univariate`. Four kinds of `multivariate`
 model exist:
@@ -220,7 +220,7 @@ Cells of the axes with nothing built yet, or only part:
 
 | Gap | Cell |
 |-----|------|
-| Multi-state: a semi-Markov ("clock reset") Cox model per transition (the Markov and parametric semi-Markov models are built); for panel data, a hidden Markov model whose outcome is a measurement (msm's `hmodel`: a marker with noise in each state) and covariates on the misclassification or initial probabilities (misclassified states themselves are built) | `multi_state` |
+| Multi-state: for panel data, a hidden Markov model whose outcome is a measurement (msm's `hmodel`: a marker with noise in each state) and covariates on the misclassification or initial probabilities (misclassified states themselves, the Markov models and the parametric and Cox semi-Markov models are built) | `multi_state` |
 | Copulas for more than two lifetimes beyond the Gaussian, Student-t and C-/D-vines: regular vines, vines with censoring in more than two series or with truncation, exchangeable Archimedean | multivariate, more than two series |
 | Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines | multivariate / recurrent |
 | Joint models of several readings per item beyond the several-marker model (built: each marker its own path and effect, correlated random effects, with or without failure modes): a combined health index | univariate / single_event / with / parametric |

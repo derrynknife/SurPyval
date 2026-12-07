@@ -547,6 +547,89 @@ only on the time in the state, they depend only on ``x - s``. A
 prediction from a later ``s`` needs ``from_state``: units under
 observation at ``s`` have been in their states for different times.
 
+A Cox model on the reset clock
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``MultiStateProportionalHazards`` takes ``clock="reset"`` too: a Cox
+model of each transition on the time spent in its state, with no shape
+chosen for the hazards. For the MGUS patients only the model of death
+after myeloma changes, as before:
+
+.. jupyter-execute::
+
+    cox_reset = MultiStateProportionalHazards.fit_from_df(
+        spells, "x", ["age70", "male"], "e", "state", tl_col="tl",
+        i_col="id", transitions=tm, clock="reset",
+    )
+    cox_reset.summary()[["coef", "exp(coef)", "se(coef)", "p"]].round(3)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _a, _b = cox.params, cox_reset.params
+    assert np.allclose(_a[[0, 1, 3, 4]], _b[[0, 1, 3, 4]], atol=1e-8), (_a, _b)
+    assert abs(_a[2] - _b[2]) > 0.01 and abs(_a[5] - _b[5]) > 0.01, (_a, _b)
+
+A Cox model's baseline hazards are steps: each jumps at the lengths of
+the stays its moves ended. The time a unit spends in a state is then
+one of those lengths, and the time it enters a later state is a sum of
+them. So the probability of being in a state at a time is a finite sum
+over the times the state can have been entered at, and SurPyval adds it
+up exactly, with or without a way back; R's ``mstate`` simulates paths
+for it (``mssample``). There is no closed-form standard error for such a
+sum, so the bounds are by the bootstrap: the model is refitted to
+resamples of the units and the bound is read from the refits'
+probabilities (``method="bootstrap"``; the default Wald bound is refused
+on this clock, saying so). For the man of 75, ten years on:
+
+.. jupyter-execute::
+
+    man75 = [0.5, 1.0]
+    print(cox_reset.occupancy(120, man75, "pcm", from_state="mgus").round(4))
+    print(cox_reset.occupancy(120, man75, "death", from_state="mgus").round(3))
+    print(cox_reset.cb(
+        120, man75, "death", from_state="mgus", method="bootstrap",
+        n_boot=100, random_state=1,
+    ).round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _p = cox_reset.occupancy(120, man75, "death", from_state="mgus")
+    _f = cox.occupancy(120, man75, "death", from_state="mgus")
+    assert abs(_p - _f) < 0.005, (_p, _f)
+    _w = cox.cb(120, man75, "death", from_state="mgus")
+    _c = cox_reset.cb(
+        120, man75, "death", from_state="mgus", method="bootstrap",
+        n_boot=100, random_state=1,
+    )
+    assert np.all(np.abs(_w - _c) < 0.02), (_w, _c)
+
+The probability of having died is within half a point of the forward
+clock's, and its bootstrap bound within two points of that model's Wald
+bound: the two clocks differ here only in the short time after myeloma.
+The bootstrap is offered on the forward clock as well.
+
+The sums rest on the lengths of the stays being recorded to a common
+resolution (whole days, a tenth of a month), as recorded data are: the
+times a state is entered at then fall on its multiples. The resolution
+is found from the lengths themselves, whatever their unit (days given
+as years are on the same grid). Stays of one recorded length are also
+made equal before the fit: the difference of two recorded times carries
+their rounding in its last digits, which would break ties, so lengths
+within about :math:`10^{-8}` of their mean size of one another are
+taken as one, as R's ``timefix`` does. Times with no common resolution,
+such as simulated ones, are taken as they are; the number of entry
+times then grows with every move, and a prediction that would hold more
+than ten million of them refuses, saying to record the times on a grid.
+A model with a way back needs that in practice: off a grid its entry
+times multiply at every move.
+
+Rows that carry on a stay
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
 On the reset clock each row is, by default, a stay of its own: its
 clock starts at its ``tl``. That is right when a unit is renewed in its
 state: a machine censored at a preventive replacement and back in
@@ -1455,12 +1538,12 @@ On the clock reset with a way back, ``ParametricPanelMultiState`` and
 between two visits, and the nested integrals make large bounds slow; no
 phase-type approximation is offered. The parametric models have no
 likelihood-ratio or bootstrap bounds. The clock reset is offered for the
-parametric spell models only: a Cox model per transition on the time in
-the state would need its probabilities simulated over step hazards, and
-the Aalen-Johansen estimate is Markov by construction (for a non-Markov
-process its occupation probabilities are still consistent, Datta and
-Satten, 2001, but its transition probabilities from a later time are
-not). Covariates that change over a stay are taken by
+parametric spell models and the Cox model per transition, not for the
+Aalen-Johansen estimate, which is Markov by construction (for a
+non-Markov process its occupation probabilities are still consistent,
+Datta and Satten, 2001, but its transition probabilities from a later
+time are not). On the reset clock the Cox model takes each row as a stay
+from its start (no ``carry_on``) and has no expected length of stay. Covariates that change over a stay are taken by
 ``ParametricMultiStateRegression`` only (not by the Cox or panel models),
 and predictions along a covariate path on the forward clock only.
 
