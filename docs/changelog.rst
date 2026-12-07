@@ -35,6 +35,23 @@ v0.33 (unreleased)
   ``max_moves=3``) took over 25 minutes and 5 to 7 GB, and takes about 4
   minutes and 2.6 GB.
 
+**Fixed.**
+
+- ``RoystonParmar.fit_from_df(frame, x_col=..., df=2)`` sets the spline's
+  degrees of freedom, as ``fit(x, df=2)`` does; it raised a
+  ``TypeError``, because the DataFrame argument is also named ``df``.
+  In the ``fit_from_df`` of the distributions and the non-parametric
+  estimators the DataFrame is now the first argument by position, and
+  a keyword ``df`` is passed to ``fit`` when the DataFrame is given
+  first; ``fit_from_df(df=frame, ...)`` works as before.
+- The refusals of ``fit_bayes`` on a regression named
+  ``surpyval.bayes.from_draws``, which does not exist (another
+  sampler's draws are brought by ``BayesianParametric.from_draws``, for
+  a life distribution only). A family that is not covered, and an
+  additive hazards fit that cannot be approximated, now name the
+  maximum-likelihood ``fit`` and its bounds, with what they named
+  before (priors, a proportional hazards fit).
+
 v0.32 (6 December 2026)
 -----------------------
 
