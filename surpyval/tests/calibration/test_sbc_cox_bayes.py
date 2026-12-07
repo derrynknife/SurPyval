@@ -193,9 +193,30 @@ def _ranks(label):
     return ranks, refused
 
 
+# The cells (scenario, quantity) whose coverage fails its rule, kept as
+# expected failures with the numbers (DECISIONS.md, 7 Dec 2026); the
+# rule is not loosened. Only that cell's coverage is excused: its ranks
+# must still be uniform, every other cell of its scenario must pass, a
+# refused fit fails, and the cell passing its rule fails too (the
+# record is then out of date).
+_FOUND = {
+    ("one coefficient", "coef_0"): (
+        "The coefficient's 95% coverage is 0.972, 486 of 500 (rule: "
+        "within 0.02 of 0.95). Its ranks are uniform (chi-square p = "
+        "0.61), and the scenario's other two cells pass (the baseline's "
+        "cumulative hazard 0.940, p = 0.34; sf 0.930, p = 0.66). On "
+        "1,000 fresh replicates (seeds 14100 + r and 14600 + r, an "
+        "investigation, not the study) the three coverages were 0.940, "
+        "0.948 and 0.939 with p = 0.15, 0.42 and 0.86; pooled with "
+        "them the cell is 1,426 of 1,500, 0.951. Taken as this seed "
+        "set's excursion"
+    ),
+}
+
+
 def _check(label, ranks, refused):
     assert not refused, f"{label}: {len(refused)} fits refused: {refused[:3]}"
-    failures = []
+    failures, excused, stale = [], [], []
     for name, rk in ranks.items():
         rk = np.asarray(rk)
         counts = np.bincount(rk * BINS // (DRAWS + 1), minlength=BINS)
@@ -209,43 +230,58 @@ def _check(label, ranks, refused):
         )
         if p < 0.001:
             failures.append(f"{name}: ranks not uniform (p = {p:.2e})")
+        known = (label, name) in _FOUND
         if abs(cover - 0.95) > 0.02:
-            failures.append(f"{name}: 95% coverage {cover:.3f}")
+            (excused if known else failures).append(
+                f"{name}: 95% coverage {cover:.3f}"
+            )
+        elif known:
+            stale.append(f"{name}: 95% coverage {cover:.3f} now passes")
     assert not failures, f"{label}: " + "; ".join(failures)
+    assert (
+        not stale
+    ), f"{label}: recorded as failing in _FOUND, but " + "; ".join(stale)
+    for said in excused:
+        print(f"{label}: expected failure, {said}")
 
 
-# The results that fail the rules, kept as strict expected failures with
-# the numbers (DECISIONS.md, 7 Dec 2026); the rules are not loosened.
-_FOUND = {
-    "one coefficient": (
-        "The coefficient's 95% coverage is 0.972 (rule: within 0.02 of "
-        "0.95). Its ranks are uniform (chi-square p = 0.61), and the "
-        "scenario's other two figures pass (the baseline's cumulative "
-        "hazard 0.940, p = 0.34; sf 0.930, p = 0.66). On 1,000 fresh "
-        "replicates (seeds 14100 + r and 14600 + r, an investigation, "
-        "not the study) the three coverages were 0.940, 0.948 and 0.939 "
-        "with p = 0.15, 0.42 and 0.86: taken as this seed set's "
-        "excursion (0.972 is 2.3 standard errors of a coverage on 500 "
-        "replicates from 0.95, one of the study's 16 figures)"
-    ),
-}
-
-
-def _scenarios():
-    return [
-        pytest.param(
-            label,
-            marks=(
-                [pytest.mark.xfail(strict=True, reason=_FOUND[label])]
-                if label in _FOUND
-                else []
-            ),
-        )
-        for label in sorted(SCENARIOS)
-    ]
-
-
-@pytest.mark.parametrize("label", _scenarios())
+@pytest.mark.parametrize("label", sorted(SCENARIOS))
 def test_simulation_based_calibration(label):
     ranks, refused = _ranks(label)
     _check(label, ranks, refused)
+
+
+def _uniform(n, cover, rng):
+    """Ranks of ``n`` replicates: uniform, with the share ``cover``
+    inside the 95% interval."""
+    inside = rng.integers(25, DRAWS + 1 - 25, n)
+    outside = np.where(
+        rng.random(n) < 0.5,
+        rng.integers(0, 25, n),
+        rng.integers(DRAWS + 1 - 25, DRAWS + 1, n),
+    )
+    return list(np.where(np.arange(n) < round(cover * n), inside, outside))
+
+
+def test_the_expected_failure_covers_one_cell_only():
+    """The check itself (no fit): with the recorded cell failing as
+    recorded it passes; another cell of that scenario failing, the
+    recorded cell's ranks not uniform, a refused fit, or the recorded
+    cell passing, each fails."""
+    rng = np.random.default_rng(12599)
+    label = "one coefficient"
+    good = {k: _uniform(500, 0.95, rng) for k in ("coef_0", "H0", "sf")}
+    as_found = dict(good, coef_0=_uniform(500, 0.972, rng))
+    _check(label, as_found, [])
+    with pytest.raises(AssertionError, match="H0: 95% coverage"):
+        _check(label, dict(as_found, H0=_uniform(500, 0.90, rng)), [])
+    with pytest.raises(AssertionError, match="sf: 95% coverage"):
+        _check(label, dict(as_found, sf=_uniform(500, 0.99, rng)), [])
+    with pytest.raises(AssertionError, match="coef_0: ranks not uniform"):
+        _check(label, dict(as_found, coef_0=[10] * 14 + [500] * 486), [])
+    with pytest.raises(AssertionError, match="fits refused"):
+        _check(label, as_found, [(3, "refused")])
+    with pytest.raises(AssertionError, match="now passes"):
+        _check(label, good, [])
+    with pytest.raises(AssertionError, match="coef_0: 95% coverage"):
+        _check("two strata", as_found, [])

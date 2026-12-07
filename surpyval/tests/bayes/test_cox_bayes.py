@@ -53,6 +53,19 @@ cuts past the data with no prior) refuses at every scale, while the
 default prior fits the separated data at every scale. Every draw is in
 the model's support: finite coefficients, and cumulative hazards that
 start at 0 and never fall.
+
+After the review of the pull request (rules fixed before their first
+run): ``sf`` and ``baseline()["H0"]`` are closed forms given the
+coefficients, averaged over the grid's own points, so on the tiny data
+they are within 0.01 of a posterior standard deviation of the lattice's
+(not 0.08); and a stratum's results do not depend on the other strata's
+labels or order, intervals included. That rule was first written as a
+relative 1e-9 and failed at 2.4e-9: the strata's order changes the
+order of a sum in the likelihood, which moves the grid's posterior of
+the coefficients by 1e-10 and its draws by 8e-9. It is now the 1e-6 of
+this file's other invariances (the fault it guards against, a stream
+of draws keyed by a stratum's position, moved the numbers by 3%), with
+the streams' keys compared exactly.
 """
 
 import json
@@ -359,7 +372,7 @@ def test_tiny_height_and_survival_against_brute_force(tiny):
     )
     sf = np.exp(-np.exp(B * z) * H)
     mean, sd, q = _summary(sf, w)
-    assert abs(model.sf(t, [[z]]) - mean) < 0.08 * sd
+    assert abs(model.sf(t, [[z]]) - mean) < 0.01 * sd
     lo, hi = model.cri(t, [[z]])
     assert abs(lo - q[0]) < 0.25 * sd and abs(hi - q[2]) < 0.25 * sd
     # and the baseline's cumulative hazard at the last cut
@@ -367,7 +380,7 @@ def test_tiny_height_and_survival_against_brute_force(tiny):
     last = (H + 1.0 * lam[2][None, None, None, :])[0]
     mean, sd, q = _summary(last, w.sum(axis=0))
     base = model.baseline()
-    assert abs(base["H0"][-1] - mean) < 0.08 * sd
+    assert abs(base["H0"][-1] - mean) < 0.01 * sd
     assert abs(base["lower"][-1] - q[0]) < 0.25 * sd
     assert abs(base["upper"][-1] - q[2]) < 0.25 * sd
 
@@ -1089,4 +1102,182 @@ def test_quantile_helper():
     w = np.full(100, 0.01)
     assert _draw_quantile(draws, 0.25)[0] == weighted_quantile(
         draws[:, 0], w, 0.25
+    )
+
+
+# ---------------------------------------------------------------------------
+# After the review of the pull request
+# ---------------------------------------------------------------------------
+def test_a_stratum_does_not_depend_on_the_others_labels_or_order():
+    d = strata_data()
+    model = _bayes(d)
+    # the same strata under labels that sort the other way round
+    rename = {"a": "z", "b": "y", "c": "x"}
+    other = _bayes(dict(d, strata=np.array([rename[k] for k in d["strata"]])))
+    assert other.strata_labels == ["x", "y", "z"]
+    t, Z = np.array([1.0, 4.0]), [[0.2, 0.1]]
+    for label in "abc":
+        new = rename[label]
+        assert np.allclose(
+            _read(other, t, Z, stratum=new),
+            _read(model, t, Z, stratum=label),
+            rtol=1e-6,
+            atol=0,
+        )
+        a, b = model.baseline(stratum=label), other.baseline(stratum=new)
+        for key in ("H0", "lower", "upper"):
+            assert np.allclose(a[key], b[key], rtol=1e-6, atol=0)
+        assert np.allclose(
+            other.quantile_cri(0.2, Z, stratum=new),
+            model.quantile_cri(0.2, Z, stratum=label),
+            rtol=1e-6,
+        )
+        mine = model.target.strata["abc".index(label)].stream
+        assert mine == other.target.strata["xyz".index(new)].stream
+    # a stratum fitted alone has the same stream of draws, and so has
+    # the same stratum with its times in another unit
+    alone = d["strata"] == "b"
+    one = _bayes({k: v[alone] for k, v in d.items() if k != "strata"})
+    assert one.target.strata[0].stream == model.target.strata[1].stream
+    scaled = _bayes(dict(d, x=d["x"] * 1000.0))
+    assert [s.stream for s in scaled.target.strata] == [
+        s.stream for s in model.target.strata
+    ]
+
+
+def test_no_failures_under_the_default_prior_is_the_limits_value():
+    """Before the first failure, and in a stratum with none, survival
+    is 1 and its interval [1, 1], as CoxPH.fit's are: the limit's value,
+    said in the cri docstring. A baseline prior gives them a width."""
+    rng = np.random.default_rng(470060)
+    n = 60
+    Z = rng.normal(size=(n, 1))
+    x = 2.0 + rng.exponential(8.0, n)
+    strata = np.arange(n) % 2
+    c = np.where(strata == 1, 1, 0)
+    # one unit of the first stratum leaves before its first failure:
+    # the interval up to 1.5 has no failure
+    x[0], c[0] = 1.5, 1
+    model = quietly(sp.CoxPH.fit_bayes, x, Z, c, strata=strata)
+    cox = sp.CoxPH.fit(x, Z, c, strata=strata, tie_method="breslow")
+    row = [[0.0]]
+    assert model.sf(1.0, row, stratum=0) == 1.0  # before the first failure
+    assert np.all(model.cri(1.0, row, stratum=0) == 1.0)
+    for t in (1.0, 5.0):
+        assert model.sf(t, row, stratum=1) == 1.0 == cox.sf(t, row, stratum=1)
+        assert np.all(model.cri(t, row, stratum=1) == 1.0)
+    assert np.all(model.baseline(stratum=1)["H0"] == 0.0)
+    assert "not\n        knowledge" in type(model).cri.__doc__ or (
+        "not knowledge" in " ".join(type(model).cri.__doc__.split())
+    )
+    guessed = quietly(
+        sp.CoxPH.fit_bayes,
+        x,
+        Z,
+        c,
+        strata=strata,
+        baseline_prior=sp.Exponential.from_params([0.1]),
+    )
+    for stratum, t in ((0, 1.0), (1, 5.0)):
+        lo, hi = guessed.cri(t, row, stratum=stratum)
+        assert lo < guessed.sf(t, row, stratum=stratum) < hi < 1.0
+
+
+def test_a_coefficient_that_runs_off_warns_once():
+    x = np.arange(1.0, 13.0)
+    z = -x[:, None]
+    with pytest.warns(UserWarning) as caught:
+        model = sp.CoxPH.fit_bayes(x, z)
+    said = [str(w.message) for w in caught]
+    mine = [m for m in said if m.startswith("No finite maximum")]
+    assert len(mine) == 1, said
+    assert "coef_0" in mine[0] and "rests on its prior" in mine[0]
+    assert "priors={name: surpyval.Normal.from_params" in mine[0]
+    assert "fewer covariates" in mine[0]
+    assert np.isfinite(model.params[0])
+    # data with a maximum say nothing
+    d = tied_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        sp.CoxPH.fit_bayes(d["x"], d["Z"], d["c"])
+
+
+def test_no_hazard_or_density(entry_fit):
+    d, model = entry_fit
+    for name in ("hf", "df"):
+        with pytest.raises(ValueError, match=f"has no {name}") as e:
+            getattr(model, name)(1.0, [[0.0, 0.0]])
+        assert "WeibullPH.fit_bayes" in str(e.value)
+        assert "baseline()" in str(e.value)
+
+
+def test_more_refusals_from_the_review():
+    d = tied_data()
+    x, c = d["x"], d["c"]
+    # a covariate path as a 3-D array
+    with pytest.raises(ValueError, match="fit_tvc"):
+        sp.CoxPH.fit_bayes(x, np.zeros((len(x), 3, 2)), c)
+    for flag in (True, False, np.True_):
+        with pytest.raises(ValueError, match="breakpoints must be"):
+            _bayes(d, breakpoints=flag)
+
+    # a guess that is flat over an interval of the grid
+    def flat_start(t):
+        return np.maximum(np.asarray(t, dtype=float) - 3.0, 0.0) / 10.0
+
+    with pytest.raises(ValueError, match="does not rise between 0 and") as e:
+        _bayes(d, baseline_prior=flat_start, breakpoints=[2.0, 6.0, 12.0])
+    assert "breakpoints=" in str(e.value)
+    s = strata_data()
+    with pytest.raises(ValueError, match="of stratum 'a'"):
+        _bayes(s, baseline_prior=flat_start, breakpoints=[2.0, 6.0, 12.0])
+
+
+def test_breakpoints_with_strata_are_checked_against_all_the_data():
+    """A stratum's grid ends at its own largest time; the cuts given
+    are refused only past the largest time of the data."""
+    rng = np.random.default_rng(470070)
+    n = 80
+    Z = rng.normal(size=(n, 1))
+    strata = np.arange(n) % 2
+    x = np.where(
+        strata == 0, rng.uniform(0.2, 3.7, n), rng.uniform(0.2, 24.6, n)
+    )
+    x[0], x[1] = 3.7, 24.6
+    model = quietly(
+        sp.CoxPH.fit_bayes, x, Z, strata=strata, breakpoints=[1.0, 4.5]
+    )
+    assert np.array_equal(model.target.strata[0].cuts, [0.0, 1.0, 3.7])
+    assert np.array_equal(model.target.strata[1].cuts, [0.0, 1.0, 4.5, 24.6])
+    assert np.isnan(model.sf(4.0, [[0.0]], stratum=0))
+    assert np.isfinite(model.sf(4.0, [[0.0]], stratum=1))
+    with pytest.raises(ValueError, match=r"largest time in the data \(24.6\)"):
+        quietly(
+            sp.CoxPH.fit_bayes, x, Z, strata=strata, breakpoints=[1.0, 30.0]
+        )
+
+
+def test_breslows_ties_and_the_origin_of_a_guess():
+    """With tied times the posterior's peak is the Breslow fit's, not
+    the default (Efron) fit's, and the summary says which it compares
+    with; a baseline prior is a guess at covariates of 0, so the fit
+    then depends on a covariate's origin (the default does not)."""
+    d = tied_data()
+    model = _bayes(
+        d, priors={"coef_0": WIDE, "coef_1": WIDE}, method="laplace"
+    )
+    breslow = _cox(d)
+    efron = sp.CoxPH.fit(d["x"], d["Z"], d["c"])
+    mode = np.asarray(model.diagnostics["mode"])
+    assert np.max(np.abs(mode - breslow.params)) < 1e-5
+    assert np.max(np.abs(mode - efron.params)) > 1e-3
+    assert "max. partial lik. (Breslow)" in model.summary()
+    guess = sp.Weibull.from_params([10.0, 1.2])
+    here = _bayes(d, baseline_prior=guess, baseline_strength=20.0)
+    there = _bayes(
+        dict(d, Z=d["Z"] + 3.0), baseline_prior=guess, baseline_strength=20.0
+    )
+    assert np.max(np.abs(here.params - there.params)) > 0.05
+    assert "depends on where the covariates are measured from" in (
+        sp.CoxPH.fit_bayes.__doc__
     )

@@ -536,6 +536,11 @@ Cox's partial likelihood (with Breslow's ties), so the posterior is
 financial aid is 0.71 (95% credible interval 0.48 to 1.02), where the
 maximum partial likelihood fit gives 0.71.
 
+That fit is the one with Breslow's ties. ``CoxPH.fit`` takes Efron's by
+default, so where times are tied its default estimate is not this
+posterior's peak; compare with ``tie_method="breslow"``, as below and as
+the summary's last column does.
+
 .. jupyter-execute::
 
     cox = sp.CoxPH.fit_from_df(df, tie_method="breslow", **columns)
@@ -620,6 +625,23 @@ How it is computed, and what it takes:
   ``nan``. The baseline there has no data and, by default, no prior, so
   there is no posterior to report; the Cox fit holds its last value
   instead.
+- **Where there are no failures the default says "none", not "unknown".**
+  With no prior on the heights, an interval with no failure has height
+  0, the limit of its posterior. So before the first failure (where a
+  unit left or entered earlier), and in a stratum with no failure at
+  all, survival is 1 and its credible interval is ``[1, 1]``, as
+  ``CoxPH.fit``'s estimate and bounds are. That is the limit's value,
+  not knowledge that nothing fails there; a ``baseline_prior`` gives
+  those intervals a width.
+- ``sf``, ``ff``, ``Hf`` and ``baseline()["H0"]`` are closed forms given
+  the coefficients, averaged over the engine's points. The credible
+  intervals come from 4,096 joint draws made with a fixed seed (the same
+  on every call): an interval's end has a Monte Carlo standard error of
+  about 0.04 of the function's posterior standard deviation.
+- Where a covariate orders the failures completely, the partial
+  likelihood has no maximum in its coefficient. ``CoxPH.fit`` warns; so
+  does this fit, whose posterior for that coefficient then rests on its
+  prior.
 
 Two options change the baseline. ``breakpoints=`` gives a coarser grid
 (the cuts, or a number of intervals at the quantiles of the failure
@@ -627,9 +649,11 @@ times): a piecewise-exponential model, no longer Cox's in the limit.
 ``baseline_prior=`` centres the heights on a guess of the baseline's
 cumulative hazard, from a distribution, an earlier fit or a function of
 time, held as firmly as ``baseline_strength`` units followed over the
-whole grid would hold it (Kalbfleisch's gamma process). The guess is of
-the baseline at covariates of 0, so measure the covariates from a value
-for which there is one (an age from 25, not from birth). With a guess,
+whole grid would hold it (Kalbfleisch's gamma process). **The guess is
+of the baseline at covariates of 0, so the fit then depends on where
+the covariates are measured from** (the default does not): measure them
+from a value for which there is a guess (an age from 25, not from
+birth). The guess must rise over every interval of the grid. With a guess,
 the cuts may go past the data, and the baseline there is the prior's:
 
 .. jupyter-execute::

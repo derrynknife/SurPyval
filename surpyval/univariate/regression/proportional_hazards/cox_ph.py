@@ -846,8 +846,19 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         on the heights) the marginal likelihood is the partial
         likelihood with Breslow's ties, so the fit is ``CoxPH.fit(...,
         tie_method="breslow")`` with priors on the coefficients and
-        credible intervals in place of confidence bounds. See
-        :mod:`surpyval.bayes.cox`.
+        credible intervals in place of confidence bounds. ``CoxPH.fit``
+        itself takes Efron's ties by default, so with tied times its
+        default estimate is not this posterior's peak: compare with
+        ``tie_method="breslow"`` (the summary's comparison column is
+        that fit). See :mod:`surpyval.bayes.cox`.
+
+        Where the partial likelihood has no maximum in a coefficient (a
+        covariate orders the failures completely), its posterior rests
+        on its prior, and the fit warns. With no prior on the heights,
+        an interval with no failure (before the first failure, or all
+        of a stratum with none) has height 0: survival 1 and a credible
+        interval of ``[1, 1]`` there are the limit's values, not
+        knowledge.
 
         Parameters
         ----------
@@ -876,9 +887,15 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             model is then a piecewise-exponential one, not Cox's in the
             limit.
         baseline_prior : model, callable or dict, optional
-            A guess ``H*`` of the baseline's cumulative hazard (that of
-            a unit at covariates of 0), which the heights' priors are
-            centred on: a model with ``Hf`` (a distribution with its
+            **A guess of the baseline at covariates of 0, so the fit
+            then depends on where the covariates are measured from:**
+            adding a constant to a covariate changes the model (the
+            default, with no guess, does not depend on it). Measure
+            each covariate from a value for which the guess is meant
+            (an age from 25, not from birth). It is a guess ``H*`` of
+            the baseline's cumulative hazard, which the heights' priors
+            are centred on; it must rise over every interval of the
+            grid: a model with ``Hf`` (a distribution with its
             parameters, ``surpyval.Weibull.from_params([50, 1.5])``, or
             an earlier fit), a function of time, or a dict of these by
             stratum. The cumulative hazard over an interval is then

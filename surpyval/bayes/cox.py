@@ -68,6 +68,7 @@ has none. To look further, give ``breakpoints`` that go further with a
 
 from __future__ import annotations
 
+import zlib
 from typing import Any
 
 import numpy as np
@@ -264,6 +265,11 @@ class Stratum:
         self.d = np.bincount(at, weights=self.n[event], minlength=J)[:J]
         #: Each height's posterior shape given the coefficients.
         self.A = self.a + self.d
+        #: The key of this stratum's stream of gamma draws: its own
+        #: failures by interval, so that its draws depend neither on its
+        #: label, nor on its place among the strata, nor on the unit of
+        #: time.
+        self.stream = int(zlib.crc32(self.d.tobytes()))
         with np.errstate(divide="ignore"):
             self.log_b = np.log(self.b)
         # The risk set is constant between the times at which a unit
@@ -537,6 +543,7 @@ def _cuts(
     entry: npt.NDArray,
     breakpoints: Any,
     proper: bool,
+    longest: float | None = None,
 ) -> npt.NDArray:
     """One stratum's grid, from 0: every distinct time in its rows by
     default; ``breakpoints`` cuts (an int: that many intervals, cut at
@@ -544,6 +551,13 @@ def _cuts(
     rows as the last cut unless the cuts given go further (which only a
     ``baseline_prior`` allows)."""
     last = float(np.max(x))
+    longest = last if longest is None else float(longest)
+    if isinstance(breakpoints, (bool, np.bool_)):
+        raise ValueError(
+            "breakpoints must be a number of intervals or increasing, "
+            "finite, positive times (the cuts between the intervals; the "
+            f"grid starts at 0); got {breakpoints!r}."
+        )
     if breakpoints is None:
         times = np.concatenate([x, entry])
         return np.unique(np.concatenate([[0.0], times[times > 0]]))
@@ -585,15 +599,19 @@ def _cuts(
             "finite, positive times (the cuts between the intervals; the "
             f"grid starts at 0); got {breakpoints!r}."
         )
-    if given[-1] > last and not proper:
+    if given[-1] > longest and not proper:
         raise ValueError(
             f"breakpoints go to {given[-1]:g}, past the largest time in "
-            f"the data ({last:g}), where the data say nothing about the "
-            "baseline and the default prior on its heights says nothing "
-            "either. Stop the breakpoints at the largest time, or give a "
-            "baseline_prior (a guess of the baseline's cumulative hazard), "
-            "which then carries the baseline there."
+            f"the data ({longest:g}), where the data say nothing about "
+            "the baseline and the default prior on its heights says "
+            "nothing either. Stop the breakpoints at the largest time, or "
+            "give a baseline_prior (a guess of the baseline's cumulative "
+            "hazard), which then carries the baseline there."
         )
+    if not proper:
+        # a stratum's grid ends at its own largest time: the cuts
+        # after it are another stratum's
+        given = given[given < last]
     return np.unique(np.concatenate([[0.0], given, [last]]))
 
 
@@ -667,6 +685,19 @@ def _heights_prior(
             "baseline_prior must give a finite cumulative hazard that "
             "does not fall with time; at the grid's cuts it gives "
             f"{np.array2string(H, precision=4, threshold=8)}."
+        )
+    if np.any(steps == 0):
+        j = int(np.flatnonzero(steps == 0)[0])
+        name = label.item() if isinstance(label, np.generic) else label
+        where = "" if not stratified else f" of stratum {name!r}"
+        raise ValueError(
+            "baseline_prior does not rise between "
+            f"{cuts[j]:g} and {cuts[j + 1]:g}, an interval of the grid"
+            f"{where}: its height's prior would be a point at 0 (no "
+            "failure could happen there), which is not a prior the fit "
+            "can carry. Give a guess that rises over every interval "
+            "(move the cuts with breakpoints=, or start the guess "
+            "earlier)."
         )
     return strength * steps, strength * np.diff(cuts), said
 
@@ -1028,6 +1059,7 @@ def from_mle(
             rows["entry"][at],
             breakpoints,
             proper,
+            float(np.max(rows["x"])),
         )
         a, b, name = _heights_prior(
             cuts, baseline_prior, strength, label, stratified
@@ -1065,7 +1097,36 @@ def from_mle(
         importance=importance,
         result=BayesianCox,
     )
+    if target.maximum() == "no finite maximum":
+        _warn_no_maximum(model)
     return model
+
+
+def _warn_no_maximum(model: Any) -> None:
+    """Say, as ``CoxPH.fit`` says it, that the partial likelihood has no
+    finite maximum: the coefficients that run off have a posterior only
+    because they have a prior."""
+    from surpyval.utils.no_maximum import warn_no_maximum
+
+    names = model.parameter_names
+    estimates = np.asarray(model.mle.params, dtype=float)
+    far = [
+        names[k]
+        for k in np.argsort(-np.abs(estimates))
+        if abs(estimates[k]) > 5 * np.max(np.abs(model.params[k]) + 1.0)
+    ] or names
+    warn_no_maximum(
+        "the partial likelihood has no maximum in "
+        f"{', '.join(far)} (a covariate, or a combination of them, "
+        "orders the failures completely, so the likelihood keeps rising "
+        "as the coefficient runs off)",
+        "The posterior of such a coefficient rests on its prior (the "
+        "data only bound it on one side), and so do the hazard ratios "
+        "and every prediction that uses it",
+        "give it a prior from what is known "
+        "(priors={name: surpyval.Normal.from_params([mean, sd])}), or "
+        "fit fewer covariates",
+    )
 
 
 def fit(
@@ -1088,6 +1149,9 @@ def fit(
     """The Bayesian fit of the Cox model; see ``CoxPH.fit_bayes``."""
     refuse_options("fit_bayes", options)
     refuse_time_varying(Z)
+    if not hasattr(Z, "columns") and np.ndim(Z) > 2:
+        # a covariate path as an array of rows by times by covariates
+        refuse_time_varying({})
     _refuse_censoring(x, c)
     mle = _mle(
         fitter,
@@ -1260,10 +1324,12 @@ class BayesianCox(BayesianResult):
         )
         self.diagnostics["baseline_draws"] = self._n_draws
         self._joint_cache: dict | None = None
+        self._mean_cache: dict | None = None
 
     def __getstate__(self) -> dict:
         state = dict(self.__dict__)
         state["_joint_cache"] = None
+        state["_mean_cache"] = None
         return state
 
     # ------------------------------------------------------------------
@@ -1279,12 +1345,110 @@ class BayesianCox(BayesianResult):
                 "beta": beta,
                 "cum": [
                     self._cumulative_draws(
-                        beta, k, np.random.default_rng([SEED, k])
+                        beta, k, np.random.default_rng([SEED, s.stream])
                     )
-                    for k in range(len(self.target.strata))
+                    for k, s in enumerate(self.target.strata)
                 ],
             }
         return self._joint_cache
+
+    def _mean_points(self) -> dict:
+        """What the predictive means are averaged over: the engine's
+        own points of the coefficients with their weights (a grid's
+        lattice, exactly; the Laplace engine's draws), or the joint
+        draws' coefficients where those points times a grid's intervals
+        would not fit in memory; and, for each stratum, one over the
+        rate of each height's gamma posterior at every point."""
+        if self._mean_cache is None:
+            beta, w = self._points()
+            cells = max(s.widths.size for s in self.target.strata)
+            if len(beta) * cells > DRAW_CELLS:
+                beta = self._joint()["beta"]
+                w = np.full(len(beta), 1.0 / len(beta))
+            scale = []
+            for k, s in enumerate(self.target.strata):
+                shape, log_rate = self.target.heights(beta, k)
+                with np.errstate(all="ignore"):
+                    scale.append(np.where(shape > 0, np.exp(-log_rate), 0.0))
+            self._mean_cache = {
+                "beta": beta,
+                "w": w / w.sum(),
+                "scale": scale,
+            }
+        return self._mean_cache
+
+    def _mean_survival_row(
+        self, x: npt.NDArray, row: npt.NDArray, k: int
+    ) -> npt.NDArray:
+        """The predictive survival function at times ``x`` for one
+        covariate row in stratum ``k``. Given the coefficients a
+        height is gamma, so the mean of ``exp(-s height length)`` over
+        it is ``(1 + s length / rate) ** -shape`` in closed form (``s``
+        the row's ``exp(beta'z)``): the product of those over the
+        intervals up to ``x``, averaged over the coefficients."""
+        mean = self._mean_points()
+        s = self.target.strata[k]
+        cuts, J = s.cuts, s.widths.size
+        out = np.full(x.size, np.nan)
+        if not np.all(np.isfinite(row)):
+            return out
+        inside = ~np.isnan(x) & (x <= cuts[-1])
+        t = x[inside]
+        with np.errstate(all="ignore"):
+            risk = np.exp(mean["beta"] @ (row - self.center))[:, None]
+            scale = mean["scale"][k]
+
+            def over(length: Any, cols: Any) -> npt.NDArray:
+                reach = np.where(
+                    (length > 0) & (scale[:, cols] > 0),
+                    risk * length * scale[:, cols],
+                    0.0,
+                )
+                full: npt.NDArray = s.A[cols] * np.log1p(reach)
+                return full
+
+            whole = np.concatenate(
+                [
+                    np.zeros((len(risk), 1)),
+                    np.cumsum(over(s.widths, slice(None)), axis=1),
+                ],
+                axis=1,
+            )
+            j = np.clip(np.searchsorted(cuts, t, side="right") - 1, 0, J - 1)
+            part = np.clip(t - cuts[j], 0.0, s.widths[j])
+            total = whole[:, j] + over(part, j)
+            values = (np.exp(-total) * mean["w"][:, None]).sum(axis=0)
+            # (no hazard up to a time at any point: survival is 1
+            # there, exactly, not the weights' sum)
+            none = (t <= cuts[0]) | (total.max(axis=0) == 0)
+        out[inside] = np.where(none, 1.0, values)
+        return out
+
+    def _mean_survival(
+        self, x: npt.NDArray, Z: Any, stratum: Any, grid: bool
+    ) -> npt.NDArray:
+        """The predictive survival function at flat times ``x`` and
+        covariates ``Z``, paired or on the grid of rows by times."""
+        x = np.atleast_1d(np.asarray(x, dtype=float))
+        rows = self._rows(Z)
+        k = self._stratum(stratum)
+        if grid:
+            if k is None:
+                return np.full((len(rows), x.size), np.nan)
+            return np.stack(
+                [self._mean_survival_row(x, row, k) for row in rows]
+            )
+        check_paired_rows(x.size, len(rows))
+        size = max(x.size, len(rows))
+        out = np.full(size, np.nan)
+        if k is None:
+            return out
+        if len(rows) == 1:
+            return self._mean_survival_row(x, rows[0], k)
+        x = np.broadcast_to(x, (size,))
+        for i, row in enumerate(rows):
+            out[i] = self._mean_survival_row(x[i : i + 1], row, k)[0]
+        return out
 
     def _cumulative_draws(
         self, beta: npt.NDArray, k: int, rng: Any
@@ -1351,8 +1515,7 @@ class BayesianCox(BayesianResult):
     def _predict(
         self, fname: str, x: Any, Z: Any, stratum: Any, grid: bool
     ) -> Any:
-        draws = self._survival_draws(x, Z, stratum, grid)
-        sf = draws.mean(axis=0)
+        sf = self._mean_survival(x, Z, stratum, grid)
         if fname == "sf":
             return sf
         if fname == "ff":
@@ -1466,10 +1629,7 @@ class BayesianCox(BayesianResult):
         """One covariate row's predictive failure probability at the
         cuts of stratum ``k``."""
         cuts = self.target.strata[k].cuts
-        label = None if self.strata_labels is None else self.strata_labels[k]
-        return cuts, 1.0 - self._survival_draws(
-            cuts, row[None, :], label, False
-        ).mean(axis=0)
+        return cuts, 1.0 - self._mean_survival_row(cuts, row, k)
 
     @keeps_query_shape
     def qf(self, p: npt.ArrayLike, Z: Any, stratum: Any = None) -> Any:
@@ -1640,6 +1800,19 @@ class BayesianCox(BayesianResult):
         ``Z``: the ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` points of
         the function's value over the joint draws of the coefficients
         and the baseline. ``nan`` after the grid's last cut.
+
+        The interval is formed from 4,096 joint draws: an end's Monte
+        Carlo standard error is about 0.04 of the function's posterior
+        standard deviation (:meth:`sf` itself has none from the
+        baseline: it is a closed form given the coefficients).
+
+        With the default prior on the heights (none), an interval of
+        the grid with no failure has height 0, the limit of its
+        posterior. So before the first failure, and in a stratum with
+        no failure at all, survival is 1 and this interval is ``[1,
+        1]``: that is the limit's value (and ``CoxPH.fit``'s), not
+        knowledge that nothing can fail there. A ``baseline_prior``
+        gives those intervals a width.
 
         Parameters
         ----------
@@ -1849,13 +2022,23 @@ class BayesianCox(BayesianResult):
                 "baseline once for each."
             )
         joint = self._joint()
+        mean = self._mean_points()
+        s = self.target.strata[k]
         with np.errstate(over="ignore", invalid="ignore"):
             risk = np.exp(joint["beta"] @ (row[0] - self.center))
             cum = joint["cum"][k][:, 1:]
             draws = np.where(cum == 0, 0.0, risk[:, None] * cum)
+            # the mean in closed form given the coefficients (a gamma's
+            # mean, shape over rate), averaged over them
+            at = np.exp(mean["beta"] @ (row[0] - self.center))
+            steps = s.A * s.widths * mean["scale"][k]
+            exact = np.cumsum(
+                np.where(steps > 0, at[:, None] * steps, 0.0), axis=1
+            )
+            exact = (exact * mean["w"][:, None]).sum(axis=0)
         return {
-            "x": self.target.strata[k].cuts[1:].copy(),
-            "H0": draws.mean(axis=0),
+            "x": s.cuts[1:].copy(),
+            "H0": exact,
             "lower": _draw_quantile(draws, lo_level),
             "upper": _draw_quantile(draws, hi_level),
         }
@@ -1987,6 +2170,27 @@ class BayesianCox(BayesianResult):
         """Refuses: use :meth:`param_cri`."""
         return self._refuse_cb("param_cb", "param_cri(name)")
 
+    def _refuse_rate(self, what: str) -> Any:
+        raise ValueError(
+            f"A Bayesian Cox fit has no {what}: its baseline has a height "
+            "for every interval of the grid (by default one between each "
+            "pair of neighbouring times in the data), so a hazard or a "
+            "density would be the grid's, not the data's. Use Hf, sf or "
+            "ff with cri(x, Z, on=...), baseline() for the baseline's "
+            "cumulative hazard, or a parametric fitter's fit_bayes (such "
+            "as WeibullPH.fit_bayes) for a smooth hazard."
+        )
+
+    def hf(self, *args: Any, **kwargs: Any) -> Any:
+        """Refuses: the baseline is a step for every interval, which has
+        no hazard rate to report. Use :meth:`Hf`."""
+        return self._refuse_rate("hf")
+
+    def df(self, *args: Any, **kwargs: Any) -> Any:
+        """Refuses: the baseline is a step for every interval, which has
+        no density to report. Use :meth:`ff`."""
+        return self._refuse_rate("df")
+
     def _refuse_criterion(self, what: str) -> Any:
         raise ValueError(
             f"{what} is not available for a Bayesian Cox fit: the "
@@ -2058,7 +2262,14 @@ class BayesianCox(BayesianResult):
         >>> "a cut at every distinct time" in model.summary()
         True
         """
-        lines = super().summary(alpha_ci).split("\n")
+        lines = [
+            (
+                line.replace("max. lik.", "max. partial lik. (Breslow)")
+                if line.startswith("Posterior")
+                else line
+            )
+            for line in super().summary(alpha_ci).split("\n")
+        ]
         target = self.target
         cells = [s.widths.size for s in target.strata]
         last = [float(s.cuts[-1]) for s in target.strata]

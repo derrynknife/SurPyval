@@ -44,15 +44,30 @@ v0.33 (unreleased)
   fitter's ``fit_bayes``), weights (``fit``), penalties (a prior),
   right truncation, causes, time-varying covariates and coefficients,
   the frequentist ``cb`` methods (``cri``), and ``waic()`` and
-  ``loo()`` (the marginal likelihood is not a sum over rows).
-  ``CoxPH.fit_bayes`` refused until now, naming ``WeibullPH.fit_bayes``.
+  ``loo()`` (the marginal likelihood is not a sum over rows), and
+  ``hf`` and ``df`` (a height for every interval has no rate to
+  report). ``CoxPH.fit_bayes`` refused until now, naming
+  ``WeibullPH.fit_bayes``.
+
+  To know when reading its results: the fit corresponds to Breslow's
+  ties (``CoxPH.fit`` defaults to Efron's); with no prior on the
+  heights an interval with no failure has height 0, so survival is 1
+  with a credible interval of ``[1, 1]`` before the first failure and
+  in a stratum with none, as ``CoxPH.fit``'s are; where the partial
+  likelihood has no maximum the fit warns that the coefficient's
+  posterior rests on its prior; a ``baseline_prior`` is a guess at
+  covariates of 0, so the fit then depends on a covariate's origin; and
+  the credible intervals come from 4,096 seeded draws (an end's Monte
+  Carlo standard error is about 0.04 of a posterior standard
+  deviation), while ``sf`` and the baseline's mean are closed forms
+  given the coefficients.
 
   Checked against ``CoxPH`` (the partial-likelihood limit, with ties,
   delayed entry and strata), against the exact posterior by numerical
   integration on a small data set, against the same model sampled in
   PyMC, and by simulation-based calibration (four scenarios; one of its
   16 coverage figures, 0.972, is outside the rule and is kept as an
-  expected failure with the numbers; see ``DECISIONS.md``, 7 Dec 2026).
+  expected failure of that one cell, with the numbers; see ``DECISIONS.md``, 7 Dec 2026).
   See "Cox regression" in :doc:`Bayesian Fitting with SurPyval`.
 
 v0.32 (6 December 2026)
