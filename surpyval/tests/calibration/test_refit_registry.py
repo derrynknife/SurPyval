@@ -1885,6 +1885,7 @@ EXCLUDED: dict[str, str] = {
             "MultiState",
             "MultiStateProportionalHazards",
             "MultiStateProportionalHazards[shared]",
+            "MultiStateProportionalHazards[reset]",
         ),
         "no simulation from the model: its fit is a step estimate of the "
         "transition hazards with no shape beyond the data, and the models "
@@ -2057,6 +2058,19 @@ EXCLUDED: dict[str, str] = {
         "intensities and the coverage of their bounds from simulated "
         "panels is calibration/test_coverage_multistate_panel.py, and the "
         "models' special cases are in tests/multistate/test_panel.py",
+    ),
+    **dict.fromkeys(
+        (
+            "PanelMultiState[misclassification]",
+            "PanelMultiStateRegression[misclassification]",
+        ),
+        "misread states seen only at visits, a history which a model draw "
+        "does not give (no simulator of visit schedules, paths or "
+        "readings): recovery of the intensities and the probabilities "
+        "from simulated panels is tested in "
+        "tests/multistate/test_panel_misclassification.py, and the "
+        "coverage of their bounds in "
+        "calibration/test_coverage_multistate_panel_misclassification.py",
     ),
     **dict.fromkeys(
         (
