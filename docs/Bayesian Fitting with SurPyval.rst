@@ -571,7 +571,7 @@ Cox fit's estimate and confidence bound are 0.73 (0.66 to 0.78).
 
     assert round(float(model.sf(52, man)), 2) == 0.73
     assert model.cri(52, man).round(2).tolist() == [0.67, 0.79]
-    assert round(float(cox.sf(52, man)[0]), 2) == 0.73
+    assert round(float(np.ravel(cox.sf(52, man))[0]), 2) == 0.73
     assert cox.cb(52, man).round(2).ravel().tolist() == [0.66, 0.78]
     assert np.isnan(model.sf(53, man))
 

@@ -82,6 +82,16 @@ DIFFERENT_ON_PURPOSE = {
     ("surpyval.CoxPH", "fit_nested_case_control", "tie_method"): (
         "exact is the conditional likelihood of a matched set (R's clogit)"
     ),
+    # ``method`` is the engine of every ``fit_bayes`` ("auto", "grid",
+    # "laplace"), and the case-cohort estimator of ``fit_case_cohort``
+    # ("prentice", ...): two options, each named as its own family of
+    # entry points names it.
+    ("surpyval.CoxPH", "fit_bayes", "method"): (
+        "the Bayesian engine, as every fit_bayes names it"
+    ),
+    ("surpyval.CoxPH", "fit_bayes_from_df", "method"): (
+        "the Bayesian engine, as every fit_bayes names it"
+    ),
 }
 
 

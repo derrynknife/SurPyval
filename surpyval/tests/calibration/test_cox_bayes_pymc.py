@@ -85,7 +85,7 @@ def sample():
     """The model in PyMC, every height a parameter: ``(coefficients,
     heights)`` draws, ``(N, 2)`` and ``(N, 2, 5)``."""
     pm = pytest.importorskip("pymc")
-    import arviz as az
+    az = pytest.importorskip("arviz")
 
     x, Z, c, entry, strata = data()
     at_risk = exposure(x, entry)
