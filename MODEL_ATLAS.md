@@ -141,8 +141,9 @@ model exist:
   the Gaussian and Student-t copulas take a correlation matrix of three or
   more series, with any number of them censored in a row (up to 15, or 14
   for the Student-t) and with truncation; C- and D-vines of bivariate
-  pair-copulas take censoring in up to two series (placed at the vine's
-  ends) and no truncation.
+  pair-copulas take censoring in any series (in closed form at the vine's
+  ends, by quadrature elsewhere, up to two censored series away from the
+  ends in a row) and no truncation.
 - **Shared frailty** for clustered single-event data with covariates
   (`CoxFrailty`, and `WeibullFrailty` and the other parametric frailty
   baselines): a random effect per cluster, the random-effect dual of an
@@ -167,7 +168,7 @@ model exist:
 |-------|-----|-----------|--------|--------|------------|------|------------|
 | Bivariate copulas (Gaussian, Student-t, Clayton, Frank, Gumbel, Joe, AMH) | multivariate | single_event | single | terminal | none | continuous | parametric |
 | Gaussian and Student-t copulas of three or more series (a correlation matrix; censored and truncated rows) | multivariate, more than two series | single_event | single | terminal | none | continuous | parametric |
-| Vine copulas (C- and D-vines of bivariate pair-copulas; censoring in up to two series, at the vine's ends) | multivariate, more than two series | single_event | single | terminal | none | continuous | parametric |
+| Vine copulas (C- and D-vines of bivariate pair-copulas; censoring in any series: in closed form at the vine's ends, by quadrature elsewhere, a row with up to two censored series away from the ends) | multivariate, more than two series | single_event | single | terminal | none | continuous | parametric |
 | WeibullFrailty (and other parametric baselines) | multivariate (clustered) | single_event | single | terminal | with | continuous | parametric |
 | CoxFrailty | multivariate (clustered) | single_event | single | terminal | with | continuous | semiparametric |
 | JointFrailty (recurrent events and a dependent terminal event, a frailty per item, Weibull baselines) | multivariate (two series per item) | recurrent | single | recurrent + terminal | with | continuous | parametric |
@@ -220,7 +221,7 @@ Cells of the axes with nothing built yet, or only part:
 | Gap | Cell |
 |-----|------|
 | Multi-state: hidden Markov (misclassified states) for panel data; a semi-Markov ("clock reset") Cox model per transition (the Markov and parametric semi-Markov models are built) | `multi_state` |
-| Copulas for more than two lifetimes beyond the Gaussian, Student-t and C-/D-vines: regular vines, vines with censoring in more than two series or with truncation, exchangeable Archimedean | multivariate, more than two series |
+| Copulas for more than two lifetimes beyond the Gaussian, Student-t and C-/D-vines: regular vines, vines with rows censored in more than two series away from the ends or with truncation, exchangeable Archimedean | multivariate, more than two series |
 | Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines | multivariate / recurrent |
 | Joint models of several readings per item beyond the several-marker model (built: each marker its own path and effect, correlated random effects, with or without failure modes): a combined health index | univariate / single_event / with / parametric |
 | Bayesian inference of the semi-parametric models (Cox and the other step-baseline fits refuse it), of the degradation path models (the Wiener and gamma processes have it) and of the panel multi-state models (the parametric multi-state models have it) | the inference axis |

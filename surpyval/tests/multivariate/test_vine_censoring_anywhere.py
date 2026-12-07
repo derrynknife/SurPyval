@@ -454,6 +454,32 @@ def test_the_families_are_chosen_with_the_middle_censored():
     assert model.edges[0]["family"] == "Clayton"
 
 
+def test_independence_is_scored_by_its_censored_likelihood():
+    # a censored row's pair likelihood includes the chance of its range,
+    # under the independence copula too: it is not 0 there, and scoring
+    # it as 0 made the independence copula win over real dependence
+    u = np.array([0.3, 0.6, 0.8])
+    x = _arg(np.zeros(3, int), np.array([0.2, 0.5, 0.9]), u, u)
+    y = _arg(np.array([1, 0, -1]), u, u, u)
+    theta, neg_ll = vine_module._fit_pair(Independence, x, y, np.ones(3))
+    assert theta.size == 0
+    np.testing.assert_allclose(
+        neg_ll, -(np.log(1 - 0.3) + np.log(0.8)), rtol=1e-9
+    )
+    for limits in ([14.0, np.inf, 40.0], [np.inf, 24.0, np.inf]):
+        X, c = _draws(4816, 600, limits)
+        model = Vine.fit(
+            X,
+            c=c,
+            margins=[sp.Weibull] * 3,
+            order=[0, 1, 2],
+            candidates=[Independence, Gaussian, Clayton, Gumbel, Frank],
+        )
+        chosen = [edge["family"] for edge in model.edges]
+        assert "Independence" not in chosen, chosen
+        assert chosen[0] == "Clayton"
+
+
 def test_an_edge_given_a_series_censored_in_every_row_starts_without_data():
     # the middle series is interval censored in every row, so no row
     # has the arguments of the second tree's pair-copula: it is the

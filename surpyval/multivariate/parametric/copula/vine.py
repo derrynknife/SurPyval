@@ -24,6 +24,18 @@ ones), the arguments of the next tree are ``dC/dy`` (the first given the
 second) and ``dC/dx``; the density multiplies ``c(x, y)`` over the
 edges, and a draw inverts the same recursion one series at a time (the
 inverse Rosenblatt transform).
+
+A censored row's likelihood is the density integrated over the row's
+censored series, each over its range. At the vine's *ends* (a D-vine's
+first and last series, a C-vine's last two) the integral is in closed
+form, through the h-functions (``VineCopula._censored_log_density``).
+A censored series anywhere else is integrated by quadrature
+(``VineCopula._integrated_log_density``): an adaptive Gauss-Kronrod
+rule on the series' normal score, nested for two such series in a row,
+which is the most a row may have (``MAX_INNER_CENSORED``). The
+quadrature's error in a row's log-likelihood is below 1e-8 (measured
+against ``scipy.integrate`` and the Gaussian and Student-t copulas, to
+a Kendall's tau of 0.95 on a pair). Truncation is not taken.
 """
 
 from __future__ import annotations
@@ -273,8 +285,6 @@ def _fit_pair(family: Any, x: Any, y: Any, weights: Any) -> tuple | None:
     :func:`_arg` with censored rows), or ``None`` where it has no finite
     likelihood there. The rows where an argument is not known (it is
     conditioned on a censored series) are left out."""
-    if _is_independence(family):
-        return onp.zeros(0), 0.0
     dims = [a if isinstance(a, dict) else _as_dim(a) for a in (x, y)]
     usable = onp.ones(dims[0]["u"].shape, dtype=bool)
     for d in dims:
@@ -283,6 +293,14 @@ def _fit_pair(family: Any, x: Any, y: Any, weights: Any) -> tuple | None:
     if not usable.all():
         dims = [_rows_of(d, usable) for d in dims]
         weights = onp.asarray(weights, dtype=float)[usable]
+    if _is_independence(family):
+        # (0 on complete rows; a censored row's is the chance of its
+        # range, which the other families' likelihoods include too)
+        if not any(onp.any(d["c"] != 0) for d in dims):
+            return onp.zeros(0), 0.0
+        with onp.errstate(all="ignore"):
+            value = float(family.neg_ll(onp.zeros(0), dims, weights))
+        return (onp.zeros(0), value) if onp.isfinite(value) else None
     to_unbounded, to_bounded = family._bounds_transforms()
     with onp.errstate(all="ignore"):
         start = onp.asarray(
@@ -1533,26 +1551,36 @@ class VineFitter:
         candidates: Any = None,
     ) -> Any:
         """Fit a vine copula and its margins to multivariate data, fully
-        observed or censored in up to two of the series.
+        observed or censored in any of the series.
 
         The margins are fitted first. Then, on their probabilities, the
         vine is fitted tree by tree: each pair-copula in turn, on the
         arguments the trees before it give, choosing its family by AIC
-        where it is not given. Those estimates start the maximum
-        likelihood search over all the pair-copulas' parameters together
-        (``how="IFM"``), or over them and the margins' (``how="MLE"``).
+        where it is not given (a pair-copula given a censored series,
+        on the rows that observe that series). Those estimates start
+        the maximum likelihood search over all the pair-copulas'
+        parameters together (``how="IFM"``), or over them and the
+        margins' (``how="MLE"``).
 
         Parameters
         ----------
         x, c, n, t, xl, xr
             Multivariate survival data, or a ``MultivariateSurpyvalData``
             as ``x``, with ``D >= 2`` axes. Right, left and interval
-            censoring is taken in up to two of the series, which the
-            vine has at the ends of its order (a D-vine's first and
-            last series, a C-vine's last two): there a censored row's
-            likelihood is in closed form. Censoring in more series, and
-            truncation, are refused (the Gaussian and Student-t copulas
-            take censoring in any series).
+            censoring is taken in any series. A censored row's
+            likelihood is the vine's density integrated over the row's
+            censored series: in closed form for the series at the ends
+            of the vine's order (a D-vine's first and last series, a
+            C-vine's last two), and by a quadrature of one dimension for
+            each other censored series (to 1e-8 in the row's
+            log-likelihood). A row may have up to two censored series
+            away from the ends (four censored series with both ends);
+            more is refused, saying to put the series censored together
+            at the ends or to fit a Gaussian or Student-t copula. A row
+            with one costs a few hundred evaluations of the density and
+            a row with two tens of thousands (rows with the same values
+            are computed once), so a fit with many rows of two is slow.
+            Truncation is refused.
         margins : sequence of length D
             A distribution to fit, or a fitted model, per series.
         how : {"IFM", "MLE"}
@@ -1574,7 +1602,10 @@ class VineFitter:
             strongest absolute Kendall's tau: the D-vine path with the
             largest sum between neighbours, or C-vine roots each with
             the largest sum with the series left; with censored
-            series, the best such order with them at the ends.
+            series, the best such order with them at the ends (with
+            more than two censored series, the two at the ends are the
+            pair that leaves the fewest rows with more than two
+            censored series elsewhere, then the least to integrate).
         truncate : int, optional
             Keep the pair-copulas of the first ``truncate`` trees and
             make the later ones independence copulas (the series are

@@ -6,6 +6,34 @@ v0.33 (unreleased)
 
 **Added.**
 
+- **Vine copulas take censoring in any series (#1602).** ``Vine.fit``
+  took right, left and interval censoring in at most two series, which
+  it kept at the ends of the vine's order (a D-vine's first and last
+  series, a C-vine's last two), where a censored row's likelihood is in
+  closed form; a row censored anywhere else was refused. A censored
+  series anywhere else is now integrated numerically: the vine's density
+  over the series' censoring range, by an adaptive Gauss-Kronrod
+  quadrature on the series' normal score, on panels placed at quantiles
+  of its conditional distributions given the series the row observes,
+  nested where a row has two such series. The quadrature's error in a
+  row's log-likelihood is below ``1e-8`` (measured against
+  ``scipy.integrate`` on vines of every built-in family to a Kendall's
+  tau of 0.95 on a pair, and against the Gaussian and Student-t
+  copulas, which a vine of Gaussian or Student-t pair-copulas is). The
+  ends stay in closed form, so fits of data censored only there are
+  unchanged. A row may have up to two censored series away from the
+  ends (four with both ends); more is refused, saying to put the series
+  censored together at the ends of ``order`` or to fit a Gaussian or
+  Student-t copula. A row with one costs a few hundred evaluations of
+  the density and a row with two tens of thousands (rows with the same
+  values are computed once), so the default order keeps at the ends the
+  two series that leave the least to integrate. An edge's family and
+  start, where it is conditioned on a censored series, are chosen on
+  the rows that observe that series. ``param_cb`` (Wald and bootstrap),
+  ``standard_errors``, ``how="MLE"`` and saving work on such fits as on
+  any vine; truncation is still refused. See "Vines" in the
+  multivariate guide.
+
 - ``fit_bayes`` and ``fit_bayes_from_df`` on the parametric
   proportional odds and additive hazards regressions (``WeibullPO``,
   ``ExponentialAH`` and the other baselines), on the Laplace engine, as
@@ -24,6 +52,17 @@ v0.33 (unreleased)
   a proportional hazards fit.
 
 **Fixed.**
+
+- ``Vine.fit`` on censored data chose the independence copula for
+  pairs that are dependent. Where it chooses each pair-copula's family
+  by AIC, a censored row's pair likelihood includes the chance of the
+  row's censoring range, and the independence copula was scored as if
+  that chance were 1 (a log-likelihood of 0), so it won against every
+  family on a pair with censored rows however strong the dependence.
+  It is now scored by its own censored likelihood. A fit with censored
+  rows and ``Independence`` among the candidates (the default) can
+  choose other families than it did, with a higher likelihood; fits of
+  complete data, and fits with ``families=`` given, are unchanged.
 
 - ``RoystonParmar.fit_from_df(frame, x_col=..., df=2)`` sets the spline's
   degrees of freedom, as ``fit(x, df=2)`` does; it raised a
