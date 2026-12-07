@@ -555,6 +555,11 @@ def test_a_refusal_names_an_alternative_that_works_in_the_models_state():
         lambda: plain.cb(3.0, method="bootstrap")
     )
     assert np.all(np.isfinite(plain.bootstrap_cb(3.0, random_state=1)))
+    # ... and bootstrap_cb names cb(x) for the Wald bound, which is there
+    assert "Use cb(x)" in _raises(
+        lambda: plain.bootstrap_cb(3.0, method="wald")
+    )
+    assert np.all(np.isfinite(plain.cb(3.0)))
     # bootstrap_cb bounds sf only, and refuses weights: the Wald bound
     for model, on in ((plain, "Hf"), (weighted, "sf")):
         message = _raises(lambda: model.cb(3.0, on=on, method="bootstrap"))

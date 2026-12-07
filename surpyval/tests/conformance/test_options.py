@@ -712,7 +712,49 @@ def _named_method(message, how):
     return named[0] if named else None
 
 
-def method_contract_problems(call, swept, offered, same=()):
+def _named_functions(message):
+    """The methods a refusal says to use, where it names any by a call:
+    ``bootstrap_cb(x)``, ``cb(x)``."""
+    use = re.search(r"\b[Uu]se\b(.*)", message, re.DOTALL)
+    if not use:
+        return []
+    # (a call that carries method= is the method='...' followed above)
+    return [
+        name
+        for name, args in re.findall(r"\b([a-z_]\w*)\(([^)]*)\)", use.group(1))
+        if "method=" not in args
+    ]
+
+
+def _refusal_problems(message, how, call, other):
+    """What is wrong with the refusal ``message`` of ``method=how``: what
+    it leaves out, or a ``method='...'`` or a method it says to use that
+    does not itself answer."""
+    lack = _refusal_problem(message, how)
+    if lack:
+        return [f"the refusal of method={how!r} {lack}: {message}"]
+    named = _named_method(message, how)
+    follow = [] if named is None else [(f"method={named!r}", call, named)]
+    if other is not None:
+        follow += [
+            (f"{function}(...)", other, function)
+            for function in _named_functions(message)
+        ]
+    problems = []
+    for what, do, arg in follow:
+        try:
+            do(arg)
+        except _StillComputing:
+            pass
+        except Exception as error:
+            problems.append(
+                f"the refusal of method={how!r} says to use {what}, which "
+                f"raises {type(error).__name__}: {error}"
+            )
+    return problems
+
+
+def method_contract_problems(call, swept, offered, same=(), other=None):
     """What is wrong with a bound method's ``method=``, as a list of
     sentences (empty when it keeps the rule).
 
@@ -723,6 +765,8 @@ def method_contract_problems(call, swept, offered, same=()):
     ``offered`` the kinds it declares as offered besides, and ``same``
     those of them whose bounds are the default's by design. Each other
     kind must be refused by name, and so must an unknown value.
+    ``other(name)`` calls another method of the model that a refusal
+    names (``bootstrap_cb(x)``): it must be there, and answer.
     """
     problems = []
     default = None
@@ -745,26 +789,8 @@ def method_contract_problems(call, swept, offered, same=()):
                     f"method={how!r} is declared as offered "
                     f"(registry_bound_methods.py) and is refused: {refusal}"
                 )
-                continue
-            lack = _refusal_problem(str(refusal), how)
-            if lack:
-                problems.append(
-                    f"the refusal of method={how!r} {lack}: {refusal}"
-                )
-                continue
-            named = _named_method(str(refusal), how)
-            if named is not None:
-                # The alternative a refusal names must itself work.
-                try:
-                    call(named)
-                except _StillComputing:
-                    pass
-                except Exception as error:
-                    problems.append(
-                        f"the refusal of method={how!r} says to use "
-                        f"method={named!r}, which raises "
-                        f"{type(error).__name__}: {error}"
-                    )
+            else:
+                problems += _refusal_problems(str(refusal), how, call, other)
             continue
         except Exception as error:
             problems.append(
@@ -908,12 +934,30 @@ def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
         with _time_limit(_PROBE_SECONDS):
             return _raw(case, spec, model, "two-sided", 0.05, fname, event, k)
 
+    def other(function):
+        # Another method a refusal names: there (an AttributeError
+        # otherwise), and answering at the same query where it takes one.
+        method = getattr(model, function)
+        taken = inspect.signature(method).parameters
+        kwargs = {}
+        if "n_boot" in taken:
+            kwargs["n_boot"] = 5
+        if "random_state" in taken:
+            kwargs["random_state"] = 0
+        if base.kind != "function":
+            return None
+        args = [_query(case, base)[0]]
+        if case.interface in WITH_COVARIATES:
+            args.append(case.Z[0])
+        with _time_limit(_PROBE_SECONDS), _silenced():
+            return method(*args, **kwargs)
+
     cls = case.model_class.rsplit(".", 1)[-1]
     same = {
         how for how in BOUND_METHODS if (cls, name, how) in SAME_AS_DEFAULT
     }
     problems = method_contract_problems(
-        call, swept, also_offered(case, name), same
+        call, swept, also_offered(case, name), same, other
     )
     assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
 
@@ -997,6 +1041,30 @@ def test_cb_method_property_follows_the_alternative_a_refusal_names():
     problems = method_contract_problems(call, set(), ())
     assert any(
         "says to use method='wald', which raises" in p for p in problems
+    )
+
+
+def test_cb_method_property_fails_a_refusal_naming_a_missing_method():
+    class Model:
+        def bootstrap_cb(self, x):
+            return _fake_bounds("bootstrap")
+
+    def call(how):
+        if how in (None, "wald"):
+            return _fake_bounds("wald")
+        use = "bootstrap_cb(x)." if how == "bootstrap" else "from_draws(x)."
+        raise ValueError(
+            f"'method' must be 'wald'; got {how!r}. Model.cb has no such "
+            "bound: it is a method of its own. Use " + use
+        )
+
+    def other(function):
+        return getattr(Model(), function)(1.0)
+
+    problems = method_contract_problems(call, {"wald"}, (), other=other)
+    assert len(problems) == 1, problems
+    assert "says to use from_draws(...), which raises AttributeError" in (
+        problems[0]
     )
 
 
