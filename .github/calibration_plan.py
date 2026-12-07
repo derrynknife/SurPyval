@@ -404,6 +404,13 @@ _NAMED: tuple[Group, ...] = (
         ),
         workers="0",
     ),
+    # The reset-clock Cox model's bootstrap bounds: 200 replicates of
+    # 400 refits each, on every core (26 minutes on four, locally).
+    Group(
+        "multistate-cox-reset",
+        (_c("test_coverage_multistate_cox_reset.py"),),
+        workers="0",
+    ),
     Group(
         "pool-cure-zi",
         (

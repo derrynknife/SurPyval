@@ -104,24 +104,6 @@ for _name, _failures in _SCALE_FAILURES.items():
     KNOWN_FAILURES[_name] = {**KNOWN_FAILURES.get(_name, {}), **_failures}
 
 
-# -- method= on every bound method (test_options.py, cb_method) -------------
-# Bound methods that take no ``method=`` yet; case -> reason, led by the
-# pull request or issue that gives it one.
-_MSPH_CB = (
-    '#1603: cb takes no method= here; pull request #1603 (clock="reset") '
-    "gives it one, and this entry goes when both are in"
-)
-_METHOD_FAILURES: dict[str, str] = {
-    "MultiStateProportionalHazards": _MSPH_CB,
-    "MultiStateProportionalHazards[shared]": _MSPH_CB,
-}
-for _name, _reason in _METHOD_FAILURES.items():
-    KNOWN_FAILURES[_name] = {
-        **KNOWN_FAILURES.get(_name, {}),
-        "cb_method": _reason,
-    }
-
-
 # Known failures whose outcome depends on the numpy / scipy / BLAS build,
 # so they are non-strict xfails: case name -> properties. The fits started
 # far from the maximum were (#427, #428, #429); they now reach it, or say

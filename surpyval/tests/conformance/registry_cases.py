@@ -1025,7 +1025,7 @@ def _multistate():
             transitions=d["transitions"],
         )
 
-    def msph_from_df(d):
+    def msph_from_df(d, clock="forward"):
         return ms.MultiStateProportionalHazards.fit_from_df(
             frame(d),
             "x",
@@ -1035,6 +1035,7 @@ def _multistate():
             tl_col="tl",
             n_col="n",
             transitions=d["transitions"],
+            clock=clock,
         )
 
     # The covariate's effect shared by the two transitions into "dead",
@@ -1195,6 +1196,35 @@ def _multistate():
             paths={
                 "fit_from_df": msph_from_df,
                 "fit(data)": from_data(ms.MultiStateProportionalHazards),
+            },
+            rtol=1e-6,
+            coefficients=lambda m: m.betas,
+            intercept=True,
+        ),
+        # The semi-Markov Cox model: each transition's hazard a function
+        # of the time spent in its state, the probabilities exact sums
+        # over the times each state is entered at.
+        Case(
+            name="MultiStateProportionalHazards[reset]",
+            fitters=("surpyval.multistate.MultiStateProportionalHazards",),
+            model_class="surpyval.multistate.MultiStateProportionalHazards",
+            interface=STATES_REGRESSION,
+            data=functools.partial(ms_data, True),
+            fit=_fit(ms.MultiStateProportionalHazards, clock="reset"),
+            functions=(),
+            event_functions=("occupancy",),
+            events=_MS_STATES,
+            x=X_MSR,
+            Z=Z_MS,
+            rows=("x", "Z", "e", "state", "tl", "n"),
+            times=("x", "tl"),
+            covariates="Z",
+            drops_missing_covariate=False,
+            paths={
+                "fit_from_df": functools.partial(msph_from_df, clock="reset"),
+                "fit(data)": from_data(
+                    ms.MultiStateProportionalHazards, clock="reset"
+                ),
             },
             rtol=1e-6,
             coefficients=lambda m: m.betas,
@@ -3718,29 +3748,38 @@ def _bayes_multistate():
     ]
 
 
-def _bayes_regression_fit(d):
-    """A Bayesian Weibull proportional hazards fit (the Laplace engine): a
-    prior on the shape, the default on the coefficients."""
-    return sp.WeibullPH.fit_bayes(
-        d["x"],
-        d["Z"],
-        d.get("c"),
-        d.get("n"),
-        priors={"beta": sp.prior.around(2, between=(1.2, 4))},
+def _bayes_regression_fit(d, fitter=None):
+    """A Bayesian regression fit (the Laplace engine), Weibull
+    proportional hazards unless ``fitter`` is given: a prior on the shape
+    where the baseline has one, the default on the coefficients."""
+    fitter = sp.WeibullPH if fitter is None else fitter
+    priors = (
+        None
+        if fitter is sp.ExponentialAH
+        else {"beta": sp.prior.around(2, between=(1.2, 4))}
+    )
+    return fitter.fit_bayes(
+        d["x"], d["Z"], d.get("c"), d.get("n"), priors=priors
     )
 
 
-def _bayes_regression_df(d):
+def _bayes_regression_df(d, fitter=None):
+    fitter = sp.WeibullPH if fitter is None else fitter
     cols = [f"z{k}" for k in range(d["Z"].shape[1])]
     df = pd.DataFrame(d["Z"], columns=cols)
     df["x"], df["c"], df["n"] = d["x"], d["c"], d["n"]
-    return sp.WeibullPH.fit_bayes_from_df(
+    priors = (
+        None
+        if fitter is sp.ExponentialAH
+        else {"beta": sp.prior.around(2, between=(1.2, 4))}
+    )
+    return fitter.fit_bayes_from_df(
         df,
         x_col="x",
         Z_cols=cols,
         c_col="c",
         n_col="n",
-        priors={"beta": sp.prior.around(2, between=(1.2, 4))},
+        priors=priors,
     )
 
 
@@ -3806,6 +3845,64 @@ def _bayes_regression():
             model_class="surpyval.bayes.BayesianRegression",
             fit=_bayes_regression_fit,
             paths={"fit_from_df": _bayes_regression_df},
+            rtol=1e-6,
+            slow=REFIT_PROPERTIES,
+            exclude={
+                "convergence": "not an optimiser: the Laplace engine "
+                "refuses where the posterior has no peak, and checks its "
+                "normal against the exact posterior "
+                "(tests/bayes/test_laplace.py)",
+                **{
+                    key: "a column the data do not determine is refused, "
+                    "naming its coefficient and saying to leave the column "
+                    "out (a posterior along it would be its prior's), "
+                    "not aliased"
+                    for key in ("aliasing", "aliasing_constant")
+                },
+            },
+        ),
+        # The other families the Laplace engine carries: a log odds
+        # ratio, and a hazard added per unit of the covariate.
+        regression(
+            "WeibullPO[bayes]",
+            sp.WeibullPO,
+            fitters=("surpyval.bayes.BayesianRegression",),
+            model_class="surpyval.bayes.BayesianRegression",
+            fit=functools.partial(_bayes_regression_fit, fitter=sp.WeibullPO),
+            paths={
+                "fit_from_df": functools.partial(
+                    _bayes_regression_df, fitter=sp.WeibullPO
+                )
+            },
+            rtol=1e-6,
+            slow=REFIT_PROPERTIES,
+            exclude={
+                "convergence": "not an optimiser: the Laplace engine "
+                "refuses where the posterior has no peak, and checks its "
+                "normal against the exact posterior "
+                "(tests/bayes/test_laplace.py)",
+                **{
+                    key: "a column the data do not determine is refused, "
+                    "naming its coefficient and saying to leave the column "
+                    "out (a posterior along it would be its prior's), "
+                    "not aliased"
+                    for key in ("aliasing", "aliasing_constant")
+                },
+            },
+        ),
+        regression(
+            "ExponentialAH[bayes]",
+            sp.ExponentialAH,
+            fitters=("surpyval.bayes.BayesianRegression",),
+            model_class="surpyval.bayes.BayesianRegression",
+            fit=functools.partial(
+                _bayes_regression_fit, fitter=sp.ExponentialAH
+            ),
+            paths={
+                "fit_from_df": functools.partial(
+                    _bayes_regression_df, fitter=sp.ExponentialAH
+                )
+            },
             rtol=1e-6,
             slow=REFIT_PROPERTIES,
             exclude={
@@ -5199,6 +5296,18 @@ _BIVARIATE_NP_BOOT = (
 )
 
 
+# The percentile interval of an occupation probability over refits to
+# resamples of the units.
+_MULTISTATE_BOOTSTRAP = Bound(
+    "cb",
+    point="occupancy",
+    per_cause=True,
+    kwargs={**_BOOT, "method": "bootstrap"},
+    wald=False,
+    label="cb[bootstrap]",
+)
+
+
 def _bounds(case):
     """The uncertainty methods of ``case``'s model (see :class:`Bound`)."""
     cls = case.model_class.rsplit(".", 1)[-1]
@@ -5250,7 +5359,11 @@ def _bounds(case):
         "MultiState": _multistate_bounds(("greenwood", "aalen", "robust")),
         "MultiStateProportionalHazards": _multistate_bounds(
             ("aalen", "greenwood")
-        ),
+        )
+        + (_MULTISTATE_BOOTSTRAP,),
+        # On the reset clock the probabilities are sums with no
+        # closed-form variance: the bootstrap alone (Wald is refused).
+        "MultiStateProportionalHazards[reset]": (_MULTISTATE_BOOTSTRAP,),
         # The delta method over every transition's parameters, on the
         # occupation probabilities and on the expected length of stay
         # (logit of the fraction of the time, inside (0, x - s)).

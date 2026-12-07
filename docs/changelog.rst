@@ -6,6 +6,47 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``fit_bayes`` and ``fit_bayes_from_df`` on the parametric
+  proportional odds and additive hazards regressions (``WeibullPO``,
+  ``ExponentialAH`` and the other baselines), on the Laplace engine, as
+  the proportional hazards and accelerated failure time fits: priors on
+  the baseline and the coefficients, credible intervals, the predictive
+  functions at covariates. They refused before, naming ``fit``. A
+  proportional odds coefficient with no prior gets the regressions'
+  default, ``Normal(0, 2.5 / sd)`` on the log odds ratio. An additive
+  hazards coefficient is a hazard per unit of its covariate, so its
+  default is ``Normal(0, 2.5 r / sd)`` with ``r`` the data's failures
+  per unit of time at risk, the same whatever the unit of time. An
+  additive hazards fit's draws are always reweighted by the exact
+  posterior, so that none with a negative hazard at a row of the data
+  counts. One whose maximum is on the edge of its support (the hazard 0
+  at an observation) is refused, as no normal can be put there, naming
+  a proportional hazards fit.
+- A semi-Markov Cox model: ``MultiStateProportionalHazards.fit(...,
+  clock="reset")`` (and ``fit_from_df``) fits the Cox model of each
+  transition on the time spent in its state, for a process that starts
+  afresh at every move. Its coefficients and cumulative hazards are
+  those of R's ``coxph`` and ``mstate``'s ``msfit`` on that time.
+  ``occupancy`` and ``transition_probabilities`` are exact: a baseline's
+  hazard jumps at the lengths of the observed stays, so the probability
+  of being in a state is a finite sum over the times the state can have
+  been entered at, with or without a way back (``mstate`` simulates
+  paths for it). The times ``x`` of a prediction are times since ``s``,
+  at which the unit has just entered its state. Stays of one recorded
+  length are made equal before the fit, so that they tie (lengths
+  within about 1e-8 of their mean size of one another, as R's
+  ``timefix``), whatever the unit of time. Times with no common
+  resolution are taken as they are, and a prediction that would hold
+  more than ten million entry times refuses, saying to record the times
+  on a grid; a model with a way back needs one in practice. See
+  :doc:`Multi-State Models`.
+- ``MultiStateProportionalHazards.cb(..., method="bootstrap", n_boot=200,
+  random_state=None)``: the percentile interval of a state occupation
+  probability over refits to resamples of the units, on either clock.
+  On the reset clock it is the only bound: ``method="wald"`` (the
+  default) and ``occupancy_se`` refuse there, naming it, as the sums
+  have no closed-form standard error. ``method="lr"`` refuses on both
+  clocks, saying why and what to use.
 - Every bound method the conformance suite sweeps takes ``method=``.
   Each of ``"wald"``, ``"lr"`` and ``"bootstrap"`` either works or is
   refused by name: a ``ValueError`` that names the model and the
@@ -40,6 +81,15 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``
+  on the reset clock are several times faster and lighter, with the same
+  results to rounding: a hazard is worked out once at each distinct time
+  in a state (visits a fixed time apart ask for the same times gap after
+  gap), and units with the same visits and states share one likelihood,
+  in the fit and in the check of what ``max_moves`` leaves out. A fit of
+  150 units seen at six visits with a way back (Weibull hazards,
+  ``max_moves=3``) took over 25 minutes and 5 to 7 GB, and takes about 4
+  minutes and 2.6 GB.
 - Refusals of a kind of bound say why and what to use, where they gave
   only the list of values ``method`` takes: the copulas' ``cb``,
   ``param_cb``, ``kendall_tau_cb`` and ``spearman_rho_cb``; ``iif_cb``
@@ -59,6 +109,20 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``RoystonParmar.fit_from_df(frame, x_col=..., df=2)`` sets the spline's
+  degrees of freedom, as ``fit(x, df=2)`` does; it raised a
+  ``TypeError``, because the DataFrame argument is also named ``df``.
+  In the ``fit_from_df`` of the distributions and the non-parametric
+  estimators the DataFrame is now the first argument by position, and
+  a keyword ``df`` is passed to ``fit`` when the DataFrame is given
+  first; ``fit_from_df(df=frame, ...)`` works as before.
+- The refusals of ``fit_bayes`` on a regression named
+  ``surpyval.bayes.from_draws``, which does not exist (another
+  sampler's draws are brought by ``BayesianParametric.from_draws``, for
+  a life distribution only). A family that is not covered, and an
+  additive hazards fit that cannot be approximated, now name the
+  maximum-likelihood ``fit`` and its bounds, with what they named
+  before (priors, a proportional hazards fit).
 - ``method=None`` on the plain parametric models' ``cb``,
   ``quantile_cb``, ``mean_cb``, ``mrl_cb``, ``rmst_cb`` and ``cs_cb``
   is the default method; it raised an ``AttributeError``.
