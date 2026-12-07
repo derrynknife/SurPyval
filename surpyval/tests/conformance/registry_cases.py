@@ -100,6 +100,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     offset_data,
     panel_count_data,
     panel_data,
+    panel_misclassified_data,
     path_data,
     process_data,
     quantiles,
@@ -1026,7 +1027,7 @@ def _multistate():
             transitions=d["transitions"],
         )
 
-    def msph_from_df(d):
+    def msph_from_df(d, clock="forward"):
         return ms.MultiStateProportionalHazards.fit_from_df(
             frame(d),
             "x",
@@ -1036,6 +1037,7 @@ def _multistate():
             tl_col="tl",
             n_col="n",
             transitions=d["transitions"],
+            clock=clock,
         )
 
     # The covariate's effect shared by the two transitions into "dead",
@@ -1196,6 +1198,35 @@ def _multistate():
             paths={
                 "fit_from_df": msph_from_df,
                 "fit(data)": from_data(ms.MultiStateProportionalHazards),
+            },
+            rtol=1e-6,
+            coefficients=lambda m: m.betas,
+            intercept=True,
+        ),
+        # The semi-Markov Cox model: each transition's hazard a function
+        # of the time spent in its state, the probabilities exact sums
+        # over the times each state is entered at.
+        Case(
+            name="MultiStateProportionalHazards[reset]",
+            fitters=("surpyval.multistate.MultiStateProportionalHazards",),
+            model_class="surpyval.multistate.MultiStateProportionalHazards",
+            interface=STATES_REGRESSION,
+            data=functools.partial(ms_data, True),
+            fit=_fit(ms.MultiStateProportionalHazards, clock="reset"),
+            functions=(),
+            event_functions=("occupancy",),
+            events=_MS_STATES,
+            x=X_MSR,
+            Z=Z_MS,
+            rows=("x", "Z", "e", "state", "tl", "n"),
+            times=("x", "tl"),
+            covariates="Z",
+            drops_missing_covariate=False,
+            paths={
+                "fit_from_df": functools.partial(msph_from_df, clock="reset"),
+                "fit(data)": from_data(
+                    ms.MultiStateProportionalHazards, clock="reset"
+                ),
             },
             rtol=1e-6,
             coefficients=lambda m: m.betas,
@@ -1447,11 +1478,9 @@ def _panel_multistate():
         return df
 
     def options(d):
-        return {
-            "transitions": d["transitions"],
-            "censored": d["censored"],
-            "exact_entry": d["exact_entry"],
-        }
+        keys = ("transitions", "censored", "exact_entry")
+        hidden = ("misclassification", "initial_probabilities")
+        return {k: d[k] for k in keys + hidden if k in d}
 
     def parametric_from_df(d):
         return ms.ParametricPanelMultiState.fit_from_df(
@@ -1497,6 +1526,47 @@ def _panel_multistate():
             model_class="surpyval.multistate.PanelMultiStateRegression",
             interface=STATES_REGRESSION,
             data=functools.partial(panel_data, True),
+            fit=_fit(ms.PanelMultiStateRegression),
+            functions=(),
+            event_functions=("occupancy",),
+            events=_MS_STATES,
+            x=X_PANEL,
+            Z=Z_MS[: X_PANEL.size],
+            rows=("x", "Z", "s", "i"),
+            times=("x",),
+            covariates="Z",
+            drops_missing_covariate=False,
+            paths={"fit_from_df": reg_from_df},
+            coefficients=lambda m: m.betas,
+            intercept=True,
+            exclude=_PANEL_EXCLUDE,
+        ),
+        # Misclassified states (a hidden Markov model): one
+        # misclassification probability estimated and one held, the first
+        # states' probabilities estimated; a death is timed exactly and a
+        # censoring code states the true state.
+        Case(
+            name="PanelMultiState[misclassification]",
+            fitters=("surpyval.multistate.PanelMultiState",),
+            model_class="surpyval.multistate.PanelMultiState",
+            interface=STATES,
+            data=panel_misclassified_data,
+            fit=_fit(ms.PanelMultiState),
+            functions=(),
+            event_functions=("occupancy",),
+            events=_MS_STATES,
+            x=X_PANEL,
+            rows=("x", "s", "i"),
+            times=("x",),
+            paths={"fit_from_df": from_df},
+            exclude=_PANEL_EXCLUDE,
+        ),
+        Case(
+            name="PanelMultiStateRegression[misclassification]",
+            fitters=("surpyval.multistate.PanelMultiStateRegression",),
+            model_class="surpyval.multistate.PanelMultiStateRegression",
+            interface=STATES_REGRESSION,
+            data=functools.partial(panel_misclassified_data, True),
             fit=_fit(ms.PanelMultiStateRegression),
             functions=(),
             event_functions=("occupancy",),
@@ -5303,6 +5373,18 @@ _BIVARIATE_NP_BOOT = (
 )
 
 
+# The percentile interval of an occupation probability over refits to
+# resamples of the units.
+_MULTISTATE_BOOTSTRAP = Bound(
+    "cb",
+    point="occupancy",
+    per_cause=True,
+    kwargs={**_BOOT, "method": "bootstrap"},
+    wald=False,
+    label="cb[bootstrap]",
+)
+
+
 def _bounds(case):
     """The uncertainty methods of ``case``'s model (see :class:`Bound`)."""
     cls = case.model_class.rsplit(".", 1)[-1]
@@ -5354,7 +5436,11 @@ def _bounds(case):
         "MultiState": _multistate_bounds(("greenwood", "aalen", "robust")),
         "MultiStateProportionalHazards": _multistate_bounds(
             ("aalen", "greenwood")
-        ),
+        )
+        + (_MULTISTATE_BOOTSTRAP,),
+        # On the reset clock the probabilities are sums with no
+        # closed-form variance: the bootstrap alone (Wald is refused).
+        "MultiStateProportionalHazards[reset]": (_MULTISTATE_BOOTSTRAP,),
         # The delta method over every transition's parameters, on the
         # occupation probabilities and on the expected length of stay
         # (logit of the fraction of the time, inside (0, x - s)).

@@ -50,6 +50,79 @@ v0.33 (unreleased)
   counts. One whose maximum is on the edge of its support (the hazard 0
   at an observation) is refused, as no normal can be put there, naming
   a proportional hazards fit.
+- A semi-Markov Cox model: ``MultiStateProportionalHazards.fit(...,
+  clock="reset")`` (and ``fit_from_df``) fits the Cox model of each
+  transition on the time spent in its state, for a process that starts
+  afresh at every move. Its coefficients and cumulative hazards are
+  those of R's ``coxph`` and ``mstate``'s ``msfit`` on that time.
+  ``occupancy`` and ``transition_probabilities`` are exact: a baseline's
+  hazard jumps at the lengths of the observed stays, so the probability
+  of being in a state is a finite sum over the times the state can have
+  been entered at, with or without a way back (``mstate`` simulates
+  paths for it). The times ``x`` of a prediction are times since ``s``,
+  at which the unit has just entered its state. Stays of one recorded
+  length are made equal before the fit, so that they tie (lengths
+  within about 1e-8 of their mean size of one another, as R's
+  ``timefix``), whatever the unit of time. Times with no common
+  resolution are taken as they are, and a prediction that would hold
+  more than ten million entry times refuses, saying to record the times
+  on a grid; a model with a way back needs one in practice. See
+  :doc:`Multi-State Models`.
+- ``MultiStateProportionalHazards.cb(..., method="bootstrap", n_boot=200,
+  random_state=None)``: the percentile interval of a state occupation
+  probability over refits to resamples of the units, on either clock.
+  On the reset clock it is the only bound: ``method="wald"`` (the
+  default) and ``occupancy_se`` refuse there, naming it, as the sums
+  have no closed-form standard error. ``method="lr"`` refuses on both
+  clocks, saying why and what to use.
+- Misclassified states for panel data (a hidden Markov model, R
+  ``msm``'s ``ematrix`` and ``initprobs``): ``PanelMultiState.fit`` and
+  ``PanelMultiStateRegression.fit`` (and their ``fit_from_df``) take
+  ``misclassification``, the pairs (true state, recorded state) a visit
+  can confuse, each probability estimated or, in a dict, held at a
+  value; and ``initial_probabilities``, the probability of each state
+  at a unit's first visit (every unit in the first state by default,
+  given values, or ``"estimate"``). The likelihood is the forward
+  algorithm over the true states, with exact gradients as before. A
+  state's own label is then a reading that may be wrong, while a code
+  of ``censored`` (one listing a single state marks a visit known for
+  certain) and an ``exact_entry`` row state the true state. The
+  probabilities are parameters like the intensities: ``params``,
+  ``summary`` and ``param_cb`` (Wald, on the logit scale, inside
+  (0, 1)); ``misclassification_matrix()`` and
+  ``misclassification_matrix_se()`` give the fitted matrix and its
+  standard errors, ``initial_probabilities`` the first states'
+  probabilities, and ``viterbi()`` the most likely path of true states
+  behind each unit's rows. ``occupancy``, ``cb``,
+  ``transition_probabilities`` and ``sojourn_cb`` are of the true
+  state, and a prediction starts from the initial probabilities (whose
+  uncertainty its bounds carry when they are estimated). A probability
+  that runs to 0 warns "No finite maximum", naming it. Refused, each
+  saying what to use: ``obstype="exact"`` rows, a pair that names an
+  ``exact_entry`` state, ``initial_probabilities`` without
+  ``misclassification``, and both arguments on
+  ``ParametricPanelMultiState`` and its regression (constant
+  intensities only). Not built: msm's general ``hmodel`` outcomes
+  (a measurement with noise in each state), and covariates on the
+  misclassification or initial probabilities. Checked against ``msm``
+  1.7.1 on a simulated four-state model and on its ``cav`` data (the
+  log-likelihoods to :math:`10^{-12}`, the estimates to about
+  :math:`10^{-6}`), against a sum over every path of true states, and
+  by a coverage study. A saved model with ``misclassification`` is
+  stamped schema 7, which SurPyval 0.32 refuses rather than misreads.
+  See :doc:`Multi-State Models`.
+
+**Changed.**
+
+- ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``
+  on the reset clock are several times faster and lighter, with the same
+  results to rounding: a hazard is worked out once at each distinct time
+  in a state (visits a fixed time apart ask for the same times gap after
+  gap), and units with the same visits and states share one likelihood,
+  in the fit and in the check of what ``max_moves`` leaves out. A fit of
+  150 units seen at six visits with a way back (Weibull hazards,
+  ``max_moves=3``) took over 25 minutes and 5 to 7 GB, and takes about 4
+  minutes and 2.6 GB.
 
 **Fixed.**
 
