@@ -539,19 +539,27 @@ class _Evaluator:
                 spots.append((what, h, p, at, at + flat.size))
             where.append(spots)
             shapes.append(d.shape)
+        # (the times asked for are held as the distinct ones from here)
+        self.requests = [(w, k, p, None) for w, k, p, _ in self.requests]
         self._distinct = {}
         self._which = {}
-        for k, v in parts.items():
-            times, which = np.unique(np.concatenate(v), return_inverse=True)
-            small = times.size <= np.iinfo(np.int32).max
-            self._distinct[k] = times
-            self._which[k] = np.ravel(which).astype(
-                np.int32 if small else np.intp
-            )
+        # The cumulative hazards out of one state are asked for at the
+        # same times for each of its transitions: found once for all.
+        same: dict = {}
+        for k in list(parts):
+            v = parts.pop(k)
+            asked = tuple(id(a.base if a.base is not None else a) for a in v)
+            if asked not in same:
+                times, which = np.unique(
+                    np.concatenate(v), return_inverse=True
+                )
+                small = times.size <= np.iinfo(np.int32).max
+                which = np.ravel(which).astype(np.int32 if small else np.intp)
+                # (v is kept, so that no other array can take its ids)
+                same[asked] = (times, which, v)
+            self._distinct[k], self._which[k] = same[asked][:2]
         self._where = where
         self._shapes = shapes
-        # (the times asked for are held as the distinct ones now)
-        self.requests = [(w, k, p, None) for w, k, p, _ in self.requests]
 
     def evaluate(self, models: list, hazard: Any, batched: Any = None) -> None:
         """Every request's value at ``models``; ``hazard(model, t, rate,

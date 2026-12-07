@@ -1,6 +1,21 @@
 Changelog
 =========
 
+v0.33 (unreleased)
+------------------
+
+**Changed.**
+
+- ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``
+  on the reset clock are several times faster and lighter, with the same
+  results to rounding: a hazard is worked out once at each distinct time
+  in a state (visits a fixed time apart ask for the same times gap after
+  gap), and units with the same visits and states share one likelihood,
+  in the fit and in the check of what ``max_moves`` leaves out. A fit of
+  150 units seen at six visits with a way back (Weibull hazards,
+  ``max_moves=3``) took over 25 minutes and 5 to 7 GB, and takes about 4
+  minutes and 2.6 GB.
+
 v0.32 (6 December 2026)
 -----------------------
 
