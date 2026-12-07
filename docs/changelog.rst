@@ -32,6 +32,13 @@ v0.33 (unreleased)
   estimators the DataFrame is now the first argument by position, and
   a keyword ``df`` is passed to ``fit`` when the DataFrame is given
   first; ``fit_from_df(df=frame, ...)`` works as before.
+- The refusals of ``fit_bayes`` on a regression named
+  ``surpyval.bayes.from_draws``, which does not exist (another
+  sampler's draws are brought by ``BayesianParametric.from_draws``, for
+  a life distribution only). A family that is not covered, and an
+  additive hazards fit that cannot be approximated, now name the
+  maximum-likelihood ``fit`` and its bounds, with what they named
+  before (priors, a proportional hazards fit).
 
 v0.32 (6 December 2026)
 -----------------------

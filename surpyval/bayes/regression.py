@@ -531,9 +531,8 @@ def _check_covered(mle: Any) -> None:
             f"fit_bayes covers the proportional hazards, accelerated "
             f"failure time, proportional odds, additive hazards, "
             f"accelerated life and mixture-cure fitters; this is a "
-            f"{mle.kind} model. Use fit for its maximum-likelihood fit, or "
-            "sample its posterior with another sampler through "
-            "surpyval.bayes.from_draws."
+            f"{mle.kind} model. Use fit for its maximum-likelihood fit "
+            "and that fit's bounds."
         )
     aliased = np.atleast_1d(getattr(mle, "aliased", ())).astype(int)
     if aliased.size:
@@ -1084,8 +1083,8 @@ def from_mle(
             "of the model's support (the hazard, h0 + beta'Z, is 0 at a "
             "row of the data), so no normal approximation can be made "
             "there. Use a proportional hazards fitter's fit_bayes (such as "
-            "WeibullPH.fit_bayes), whose hazard cannot reach 0, or bring "
-            "another sampler's draws with surpyval.bayes.from_draws."
+            "WeibullPH.fit_bayes), whose hazard cannot reach 0, or fit "
+            "for the maximum-likelihood fit and its bounds."
         ) from None
     diagnostics = model.diagnostics
     if (
@@ -1137,8 +1136,8 @@ def _refuse_unweighted_additive(model: Any, target: Any) -> None:
         "(priors={...}: the baseline's, or the coefficient's from what is "
         "known of the effect), use a proportional hazards fitter's "
         "fit_bayes (such as WeibullPH.fit_bayes), whose hazard cannot "
-        "reach 0, or bring another sampler's draws with "
-        "surpyval.bayes.from_draws."
+        "reach 0, or use fit for the maximum-likelihood fit and its "
+        "bounds."
     )
 
 

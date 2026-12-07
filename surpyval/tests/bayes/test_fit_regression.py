@@ -284,7 +284,7 @@ def test_an_additive_hazards_refusal_names_what_to_use():
     with pytest.raises(ValueError) as err:
         quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
     said = str(err.value)
-    assert "WeibullPH.fit_bayes" in said and "from_draws" in said
+    assert "WeibullPH.fit_bayes" in said and "from_draws" not in said
     assert "grid" not in said
 
 
@@ -325,7 +325,7 @@ def test_an_additive_hazards_refusal_says_which_cause_it_has():
         quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
     said = str(err.value)
     assert "far from normal" in said and "19 of its 1024 draws" in said
-    assert "priors=" in said and "from_draws" in said
+    assert "priors=" in said and "from_draws" not in said
     assert "cut off close to its peak" not in said
 
 
@@ -1091,3 +1091,29 @@ def test_a_strong_prior_far_from_the_estimate_is_the_brute_force_posterior():
         got = np.ravel(t.to_phi(np.array([lo, med, hi])))
         width = 2 * stats.norm.ppf(0.975) * sd[j]
         np.testing.assert_allclose(got, ref, atol=0.1 * width)
+
+
+def test_a_refusal_names_only_what_exists():
+    """Principle 22: a refusal names what to use instead, so what it
+    names must exist. A family ``fit_bayes`` does not cover was told to
+    use ``surpyval.bayes.from_draws``, which is not a function (draws are
+    brought by ``BayesianParametric.from_draws``, for a life
+    distribution only). Every dotted ``surpyval`` name in the module's
+    messages resolves."""
+    import importlib
+    import inspect
+    import re
+
+    import surpyval.bayes.regression as module
+    from surpyval.bayes.engines import laplace
+
+    for source in (inspect.getsource(module), inspect.getsource(laplace)):
+        text = re.sub(r'"\s*\n\s*f?"', "", source)
+        for name in set(re.findall(r"surpyval(?:\.\w+)+", text)):
+            parts = name.split(".")
+            obj = importlib.import_module(parts[0])
+            for k, part in enumerate(parts[1:], start=1):
+                if hasattr(obj, part):
+                    obj = getattr(obj, part)
+                else:
+                    obj = importlib.import_module(".".join(parts[: k + 1]))
