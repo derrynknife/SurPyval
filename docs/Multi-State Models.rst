@@ -909,8 +909,194 @@ and, apart from ``pci`` and covariates, that the intensities stay the
 same over time. The standard errors come from the observed information
 (the exact gradient of the likelihood, differenced once), and the bounds
 on probabilities from the delta method through the exact derivatives of
-the matrix exponential. Misclassified states (a hidden Markov model,
-where a visit can record the wrong state) are not built.
+the matrix exponential.
+
+Visits that record the wrong state
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A visit does not always see the true state. A screening test misses a
+disease or raises a false alarm, an inspector grades a worn part as
+sound, a survey answer is wrong. Treated as the truth, every misreading
+looks like a move there and back again, so the fitted intensities
+between the confused states come out too high.
+
+``misclassification`` says which states a visit can confuse: a list of
+pairs (true state, recorded state). The model is then a *hidden Markov
+model* (R ``msm``'s ``ematrix``): the true state moves as before, and a
+visit of a unit truly in state :math:`r` records state :math:`o` with the
+*misclassification probability* :math:`e_{ro}`, which is estimated with
+the intensities; the probability of a correct reading is what a state's
+wrong readings leave. The likelihood of a unit's rows is the sum, over
+every sequence of true states at its visits, of the probability of the
+sequence and of its readings (computed by the forward algorithm, not
+by listing the sequences).
+
+The model is no longer conditional on a unit's first state, since that
+is not known either, so it needs the probability of each state at the
+first visit, ``initial_probabilities``. By default every unit is taken
+to be in the first state (a cohort followed from a defined start, as
+``msm`` assumes); give the probabilities as a dict or one value per
+state, or estimate them with ``"estimate"``.
+
+Here 600 units of the model above start healthy (70%) or ill (30%); a
+healthy unit is recorded as ill at one visit in ten, and an ill one as
+healthy at one in five:
+
+.. jupyter-execute::
+
+    import pandas as pd
+
+    rng = np.random.default_rng(11)
+    E = np.array([[0.9, 0.1, 0.0], [0.2, 0.8, 0.0], [0.0, 0.0, 1.0]])
+    xm, sm, im, truth = [], [], [], []
+    for unit in range(600):
+        state = rng.choice(2, p=[0.7, 0.3])
+        for visit in np.arange(0.0, 6.0, 1.0):
+            if visit > 0:
+                p = expm(Q * 1.0)[state]
+                state = rng.choice(3, p=p / p.sum())
+            xm.append(visit)
+            sm.append(states[rng.choice(3, p=E[state])])
+            im.append(unit)
+            truth.append(states[state])
+            if state == 2:
+                break
+
+    transitions = [("healthy", "ill"), ("healthy", "dead"),
+                   ("ill", "healthy"), ("ill", "dead")]
+    naive = PanelMultiState.fit(xm, sm, im, transitions=transitions)
+    hidden = PanelMultiState.fit(
+        xm, sm, im, transitions=transitions,
+        misclassification=[("healthy", "ill"), ("ill", "healthy")],
+        initial_probabilities="estimate",
+    )
+    hidden
+
+The fit that takes the readings as the truth puts the two intensities
+between "healthy" and "ill" at 0.49 and 0.57, where the truth is 0.3 and
+0.2; with ``misclassification`` they are 0.30 and 0.23:
+
+.. jupyter-execute::
+
+    pd.DataFrame(
+        {"truth": [0.3, 0.05, 0.2, 0.25],
+         "readings as truth": naive.params,
+         "with misclassification": hidden.params[:4]},
+        index=naive.parameter_names,
+    ).round(3)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert hidden.maximum == "verified", hidden.maximum
+    assert round(naive.params[0], 2) == 0.49, naive.params
+    assert round(naive.params[2], 2) == 0.57, naive.params
+    assert round(hidden.params[0], 2) == 0.30, hidden.params
+    assert round(hidden.params[2], 2) == 0.23, hidden.params
+
+The misclassification probabilities and the initial probabilities are
+parameters like the intensities, with standard errors and Wald bounds
+(``param_cb``; on the logit scale, so they stay between 0 and 1).
+``misclassification_matrix`` gives the whole matrix, each row a true
+state and each column what is recorded, and
+``misclassification_matrix_se`` its standard errors:
+
+.. jupyter-execute::
+
+    print(hidden.summary()[["estimate", "lower", "upper"]].round(3))
+    print(hidden.misclassification_matrix().round(3))
+    print(hidden.initial_probabilities.round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _s = hidden.summary()
+    for _name, _value in (
+        ("healthy recorded as ill: probability", 0.1),
+        ("ill recorded as healthy: probability", 0.2),
+        ("ill: initial probability", 0.3),
+    ):
+        assert _s.loc[_name, "lower"] < _value < _s.loc[_name, "upper"], (
+            _name, _s.loc[_name],
+        )
+        assert 0 < _s.loc[_name, "lower"] and _s.loc[_name, "upper"] < 1
+
+``viterbi`` gives the most likely sequence of true states behind each
+unit's rows, given everything recorded for it: where it differs from
+the reading, the reading was probably wrong. The first unit was recorded
+as healthy at its fourth visit, between an "ill" reading and its death;
+the path takes that for a misreading. Over all the visits the path is
+the true state at 89.2%, and the readings at 88.1%:
+
+.. jupyter-execute::
+
+    path = hidden.viterbi()
+    print(path[path.i == 0])
+    print(round(np.mean(np.array(sm) == np.array(truth)), 3),
+          round(np.mean(path.state == np.array(truth)), 3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert path.s[3] == "healthy" and path.state[3] == "ill", path[:5]
+    assert path.s[2] == "ill" and path.s[4] == "dead", path[:5]
+    _read = np.mean(np.array(sm) == np.array(truth))
+    _found = np.mean(path.state == np.array(truth))
+    assert (round(_found, 3), round(_read, 3)) == (0.892, 0.881), (
+        _found, _read,
+    )
+
+The predictions are of the true state: ``occupancy``, ``cb``,
+``transition_probabilities`` and ``sojourn_cb`` work as before, and a
+prediction without ``from_state`` starts from the initial
+probabilities (when those are estimated, its bounds carry their
+uncertainty too).
+
+How the rows are read with ``misclassification``:
+
+- a state's own label is a reading, which may be wrong;
+- a code of ``censored`` states the true state: one of the states it
+  lists. A code that lists a single state marks a visit whose state is
+  known for certain (a diagnosis confirmed by a second test, the state
+  at the start of the study): ``censored={"healthy for sure":
+  ["healthy"]}``;
+- an ``exact_entry`` row (a death at a known time) is the truth, and a
+  state named there cannot be in ``misclassification``;
+- ``obstype="exact"`` (a move seen when it happened) is refused: a
+  reading that may be wrong cannot time a move.
+
+A dict in place of the list holds a probability at a value known from
+elsewhere, such as a test's published error rate, and estimates the
+rest: ``misclassification={("healthy", "ill"): 0.1, ("ill", "healthy"):
+None}``. A held probability is not a parameter; it shows in
+``misclassification_matrix`` with a standard error of 0.
+
+Some cautions. The data must be able to tell a misreading from a move:
+that needs several visits a unit, close enough together that a
+there-and-back between two of them is unlikely, and enough units (a few
+hundred here). On small data, or with no misreadings to find, an
+estimated probability runs to 0; the fit then warns "No finite
+maximum" and names it: leave that pair out, or hold it at a value. The
+likelihood of a hidden Markov model can have more than one maximum;
+``maximum`` verifies that the fit is one, and the search starts each
+probability at 0.1. A probability's bounds differ from ``msm``'s for a
+true state with more than one wrong reading: SurPyval's are the delta
+method on the probability's logit (checked against a Hessian taken in
+the probabilities themselves). And the path ``viterbi`` gives can
+differ from ``msm``'s for a unit that died at a known time: ``msm``
+1.7.1 scores the death there as a snapshot, SurPyval as the likelihood
+does, by the density of the move.
+
+``PanelMultiStateRegression`` takes the same two arguments. Its
+covariates act on the intensities; the misclassification and initial
+probabilities are the same for every unit. Not built: covariates on
+those probabilities (``msm``'s ``misccovariates`` and
+``initcovariates``), and hidden Markov models whose outcome is a
+measurement rather than a state (``msm``'s ``hmodel``: a marker with
+noise in each state).
 
 Intensities that change with time
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1213,6 +1399,31 @@ Simulated panel data show the bounds on the intensities, the occupation
 probabilities and the mean stays covering at their nominal level. The
 script is ``scripts/reference/reference_r_multistate_panel.R``.
 
+Misclassified states were checked against ``msm`` 1.7.1's hidden Markov
+models (``ematrix``) on a simulated four-state model with the
+transitions and the misclassification structure of its ``cav`` example,
+exactly timed deaths, visits that saw only "alive" and first visits
+known for certain: the log-likelihoods agree to :math:`10^{-12}` and the
+intensities, the misclassification probabilities, their standard errors
+and bounds, the transition probabilities and the mean stays to about
+:math:`10^{-6}`, with a probability held at a value and with covariates
+on the intensities too. On ``cav`` itself, which is not copied here, the
+same agreement was found locally. Two things differ from ``msm`` on
+purpose, as said above: the bounds of a probability of a true state with
+several wrong readings, and the most likely path of a unit that died at
+a known time. ``msm``'s own estimate of the initial probabilities is
+not a reference (its search does not reach the maximum on these data);
+SurPyval's is checked against ``msm``'s likelihood at given
+probabilities. The likelihood and the most likely path also agree with
+a sum over every path of true states on a small example, and simulated
+data recover the truth. The script is
+``scripts/reference/reference_r_multistate_panel_misclassification.R``.
+A calibration study (500 simulated units, 400 replicates) shows the
+bounds on the intensities, the misclassification probabilities, the
+initial probability, the occupation probabilities and the mean stay
+covering at their nominal level
+(``surpyval/tests/calibration/test_coverage_multistate_panel_misclassification.py``).
+
 The parametric panel regression was checked on a simulated
 illness-death model with Weibull proportional hazards, one covariate
 fixed for each unit and one drawn at every visit
@@ -1233,8 +1444,12 @@ What is not here yet
 The non-parametric and Cox spell models refuse interval-censored and
 left-censored changes of state and right truncation (the parametric ones
 take them; right truncation on the forward clock only); for states seen only
-at visits use ``PanelMultiState``, which has no hidden Markov
-(misclassification) model yet.
+at visits use ``PanelMultiState``. Its hidden Markov model is for
+misclassified states: an outcome that is a measurement in each state
+(``msm``'s ``hmodel``), covariates on the misclassification or initial
+probabilities, a move seen when it happened (``obstype="exact"``) and
+the probabilities of each state at each visit beside the most likely
+path are not built, and its bounds are Wald only.
 On the clock reset with a way back, ``ParametricPanelMultiState`` and
 ``ParametricPanelMultiStateRegression`` count at most ``max_moves`` moves
 between two visits, and the nested integrals make large bounds slow; no
