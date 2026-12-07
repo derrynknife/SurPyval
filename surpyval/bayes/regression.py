@@ -1357,12 +1357,17 @@ def _warn_follow_up(mle: Any) -> None:
             "no unit was still under observation after the last failure "
             "(there is no plateau at the end of follow-up)"
         )
+    # (a promotion-time model's cure parameter is theta, and its latency
+    # F0)
+    name, shape = "lfp_p", "the latency's"
+    if _is_promotion_time(mle):
+        name, shape = "theta", "F0's"
     warnings.warn(
         f"The follow-up may be too short to identify the cure fraction: "
         f"{found}. The data cannot then tell a cured unit "
-        "from one that has not failed yet, and the posterior of lfp_p (and "
-        "of the cure fraction) rests on its prior and on the latency's "
-        "shape. Give lfp_p a prior from what is known about the cure "
+        f"from one that has not failed yet, and the posterior of {name} (and "
+        f"of the cure fraction) rests on its prior and on {shape} "
+        f"shape. Give {name} a prior from what is known about the cure "
         "fraction, or follow the units for longer.",
         stacklevel=caller_stacklevel(),
     )

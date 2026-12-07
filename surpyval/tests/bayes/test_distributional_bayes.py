@@ -675,3 +675,19 @@ def test_a_quantile_at_below_and_above_the_failures_at_time_zero(fitted):
         assert lo == 0.0 and hi == 0.0
         lo, hi = model.quantile_cri(p0, row)
         assert lo == 0.0 and hi > 0.0
+
+
+def test_a_promotion_time_fit_warns_of_short_follow_up_by_its_own_names():
+    """Followed for too short a time to show a plateau, the fit warns as
+    the mixture-cure fit does, and names its own cure parameter
+    (``theta``, not the mixture-cure model's ``lfp_p``)."""
+    x, Z, c = _promotion_time(150, 470705, follow=0.8)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            sp.PromotionTimeCure(sp.Weibull).fit_bayes(x, Z, c)
+        except ValueError as err:
+            assert "theta" in str(err)
+    said = [str(w.message) for w in caught if "follow-up" in str(w.message)]
+    assert said, [str(w.message)[:60] for w in caught]
+    assert "posterior of theta" in said[0] and "lfp_p" not in said[0]

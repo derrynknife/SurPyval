@@ -104,9 +104,14 @@ def _resolves(dotted):
     return True
 
 
+def _is(answer, mle):
+    return answer
+
+
 def _new_refusals():
     """The refusals of the Bayesian fits of the distributional,
     Royston-Parmar and frailty families, as their code words them."""
+    from functools import partial
     from types import SimpleNamespace
 
     import surpyval.bayes.regression as regression
@@ -122,9 +127,12 @@ def _new_refusals():
             regression._is_zero_inflated,
         )
         try:
-            regression._is_mixture_cure = lambda m, k=kind: k == "mixture"
-            regression._is_promotion_time = lambda m, k=kind: k == "promotion"
-            regression._is_zero_inflated = lambda m, k=kind: k == "zero"
+            for name, which in (
+                ("_is_mixture_cure", "mixture"),
+                ("_is_promotion_time", "promotion"),
+                ("_is_zero_inflated", "zero"),
+            ):
+                setattr(regression, name, partial(_is, kind == which))
             out.append(" ".join(regression._distributional_words(mle)))
         finally:
             (
