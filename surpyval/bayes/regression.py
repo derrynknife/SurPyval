@@ -1086,6 +1086,26 @@ def from_mle(
             "WeibullPH.fit_bayes), whose hazard cannot reach 0, or bring "
             "another sampler's draws with surpyval.bayes.from_draws."
         ) from None
+    diagnostics = model.diagnostics
+    if (
+        additive
+        and model.method == "laplace"
+        and not diagnostics["importance"]
+    ):
+        # The engine reweights only where its check allows (Pareto k up
+        # to 0.7, and half the draws inside the support): otherwise the
+        # draws would be left equally weighted, those outside the model
+        # among them.
+        raise ValueError(
+            "The normal approximation of this additive hazards fit is too "
+            "far from its posterior to be reweighted (Pareto k "
+            f"{float(diagnostics['pareto_k']):.2f}): the posterior is cut "
+            "off close to its peak by the edge of the model's support, "
+            "where the hazard, h0 + beta'Z, reaches 0 at a row of the "
+            "data. Use a proportional hazards fitter's fit_bayes (such as "
+            "WeibullPH.fit_bayes), whose hazard cannot reach 0, or bring "
+            "another sampler's draws with surpyval.bayes.from_draws."
+        )
     return model
 
 

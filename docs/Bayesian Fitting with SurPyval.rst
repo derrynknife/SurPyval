@@ -505,12 +505,18 @@ the same default, on the log odds ratio. An additive hazards
 coefficient (``ExponentialAH.fit_bayes`` and the others) is a hazard
 added per unit of its covariate, so its default is
 ``Normal(0, 2.5 r / sd)`` with ``r`` the data's failures per unit of
-time at risk: weak, and the same whatever the unit of time. An additive
-hazards fit that ends with the hazard at 0 at an observation (the edge
-of where the model is defined; ``fit`` warns of it) has no normal
-approximation and is refused, saying what to use; and as for the
-maximum-likelihood fit, its survival (and so a credible interval's
-end) can exceed 1 at covariates where the hazard would be below 0. The summary
+time at risk (each row's time from its entry): weak, and the same
+whatever the unit of time. An additive hazards model stops where its
+hazard, :math:`h_0 + \beta'Z`, would be below 0 at a row of the data,
+which a normal's draws do not know, so its draws are always reweighted
+by the exact posterior (as ``importance=True`` does for the other
+families): a draw outside the model has no weight, and a credible
+interval at a covariate of the data stays in range. At covariates
+beyond the data's the hazard of some draws can still be below 0, and
+the survival above 1, as for the maximum-likelihood fit. A fit that
+ends with the hazard at 0 at an observation (the edge of where the
+model is defined; ``fit`` warns of it) has no normal approximation and
+is refused, naming a proportional hazards fit. The summary
 and ``model.default_priors`` say which priors were chosen this way. Any
 other parameter with no prior is flat on its unconstrained scale, as for
 a distribution, and refused where the data do not determine it. Not

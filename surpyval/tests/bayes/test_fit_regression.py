@@ -286,6 +286,26 @@ def test_an_additive_hazards_refusal_names_what_to_use():
     assert "grid" not in said
 
 
+def test_an_additive_hazards_fit_that_cannot_be_reweighted_is_refused(
+    monkeypatch,
+):
+    """The engine reweights only where its check allows (Pareto k up to
+    0.7). Where it does not, an additive hazards fit's draws would be
+    left equally weighted, those outside the model among them: refused,
+    with what to use. (The bar is lowered here to reach the refusal.)"""
+    import surpyval.bayes.engines.laplace as laplace
+
+    x, Z, c = _near_the_edge(7)
+    monkeypatch.setattr(laplace, "K_BAD", -np.inf)
+    with pytest.raises(ValueError, match="too far from its posterior") as err:
+        quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+    assert "WeibullPH.fit_bayes" in str(err.value)
+    # the other families are left as they were: unweighted, with the
+    # engine's own warning where it applies
+    model = quietly(sp.WeibullPH.fit_bayes, x, Z, c)
+    assert not model.diagnostics["importance"]
+
+
 def test_an_additive_hazards_default_prior_does_not_depend_on_the_clock():
     """The same lives on a clock started at 1000, with their entries
     given, have the same likelihood, time at risk and default prior."""

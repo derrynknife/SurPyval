@@ -133,7 +133,10 @@ class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
         importance : bool, optional
             Reweight the normal's draws towards the exact posterior by
             Pareto-smoothed importance sampling, where its check allows
-            (Pareto k up to 0.7). False by default.
+            (Pareto k up to 0.7). False by default. An additive hazards
+            fit is always reweighted (its posterior stops at the edge
+            of the model's support, which the normal does not know),
+            and refused where the check does not allow it.
         method : {'auto', 'laplace', 'grid'}, optional
             The engine. ``'auto'`` (the default) is the Laplace
             approximation for a regression; ``'grid'`` computes the
