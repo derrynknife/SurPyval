@@ -517,11 +517,17 @@ class _Evaluator:
         return self._ask("h", h, np.asarray(d, dtype=float))
 
     def _layout(self) -> None:
-        """Once: every transition's requested times (by pattern) in one
-        array each, and where each request's values sit in them."""
+        """Once: every transition's requested times (by pattern) as its
+        distinct times and, for each time asked for, which of them it
+        is; and where each request's values sit among those asked for.
+        The same times in a state recur gap after gap and unit after
+        unit (the nodes of visits a fixed time apart), so the distinct
+        ones are a small share of those asked for, and a hazard is
+        worked out once at each."""
         parts: dict = {}
         where: list = []  # per request: [(kind, h, p, start, stop), ...]
         size: dict = {}
+        shapes = []
         for what, key, p, d in self.requests:
             flat = d.ravel()
             hs = self.out_of[key].tolist() if what == "H" else [key]
@@ -532,28 +538,40 @@ class _Evaluator:
                 size[(what, h, p)] = at + flat.size
                 spots.append((what, h, p, at, at + flat.size))
             where.append(spots)
-        self._times = {k: np.concatenate(v) for k, v in parts.items()}
+            shapes.append(d.shape)
+        self._distinct = {}
+        self._which = {}
+        for k, v in parts.items():
+            times, which = np.unique(np.concatenate(v), return_inverse=True)
+            small = times.size <= np.iinfo(np.int32).max
+            self._distinct[k] = times
+            self._which[k] = np.ravel(which).astype(
+                np.int32 if small else np.intp
+            )
         self._where = where
+        self._shapes = shapes
+        # (the times asked for are held as the distinct ones now)
+        self.requests = [(w, k, p, None) for w, k, p, _ in self.requests]
 
     def evaluate(self, models: list, hazard: Any, batched: Any = None) -> None:
         """Every request's value at ``models``; ``hazard(model, t, rate,
         p)``, ``p`` the covariate pattern, or ``batched(model, t, p,
         rate)``, ``p`` an array (one per time): one call per transition
-        over every pattern."""
+        over every pattern. Each is called at the distinct times only."""
         if not hasattr(self, "_where"):
             self._layout()
         if batched is None:
             got = {
                 (what, h, p): np.ravel(hazard(models[h], t, what == "h", p))
-                for (what, h, p), t in self._times.items()
+                for (what, h, p), t in self._distinct.items()
             }
         else:
             got = {}
             groups: dict = {}
-            for key in self._times:
+            for key in self._distinct:
                 groups.setdefault(key[:2], []).append(key)
             for (what, h), keys in groups.items():
-                ts = [self._times[k] for k in keys]
+                ts = [self._distinct[k] for k in keys]
                 pats = [
                     np.full(t.size, k[2], dtype=np.intp)
                     for k, t in zip(keys, ts)
@@ -571,12 +589,12 @@ class _Evaluator:
                     got[k] = v[at : at + t.size]
                     at += t.size
         values = []
-        for (_, _, _, d), spots in zip(self.requests, self._where):
+        for shape, spots in zip(self._shapes, self._where):
             what, h, p, lo, hi = spots[0]
-            v = got[(what, h, p)][lo:hi]
+            v = got[(what, h, p)][self._which[(what, h, p)][lo:hi]]
             for what, h, p, lo, hi in spots[1:]:
-                v = v + got[(what, h, p)][lo:hi]
-            values.append(v.reshape(d.shape))
+                v = v + got[(what, h, p)][self._which[(what, h, p)][lo:hi]]
+            values.append(v.reshape(shape))
         self.values = values
         self.counter = 0
 
