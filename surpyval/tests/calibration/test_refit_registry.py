@@ -2055,6 +2055,19 @@ EXCLUDED: dict[str, str] = {
     ),
     **dict.fromkeys(
         (
+            "PanelMultiState[misclassification]",
+            "PanelMultiStateRegression[misclassification]",
+        ),
+        "misread states seen only at visits, a history which a model draw "
+        "does not give (no simulator of visit schedules, paths or "
+        "readings): recovery of the intensities and the probabilities "
+        "from simulated panels is tested in "
+        "tests/multistate/test_panel_misclassification.py, and the "
+        "coverage of their bounds in "
+        "calibration/test_coverage_multistate_panel_misclassification.py",
+    ),
+    **dict.fromkeys(
+        (
             "CrowAMSAA[frailty=gamma]",
             "CoxLewis[frailty=gamma]",
             "Duane[frailty=lognormal]",
