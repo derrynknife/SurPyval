@@ -583,9 +583,9 @@ def _of_a_skewed_mean(case, spec):
     # above the upper quantile (on this case's last query time, 2.3e-5
     # against an 80% interval's upper end of 3.8e-6). Its ordering, levels
     # and transforms are checked by the other sweeps.
-    # (a mixture-cure or zero-inflated regression's Bayesian fit is one too)
+    # (a mixture-cure regression's Bayesian fit is one too)
     return case.model_class.endswith(
-        ("BayesianRegression", "BayesianMixtureCure", "BayesianZeroInflated")
+        ("BayesianRegression", "BayesianMixtureCure")
     ) and (spec.method == "cri")
 
 
