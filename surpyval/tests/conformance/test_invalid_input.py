@@ -578,6 +578,11 @@ def outcome(invalid):
 # (case pattern, input pattern) -> why the input is a valid one for the
 # case, or cannot be given to it. In a pattern ``*`` stands for any text;
 # nothing else is special.
+_OUTCOME_COUNT = (
+    "n is the count of each outcome, and an outcome seen no times is a "
+    "count: fit([1, 0], n=[0, 20]) is no ones in 20 (counts that are all "
+    "0 are refused)"
+)
 EXEMPT: dict[tuple[str, str], str] = {
     ("*[offset]", "below[x]"): (
         "with offset=True the support starts at the fitted offset gamma, "
@@ -588,6 +593,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         "n is the number of events seen between two visits, and none is a "
         'count ("0 for an inspection that found no events")'
     ),
+    ("Bernoulli", "zero[n]"): _OUTCOME_COUNT,
+    ("FixedEventProbability", "zero[n]"): _OUTCOME_COUNT,
     ("DiscreteTimeRegression*", "zero[n]"): (
         "its fit takes n as whole numbers of 0 or more, by its own "
         'refusal ("n must be whole numbers of 0 or more"): a count of 0 '

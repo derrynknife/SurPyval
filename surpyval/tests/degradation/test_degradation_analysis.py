@@ -1174,3 +1174,17 @@ def test_best_path_says_which_paths_a_reading_at_t_0_left_out():
     )
     assert "5 measurement(s) are at t <= 0" in message
     assert "Drop the t = 0 rows" in message
+
+
+@pytest.mark.parametrize("name", ["x", "y"])
+def test_issue_1602_text_measurements_name_the_array(name):
+    # numpy's bare "could not convert string to float: 'a'"
+    import numpy as np
+
+    from surpyval.degradation._measurements import validate_xy
+
+    good = [1.0, 2.0, 3.0]
+    bad = np.array(["a", 2.0, 3.0], dtype=object)
+    arrays = {"x": good, "y": good, name: bad}
+    with pytest.raises(ValueError, match=f"'{name}' must be numbers"):
+        validate_xy(arrays["x"], arrays["y"])

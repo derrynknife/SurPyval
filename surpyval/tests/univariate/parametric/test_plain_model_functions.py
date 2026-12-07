@@ -155,3 +155,32 @@ def test_769_random_draws_as_before():
                 assert got.tobytes() == want.tobytes()
                 assert got.shape == np.shape(want)
                 assert np.random.random_sample() == after
+
+
+def test_issue_1602_text_query_is_a_value_error_naming_the_argument():
+    # An object array of text was a TypeError ("unsupported operand
+    # type(s) for -: 'str' and 'float'") from sf, ff, df, hf and Hf, and
+    # numpy's bare "could not convert string to float" from qf and from
+    # the distribution's own functions.
+    import numpy as np
+    import pytest
+
+    import surpyval as sp
+
+    bad = np.array(["a", "b"], dtype=object)
+    for model in (
+        sp.Weibull.fit([1.0, 2.0, 3.0, 4.0]),
+        sp.Weibull.fit([1.0, 2.0, 3.0, 4.0, 9.0], zi=False, lfp=False),
+    ):
+        for name in ("sf", "ff", "df", "hf", "Hf"):
+            with pytest.raises(ValueError, match="x must be numbers"):
+                getattr(model, name)(bad)
+        with pytest.raises(ValueError, match="'p' must be numbers"):
+            model.qf(bad)
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        sp.Weibull.sf(bad, 10.0, 2.0)
+    # text that is numbers is still read as the numbers
+    model = sp.Weibull.fit([1.0, 2.0, 3.0, 4.0])
+    np.testing.assert_allclose(
+        model.sf(np.array(["1", 2.0], dtype=object)), model.sf([1.0, 2.0])
+    )

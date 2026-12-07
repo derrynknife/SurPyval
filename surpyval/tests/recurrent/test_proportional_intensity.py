@@ -149,3 +149,25 @@ class TestPIFittersHonourInit:
             ProportionalIntensityNHPP.fit(
                 x=xs, Z=Zs, i=iis, c=cs, baseline=CrowAMSAA, init=[1.0]
             )
+
+
+def test_issue_1602_predictions_check_the_covariates_shape():
+    # numpy's matmul and broadcast errors from cif and iif
+    import numpy as np
+    import pytest
+
+    from surpyval.recurrent import ProportionalIntensityHPP
+
+    x = np.array([1.0, 2.0, 3.0, 1.5, 2.5, 4.0, 0.5, 1.0, 5.0])
+    i = np.repeat([1, 2, 3], 3)
+    c = np.tile([0, 0, 1], 3)
+    Z = np.repeat([0.0, 1.0, 2.0], 3)[:, None]
+    model = ProportionalIntensityHPP.fit(x, Z, i=i, c=c)
+    for name in ("cif", "iif"):
+        f = getattr(model, name)
+        with pytest.raises(ValueError, match="Z gives 2 per row"):
+            f([1.0, 2.0], [[0.0, 1.0], [1.0, 0.0]])
+        with pytest.raises(ValueError, match="Z has 3 covariate rows for 4"):
+            f([1.0, 2.0, 3.0, 4.0], [[0.0], [1.0], [2.0]])
+        assert np.shape(f([1.0, 2.0], [[0.0], [1.0]])) == (2,)
+        assert np.shape(f([1.0, 2.0], [1.0])) == (2,)

@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import Any
 
 import autograd.numpy as np
+import numpy as onp
 import numpy.typing as npt
 
 from surpyval.univariate.parametric.parametric import uniform_draws
@@ -24,10 +25,32 @@ from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     reject_structural_params,
 )
-from surpyval.utils.data_formats import _xcnt_counts
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.units import takes_unit
 
 from ..parametric import Parametric
+
+
+def _outcome_counts(n: Any, x: Any) -> Any:
+    """The count of each outcome: whole numbers of 0 or more, one per
+    outcome, not all 0 (an outcome seen no times is a count: ``fit([1,
+    0], n=[0, 20])`` is no ones in 20). A negative or fractional count was
+    summed into ``p`` as it was, and counts of 0 alone gave ``p = nan``."""
+    n_arr = onp.atleast_1d(numeric_array(n, "n"))
+    if n_arr.shape != (x.shape[0],):
+        raise ValueError("'n' must be the same length as 'x'")
+    whole = onp.isfinite(n_arr) & (n_arr == onp.floor(n_arr)) & (n_arr >= 0)
+    if not whole.all():
+        raise ValueError(
+            "'n', the count of each outcome, must be whole numbers of 0 or "
+            f"more; got {n_arr[~whole][:5].tolist()}."
+        )
+    if n_arr.sum() == 0:
+        raise ValueError(
+            "'n' counts no outcome at all: at least one observation is "
+            "needed."
+        )
+    return n_arr.astype(int)
 
 
 class SingleProbabilityMixin:
@@ -114,14 +137,7 @@ class SingleProbabilityMixin:
         # input of length != 2 crashed and [1, 1] was rejected, #257).
         if not np.isin(x_arr, (0, 1)).all():
             raise ValueError("'x' must be either 0 or 1")
-        # The counts as every fit reads them: positive whole numbers, one
-        # per outcome (a negative, zero or fractional count was summed
-        # into p as it was).
-        n_arr = (
-            np.ones_like(x_arr)
-            if n is None
-            else _xcnt_counts(n, x_arr).astype(int)
-        )
+        n_arr = np.ones_like(x_arr) if n is None else _outcome_counts(n, x_arr)
 
         model = Parametric(self, "MLE", None, False, False, False)
         # The proportion is the exact maximum

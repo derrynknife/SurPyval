@@ -347,3 +347,12 @@ def test_fit_from_df_names_and_formula():
     )
     with pytest.raises(ValueError, match="c_col names the column"):
         DiscreteTimeRegression.fit_from_df(df, x_col="landings", c_col="cc")
+
+
+def test_issue_1602_text_counts_are_refused_naming_x():
+    import surpyval as sp
+
+    x = np.array(["a", 2.0, 4.0, 4.0, 1.0, 2.0], dtype=object)
+    Z = np.linspace(-1.0, 1.0, 6)[:, None]
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        sp.DiscreteTimeRegression.fit(x, Z)

@@ -517,3 +517,14 @@ def test_zero_counts_only_on_counted_rows():
         CrowAMSAA.fit([1.0, 2.0], i=[1, 1], c=[0, 1], n=[0, 1])
     with pytest.raises(ValueError, match="no events"):
         CrowAMSAA.fit([[0.0, 1.0], [1.0, 2.0]], i=[1, 1], c=[2, 2], n=[0, 0])
+
+
+def test_issue_1602_text_times_are_refused_naming_x():
+    from surpyval.recurrent import PanelCountMCF
+
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        PanelCountMCF.fit(
+            np.array(["a", 20.0, 10.0, 25.0], dtype=object),
+            n=[1, 2, 1, 1],
+            i=[1, 1, 2, 2],
+        )

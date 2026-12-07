@@ -794,3 +794,22 @@ def test_fit_from_ecdf_refuses_distributions_without_a_line():
     for dist in (surv.Gamma, E, surv.Beta):
         with pytest.raises(ValueError, match="cannot be fitted to an ECDF"):
             dist.fit_from_ecdf([1, 2, 3, 4], [0.1, 0.3, 0.6, 0.9])
+
+
+def test_issue_1602_outside_support_names_x():
+    import surpyval as sp
+
+    with pytest.raises(ValueError, match=r"observed values \('x'\)"):
+        sp.Weibull.fit([-1.0, 2.0, 3.0])
+    with pytest.raises(ValueError, match=r"observed values \('x'\)"):
+        sp.Weibull.fit([-1.0, 0.0, 3.0], zi=True)
+
+
+def test_issue_1602_turnbull_estimator_is_checked_by_every_mpp_fit():
+    # An unknown value was ignored unless the heuristic was Turnbull.
+    import surpyval as sp
+
+    with pytest.raises(ValueError, match="'turnbull_estimator' must be"):
+        sp.Weibull.fit(
+            [1.0, 2.0, 3.0, 4.0], how="MPP", turnbull_estimator="nope"
+        )

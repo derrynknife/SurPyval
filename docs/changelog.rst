@@ -1,6 +1,104 @@
 Changelog
 =========
 
+v0.33 (unreleased)
+------------------
+
+**Changed.**
+
+- Invalid input is refused by name for every model the conformance
+  suite registers (design principle 2): a ``ValueError`` whose message
+  names the argument at fault. The refusals that named none now do:
+
+  - the shared data checks: a count of 0 or less (``'n'``, with the
+    number of rows), a censoring code that does not exist (``'c'``,
+    with the codes found), a left truncation time at or after its row's
+    time (``'tl'`` and ``'x'``), a right truncation time before it
+    (``'tr'`` and ``'x'``), ``tl >= tr``, an interval with both ends
+    infinite, and an interval row not flagged ``c=2``;
+  - a time outside a distribution's support ("observed values ('x')
+    must lie ...") and an infinite exactly observed time ("must be
+    finite in 'x'");
+  - an unknown cause: ``Unknown cause 'c'; the causes are ['a', 'b'].
+    Give 'event' one of them.`` (``'cause'`` for the metrics, whose
+    argument it is);
+  - causes ``e`` shorter than ``x``, refused as ``'e'``: it was
+    ``'c' must be the same length as 'x'``, a flag derived from ``e``
+    and never given (``CompetingRisks``, ``FineGray``,
+    ``CompetingRisksProportionalHazards``,
+    ``ParametricCompetingRisks``, the competing-risks trees and
+    forest);
+  - a recurrent item whose rows give different ``tl`` or ``tr``, or
+    with events before its observation began (``'x'``, ``'tl'``);
+  - a joint model's item refusals, which were in the item record's
+    words (``left_truncation``, ``'observed' must be finite``): the fit
+    adds which of ``x``, ``c``, ``tl``, ``tr`` and ``markers`` each is;
+  - ``GeneralizedRenewal.fit(kijima=)`` (it named ``kijima_type``), a
+    second clock ``x2`` of another length, a panel model's
+    ``exact_entry`` naming no state, right truncation without units in
+    a parametric multi-state fit (``'tr'``), an interval the wrong way
+    round in one (``'x'``), a time below 0 in a zero-inflated
+    regression (``'x'``), a missing covariate in landmark data
+    (``'Z'``), and Dabrowska points of the wrong width (``'x'``).
+
+**Fixed.**
+
+- Invalid input that raised another exception, or numpy's own message,
+  is a ``ValueError`` naming the argument:
+
+  - a query that is not numbers. Text in an object array was a
+    ``TypeError`` ("unsupported operand type(s) for -: 'str' and
+    'float'") from a parametric model's ``sf``, ``ff``, ``df``, ``hf``
+    and ``Hf``, and numpy's "could not convert string to float: 'a'"
+    from every other model function; it is ``'x' must be numbers (or
+    strings of numbers)`` (``'p'`` for ``qf``);
+  - times that are not numbers at a fit, numpy's "could not convert
+    string to float" from the copulas, the multi-state, panel and joint
+    models, the degradation fits (``x`` and ``y``), ``CoxPH`` and
+    ``CompetingRisks`` with interval rows, the panel-count models,
+    ``DiscreteTimeRegression``, ``JelinskiMoranda``,
+    ``LittlewoodVerrall`` and ``JointFrailty``; ``Binomial.fit`` raised
+    a ``TypeError``;
+  - covariates of the wrong width, or rows that pair with no time, in
+    the predictions of ``CoxPH`` fitted to interval rows,
+    ``CompetingRisksProportionalHazards`` and the proportional
+    intensity models (numpy's matmul and broadcast errors);
+  - ``CoxPH.fit(strata=)`` with ``c``, ``n`` or ``tl`` of the wrong
+    length (an ``IndexError``); a regression fit with covariates and no
+    rows, a ``RoystonParmar`` regression with ``Z`` of the wrong
+    length (numpy's "cannot reshape array"); ``c`` of the wrong length
+    in a recurrent fit with event types (numpy's broadcast error);
+  - an infinite exactly observed time: ``Beta4`` (an ``IndexError``),
+    ``Uniform`` ("fit produced non-finite parameters"),
+    ``RoystonParmar`` and its regressions ("failed to find a finite
+    likelihood", "``knots`` must be finite");
+  - a fractional count in the two-clock fits (``WeibullEquivalence``
+    and the rest), which ended "could not be fitted to the combined
+    ages at any k".
+
+- Invalid input that was fitted is refused:
+
+  - a fractional count ``n`` in the multi-state fits and the joint
+    models (1.5 rows were fitted; ``n`` is a count, not a weight);
+  - ``Bernoulli.fit`` and ``FixedEventProbability.fit`` with no
+    outcomes (``p`` was ``nan``) or a negative or fractional count (it
+    was summed into ``p``); a count of 0 for an outcome seen no times
+    is still taken;
+  - an infinite exactly observed time in ``Dabrowska.fit`` and in
+    ``landmark`` data (``LandmarkCox``);
+  - an option value no fit takes, where the data did not use the
+    option: ``turnbull_estimator`` and ``turnbull_algorithm`` on
+    ``KaplanMeier``, ``NelsonAalen`` and ``FlemingHarrington``;
+    ``turnbull_estimator`` on a probability-plot fit
+    (``how="MPP"``); ``CoxPH``'s ``masked`` (exact and right-censored
+    data) and ``tie_method`` (interval-censored data);
+    ``CompetingRisksProportionalHazards``' ``tie_method`` with
+    ``model="Fine-Gray"``; ``CompetingRisks``' ``how`` with windowed
+    rows; the independence copula's ``how``.
+
+- ``Binomial.fit`` with an infinite count no longer lets numpy's
+  "invalid value encountered in remainder" out before its refusal.
+
 v0.32 (6 December 2026)
 -----------------------
 

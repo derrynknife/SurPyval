@@ -472,3 +472,17 @@ def test_285_stratified_random_draws_from_the_stratum():
     with pytest.raises(ValueError, match="unknown stratum"):
         model.random(3, [[0.5]], stratum="nope")
     assert np.isnan(model.random(2, [[0.5]], stratum=np.nan)[0]).all()
+
+
+@pytest.mark.parametrize("name", ["c", "n", "tl"])
+def test_issue_1602_stratified_cox_refuses_a_short_array_naming_it(name):
+    # The per-stratum split indexed it with a mask of the rows: a bare
+    # IndexError.
+    import surpyval as sp
+
+    x = np.arange(1.0, 13.0)
+    Z = np.linspace(-1.0, 1.0, 12)[:, None] ** 2
+    strata = np.repeat(["a", "b"], 6)
+    short = {"c": np.zeros(11), "n": np.ones(11), "tl": np.zeros(11)}[name]
+    with pytest.raises(ValueError, match=f"'{name}' must be the same length"):
+        sp.CoxPH.fit(x, Z, strata=strata, **{name: short})

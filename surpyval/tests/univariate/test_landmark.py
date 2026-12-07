@@ -516,3 +516,13 @@ def test_aliased_covariate_warns_once_naming_it():
         model = LandmarkCox.fit(life, at=[0, 1, 2], horizon=3, degree=1)
     assert model.aliased.tolist() == [1]
     assert np.isnan(model.params[1])
+
+
+def test_issue_1602_landmark_data_refuses_an_infinite_exact_time():
+    # It was an event at every landmark.
+    import surpyval as sp
+
+    x = np.array([2.0, 3.0, 7.0, np.inf, 9.0, 12.0])
+    life = sp.SurpyvalData(x, c=[0, 0, 0, 0, 1, 0], group_and_sort=False)
+    with pytest.raises(ValueError, match="must be finite in 'x'"):
+        sp.landmark(life, at=[1.0, 2.0], horizon=5.0)

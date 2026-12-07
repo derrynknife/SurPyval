@@ -464,3 +464,16 @@ def test_no_warning_from_the_new_forms():
         WeibullEquivalence.fit(
             hours, SecondaryClock(starts, tl=tl[:, 1]), c, n, tl[:, 0]
         )
+
+
+def test_issue_1602_fractional_counts_are_refused_naming_n():
+    # A fractional count ended "could not be fitted to the combined ages
+    # at any k".
+    import surpyval as sp
+
+    x = np.linspace(100.0, 900.0, 12)
+    x2 = np.linspace(40.0, 15.0, 12) * 3
+    n = np.ones(12)
+    n[0] = 1.5
+    with pytest.raises(ValueError, match="n, the count.*whole numbers"):
+        sp.WeibullEquivalence.fit(x, x2, n=n)

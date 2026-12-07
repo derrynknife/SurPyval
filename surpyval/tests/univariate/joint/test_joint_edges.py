@@ -382,3 +382,47 @@ def test_a_singular_curvature_takes_the_least_squares_step():
     step = _newton_steps(H, g)
     np.testing.assert_allclose(step[0], [-1.0, -1.0])
     np.testing.assert_allclose(step[1], [-1.0, -1.0])
+
+
+def _issue_1602_items(k=6):
+    x = np.linspace(200.0, 400.0, k)
+    markers = [
+        {50.0: 1.0 + 0.1 * j, 100.0: 2.0 + 0.1 * j, 150.0: 3.1 + 0.1 * j}
+        for j in range(k)
+    ]
+    return x, markers
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        dict(tl=[250.0] + [0.0] * 5),
+        dict(tr=[150.0] + [np.inf] * 5),
+        dict(n=[1.5, 1, 1, 1, 1, 1]),
+    ],
+    ids=["tl", "tr", "n"],
+)
+def test_issue_1602_item_refusals_name_the_fit_arguments(bad):
+    # The item records refuse in their own words ("left_truncation",
+    # "'observed' must be finite"): the fit says which of its arguments
+    # each is. A fractional count, 1.5 items, was fitted.
+    import surpyval as sp
+
+    x, markers = _issue_1602_items()
+    (name,) = bad
+    with pytest.raises(ValueError, match=f"'{name}'"):
+        sp.WeibullJointPH.fit(x, markers=markers, **bad)
+
+
+def test_issue_1602_a_missing_or_text_age_names_x():
+    import surpyval as sp
+
+    x, markers = _issue_1602_items()
+    bad = x.copy()
+    bad[0] = np.inf
+    with pytest.raises(ValueError, match="'x'"):
+        sp.WeibullJointPH.fit(bad, markers=markers)
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        sp.WeibullJointPH.fit(
+            np.array(["a"] + list(x[1:]), dtype=object), markers=markers
+        )

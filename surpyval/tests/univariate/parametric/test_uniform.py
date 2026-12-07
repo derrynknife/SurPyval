@@ -122,3 +122,14 @@ def test_uniform_refuses_censored_data_even_when_truncated():
     # own "no unique MLE" refusal.)
     with pytest.raises(ValueError, match="does not support censored"):
         surv.Uniform.fit([1.0, 2, 3, 5], [0, 0, 0, 1], tr=100)
+
+
+@pytest.mark.parametrize("name", ["Uniform", "Beta4"])
+def test_issue_1602_infinite_exact_time_is_refused_naming_x(name):
+    # A support whose ends are the data's own caught nothing: the Uniform
+    # ended "fit produced non-finite parameters" and the Beta4 with an
+    # IndexError from its covariance.
+    import surpyval as sp
+
+    with pytest.raises(ValueError, match="must be finite in 'x'"):
+        getattr(sp, name).fit([1.0, 2.0, 3.0, 4.0, np.inf, 2.5, 3.5])

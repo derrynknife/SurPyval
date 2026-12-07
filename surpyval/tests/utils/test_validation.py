@@ -405,3 +405,12 @@ def test_alpha_ci_as_text_is_refused_asking_for_a_number():
     model = sp.Weibull.fit([1.0, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     with pytest.raises(ValueError, match="expected a number"):
         model.cb([5.0], alpha_ci="0.05")
+
+
+def test_issue_1602_unknown_cause_names_the_argument():
+    from surpyval.utils.validation import unknown_cause_error
+
+    assert "Give 'event' one of them" in str(unknown_cause_error(3, [1, 2]))
+    assert "Give 'cause' one of them" in str(
+        unknown_cause_error(3, [1, 2], "cause")
+    )

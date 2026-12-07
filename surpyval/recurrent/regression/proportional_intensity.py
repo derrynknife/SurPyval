@@ -336,10 +336,15 @@ class ProportionalIntensityModel(
         covariates and the times ``x`` (numpy's matmul and broadcast
         errors otherwise)."""
         Z = named_covariates(Z, self.feature_names)
+        try:
+            rows = np.asarray(Z, dtype=float)
+        except (TypeError, ValueError):
+            # Not rows of numbers: left to the product's own refusal.
+            return Z
         p = np.size(self.coeffs)
         names = self.feature_names or [f"coef_{k}" for k in range(p)]
-        check_covariate_width(Z, [str(name) for name in names])
-        n_rows = covariate_rows(Z, p).shape[0]
+        check_covariate_width(rows, [str(name) for name in names])
+        n_rows = covariate_rows(rows, p).shape[0]
         check_paired_rows(np.size(x), n_rows, grid=False)
         return Z
 
