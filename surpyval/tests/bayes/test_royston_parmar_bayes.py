@@ -40,9 +40,11 @@ and sizes:
   their values by rank: two draws with nearly tied ratios swap ranks
   when the peak search stops 1e-7 away, and with them weights that
   differ by 0.4%. So that the looser tolerance cannot hide a real
-  dependence on a unit, the mechanism is asserted too: the sorted
-  weights and Pareto k agree to 1e-5. Seeds and sizes are unchanged.
-  ``DECISIONS.md``, 7 Dec 2026.
+  dependence on a unit, the mechanism is asserted too
+  (``kit.same_reweighting``): the sorted weights agree to 1e-5 of the
+  mean weight and Pareto k to 1e-5. (That measure was itself set after
+  a first result, and is stated in full there.) Seeds and sizes are
+  unchanged. ``DECISIONS.md``, 7 Dec 2026.
 - no draw outside the model counts: every posterior point is a survival
   curve, every end of a 95% interval of ``sf`` at the data's covariates
   is inside [0, 1], and each draw's cumulative hazard rises with time; a
