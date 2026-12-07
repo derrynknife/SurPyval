@@ -169,3 +169,18 @@ def test_the_new_bayesian_fits_refusals_name_what_exists():
         for name in re.findall(r"\bPH\(([A-Z]\w+)\)", said):
             assert hasattr(sp, name), (name, said)
         assert "from_draws" not in said
+
+
+def test_a_refused_fit_bayes_does_not_stop_a_model_pickling():
+    """What a refused ``fit_bayes`` gives is picklable, so a model that
+    holds a reference to its fitter's (a copula does, after some calls)
+    still round-trips. (It was a local function, which is not: found by
+    the conformance suite's pickle cases, 7 Dec 2026.)"""
+    import pickle
+
+    refused = multivariate.Clayton.fit_bayes
+    again = pickle.loads(pickle.dumps(refused))
+    with pytest.raises(ValueError, match="has no fit_bayes"):
+        again([1.0, 2.0])
+    assert refused.__name__ == "fit_bayes"
+    assert refused.__doc__.startswith("Refuses: ")

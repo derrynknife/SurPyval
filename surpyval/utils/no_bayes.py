@@ -29,9 +29,23 @@ NO_FINITE_BASELINE = (
 )
 
 
+class _Refuse:
+    """What a refused ``fit_bayes`` is when it is reached: called, it
+    raises. (An object of a module-level class, not a local function,
+    so that a model that keeps a reference to it still pickles.)"""
+
+    def __init__(self, method: str, message: str) -> None:
+        self.__name__ = method
+        self.__doc__ = "Refuses: " + message
+        self.message = message
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        raise ValueError(self.message)
+
+
 class _Refusal:
     """The descriptor behind :func:`refuses_fit_bayes`: reached from the
-    class or from an instance, it gives a function that raises."""
+    class or from an instance, it gives a callable that raises."""
 
     def __init__(self, name: str, why: str, instead: str) -> None:
         self.public = name
@@ -49,14 +63,7 @@ class _Refusal:
         )
 
     def __get__(self, obj: Any, objtype: Any = None) -> Callable[..., Any]:
-        message = self.message()
-
-        def refuse(*args: Any, **kwargs: Any) -> Any:
-            raise ValueError(message)
-
-        refuse.__name__ = self.method
-        refuse.__doc__ = "Refuses: " + message
-        return refuse
+        return _Refuse(self.method, self.message())
 
 
 def refuses_fit_bayes(
