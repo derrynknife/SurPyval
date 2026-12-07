@@ -27,6 +27,12 @@ from surpyval.tests.calibration._montecarlo import (
     process_pool,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/univariate/parametric/distributions/generalized_gamma.py",
+)
+
 PARAMS = [2.0, 0.5, 0.7]
 C_MAX = 25.0
 N = 200

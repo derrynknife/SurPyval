@@ -67,6 +67,36 @@ INCIDENCE = "lfp_p"
 _START = (0.02, 0.98)
 
 
+#: How near 0 or 1 the susceptible probability at ``Z = 0`` is taken to
+#: be at its limit, where the Wald bounds mean nothing.
+_SHARE_LIMIT = 1e-6
+
+
+def _smallest_eigenvalue(
+    cov: Any, held: Any, names: list
+) -> tuple[float, float] | None:
+    """``(relative, absolute)`` smallest eigenvalue of the covariance's
+    block of free, estimated parameters (``relative`` to the largest in
+    size, so that ``<= 0`` means not positive definite to rounding); None
+    for no such block, ``(nan, nan)`` where it is not finite."""
+    cov = onp.asarray(cov, dtype=float)
+    keep = [
+        i
+        for i, n in enumerate(names)
+        if n not in held and onp.isfinite(cov[i, i]) and cov[i, i] != 0.0
+    ]
+    if cov.ndim != 2 or not keep:
+        return None
+    block = cov[onp.ix_(keep, keep)]
+    if not onp.all(onp.isfinite(block)):
+        return float("nan"), float("nan")
+    values = onp.linalg.eigvalsh(0.5 * (block + block.T))
+    top = float(onp.max(onp.abs(values)))
+    smallest = float(values[0])
+    relative = smallest / top - 1e-12 if top > 0 else -1.0
+    return relative, smallest
+
+
 class CuredDistribution:
     """A lifetime distribution with a fraction that never fails: the
     latency distribution's parameters, then ``lfp_p``, the probability of
@@ -575,6 +605,100 @@ class MixtureCureModel(DistributionalRegressionModel):
         ``"probit"`` or ``"cloglog"``."""
         return str(self.links[-1])
 
+    # -- when the Wald bounds mean nothing (the incidence at its limit) -----
+
+    def _wald_problem(self) -> str | None:
+        """Why the Wald bounds of this fit mean nothing, or None: the fit
+        has no finite maximum (the susceptible probability at 0 or 1, or a
+        coefficient running off, as its fit warned), or the covariance of
+        its parameters is not positive definite."""
+        names = list(self.parameter_names)
+        share = float(self.params[names.index(INCIDENCE)])
+        at_limit = min(share, 1.0 - share) < _SHARE_LIMIT
+        if at_limit:
+            where = (
+                "the share that can ever fail (lfp_p) with every covariate "
+                f"at 0 is at its limit ({share:.6g})"
+            )
+        else:
+            where = None
+        if getattr(self, "maximum", None) == "no finite maximum":
+            return where or (
+                "the fit's likelihood has no finite maximum (as its fit "
+                "warned)"
+            )
+        try:
+            _, _, cov = self._inference_state()
+        except ValueError:
+            return None
+        smallest = _smallest_eigenvalue(cov, self._held(), names)
+        if smallest is None:
+            return None
+        if not onp.isfinite(smallest[1]):
+            return "the parameters' covariance is not finite"
+        if where is not None or smallest[0] <= 0.0:
+            return (where + ", and " if where else "") + (
+                "the parameters' covariance is not positive definite "
+                f"(its smallest eigenvalue is {smallest[1]:.3g})"
+            )
+        return None
+
+    def _refuse_wald(self, method: str) -> None:
+        """Refuse the Wald bounds where :meth:`_wald_problem` says they
+        mean nothing, naming the bounds that take the limit into
+        account."""
+        if method != "wald":
+            return
+        why = self._wald_problem()
+        if why is None:
+            return
+        raise ValueError(
+            f"No Wald bounds for this {self.distribution.name} fit: {why}, "
+            "so its standard errors mean nothing. Use method='lr' (the "
+            "likelihood-ratio bounds, which follow the likelihood to the "
+            "limit) or method='bootstrap'; or fit fewer covariates on "
+            "lfp_p, or a penalised fit, if the data cannot tell the share "
+            "that never fails (follow-up that ends before the survival "
+            "levels off)."
+        )
+
+    def _wald_state(
+        self, robust: bool, cluster: npt.ArrayLike | None, method: str
+    ) -> tuple[npt.NDArray, npt.NDArray | None, npt.NDArray]:
+        self._refuse_wald("wald")
+        return super()._wald_state(robust, cluster, method)
+
+    def param_cb(self, name: str, *args: Any, **kwargs: Any) -> npt.NDArray:
+        from surpyval.univariate.regression._bootstrap import bound_method
+
+        method = kwargs.get("method", args[2] if len(args) > 2 else "wald")
+        self._refuse_wald(bound_method(method))
+        return super().param_cb(name, *args, **kwargs)
+
+    param_cb.__doc__ = DistributionalRegressionModel.param_cb.__doc__
+
+    def covariance(self) -> npt.NDArray:
+        cov = super().covariance()
+        names = list(self.parameter_names)
+        smallest = _smallest_eigenvalue(cov, self._held(), names)
+        if smallest is not None and (
+            not onp.isfinite(smallest[1]) or smallest[0] <= 0.0
+        ):
+            warnings.warn(
+                "The covariance of this mixture-cure fit is not positive "
+                f"definite (its smallest eigenvalue is {smallest[1]:.3g}): "
+                "the likelihood is not at a maximum it can be read at "
+                "(the share that can ever fail at its limit, or a "
+                "coefficient running off), so the standard errors mean "
+                "nothing. Use the likelihood-ratio or bootstrap bounds "
+                "(method='lr' or 'bootstrap').",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        return cov
+
+    covariance.__doc__ = DistributionalRegressionModel.covariance.__doc__
+
     # -- the two parts ------------------------------------------------------
 
     def _parts(self, Z: Any) -> tuple[list[npt.NDArray], npt.NDArray]:
@@ -780,6 +904,12 @@ class MixtureCureModel(DistributionalRegressionModel):
         level; that side is not searched, and the other is the one-sided
         bound at the same critical value."""
         sup = super()._quantile_cb_rows
+        if method == "lr":
+            from surpyval._likelihood_ratio.search import signed_side
+
+            # (beyond one half, the other side's bound: its infinite end
+            # is the upper's)
+            alpha_ci, bound = signed_side(alpha_ci, bound)
         if method != "lr" or bound == "lower":
             return sup(probs, rows, alpha_ci, bound, method, *args, **kwargs)
         side = "two-sided" if bound == "two-sided" else "lower"

@@ -5,6 +5,7 @@ The comparison with R's ``flexsurvcure`` is in
 ``tests/reference/test_mixture_cure.py``.
 """
 
+import warnings
 from fractions import Fraction
 
 import numpy as np
@@ -522,3 +523,81 @@ def test_tests_bootstrap_and_the_rest_of_the_family():
     area = model.rmst(200.0, row)
     t = np.linspace(0.0, 200.0, 4001)
     assert_allclose(area["rmst"], trapezoid(model.sf(t, row), t), rtol=1e-6)
+
+
+# -- the share that can ever fail at its limit (Rossi) ----------------------
+
+
+def _rossi():
+    from surpyval.datasets import load_rossi_static
+
+    df = load_rossi_static()[["week", "arrest", "fin", "age", "prio"]].copy()
+    df["c"] = 1 - df["arrest"]
+    return df
+
+
+@pytest.mark.parametrize(
+    "family", ["Weibull", "Exponential", "LogLogistic", "LogNormal"]
+)
+def test_rossi_cure_at_its_limit_warns_and_refuses_wald_bounds(family):
+    # Rossi's follow-up stops at 52 weeks with the survival still falling,
+    # so no share that never fails can be told: every family's lfp_p at
+    # Z = 0 runs to 1. The fit warns so; its covariance is not positive
+    # definite (smallest eigenvalue -0.23 for the Weibull, -216 for the
+    # Exponential) and says so; the Wald bounds, which came out nan (the
+    # Weibull and log-logistic) or out of order (a log-normal B10 lower
+    # bound of 21 above a B50 one of 0.3), are refused, naming the
+    # likelihood-ratio and bootstrap bounds, which still answer.
+    fitter = getattr(sp, family + "MixtureCure")
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = fitter.fit_from_df(
+            _rossi(), x_col="week", c_col="c", Z_cols=["fin", "age", "prio"]
+        )
+    assert model.maximum == "no finite maximum"
+    names = list(model.parameter_names)
+    assert model.params[names.index("lfp_p")] > 1 - 1e-6
+    row = np.array([1.0, 30.0, 2.0])
+    words = "No Wald bounds.*lfp_p.*at its limit.*method='lr'"
+    with pytest.raises(ValueError, match=words):
+        model.cb([20.0, 52.0], row)
+    with pytest.raises(ValueError, match=words):
+        model.quantile_cb([0.1, 0.5], row)
+    with pytest.raises(ValueError, match=words):
+        model.param_cb("lfp_p")
+    with pytest.raises(ValueError, match=words):
+        model.cb([20.0], row, robust=True)
+    if family in ("Weibull", "Exponential"):
+        with pytest.warns(UserWarning, match="not positive definite"):
+            cov = model.covariance()
+        assert np.linalg.eigvalsh(cov).min() < 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lr = model.cb([20.0, 52.0], row, method="lr")
+    # The likelihood-ratio bounds are not refused: they answer, a side
+    # they cannot find at the limit being nan with their own warning
+    # (which sides they find there varies by platform), and a pair found
+    # is in order.
+    assert lr.shape == (2, 2)
+    both = np.all(np.isfinite(lr), axis=-1)
+    assert np.all(np.diff(lr[both], axis=-1) > 0)
+
+
+def test_a_well_posed_cure_fit_keeps_its_wald_bounds():
+    # The class example: a plateau inside the follow-up, a verified
+    # maximum, a positive-definite covariance and Wald bounds as before.
+    rng = np.random.default_rng(5)
+    lot = rng.binomial(1, 0.5, 600)
+    fails = rng.random(600) < np.where(lot == 1, 0.5, 0.2)
+    life = 100 * rng.weibull(2.0, 600)
+    x = np.where(fails & (life < 400), life, 400.0)
+    c = np.where(fails & (life < 400), 0, 1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.WeibullMixtureCure.fit(x, lot, c=c)
+        cov = model.covariance()
+        band = model.cb([50.0], [1])
+        share = model.param_cb("lfp_p")
+    assert model.maximum == "verified"
+    assert np.linalg.eigvalsh(cov).min() > 0
+    assert band[0, 0] < float(model.sf(50.0, [1])) < band[0, 1]
+    assert share[0] < model.params[2] < share[1]

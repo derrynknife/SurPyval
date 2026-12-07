@@ -733,8 +733,14 @@ class DistributionalRegressionModel(ParametricRegressionModel):
     def _parameter_lr(
         self, name: str, Z: Any, alpha_ci: float, bound: str
     ) -> npt.NDArray:
-        from .._likelihood_ratio import critical_value, lr_search
+        from surpyval._likelihood_ratio.search import (
+            critical_value,
+            signed_side,
+        )
 
+        from .._likelihood_ratio import lr_search
+
+        alpha_ci, bound = signed_side(alpha_ci, bound)
         search = lr_search(self, reported=False)
         rows = np.asarray(
             self._centred(

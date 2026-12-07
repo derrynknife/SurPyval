@@ -1515,9 +1515,9 @@ when nothing is censored, and all three agree closely in large samples; they
 differ in how they fill in what censoring hides.
 
 ``estimator="prentice-cai"`` (Prentice and Cai, 1992; R's ``mhazard`` calls
-it "prentice-cai" too, and agrees to 2e-15; ``estimator="volterra"`` is a
-deprecated alias here, removed in v0.32, as ``mhazard``'s "volterra" is a
-different estimate). In plain
+it "prentice-cai" too, and agrees to 2e-15; the alias ``estimator="volterra"``
+was removed in v0.32, as ``mhazard``'s "volterra" is a different
+estimate). In plain
 words: it also starts from the two Kaplan-Meier
 curves, but corrects their product by how the two series' failures *co-vary*
 over time, step by step from the origin, each step using the estimate built

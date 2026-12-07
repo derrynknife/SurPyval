@@ -44,6 +44,10 @@ import pytest
 from surpyval.recurrent import PanelCountMCF, PanelCountRegression
 from surpyval.tests.calibration._montecarlo import check_coverage, process_pool
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = ("surpyval/recurrent/panel_count.py",)
+
 N = 150
 REPS = 300
 N_BOOT = 200

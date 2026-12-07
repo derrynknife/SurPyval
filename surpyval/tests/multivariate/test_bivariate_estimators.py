@@ -325,21 +325,12 @@ def test_unknown_estimator():
         Dabrowska.fit(Q, estimator="kaplan-meier")
 
 
-def test_volterra_is_a_deprecated_alias_of_prentice_cai():
+def test_volterra_the_removed_alias_of_prentice_cai_is_refused():
     # Not R mhazard's "volterra" (a different estimate): deprecated in
-    # v0.31 with a FutureWarning, removed in v0.32. From v0.32 this
-    # fails while the alias is still accepted.
-    if _release(sp.__version__) >= (0, 32):
-        with pytest.raises(ValueError, match="'estimator' must be"):
-            Dabrowska.fit(Q, estimator="volterra")
-        return
-    with pytest.warns(FutureWarning, match="removed in v0.32") as caught:
-        model = Dabrowska.fit(Q, estimator="volterra")
-    assert caught[0].filename == __file__
-    assert "estimator='prentice-cai'" in str(caught[0].message)
-    assert model.estimator == "Prentice-Cai"
-    expected = Dabrowska.fit(Q, estimator="prentice-cai")
-    np.testing.assert_array_equal(model.sf(Q), expected.sf(Q))
+    # v0.31 with a FutureWarning, removed in v0.32.
+    with pytest.raises(ValueError, match="'estimator' must be") as caught:
+        Dabrowska.fit(Q, estimator="volterra")
+    assert "estimator='prentice-cai'" in str(caught.value)
 
 
 def _release(version):

@@ -29,6 +29,14 @@ from surpyval.diagnostics.bayes import (
 )
 from surpyval.tests.calibration._montecarlo import check_rate
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/bayes/",
+    "surpyval/diagnostics/",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+)
+
 ALPHA = 0.05
 N = 40
 REPS = 300

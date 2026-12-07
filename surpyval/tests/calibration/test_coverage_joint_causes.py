@@ -43,6 +43,14 @@ from surpyval.tests.univariate.joint._fleet import (
     simulate_causes,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/univariate/joint/",
+    "surpyval/univariate/regression/accelerated_failure_time/",
+    "surpyval/univariate/regression/proportional_hazards/",
+)
+
 UNITS = 300
 REPS = 200
 FIRST = 45600

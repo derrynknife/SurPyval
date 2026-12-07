@@ -49,6 +49,20 @@ from surpyval.tests.calibration._montecarlo import (
 )
 from surpyval.univariate.nonparametric.nonparametric import NonParametric
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/diagnostics/",
+    "surpyval/univariate/competing_risks/",
+    "surpyval/univariate/nonparametric/_bands.py",
+    "surpyval/univariate/nonparametric/fleming_harrington.py",
+    "surpyval/univariate/nonparametric/kaplan_meier.py",
+    "surpyval/univariate/nonparametric/nelson_aalen.py",
+    "surpyval/univariate/nonparametric/nonparametric.py",
+    "surpyval/univariate/nonparametric/nonparametric_fitter.py",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+)
+
 TRUE = sp.Weibull.from_params([10.0, 1.5])
 N = 100
 C_MAX = 25.0  # uniform censoring on (0, C_MAX): about 30% censored

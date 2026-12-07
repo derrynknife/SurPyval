@@ -1591,9 +1591,7 @@ class LifeAtUsage:
         >>> round(res["lower"], 1) < round(res["rmst"], 1) < res["upper"]
         True
         """
-        from surpyval.univariate.parametric._likelihood_ratio import (
-            central_jacobian,
-        )
+        from surpyval._likelihood_ratio.search import central_jacobian
 
         check_alpha_ci(alpha_ci)
         tau = _check_tau(tau)
@@ -2144,8 +2142,13 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         return _profile(self.dist, d, float(k))[0]
 
     def _k_lr_bound(self, alpha_ci: float, bound: str) -> Any:
-        side = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
-        crit = norm.ppf(1.0 - side) ** 2
+        from surpyval._likelihood_ratio.search import (
+            critical_value,
+            signed_side,
+        )
+
+        alpha_ci, bound = signed_side(alpha_ci, bound)
+        crit = critical_value(alpha_ci, bound)
         ll_hat = -self.neg_ll()
         k_hat = self.k
         d = self.__dict__.get("_data")

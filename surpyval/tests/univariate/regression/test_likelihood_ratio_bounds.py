@@ -551,3 +551,408 @@ def test_837_additive_hazards_bound_reaches_the_edge_of_the_support():
         [b95[0], b99[0]], [-0.02651, -0.04187], atol=2e-5
     )
     assert b99[0] < b95[0] and b99[1] > b95[1]
+
+
+def _frailty_at_its_boundary():
+    # A frailty variance estimated at its boundary of 0 (no frailty in the
+    # data), given a covariance with a variance for it, as a model may
+    # carry: its search coordinate's slope there is 0.
+    from surpyval import Frailty
+    from surpyval.tests.univariate.regression.test_frailty_laplace_families import (  # noqa: E501
+        grouped,
+    )
+
+    x, Z, c, g = grouped(3, "inverse_gaussian", 0.0, G=50)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = Frailty(Weibull, family="inverse_gaussian").fit(
+            x, Z=Z, c=c, groups=g
+        )
+        ph = WeibullPH.fit(x, Z=Z, c=c)
+    assert model.theta == 0.0
+    region = model._lr_region()
+    k = len(region.params)
+    cov = np.zeros((k, k))
+    cov[:-1, :-1] = ph.covariance()
+    cov[-1, -1] = 0.01
+    region.hess_inv = cov
+    return model, region
+
+
+def test_a_parameter_on_the_edge_of_its_space_has_no_wald_scale():
+    # Its Wald standard error in the log coordinate divided by that slope
+    # of 0 (ZeroDivisionError, #1574). It has the edge coordinate
+    # (``_LRCoord``), in which its Wald variance is no scale: 1 a unit,
+    # the likelihood's own scale there.
+    model, region = _frailty_at_its_boundary()
+    idx = len(region.params) - 1
+    coords, _ = region._lr_coords()
+    assert coords[idx].held and coords[idx].from_u(coords[idx].ends[0]) == 0
+    assert region._wald_u(idx) == 1.0
+
+
+def test_a_parameter_on_the_edge_of_its_space_crosses_where_its_profile_does():
+    # #1575: the interval was [0, inf], the side search not leaving the
+    # edge (the log coordinate's slope there is the estimate, 0).
+    # The profile deviance at theta = 0.1 is 7.356, above the 95% critical
+    # value (3.841, checked against scripts/refactor/lr_reference.py), so
+    # the upper end is below 0.1.
+    model, region = _frailty_at_its_boundary()
+    idx = len(region.params) - 1
+    nll_hat = region._lr_neg_ll(np.asarray(region.params, dtype=float))
+    dev = 2.0 * (region._profile_neg_ll(idx, 0.1) - nll_hat)
+    assert dev == pytest.approx(7.356089, abs=1e-5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lo, hi = model.param_cb("theta", alpha_ci=0.05, method="lr")
+    # The first crossing (scripts/refactor/lr_reference.py): 0.0501820117
+    assert lo == 0.0 and hi == pytest.approx(0.05018201171560214, rel=1e-6)
+
+
+# Frailty variances estimated on the edge of their space (0): each
+# interval is the first crossing of the profile deviance, which
+# scripts/refactor/lr_reference.py puts within 1.3e-10 of the critical
+# value at each end (dev's ends were short: the profile there was 0.007
+# to 1.03 below it).
+@pytest.mark.parametrize(
+    "name, alpha, param, lo, hi",
+    [
+        # dev (-1.54328, -0.18466)
+        ("WeibullFrailty", 0.05, "coef_1", -1.5439321112681, -0.1736383755029),
+        # dev (-1.76941, 0.02544)
+        ("WeibullFrailty", 0.01, "coef_1", -1.8307330365158, 0.1488365836903),
+        # dev lower 8.55212
+        ("WeibullFrailty", 0.01, "alpha", 8.5395560636249, 16.728509899364),
+        # dev (-1.70903, 0.06330)
+        ("GammaFrailty", 0.01, "coef_1", -1.7339045407316, 0.1525504538093),
+        # dev (-1.21091, 0.46883)
+        ("ExponentialFrailty", 0.01, "coef_1", -1.2146337953107, 0.4919806047),
+        # dev lower 1.89775 (#1578)
+        ("LogNormalFrailty", 0.05, "mu", 1.8970750197994, 2.5868382752817),
+        # dev (-1.39709, -0.07435) (#1578)
+        ("LogNormalFrailty", 0.05, "coef_1", -1.4067250846664, -0.0739819965),
+    ],
+)
+def test_a_frailty_variance_on_its_edge_leaves_the_intervals_whole(
+    name, alpha, param, lo, hi
+):
+    # The other parameters' intervals: the searches hold the variance on
+    # its edge or move it off as the likelihood does (the edge
+    # coordinate), where the log coordinate's slope of 0 held it there.
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME[name]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = case.fit(case.data())
+        got = model.param_cb(param, alpha_ci=alpha, method="lr")
+    np.testing.assert_allclose(got, [lo, hi], rtol=1e-6)
+
+
+def test_a_variance_off_its_edge_keeps_the_log_coordinate():
+    # A frailty variance estimated inside its space (0.26) has no edge
+    # coordinate: every parameter keeps its plain coordinate (the
+    # variance its log), and its intervals are those of the log
+    # coordinate (to rounding: BLAS's threads move the last digits).
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME["CrowAMSAA[frailty=gamma]"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = case.fit(case.data())
+        got = model.param_cb("alpha", alpha_ci=0.05, method="lr")
+        region = model._lr_region
+        region = region() if callable(region) else region
+        coords, _ = region._lr_coords()
+    assert not any(c.held for c in coords)
+    assert all(c.edges == (None, None) for c in coords)
+    assert coords[region.names.index("theta")].kind == "log"
+    np.testing.assert_allclose(
+        got, [9.40112738311353, 25.063507169352395], rtol=1e-12
+    )
+
+
+@pytest.mark.parametrize(
+    "lo, hi, edges, theta",
+    [
+        (0.0, None, (0.05, None), 0.3),  # log, at its lower edge
+        (None, 0.0, (None, 0.05), -0.3),  # neglog, at its upper edge
+        (0.0, 1.0, (0.05, None), 0.3),  # logit, at its lower edge
+        (0.0, 1.0, (None, 0.05), 0.7),  # logit, at its upper edge
+        (0.0, 1.0, (0.05, 0.02), 0.4),  # logit, at both
+    ],
+)
+def test_an_edge_coordinate_reaches_its_edge_and_keeps_to_its_space(
+    lo, hi, edges, theta
+):
+    from surpyval._likelihood_ratio.search import _LRCoord
+
+    coord = _LRCoord(lo, hi, edges)
+    assert coord.held
+    # Inside, the coordinate and the parameter go to and fro
+    u = coord.to_u(theta)
+    assert coord.from_u(u) == pytest.approx(theta, rel=1e-14)
+    for k, (edge, s) in enumerate(zip((lo, hi), edges)):
+        if s is None:
+            continue
+        end = coord.ends[k]
+        # The edge is at a finite end of the coordinate, exactly
+        assert np.isfinite(end) and coord.from_u(end) == edge
+        # where the parameter moves by about s a unit, not by 0
+        assert coord.slope(edge) == pytest.approx(s, rel=0.1)
+        # and beyond it the parameter is held at the edge
+        beyond = end + (5.0 if k == 1 else -5.0)
+        assert coord.from_u(beyond) == edge
+
+
+def test_a_parameter_side_short_of_a_point_inside_the_region_is_walked_on():
+    # The CrowAMSAA model with a gamma frailty, its parameters' intervals
+    # asked in the order the refactor snapshot asks them: at 1e-10 a probe
+    # of the lower side of alpha found a point inside the region (alpha
+    # 0.0319, recorded as the side's farthest point inside), and the
+    # searches then stopped at 1.393, where the profile deviance is 24.18
+    # against 41.82. An answer short of a point a probe or walk found
+    # inside the region, with the profile just beyond it still below crit,
+    # is walked on from there: to the first crossing, 0.0279000834693
+    # (scripts/refactor/lr_reference.py: deviance 41.8214562029 against
+    # crit 41.8214562030).
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME["CrowAMSAA[frailty=gamma]"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = case.fit(case.data())
+        levels = [
+            (a, side)
+            for a in (0.01, 0.05, 0.2)
+            for side in ("two-sided", "lower", "upper")
+        ]
+        levels += [
+            (a, side) for a in (0.8, 0.95) for side in ("lower", "upper")
+        ]
+        for a, side in levels:
+            for name in ("alpha", "beta", "theta"):
+                model.param_cb(name, alpha_ci=a, bound=side, method="lr")
+        lo, hi = model.param_cb("alpha", alpha_ci=1e-10, method="lr")
+    assert lo == pytest.approx(0.0279000834693, rel=1e-6)
+
+
+@pytest.mark.parametrize(
+    "name, call",
+    [
+        # An offset Exponential's 95% band on ff: its upper bound at the
+        # third time was 0.3050, where a point of the region the searches
+        # evaluated has 0.3179.
+        (
+            "Exponential[offset]",
+            lambda m, case: m.cb(case.x, alpha_ci=0.05, on="ff", method="lr"),
+        ),
+        # A WeibullAH's 80% quantile at its fourth row, at 1e-10, where
+        # the searches' paths (and the points they pass) move with the
+        # platform's arithmetic and BLAS's threads.
+        (
+            "WeibullAH",
+            lambda m, case: m.quantile_cb(
+                [0.8], case.Z[3:4], alpha_ci=1e-10, method="lr"
+            ),
+        ),
+    ],
+    ids=["offset-exponential-ff", "weibull-ah-quantile"],
+)
+def test_a_band_is_never_short_of_a_point_its_searches_found_inside(
+    monkeypatch, name, call
+):
+    # No point the searches evaluated in the region (deviance at most
+    # crit), on the support, in the box of the parameters' intervals and
+    # joined to the estimate by a straight line in the region lies beyond
+    # either side's bound by more than the checks' hair. (The searches'
+    # points: those settling then evaluates on its way are not taken.)
+    from surpyval._likelihood_ratio import search as sm
+    from surpyval._likelihood_ratio.search import _lr_hair
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    sides = []
+    solve_side = sm._PsiBoundSearch.solve_side
+    searched = sm._PsiBoundSearch._solve_side
+
+    def recorded(self, direction):
+        keys = []
+
+        def searches(direction):
+            answer = searched(self, direction)
+            keys.extend(self.nll_seen)
+            return answer
+
+        self._solve_side = searches
+        bound = solve_side(self, direction)
+        del self._solve_side
+        beyond = []
+        for key in keys:
+            u, nll = self.nll_seen[key]
+            psi = self.psi_kept.get(key)
+            if psi is None or not np.isfinite(psi):
+                continue
+            if not 2.0 * (nll - self.nll_hat) <= self.crit:
+                continue
+            if not direction * (psi - bound) > _lr_hair(bound):
+                continue
+            if not np.array_equal(self.model._lr_start(u, self.box), u):
+                continue
+            if self.support is not None and not np.all(
+                np.asarray(self.support(self.theta_of(u)), float) >= 0
+            ):
+                continue
+            if self.joined(u, self.crit):
+                beyond.append(psi)
+        sides.append((direction, bound, beyond))
+        return bound
+
+    monkeypatch.setattr(sm._PsiBoundSearch, "solve_side", recorded)
+    case = CASE_BY_NAME[name]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        call(case.fit(case.data()), case)
+    assert sides
+    assert [beyond for _, b, beyond in sides if np.isfinite(b)] == [
+        [] for _, b, _ in sides if np.isfinite(b)
+    ]
+
+
+@pytest.mark.parametrize("p", [0.5, 0.05, 0.01, 1e-3, 1e-4, 1e-6])
+@pytest.mark.parametrize("start", [0.3, 1.0, 3.0, 10.0, 100.0])
+def test_a_quantile_is_found_past_where_no_hazard_has_accumulated(p, start):
+    # An additive hazards model's cumulative hazard is negative early
+    # where a coefficient is (here below sqrt(10)). The quantile's Newton
+    # steps started at the estimate's quantile and gave nan where the
+    # hazard had not accumulated there; stepping out by a factor of e and
+    # back by Newton's step then cycled for small p. The crossing is now
+    # bracketed and Newton's steps kept inside the bracket: the root
+    # brentq finds in the bracket past the zero of H.
+    from scipy.optimize import brentq
+
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        return (t / 10.0) ** 3 - 0.01 * t
+
+    def h(t):
+        return 3.0 * t**2 / 1000.0 - 0.01
+
+    target = -np.log1p(-p)
+    want = brentq(
+        lambda t: H(t) - target, np.sqrt(10.0), 1e3, xtol=1e-15, rtol=1e-15
+    )
+    assert _invert_H(H, h, target, start, 0.0) == pytest.approx(
+        want, rel=1e-12
+    )
+
+
+@pytest.mark.parametrize("p", [0.5, 0.01, 1e-6])
+@pytest.mark.parametrize("start", [-5.0, 0.5, 3.0])
+def test_a_quantile_on_the_whole_line_is_bracketed_too(p, start):
+    # A baseline on the whole line (NormalAH, GumbelAH, LogisticAH) has
+    # H = H_0(t) + t beta'Z, negative where t beta'Z outweighs H_0: the
+    # crossing is bracketed in t, the first step |start|.
+    from scipy.optimize import brentq
+
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        return np.exp(t / 2.0) + 0.3 * t
+
+    def h(t):
+        return 0.5 * np.exp(t / 2.0) + 0.3
+
+    target = -np.log1p(-p)
+    want = brentq(lambda t: H(t) - target, -50.0, 50.0, xtol=1e-15)
+    got = _invert_H(H, h, target, start, -np.inf)
+    assert got == pytest.approx(want, rel=1e-12, abs=1e-12)
+
+
+@pytest.mark.parametrize("target", [0.01, 1.0, 2.4])
+@pytest.mark.parametrize("start", [1e-3, 1.0, 50.0, 240.0, 400.0, 795.0])
+def test_a_quantile_is_where_the_hazard_rises_through_it(target, start):
+    # A falling baseline hazard and a negative coefficient: H rises to a
+    # top at t = 250 (H = 2.5), then falls back through every positive
+    # target. The quantile is where H rises through the target (h > 0),
+    # from starts below it, between the crossings and past where it falls
+    # back; doubling steps that pass over the top find it by h's sign.
+    from scipy.optimize import brentq
+
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        return np.sqrt(t / 10.0) - 0.01 * t
+
+    def h(t):
+        return 0.5 / np.sqrt(10.0 * t) - 0.01
+
+    want = brentq(lambda t: H(t) - target, 1e-12, 250.0, xtol=1e-15)
+    with np.errstate(all="ignore"):
+        got = _invert_H(H, h, target, start, 0.0)
+        assert got == pytest.approx(want, rel=1e-12)
+        # Above the top there is no quantile
+        assert np.isnan(_invert_H(H, h, 2.6, start, 0.0))
+
+
+@pytest.mark.parametrize("start", [-20.0, -1.0, 0.5, 4.0])
+def test_a_quantile_on_the_whole_line_is_where_the_hazard_rises(start):
+    # H = exp(t / 2) - 0.3 t falls from +inf to a bottom at t = 2 ln 0.6
+    # and then rises: the quantile is the crossing where it rises, never
+    # the one far below, where h is negative.
+    from scipy.optimize import brentq
+
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        return np.exp(t / 2.0) - 0.3 * t
+
+    def h(t):
+        return 0.5 * np.exp(t / 2.0) - 0.3
+
+    bottom = 2.0 * np.log(0.6)
+    target = 1.5
+    want = brentq(lambda t: H(t) - target, bottom, 50.0, xtol=1e-15)
+    got = _invert_H(H, h, target, start, -np.inf)
+    assert got == pytest.approx(want, rel=1e-12)
+
+
+def test_an_additive_hazards_quantile_band_reaches_its_extreme(monkeypatch):
+    # The 95% upper bound of the WeibullAH case's 5% quantile at its first
+    # row: 4.840 and 4.866 were each the extreme of the part of the region
+    # where the quantile could be worked out from the estimate's; over
+    # the whole region it is about 4.8758, on the additive hazards
+    # model's support (#837). Where the searches end near there moves
+    # with the platform and BLAS's threads (4.87532 to 4.87584), so the
+    # bound is checked to be past the part dev reached and at a point of
+    # the region: the deviance at the point it was found at is at most
+    # the critical value and the engine's noise, so it is not past the
+    # region's extreme.
+    from surpyval._likelihood_ratio import search as sm
+    from surpyval.tests.conformance.registry import CASE_BY_NAME, Q_PROBS
+
+    found = []
+    solve_side = sm._PsiBoundSearch.solve_side
+
+    def recorded(self, direction):
+        bound = solve_side(self, direction)
+        at = [
+            2.0 * (nll - self.nll_hat) - self.crit
+            for key, (_, nll) in self.nll_seen.items()
+            if self.psi_kept.get(key) == bound
+        ]
+        found.append(min(at) if at else None)
+        return bound
+
+    monkeypatch.setattr(sm._PsiBoundSearch, "solve_side", recorded)
+    case = CASE_BY_NAME["WeibullAH"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = case.fit(case.data())
+        bounds = model.quantile_cb(
+            Q_PROBS, case.Z[:5], alpha_ci=0.05, method="lr"
+        )
+    assert bounds[0, 1] > 4.87
+    # the first search's upper side is the 5% quantile's at the first row
+    assert found[1] is not None
+    assert all(d <= sm._LR_NOISE for d in found if d is not None)

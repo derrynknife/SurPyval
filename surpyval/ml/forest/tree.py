@@ -23,9 +23,9 @@ from surpyval.ml.forest.node import (
 )
 from surpyval.ml.forest.random_cut import parse_splitrule
 from surpyval.ml.forest.readouts import (
+    PartialDependenceMixin,
     minimal_depth,
     minimal_depth_threshold,
-    partial_dependence,
 )
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -297,7 +297,9 @@ def parse_causes(
     return causes, split, event
 
 
-class SurvivalTree(RegressionDataFrameMixin, SerialisableMixin):
+class SurvivalTree(
+    PartialDependenceMixin, RegressionDataFrameMixin, SerialisableMixin
+):
     """
     A Survival Tree, for use in `RandomSurvivalForest`.
 
@@ -1077,33 +1079,6 @@ class SurvivalTree(RegressionDataFrameMixin, SerialisableMixin):
         restore_covariate_meta(tree, model_dict)
         tree._root = node_from_dict(model_dict["root"])
         return tree
-
-    def partial_dependence(
-        self,
-        covariate: Any,
-        values: ArrayLike,
-        x: ArrayLike,
-        *,
-        Z: Any = None,
-        weights: ArrayLike | None = None,
-        on: str = "sf",
-        event: Any = None,
-    ) -> Any:
-        """ICE and partial-dependence curves of one covariate, as for
-        :meth:`RandomSurvivalForest.partial_dependence
-        <surpyval.ml.forest.forest.RandomSurvivalForest.partial_dependence>`.
-        A single tree's curves are steps, changing only where the tree
-        splits on the covariate."""
-        return partial_dependence(
-            self,
-            covariate,
-            values,
-            x,
-            Z=Z,
-            weights=weights,
-            on=on,
-            event=event,
-        )
 
     def minimal_depth(self) -> pd.DataFrame:
         """The depth of each covariate's shallowest split, the root at

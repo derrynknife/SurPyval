@@ -1725,13 +1725,22 @@ class FirstPassageProcessModel(
         sf_hat = np.atleast_1d(self.sf(flat, Z, y0=y0))
         ff_hat = np.atleast_1d(self.ff(flat, Z, y0=y0))
 
-        def sf_of(values: npt.NDArray) -> npt.NDArray:
+        # The standard error of sf, which is that of ff: differenced on
+        # the smaller of the two at each time, which keeps its digits.
+        # Differenced on sf near 1, the difference was rounding noise
+        # wherever ff is below about 1e-9, and the band read 1 at isolated
+        # points there (and so on ff near 1).
+        on_ff = ff_hat <= sf_hat
+
+        def small_of(values: npt.NDArray) -> npt.NDArray:
             model = self._with_estimates(values)
-            return np.atleast_1d(model.sf(flat, Z, y0=y0))
+            ff = np.atleast_1d(model.ff(flat, Z, y0=y0))
+            sf = np.atleast_1d(model.sf(flat, Z, y0=y0))
+            return np.where(on_ff, ff, sf)
 
         with np.errstate(all="ignore"):
             se = delta_method_se(
-                sf_of, self._estimates(), cov, scale_free=True
+                small_of, self._estimates(), cov, scale_free=True
             )
         out = sf_link_bound(
             sf_hat, se, alpha_ci, bound, "logit", ff_hat=ff_hat, on=on

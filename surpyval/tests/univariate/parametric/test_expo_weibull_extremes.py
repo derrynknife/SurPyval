@@ -38,8 +38,10 @@ def ew():
 
 
 def _deviance(model, theta):
-    nll = model._lr_raw_neg_ll(np.asarray(theta, dtype=float))
-    return 2.0 * (nll - model._lr_raw_neg_ll(np.asarray(model.params)))
+    nll = model._lr_searches()._lr_raw_neg_ll(np.asarray(theta, dtype=float))
+    return 2.0 * (
+        nll - model._lr_searches()._lr_raw_neg_ll(np.asarray(model.params))
+    )
 
 
 @pytest.mark.parametrize(
@@ -123,23 +125,23 @@ def test_lr_searches_never_see_a_likelihood_above_the_maximum(ew):
     # Record every likelihood the searches evaluate: none may be above the
     # fit's (the guard in _lr_neg_ll is then never needed here).
     seen = []
-    raw = type(ew)._lr_raw_neg_ll
+    raw = type(ew._lr_searches())._lr_raw_neg_ll
 
     def recording(self, theta):
         value = raw(self, theta)
         seen.append(value)
         return value
 
-    nll_hat = ew._lr_raw_neg_ll(np.asarray(ew.params))
+    nll_hat = ew._lr_searches()._lr_raw_neg_ll(np.asarray(ew.params))
     model = ew
     try:
-        type(ew)._lr_raw_neg_ll = recording
+        type(ew._lr_searches())._lr_raw_neg_ll = recording
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             for name in ("beta", "mu"):
                 model.param_cb(name, alpha_ci=0.2, method="lr")
     finally:
-        type(ew)._lr_raw_neg_ll = raw
+        type(ew._lr_searches())._lr_raw_neg_ll = raw
     seen = np.asarray(seen, dtype=float)
     finite = seen[np.isfinite(seen)]
     assert finite.size > 50

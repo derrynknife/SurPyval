@@ -54,6 +54,17 @@ from surpyval.tests.calibration._montecarlo import (
     process_pool,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/univariate/nonparametric/fleming_harrington.py",
+    "surpyval/univariate/nonparametric/kaplan_meier.py",
+    "surpyval/univariate/nonparametric/nelson_aalen.py",
+    "surpyval/univariate/nonparametric/nonparametric_fitter.py",
+    "surpyval/univariate/parametric/distributions/weibull.py",
+    "surpyval/univariate/regression/proportional_hazards/",
+)
+
 TRUE = sp.Weibull.from_params([10.0, 1.5])
 N_POP = 1000
 C_MAX = 30.0

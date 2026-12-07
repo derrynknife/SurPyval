@@ -1,5 +1,381 @@
 Changelog
-==
+=========
+
+v0.32 (6 December 2026)
+-----------------------
+
+**Upgrading from 0.31.** The one name 0.31 deprecated is removed (see
+**Removed**). The wear-process bounds and ``aic_c()`` (under **Changed**
+and **Fixed**) are the results that change on purpose.
+
+**Added.**
+
+- A joint (marker-and-lifetime) model can be rebuilt at other
+  parameters: ``JointModel.with_params(params)`` keeps the structure
+  (path model, varying parameters, links, covariates, causes, marker
+  reference) and gives a model built from parameters, with no
+  covariance or likelihood. ``covariance_names`` and
+  ``parameter_bounds`` say the order of the vector and each entry's
+  range (spreads, the noise and the Weibull ``alpha`` and ``beta``
+  positive, correlations in (-1, 1)); a set of correlations that is
+  not a valid correlation matrix is refused, and the entries the fit
+  did not estimate are held at their fitted values. A unit's
+  ``DynamicPrediction`` has the same: ``params``,
+  ``covariance_names``, ``parameter_bounds``, ``covariance()`` and
+  ``with_params(params)``, the same unit's prediction from the
+  rebuilt model. Together they carry a joint fit's parameter
+  uncertainty into anything computed from a prediction, from draws of
+  ``covariance()``.
+
+**Changed.**
+
+- ``aic_c()`` of ``JelinskiMoranda``, ``LittlewoodVerrall`` and
+  ``DiscreteTimeRegression`` is ``nan`` where the small-sample
+  correction is undefined (``n <= k + 1``), as on every other model
+  (``corrected_aic``); it was ``inf``. Elsewhere the values are the same.
+
+**Removed.**
+
+- ``Dabrowska.fit(..., estimator="volterra")``, deprecated in v0.31:
+  use ``estimator="prentice-cai"``, the same estimate. The old name is
+  refused, saying so (R ``mhazard``'s "volterra" is a different
+  estimate, which SurPyval does not offer).
+
+**Fixed.**
+
+- A mixture-cure fit (``MixtureCure``, ``WeibullMixtureCure`` and the
+  rest) whose share that can ever fail runs to its limit (``lfp_p`` at
+  ``Z = 0`` within 1e-6 of 0 or 1), or whose likelihood has no finite
+  maximum, no longer gives Wald bounds that mean nothing: ``cb``,
+  ``quantile_cb``, ``param_cb`` and the other Wald bounds refuse, saying
+  why and naming ``method="lr"`` and ``"bootstrap"``, which still
+  answer. ``covariance()`` warns when the matrix is not positive
+  definite. On the Rossi data with ``fin``, ``age`` and ``prio`` (the
+  follow-up ends before the survival levels off) every family's share
+  reached 1: the Weibull and log-logistic bands were ``nan`` with no
+  word, the Exponential's covariance had a smallest eigenvalue of -216
+  and the share a standard error of about 1e-14, and the log-normal's
+  lower bounds on its quantiles fell as ``p`` rose (21 at 0.1, 0.3 at
+  0.5). Well-posed fits are unchanged.
+- The confidence bounds of a gamma or Wiener wear process
+  (``GammaProcessModel.cb``, ``WienerProcessModel.cb``, and so a
+  fitted process's) hold their digits where the chance of having
+  reached the limit is very small or very near 1. The delta method
+  differenced ``sf``, which near 1 is rounding noise once ``ff`` falls
+  below about 1e-9, so a band could read 1 (or 0) at isolated times
+  there; it now differences whichever of ``sf`` and ``ff`` is smaller.
+  Elsewhere the bounds are unchanged to rounding.
+- ``mean_cb(method="bootstrap")`` and ``cs_cb(method="bootstrap")`` of a
+  parametric model, which have no bootstrap bound, say so and what to do
+  instead: use ``method="wald"`` or ``"lr"``, or take the percentiles of
+  each refit's ``mean()`` or ``cs(x, given)`` over
+  ``model.bootstrap(n_boot, random_state).models``. ``mean_cb``'s refusal
+  said only that ``method`` must be ``'wald'`` or ``'lr'``, and
+  ``cs_cb``'s pointed to a ``bound(...)`` that does not exist.
+- A maximum likelihood fit that carries no parameter covariance (a
+  ``Uniform``, by design; any fit whose Hessian was singular) refuses
+  its Wald bounds saying which bounds it does have:
+  ``method="lr"`` on every bound and, for a continuous distribution
+  other than the ``Uniform``, ``method="bootstrap"`` (a weighted fit,
+  which has no likelihood-ratio bounds, the bootstrap alone); a
+  ``Uniform`` says why it has no covariance, and that its
+  likelihood-ratio bounds cover less than their level (#1584).
+  The refusal said only that the bounds were unavailable.
+- ``quantile_cb(method="bootstrap")`` of a discrete distribution
+  refuses as ``cb`` and ``param_cb`` do (bootstrap bounds are for
+  continuous distributions; use ``'wald'`` or ``'lr'``), where it said
+  only that ``method`` must be ``'wald'`` or ``'lr'``.
+- A regression model's likelihood-ratio interval on a parameter
+  (``param_cb(method="lr")``) no longer stops short of a point its own
+  searches found inside the likelihood region. Where a side's search
+  ended closer to the estimate than a point a probe or the walk had
+  found below the critical value, and the profile just beyond the answer
+  is below the critical value too, the walk goes on from there to the
+  crossing. A CrowAMSAA model with a gamma frailty, asked its other
+  levels first, gave a 1e-10 lower bound on ``alpha`` of 1.393, where the
+  profile deviance is 24.18 against 41.82; it is 0.0279, the profile's
+  first crossing.
+- A regression model's likelihood-ratio quantile bounds
+  (``quantile_cb(method="lr")``) reach the extreme of the quantile over
+  the likelihood region. The quantile at each point of the region was
+  worked out by Newton's steps from the estimate's quantile, which gave
+  ``nan`` wherever the cumulative hazard had not yet accumulated there
+  (an additive hazards model with a negative coefficient), and stepped
+  back and forth without settling for small probabilities, so the
+  searches found the extreme of only part of the region. The crossing is
+  now bracketed first and solved inside the bracket, where the
+  cumulative hazard rises through the probability's level: a WeibullAH
+  1% quantile's 95% upper bound of 2.8685 is 3.1565, and its 5%
+  quantile's, 4.840, is 4.876 (4.8753 on some platforms, where the
+  searches end short of the extreme by 1e-4), each on the model's
+  support. A WeibullZeroInflated median's 1e-10 lower bound, 0.139, is
+  0 or within 1e-3 of it as the platform's arithmetic falls, as the zero
+  mass reaches one half inside the region. Other regression quantile
+  bounds move by at most 5e-8 relative.
+- A model's covariance (``hess_inv``) that is not a square matrix with a
+  row for each parameter (1-D, a scalar, 3-D or the wrong size) is
+  refused by the likelihood-ratio bounds and ``likelihood_contour``, with
+  a ``ValueError`` that names it and says what to set. The contour had
+  fallen back silently to rays evenly spaced in the search coordinates,
+  and the other bounds raised an ``IndexError`` or went on without the
+  scale. A list of lists is read as the matrix, and ``None`` still means
+  no scale. A regression or frailty model's parameter estimated on the
+  edge of its space, given a variance for it, no longer raises
+  ``ZeroDivisionError`` in its likelihood-ratio bounds.
+- A one-sided likelihood-ratio bound at ``alpha_ci`` above one half
+  (``method="lr"`` on ``param_cb``, ``cb``, ``quantile_cb``,
+  ``mean_cb`` and the other summary bounds, of the parametric,
+  regression, frailty, Cox, proportional odds and equivalence models,
+  and a renewal model's restoration parameter, which gave the estimate)
+  was the same side's bound at ``1 - alpha_ci``, on the near side of the
+  estimate: a Weibull's lower bound on ``alpha`` at 0.6 was 10.0004, its
+  lower bound at 0.4, below the estimate 10.315. It is now on the far
+  side, where the signed root of the deviance reaches
+  ``z(1 - alpha_ci)``, as the Wald bounds have it: the lower bound at
+  0.6 is the upper at 0.4 (10.640). Levels of 0.5 or below are
+  unchanged.
+- A likelihood-ratio band or summary bound (``method="lr"`` on ``cb``,
+  ``quantile_cb``, ``mean_cb`` and the other summary bounds) of a model
+  whose likelihood region runs out to a limit of its family takes the
+  limit's own bound where it is beyond the members': the extreme over the
+  region is then approached along the valley to the limit, where the
+  searches stalled short of it, and a change of one ulp in the critical
+  value moved the bound. The limits are an offset LogNormal's or Gamma's
+  Normal, an offset Weibull's Gumbel and an offset LogLogistic's
+  Logistic, and an offset GeneralizedGamma's or GeneralizedF's Normal
+  (as the offset goes to minus infinity), and an ExpoWeibull's
+  power law (as ``beta`` goes to infinity with ``alpha`` at the largest
+  time). A parameter's side that runs to such a limit in the region is
+  the edge of its space, where its walk read a crossing that is not
+  there. On the conformance fixtures: an offset LogNormal's 99%
+  ``Hf(6)`` upper bound 0.203875 → 0.203887 and ``Hf(13)`` lower bound
+  0.198996 → 0.198521, its 99% ``qf(0.05)`` lower bound 1.08310 →
+  1.08183, its 95% one-sided ``Hf(13)`` lower bound 0.300677 → 0.300628,
+  and its ``mu`` upper bound 7.29, 9.51 and 11.71 at 80, 95 and 99% →
+  ``inf``; an ExpoWeibull's 95% ``qf(0.2)`` upper bound 7.943644 →
+  7.943657 and its 99% one-sided ``qf(0.05)`` lower bound 0.2401874 →
+  0.2401858, and its 99% lower bound on ``mu`` 6.8e-08 → 0; an offset
+  Weibull's 99% upper bound on ``beta`` 28071 → ``inf``. Other bounds of
+  these models move by less than 2.5e-3 (relative), each out to the
+  region's extreme.
+- A likelihood-ratio band or summary bound could be the extreme of
+  another piece of the likelihood region than the one that holds the
+  estimate: the searches started from the points of the parameters'
+  walks, and a walk can leave the box of the other parameters'
+  intervals, which holds that piece (an offset Gamma's rate walked down
+  to 0 found its profile's minimum with the offset on the first failure,
+  where the likelihood is unbounded). The walks' points are now held in
+  the box, as the searches' other starts are. On the conformance
+  fixture, an offset Gamma's 80% one-sided upper bounds on ``qf(0.5)``,
+  ``qf(0.8)``, ``qf(0.95)`` and the mean were 29.43, 116.09, 300.53 and
+  75.64, and are 14.573, 19.730, 27.589 and 15.446; its lower bound on
+  ``qf(0.2)`` 8.308 → 9.383; and its 80% one-sided bands at t = 9, 13
+  and 18 move in likewise (``sf(18)`` upper 0.610 → 0.271). Each is now
+  the first crossing of the function's profile from the estimate.
+- A likelihood-ratio bound found by the band searches (``method="lr"``
+  on ``param_cb``, ``cb``, ``quantile_cb``, ``mean_cb`` and the other
+  summary bounds of the regression, frailty, zero-inflated and offset
+  models) could stop short of a point the searches had themselves
+  evaluated inside the likelihood region: an offset Exponential's 95%
+  upper bound on ``ff`` at one of its times was 0.3050, where a point of
+  the region on the way has 0.3179. The bound is now never short of the
+  most extreme such point (deviance at most the critical value, on the
+  model's support and in the box of the parameters' intervals) that the
+  straight line from the estimate reaches without leaving the region,
+  settled onto the boundary from there as from the answer, the further
+  of the two kept. Where that bound is still well inside the region (by
+  more than 1e-3 of deviance), it warns that the search did not converge
+  there. A side whose searches failed is still ``nan``, with its warning.
+  Every move is outward. On the conformance fixtures: an offset
+  Exponential's 95% bands (``ff`` upper 0.3050 → 0.3179, ``sf`` lower
+  0.6950 → 0.6821 at that time) and its 99% lower bound on a quantile
+  (10.04240 → 10.04219). (The frailty models' bounds that this moved
+  out, where their frailty variance is estimated at 0, are taken
+  further out by the edge coordinate below, and are its.) At 1e-10 the
+  searches' paths, and so the points they pass, depend on the platform's
+  arithmetic and on BLAS's threads, and the bounds that move there move
+  by different amounts on different machines (on Python 3.11, scipy
+  1.17.1 and numpy 2.4.6 with one thread: a WeibullAH's lower bound on
+  ``coef_1`` -0.0127 → -0.0472, its one-sided upper bound on the mean
+  37.33 → 1.8e308, the largest float, where the region reaches
+  parameters whose hazard is negative at the row's covariates and the
+  mean is taken as infinite; a WeibullZeroInflated's lower bound on its
+  mean 1.888 → 1.801).
+- The likelihood-ratio intervals and bands (``method="lr"``) of a model
+  whose parameter is estimated on the edge of its space, such as a
+  frailty variance of 0 (no frailty in the data), stopped short. The
+  searches moved that parameter in its log coordinate, whose slope at 0
+  is 0, so it stayed on the edge while the other parameters' profiles
+  needed it off. The interval on the parameter itself was ``[0, inf]``
+  (#1575), and the others ended where the profile deviance was still up
+  to 1.03 below the critical value (#1578). Such a parameter now has a
+  coordinate that is finite at the edge, keeps to the parameter's space,
+  and is scaled by where the likelihood changes (the distance from the
+  edge at which the deviance with the others held reaches 1), not by the
+  data's units. Every bound of a model whose estimate is not on an edge
+  is unchanged. On the conformance fixtures:
+
+  - WeibullFrailty's 95% interval on ``coef_1`` (-1.54328, -0.18466) →
+    (-1.54393, -0.17364), and at 99% (-1.76941, 0.02544) → (-1.83073,
+    0.14884). Its 99% lower bound on ``alpha`` goes 8.55212 → 8.53956.
+  - GammaFrailty's 99% interval on ``coef_1`` (-1.70903, 0.06330) →
+    (-1.73390, 0.15255).
+  - ExponentialFrailty's 99% interval on ``coef_1`` (-1.21091, 0.46883) →
+    (-1.21463, 0.49198).
+  - LogNormalFrailty's 95% lower bounds on ``mu`` 1.89775 → 1.89708 and
+    ``coef_0`` 0.37246 → 0.36559, upper bound on ``sigma`` 0.82507 →
+    0.82704, and interval on ``coef_1`` (-1.39709, -0.07435) →
+    (-1.40673, -0.07398).
+  - The inverse Gaussian-frailty Weibull's upper bounds on ``theta`` were
+    ``inf`` and are 0.4329 (95%) and 1.1444 (99%), and its 99% interval
+    on ``coef_1`` (-1.76941, 0.02544) → (-1.84363, 0.11960).
+  - The lognormal-frailty Weibull's 99% interval on ``coef_1``
+    (-1.75412, 0.02544) → (-1.84039, 0.12084), and its lower bound on
+    ``alpha`` 8.74014 → 8.55212.
+  - The positive-stable-frailty Weibull's one-sided bounds on ``theta``
+    at 80 and 95% (on the far side) were 1 and are 0.0376 and 0.1348.
+
+  Each new end is the profile's first crossing (checked with the
+  reference profile in ``scripts/refactor/lr_reference.py``, started off
+  the edge where its own start sits on it). At 1e-10 several bounds move
+  much further, out along the valley where the frailty variance grows:
+  an ExponentialFrailty's upper bound on ``failure_rate`` 0.365 → 45253,
+  and a GammaFrailty's on ``beta`` 1.62 → 11572. A GammaFrailty's upper
+  bound on ``alpha`` at 1e-10 was 12.24, where the profile is still 15
+  below the critical value; the walk now runs out of steps before the
+  crossing (its profile deviance is 39.0 against 41.8 at ``alpha`` 1411),
+  and the bound is ``nan``, with one warning that says how far the walk
+  got and names ``method="wald"``; the Wald upper bound there, 16.1, is
+  itself far inside the region. A parameter on an edge whose deviance,
+  with the others held, does not rise by 1 anywhere in its space has no
+  scale for the edge coordinate and keeps its plain coordinate, as
+  before.
+
+**Known limitations.**
+
+- The calibration study of the panel multi-state model with a way back
+  (``test_coverage_multistate_panel_cycles.py``) is not in the release
+  run: each of its 100 fits takes over 25 minutes and 5 to 7 GB, more
+  than a hosted runner has (16 GB, six hours a job). It is run by hand
+  (``.github/calibration_plan.py``'s ``BY_HAND``); the model's other
+  studies run as before.
+
+**Maintenance.**
+
+- A calibration study of every confidence bound of the plain parametric
+  distributions (``test_coverage_plain_families.py``): 23 families on
+  complete and right-censored data (four also on interval-censored and
+  left-truncated data), each bound by Wald, most by likelihood ratio and
+  six studies by bootstrap, and the Bernoulli's and Binomial's four
+  intervals by their exact coverage. Of its 2,096 cells 2,025 are inside
+  tolerance. The others are recorded as expected failures with their
+  issues: a ``Uniform``'s likelihood-ratio bounds cover about 83% at
+  95% (#1584) and its bootstrap bounds on the ends never hold the truth
+  (#1585); the Wald bound on ``df`` covers 89% to 92% at the median of
+  a one-parameter distribution (#1587; the Poisson's four cells there
+  are a gap of the design, their truth being the mass's maximum); a Gamma's Wald bounds
+  on the 10% quantile under left truncation (#1586), a BetaGeometric's
+  on its mean under right censoring (#1588) and a Beta4's on its
+  parameters (#1589) fall short at the study's sample sizes.
+- A calibration study of the Gamma's and LogNormal's bounds that study
+  left out for their cost (``test_coverage_gamma_lognormal.py``, by the
+  same design): the bootstrap bounds on complete, right-censored and
+  left-truncated data, the likelihood-ratio bounds on interval-censored
+  and left-truncated data, and the likelihood-ratio ``rmst_cb`` and
+  ``mrl_cb``. All 338 cells of its 14 studies are inside tolerance: the
+  likelihood-ratio bounds cover 0.903 to 0.973 at 95% (mean 0.946) and
+  the bootstrap's 0.920 to 0.977 (mean 0.951; 0.857 to 0.940 at 90%).
+  It adds about five and three quarter hours on three cores to a
+  release run.
+- Each pytest-xdist worker runs BLAS on one thread, as CI does (the root
+  ``conftest.py``, through ``threadpoolctl``): with ``-n`` every worker's
+  BLAS started a thread per core, which made likelihood-ratio bounds
+  about four times slower on a loaded machine and could change a sum's
+  last bits between local runs and CI. A run without ``-n``, or with a
+  pool size set in the environment, is left alone.
+- The likelihood-ratio searches have guard rails before they move behind
+  one engine: ``scripts/refactor/snapshot.py record --lr`` records every
+  likelihood-ratio bound of the conformance registry at 80, 95 and 99%,
+  two-sided and one-sided, to compare before and after a change to the
+  searches; and the searches of each family (a parametric profile and
+  band, a regression's, a likelihood given as a function with and
+  without its gradient, a zero-inflated model's) are held, at each of
+  those levels, within budgets on the likelihoods they ask for and on
+  their time.
+- ``scripts/refactor/lr_reference.py``: a reference for judging changes
+  to the likelihood-ratio searches (profile deviances, a function's
+  profile deviance and its extreme over the region), with its own
+  coordinates and scipy's optimisers at fixed settings.
+- ``snapshot.py record --lr`` also records each likelihood-ratio bound
+  one-sided at ``alpha_ci`` 0.8 and 0.95 and every side at 1e-10, after
+  the option sweep's levels (which it records as before).
+- ``snapshot.py record --parts DIR`` keeps each case's record as it
+  finishes and goes on where a stopped run left off, so the hours of an
+  ``--lr`` snapshot can be recorded across runs.
+- The machinery every family's likelihood-ratio searches share (the
+  search coordinates, the walk out along a profile, the region search
+  of a band, the finite differences) moves, as it is, from the univariate
+  parametric module into one package-private engine,
+  ``surpyval/_likelihood_ratio/search.py``, which the parametric,
+  extended and regression searches all import from. Every
+  likelihood-ratio bound is unchanged to the bit.
+- A plain parametric model's likelihood-ratio searches read its
+  likelihood (full and lean), its parameters' bounds and the data's
+  limits from one object, ``ParametricProblem``, the first family on
+  the engine's ``LikelihoodProblem``. Every likelihood-ratio bound is
+  unchanged to the bit.
+- The likelihood-ratio searches over a likelihood given as a function
+  (``LikelihoodRegion``: the regression, frailty, Cox, proportional
+  odds and recurrent frailty models) read it, its gradient and its
+  parameters' bounds from ``RegionProblem``. Every likelihood-ratio
+  bound is unchanged to the bit.
+- An offset, limited-failure, zero-inflated or hazard-ratio model's
+  likelihood-ratio searches (``ExtendedLikelihoodRatio``) read its
+  likelihood, bounds and functions from ``ExtendedProblem``. Every
+  likelihood-ratio bound is unchanged to the bit.
+- The likelihood-ratio searches read a family's own search hooks (its
+  limits, extra starts and scale), the lean likelihood and an additive
+  hazards model's support through the problem object alone. Every
+  likelihood-ratio bound is unchanged to the bit.
+- The likelihood-ratio searches are one engine class,
+  ``LikelihoodRatioSearches`` (``surpyval/_likelihood_ratio/engine.py``),
+  which each family's searches subclass and give their likelihood
+  (``LikelihoodProblem``): a plain parametric model's are now an object
+  of their own, ``ParametricSearches``, kept on the model, in place of
+  the model inheriting the searches. Every likelihood-ratio bound is
+  unchanged to the bit.
+- The likelihood-ratio searches take their critical value from one
+  function, ``critical_value``, in place of six copies. Every
+  likelihood-ratio bound is unchanged to the bit.
+- The likelihood-ratio searches read the model's covariance (their Wald
+  scale) in one place, ``_lr_wald_cov``, in place of ten reads of
+  ``hess_inv``. Every likelihood-ratio bound of a fitted model is
+  unchanged to the bit.
+- Every calibration study runs in the release run, before each version
+  is published, including the two that had moved to a weekly run and the
+  calibration-marked tests outside the calibration studies, which no job
+  ran; the groups are split by the 0.31 release run's times. A later run
+  of the same release (after a fix) re-runs only the studies whose
+  declared code (``MODULES``, checked by a test against what each study
+  uses) changed since every study last passed.
+  Three studies that ran their replicates one at a time (the joint
+  model's weight, the gauge's calibration, the competing-risks
+  diagnostics) run them on every core, with the same numbers.
+- The option sweeps' property tests of one case's bound
+  (``test_options.py``) run in one ``--shard`` part and, with
+  ``--dist loadgroup`` (now in CI), in one worker, so each bound is
+  computed once for all of them. Every check still runs on every case.
+- Every internal recurrent fit (``_fit_from_recurrent_data`` and the
+  Bayes targets) reads a ``SurpyvalData`` with units as the public
+  ``fit`` does, in one place, so a model's ``data`` or a simulation's
+  can be refitted as it is.
+- The information criteria computed from a parameter count and a sample
+  size (the cause-specific recurrent and competing-risks models and the
+  recurrent likelihood models), the competing-risks delta-method
+  variance, the binomial and discrete-time regressions' ``summary()``
+  and the survival tree's and forest's ``partial_dependence`` are each
+  written once. Results are unchanged to the bit.
+
 v0.31 (2 December 2026)
 -----------------------
 

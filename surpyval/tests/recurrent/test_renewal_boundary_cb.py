@@ -12,6 +12,8 @@ the edge; the other parameters' Wald intervals are those of the model
 held on the edge.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy.stats import chi2
@@ -150,3 +152,19 @@ def test_param_cb_at_a_restoration_boundary_is_one_sided():
         alpha = no_warnings(model.param_cb, "alpha")
     assert q[0] == 0 and 0 < q[1] < 1
     assert np.all(np.isfinite(alpha)) and alpha[0] < alpha[1]
+
+
+@pytest.mark.parametrize(
+    "fitter, name", [(GeneralizedRenewal, "q"), (ARA, "rho")]
+)
+def test_restoration_one_sided_beyond_one_half_is_the_far_side(fitter, name):
+    # A one-sided bound at alpha_ci above one half is the other side's at
+    # 1 - alpha_ci, as every likelihood-ratio bound has it (and the Wald
+    # bounds); it was the estimate (the edge, for a fit on its edge).
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(X, I, C)
+        for side, other in (("lower", "upper"), ("upper", "lower")):
+            far = model.param_cb(name, alpha_ci=0.6, bound=side)
+            near = model.param_cb(name, alpha_ci=0.4, bound=other)
+            np.testing.assert_array_equal(far, near)

@@ -36,6 +36,17 @@ from surpyval.tests.calibration._montecarlo import (
     simulate_nhpp,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/recurrent/intervention.py",
+    "surpyval/recurrent/parametric/",
+    "surpyval/recurrent/tests.py",
+    "surpyval/test_planning/",
+    "surpyval/univariate/competing_risks/nonparametric/",
+    "surpyval/univariate/nonparametric/logrank.py",
+)
+
 ALPHA = 0.05
 Z_CRIT = norm.ppf(1 - ALPHA / 2)
 

@@ -51,7 +51,7 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.competing_risks._assembly import (
     block_diagonal,
-    central_differences,
+    delta_variance,
     first_failures,
     incidence_on_probability_scale,
     summed_ic_terms,
@@ -71,7 +71,7 @@ from surpyval.univariate.competing_risks.parametric import (
     _interval_likelihood as joint,
 )
 from surpyval.univariate.competing_risks.rmtl import rmtl_result
-from surpyval.univariate.information_criteria import corrected_aic
+from surpyval.univariate.information_criteria import SummedCriteriaMixin
 from surpyval.univariate.parametric import Weibull
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.utils import check_e_and_x, is_missing_event, xcnt_handler
@@ -219,6 +219,7 @@ def check_some_cause(causes: list, c: npt.NDArray) -> None:
 
 
 class ParametricCompetingRisks(
+    SummedCriteriaMixin,
     ParameterBoundsMixin,
     DiagnoseMixin,
     SerialisableMixin,
@@ -229,6 +230,27 @@ class ParametricCompetingRisks(
     :meth:`fit` / :meth:`fit_from_df`, or assemble it from already-fitted
     per-cause models -- each of any distribution family -- with
     :meth:`from_fitted`.
+
+    Examples
+    --------
+    The information criteria are those of the whole model: ``bic()``
+    charges the parameters of every cause ``ln`` of the failures of any
+    cause (for a model assembled with :meth:`from_fitted`, the sum of the
+    models' own sample sizes, which is the whole data's count when each
+    was fitted to the cause-specific view of the same data):
+
+    >>> import numpy as np
+    >>> from surpyval import Exponential
+    >>> from surpyval.univariate.competing_risks import (
+    ...     ParametricCompetingRisks,
+    ... )
+    >>> x = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    >>> e = ['a', 'b', 'a', None, 'a', 'b', 'a', None, 'b', 'a']
+    >>> model = ParametricCompetingRisks.fit(x, e, dist=Exponential)
+    >>> round(model.bic(), 4)
+    61.5902
+    >>> round(float(2 * model.neg_ll() + 2 * np.log(8)), 4)
+    61.5902
     """
 
     causes: list
@@ -1646,8 +1668,7 @@ class ParametricCompetingRisks(
             def H_of(values: npt.NDArray) -> npt.NDArray:
                 return np.asarray(self.with_params(values).Hf(t), float)
 
-            grad = central_differences(H_of, self._estimates(), cov, t.size)
-            var = np.einsum("jt,jk,kt->t", grad, cov, grad)
+            var = delta_variance(H_of, self._estimates(), cov, t.size)
         else:
             var = np.zeros(t.shape)
             for k in self.causes:
@@ -1681,8 +1702,7 @@ class ParametricCompetingRisks(
             rebuilt = _rebuild_cause(k, model, values, None)
             return np.asarray(rebuilt.Hf(t), dtype=float)
 
-        grad = central_differences(H_of, est, cov, t.size)
-        return np.einsum("jt,jk,kt->t", grad, cov, grad)
+        return delta_variance(H_of, est, cov, t.size)
 
     def _cb_cif(
         self,
@@ -1701,8 +1721,7 @@ class ParametricCompetingRisks(
                 self.with_params(values).cif(t, event), dtype=float
             )
 
-        grad = central_differences(cif_of, self._estimates(), cov, t.size)
-        var = np.einsum("jt,jk,kt->t", grad, cov, grad)
+        var = delta_variance(cif_of, self._estimates(), cov, t.size)
         return wald_cif_bound(F, var, t, alpha_ci, bound)
 
     # -- restricted mean time lost ---------------------------------------
@@ -1765,8 +1784,7 @@ class ParametricCompetingRisks(
         def rmtl_of(values: npt.NDArray) -> npt.NDArray:
             return np.array([self.with_params(values)._rmtl_at(event, tau)])
 
-        grad = central_differences(rmtl_of, self._estimates(), cov, 1)
-        var = float(np.einsum("jt,jk,kt->t", grad, cov, grad)[0])
+        var = float(delta_variance(rmtl_of, self._estimates(), cov, 1)[0])
         return mu, max(var, 0.0)
 
     def rmtl(
@@ -1860,7 +1878,7 @@ class ParametricCompetingRisks(
         rows."""
         if self._joint is not None:
             return float(self._joint["neg_ll"])
-        return float(sum(self.models[k].neg_ll() for k in self.causes))
+        return super().neg_ll()
 
     def aic(self) -> float:
         """Akaike information criterion of the joint model,
@@ -1871,54 +1889,8 @@ class ParametricCompetingRisks(
             return float(2 * self._joint["k"] + 2 * self._joint["neg_ll"])
         return float(sum(self.models[k].aic() for k in self.causes))
 
-    def bic(self) -> float:
-        """Bayesian information criterion of the joint model.
-
-        ``2 neg_ll + K ln(n)``, with ``K`` the number of parameters
-        estimated over all causes and ``n`` the sample size every SurPyval
-        BIC uses, counted on the whole data: the observed failures of any
-        cause, weighted by their counts (right-censored units add
-        nothing). That is the sum of the causes' own sample sizes, since
-        each counts the failures of its cause; for a model assembled with
-        :meth:`from_fitted` it is that sum, which is the whole data's count
-        when each model was fitted to the cause-specific view of the same
-        data.
-
-        It is not the sum of the causes' BICs, which charged each cause's
-        parameters ``ln`` of its own cause's failures (and was what this
-        method returned before v0.21), a smaller penalty.
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> from surpyval import Exponential
-        >>> from surpyval.univariate.competing_risks import (
-        ...     ParametricCompetingRisks,
-        ... )
-        >>> x = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        >>> e = ['a', 'b', 'a', None, 'a', 'b', 'a', None, 'b', 'a']
-        >>> model = ParametricCompetingRisks.fit(x, e, dist=Exponential)
-        >>> round(model.bic(), 4)
-        61.5902
-        >>> round(float(2 * model.neg_ll() + 2 * np.log(8)), 4)
-        61.5902
-        """
-        k_total, n_total = self._ic_terms()
-        return float(2 * self.neg_ll() + k_total * np.log(n_total))
-
-    def aic_c(self) -> float:
-        """The small-sample corrected AIC of the joint model, ``aic() +
-        (2K^2 + 2K) / (n - K - 1)``, with the ``K`` and ``n`` of
-        :meth:`bic`; ``nan`` where ``n <= K + 1`` (``corrected_aic``), as
-        on every other model (#605)."""
-        k_total, n_total = self._ic_terms()
-        return corrected_aic(self.aic(), k_total, n_total)
-
-    @property
-    def log_likelihood(self) -> float:
-        """The maximised log-likelihood of the joint model, ``-neg_ll()``:
-        the sum of the causes' (#605)."""
-        return -self.neg_ll()
+    def _parts(self) -> list:
+        return [self.models[k] for k in self.causes]
 
     def _ic_terms(self) -> tuple[int, float]:
         # The parameters estimated over every cause, and the sample size of

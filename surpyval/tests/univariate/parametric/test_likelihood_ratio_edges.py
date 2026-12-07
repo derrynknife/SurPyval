@@ -21,14 +21,13 @@ from scipy.special import ndtri as z
 from scipy.stats import poisson
 
 import surpyval as surv
-import surpyval.univariate.parametric._likelihood_ratio as likelihood_ratio
+from surpyval._likelihood_ratio import engine, search
 from surpyval.tests._helpers import (
     fresh_conformance_fit,
     neg_ll_at,
     no_warnings,
 )
 from surpyval.tests.conformance.registry import CASE_BY_NAME
-from surpyval.univariate.parametric import _likelihood_ratio
 
 CRIT_95 = z(0.975) ** 2
 CRIT_80 = z(0.9) ** 2
@@ -109,9 +108,9 @@ def test_nb_profile_of_r_levels_off_at_the_shifted_poisson(nb):
     assert limit == pytest.approx(2.34507, abs=1e-4)
     assert CRIT_80 < limit < CRIT_95
     # The profile itself reaches it (it was 2.43 of rounding at 1e16).
-    assert 2 * (nb._profile_neg_ll(0, 1e8) - nll_hat) == pytest.approx(
-        limit, abs=1e-5
-    )
+    assert 2 * (
+        nb._lr_searches()._profile_neg_ll(0, 1e8) - nll_hat
+    ) == pytest.approx(limit, abs=1e-5)
 
 
 def test_nb_upper_bound_on_r_is_infinite_where_the_limit_is_inside(nb):
@@ -323,11 +322,13 @@ def test_ew_profile_follows_its_valleys(ew, name, value, want):
     # param_cb solves it; the value is that of 49 restarts of
     # Nelder-Mead over a grid of starts (_brute_profile), recorded.
     idx = ew.dist.param_map[name]
-    coord = ew._lr_coords()[0][idx]
-    path = likelihood_ratio._LRPath()
+    coord = ew._lr_searches()._lr_coords()[0][idx]
+    path = search._LRPath()
     nll_hat = neg_ll_at(ew, ew.params)
     for w in np.linspace(coord.to_u(ew.params[idx]), coord.to_u(value), 25):
-        nll = ew._profile_neg_ll(idx, coord.from_u(w), path=path)
+        nll = ew._lr_searches()._profile_neg_ll(
+            idx, coord.from_u(w), path=path
+        )
     assert 2 * (nll - nll_hat) == pytest.approx(want, abs=1e-3)
 
 
@@ -489,7 +490,7 @@ def _ew_check(ew, bound, direction, crit, x_of, **held):
     # against the 54% (0.849 for 0.552) of #601
     assert direction * (bound - extreme) >= -1e-5 * abs(extreme)
     if direction * (bound - extreme) > 0:
-        assert excess(bound) <= 2 * likelihood_ratio._LR_NOISE
+        assert excess(bound) <= 2 * search._LR_NOISE
     return extreme
 
 
@@ -562,16 +563,14 @@ def test_601_unsettled_bound_warns_once_at_the_caller(monkeypatch):
     model = fresh_conformance_fit("Weibull")
     expected = model.cb([4.0, 8.0], method="lr")
     model = fresh_conformance_fit("Weibull")
-    far = likelihood_ratio._PsiBoundSearch.extreme_far
+    far = search._PsiBoundSearch.extreme_far
 
     def unsettled(self, *args, **kwargs):
         x = far(self, *args, **kwargs)
         self.converged = False
         return x
 
-    monkeypatch.setattr(
-        likelihood_ratio._PsiBoundSearch, "extreme_far", unsettled
-    )
+    monkeypatch.setattr(search._PsiBoundSearch, "extreme_far", unsettled)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         got = model.cb([4.0, 8.0], method="lr")
@@ -604,7 +603,7 @@ def test_lr_bounds_raise_no_raw_warnings(family, name, alpha, request):
 # The walk's levelling-off test (_lr_walk)
 # ---------------------------------------------------------------------------
 def _walk(deviance, crit, end=709.78):
-    return likelihood_ratio._lr_walk(deviance, 0.0, 0.5, 1.0, crit, end)
+    return search._lr_walk(deviance, 0.0, 0.5, 1.0, crit, end)
 
 
 def test_walk_reads_a_converging_profile_as_unbounded():
@@ -669,7 +668,7 @@ def test_walk_into_noise_on_a_rising_profile_is_unresolved():
 
 
 def _walk_per_step(deviance, crit, end=np.finfo(float).max):
-    return likelihood_ratio._lr_walk(
+    return search._lr_walk(
         deviance, 0.0, 1.5, 1.0, crit, end, per_step=True, max_steps=60
     )
 
@@ -837,9 +836,10 @@ def test_lr_band_is_nan_with_a_warning_when_every_search_fails(monkeypatch):
         x = np.array([np.nan, np.nan])
         fun = np.nan
 
-    monkeypatch.setattr(
-        _likelihood_ratio, "minimize", lambda *a, **k: Failed()
-    )
+    # Every search fails: the profiles' (the searches') and the band's
+    # (``_PsiBoundSearch``)
+    for module in (engine, search):
+        monkeypatch.setattr(module, "minimize", lambda *a, **k: Failed())
     with pytest.warns(RuntimeWarning, match="could not be found"):
         band = model.cb([5.0, 10.0], method="lr")
     assert np.isnan(band).all()
@@ -849,7 +849,9 @@ def test_lr_param_bound_is_nan_with_a_warning_when_unsolved(monkeypatch):
     np.random.seed(1)
     model = W.fit(W.random(30, 10, 3))
     monkeypatch.setattr(
-        model, "_profile_neg_ll", lambda idx, v, path=None: np.nan
+        model._lr_searches(),
+        "_profile_neg_ll",
+        lambda idx, v, path=None: np.nan,
     )
     with pytest.warns(RuntimeWarning, match="could not be found"):
         bound = model.param_cb("beta", method="lr")
@@ -890,3 +892,601 @@ def test_652_lr_hf_band_far_in_the_tail_contains_the_estimate():
     assert np.all(Hf < upper) and np.all(upper < band[:, 1])
     lower = no_warnings(model.cb, x, on="Hf", method="lr", bound="lower")
     assert np.all(band[:, 0] < lower) and np.all(lower < Hf)
+
+
+# ---------------------------------------------------------------------------
+# A one-sided bound beyond one half
+# ---------------------------------------------------------------------------
+def _fresh(name):
+    case = CASE_BY_NAME[name]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return case.fit(case.data())
+
+
+_BEYOND_HALF = [
+    # (case, the call at (alpha_ci, bound), the estimate it bounds)
+    (
+        "Weibull",
+        lambda m, a, b: m.param_cb("alpha", a, b, method="lr"),
+        lambda m: m.params[0],
+    ),
+    (
+        "Weibull",
+        lambda m, a, b: m.cb(5.0, alpha_ci=a, bound=b, method="lr"),
+        lambda m: m.sf(5.0),
+    ),
+    (
+        "Weibull",
+        lambda m, a, b: m.quantile_cb(0.1, alpha_ci=a, bound=b, method="lr"),
+        lambda m: m.qf(0.1),
+    ),
+    (
+        "Weibull[lfp]",
+        lambda m, a, b: m.param_cb("lfp_p", a, b, method="lr"),
+        lambda m: m.lfp_p,
+    ),
+    (
+        "WeibullPH",
+        lambda m, a, b: m.param_cb("alpha", a, b, method="lr"),
+        lambda m: m.params[0],
+    ),
+    (
+        "WeibullPH",
+        lambda m, a, b: m.cb(5.0, m_Z(m), alpha_ci=a, bound=b, method="lr"),
+        lambda m: m.sf(5.0, m_Z(m)),
+    ),
+    (
+        # (its upper quantile is infinite where units may never fail)
+        "WeibullMixtureCure",
+        lambda m, a, b: m.quantile_cb(
+            [0.1, 0.5], np.zeros((1, 2)), alpha_ci=a, bound=b, method="lr"
+        ),
+        lambda m: m.qf(0.1, np.zeros((1, 2))),
+    ),
+    (
+        # (a LikelihoodRegion's: ``profile_interval``)
+        "ProportionalOdds",
+        lambda m, a, b: m.param_cb("coef_1", a, b, method="lr"),
+        lambda m: m.params[1],
+    ),
+    (
+        "WeibullEquivalence",
+        lambda m, a, b: m.param_cb("k", a, b, method="lr"),
+        lambda m: m.k,
+    ),
+]
+
+
+def m_Z(model):
+    return np.zeros((1, model._n_covariates()))
+
+
+@pytest.mark.parametrize("case, call, estimate", _BEYOND_HALF)
+def test_one_sided_beyond_one_half_is_the_far_side(case, call, estimate):
+    # A one-sided bound at alpha_ci above one half is on the far side of
+    # the estimate, where the signed root of the deviance reaches
+    # z(1 - alpha_ci) < 0, as the Wald bounds have it: the lower bound at
+    # 0.6 is the upper at 0.4. Squaring z(1 - alpha_ci) lost the sign:
+    # a Weibull's lower bound on alpha at 0.6 was its lower bound at 0.4,
+    # below the estimate.
+    for alpha in (0.6, 0.9):
+        for side, other in (("lower", "upper"), ("upper", "lower")):
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                far = np.ravel(call(_fresh(case), alpha, side))
+                near = np.ravel(call(_fresh(case), 1.0 - alpha, other))
+            np.testing.assert_array_equal(far, near)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = _fresh(case)
+        hat = float(np.ravel(estimate(model))[0])
+        lower = float(np.ravel(call(model, 0.6, "lower"))[0])
+        upper = float(np.ravel(call(model, 0.6, "upper"))[0])
+    # On the far side: the lower bound at 0.6 at or above the estimate,
+    # and the upper at or below it
+    assert upper <= hat <= lower
+
+
+def _limit_and_crit(searches, alpha_ci, bound):
+    """A model's limit fit (``LimitFit``), its searches, and the critical
+    value its region has within the model's at ``alpha_ci``."""
+    (fit,) = searches._lr_limit_fits()
+    theirs = fit.model._lr_searches()
+    crit = search.critical_value(alpha_ci, bound)
+    d = 2.0 * (theirs._lr_reference_nll() - searches._lr_reference_nll())
+    assert 0.0 < d < crit
+    return fit, theirs, crit - d
+
+
+def test_an_offset_band_reaches_the_limit_model():
+    # An offset LogNormal tends to the Normal as its offset runs to minus
+    # infinity (sigma -> 0, mu -> infinity), and members as near it as any
+    # are in the region where its deviance is below the critical value.
+    # The band's search followed the valley there and stopped where it
+    # stalled: the 99% Hf(6) upper bound was 0.2039, or 0.1016 with a
+    # change of one ulp in the critical value. It is the Normal's own
+    # bound over its part of the region, and so is the Hf(13) lower one.
+    model = _fresh("LogNormal[offset]")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        band = model.cb(
+            [6.0, 13.0], on="Hf", alpha_ci=0.01, bound="two-sided", method="lr"
+        )
+    searches = model._lr_extended()
+    fit, theirs, crit = _limit_and_crit(searches, 0.01, "two-sided")
+    assert fit.model.dist.name == "Normal"
+    limit_band = theirs._cb_lr_at(
+        np.array([6.0, 13.0]), "Hf", crit, "two-sided"
+    )
+    assert band[0, 1] == limit_band[0, 1]
+    assert band[1, 0] == limit_band[1, 0]
+    # The Normal's extreme, found directly, is the bound; members of the
+    # family down the valley to it have its deviance and value in the
+    # limit.
+    m, s = _normal_extreme(theirs, 6.0, crit)
+    assert np.isclose(float(surv.Normal.Hf(6.0, m, s)), band[0, 1], rtol=1e-6)
+    depth = 1e7
+    phi = np.array(
+        [m - depth * np.exp(0.5 * (s / depth) ** 2), np.log(depth), s / depth]
+    )
+    deviance = 2.0 * (searches._lr_neg_ll(phi) - searches._lr_reference_nll())
+    assert abs(deviance - search.critical_value(0.01, "two-sided")) < 1e-4
+    hf = float(np.ravel(model.dist.Hf(np.array([6.0 - phi[0]]), *phi[1:]))[0])
+    assert abs(hf - band[0, 1]) < 1e-6 * band[0, 1]
+
+
+def _normal_extreme(searches, x, crit):
+    """Where a Normal's Hf(x) is largest over its region at ``crit``,
+    found directly (SLSQP on mu and log sigma)."""
+    nll_hat = searches._lr_reference_nll()
+
+    def theta(v):
+        return np.array([v[0], np.exp(v[1])])
+
+    res = minimize(
+        lambda v: -float(np.log(surv.Normal.Hf(x, *theta(v)))),
+        [searches.params[0], np.log(searches.params[1])],
+        method="SLSQP",
+        constraints=[
+            {
+                "type": "ineq",
+                "fun": lambda v: crit
+                - 2.0 * (searches._lr_neg_ll(theta(v)) - nll_hat),
+            }
+        ],
+        options={"ftol": 1e-14, "maxiter": 500},
+    )
+    return theta(res.x)
+
+
+def test_an_offset_parameter_runs_to_the_limit_with_the_offset():
+    # Where the offset's interval runs to minus infinity (the Normal in
+    # the region), mu runs to infinity and sigma to 0 on the way to the
+    # Normal: their sides are those edges. Their walks lost the valley
+    # and read a crossing that was not there (mu's 80% upper bound 7.29).
+    model = _fresh("LogNormal[offset]")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        gamma = model.param_cb("gamma", alpha_ci=0.2, method="lr")
+        mu = model.param_cb("mu", alpha_ci=0.2, method="lr")
+        sigma = model.param_cb("sigma", alpha_ci=0.2, method="lr")
+    assert gamma[0] == -np.inf
+    assert mu[1] == np.inf
+    assert sigma[0] == 0.0
+
+
+def test_an_expo_weibull_bound_reaches_its_power_law_limit():
+    # As beta grows with mu falling, the ExpoWeibull tends to the power
+    # law (x/alpha)**(beta mu) up to alpha, the four-parameter Beta with
+    # a = 0 and its second shape 1. The 95% qf(0.2) upper bound is that
+    # limit's: the searches found 7.94364 and 7.94366 down the valley,
+    # each short of it by where they stopped.
+    model = _fresh("ExpoWeibull")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        found = model.quantile_cb([0.2], alpha_ci=0.05, method="lr")
+    searches = model._lr_searches()
+    fit, theirs, crit = _limit_and_crit(searches, 0.05, "two-sided")
+    assert fit.model.dist.name == "Beta4"
+    np.testing.assert_array_equal(fit.model.params[1:3], [1.0, 0.0])
+    fns = fit.model._lr_plain_fns("qf", [0.2])
+    limit = theirs._summary_cb_lr_at(fns, crit, "two-sided", "qf")
+    assert found[0, 1] == limit[0, 1]
+
+
+def _normal_like(name):
+    """Data a family's offset limit fits: a Normal's for the LogNormal,
+    the Gamma and the generalised families, the smallest extreme value's
+    for the Weibull and a Logistic's for the LogLogistic."""
+    rng = np.random.default_rng(12345)
+    if name == "Weibull":
+        return 50.0 - 5.0 * rng.gumbel(size=40)
+    if name == "LogLogistic":
+        return rng.logistic(50.0, 3.0, 40)
+    return rng.normal(50.0, 5.0, 40)
+
+
+def _member(name, limit, depth):
+    """The member of the family ``depth`` along the valley to ``limit``
+    (matched to its location and scale), as ``(gamma, *core)``."""
+    a, b = limit.params[:2]
+    if name in ("LogNormal", "GeneralizedGamma", "GeneralizedF"):
+        # The shifted lognormal (GeneralizedGamma Q -> 0; GeneralizedF
+        # Q -> 0 and P -> 0)
+        core = [np.log(depth) - 0.5 * (b / depth) ** 2, b / depth]
+        shapes = {"GeneralizedGamma": [1e-12], "GeneralizedF": [1e-12, 1e-10]}
+        core += shapes.get(name, [])
+        return np.array([a - depth, *core])
+    if name == "Gamma":
+        # shape depth**2, rate depth / sd
+        return np.array([a - depth * b, depth**2, depth / b])
+    if name == "Weibull":
+        # shape depth, scale depth * the Gumbel's scale
+        return np.array([a - depth * b, depth * b, depth])
+    # LogLogistic: scale depth, shape depth / the Logistic's scale
+    return np.array([a - depth, depth, depth / b])
+
+
+@pytest.mark.parametrize(
+    "name", ["LogNormal", "Gamma", "Weibull", "LogLogistic"]
+)
+def test_each_offset_family_limit_sides_run_along_the_valley(name):
+    # Each family's limit sides (``_offset_limit_sides``) are checked
+    # against the valley itself: the members matched to the limit's fit,
+    # deeper and deeper, have deviances rising to the limit's own, d,
+    # below the 95% critical value, and on each listed side the parameter
+    # runs that way (a Gamma's rate up: it is sqrt(shape) / sd). The
+    # searches put those sides at the edge, and the others where the
+    # profile crosses.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(surv, name).fit(_normal_like(name), offset=True)
+        searches = model._lr_extended()
+        (fit,) = searches._lr_limit_fits()
+        nll_hat = searches._lr_reference_nll()
+        d = 2.0 * (fit.model._lr_searches()._lr_reference_nll() - nll_hat)
+        assert 0.0 < d < CRIT_95
+        assert fit.path == (0, -1.0)
+        depths = [1e2, 1e3, 1e4, 1e5]
+        members = [_member(name, fit.model, depth) for depth in depths]
+        deviances = [
+            2.0 * (searches._lr_neg_ll(phi) - nll_hat) for phi in members
+        ]
+        assert np.all(np.diff(deviances) > 0)
+        assert abs(deviances[-1] - d) < 1e-2 * d
+        for idx, direction in fit.sides:
+            assert np.all(direction * np.diff([p[idx] for p in members]) > 0)
+        names = ["gamma", *model.dist.parameter_names]
+        bounds = [model.param_cb(n, alpha_ci=0.05, method="lr") for n in names]
+    edge = {0: 0.0, 1: np.inf}
+    listed = {(0, 0)} | {
+        (idx, int(direction > 0)) for idx, direction in fit.sides
+    }
+    for idx, interval in enumerate(bounds):
+        for side in (0, 1):
+            value = interval[side]
+            if idx == 0 and side == 0:
+                assert value == -np.inf
+            elif (idx, side) in listed:
+                assert value == edge[side]
+            else:
+                assert np.isfinite(value) and value != edge[side]
+
+
+def test_an_offset_gamma_rate_crosses_below_and_runs_to_the_normal_above():
+    # The rate's lower bound is a crossing of its profile, not the edge:
+    # the rate runs up, not down, to the Normal. With the side the wrong
+    # way the 95% interval on beta was [0, inf]; it is [0.178, inf].
+    x = _normal_like("Gamma")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.Gamma.fit(x, offset=True)
+        lower, upper = model.param_cb("beta", alpha_ci=0.05, method="lr")
+    assert upper == np.inf
+    searches = model._lr_extended()
+    nll_hat = searches._lr_reference_nll()
+    # The profile there: the least nll over the offset and the shape
+    # (the shape on the log scale), from the fit's
+    start = [model.gamma, np.log(model.params[0])]
+    for beta, below in ((lower, None), (0.2, True), (0.15, False)):
+        res = minimize(
+            lambda v: searches._lr_neg_ll(
+                np.array([v[0], np.exp(v[1]), beta])
+            ),
+            start,
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 20000},
+        )
+        deviance = 2.0 * (res.fun - nll_hat)
+        if below is None:
+            assert abs(deviance - CRIT_95) < 1e-4
+        else:
+            assert (deviance < CRIT_95) == below
+
+
+def test_a_limit_beyond_the_level_is_not_taken():
+    # The Normal an offset LogNormal tends to is d = 0.70 from the
+    # supremum here: at a level whose critical value is below d, the
+    # limit is not in the region and changes nothing, and mu has an
+    # upper bound again.
+    x = _normal_like("LogNormal")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.LogNormal.fit(x, offset=True)
+        searches = model._lr_extended()
+        (fit,) = searches._lr_limit_fits()
+        d = 2.0 * (
+            fit.model._lr_searches()._lr_reference_nll()
+            - searches._lr_reference_nll()
+        )
+        crit = search.critical_value(0.5, "two-sided")
+        assert crit < d
+        assert searches._lr_limit_deviance(fit, crit) is None
+        t = np.array([45.0, 55.0])
+        band = model.cb(t, on="sf", alpha_ci=0.5, method="lr")
+        members = searches._cb_lr_at(t, "sf", crit, "two-sided")
+        mu = model.param_cb("mu", alpha_ci=0.5, method="lr")
+    np.testing.assert_array_equal(band, members)
+    assert np.all(np.isfinite(mu))
+
+
+@pytest.mark.parametrize("name", ["GeneralizedGamma", "GeneralizedF"])
+def test_a_generalised_family_offset_limit_is_the_normal_without_sides(name):
+    # The shifted lognormal is a member of the GeneralizedGamma (Q -> 0)
+    # and of the GeneralizedF, so the Normal it tends to is in the
+    # closure of either family: a candidate, with no parameter sides
+    # (the family's other limits as the offset runs off are not listed).
+    # Members along the lognormal's valley rise to the Normal's deviance.
+    # Here the offset's lower side is not found to be the edge at 99%
+    # (it is nan on these data, as before), so the limit is not taken.
+    x = _normal_like(name)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(surv, name).fit(x, offset=True)
+        searches = model._lr_extended()
+        (fit,) = searches._lr_limit_fits()
+        nll_hat = searches._lr_reference_nll()
+        d = 2.0 * (fit.model._lr_searches()._lr_reference_nll() - nll_hat)
+        deviances = [
+            2.0
+            * (searches._lr_neg_ll(_member(name, fit.model, depth)) - nll_hat)
+            for depth in (1e2, 1e3, 1e4, 1e5)
+        ]
+        crit = search.critical_value(0.01, "two-sided")
+        taken = searches._lr_limit_deviance(fit, crit)
+    assert fit.model.dist.name == "Normal"
+    assert fit.sides == () and fit.path == (0, -1.0)
+    assert np.all(np.diff(deviances) > 0)
+    assert abs(deviances[-1] - d) < 1e-2 * d
+    assert d < crit and taken is None
+
+
+def test_expo_weibull_limit_sides_run_along_the_valley():
+    # The ExpoWeibull's power law is reached with beta running up (its
+    # path) and mu down (its side), alpha just above the largest time:
+    # members along that valley come to the limit's deviance, below the
+    # 95% critical value, and the searches put beta's upper side and
+    # mu's lower side at the edge.
+    model = _fresh("ExpoWeibull")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        searches = model._lr_searches()
+        (fit,) = searches._lr_limit_fits()
+        assert fit.path == (1, 1.0) and fit.sides == ((2, -1.0),)
+        p, _, _, b = fit.model.params
+        nll_hat = searches._lr_reference_nll()
+        d = 2.0 * (fit.model._lr_searches()._lr_reference_nll() - nll_hat)
+        assert 0.0 < d < CRIT_95
+        members = [
+            np.array([b * (1.0 + np.log(B) / B), B, p / B])
+            for B in (1e3, 1e4, 1e5, 1e6)
+        ]
+        deviances = [
+            2.0 * (searches._lr_neg_ll(theta) - nll_hat) for theta in members
+        ]
+        beta = model.param_cb("beta", alpha_ci=0.05, method="lr")
+        mu = model.param_cb("mu", alpha_ci=0.05, method="lr")
+    assert np.all(np.diff(np.abs(np.array(deviances) - d)) < 0)
+    assert abs(deviances[-1] - d) < 1e-2 * d
+    assert np.all(np.diff([theta[2] for theta in members]) < 0)
+    assert beta[1] == np.inf and mu[0] == 0.0
+    assert np.isfinite(beta[0]) and np.isfinite(mu[1])
+
+
+def test_a_band_stays_in_the_piece_of_the_region_with_the_estimate():
+    # The searches run in the box of the parameters' intervals, which
+    # holds the piece of the region that holds the estimate. An offset
+    # Gamma's region has a second piece at its offset's corner (the
+    # offset on the first failure, a shape below 1: the likelihood there
+    # is unbounded), and the walk of the rate down to 0 found its profile
+    # minimum there, outside the offset's interval. The search for the
+    # extreme from that walk's deepest point ended in that piece: the
+    # 80% one-sided qf(0.5) upper bound was 29.43, where the piece that
+    # holds the estimate reaches 14.57 (its profile deviance's first
+    # crossing of the critical value, by lr_reference).
+    model = _fresh("Gamma[offset]")
+    kept = []
+    run = search._PsiBoundSearch.run
+
+    def keep(self, *args, **kwargs):
+        out = run(self, *args, **kwargs)
+        kept.append(self)
+        return out
+
+    with warnings.catch_warnings(), pytest.MonkeyPatch.context() as mp:
+        warnings.simplefilter("ignore")
+        mp.setattr(search._PsiBoundSearch, "run", keep)
+        upper = model.quantile_cb(
+            [0.5], alpha_ci=0.2, bound="upper", method="lr"
+        )
+    assert 14.5 < upper[0] < 14.6
+    (found,) = kept
+    for _, u in found.known + found.reached:
+        np.testing.assert_array_equal(
+            u, model._lr_extended()._lr_start(u, found.box)
+        )
+
+
+# -- the Wald covariance the searches read ------------------------------------
+
+
+def _weibull_fit():
+    x = np.random.default_rng(1574).weibull(1.8, 30) * 20.0
+    return surv.Weibull.fit(x)
+
+
+_LR_CALLS = {
+    "param_cb": lambda m: m.param_cb("beta", alpha_ci=0.1, method="lr"),
+    "cb": lambda m: m.cb([10.0, 20.0], on="sf", alpha_ci=0.1, method="lr"),
+    "likelihood_contour": lambda m: m.likelihood_contour(alpha_ci=0.1),
+}
+
+
+@pytest.mark.parametrize("call", sorted(_LR_CALLS))
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param(lambda h: np.diag(h), id="1-D"),
+        pytest.param(lambda h: float(h[0, 0]), id="scalar"),
+        pytest.param(lambda h: np.stack([h, h]), id="3-D"),
+        pytest.param(lambda h: np.eye(3), id="wrong-size"),
+    ],
+)
+def test_a_malformed_covariance_is_refused(call, bad):
+    # The searches read the covariance in one place (``_lr_wald_cov``),
+    # which refuses anything but a matrix with a row for each parameter:
+    # it fell back to no scale (the contour's rays evenly spaced in the
+    # search coordinates) or raised an IndexError deep in a search.
+    model = _weibull_fit()
+    model.hess_inv = bad(np.asarray(model.hess_inv, dtype=float))
+    with pytest.raises(ValueError, match=r"'hess_inv'.*\(2, 2\) matrix"):
+        _LR_CALLS[call](model)
+
+
+@pytest.mark.parametrize("call", sorted(_LR_CALLS))
+def test_a_covariance_given_as_lists_is_the_matrix(call):
+    model = _weibull_fit()
+    want = _LR_CALLS[call](model)
+    listed = _weibull_fit()
+    listed.hess_inv = np.asarray(listed.hess_inv, dtype=float).tolist()
+    got = _LR_CALLS[call](listed)
+    if call == "likelihood_contour":
+        want, got = want.points, got.points
+    np.testing.assert_array_equal(np.asarray(got), np.asarray(want))
+
+
+class _TwoPieces:
+    """A toy likelihood of two parameters whose region at ``crit = 1`` has
+    two pieces: one about the estimate (0, 0), one about (5, 0)."""
+
+    params = np.array([0.0, 0.0])
+
+    @staticmethod
+    def _lr_neg_ll(theta):
+        x, y = theta
+        return min(x**2 + y**2, (x - 5.0) ** 2 + y**2)
+
+    @staticmethod
+    def _lr_start(u, box):
+        lo = [b[0] for b in box]
+        hi = [b[1] for b in box]
+        return np.clip(u, lo, hi)
+
+
+def _toy_search(box=((-10.0, 10.0), (-10.0, 10.0)), support=None):
+    from surpyval._likelihood_ratio.search import _LRCoord, _PsiBoundSearch
+
+    s = _PsiBoundSearch.__new__(_PsiBoundSearch)
+    s.model = _TwoPieces()
+    s.psi_of = lambda theta: float(theta[0])
+    s.free = [0, 1]
+    s.crit = 1.0
+    s.theta_hat = np.array([0.0, 0.0])
+    s.nll_hat = 0.0
+    s.free_coords = [_LRCoord(None, None), _LRCoord(None, None)]
+    s.u_hat = np.array([0.0, 0.0])
+    s.box = [tuple(b) for b in box]
+    s.support = support
+    s.nll_seen = {}
+    s.psi_kept = {}
+    s.known = []
+    s.unsettled = set()
+    s.unsettled_sides = set()
+    s.settled_at = None
+    s.answers = {}
+    return s
+
+
+def _seen(s, *points):
+    for p in points:
+        u = np.array(p, dtype=float)
+        s.nll_seen[u.tobytes()] = (u, s.model._lr_neg_ll(u))
+        s.psi_kept[u.tobytes()] = float(u[0])
+
+
+def test_a_point_inside_from_another_piece_is_not_taken():
+    # (5, 0) is in the region (deviance 0) and in the box, but the line
+    # from the estimate to it leaves the region: the other piece. The
+    # most extreme point of the estimate's own piece, (0.6, 0) at a
+    # deviance of 0.72, is taken.
+    s = _toy_search()
+    _seen(s, (5.0, 0.0), (0.45, 0.1), (0.2, 0.0), (0.6, 0.0))
+    psi, u = s.inside_extreme(1.0, 0.3)
+    assert psi == 0.6 and s.joined(u, s.crit)
+    assert not s.joined(np.array([5.0, 0.0]), s.crit)
+
+
+def test_a_point_inside_is_taken_only_in_the_region_box_and_support():
+    # (0.6, 0) has a deviance of 0.72 and is inside the region, (0.75, 0)
+    # of 1.125 and is not; the box, and then the support, refuse (0.6, 0).
+    s = _toy_search(box=((-10.0, 0.55), (-10.0, 10.0)))
+    _seen(s, (0.75, 0.0), (0.6, 0.0), (0.5, 0.0))
+    assert s.inside_extreme(1.0, 0.3)[0] == 0.5
+    s = _toy_search(support=lambda theta: np.array([0.52 - theta[0]]))
+    _seen(s, (0.6, 0.0), (0.5, 0.0))
+    assert s.inside_extreme(1.0, 0.3)[0] == 0.5
+    # Within the checks' hair of the answer: not taken
+    s = _toy_search()
+    _seen(s, (0.3 + 1e-7, 0.0))
+    assert s.inside_extreme(1.0, 0.3) is None
+
+
+def test_points_of_one_refused_extreme_are_tried_once():
+    # A search's steps along the other piece's boundary leave many points
+    # within the checks' hair of one another, more than the tries allowed;
+    # the line test refuses the first, and the rest are passed over, so
+    # the estimate's own piece's point is still reached.
+    from surpyval._likelihood_ratio.search import _LR_JOIN_TRIES
+
+    s = _toy_search()
+    others = [(5.0 + 1e-8 * k, 0.0) for k in range(2 * _LR_JOIN_TRIES)]
+    _seen(s, *others, (0.6, 0.0))
+    psi, _ = s.inside_extreme(1.0, 0.3)
+    assert psi == 0.6
+
+
+def test_a_failed_or_infinite_side_takes_no_point_inside():
+    s = _toy_search()
+    _seen(s, (0.6, 0.0))
+    assert s.inside_extreme(1.0, np.nan) is None
+    assert s.inside_extreme(1.0, np.inf) is None
+    s._solve_side = lambda direction: np.nan
+    assert np.isnan(s.solve_side(1.0))
+
+
+def test_a_side_settles_from_the_answer_and_from_the_point_inside():
+    # The further of the two settled answers is kept: here the answer's
+    # (0.65) beyond the point inside's (0.6), as a boundary walked further
+    # from the answer than from the point (WeibullZeroInflated's mean).
+    s = _toy_search()
+    _seen(s, (0.6, 0.0))
+    s._solve_side = lambda direction: 0.3
+    settled = {0.3: 0.65, 0.6: 0.6}
+    s.settle = lambda direction, answer: settled[answer]
+    assert s.solve_side(1.0) == 0.65
+    settled = {0.3: 0.3, 0.6: 0.7}
+    assert s.solve_side(1.0) == 0.7
+    # settled from the point inside but not out to the boundary (its
+    # deviance 0.72 against 1): the side is unsettled, and warns
+    assert s.unsettled_sides == {1.0}

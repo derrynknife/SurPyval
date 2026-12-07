@@ -21,6 +21,15 @@ from surpyval.diagnostics import distributional
 from surpyval.diagnostics.registry import Context
 from surpyval.tests.calibration._montecarlo import check_rate
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/diagnostics/",
+    "surpyval/univariate/regression/_fit_skeleton.py",
+    "surpyval/univariate/regression/distributional/",
+    "surpyval/univariate/regression/regression_data.py",
+)
+
 ALPHA = 0.05
 N = 200
 REPS = 1000

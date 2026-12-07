@@ -58,6 +58,7 @@ from surpyval.univariate.binomial_regression import (
     _pieces,
     _profile,
     _separated,
+    wald_summary,
 )
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import caller_stacklevel
@@ -806,11 +807,11 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
 
     def aic_c(self) -> float:
         """The small-sample AIC, ``AIC + 2k(k + 1) / (N - k - 1)``, with
-        ``N`` the unit-counts at risk (the trials)."""
-        k, N = self._k(), self._design.trials
-        if N - k - 1 <= 0:
-            return np.inf
-        return float(self.aic() + 2.0 * k * (k + 1) / (N - k - 1))
+        ``N`` the unit-counts at risk (the trials); ``nan`` where
+        ``N <= k + 1``, where it is undefined, as on every other model."""
+        from surpyval.univariate.information_criteria import corrected_aic
+
+        return corrected_aic(self.aic(), self._k(), self._design.trials)
 
     def bic(self) -> float:
         """The Bayesian criterion, ``k log N - 2 log L``, with ``N`` the
@@ -822,27 +823,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
     def summary(self, alpha_ci: float = 0.05) -> pd.DataFrame:
         """The parameters with their standard errors, Wald ``z``,
         two-sided p-values (R's ``summary.glm``) and Wald bounds."""
-        import pandas as pd
-        from scipy import stats
-
-        check_alpha_ci(alpha_ci)
-        se = self.standard_errors()
-        with np.errstate(invalid="ignore", divide="ignore"):
-            z = self.params / se
-        p = 2.0 * stats.norm.sf(np.abs(z))
-        q = stats.norm.ppf(1.0 - alpha_ci / 2.0)
-        level = f"{100 * (1 - alpha_ci):g}%"
-        return pd.DataFrame(
-            {
-                "estimate": self.params,
-                "se": se,
-                "z": z,
-                "p": p,
-                f"lower {level}": self.params - q * se,
-                f"upper {level}": self.params + q * se,
-            },
-            index=self.parameter_names,
-        )
+        return wald_summary(self, alpha_ci)
 
     # -- predictions ------------------------------------------------------
 

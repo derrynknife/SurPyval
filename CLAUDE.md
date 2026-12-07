@@ -30,6 +30,13 @@ this summary, and fix them, not this file, when they are wrong.
   touched modules' tests, their doctests, the matching `-k` conformance
   cases); run the full suite only when the maintainer asks (cap xdist at
   `-n 4` when you do). Read a red release run, fix on `dev`, push again.
+- Every calibration study runs in the release run, before each version
+  is published (no weekly run; most of a day). A later run of the same
+  release pull request re-runs only the studies whose code changed since
+  the last commit at which every study passed: each study declares its
+  code in `MODULES`, and the groups and the selection are in
+  `.github/calibration_plan.py`. A study no hosted runner can run is in
+  its `BY_HAND` list instead, run by hand (`DECISIONS.md`, 7 Dec 2026).
 
 ## Running things
 
@@ -50,7 +57,8 @@ flake8 surpyval conftest.py scripts
 mypy surpyval
 ```
 
-The calibration studies take about 20 minutes on four cores. For a change,
+The calibration studies take about 20 runner-hours in all; run the
+studies a change touches, not all of them. For a change,
 run the tests for what it touches (`-k` on the conformance suite), its
 doctests and lint; `scripts/check_all_pythons.py` covers numerical changes
 on every interpreter.

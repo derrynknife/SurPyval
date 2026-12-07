@@ -347,3 +347,86 @@ class InformationCriteriaMixin:
             self.aic(), self._ic_k_aic_c(), self._ic_sample_size()
         )
         return self._aic_c
+
+
+class TermsCriteriaMixin:
+    """``aic``, ``bic`` and ``aic_c`` from ``neg_ll()`` and the host's
+    ``_ic_terms()``: ``(K, n)``, the parameters estimated and the sample
+    size of :func:`ic_sample_size`. A host that cannot give them (a model
+    with no likelihood) raises in ``_ic_terms``, which each criterion
+    calls first."""
+
+    def _ic_terms(self) -> tuple[float, float]:
+        raise NotImplementedError
+
+    def neg_ll(self) -> float:
+        raise NotImplementedError
+
+    def aic(self) -> float:
+        """
+        Akaike's information criterion, ``2 K + 2 neg_ll()`` (``2 K - 2 ln
+        L``), with ``K`` the parameters estimated (over every cause or
+        event type, for a model of several). Lower is better.
+        """
+        k_total, _ = self._ic_terms()
+        return float(2 * k_total + 2 * self.neg_ll())
+
+    def bic(self) -> float:
+        """
+        The Bayesian information criterion, ``K ln n + 2 neg_ll()``, with
+        the ``K`` of :meth:`aic` and ``n`` the sample size every SurPyval
+        BIC uses (:func:`ic_sample_size`): the observed failures or events,
+        weighted by their counts, exact, left- and interval-censored, the
+        last two adding the events they hold; right-censored units and
+        end-of-observation rows add nothing, and with none observed it is
+        the number of rows. For a model of several causes it is counted on
+        the whole data, the sum of the causes' own counts: not the sum of
+        the causes' BICs, which would charge each cause's parameters
+        ``ln`` of its own cause's failures, a smaller penalty (what
+        ``ParametricCompetingRisks.bic`` returned before v0.21). Lower is
+        better.
+        """
+        k_total, n_total = self._ic_terms()
+        return float(k_total * np.log(n_total) + 2 * self.neg_ll())
+
+    def aic_c(self) -> float:
+        """
+        The small-sample corrected AIC, ``aic() + (2K^2 + 2K) / (n - K -
+        1)``, with the ``K`` and ``n`` of :meth:`bic`; ``nan`` where ``n <=
+        K + 1`` (:func:`corrected_aic`), as on every other model (#605).
+        """
+        k_total, n_total = self._ic_terms()
+        return corrected_aic(self.aic(), k_total, n_total)
+
+
+class SummedCriteriaMixin(TermsCriteriaMixin):
+    """The likelihood and the information criteria of a model of several
+    parts fitted one at a time (a cause's or an event type's model each),
+    whose likelihood is the product of the parts': the competing-risks
+    and cause-specific recurrent models.
+
+    The host gives its parts, ``_parts()``, and ``_ic_terms()``: ``(K,
+    n)``, the parameters estimated over every part and the sample size of
+    the whole data (each part counts its own failures or events, so it
+    is the sum of theirs). A host whose likelihood is not the parts' (a
+    joint fit) overrides :meth:`neg_ll` and :meth:`aic`.
+    """
+
+    def _parts(self) -> list:
+        raise NotImplementedError
+
+    def neg_ll(self) -> float:
+        """
+        The negative log-likelihood of the whole model: the sum of its
+        parts' (one model per cause or event type, whose likelihoods are
+        separate factors). Raises the ``ValueError`` of a part where it
+        has no likelihood (a ``how="MSE"`` fit, or a model restored with
+        ``from_dict`` / ``from_json``).
+        """
+        return float(sum(model.neg_ll() for model in self._parts()))
+
+    @property
+    def log_likelihood(self) -> float:
+        """The maximised log-likelihood of the whole model, ``-neg_ll()``:
+        the sum of its parts' (#605)."""
+        return -self.neg_ll()

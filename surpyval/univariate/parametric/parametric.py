@@ -18,6 +18,12 @@ from scipy.special import ndtri as z
 
 import surpyval as surv
 from surpyval import ParametricDistribution
+from surpyval._likelihood_ratio.search import LN_MAX as _LN_MAX
+from surpyval._likelihood_ratio.search import LN_TINY as _LN_TINY
+from surpyval._likelihood_ratio.search import (
+    central_gradient,
+    central_jacobian,
+)
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
@@ -68,13 +74,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from . import _hazard_ratio as _hr
-from ._likelihood_ratio import (
-    _LN_MAX,
-    _LN_TINY,
-    LikelihoodRatioMixin,
-    central_gradient,
-    central_jacobian,
-)
+from ._likelihood_ratio import LikelihoodRatioMixin
 from .probability_plotting import (
     adjust_heuristic,
     curve_plot_data,
@@ -2993,12 +2993,7 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         self._check_summary_cb(alpha_ci, bound, "cs_cb")
         check_option("on", on, ("sf", "ff", "Hf"))
-        if isinstance(method, str) and method.lower() == "bootstrap":
-            raise ValueError(
-                "cs_cb has no bootstrap bound: use method='wald' (the "
-                "default) or method='lr', or bound(...) the refits of "
-                "bootstrap() and take each one's cs(x, given)."
-            )
+        self._refuse_bootstrap_summary("cs_cb", method, "cs(x, given)")
         self._refuse_hr_bound("cs_cb", method)
         self._refuse_weighted_method(method)
         xs, gs = np.broadcast_arrays(
@@ -3088,18 +3083,7 @@ class Parametric(
         extended = self._lr_extended()
         fns: list[Callable[..., Any]]
         if extended is None:
-            s0 = float(getattr(self.dist, "support", (-np.inf, np.inf))[0])
-
-            def H0(t: float, theta: npt.NDArray) -> float:
-                tg = t - self.gamma
-                if tg <= s0:
-                    return 0.0
-                return float(np.ravel(self.dist.Hf(np.array([tg]), *theta))[0])
-
-            fns = [
-                lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
-                for a, g in zip(xs, gs)
-            ]
+            fns = self._cs_plain_fns(xs, gs)
         else:
 
             def at(phi: npt.NDArray, a: float, g: float) -> float:
@@ -3115,8 +3099,33 @@ class Parametric(
             lambda v: 1.0 / v,
             (_LN_TINY, _LN_MAX),
         )
-        out = self._summary_cb_lr(fns, alpha_ci, bound, "cs", scale)
+        out = self._summary_cb_lr(
+            fns,
+            alpha_ci,
+            bound,
+            "cs",
+            scale,
+            lambda limit: limit._cs_plain_fns(xs, gs),
+        )
         return np.reshape(out, (len(fns), -1))
+
+    def _cs_plain_fns(
+        self, xs: npt.NDArray, gs: npt.NDArray
+    ) -> list[Callable[..., Any]]:
+        """``_cs_cb_lr``'s functions of the core parameters of a model with
+        no extra parameters: the cumulative hazard over each window."""
+        s0 = float(getattr(self.dist, "support", (-np.inf, np.inf))[0])
+
+        def H0(t: float, theta: npt.NDArray) -> float:
+            tg = t - self.gamma
+            if tg <= s0:
+                return 0.0
+            return float(np.ravel(self.dist.Hf(np.array([tg]), *theta))[0])
+
+        return [
+            lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
+            for a, g in zip(xs, gs)
+        ]
 
     @positional_option(
         "a",
@@ -3942,6 +3951,11 @@ class Parametric(
             )
         if self.dist.discrete:
             self._refuse_weighted_method(method)
+            if isinstance(method, str) and method.lower() == "bootstrap":
+                # The refusal of cb and param_cb, which says why
+                from . import _bootstrap
+
+                _bootstrap.check_resamplable(self)
             self._is_lr(method)  # checks the name
             return self._quantile_cb_discrete(probs, alpha_ci, bound, method)
         self._refuse_weighted_method(method, bootstrap=True)
@@ -3989,7 +4003,9 @@ class Parametric(
             parameters' likelihood region (with an offset, a limited
             failure population or zero inflation, over every fitted
             parameter; a limited failure population's upper bound is
-            ``inf``).
+            ``inf``). There is no bootstrap of it: use ``method='lr'``,
+            or ``bootstrap()`` and the percentiles of each refit's
+            ``mean()``.
 
         Returns
         -------
@@ -4018,6 +4034,7 @@ class Parametric(
         """
         check_alpha_ci(alpha_ci)
         self._check_summary_cb(alpha_ci, bound, "mean_cb")
+        self._refuse_bootstrap_summary("mean_cb", method, "mean()")
         if self.lfp_p < 1:
             # A fraction 1 - p never fails: E[T] is infinite (#404).
             inf = np.inf
@@ -4552,32 +4569,24 @@ class Parametric(
         infinite, and the lower bound is the least over the region's
         slice at ``lfp_p = 1``.
         """
+        from surpyval._likelihood_ratio.search import signed_side
+
+        # (a one-sided bound beyond one half is the other side's: the
+        # infinite upper end below is then the lower asked for)
+        alpha_ci, bound = signed_side(alpha_ci, bound)
         self._ensure_surv_data()
         extended = self._lr_extended()
+
+        def limit_fns(limit: Parametric) -> list[Callable[..., Any]]:
+            # The same functions of a limit of the family (a plain model)
+            return limit._lr_plain_fns(kind, args)
+
         fns: list[Callable[..., Any]]
         if extended is None:
-            if kind == "qf":
-                fns = [
-                    lambda theta, a=a: self.dist.qf(np.array([a]), *theta)[0]
-                    for a in args
-                ]
-            elif kind == "mean":
-                fns = [lambda theta: self.dist.mean(*theta)]
-            elif kind == "rmst":
-                fns = [
-                    lambda theta, a=a: float(
-                        self._rmst_of([a], theta, 1.0, 0.0)[0]
-                    )
-                    for a in args
-                ]
-            else:
-                fns = [
-                    lambda theta, a=a: float(
-                        self.dist.mrl(a - self.gamma, *theta)
-                    )
-                    for a in args
-                ]
-            return self._summary_cb_lr(fns, alpha_ci, bound, kind, scale)
+            fns = self._lr_plain_fns(kind, args)
+            return self._summary_cb_lr(
+                fns, alpha_ci, bound, kind, scale, limit_fns
+            )
 
         def value_of(phi: npt.NDArray, a: Any) -> float:
             model = extended._at(phi)
@@ -4632,7 +4641,33 @@ class Parametric(
             if bound == "lower":
                 return found
             return np.column_stack([found[:, 0], inf])
-        return extended._summary_cb_lr(fns, alpha_ci, bound, kind, scale)
+        return extended._summary_cb_lr(
+            fns, alpha_ci, bound, kind, scale, limit_fns
+        )
+
+    def _lr_plain_fns(self, kind: str, args: Any) -> list[Callable[..., Any]]:
+        """``_lr_summary``'s functions of the core parameters of a model
+        with no extra parameters: the quantiles ``qf(args)``, the mean
+        (``args`` ``[None]``), the restricted means or the mean residual
+        lives at ``args`` (``kind``)."""
+        if kind == "qf":
+            return [
+                lambda theta, a=a: self.dist.qf(np.array([a]), *theta)[0]
+                for a in args
+            ]
+        if kind == "mean":
+            return [lambda theta: self.dist.mean(*theta)]
+        if kind == "rmst":
+            return [
+                lambda theta, a=a: float(
+                    self._rmst_of([a], theta, 1.0, 0.0)[0]
+                )
+                for a in args
+            ]
+        return [
+            lambda theta, a=a: float(self.dist.mrl(a - self.gamma, *theta))
+            for a in args
+        ]
 
     def _refuse_weighted_method(
         self, method: Any, bootstrap: bool = False
@@ -4664,6 +4699,24 @@ class Parametric(
             "is for a probability-plotting fit, which cannot carry hr; "
             "use method='wald', 'lr' or 'bootstrap', which hold hr fixed."
         )
+
+    def _refuse_bootstrap_summary(
+        self, what: str, method: Any, call: str
+    ) -> None:
+        """Refuse ``method="bootstrap"`` on a bound that has none, saying
+        which methods it has and how to get the interval from the model's
+        own refits."""
+        if isinstance(method, str) and method.lower() == "bootstrap":
+            use = "method='wald' (the default) or method='lr'"
+            if self.dist.name == "Uniform":
+                # No covariance, so no Wald bound either (#460)
+                use = "method='lr' (a Uniform has no Wald bounds)"
+            raise ValueError(
+                f"{what} has no bootstrap bound (method='bootstrap'): use "
+                f"{use}. For a bootstrap interval, refit with boot = "
+                "model.bootstrap(n_boot, random_state) and take the "
+                f"percentiles of [m.{call} for m in boot.models]."
+            )
 
     @staticmethod
     def _is_pivotal(method: Any) -> bool:
@@ -4754,7 +4807,47 @@ class Parametric(
                 + note[0].upper()
                 + note[1:]
             )
-        return no_covariance_error(_NO_COVARIANCE_WHY)
+        error = no_covariance_error(_NO_COVARIANCE_WHY)
+        if self.method != "MLE" or self.data is None:
+            return error
+        # A maximum likelihood fit still has the bounds that need no
+        # covariance: say which (principles 2 and 22).
+        why = ""
+        uniform = self.dist.name == "Uniform"
+        if uniform:
+            why = (
+                " A Uniform's estimates are the sample's extremes, where "
+                "the likelihood's curvature says nothing about their "
+                "uncertainty, so it has no Wald bounds."
+            )
+        discrete = bool(getattr(self.dist, "discrete", False))
+        boot = (
+            "method='bootstrap' (on cb, param_cb, quantile_cb, rmst_cb "
+            "and mrl_cb)"
+        )
+        if self.weighted:
+            # Weights refuse the likelihood-ratio bounds; the case
+            # bootstrap is what is left, for a continuous distribution.
+            if discrete:
+                return error
+            use = boot
+        elif uniform:
+            # Not the bootstrap: every refit's ends are inside the
+            # estimate's, so its percentile intervals on them stop at
+            # the estimate and never hold the truth (#1585).
+            use = (
+                "method='lr' (the likelihood-ratio bound, on every "
+                "bound; on a Uniform it covers less than its level, "
+                "about 83 to 85% at a nominal 95%)"
+            )
+        else:
+            use = "method='lr' (the likelihood-ratio bound, on every bound)"
+            if not discrete:
+                use += " or " + boot
+        return ValueError(
+            f"{error}{why} The bounds that need no covariance are "
+            f"available: use {use}."
+        )
 
     def _refuse_probability_model(self, what: str) -> None:
         """The one message for the bounds a Bernoulli,

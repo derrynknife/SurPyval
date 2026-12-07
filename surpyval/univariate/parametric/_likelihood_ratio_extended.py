@@ -1,7 +1,7 @@
 """The likelihood-ratio bounds of an offset, limited-failure-population or
 zero-inflated model.
 
-``ExtendedLikelihoodRatio`` runs the searches of ``LikelihoodRatioMixin``
+``ExtendedLikelihoodRatio`` runs the searches of ``LikelihoodRatioSearches``
 over every fitted parameter of such a model -- the offset ``gamma``, the
 distribution's own, the limited-failure proportion ``lfp_p`` and the
 zero-inflation fraction ``f0`` -- in the order of the model's
@@ -32,25 +32,23 @@ from __future__ import annotations
 import warnings
 from collections.abc import Callable
 from copy import copy
-from typing import Any
+from typing import Any, cast
 
 import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq
-from scipy.special import ndtri as z
 
+from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
+from surpyval._likelihood_ratio.search import LR_RESOLVED as _LR_RESOLVED
+from surpyval._likelihood_ratio.search import LR_UNREACHABLE as _LR_UNREACHABLE
+from surpyval._likelihood_ratio.search import LikelihoodProblem, LimitFit
+from surpyval._likelihood_ratio.search import LRCoord as _LRCoord
+from surpyval._likelihood_ratio.search import LRPath as _LRPath
+from surpyval._likelihood_ratio.search import PsiBoundSearch as _PsiBoundSearch
+from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import caller_stacklevel
-
-from ._likelihood_ratio import (
-    _LR_RESOLVED,
-    _LR_UNREACHABLE,
-    LikelihoodRatioMixin,
-    _LRCoord,
-    _LRPath,
-    _PsiBoundSearch,
-)
 
 #: A profile deviance at the closed edge of ``lfp_p`` or ``f0`` below this
 #: means the estimate is on the edge (``ExtendedLikelihoodRatio``): the
@@ -60,14 +58,6 @@ _LR_ON_EDGE = 1e-3
 #: The most points ``ExtendedLikelihoodRatio._towards_limit`` solves on
 #: the offset's profile, at ``spread * 10**k`` below its estimate.
 _LR_LIMIT_RUNGS = 8
-
-
-def critical_value(alpha_ci: float, bound: str) -> float:
-    """The chi-squared critical value of a bound at ``alpha_ci``: one
-    degree of freedom, at ``2 alpha_ci`` for a one-sided bound."""
-    if bound == "two-sided":
-        return float(z(1.0 - alpha_ci / 2.0) ** 2)
-    return float(z(1.0 - alpha_ci) ** 2)
 
 
 #: The first step of that walk where the parameter has no Wald standard
@@ -124,7 +114,67 @@ class _OffsetStartSearch(_PsiBoundSearch):
         return psi_hat if want_lower else np.nan, upper
 
 
-class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
+class ExtendedProblem(LikelihoodProblem):
+    """The likelihood an ``ExtendedLikelihoodRatio``'s searches move
+    over: the model's, as a function of the vector ``phi`` of every
+    fitted parameter (``gamma``, the core parameters, ``lfp_p``, ``f0``),
+    with its known hazard ratio, within their declared bounds; and the
+    model's own functions at ``phi`` for a band. Read from ``searches``
+    as they are when asked."""
+
+    def __init__(self, searches: ExtendedLikelihoodRatio) -> None:
+        self.searches = searches
+
+    @property
+    def family(self) -> Any:
+        return self.searches.dist
+
+    def full_neg_ll(self, theta: npt.NDArray) -> float:
+        e = self.searches
+        core, gamma, p, f0 = e._split(np.asarray(theta, dtype=float))
+        return float(
+            e.dist._neg_ll_func(e.surv_data, *core, gamma, f0, p, hr=e.hr)
+        )
+
+    def declared_bounds(self) -> list[tuple[Any, Any]]:
+        return self.searches._bounds
+
+    def limit_fits(self) -> list[LimitFit]:
+        """The family an offset model tends to as its offset runs to
+        minus infinity, fitted to the data (``_lr_offset_limit``), with
+        the offset's lower side as its path and the sides of the core
+        parameters that run to it (``family._offset_limit_sides``)."""
+        e = self.searches
+        fit = e._lr_offset_limit()
+        if fit is None:
+            return []
+        assert e._gamma_idx is not None
+        core = getattr(e.dist, "_offset_limit_sides", ())
+        sides = tuple((e._core_idx[k], float(d)) for k, d in core)
+        return [LimitFit(fit, (e._gamma_idx, -1.0), sides)]
+
+    def limits(self) -> list[tuple[float, float]]:
+        # The offset's upper bound is already the data's (``_offset_upper``)
+        return [
+            (-np.inf if lo is None else lo, np.inf if hi is None else hi)
+            for lo, hi in self.searches._bounds
+        ]
+
+    def function(self, name: str) -> Callable[..., Any]:
+        """The model's own function ``name`` at ``phi``, ``f(x, *phi)``,
+        of the time itself (``gamma`` is in ``phi``: the mixin's searches
+        subtract the searches' ``gamma``, 0)."""
+        e = self.searches
+
+        def f(x: npt.NDArray, *phi: Any) -> Any:
+            with np.errstate(all="ignore"):
+                value = getattr(e._at(onp.asarray(phi)), name)(x)
+                return onp.atleast_1d(onp.asarray(value, dtype=onp.float64))
+
+        return f
+
+
+class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
     """The likelihood-ratio searches of a fitted offset, limited-failure
     or zero-inflated :class:`Parametric` model ``model``, over the vector
     ``phi`` of its fitted parameters in the order of ``model.param_map``:
@@ -196,16 +246,21 @@ class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
     def _user_fixed_idx(self) -> set:
         return self._held
 
-    def _lr_lean_data(self) -> None:
-        return None
-
     def _lr_extended(self) -> None:
         # These are the searches over every fitted parameter already (a
         # hazard ratio, ``self.hr``, is in their likelihood and functions)
         return None
 
-    def _lr_plain(self) -> bool:
-        return False
+    def _lr_problem(self) -> ExtendedProblem:
+        """The likelihood the searches move over (``ExtendedProblem``),
+        kept (dropped when the searches pickle, as every ``_lr_``
+        attribute is). The mixin's hooks (``_lr_full_neg_ll``,
+        ``_lr_lean_data``, ``_lr_declared_bounds``, ``_lr_limits``,
+        ``_lr_plain``, ``_lr_function``) ask it."""
+        kept = self.__dict__.get("_lr_problem_kept")
+        if kept is None:
+            kept = self.__dict__["_lr_problem_kept"] = ExtendedProblem(self)
+        return kept
 
     def _split(self, phi: npt.NDArray) -> tuple[npt.NDArray, Any, Any, Any]:
         """``(core, gamma, p, f0)`` of the vector ``phi``."""
@@ -214,24 +269,6 @@ class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
         p = 1.0 if self._p_idx is None else phi[self._p_idx]
         f0 = 0.0 if self._f0_idx is None else phi[self._f0_idx]
         return core, gamma, p, f0
-
-    def _lr_full_neg_ll(self, theta: npt.NDArray) -> float:
-        core, gamma, p, f0 = self._split(np.asarray(theta, dtype=float))
-        return float(
-            self.dist._neg_ll_func(
-                self.surv_data, *core, gamma, f0, p, hr=self.hr
-            )
-        )
-
-    def _lr_declared_bounds(self) -> list[tuple[Any, Any]]:
-        return self._bounds
-
-    def _lr_limits(self) -> list[tuple[float, float]]:
-        # The offset's upper bound is already the data's (``_offset_upper``)
-        return [
-            (-np.inf if lo is None else lo, np.inf if hi is None else hi)
-            for lo, hi in self._bounds
-        ]
 
     def _at(self, phi: npt.NDArray) -> Any:
         """The model at ``phi`` (the copy ``_scratch``, set there)."""
@@ -244,18 +281,6 @@ class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
         # (``mean`` keeps what it computed)
         s.__dict__.pop("_mean", None)
         return s
-
-    def _lr_function(self, name: str) -> Callable[..., Any]:
-        """The model's own function ``name`` at ``phi``, ``f(x, *phi)``,
-        of the time itself (``gamma`` is in ``phi``: the mixin's searches
-        subtract this object's ``gamma``, 0)."""
-
-        def f(x: npt.NDArray, *phi: Any) -> Any:
-            with np.errstate(all="ignore"):
-                value = getattr(self._at(onp.asarray(phi)), name)(x)
-                return onp.atleast_1d(onp.asarray(value, dtype=onp.float64))
-
-        return f
 
     def _wald_covariance(self) -> npt.NDArray:
         """The scale the searches start from (``hess_inv``): the inverse
@@ -336,7 +361,7 @@ class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
 
     def _lr_param_side(self, idx: int, crit: float, direction: Any) -> float:
         """One side of the likelihood-ratio interval on ``phi[idx]``; see
-        ``LikelihoodRatioMixin._lr_param_side``.
+        ``LikelihoodRatioSearches._lr_param_side``.
 
         For ``lfp_p`` and ``f0`` a side towards their closed edge (1 and
         0) is the edge wherever the profile deviance there is within
@@ -394,21 +419,27 @@ class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
         self.__dict__["_lr_sides"][key] = float(hi)
         return float(hi)
 
+    def _lr_offset_limit(self) -> Any:
+        """The family's limit as the offset runs to -inf
+        (``fitters.mle.offset_limit_fit``), fitted to the data, kept;
+        ``None`` where there is no such limit (see ``_limit_deviance``)."""
+        if "_lr_offset_limit_kept" not in self.__dict__:
+            fit = None
+            if self._gamma_idx is not None and not self._held:
+                from .fitters.mle import offset_limit_fit
+
+                fit = offset_limit_fit(self.model)()
+                if fit is not None and not onp.isfinite(fit._neg_ll):
+                    fit = None
+            self.__dict__["_lr_offset_limit_kept"] = fit
+        return self.__dict__["_lr_offset_limit_kept"]
+
     def _lr_limit_nll(self) -> float | None:
         """The negative log-likelihood of the family's limit as the offset
-        runs to -inf (``fitters.mle.offset_limit``), fitted to the data,
-        kept; ``None`` where there is no such limit (see
-        ``_limit_deviance``)."""
-        if "_lr_limit_nll_kept" not in self.__dict__:
-            nll = None
-            if self._gamma_idx is not None and not self._held:
-                from .fitters.mle import offset_limit
-
-                nll = offset_limit(self.model)()
-                if nll is not None and not onp.isfinite(nll):
-                    nll = None
-            self.__dict__["_lr_limit_nll_kept"] = nll
-        return self.__dict__["_lr_limit_nll_kept"]
+        runs to -inf (``_lr_offset_limit``); ``None`` where there is no
+        such limit (see ``_limit_deviance``)."""
+        fit = self._lr_offset_limit()
+        return None if fit is None else float(fit._neg_ll)
 
     def _lr_supremum_nll(self) -> float | None:
         """The family's limit as the offset runs to -inf
@@ -569,7 +600,10 @@ class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
             d = dev(v)
             return (_LR_UNREACHABLE if d == np.inf else d) - crit
 
-        var = self.hess_inv[idx, idx]
+        # Always a matrix here: these searches set their own
+        # (``_wald_covariance``, ``nan`` where it has no scale)
+        cov = cast(npt.NDArray, self._lr_wald_cov())
+        var = cov[idx, idx]
         step = float(onp.sqrt(var)) if onp.isfinite(var) and var > 0 else 0.0
         step = step if step > 0 else _LR_EDGE_STEP
         prev = theta_hat
@@ -739,6 +773,7 @@ class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
         check_option("bound", bound, BOUNDS)
         check_option("on", on, CB_ON)
+        alpha_ci, bound = signed_side(alpha_ci, bound)
         if self._lr_corner(critical_value(alpha_ci, bound)):
             self._warn_corner(f"{on} at each time")
             t = onp.atleast_1d(t)
@@ -753,10 +788,14 @@ class ExtendedLikelihoodRatio(LikelihoodRatioMixin):
         bound: str,
         what: str,
         scale: tuple | None = None,
+        limit_fns: Callable[[Any], list] | None = None,
     ) -> npt.NDArray:
+        alpha_ci, bound = signed_side(alpha_ci, bound)
         if self._lr_corner(critical_value(alpha_ci, bound)):
             self._warn_corner(what)
             n = len(fns)
             shape = (n, 2) if bound == "two-sided" else (n,)
             return onp.full(shape, onp.nan)
-        return super()._summary_cb_lr(fns, alpha_ci, bound, what, scale)
+        return super()._summary_cb_lr(
+            fns, alpha_ci, bound, what, scale, limit_fns
+        )

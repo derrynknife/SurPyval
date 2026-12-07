@@ -127,10 +127,10 @@ def test_a_limit_that_fits_better_than_the_fit_is_the_reference():
     # infinity is 0.285 higher in log-likelihood, found independently.
     model, x, c = _fit(3185372835)
     assert 1 < model.params[3] < 3
-    limits = model._lr_family_limits()
+    limits = model._lr_searches()._lr_family_limits()
     nll_fit = -_ll(np.asarray(model.params), x, c)
     assert limits[(3, 1.0)] == pytest.approx(nll_fit - 0.2855, abs=2e-3)
-    assert model._lr_reference_nll() == limits[(3, 1.0)]
+    assert model._lr_searches()._lr_reference_nll() == limits[(3, 1.0)]
     # b > a there, so it is Q's upper side that runs to it
     assert limits[(2, 1.0)] == limits[(3, 1.0)] < limits[(2, -1.0)]
 
@@ -143,7 +143,7 @@ def test_sigma_runs_to_zero_on_the_way_to_a_better_limit():
     assert lower == 0.0
     assert np.isfinite(upper) and upper > model.params[1]
     # the upper bound is where the independent profile reaches crit
-    ref = -model._lr_reference_nll()
+    ref = -model._lr_searches()._lr_reference_nll()
     starts = [model.params, TRUE]
     dev = 2.0 * (ref - _profile_ll(x, c, 1, upper, starts))
     assert dev == pytest.approx(CRIT, abs=0.02)
@@ -160,7 +160,7 @@ def test_bound_found_from_the_generalised_gamma_edge():
         lower = model.param_cb("sigma", method="lr", bound="lower")[0]
     # one-sided at 95%: the chi-squared(1) value at 0.90
     crit = 2.705543454095404
-    ref = -model._lr_reference_nll()
+    ref = -model._lr_searches()._lr_reference_nll()
     starts = [model.params, [*model.params[:3], 1.0], TRUE]
     dev = 2.0 * (ref - _profile_ll(x, c, 1, lower, starts))
     assert dev == pytest.approx(crit, abs=0.02)

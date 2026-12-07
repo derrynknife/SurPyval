@@ -26,6 +26,17 @@ from surpyval.univariate.regression.proportional_hazards.diagnostics import (
     zph_score_test,
 )
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/diagnostics/",
+    "surpyval/univariate/competing_risks/regression/",
+    "surpyval/univariate/regression/_partial_effects.py",
+    "surpyval/univariate/regression/_penalised.py",
+    "surpyval/univariate/regression/proportional_hazards/",
+    "surpyval/univariate/regression/regression_data.py",
+)
+
 ALPHA = 0.05
 N = 200
 REPS = 2000

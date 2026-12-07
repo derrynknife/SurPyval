@@ -1300,6 +1300,218 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         ``parameter_names``."""
         return standard_errors_of(self.covariance())
 
+    # -- rebuilding at other parameters --------------------------------------
+
+    @property
+    def covariance_names(self) -> list[str]:
+        """The names of the entries of :meth:`covariance` and of the
+        vector :meth:`with_params` takes: ``parameter_names``."""
+        return list(self.parameter_names)
+
+    def _parameter_kinds(self) -> list[str]:
+        """Each parameter's kind, in the order of ``parameter_names``:
+        ``"free"`` (a path mean or shift, a covariate coefficient, an
+        effect), ``"positive"`` (a spread, the noise, a Weibull ``alpha``
+        or ``beta``) or ``"corr"`` (a correlation, in (-1, 1))."""
+        shifts, hazard = self._covariate_parts()
+        path = list(self.path_model.parameter_names)
+        varying = list(self.varying)
+        label = block_labels(self.random_effects_structure, varying)
+        n_corr = sum(
+            1
+            for i in range(len(varying))
+            for j in range(i + 1, len(varying))
+            if label[i] == label[j]
+        )
+        n_noise = 1 if self.markers is None else len(self.markers)
+        kinds = ["free"] * sum(1 + len(shifts.get(n, [])) for n in path)
+        kinds += ["positive"] * len(varying) + ["corr"] * n_corr
+        kinds += ["positive"] * n_noise
+        effects = [effect_name(k) for k in self.link]
+        every = ["alpha", "beta", *hazard, *effects]
+        if self.causes is None:
+            kinds += ["positive", "positive"]
+            kinds += ["free"] * (len(hazard) + len(effects))
+        else:
+            common = [n for n in every[1:] if n in self.shared]
+            own = [n for n in every if n not in common]
+            for _ in self.causes:
+                kinds += [
+                    "positive" if n in ("alpha", "beta") else "free"
+                    for n in own
+                ]
+            kinds += ["positive" if n == "beta" else "free" for n in common]
+        if len(kinds) != len(self.parameter_names):  # pragma: no cover
+            raise RuntimeError(
+                "The joint model's parameters do not line up with its "
+                "structure; please report this."
+            )
+        return kinds
+
+    @property
+    def parameter_bounds(self) -> list[tuple[float | None, float | None]]:
+        """
+        The range of each parameter, one ``(low, high)`` pair per entry
+        of the vector :meth:`with_params` takes (``covariance_names``),
+        ``None`` for an end with no bound: ``(0, None)`` for a spread
+        (``sd_<name>``, ``sd_noise``) and a Weibull ``alpha`` or ``beta``;
+        ``(-1, 1)`` for a correlation; unbounded for the rest. The
+        correlations of each block of varying parameters are also
+        constrained together (their matrix must be positive definite),
+        which ``with_params`` checks.
+        """
+        ends = {
+            "free": (None, None),
+            "positive": (0.0, None),
+            "corr": (-1.0, 1.0),
+        }
+        return [ends[k] for k in self._parameter_kinds()]
+
+    def with_params(self, params: npt.ArrayLike) -> JointModel:
+        """
+        The same joint model with other parameters: the structure (the
+        path model, the varying parameters and their blocks, the links,
+        lag and weight, the covariates, the causes, the marker reference
+        and centres, the unit) is kept, so :meth:`predict`, :meth:`sf`
+        and the rest take the same items and readings as the fitted
+        model. Use it to turn a draw from :meth:`covariance` into a
+        model, and so carry the fit's parameter uncertainty into
+        anything computed from it.
+
+        Parameters
+        ----------
+        params : array like
+            Every parameter, in the order of :attr:`covariance_names`
+            (that of ``params``). The entries the fit did not estimate
+            (an aliased coefficient, ``nan``; the spread of a parameter
+            held at 0, :attr:`spreads_at_zero`, and its correlations; a
+            correlation held at +-1, :attr:`perfect_correlations`, and
+            those that follow from it) are ignored, the fitted values
+            kept.
+
+        Returns
+        -------
+        JointModel
+            A model built from parameters: it has no covariance or
+            likelihood (those belong to the fit of the original
+            parameters), so :meth:`cb`, :meth:`covariance`,
+            :meth:`neg_ll` and the criteria refuse, saying so.
+
+        Raises
+        ------
+        ValueError
+            For a vector of the wrong length, naming the parameters; a
+            parameter that is not finite or outside its range
+            (:attr:`parameter_bounds`); or the correlations of a block of
+            varying parameters whose matrix is not positive definite.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import ItemLifetime, SurpyvalData, WeibullJointPH
+        >>> rng = np.random.default_rng(3)
+        >>> items = []
+        >>> for k in range(60):
+        ...     start, rate = rng.normal(2.0, 0.4), rng.normal(0.02, 0.005)
+        ...     life = 100 * rng.weibull(2.0) * np.exp(-0.9 * (start - 2))
+        ...     end = min(life, 120.0)
+        ...     ages = np.arange(0.0, end, 10.0)
+        ...     y = start + rate * ages + rng.normal(0, 0.2, ages.size)
+        ...     outcome = "observed" if life < 120 else "right_censored"
+        ...     items.append(
+        ...         ItemLifetime(k, **{outcome: end},
+        ...                      markers=dict(zip(ages, y)))
+        ...     )
+        >>> model = WeibullJointPH.fit(SurpyvalData.from_items(items))
+        >>> unit = dict(markers={0: 2.0}, given=10)
+        >>> same = model.with_params(model.params)
+        >>> bool(same.sf(60, **unit) == model.sf(60, **unit))
+        True
+        >>> draw = rng.multivariate_normal(model.params, model.covariance())
+        >>> model.with_params(draw).sf(60, **unit).shape
+        ()
+        """
+        names = self.covariance_names
+        values = np.array(params, dtype=float)
+        if values.shape != (len(names),):
+            raise ValueError(
+                "with_params takes {} parameters, in the order of "
+                "covariance_names {}; got shape {}.".format(
+                    len(names), names, np.shape(params)
+                )
+            )
+        fitted = np.asarray(self.params, dtype=float)
+        held = ~self._estimated
+        values[held] = fitted[held]
+        bounds = self.parameter_bounds
+        for k, (name, (low, high)) in enumerate(zip(names, bounds)):
+            if held[k]:
+                continue
+            v = values[k]
+            if not np.isfinite(v):
+                raise ValueError(
+                    f"with_params: {name!r} is {float(v)}; every parameter "
+                    "the fit estimated must be a finite number."
+                )
+            if (low is not None and v <= low) or (
+                high is not None and v >= high
+            ):
+                raise ValueError(
+                    f"with_params: {name!r} is {float(v)}, outside its range "
+                    f"({low}, {high}) (see parameter_bounds)."
+                )
+        self._check_correlations(values)
+        out = type(self).__new__(type(self))
+        out.__dict__.update(
+            {
+                k: v
+                for k, v in self.__dict__.items()
+                if k not in ("_covariance", "_path_start", "_neg_ll")
+            }
+        )
+        out.params = values
+        out._covariance = None
+        out._path_start = None
+        out._neg_ll = np.nan
+        out._no_likelihood_reason = (
+            "the model was built from parameters (with_params), not fitted"
+        )
+        out.maximum = "not applicable"
+        return out
+
+    def _check_correlations(self, values: npt.NDArray) -> None:
+        """Refuse correlations whose matrix, block by block of the
+        varying parameters the fit integrates over, is not positive
+        definite (``with_params``)."""
+        varying = list(self.varying)
+        used = set(self._varying_fitted)
+        if self._proportional is not None:
+            used.discard(self._proportional[0])
+        label = block_labels(self.random_effects_structure, varying)
+        names = list(self.parameter_names)
+        for block in sorted(set(label)):
+            members = [
+                v for v, b in zip(varying, label) if b == block and v in used
+            ]
+            if len(members) < 2:
+                continue
+            corr = np.eye(len(members))
+            for i, a in enumerate(members):
+                for j in range(i + 1, len(members)):
+                    b = members[j]
+                    first, second = sorted((a, b), key=varying.index)
+                    r = values[names.index(f"corr_{first}_{second}")]
+                    corr[i, j] = corr[j, i] = r
+            try:
+                np.linalg.cholesky(corr)
+            except np.linalg.LinAlgError:
+                raise ValueError(
+                    "with_params: the correlations of the varying "
+                    f"parameters {members} do not make a valid correlation "
+                    "matrix (it is not positive definite), though each is "
+                    "in (-1, 1); draw them together, or draw again."
+                ) from None
+
     def _refuse_two_stage(self, name: str) -> None:
         if self.how == "two-stage":
             raise ValueError(

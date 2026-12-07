@@ -62,7 +62,7 @@ from surpyval.univariate.competing_risks.labels import (
     label_mask,
     ordered_labels,
 )
-from surpyval.univariate.information_criteria import corrected_aic
+from surpyval.univariate.information_criteria import SummedCriteriaMixin
 from surpyval.univariate.regression._aliasing import (
     collect_aliased,
     covariate_columns,
@@ -154,7 +154,7 @@ def _bounds(
     return np.stack([lo, hi], axis=-1)
 
 
-class CauseSpecificAndersenGill(SerialisableMixin):
+class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
     """
     Recurrent events of several types (failure modes) with covariates and
     a baseline left unspecified: an Andersen-Gill model for each type,
@@ -227,6 +227,24 @@ class CauseSpecificAndersenGill(SerialisableMixin):
     (np.float64(2.5), np.float64(1.0))
     >>> model.total_cif(60, [1]).round(2)
     np.float64(3.5)
+
+    The likelihood is the types' own, summed (they are separate
+    factors), and the information criteria count the parameters of
+    every type and the events of any type:
+
+    >>> from surpyval.recurrent import CauseSpecificAndersenGill
+    >>> x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
+    >>> i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
+    >>> c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
+    >>> e = ["a", "b", None, "a", None, "a", "a", "b", "a", None,
+    ...      "a", "a", "b", None]
+    >>> harsh = [0] * 5 + [1] * 9
+    >>> model = CauseSpecificAndersenGill.fit(x, harsh, i=i, c=c, e=e)
+    >>> each = [model.models[k].neg_ll() for k in model.event_types]
+    >>> bool(abs(model.neg_ll() - sum(each)) < 1e-12)
+    True
+    >>> bool(abs(model.aic() - (2 * 2 + 2 * model.neg_ll())) < 1e-12)
+    True
     """
 
     # What the fit made of the data it was given (from a SurpyvalData:
@@ -661,34 +679,8 @@ class CauseSpecificAndersenGill(SerialisableMixin):
         )
         return np.array(found, dtype=int)
 
-    def neg_ll(self) -> float:
-        """
-        The negative partial log-likelihood of the whole model: the sum of
-        the types' (the types' partial likelihoods are separate
-        factors).
-
-        Examples
-        --------
-        >>> from surpyval.recurrent import CauseSpecificAndersenGill
-        >>> x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
-        >>> i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
-        >>> c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
-        >>> e = ["a", "b", None, "a", None, "a", "a", "b", "a", None,
-        ...      "a", "a", "b", None]
-        >>> harsh = [0] * 5 + [1] * 9
-        >>> model = CauseSpecificAndersenGill.fit(x, harsh, i=i, c=c, e=e)
-        >>> each = [model.models[k].neg_ll() for k in model.event_types]
-        >>> bool(abs(model.neg_ll() - sum(each)) < 1e-12)
-        True
-        >>> bool(abs(model.aic() - (2 * 2 + 2 * model.neg_ll())) < 1e-12)
-        True
-        """
-        return float(sum(self.models[k].neg_ll() for k in self.event_types))
-
-    @property
-    def log_likelihood(self) -> float:
-        """The partial log-likelihood at the fit, ``-neg_ll()``."""
-        return -self.neg_ll()
+    def _parts(self) -> list:
+        return [self.models[k] for k in self.event_types]
 
     def _ic_terms(self) -> tuple[float, float]:
         # The coefficients estimated over every type, and the number of
@@ -699,29 +691,6 @@ class CauseSpecificAndersenGill(SerialisableMixin):
             k_total += (model.aic() - 2 * model.neg_ll()) / 2
             n_total += model.n_events
         return k_total, n_total
-
-    def aic(self) -> float:
-        """Akaike's criterion from the partial likelihood, ``2 K + 2
-        neg_ll()`` with ``K`` the coefficients estimated over every type:
-        the sum of the types' (R's ``AIC(coxph)`` of each). See
-        :meth:`neg_ll` for an example."""
-        k_total, _ = self._ic_terms()
-        return float(2 * k_total + 2 * self.neg_ll())
-
-    def bic(self) -> float:
-        """The Bayesian criterion from the partial likelihood, ``K ln n +
-        2 neg_ll()``, with the ``K`` of :meth:`aic` and ``n`` the number
-        of events of every type, as
-        :meth:`CauseSpecificProportionalIntensity.bic`."""
-        k_total, n_total = self._ic_terms()
-        return float(k_total * np.log(n_total) + 2 * self.neg_ll())
-
-    def aic_c(self) -> float:
-        """The small-sample AIC, ``aic() + (2K^2 + 2K) / (n - K - 1)``,
-        with the ``K`` and ``n`` of :meth:`bic`; ``nan`` where ``n <= K +
-        1``."""
-        k_total, n_total = self._ic_terms()
-        return corrected_aic(self.aic(), k_total, n_total)
 
     def __repr__(self) -> str:
         return (

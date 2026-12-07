@@ -33,6 +33,10 @@ import pytest
 from surpyval import pooled_rate
 from surpyval.tests.calibration._montecarlo import check_rate
 
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = ("surpyval/univariate/pooled_rate.py",)
+
 SEED = 20261115
 SHAPE, MEAN = 1.0, 0.005
 T = np.geomspace(200.0, 20000.0, 6)
