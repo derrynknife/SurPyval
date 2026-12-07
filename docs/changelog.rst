@@ -30,8 +30,10 @@ v0.33 (unreleased)
   uncertainty its bounds carry when they are estimated). A probability
   that runs to 0 warns "No finite maximum", naming it. Refused, each
   saying what to use: ``obstype="exact"`` rows, a pair that names an
-  ``exact_entry`` state, and ``initial_probabilities`` without
-  ``misclassification``. Not built: msm's general ``hmodel`` outcomes
+  ``exact_entry`` state, ``initial_probabilities`` without
+  ``misclassification``, and both arguments on
+  ``ParametricPanelMultiState`` and its regression (constant
+  intensities only). Not built: msm's general ``hmodel`` outcomes
   (a measurement with noise in each state), and covariates on the
   misclassification or initial probabilities. Checked against ``msm``
   1.7.1 on a simulated four-state model and on its ``cav`` data (the
