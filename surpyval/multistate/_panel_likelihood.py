@@ -548,7 +548,10 @@ class _Evaluator:
         same: dict = {}
         for k in list(parts):
             v = parts.pop(k)
-            asked = tuple(id(a.base if a.base is not None else a) for a in v)
+            # (the very arrays: a state's transitions were each given
+            # the same ones above; not their bases, which two different
+            # requests could share)
+            asked = tuple(id(a) for a in v)
             if asked not in same:
                 times, which = np.unique(
                     np.concatenate(v), return_inverse=True
