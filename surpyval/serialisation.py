@@ -95,6 +95,7 @@ _TAGGED_MODELS: dict[str, str] = {
     "BayesianRegression": "surpyval.bayes.regression",
     "BayesianMixtureCure": "surpyval.bayes.regression",
     "BayesianZeroInflated": "surpyval.bayes.regression",
+    "BayesianRoystonParmar": "surpyval.bayes.spline",
     "BayesianResult": "surpyval.bayes.result",
     "BayesianRecurrence": "surpyval.recurrent.bayes",
     "BayesianProportionalIntensity": "surpyval.recurrent.bayes",

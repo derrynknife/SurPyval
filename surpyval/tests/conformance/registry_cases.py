@@ -3864,9 +3864,79 @@ def _bayes_distributional():
     return out
 
 
+#: The spline regression of the Bayesian case: two degrees of freedom
+#: (one internal knot) on the regression fixture's 40 rows.
+_BAYES_SPLINE = sp.RoystonParmarRegression(df=2)
+
+
+def _bayes_spline_fit(d):
+    """A Bayesian Royston-Parmar fit without covariates (the Laplace
+    engine, its draws reweighted): two degrees of freedom."""
+    return sp.RoystonParmar.fit_bayes(d["x"], d.get("c"), d.get("n"), df=2)
+
+
+def _bayes_spline_df(d):
+    df = pd.DataFrame({"x": d["x"], "c": d["c"], "n": d["n"]})
+    return sp.RoystonParmar.fit_bayes_from_df(
+        df, x_col="x", c_col="c", n_col="n", df=2
+    )
+
+
+def _bayes_spline_data(d):
+    return sp.RoystonParmar.fit_bayes(
+        sp.SurpyvalData(x=d["x"], c=d.get("c"), n=d.get("n")), df=2
+    )
+
+
+def _bayes_spline():
+    """The Royston-Parmar model's Bayesian fits: without covariates, and
+    the proportional hazards regression."""
+    return [
+        Case(
+            name="RoystonParmar[bayes]",
+            fitters=("surpyval.bayes.spline.BayesianRoystonParmar",),
+            model_class="surpyval.bayes.spline.BayesianRoystonParmar",
+            interface=UNIVARIATE,
+            data=uni_data,
+            fit=_bayes_spline_fit,
+            paths={
+                "fit_from_df": _bayes_spline_df,
+                "fit_bayes(data)": _bayes_spline_data,
+            },
+            functions=UNI_FUNCTIONS + ("qf",),
+            x=X_UNI,
+            draw=lambda m, s: m.random(15, random_state=s),
+            explicit_seed=True,
+            rtol=1e-6,
+            exclude={
+                "convergence": _BAYES_REGRESSION_EXCLUDE["convergence"],
+            },
+        ),
+        regression(
+            "RoystonParmarPH[bayes]",
+            _BAYES_SPLINE,
+            fitters=("surpyval.bayes.BayesianRegression",),
+            model_class="surpyval.bayes.BayesianRegression",
+            fit=functools.partial(
+                _bayes_distributional_fit, fitter=_BAYES_SPLINE
+            ),
+            paths={
+                "fit_from_df": functools.partial(
+                    _bayes_distributional_df, fitter=_BAYES_SPLINE
+                )
+            },
+            rtol=1e-6,
+            slow=REFIT_PROPERTIES,
+            intercept=True,
+            exclude=dict(_BAYES_REGRESSION_EXCLUDE),
+        ),
+    ]
+
+
 def _bayes_regression():
     return [
         *_bayes_distributional(),
+        *_bayes_spline(),
         regression(
             "WeibullMixtureCure[bayes]",
             sp.WeibullMixtureCure,
@@ -5385,6 +5455,7 @@ def _bounds(case):
         "BayesianRegression": _BAYES_REGRESSION_BOUNDS,
         "BayesianMixtureCure": _BAYES_REGRESSION_BOUNDS,
         "BayesianZeroInflated": _BAYES_REGRESSION_BOUNDS,
+        "BayesianRoystonParmar": _BAYES_REGRESSION_BOUNDS,
         "BayesianRecurrence": _BAYES_RECURRENCE_BOUNDS,
         "BayesianRenewal": _BAYES_RENEWAL_BOUNDS,
         "BayesianProportionalIntensity": _BAYES_PI_BOUNDS,

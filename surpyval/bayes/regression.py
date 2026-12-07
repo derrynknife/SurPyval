@@ -138,6 +138,19 @@ def _is_mixture_cure(mle: Any) -> bool:
     return isinstance(mle, MixtureCureModel)
 
 
+def _spline_knots(mle: Any) -> npt.NDArray | None:
+    """The knots (log time) of a regression on the Royston-Parmar spline
+    baseline, or ``None`` for any other baseline."""
+    from surpyval.univariate.regression.royston_parmar_regression import (
+        SplineBaseline,
+    )
+
+    dist = getattr(mle, "dist", None)
+    if isinstance(dist, SplineBaseline):
+        return np.asarray(dist.knots, dtype=float)
+    return None
+
+
 def _is_distributional(mle: Any) -> bool:
     """Whether ``mle`` is the fit of a regression with covariates on
     every parameter (``Distributional``, and the mixture-cure,
@@ -390,6 +403,19 @@ def _centring_map(kind: str, dist_name: str) -> Any | None:
     over ``e^s``, a rate times it, a log-location less ``s``) and of
     the location-scale families on the whole line (``mu`` and
     ``sigma`` both over ``e^s``)."""
+    if dist_name == "RoystonParmar" and kind in (
+        "Proportional Hazard",
+        "Proportional Odds",
+    ):
+        # log H = s(log t) + beta'z, and logit F = s(log t) - beta'z: the
+        # baseline at the means is the spline with its intercept moved
+        sign = 1.0 if kind == "Proportional Hazard" else -1.0
+        return (
+            lambda th, s: np.column_stack([th[:, 0] + sign * s, th[:, 1:]]),
+            lambda th, s: np.column_stack([th[:, 0] - sign * s, th[:, 1:]]),
+            lambda s: np.zeros_like(s),
+            (0,),
+        )
     if kind == "Proportional Hazard":
         if dist_name == "Weibull":
             return (
@@ -753,9 +779,66 @@ class RegressionTarget(Target):
         self.bounds = list(mle.parameter_bounds)
         self.fixed = {k: float(v) for k, v in dict(mle.fixed).items()}
         self.family = f"{self.dist.name} {self.kind}"
+        #: A spline baseline's knots (log time), else None. Its
+        #: coefficients are a model only where the spline does not fall
+        #: (surpyval.bayes.spline): the likelihood is 0 elsewhere, and a
+        #: reweighted Laplace fit's draws there are left out.
+        self.knots = _spline_knots(mle)
+        self.drop_weightless = self.knots is not None
 
     def neg_ll(self, theta: npt.NDArray) -> float:
+        if self.knots is not None:
+            if not self._inside(theta):
+                return float("inf")
+            data, theta = self._at_means(theta)
+            return float(self.fitter.neg_ll(data, *theta))
         return float(self.fitter.neg_ll(self.data, *theta))
+
+    def _at_means(self, theta: npt.NDArray) -> tuple:
+        """A spline regression's data with its covariates less their
+        means, and ``theta`` with the baseline at those means: the same
+        likelihood, term for term (``s(log t) + beta'z`` is ``[gamma_0 +
+        beta' zbar] + ... + beta'(z - zbar)``), computed where its
+        pieces are in range. At covariates of 0 far from the data's the
+        baseline alone can be past the largest double (``e^{gamma_0}``
+        with ``gamma_0`` in the hundreds) although every row's own
+        cumulative hazard is moderate; such draws were given a
+        likelihood of 0."""
+        found = self.prediction_centring()
+        if found is None:
+            return self.data, theta
+        zbar, to_c = found
+        cached = getattr(self, "_centred_data", None)
+        if cached is None:
+            from surpyval.univariate.regression._fit_skeleton import (
+                centred_copy,
+            )
+
+            cached = self._centred_data = centred_copy(self.data, zbar)
+        return cached, to_c(theta)[0]
+
+    def _inside(self, theta: npt.NDArray) -> bool:
+        """Whether a spline baseline's coefficients in ``theta`` are a
+        survival distribution."""
+        from surpyval.bayes.spline import inside_model
+
+        assert self.knots is not None
+        k = int(self.mle.k_dist)
+        gamma = np.asarray(theta, dtype=float)[None, :k]
+        return bool(inside_model(self.knots, gamma)[0])
+
+    def _spline_extra(self, bound: Any) -> dict[str, float]:
+        """What a spline baseline's centring adds to ``gamma_0`` beside
+        ``gamma_1`` times the middle of the knots: each coefficient
+        times its covariate's mean (signed: a proportional odds model's
+        linear predictor is ``s(log t) - beta'z``), the baseline at the
+        covariates' means."""
+        names = _coefficient_names(self.mle, self.data)
+        if not names:
+            return {}
+        zbar = _known_means(self.data, bound)
+        sign = 1.0 if self.kind == "Proportional Hazard" else -1.0
+        return {nm: sign * float(zbar[j]) for j, nm in enumerate(names)}
 
     def coordinate_scales(self, bound: Any) -> npt.NDArray | None:
         """A coefficient of ``exp(beta'Z)`` is searched in units of one
@@ -768,6 +851,22 @@ class RegressionTarget(Target):
         given, per unit of the covariate: only the search's steps
         change."""
         base = super().coordinate_scales(bound)
+        if self.knots is not None:
+            # in the working coordinates of the spline's centring, which
+            # are the same in every unit of time
+            from surpyval.bayes.spline import centred_scales
+
+            try:
+                with ignoring_warnings(), np.errstate(all="ignore"):
+                    base = centred_scales(
+                        self.knots,
+                        bound,
+                        self.estimates(),
+                        self.covariance(),
+                        self._spline_extra(bound),
+                    )
+            except Exception:  # a fit that cannot give its covariance
+                base = None
         out = np.full(bound.d, np.nan) if base is None else base.copy()
         columns = _coefficient_columns(self.mle)
         if not columns:
@@ -799,6 +898,16 @@ class RegressionTarget(Target):
         already, a coefficient is not one of ``exp(beta'Z)``, the family
         has no closed form, or a baseline parameter the map changes is
         held fixed."""
+        if self.knots is not None:
+            # a spline baseline: its value at the middle of the knots
+            # and at the covariates' means in place of gamma_0, which
+            # moves with the unit of time as well as with the
+            # covariates' origin
+            from surpyval.bayes.spline import centred_reparam
+
+            return centred_reparam(
+                self.knots, bound, self._spline_extra(bound)
+            )
         names = _coefficient_names(self.mle, self.data)
         if not names:
             return None
@@ -999,7 +1108,10 @@ class RegressionTarget(Target):
         out = np.empty((len(theta), len(self.data.c)))
         with ignoring_warnings(), np.errstate(all="ignore"):
             for k, row in enumerate(theta):
-                out[k] = regression_row_ll(self.fitter, self.data, *row)
+                data = self.data
+                if self.knots is not None:
+                    data, row = self._at_means(row)
+                out[k] = regression_row_ll(self.fitter, data, *row)
         return out
 
     def unit_counts(self) -> npt.NDArray:
@@ -1250,6 +1362,21 @@ def from_mle(
         _warn_follow_up(mle)
     if _is_distributional(mle):
         return _distributional_from_mle(mle, priors, importance, method)
+    if _spline_knots(mle) is not None:
+        from surpyval.bayes.spline import fit_spline_target
+
+        scale = "PH" if mle.kind == "Proportional Hazard" else "PO"
+        fitted: BayesianRegression = fit_spline_target(
+            RegressionTarget(mle),
+            priors,
+            importance,
+            method,
+            BayesianRegression,
+            "Royston-Parmar regression",
+            "RoystonParmarRegression(df=...).fit_bayes; "
+            f"Weibull{scale}.fit_bayes is the fit with no knots at all",
+        )
+        return fitted
     additive = mle.kind == "Additive Hazard"
     if additive and method in ("auto", "laplace"):
         # The posterior is 0 where a hazard, h0 + beta'Z, is below 0 at

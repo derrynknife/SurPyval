@@ -423,6 +423,178 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
             x, Z, c=c, n=n, t=t, init=init, fixed=fixed, center=center, w=w
         )
 
+    def fit_bayes(
+        self,
+        x: npt.ArrayLike,
+        Z: npt.ArrayLike,
+        c: npt.ArrayLike | None = None,
+        n: npt.ArrayLike | None = None,
+        t: npt.ArrayLike | None = None,
+        *,
+        priors: Any = None,
+        fixed: dict[str, float] | None = None,
+        tl: npt.ArrayLike | None = None,
+        tr: npt.ArrayLike | None = None,
+        importance: bool = False,
+        method: str = "auto",
+        **options: Any,
+    ) -> Any:
+        """
+        Fit the regression by Bayes' rule: priors on the spline
+        coefficients and on the covariates' coefficients, times the
+        likelihood ``fit`` uses, on the knots ``fit`` places (fixed from
+        the data, or the fitter's), approximated by a normal at the
+        posterior's peak (the Laplace engine) whose draws are reweighted
+        by the exact posterior.
+
+        In words: a proportional hazards (or proportional odds) model
+        whose baseline is a smooth curve through a few knots in place
+        of a Weibull's straight line or Cox's steps, with a full
+        posterior: a credible interval for a hazard ratio, and for the
+        survival, the hazard, the cumulative hazard and a quantile at
+        any covariates.
+
+        Not every set of spline coefficients is a survival curve: the
+        spline must not fall anywhere in log time, or the cumulative
+        hazard would decrease. The posterior is on the coefficients
+        that are (0 elsewhere), so a draw of the normal that is not a
+        survival curve gets no weight and is left out
+        (``diagnostics["outside_model"]`` counts them); every credible
+        interval is then of survival curves. Where the posterior is cut
+        off so close to its peak that the engine's check does not allow
+        the reweighting, or peaks on that edge, the fit refuses and says
+        to use a smaller ``df``.
+
+        The priors SurPyval chooses, each listed on the result
+        (``default_priors``) and in its summary:
+
+        - a covariate's coefficient given none: ``Normal(0, 2.5 / sd)``,
+          ``sd`` the covariate's standard deviation in the data, on the
+          log hazard ratio (hazard scale) or the log odds ratio (odds
+          scale): the same whatever the covariate's unit;
+        - a spline coefficient given none: flat (over the survival
+          curves). The coefficients have no unit: the same data in
+          hours and in days give the same posterior, ``gamma_0`` moved
+          by ``-gamma_1 log k`` for times multiplied by ``k``.
+
+        Parameters
+        ----------
+        x, Z, c, n, t, tl, tr, fixed
+            The data and fixed parameters, as for :meth:`fit`.
+        priors : dict, joint prior or list, optional
+            A prior for each parameter it names (``"gamma_1"``,
+            ``"coef_0"`` or a covariate's column name).
+        importance : bool, optional
+            The Laplace engine's draws are always reweighted for this
+            model (see above), whatever is passed.
+        method : {'auto', 'laplace', 'grid'}, optional
+            ``'auto'`` is the Laplace approximation.
+
+        Returns
+        -------
+        surpyval.bayes.BayesianRegression
+            ``params`` (posterior medians), ``param_cri``, the
+            predictive ``sf``/``ff``/``hf``/``Hf``/``qf`` and ``cri`` at
+            covariates, ``quantile_cri``, ``compare``, ``summary``,
+            ``waic``, ``loo``, ``diagnose`` and ``to_dict``.
+
+        Not taken, each refused with what to use: weights ``w``, a
+        penalty, ``init``, ``center`` and time-varying covariates.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import RoystonParmarRegression
+        >>> rng = np.random.default_rng(2)
+        >>> Z = rng.binomial(1, 0.5, (200, 1)).astype(float)
+        >>> x = 10 * rng.weibull(1.5, 200) * np.exp(-0.4 * Z[:, 0])
+        >>> model = RoystonParmarRegression(df=2).fit_bayes(x, Z)
+        >>> model.parameter_names
+        ['gamma_0', 'gamma_1', 'gamma_2', 'coef_0']
+        >>> lo, hi = model.param_cri("coef_0")
+        >>> bool(lo < model.params[-1] < hi)
+        True
+        >>> lo, hi = model.cri(8.0, [[1.0]], on="Hf")
+        >>> bool(0 < lo < model.Hf(8.0, [[1.0]]) < hi)
+        True
+        """
+        from surpyval.bayes.regression import fit as _fit
+
+        return _fit(
+            self,
+            x,
+            Z,
+            c,
+            n,
+            t,
+            priors=priors,
+            fixed=fixed,
+            tl=tl,
+            tr=tr,
+            importance=importance,
+            method=method,
+            **options,
+        )
+
+    def fit_bayes_from_df(
+        self,
+        df: Any,
+        x_col: str | None = None,
+        Z_cols: str | list[str] | None = None,
+        c_col: str | None = None,
+        n_col: str | None = None,
+        xl_col: str | None = None,
+        xr_col: str | None = None,
+        tl_col: str | None = None,
+        tr_col: str | None = None,
+        *,
+        priors: Any = None,
+        importance: bool = False,
+        method: str = "auto",
+        **columns: Any,
+    ) -> Any:
+        """:meth:`fit_bayes` on the columns of a DataFrame, named as
+        ``fit_from_df`` names them (``x_col``, ``Z_cols``, ``c_col``,
+        ``n_col``, ``tl_col``, ``tr_col``, ``xl_col``, ``xr_col``); a
+        coefficient is then named by its covariate's column.
+
+        Examples
+        --------
+        >>> from surpyval import RoystonParmarRegression
+        >>> from surpyval.datasets import load_rossi_static
+        >>> df = load_rossi_static()
+        >>> df["censored"] = 1 - df["arrest"]
+        >>> model = RoystonParmarRegression(df=2).fit_bayes_from_df(
+        ...     df, x_col="week", c_col="censored", Z_cols=["fin", "prio"])
+        >>> model.parameter_names
+        ['gamma_0', 'gamma_1', 'gamma_2', 'fin', 'prio']
+        """
+        from surpyval.bayes.regression import fit_from_df as _fit_from_df
+        from surpyval.utils.dataframe import as_pandas as _as_pandas
+
+        return _fit_from_df(
+            self,
+            _as_pandas(df),
+            priors=priors,
+            importance=importance,
+            method=method,
+            x_col=x_col,
+            Z_cols=Z_cols,
+            c_col=c_col,
+            n_col=n_col,
+            **{
+                k: v
+                for k, v in (
+                    ("xl_col", xl_col),
+                    ("xr_col", xr_col),
+                    ("tl_col", tl_col),
+                    ("tr_col", tr_col),
+                )
+                if v is not None
+            },
+            **columns,
+        )
+
     fit_penalised = penalised_entry(
         "_fit_penalised",
         "call fit(..., penalizer=...); its default was penalizer=0.1",
