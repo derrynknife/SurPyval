@@ -335,7 +335,8 @@ class UnivariateDataFrameMixin:
     @takes_unit
     def fit_from_df(
         self,
-        df: pd.DataFrame,
+        df: pd.DataFrame | None = None,
+        /,
         x_col: str | None = None,
         c_col: str | None = None,
         n_col: str | None = None,
@@ -359,7 +360,12 @@ class UnivariateDataFrameMixin:
         ----------
 
         df : DataFrame
-            DataFrame of data to be used to create surpyval model
+            DataFrame of data to be used to create surpyval model: the
+            first argument (or ``df=`` by keyword). Where the DataFrame
+            is given first, a keyword ``df`` is an option of
+            :meth:`fit` as any other (the degrees of freedom of
+            ``RoystonParmar``'s spline:
+            ``RoystonParmar.fit_from_df(frame, x_col="x", df=2)``).
 
         x_col : string, optional
             column name for the column in df containing the variable data.
@@ -445,6 +451,16 @@ class UnivariateDataFrameMixin:
         >>> km.sf([45, 48]).round(4)
         array([0.5861, 0.2571])
         """
+        if df is None:
+            # The DataFrame by keyword, as before. With the DataFrame
+            # given first, ``df=`` is fit's own option (a spline's
+            # degrees of freedom), and stays among the options.
+            if "df" not in fit_options:
+                raise ValueError(
+                    "fit_from_df needs the DataFrame holding the data as "
+                    "its first argument: fit_from_df(frame, x_col=...)."
+                )
+            df = fit_options.pop("df")
         df = require_frame(df)
         refuse_column_names(
             fit_options, "x", "c", "n", "xl", "xr", "tl", "tr", "w"
