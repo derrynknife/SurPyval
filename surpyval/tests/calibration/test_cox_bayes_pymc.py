@@ -39,8 +39,9 @@ import surpyval as sp
 #: the release run (.github/calibration_plan.py).
 MODULES = (
     "surpyval/bayes/",
-    "surpyval/univariate/regression/proportional_hazards/cox_ph.py",
-    "surpyval/univariate/regression/proportional_hazards/cox_likelihood.py",
+    "surpyval/univariate/parametric/distributions/normal.py",
+    "surpyval/univariate/regression/proportional_hazards/",
+    "surpyval/univariate/regression/semi_parametric_regression_model.py",
 )
 
 pytestmark = pytest.mark.calibration
