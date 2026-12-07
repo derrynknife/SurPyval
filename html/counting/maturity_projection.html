@@ -1,0 +1,1407 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maturity Projection (AMPM, AMPM-Stein, discrete AMPM-Stein) &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Jelinski-Moranda" href="jelinski_moranda.html" />
+    <link rel="prev" title="Discrete (Success/Fail) Reliability Growth" href="discrete_growth.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="../surpyval.html">API</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.nonparametric.html">Non-Parametric</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.parametric.html">Parametric</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.bayes.html">Bayesian Fitting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.regression.html">Regression Modelling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.ml.html">Machine Learning</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.competing_risks.html">Competing Risks</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../surpyval.counting.html">Recurrent Event Models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#recurrent-event-poisson-process-models">Recurrent Event (Poisson Process) Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#software-reliability-growth-models">Software Reliability Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#discrete-success-fail-reliability-growth">Discrete (Success/Fail) Reliability Growth</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="../surpyval.counting.html#maturity-projection">Maturity Projection</a><ul class="current">
+<li class="toctree-l4 current"><a class="current reference internal" href="#">Maturity Projection (AMPM, AMPM-Stein, discrete AMPM-Stein)</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#models-of-the-times-between-failures">Models of the Times Between Failures</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#non-parametric-models">Non-Parametric Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#panel-counts">Panel Counts</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#renewal-models">Renewal Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#competing-risks-marked-models">Competing Risks (Marked) Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#recurrent-event-regression-models">Recurrent Event Regression Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#trend-tests-and-diagnostics">Trend Tests and Diagnostics</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#interventions">Interventions</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.degradation.html">Degradation Analysis</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.multivariate.html">Multivariate Modelling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.test_planning.html">Test Planning</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../comparison_and_validation.html">Comparison Tests and Validation Metrics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.serialisation.html">Saving and Loading Models</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.utilities.html">Utilities</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.datasets.html">Datasets</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../surpyval.html">API</a></li>
+          <li class="breadcrumb-item"><a href="../surpyval.counting.html">Recurrent Event Models</a></li>
+      <li class="breadcrumb-item active">Maturity Projection (AMPM, AMPM-Stein, discrete AMPM-Stein)</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/counting/maturity_projection.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="maturity-projection-ampm-ampm-stein-discrete-ampm-stein">
+<h1>Maturity Projection (AMPM, AMPM-Stein, discrete AMPM-Stein)<a class="headerlink" href="#maturity-projection-ampm-ampm-stein-discrete-ampm-stein" title="Link to this heading"></a></h1>
+<p>A development test surfaces failure modes, and fixes then remove part of
+each seen mode’s rate: its fix-effectiveness factor (FEF), a fraction from
+0 (no effect) to 1 (the mode is gone). Fixing what has been seen cannot
+remove the rate of the modes the test has not surfaced yet. A maturity
+projection estimates that hidden part from how often the seen modes
+repeated, and so gives the reliability to expect once the fixes are in
+(MIL-HDBK-189C sections 6.3.4 to 6.3.6).</p>
+<p>In plain words: if most modes turned up several times, the test has
+probably found most of what there is to find; if most turned up once,
+much is still hidden. Each model treats the modes’ rates (or, for one-shot
+items, their chances of failing a trial) as a sample from a population,
+in the limit of very many small modes, as in a complex system, and reads
+that population’s spread from the repeats.</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="#surpyval.recurrent.ampm_projection" title="surpyval.recurrent.ampm_projection"><code class="xref py py-func docutils literal notranslate"><span class="pre">ampm_projection()</span></code></a>, the AMSAA maturity
+projection model (AMPM), uses the first occurrence of each mode to be
+fixed (a B mode). It does not matter when the fixes went in.</p></li>
+<li><p><a class="reference internal" href="#surpyval.recurrent.ampm_stein_projection" title="surpyval.recurrent.ampm_stein_projection"><code class="xref py py-func docutils literal notranslate"><span class="pre">ampm_stein_projection()</span></code></a>, AMPM-Stein, uses each
+mode’s failure count. It shrinks every mode’s observed rate towards the
+average (Stein’s estimate), which also gives the modes not seen their
+share. No mode needs to be classed A (not to be fixed) or B, though
+<code class="docutils literal notranslate"><span class="pre">a_modes</span></code> can say which are A modes. Several systems tested to the same
+end are pooled.</p></li>
+<li><p><a class="reference internal" href="#surpyval.recurrent.adpm_stein_projection" title="surpyval.recurrent.adpm_stein_projection"><code class="xref py py-func docutils literal notranslate"><span class="pre">adpm_stein_projection()</span></code></a> is the same idea for
+one-shot items: the chance a trial succeeds once the seen modes are
+fixed.</p></li>
+</ul>
+<p>Each refuses data from which the hidden part cannot be judged: no mode seen
+more than once (the Stein models), or first occurrences that do not thin
+out (the AMPM). Use <a class="reference internal" href="crow_amsaa.html#surpyval.recurrent.parametric.crow_amsaa.CrowAMSAA.projection" title="surpyval.recurrent.parametric.crow_amsaa.CrowAMSAA.projection"><code class="xref py py-meth docutils literal notranslate"><span class="pre">CrowAMSAA.projection</span></code></a> (the
+AMSAA-Crow projection) there.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">ampm_projection</span><span class="p">,</span> <span class="n">ampm_stein_projection</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">15</span><span class="p">,</span> <span class="mi">42</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">98</span><span class="p">,</span> <span class="mi">130</span><span class="p">,</span> <span class="mi">171</span><span class="p">,</span> <span class="mi">205</span><span class="p">,</span> <span class="mi">260</span><span class="p">,</span> <span class="mi">310</span><span class="p">,</span> <span class="mi">345</span><span class="p">,</span> <span class="mi">390</span><span class="p">,</span> <span class="mi">400</span><span class="p">]</span>
+<span class="n">modes</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"b3"</span><span class="p">,</span> <span class="s2">"a2"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"b4"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span>
+         <span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b5"</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span>
+<span class="n">c</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">11</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span>                      <span class="c1"># the last row ends the test</span>
+<span class="n">fef</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"b1"</span><span class="p">:</span> <span class="mf">0.8</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">,</span> <span class="s2">"b3"</span><span class="p">:</span> <span class="mf">0.75</span><span class="p">,</span> <span class="s2">"b4"</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">,</span> <span class="s2">"b5"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">}</span>
+
+<span class="n">ampm_projection</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">modes</span><span class="p">,</span> <span class="n">fef</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">)</span><span class="o">.</span><span class="n">projected_mtbf</span>        <span class="c1"># 50.12</span>
+<span class="n">ampm_stein_projection</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">modes</span><span class="p">,</span> <span class="n">fef</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">)</span><span class="o">.</span><span class="n">projected_mtbf</span>  <span class="c1"># 52.2</span>
+</pre></div>
+</div>
+<p>Before the fixes the MTBF is 400 / 11 = 36.4; once the five B modes are
+fixed both models project about 50, short of what removing those modes’
+observed failures alone would suggest, because part of the rate is in
+modes not seen yet (about 27% by the AMPM).</p>
+<p>These are the many-modes forms, the ones the handbook recommends for
+complex systems. The finite forms and the moments estimates are below.</p>
+<p><em>Checked against the handbook:</em> MIL-HDBK-189C’s TABLE XV (56 failures in
+400 hours), analysed by the AMPM with every BC and BD mode a B mode at the
+BD modes’ mean factor 0.72, as in MIL-HDBK-00189A section 7.6.8 (TABLE
+XIX), gives the handbook’s growth potential MTBF, 15.24, exactly, and a
+projected MTBF of 10.68 against its 10.75 (0.7% apart). The handbook’s
+figure came from a program option for fixes made during the test whose
+formula it does not give; the growth potential, which uses the same
+<span class="math notranslate nohighlight">\(\lambda_A\)</span>, <span class="math notranslate nohighlight">\(\lambda_B\)</span> and mean factor, agrees.</p>
+<p><em>Checked against:</em> the maximum of each model’s own likelihood found by a
+general optimiser (the AMPM’s first-occurrence likelihood, to 1e-6; the
+logarithmic-series likelihood of the counts behind AMPM-Stein’s shrinkage,
+to 1e-7; and, for the discrete model, the exact beta-binomial likelihood of
+200,000 modes, to 1e-3), and simulations of the models’ assumptions
+(20,000 modes with gamma rates, or with beta chances, every seen mode
+fixed): the projections average within 6% (continuous) and 0.01
+(discrete reliability) of the true unseen part.</p>
+<section id="a-finite-number-of-modes-and-moments-estimates">
+<h2>A finite number of modes, and moments estimates<a class="headerlink" href="#a-finite-number-of-modes-and-moments-estimates" title="Link to this heading"></a></h2>
+<p>Each function also takes <code class="docutils literal notranslate"><span class="pre">k</span></code>, the number of modes in the population,
+seen or not (for the AMPM, the B modes; for AMPM-Stein with <code class="docutils literal notranslate"><span class="pre">a_modes</span></code>,
+the B modes too). With <code class="docutils literal notranslate"><span class="pre">k</span></code> the modes are that many, their rates a gamma
+sample (their chances a beta sample), and the modes not seen are the rest
+of the <code class="docutils literal notranslate"><span class="pre">k</span></code> (MIL-HDBK-189C sections 6.3.4.7 and 6.3.6; MIL-HDBK-00189A
+section 7.7.5). Each model is then fitted by maximum likelihood to the
+same data as before: the AMPM to the first occurrences, each a Lomax
+variate with the <code class="docutils literal notranslate"><span class="pre">k</span> <span class="pre">-</span> <span class="pre">m</span></code> modes not seen censored at the end of the test;
+AMPM-Stein to the negative binomial counts of all <code class="docutils literal notranslate"><span class="pre">k</span></code> modes; the
+discrete form to their beta-binomial counts. Each Stein estimate shrinks a
+mode’s rate towards the mean, <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">/</span> <span class="pre">(k</span> <span class="pre">T)</span></code>, rather than towards 0, so the
+modes not seen share <code class="docutils literal notranslate"><span class="pre">(k</span> <span class="pre">-</span> <span class="pre">m)</span></code> of it.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">ampm_projection</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">modes</span><span class="p">,</span> <span class="n">fef</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span><span class="o">.</span><span class="n">projected_mtbf</span>           <span class="c1"># 54.31</span>
+<span class="n">ampm_stein_projection</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">modes</span><span class="p">,</span> <span class="n">fef</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span><span class="o">.</span><span class="n">projected_mtbf</span>    <span class="c1"># 51.57</span>
+</pre></div>
+</div>
+<p>The handbook says <code class="docutils literal notranslate"><span class="pre">k</span></code> cannot be judged from the data, so the choice is
+an engineering one: the number of failure modes the design could have. As
+<code class="docutils literal notranslate"><span class="pre">k</span></code> grows each result tends to the many-modes one (at <code class="docutils literal notranslate"><span class="pre">k</span> <span class="pre">=</span> <span class="pre">10**6</span></code>
+within 1e-4), and the many-modes form stays the default.</p>
+<p>A finite <code class="docutils literal notranslate"><span class="pre">k</span></code> needs more spread in the data than the many-modes form.
+The Stein models need the counts more spread than one rate (or chance)
+for every mode would give, <span class="math notranslate nohighlight">\(k &gt; N^2 / \sum N_i (N_i - 1)\)</span> (for the
+discrete form, times <span class="math notranslate nohighlight">\(1 - 1/T\)</span>); the AMPM needs the first
+occurrences to thin out more than its many-modes condition. Where the
+data fall short, the call refuses and names the least <code class="docutils literal notranslate"><span class="pre">k</span></code> that would
+do.</p>
+<p><code class="docutils literal notranslate"><span class="pre">estimator=&quot;moments&quot;</span></code> (AMPM-Stein and the discrete form) estimates the
+shrinkage by the method of moments instead (MIL-HDBK-00189A section
+7.7.6; MIL-HDBK-189C section 6.3.6.7.2): the counts’ mean and mean square
+matched to the population’s, so for AMPM-Stein <span class="math notranslate nohighlight">\(\beta T = [\sum N_i
+(N_i - 1) - N^2 / k] / N\)</span>, with many modes <span class="math notranslate nohighlight">\(\sum N_i (N_i - 1) /
+N\)</span>. It needs no search and exists under the same conditions. The AMPM has
+no moments estimate in the handbook, so it takes no <code class="docutils literal notranslate"><span class="pre">estimator</span></code>.</p>
+<p>The bounds below take the same <code class="docutils literal notranslate"><span class="pre">k</span></code> and estimator: each simulated test
+is drawn from the <code class="docutils literal notranslate"><span class="pre">k</span></code> modes of the fitted population and estimated the
+same way. With <code class="docutils literal notranslate"><span class="pre">k</span></code> modes the discrete form’s realised bounds draw each
+mode not seen, so they take time in proportion to <code class="docutils literal notranslate"><span class="pre">k</span></code>, and its maximum
+likelihood fit, a search in two parameters, makes its bounds the slowest
+(about ten seconds for 1,000 replicates).</p>
+<p><em>Checked against the handbook:</em> every estimate solves the handbook’s own
+equations as printed: the AMPM’s equation for <code class="docutils literal notranslate"><span class="pre">K</span></code> and both maximum
+likelihood equations for its gamma shape (MIL-HDBK-189C section 6.3.4.7;
+the record’s <code class="docutils literal notranslate"><span class="pre">shape</span></code> is the handbook’s <span class="math notranslate nohighlight">\(\alpha_K + 1\)</span>), AMPM-Stein’s
+likelihood equation and moments estimate (MIL-HDBK-00189A eqs. 7.7-62 and
+7.7-102), and the discrete form’s moments estimate, shrinkage
+<span class="math notranslate nohighlight">\(\theta_k = 1 / [(n / T)(1 - 1/k) + 1]\)</span> and projection (MIL-HDBK-189C
+section 6.3.6.7.2; MIL-HDBK-00189A eqs. 7.8-11 to 7.8-22) and its
+many-modes likelihood equation. The handbook has no worked numbers for the
+finite forms; its simulation of the discrete form (MIL-HDBK-00189A section
+7.8.3, TABLE XX: 50 modes, 350 trials) does. Run again on its design (300
+tests; the factors’ law, not given beyond its mean of 0.8, as Beta(4, 1)),
+the finite forms average 0.9738 (moments) and 0.9754 (maximum likelihood)
+against the handbook’s 0.9738 and 0.9756, with the realised reliability
+0.9761 against its 0.9763. Its many-modes columns (0.9786 and 0.9784) are
+not those of its own equations 7.8-16 and 7.8-25: here those average
+0.9736 and 0.9755 (3,000 tests), within 0.0003 of the finite forms, as
+the handbook’s rule (<code class="docutils literal notranslate"><span class="pre">k</span></code> above five times the modes seen) says they
+should be. Counting the modes not seen as <span class="math notranslate nohighlight">\(\exp[-(1 - \theta) N /
+(k T)]\)</span>, the finite form’s share of one mode with <code class="docutils literal notranslate"><span class="pre">k</span> <span class="pre">=</span> <span class="pre">50</span></code>, in place of
+<span class="math notranslate nohighlight">\(\exp[-(1 - \theta) N / T]\)</span> gives 0.9789 and 0.9785, the printed
+columns’ 0.0048 and 0.0028 above the finite forms (0.0051 and 0.0029
+here; 0.0051 and 0.0029 again with another seed): the table was computed
+with that slip, and the package keeps the printed equations, which are
+the finite forms’ limit. <code class="docutils literal notranslate"><span class="pre">scripts/studies/maturity_table_xx.py</span></code> runs
+it.</p>
+<p>Two of the handbook’s printed formulas are taken as misprints:
+MIL-HDBK-189C’s finite-<code class="docutils literal notranslate"><span class="pre">k</span></code> moments projection raises
+<span class="math notranslate nohighlight">\(1 - (1 - \theta_\infty) N / T\)</span> to the power <code class="docutils literal notranslate"><span class="pre">k</span> <span class="pre">-</span> <span class="pre">m</span></code>, which tends to
+0 as <code class="docutils literal notranslate"><span class="pre">k</span></code> grows, against its own limit; the code uses its maximum
+likelihood twin, <span class="math notranslate nohighlight">\(1 - (1 - \theta_k) N / (k T)\)</span>. MIL-HDBK-00189A eq.
+7.8-14 has <span class="math notranslate nohighlight">\((1 + \theta_k)\)</span> for <span class="math notranslate nohighlight">\((1 - \theta_k)\)</span> (eq. 7.8-15
+has it right).</p>
+<p><em>Checked against:</em> the maximum of each finite-<code class="docutils literal notranslate"><span class="pre">k</span></code> likelihood found by a
+general optimiser (to 1e-6, or 1e-7 for AMPM-Stein); the moments
+estimates against their equations in exact arithmetic, and the fitted
+beta-binomial’s mean and variance against the counts’; each finite form at
+<code class="docutils literal notranslate"><span class="pre">k</span> <span class="pre">=</span> <span class="pre">10**6</span></code> against the many-modes form; and simulated tests of finite
+populations (40 B modes with gamma rates, about 15 seen; 30 modes with
+beta chances in 40 trials; 200 tests each). AMPM-Stein’s projections
+averaged within 1% (maximum likelihood) and 3% (moments) of the realised
+intensity, and the discrete maximum likelihood projection within 0.005 of
+the realised reliability.</p>
+<p>Two miss the realised value on average, and both are properties of
+the estimators, not faults:</p>
+<ul class="simple">
+<li><p>The AMPM averaged 21% above the realised intensity on tests seeing
+about 15 modes (0.1088 against 0.0902; its median, 0.0884, close). This
+is the small-sample bias of a maximum likelihood fit to few first
+occurrences: the estimates solve the handbook’s equations, the
+projection at the population’s own parameters is its expected value
+exactly, the many-modes AMPM is as high on such tests, and with ten
+times the modes (some 150 first occurrences) the bias falls to 2.5%.
+Read a projection from a few first occurrences as likely high.</p></li>
+<li><p>The discrete moments projection averaged 0.0106 below the realised
+reliability (0.7711 against 0.7817). The handbook’s own simulation finds
+the same (TABLE XX: “the finite k approach providing a slight
+underestimate”). Part of it is the Stein projection’s own: worked out
+from the chances themselves (MIL-HDBK-00189A eq. 7.8-7, what the
+estimates are for) it averaged 0.7784, and the moments estimate is
+within 0.0072 of that. The moments projection is conservative; the
+maximum likelihood one is closer.</p></li>
+</ul>
+<p>The bootstrap bounds on the same designs (100 tests of 200 replicates;
+the discrete maximum likelihood form 50 tests of 100), two-sided 90%,
+covered their realised and expected targets in 98% and 93% of tests
+(AMPM), 95% and 90% (AMPM-Stein), 85% and 85% (discrete, moments) and
+88% and 88% (discrete, maximum likelihood).</p>
+</section>
+<section id="bounds">
+<h2>Bounds<a class="headerlink" href="#bounds" title="Link to this heading"></a></h2>
+<p>Each result has parametric bootstrap bounds:
+<code class="docutils literal notranslate"><span class="pre">projected_intensity_cb</span></code> and <code class="docutils literal notranslate"><span class="pre">projected_mtbf_cb</span></code> (and, for the AMPM,
+<code class="docutils literal notranslate"><span class="pre">intensity_cb(t)</span></code> and <code class="docutils literal notranslate"><span class="pre">mtbf_cb(t)</span></code> at any time, <code class="docutils literal notranslate"><span class="pre">t=inf</span></code> for the
+growth potential), and <code class="docutils literal notranslate"><span class="pre">projected_reliability_cb</span></code> for one-shot items.
+They take <code class="docutils literal notranslate"><span class="pre">alpha_ci</span></code>, <code class="docutils literal notranslate"><span class="pre">bound</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;two-sided&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;lower&quot;</span></code> or
+<code class="docutils literal notranslate"><span class="pre">&quot;upper&quot;</span></code>), <code class="docutils literal notranslate"><span class="pre">n_boot</span></code> and <code class="docutils literal notranslate"><span class="pre">random_state</span></code> as the package’s other
+bootstrap bounds do.</p>
+<p>In plain words: the bootstrap runs the test again many times, each time on
+a system drawn from the fitted mode population: which modes surface, how
+often and (for the AMPM) when, each mode given a fix-effectiveness factor
+drawn from the ones assessed. Each simulated test is then projected again
+the same way, and the spread of those projections gives the bounds. The
+assessed factors themselves are held fixed: they are engineering
+judgements, not results of the test, so the bounds show the test’s
+sampling variation given those judgements, not doubt about the judgements.</p>
+<p>There are two things a bound can be about, chosen with <code class="docutils literal notranslate"><span class="pre">target</span></code>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">target=&quot;realised&quot;</span></code> (the default): the intensity (or reliability) that
+this system will have once its seen modes are fixed. That value is
+itself uncertain, because nobody knows how large the unseen modes are,
+or exactly how large the seen ones are, so this is a prediction
+interval. Each simulated system’s own realised value is drawn too, and
+the bounds come from the simulated projections’ errors (on the log of
+the intensity, or of minus the log of the reliability).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">target=&quot;expected&quot;</span></code>: the model’s projected quantity, its average over
+tests like this one, the quantity the AMPM’s formula estimates. For the
+AMPM and the discrete form these are the percentiles of the simulated
+projections. For AMPM-Stein they come, as the realised bounds do, from
+the simulated projections’ errors on the log of the intensity, each
+against the fitted model’s own expected value: its projection’s error
+is skewed to the low side on that scale (in the calibration design, its
+10th percentile 0.36 below 0 against a 90th 0.30 above), so the
+percentiles put the upper bound too low (84.5% for a nominal 90% in the
+study’s 400 tests), where the bootstrap of the error matched the
+simulated tests’ own error to about 0.01 at the 5th, 10th, 90th and
+95th percentiles (1,000 tests of another seed).</p></li>
+</ul>
+<p>The two behave differently as a test goes on. The Stein models learn each
+seen mode’s rate from its repeats, so their realised bounds close up
+(above, from about 80% of the projection wide at 300 hours to 7% at
+30,000). The expected bounds do not, because one test only ever shows one
+draw of the mode population, and the population’s average stays as
+uncertain as that draw. The AMPM uses only first occurrences, not
+repeats, so neither of its bounds closes up. Its estimate of the B modes’
+total intensity comes from how quickly new modes appear, and a longer
+test does not sharpen that. Where the failure counts are known,
+AMPM-Stein gives the tighter answer.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">result</span> <span class="o">=</span> <span class="n">ampm_stein_projection</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">modes</span><span class="p">,</span> <span class="n">fef</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">)</span>
+<span class="n">result</span><span class="o">.</span><span class="n">projected_mtbf_cb</span><span class="p">(</span><span class="n">bound</span><span class="o">=</span><span class="s2">"lower"</span><span class="p">,</span> <span class="n">random_state</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>   <span class="c1"># 24.4</span>
+</pre></div>
+</div>
+<p>A simulated test that cannot be projected in the usual way is projected at
+its limit, not dropped. That happens when the first occurrences do not
+thin out (the AMPM, which then shows no growth) or no mode is seen twice
+(the Stein models, which then give no credit for the fixes). There are no
+Wald or likelihood-ratio bounds: asking for one is refused. The
+projection’s estimates sit on the edge of their range for tests only a
+little smaller than the one seen, which is exactly where those
+approximations fail.</p>
+<p><em>Checked against:</em> simulated tests of 20,000 modes (factors 0.5, 0.7 or 0.9
+drawn independently of the rates; about 20 B modes and 60 failures a
+continuous test, 9 modes and 20 failures in 40 one-shot trials), 100 tests
+of 200 replicates, seed 1126. The two-sided 90% bounds covered their
+targets in 92% (AMPM, realised), 87% (AMPM, expected), 90% and 89%
+(AMPM-Stein) and 90% and 92% (discrete) of tests. The unseen modes’ draws
+match their exact means and variances. The full study (400 tests of 400
+replicates, one-sided bounds too) runs with <code class="docutils literal notranslate"><span class="pre">--run-calibration</span></code>.</p>
+</section>
+<section id="reference">
+<h2>Reference<a class="headerlink" href="#reference" title="Link to this heading"></a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="surpyval.recurrent.ampm_projection">
+<span class="sig-prename descclassname"><span class="pre">surpyval.recurrent.</span></span><span class="sig-name descname"><span class="pre">ampm_projection</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">modes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fef</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">i</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#surpyval.recurrent.AMPMProjection" title="surpyval.recurrent.maturity_projection.AMPMProjection"><span class="pre">AMPMProjection</span></a></span></span><a class="headerlink" href="#surpyval.recurrent.ampm_projection" title="Link to this definition"></a></dt>
+<dd><p>The AMSAA maturity projection model (AMPM), its many-modes form
+(MIL-HDBK-189C section 6.3.4; MIL-HDBK-00189A section 7.6).</p>
+<p>In plain words: the B modes’ first occurrences show how quickly the
+test is running out of new modes. Fitting the rate at which new modes
+turn up, <span class="math notranslate nohighlight">\(h(t) = \lambda_B / (1 + \beta t)\)</span>, gives both the B
+modes’ total initial intensity <span class="math notranslate nohighlight">\(\lambda_B\)</span> and the part of it
+still in modes not seen. The projected intensity once the seen modes
+are fixed is</p>
+<div class="math notranslate nohighlight">
+\[\rho(t) = \lambda_A + (1 - \mu_d) \lambda_B + \mu_d h(t),\]</div>
+<p><span class="math notranslate nohighlight">\(\lambda_A = N_A / T\)</span>, <span class="math notranslate nohighlight">\(\mu_d\)</span> the mean FEF of the B modes
+seen. Unlike the AMSAA-Crow projection (<a class="reference internal" href="crow_amsaa.html#surpyval.recurrent.parametric.crow_amsaa.CrowAMSAA.projection" title="surpyval.recurrent.parametric.crow_amsaa.CrowAMSAA.projection"><code class="xref py py-meth docutils literal notranslate"><span class="pre">CrowAMSAA.projection</span></code></a>) it
+does not matter when the fixes went in, during the test or after it:
+only the first occurrences are used.</p>
+<p><span class="math notranslate nohighlight">\(\beta\)</span> is the maximum likelihood estimate from the first
+occurrences <code class="docutils literal notranslate"><span class="pre">t_i</span></code> of the <code class="docutils literal notranslate"><span class="pre">m</span></code> B modes, the root of</p>
+<div class="math notranslate nohighlight">
+\[\frac{m}{\beta} - \frac{m T}{(1 + \beta T) \ln(1 + \beta T)}
+- \sum_{i=1}^m \frac{t_i}{1 + \beta t_i} = 0,\]</div>
+<p>and <span class="math notranslate nohighlight">\(\lambda_B = m \beta / \ln(1 + \beta T)\)</span>. (The first
+occurrences are a Musa-Okumoto logarithmic Poisson process.) A root
+exists only when the first occurrences thin out, their mean below
+<code class="docutils literal notranslate"><span class="pre">T</span> <span class="pre">/</span> <span class="pre">2</span></code>; otherwise the call refuses.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">k</span></code> (MIL-HDBK-189C section 6.3.4.7), the B modes are <code class="docutils literal notranslate"><span class="pre">k</span></code> in
+all, each rate a gamma variate of shape <code class="docutils literal notranslate"><span class="pre">s</span></code> and scale
+<span class="math notranslate nohighlight">\(\beta\)</span>, so each mode’s first occurrence is Lomax,
+<span class="math notranslate nohighlight">\(P(\tau &gt; t) = (1 + \beta t)^{-s}\)</span>. <span class="math notranslate nohighlight">\(\beta\)</span> and <code class="docutils literal notranslate"><span class="pre">s</span></code>
+maximise the likelihood of the <code class="docutils literal notranslate"><span class="pre">m</span></code> first occurrences with the
+<code class="docutils literal notranslate"><span class="pre">k</span> <span class="pre">-</span> <span class="pre">m</span></code> modes not seen censored at <code class="docutils literal notranslate"><span class="pre">T</span></code>, and</p>
+<div class="math notranslate nohighlight">
+\[\lambda_B = k s \beta, \quad
+h(t) = \lambda_B (1 + \beta t)^{-(s + 1)}, \quad
+\mu(t) = k [1 - (1 + \beta t)^{-s}],\]</div>
+<p>with <span class="math notranslate nohighlight">\(\rho(t)\)</span> as above. As <code class="docutils literal notranslate"><span class="pre">k</span></code> grows (<code class="docutils literal notranslate"><span class="pre">s</span></code> falling as
+<span class="math notranslate nohighlight">\(\lambda_B / (k \beta)\)</span>) these are the many-modes forms. The
+estimate exists when <span class="math notranslate nohighlight">\(m \sum t_i^2 + (k - m) m T^2 &gt; 2 \sum t_i
+[\sum t_i + (k - m) T]\)</span>, which needs the first occurrences to thin out
+more than the many-modes form does (it is that form’s condition as
+<code class="docutils literal notranslate"><span class="pre">k</span></code> grows); otherwise the call refuses, naming the least <code class="docutils literal notranslate"><span class="pre">k</span></code> that
+meets it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>array_like</em>) – Each failure’s time, and the end of the test (one row with
+<code class="docutils literal notranslate"><span class="pre">c=1</span></code>).</p></li>
+<li><p><strong>modes</strong> (<em>array_like</em>) – Each failure’s mode label (anything for the end-of-test row).</p></li>
+<li><p><strong>fef</strong> (<em>dict</em>) – The B modes (to be fixed, during the test or after it), each with
+its fix-effectiveness factor in [0, 1]. Every other mode is an A
+mode, not to be fixed.</p></li>
+<li><p><strong>c</strong> (<em>array_like</em>) – 0 for a failure, 1 for the end of the test.</p></li>
+<li><p><strong>i</strong> (<em>array_like</em><em>, </em><em>optional</em>) – The system of each row: one system only (the first occurrences
+are on one test clock; for several systems, give the cumulative
+test time of the fleet as <code class="docutils literal notranslate"><span class="pre">x</span></code>).</p></li>
+<li><p><strong>k</strong> (<em>int</em><em>, </em><em>optional</em>) – Keyword only: the number of B modes in the population, seen or
+not (at least the number seen), for the finite-<code class="docutils literal notranslate"><span class="pre">k</span></code> form; <code class="docutils literal notranslate"><span class="pre">None</span></code>
+(the default) for the many-modes form.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#surpyval.recurrent.AMPMProjection" title="surpyval.recurrent.AMPMProjection">AMPMProjection</a></p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">ampm_projection</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">15</span><span class="p">,</span> <span class="mi">42</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">98</span><span class="p">,</span> <span class="mi">130</span><span class="p">,</span> <span class="mi">171</span><span class="p">,</span> <span class="mi">205</span><span class="p">,</span> <span class="mi">260</span><span class="p">,</span> <span class="mi">310</span><span class="p">,</span> <span class="mi">345</span><span class="p">,</span> <span class="mi">390</span><span class="p">,</span> <span class="mi">400</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">modes</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"b3"</span><span class="p">,</span> <span class="s2">"a2"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"b4"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span>
+<span class="gp">... </span>         <span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b5"</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">fef</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"b1"</span><span class="p">:</span> <span class="mf">0.8</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">,</span> <span class="s2">"b3"</span><span class="p">:</span> <span class="mf">0.75</span><span class="p">,</span> <span class="s2">"b4"</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">,</span> <span class="s2">"b5"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">ampm_projection</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">modes</span><span class="p">,</span> <span class="n">fef</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">11</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">round</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">projected_mtbf</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="nb">round</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">growth_potential_mtbf</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+<span class="go">(50.12, 66.58)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">finite</span> <span class="o">=</span> <span class="n">ampm_projection</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">modes</span><span class="p">,</span> <span class="n">fef</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">11</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">k</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">round</span><span class="p">(</span><span class="n">finite</span><span class="o">.</span><span class="n">projected_mtbf</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="nb">round</span><span class="p">(</span><span class="n">finite</span><span class="o">.</span><span class="n">growth_potential_mtbf</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+<span class="go">(54.31, 72.84)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">surpyval.recurrent.</span></span><span class="sig-name descname"><span class="pre">AMPMProjection</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">T</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">failures</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">modes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">DataFrame</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">beta</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lambda_A</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lambda_B</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mean_fef</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shape</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>The AMSAA maturity projection (AMPM, many-modes limit): returned by
+<a class="reference internal" href="#surpyval.recurrent.ampm_projection" title="surpyval.recurrent.ampm_projection"><code class="xref py py-func docutils literal notranslate"><span class="pre">ampm_projection()</span></code></a>.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.T">
+<span class="sig-name descname"><span class="pre">T</span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.T" title="Link to this definition"></a></dt>
+<dd><p>The end of the test.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.failures">
+<span class="sig-name descname"><span class="pre">failures</span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.failures" title="Link to this definition"></a></dt>
+<dd><p>The number of failures of each kind, keys <code class="docutils literal notranslate"><span class="pre">&quot;A&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;B&quot;</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>dict</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.modes">
+<span class="sig-name descname"><span class="pre">modes</span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.modes" title="Link to this definition"></a></dt>
+<dd><p>One row per B mode seen, indexed by its label: its failures, its
+first occurrence (<code class="docutils literal notranslate"><span class="pre">first</span></code>) and its fix-effectiveness factor
+(<code class="docutils literal notranslate"><span class="pre">fef</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>pandas.DataFrame</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.beta">
+<span class="sig-name descname"><span class="pre">beta</span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.beta" title="Link to this definition"></a></dt>
+<dd><p>The scale of the gamma population of B-mode rates in the limit:
+new modes turn up at <span class="math notranslate nohighlight">\(h(t) = \lambda_B / (1 + \beta t)\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.lambda_A">
+<span class="sig-name descname"><span class="pre">lambda_A</span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.lambda_A" title="Link to this definition"></a></dt>
+<dd><p>The A modes’ intensity, <code class="docutils literal notranslate"><span class="pre">N_A</span> <span class="pre">/</span> <span class="pre">T</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.lambda_B">
+<span class="sig-name descname"><span class="pre">lambda_B</span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.lambda_B" title="Link to this definition"></a></dt>
+<dd><p>The B modes’ initial intensity, <span class="math notranslate nohighlight">\(m \beta / \ln(1 +
+\beta T)\)</span> (<code class="docutils literal notranslate"><span class="pre">m</span></code> B modes seen).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.mean_fef">
+<span class="sig-name descname"><span class="pre">mean_fef</span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.mean_fef" title="Link to this definition"></a></dt>
+<dd><p>The mean fix-effectiveness factor of the B modes seen,
+<span class="math notranslate nohighlight">\(\mu_d\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.k">
+<span class="sig-name descname"><span class="pre">k</span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.k" title="Link to this definition"></a></dt>
+<dd><p>The number of B modes in the population, seen or not, for the
+finite-<code class="docutils literal notranslate"><span class="pre">k</span></code> form; <code class="docutils literal notranslate"><span class="pre">None</span></code> for the many-modes limit.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int or None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.shape">
+<span class="sig-name descname"><span class="pre">shape</span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.shape" title="Link to this definition"></a></dt>
+<dd><p>The shape of the gamma population of B-mode rates, each mode’s
+rate gamma with this shape and scale <code class="docutils literal notranslate"><span class="pre">beta</span></code> (the handbook’s
+<span class="math notranslate nohighlight">\(\alpha_K + 1\)</span>); 0 in the many-modes limit, where
+<span class="math notranslate nohighlight">\(\lambda_B = k\, \mathrm{shape}\, \beta\)</span> is held
+as <code class="docutils literal notranslate"><span class="pre">k</span></code> grows.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">ampm_projection</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">15</span><span class="p">,</span> <span class="mi">42</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">98</span><span class="p">,</span> <span class="mi">130</span><span class="p">,</span> <span class="mi">171</span><span class="p">,</span> <span class="mi">205</span><span class="p">,</span> <span class="mi">260</span><span class="p">,</span> <span class="mi">310</span><span class="p">,</span> <span class="mi">345</span><span class="p">,</span> <span class="mi">390</span><span class="p">,</span> <span class="mi">400</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">modes</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"b3"</span><span class="p">,</span> <span class="s2">"a2"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"b4"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span>
+<span class="gp">... </span>         <span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b5"</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">fef</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"b1"</span><span class="p">:</span> <span class="mf">0.8</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">,</span> <span class="s2">"b3"</span><span class="p">:</span> <span class="mf">0.75</span><span class="p">,</span> <span class="s2">"b4"</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">,</span> <span class="s2">"b5"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">ampm_projection</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">modes</span><span class="p">,</span> <span class="n">fef</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">11</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">type</span><span class="p">(</span><span class="n">result</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">projected_mtbf</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+<span class="go">('AMPMProjection', 50.12)</span>
+</pre></div>
+</div>
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.expected_modes">
+<span class="sig-name descname"><span class="pre">expected_modes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">t</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.expected_modes" title="Link to this definition"></a></dt>
+<dd><p>The expected number of distinct B modes seen by <code class="docutils literal notranslate"><span class="pre">t</span></code>,
+<span class="math notranslate nohighlight">\((\lambda_B / \beta) \ln(1 + \beta t)\)</span> (with <code class="docutils literal notranslate"><span class="pre">k</span></code>
+modes, <span class="math notranslate nohighlight">\(k [1 - (1 + \beta t)^{-\mathrm{shape}}]\)</span>); at <code class="docutils literal notranslate"><span class="pre">T</span></code>
+it is the number seen.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.growth_potential_intensity">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">growth_potential_intensity</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></em><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.growth_potential_intensity" title="Link to this definition"></a></dt>
+<dd><p>The intensity once every B mode is found and fixed with the mean
+factor, <span class="math notranslate nohighlight">\(\lambda_A + (1 - \mu_d) \lambda_B\)</span>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.intensity">
+<span class="sig-name descname"><span class="pre">intensity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">t</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.intensity" title="Link to this definition"></a></dt>
+<dd><p>The projected intensity once every B mode seen by <code class="docutils literal notranslate"><span class="pre">t</span></code> is
+fixed: <span class="math notranslate nohighlight">\(\lambda_A + (1 - \mu_d) \lambda_B + \mu_d h(t)\)</span>,
+for <code class="docutils literal notranslate"><span class="pre">t</span></code> at or after the end of the test (testing on to <code class="docutils literal notranslate"><span class="pre">t</span></code> with
+the same fixes).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.intensity_cb">
+<span class="sig-name descname"><span class="pre">intensity_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">t</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'bootstrap'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'realised'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_boot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.intensity_cb" title="Link to this definition"></a></dt>
+<dd><p>Parametric bootstrap bounds on <a class="reference internal" href="#surpyval.recurrent.AMPMProjection.intensity" title="surpyval.recurrent.AMPMProjection.intensity"><code class="xref py py-meth docutils literal notranslate"><span class="pre">intensity()</span></code></a> at <code class="docutils literal notranslate"><span class="pre">t</span></code>
+(<code class="docutils literal notranslate"><span class="pre">None</span></code>, the default, is the end of the test, <code class="docutils literal notranslate"><span class="pre">T</span></code>; <code class="docutils literal notranslate"><span class="pre">inf</span></code> is
+the growth potential).</p>
+<p>In plain words: each of <code class="docutils literal notranslate"><span class="pre">n_boot</span></code> replicates runs the test again
+on a system drawn from the fitted model, estimates the projection
+from it the same way, and compares. The model is the many-modes
+gamma population at the fitted <code class="docutils literal notranslate"><span class="pre">lambda_B</span></code> and <code class="docutils literal notranslate"><span class="pre">beta</span></code>: the B
+modes a test shows are a Poisson number (mean the number seen),
+each with a logarithmic-series count of failures
+(<span class="math notranslate nohighlight">\(p = \beta T / (1 + \beta T)\)</span>) spread uniformly over the
+test (so its first occurrence is <code class="docutils literal notranslate"><span class="pre">T</span></code> times the least of that many
+uniforms), and a fix-effectiveness factor drawn from those assessed
+for the B modes seen, independently of its rate (so the mean factor
+varies with which modes surface, as it would); the A failures are
+a Poisson count of <code class="docutils literal notranslate"><span class="pre">lambda_A</span> <span class="pre">T</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">target=&quot;realised&quot;</span></code> (the default) bounds the intensity this
+system will have once the B modes seen by <code class="docutils literal notranslate"><span class="pre">t</span></code> are fixed: a
+prediction interval, since that intensity is itself uncertain
+(how large the modes not seen are, and the seen ones’ true rates).
+Each replicate also draws its system’s realised value (a seen
+mode’s rate, given <code class="docutils literal notranslate"><span class="pre">N</span></code> failures, is gamma with shape <code class="docutils literal notranslate"><span class="pre">N</span></code> and
+scale <span class="math notranslate nohighlight">\(\beta / (1 + \beta T)\)</span>; the modes not seen total a
+gamma of shape <span class="math notranslate nohighlight">\(\lambda_B / \beta\)</span> and the same scale), and
+the bounds are the estimate less the percentiles of the replicates’
+errors, on the log of the intensity. <code class="docutils literal notranslate"><span class="pre">target=&quot;expected&quot;</span></code> bounds
+the model’s projected intensity, its expected value over tests like
+this one: the percentiles of the replicates’ estimates. The AMPM
+reads only first occurrences, so neither interval closes up as the
+test lengthens (the total B-mode intensity is read from how fast
+new modes appear, not from the repeats); AMPM-Stein’s realised
+interval does.</p>
+<p>Held fixed: the assessed factors themselves (an engineering
+judgement, not a result of the test, so they are not perturbed),
+which modes are B modes, and <code class="docutils literal notranslate"><span class="pre">T</span></code>. A replicate whose first
+occurrences do not thin out is estimated at its limit (no growth,
+<span class="math notranslate nohighlight">\(\beta \to 0\)</span>) and one with no B mode at <code class="docutils literal notranslate"><span class="pre">lambda_A</span></code>,
+rather than dropped. The percentiles are <code class="docutils literal notranslate"><span class="pre">alpha_ci</span> <span class="pre">/</span> <span class="pre">2</span></code> and
+<code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">-</span> <span class="pre">alpha_ci</span> <span class="pre">/</span> <span class="pre">2</span></code> two-sided, <code class="docutils literal notranslate"><span class="pre">alpha_ci</span></code> one-sided.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>t</strong> (<em>array_like</em><em>, </em><em>optional</em>) – As <a class="reference internal" href="#surpyval.recurrent.AMPMProjection.intensity" title="surpyval.recurrent.AMPMProjection.intensity"><code class="xref py py-meth docutils literal notranslate"><span class="pre">intensity()</span></code></a> takes it; <code class="docutils literal notranslate"><span class="pre">T</span></code> by default.</p></li>
+<li><p><strong>alpha_ci</strong> (<em>float</em><em>, </em><em>optional</em>) – One minus the confidence level, by default 0.05.</p></li>
+<li><p><strong>bound</strong> (<em>str</em><em>, </em><em>optional</em>) – <code class="docutils literal notranslate"><span class="pre">&quot;two-sided&quot;</span></code> (rows of lower and upper), <code class="docutils literal notranslate"><span class="pre">&quot;lower&quot;</span></code> or
+<code class="docutils literal notranslate"><span class="pre">&quot;upper&quot;</span></code>.</p></li>
+<li><p><strong>method</strong> (<em>str</em><em>, </em><em>optional</em>) – <code class="docutils literal notranslate"><span class="pre">&quot;bootstrap&quot;</span></code>, the only bound built: the projection combines
+a fitted population with assessed factors, and its estimates
+sit on the edge of their range for tests a little smaller than
+the one seen, where Wald and likelihood-ratio approximations
+fail.</p></li>
+<li><p><strong>target</strong> (<em>str</em><em>, </em><em>optional</em>) – Keyword only: <code class="docutils literal notranslate"><span class="pre">&quot;realised&quot;</span></code> (this system’s intensity once
+fixed, the default) or <code class="docutils literal notranslate"><span class="pre">&quot;expected&quot;</span></code> (the model’s expected
+projected intensity).</p></li>
+<li><p><strong>n_boot</strong> (<em>int</em><em>, </em><em>optional</em>) – Keyword only: the bootstrap’s replicates, by default 1000.</p></li>
+<li><p><strong>random_state</strong> (<em>None</em><em>, </em><em>int</em><em> or </em><em>numpy.random.Generator</em><em>, </em><em>optional</em>) – Keyword only: the bootstrap’s seed (see the conventions on
+random draws); <code class="docutils literal notranslate"><span class="pre">None</span></code> draws from numpy’s global generator.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">(...,</span> <span class="pre">2)</span></code> for two-sided bounds, else the shape of <code class="docutils literal notranslate"><span class="pre">t</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray or float</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">ampm_projection</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">15</span><span class="p">,</span> <span class="mi">42</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">98</span><span class="p">,</span> <span class="mi">130</span><span class="p">,</span> <span class="mi">171</span><span class="p">,</span> <span class="mi">205</span><span class="p">,</span> <span class="mi">260</span><span class="p">,</span> <span class="mi">310</span><span class="p">,</span> <span class="mi">345</span><span class="p">,</span> <span class="mi">390</span><span class="p">,</span> <span class="mi">400</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">modes</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"b3"</span><span class="p">,</span> <span class="s2">"a2"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"b4"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span>
+<span class="gp">... </span>         <span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b5"</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">fef</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"b1"</span><span class="p">:</span> <span class="mf">0.8</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">,</span> <span class="s2">"b3"</span><span class="p">:</span> <span class="mf">0.75</span><span class="p">,</span> <span class="s2">"b4"</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">,</span> <span class="s2">"b5"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">ampm_projection</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">modes</span><span class="p">,</span> <span class="n">fef</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">11</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">result</span><span class="o">.</span><span class="n">projected_mtbf_cb</span><span class="p">(</span><span class="n">bound</span><span class="o">=</span><span class="s2">"lower"</span><span class="p">,</span> <span class="n">random_state</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="go">np.float64(27.6)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.maturity">
+<span class="sig-name descname"><span class="pre">maturity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">t</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.maturity" title="Link to this definition"></a></dt>
+<dd><p>The expected fraction of the B modes’ initial intensity in
+modes seen by <code class="docutils literal notranslate"><span class="pre">t</span></code>, <span class="math notranslate nohighlight">\(\beta t / (1 + \beta t)\)</span> (with <code class="docutils literal notranslate"><span class="pre">k</span></code>
+modes, <span class="math notranslate nohighlight">\(1 - (1 + \beta t)^{-(\mathrm{shape} + 1)}\)</span>): the
+most that fixing what has been seen can remove, however good the
+fixes.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.mtbf">
+<span class="sig-name descname"><span class="pre">mtbf</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">t</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.mtbf" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">intensity(t)</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.mtbf_cb">
+<span class="sig-name descname"><span class="pre">mtbf_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">t</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'bootstrap'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'realised'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_boot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.mtbf_cb" title="Link to this definition"></a></dt>
+<dd><p>Bounds on <a class="reference internal" href="#surpyval.recurrent.AMPMProjection.mtbf" title="surpyval.recurrent.AMPMProjection.mtbf"><code class="xref py py-meth docutils literal notranslate"><span class="pre">mtbf()</span></code></a>: the reciprocals of
+<a class="reference internal" href="#surpyval.recurrent.AMPMProjection.intensity_cb" title="surpyval.recurrent.AMPMProjection.intensity_cb"><code class="xref py py-meth docutils literal notranslate"><span class="pre">intensity_cb()</span></code></a>’s (the same replicates for the same seed), so
+a lower bound here is an upper bound on the intensity. See
+<a class="reference internal" href="#surpyval.recurrent.AMPMProjection.intensity_cb" title="surpyval.recurrent.AMPMProjection.intensity_cb"><code class="xref py py-meth docutils literal notranslate"><span class="pre">intensity_cb()</span></code></a> for the arguments.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.new_mode_intensity">
+<span class="sig-name descname"><span class="pre">new_mode_intensity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">t</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.new_mode_intensity" title="Link to this definition"></a></dt>
+<dd><p>The rate at which new B modes turn up at <code class="docutils literal notranslate"><span class="pre">t</span></code>,
+<span class="math notranslate nohighlight">\(h(t) = \lambda_B / (1 + \beta t)\)</span> (with <code class="docutils literal notranslate"><span class="pre">k</span></code> modes,
+<span class="math notranslate nohighlight">\(\lambda_B (1 + \beta t)^{-(\mathrm{shape} + 1)}\)</span>): also the
+intensity of the B modes not yet seen by <code class="docutils literal notranslate"><span class="pre">t</span></code>.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.projected_intensity">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">projected_intensity</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></em><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.projected_intensity" title="Link to this definition"></a></dt>
+<dd><p>The intensity once the B modes seen in the test are fixed,
+<code class="docutils literal notranslate"><span class="pre">intensity(T)</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.projected_intensity_cb">
+<span class="sig-name descname"><span class="pre">projected_intensity_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'bootstrap'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'realised'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_boot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.projected_intensity_cb" title="Link to this definition"></a></dt>
+<dd><p>Bounds on <a class="reference internal" href="#surpyval.recurrent.AMPMProjection.projected_intensity" title="surpyval.recurrent.AMPMProjection.projected_intensity"><code class="xref py py-attr docutils literal notranslate"><span class="pre">projected_intensity</span></code></a>, <code class="docutils literal notranslate"><span class="pre">intensity_cb(T)</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.AMPMProjection.projected_mtbf_cb">
+<span class="sig-name descname"><span class="pre">projected_mtbf_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'bootstrap'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'realised'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_boot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.AMPMProjection.projected_mtbf_cb" title="Link to this definition"></a></dt>
+<dd><p>Bounds on <code class="xref py py-attr docutils literal notranslate"><span class="pre">projected_mtbf</span></code>, <code class="docutils literal notranslate"><span class="pre">mtbf_cb(T)</span></code>.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="surpyval.recurrent.ampm_stein_projection">
+<span class="sig-prename descclassname"><span class="pre">surpyval.recurrent.</span></span><span class="sig-name descname"><span class="pre">ampm_stein_projection</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">modes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fef</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">i</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a_modes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">estimator</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'mle'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#surpyval.recurrent.SteinProjection" title="surpyval.recurrent.maturity_projection.SteinProjection"><span class="pre">SteinProjection</span></a></span></span><a class="headerlink" href="#surpyval.recurrent.ampm_stein_projection" title="Link to this definition"></a></dt>
+<dd><p>The AMPM-Stein projection, its many-modes form (MIL-HDBK-189C section
+6.3.5; MIL-HDBK-00189A section 7.7.5).</p>
+<p>In plain words: a mode seen <code class="docutils literal notranslate"><span class="pre">N_i</span></code> times in <code class="docutils literal notranslate"><span class="pre">T</span></code> hours has the
+estimate <code class="docutils literal notranslate"><span class="pre">N_i</span> <span class="pre">/</span> <span class="pre">T</span></code>, which is too high for the modes that happened to
+show up (and 0, too low, for those that did not). Stein’s estimate
+pulls every mode’s rate towards the average by a factor
+<span class="math notranslate nohighlight">\(\theta\)</span>, chosen to make the total squared error smallest, and
+the projected intensity once the seen modes are fixed is</p>
+<div class="math notranslate nohighlight">
+\[\rho_S = \sum_{\mathrm{seen}} (1 - d_i)\, \theta \frac{N_i}{T}
+          + (1 - \theta) \frac{N}{T},\]</div>
+<p>the last term the modes not yet seen. Over many modes whose rates are a
+gamma sample, <span class="math notranslate nohighlight">\(\theta = \beta T / (1 + \beta T)\)</span>, with
+<span class="math notranslate nohighlight">\(\beta T\)</span> the root of <span class="math notranslate nohighlight">\(N \ln(1 + \beta T) = m \beta T\)</span>
+(<code class="docutils literal notranslate"><span class="pre">m</span></code> modes seen, <code class="docutils literal notranslate"><span class="pre">N</span></code> failures): the maximum likelihood estimate
+from the counts alone (Ellner and Hall 2006). It exists when some
+mode failed more than once.</p>
+<p>No mode needs to be called A or B: a mode with no factor in <code class="docutils literal notranslate"><span class="pre">fef</span></code>
+has <code class="docutils literal notranslate"><span class="pre">d_i</span> <span class="pre">=</span> <span class="pre">0</span></code>. With <code class="docutils literal notranslate"><span class="pre">a_modes</span></code>, the modes listed are A modes,
+classified before the test, and the projection is
+<span class="math notranslate nohighlight">\(N_A / T + \sum_{\mathrm{seen\ B}} (1 - d_i) \theta_B N_i / T
++ (1 - \theta_B) N_B / T\)</span>, <span class="math notranslate nohighlight">\(\theta_B\)</span> from the B modes alone.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">k</span></code> (MIL-HDBK-00189A section 7.7.5), the modes are <code class="docutils literal notranslate"><span class="pre">k</span></code> in
+all (the B modes, with <code class="docutils literal notranslate"><span class="pre">a_modes</span></code>), each rate a gamma variate, and
+the counts of the <code class="docutils literal notranslate"><span class="pre">k</span></code> (<code class="docutils literal notranslate"><span class="pre">k</span> <span class="pre">-</span> <span class="pre">m</span></code> of them 0) are negative binomial.
+Each mode’s rate is shrunk towards the mean <span class="math notranslate nohighlight">\(N / (k T)\)</span>, so the
+modes not seen share <span class="math notranslate nohighlight">\((k - m)(1 - \theta) N / (k T)\)</span> and a seen
+mode is fixed from <span class="math notranslate nohighlight">\(\theta N_i / T + (1 - \theta) N / (k T)\)</span>:</p>
+<div class="math notranslate nohighlight">
+\[\rho_S = \sum_{\mathrm{seen}} (1 - d_i) \left[\theta
+\frac{N_i}{T} + (1 - \theta) \frac{N}{k T}\right]
++ (k - m)(1 - \theta) \frac{N}{k T}.\]</div>
+<p><span class="math notranslate nohighlight">\(\theta = \beta T / (1 + \beta T)\)</span> again, <span class="math notranslate nohighlight">\(\beta\)</span> the
+gamma population’s scale by maximum likelihood (its mean rate’s
+estimate is <span class="math notranslate nohighlight">\(N / (k T)\)</span>). The estimate exists when the counts
+are more spread than one rate for every mode would give,
+<span class="math notranslate nohighlight">\(k &gt; N^2 / \sum N_i (N_i - 1)\)</span>; otherwise the call refuses,
+naming the least <code class="docutils literal notranslate"><span class="pre">k</span></code>. As <code class="docutils literal notranslate"><span class="pre">k</span></code> grows these are the many-modes forms.</p>
+<p><code class="docutils literal notranslate"><span class="pre">estimator=&quot;moments&quot;</span></code> (MIL-HDBK-00189A section 7.7.6) matches the
+counts’ mean and mean square to the negative binomial’s instead:
+<span class="math notranslate nohighlight">\(\beta T = [\sum N_i (N_i - 1) - N^2 / k] / N\)</span>, with many modes
+<span class="math notranslate nohighlight">\(\sum N_i (N_i - 1) / N\)</span>. It exists under the same condition.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>array_like</em>) – As for <a class="reference internal" href="#surpyval.recurrent.ampm_projection" title="surpyval.recurrent.ampm_projection"><code class="xref py py-func docutils literal notranslate"><span class="pre">ampm_projection()</span></code></a>; several systems may be tested side
+by side to the same end, <code class="docutils literal notranslate"><span class="pre">T</span></code>, pooled as <code class="docutils literal notranslate"><span class="pre">kT</span></code> of test.</p></li>
+<li><p><strong>modes</strong> (<em>array_like</em>) – As for <a class="reference internal" href="#surpyval.recurrent.ampm_projection" title="surpyval.recurrent.ampm_projection"><code class="xref py py-func docutils literal notranslate"><span class="pre">ampm_projection()</span></code></a>; several systems may be tested side
+by side to the same end, <code class="docutils literal notranslate"><span class="pre">T</span></code>, pooled as <code class="docutils literal notranslate"><span class="pre">kT</span></code> of test.</p></li>
+<li><p><strong>c</strong> (<em>array_like</em>) – As for <a class="reference internal" href="#surpyval.recurrent.ampm_projection" title="surpyval.recurrent.ampm_projection"><code class="xref py py-func docutils literal notranslate"><span class="pre">ampm_projection()</span></code></a>; several systems may be tested side
+by side to the same end, <code class="docutils literal notranslate"><span class="pre">T</span></code>, pooled as <code class="docutils literal notranslate"><span class="pre">kT</span></code> of test.</p></li>
+<li><p><strong>i</strong> (<em>array_like</em>) – As for <a class="reference internal" href="#surpyval.recurrent.ampm_projection" title="surpyval.recurrent.ampm_projection"><code class="xref py py-func docutils literal notranslate"><span class="pre">ampm_projection()</span></code></a>; several systems may be tested side
+by side to the same end, <code class="docutils literal notranslate"><span class="pre">T</span></code>, pooled as <code class="docutils literal notranslate"><span class="pre">kT</span></code> of test.</p></li>
+<li><p><strong>fef</strong> (<em>dict</em>) – The fix-effectiveness factor, in [0, 1], of each mode to be fixed.</p></li>
+<li><p><strong>a_modes</strong> (<em>iterable</em><em>, </em><em>optional</em>) – Modes classified as A modes (not to be fixed) before the test.</p></li>
+<li><p><strong>k</strong> (<em>int</em><em>, </em><em>optional</em>) – Keyword only: the number of modes the shrinkage is fitted to (the
+B modes, with <code class="docutils literal notranslate"><span class="pre">a_modes</span></code>), seen or not, for the finite-<code class="docutils literal notranslate"><span class="pre">k</span></code>
+form; <code class="docutils literal notranslate"><span class="pre">None</span></code> (the default) for the many-modes form.</p></li>
+<li><p><strong>estimator</strong> (<em>str</em><em>, </em><em>optional</em>) – Keyword only: <code class="docutils literal notranslate"><span class="pre">&quot;mle&quot;</span></code> (the default) or <code class="docutils literal notranslate"><span class="pre">&quot;moments&quot;</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#surpyval.recurrent.SteinProjection" title="surpyval.recurrent.SteinProjection">SteinProjection</a></p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">ampm_stein_projection</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">15</span><span class="p">,</span> <span class="mi">42</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">98</span><span class="p">,</span> <span class="mi">130</span><span class="p">,</span> <span class="mi">171</span><span class="p">,</span> <span class="mi">205</span><span class="p">,</span> <span class="mi">260</span><span class="p">,</span> <span class="mi">310</span><span class="p">,</span> <span class="mi">345</span><span class="p">,</span> <span class="mi">390</span><span class="p">,</span> <span class="mi">400</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">modes</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"b3"</span><span class="p">,</span> <span class="s2">"a2"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"b4"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span>
+<span class="gp">... </span>         <span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b5"</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">fef</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"b1"</span><span class="p">:</span> <span class="mf">0.8</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">,</span> <span class="s2">"b3"</span><span class="p">:</span> <span class="mf">0.75</span><span class="p">,</span> <span class="s2">"b4"</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">,</span> <span class="s2">"b5"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">ampm_stein_projection</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">modes</span><span class="p">,</span> <span class="n">fef</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">11</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">round</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">theta</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="nb">round</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">projected_mtbf</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+<span class="go">(0.5704, 52.2)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">finite</span> <span class="o">=</span> <span class="n">ampm_stein_projection</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">modes</span><span class="p">,</span> <span class="n">fef</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">11</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">k</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">round</span><span class="p">(</span><span class="n">finite</span><span class="o">.</span><span class="n">theta</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="nb">round</span><span class="p">(</span><span class="n">finite</span><span class="o">.</span><span class="n">projected_mtbf</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+<span class="go">(0.3311, 51.57)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="surpyval.recurrent.SteinProjection">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">surpyval.recurrent.</span></span><span class="sig-name descname"><span class="pre">SteinProjection</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">T</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">systems</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">modes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">DataFrame</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">theta</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">beta</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lambda_A</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unseen_intensity</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">projected_intensity</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">initial_intensity</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">estimator</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'mle'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#surpyval.recurrent.SteinProjection" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>The AMPM-Stein projection (many-modes limit): returned by
+<a class="reference internal" href="#surpyval.recurrent.ampm_stein_projection" title="surpyval.recurrent.ampm_stein_projection"><code class="xref py py-func docutils literal notranslate"><span class="pre">ampm_stein_projection()</span></code></a>.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.SteinProjection.T">
+<span class="sig-name descname"><span class="pre">T</span></span><a class="headerlink" href="#surpyval.recurrent.SteinProjection.T" title="Link to this definition"></a></dt>
+<dd><p>The total test time (systems times the end of the test).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.SteinProjection.systems">
+<span class="sig-name descname"><span class="pre">systems</span></span><a class="headerlink" href="#surpyval.recurrent.SteinProjection.systems" title="Link to this definition"></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.SteinProjection.modes">
+<span class="sig-name descname"><span class="pre">modes</span></span><a class="headerlink" href="#surpyval.recurrent.SteinProjection.modes" title="Link to this definition"></a></dt>
+<dd><p>One row per mode seen: its failures, fix-effectiveness factor,
+observed intensity <code class="docutils literal notranslate"><span class="pre">N_i</span> <span class="pre">/</span> <span class="pre">T</span></code>, Stein estimate <code class="docutils literal notranslate"><span class="pre">theta</span> <span class="pre">N_i</span> <span class="pre">/</span> <span class="pre">T</span></code>
+and projected intensity <code class="docutils literal notranslate"><span class="pre">(1</span> <span class="pre">-</span> <span class="pre">d_i)</span> <span class="pre">theta</span> <span class="pre">N_i</span> <span class="pre">/</span> <span class="pre">T</span></code>; and whether it
+is an A mode (<code class="docutils literal notranslate"><span class="pre">kind</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>pandas.DataFrame</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.SteinProjection.theta">
+<span class="sig-name descname"><span class="pre">theta</span></span><a class="headerlink" href="#surpyval.recurrent.SteinProjection.theta" title="Link to this definition"></a></dt>
+<dd><p>The Stein shrinkage factor, <span class="math notranslate nohighlight">\(\beta T / (1 + \beta T)\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.SteinProjection.beta">
+<span class="sig-name descname"><span class="pre">beta</span></span><a class="headerlink" href="#surpyval.recurrent.SteinProjection.beta" title="Link to this definition"></a></dt>
+<dd><p>The gamma population’s scale in the limit, the root of
+<span class="math notranslate nohighlight">\(N \ln(1 + \beta T) = m \beta T\)</span> over the modes it is
+estimated from.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.SteinProjection.lambda_A">
+<span class="sig-name descname"><span class="pre">lambda_A</span></span><a class="headerlink" href="#surpyval.recurrent.SteinProjection.lambda_A" title="Link to this definition"></a></dt>
+<dd><p>The intensity of the A modes (<code class="docutils literal notranslate"><span class="pre">a_modes</span></code>), <code class="docutils literal notranslate"><span class="pre">N_A</span> <span class="pre">/</span> <span class="pre">T</span></code>; 0 with
+one classification.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.SteinProjection.unseen_intensity">
+<span class="sig-name descname"><span class="pre">unseen_intensity</span></span><a class="headerlink" href="#surpyval.recurrent.SteinProjection.unseen_intensity" title="Link to this definition"></a></dt>
+<dd><p>The intensity of the modes not seen, <span class="math notranslate nohighlight">\((1 - \theta) N / T\)</span>
+(with <code class="docutils literal notranslate"><span class="pre">k</span></code> modes, <span class="math notranslate nohighlight">\((k - m)(1 - \theta) N / (k T)\)</span>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.SteinProjection.projected_intensity">
+<span class="sig-name descname"><span class="pre">projected_intensity</span></span><a class="headerlink" href="#surpyval.recurrent.SteinProjection.projected_intensity" title="Link to this definition"></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.SteinProjection.initial_intensity">
+<span class="sig-name descname"><span class="pre">initial_intensity</span></span><a class="headerlink" href="#surpyval.recurrent.SteinProjection.initial_intensity" title="Link to this definition"></a></dt>
+<dd><p>The intensity before any fix, <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">/</span> <span class="pre">T</span></code> over every mode.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.SteinProjection.k">
+<span class="sig-name descname"><span class="pre">k</span></span><a class="headerlink" href="#surpyval.recurrent.SteinProjection.k" title="Link to this definition"></a></dt>
+<dd><p>The number of modes the shrinkage is fitted to (the B modes with
+<code class="docutils literal notranslate"><span class="pre">a_modes</span></code>), seen or not, for the finite-<code class="docutils literal notranslate"><span class="pre">k</span></code> form; <code class="docutils literal notranslate"><span class="pre">None</span></code> for
+the many-modes limit.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int or None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.SteinProjection.estimator">
+<span class="sig-name descname"><span class="pre">estimator</span></span><a class="headerlink" href="#surpyval.recurrent.SteinProjection.estimator" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">&quot;mle&quot;</span></code> (maximum likelihood) or <code class="docutils literal notranslate"><span class="pre">&quot;moments&quot;</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">ampm_stein_projection</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">15</span><span class="p">,</span> <span class="mi">42</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">98</span><span class="p">,</span> <span class="mi">130</span><span class="p">,</span> <span class="mi">171</span><span class="p">,</span> <span class="mi">205</span><span class="p">,</span> <span class="mi">260</span><span class="p">,</span> <span class="mi">310</span><span class="p">,</span> <span class="mi">345</span><span class="p">,</span> <span class="mi">390</span><span class="p">,</span> <span class="mi">400</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">modes</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"b3"</span><span class="p">,</span> <span class="s2">"a2"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"b4"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span>
+<span class="gp">... </span>         <span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b5"</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">fef</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"b1"</span><span class="p">:</span> <span class="mf">0.8</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">,</span> <span class="s2">"b3"</span><span class="p">:</span> <span class="mf">0.75</span><span class="p">,</span> <span class="s2">"b4"</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">,</span> <span class="s2">"b5"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">ampm_stein_projection</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">modes</span><span class="p">,</span> <span class="n">fef</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">11</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">type</span><span class="p">(</span><span class="n">result</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">projected_mtbf</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+<span class="go">('SteinProjection', 52.2)</span>
+</pre></div>
+</div>
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.SteinProjection.projected_intensity_cb">
+<span class="sig-name descname"><span class="pre">projected_intensity_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'bootstrap'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'realised'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_boot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.SteinProjection.projected_intensity_cb" title="Link to this definition"></a></dt>
+<dd><p>Parametric bootstrap bounds on <a class="reference internal" href="#surpyval.recurrent.SteinProjection.projected_intensity" title="surpyval.recurrent.SteinProjection.projected_intensity"><code class="xref py py-attr docutils literal notranslate"><span class="pre">projected_intensity</span></code></a>.</p>
+<p>In plain words: each of <code class="docutils literal notranslate"><span class="pre">n_boot</span></code> replicates runs the test again
+on a system drawn from the fitted model, estimates the projection
+from it the same way, and compares. The model is the many-modes
+gamma population at the fitted <code class="docutils literal notranslate"><span class="pre">beta</span></code> and <span class="math notranslate nohighlight">\(\lambda_B =
+N_B / T\)</span>: the B modes a test shows are a Poisson number (mean the
+number seen), each with a logarithmic-series count of failures
+(<span class="math notranslate nohighlight">\(p = \theta\)</span>) and a fix-effectiveness factor drawn from
+those of the B modes seen (0 for a mode not to be fixed),
+independently of its rate; with <code class="docutils literal notranslate"><span class="pre">a_modes</span></code>, the A failures are a
+Poisson count of <code class="docutils literal notranslate"><span class="pre">lambda_A</span> <span class="pre">T</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">target=&quot;realised&quot;</span></code> (the default) bounds the intensity this
+system will have once its seen modes are fixed, the quantity the
+Stein projection estimates: a prediction interval. Each replicate
+also draws its system’s realised value (a seen mode’s rate, given
+<code class="docutils literal notranslate"><span class="pre">N</span></code> failures, is gamma with shape <code class="docutils literal notranslate"><span class="pre">N</span></code> and scale
+<span class="math notranslate nohighlight">\(\beta / (1 + \beta T)\)</span>; the modes not seen total a gamma of
+shape <span class="math notranslate nohighlight">\(\lambda_B / \beta\)</span> and the same scale), and the bounds
+are the estimate less the percentiles of the replicates’ errors, on
+the log of the intensity. It closes up as the test lengthens.
+<code class="docutils literal notranslate"><span class="pre">target=&quot;expected&quot;</span></code> bounds the model’s expected projected
+intensity over tests like this one, which stays as wide as the
+spread of the mode population’s total. The bounds come from the
+replicates’ errors on the log of the intensity, as for the
+realised target, each against the fitted model’s own expected
+value, <span class="math notranslate nohighlight">\(\lambda_A + \lambda_B - \bar d \lambda_B \beta T /
+(1 + \beta T)\)</span> (<span class="math notranslate nohighlight">\(\bar d\)</span> the mean factor of the B modes seen;
+with <code class="docutils literal notranslate"><span class="pre">k</span></code> modes, <span class="math notranslate nohighlight">\(\lambda_A + \lambda_B - \bar d
+[\lambda_B - h(T)]\)</span>, <span class="math notranslate nohighlight">\(h(T) = \lambda_B (1 + \beta
+T)^{-(a + 1)}\)</span> and <code class="docutils literal notranslate"><span class="pre">a</span></code> each mode’s gamma shape). The
+projection’s error is skewed to the low side on that scale, so the
+percentiles of the replicates’ estimates (the plain percentile
+bootstrap) put the upper bound too low (84.5% for a nominal 90% in
+the calibration study).</p>
+<p>Held fixed: the assessed factors themselves (not perturbed: they
+are a judgement, not a result of the test), the A-mode list and the
+total test time. A replicate with no mode seen more than once is
+estimated at its limit, <span class="math notranslate nohighlight">\(\theta = 0\)</span> (no credit for the
+fixes), rather than dropped.</p>
+<p>See <a class="reference internal" href="#surpyval.recurrent.AMPMProjection.intensity_cb" title="surpyval.recurrent.AMPMProjection.intensity_cb"><code class="xref py py-meth docutils literal notranslate"><span class="pre">AMPMProjection.intensity_cb()</span></code></a> for the arguments.</p>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">ampm_stein_projection</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">15</span><span class="p">,</span> <span class="mi">42</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">98</span><span class="p">,</span> <span class="mi">130</span><span class="p">,</span> <span class="mi">171</span><span class="p">,</span> <span class="mi">205</span><span class="p">,</span> <span class="mi">260</span><span class="p">,</span> <span class="mi">310</span><span class="p">,</span> <span class="mi">345</span><span class="p">,</span> <span class="mi">390</span><span class="p">,</span> <span class="mi">400</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">modes</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"b3"</span><span class="p">,</span> <span class="s2">"a2"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"b4"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span>
+<span class="gp">... </span>         <span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b5"</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">fef</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"b1"</span><span class="p">:</span> <span class="mf">0.8</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">,</span> <span class="s2">"b3"</span><span class="p">:</span> <span class="mf">0.75</span><span class="p">,</span> <span class="s2">"b4"</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">,</span> <span class="s2">"b5"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">ampm_stein_projection</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">modes</span><span class="p">,</span> <span class="n">fef</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">11</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">result</span><span class="o">.</span><span class="n">projected_mtbf_cb</span><span class="p">(</span><span class="n">bound</span><span class="o">=</span><span class="s2">"lower"</span><span class="p">,</span> <span class="n">random_state</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="go">np.float64(24.4)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.SteinProjection.projected_mtbf_cb">
+<span class="sig-name descname"><span class="pre">projected_mtbf_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'bootstrap'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'realised'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_boot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.SteinProjection.projected_mtbf_cb" title="Link to this definition"></a></dt>
+<dd><p>Bounds on <code class="xref py py-attr docutils literal notranslate"><span class="pre">projected_mtbf</span></code>: the reciprocals of
+<a class="reference internal" href="#surpyval.recurrent.SteinProjection.projected_intensity_cb" title="surpyval.recurrent.SteinProjection.projected_intensity_cb"><code class="xref py py-meth docutils literal notranslate"><span class="pre">projected_intensity_cb()</span></code></a>’s (the same replicates for the same
+seed).</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="surpyval.recurrent.adpm_stein_projection">
+<span class="sig-prename descclassname"><span class="pre">surpyval.recurrent.</span></span><span class="sig-name descname"><span class="pre">adpm_stein_projection</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">failures</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trials</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fef</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">estimator</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'mle'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#surpyval.recurrent.DiscreteSteinProjection" title="surpyval.recurrent.maturity_projection.DiscreteSteinProjection"><span class="pre">DiscreteSteinProjection</span></a></span></span><a class="headerlink" href="#surpyval.recurrent.adpm_stein_projection" title="Link to this definition"></a></dt>
+<dd><p>The discrete AMPM-Stein projection for one-shot items, its many-modes
+form (MIL-HDBK-189C section 6.3.6; MIL-HDBK-00189A section 7.8).</p>
+<p>In plain words: <code class="docutils literal notranslate"><span class="pre">T</span></code> trials, each a success or a failure; a failure
+has one or more modes, and mode <code class="docutils literal notranslate"><span class="pre">i</span></code> was behind <code class="docutils literal notranslate"><span class="pre">N_i</span></code> of them. Each
+mode’s chance of causing a failure is estimated by shrinking <code class="docutils literal notranslate"><span class="pre">N_i</span> <span class="pre">/</span>
+<span class="pre">T</span></code> towards the average (Stein’s estimate), which also gives the modes
+not seen a small chance each. Once the seen modes are fixed, the chance
+a trial succeeds is</p>
+<div class="math notranslate nohighlight">
+\[r = \prod_{\mathrm{seen}} \left[1 - (1 - d_i)\,\theta
+    \frac{N_i}{T}\right] \exp\left[-(1 - \theta)\frac{N}{T}
+    \right],\]</div>
+<p>the exponential the modes not seen. Over many modes whose chances are
+a beta sample with <code class="docutils literal notranslate"><span class="pre">n</span></code> pseudo trials, <span class="math notranslate nohighlight">\(\theta = T / (n + T)\)</span>.
+<code class="docutils literal notranslate"><span class="pre">n</span></code> is the maximum likelihood estimate from the counts: it
+maximises</p>
+<div class="math notranslate nohighlight">
+\[-m \ln \sum_{j=0}^{T-1} \frac{1}{n + j}
++ \sum_{\mathrm{seen}} \ln B(N_i, n + T - N_i),\]</div>
+<p>the beta-binomial marginal likelihood in the limit of many modes
+with the modes’ total chance at its maximum. It needs a mode seen
+more than once.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">k</span></code> (MIL-HDBK-189C section 6.3.6), the modes are <code class="docutils literal notranslate"><span class="pre">k</span></code> in all,
+each chance a <span class="math notranslate nohighlight">\(\mathrm{Beta}(a, n - a)\)</span> variate, and <code class="docutils literal notranslate"><span class="pre">a</span></code> and
+<code class="docutils literal notranslate"><span class="pre">n</span></code> maximise the beta-binomial likelihood of the <code class="docutils literal notranslate"><span class="pre">k</span></code> counts
+(<code class="docutils literal notranslate"><span class="pre">k</span> <span class="pre">-</span> <span class="pre">m</span></code> of them 0). Each chance is shrunk towards the mean
+<span class="math notranslate nohighlight">\(N / (k T)\)</span> by <span class="math notranslate nohighlight">\(\theta_k = 1 / [(n / T)(1 - 1/k) + 1]\)</span>
+(MIL-HDBK-189C section 6.3.6.7.2: Stein’s factor with the beta
+population’s mean and variance), and</p>
+<div class="math notranslate nohighlight">
+\[r = \prod_{\mathrm{seen}} \left\{1 - (1 - d_i) \left[\theta
+    \frac{N_i}{T} + (1 - \theta) \frac{N}{k T}\right]\right\}
+    \left[1 - (1 - \theta) \frac{N}{k T}\right]^{k - m}.\]</div>
+<p>The estimate exists when the counts are more spread than one chance
+for every mode would give, <span class="math notranslate nohighlight">\(k &gt; (1 - 1/T) N^2 / \sum N_i (N_i
+- 1)\)</span>; otherwise the call refuses, naming the least <code class="docutils literal notranslate"><span class="pre">k</span></code>. As <code class="docutils literal notranslate"><span class="pre">k</span></code>
+grows these are the many-modes forms.</p>
+<p><code class="docutils literal notranslate"><span class="pre">estimator=&quot;moments&quot;</span></code> (MIL-HDBK-189C section 6.3.6.7.2) matches the
+counts’ mean and mean square to the beta-binomial’s instead: with
+<span class="math notranslate nohighlight">\(\mu = N / (k T)\)</span> and <code class="docutils literal notranslate"><span class="pre">R</span></code> the counts’ variance (divisor
+<code class="docutils literal notranslate"><span class="pre">k</span></code>) over <span class="math notranslate nohighlight">\(T \mu (1 - \mu)\)</span>, <span class="math notranslate nohighlight">\(n = (T - R) / (R - 1)\)</span>;
+with many modes, <span class="math notranslate nohighlight">\(n = (T N - \sum N_i^2) / \sum N_i (N_i - 1)\)</span>.
+It exists under the same condition, and refuses counts more spread
+than any beta population gives (<code class="docutils literal notranslate"><span class="pre">R</span></code> of <code class="docutils literal notranslate"><span class="pre">T</span></code> or more).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>failures</strong> (<em>dict</em>) – Each mode seen and the number of trials it failed (whole numbers
+from 1 to <code class="docutils literal notranslate"><span class="pre">trials</span></code>). A trial may fail by several modes.</p></li>
+<li><p><strong>trials</strong> (<em>int</em>) – The trials of the test, <code class="docutils literal notranslate"><span class="pre">T</span></code>.</p></li>
+<li><p><strong>fef</strong> (<em>dict</em><em>, </em><em>optional</em>) – The fix-effectiveness factor, in [0, 1], of each mode to be fixed;
+the others are not fixed (<code class="docutils literal notranslate"><span class="pre">d_i</span> <span class="pre">=</span> <span class="pre">0</span></code>).</p></li>
+<li><p><strong>k</strong> (<em>int</em><em>, </em><em>optional</em>) – Keyword only: the number of modes in the population, seen or not,
+for the finite-<code class="docutils literal notranslate"><span class="pre">k</span></code> form; <code class="docutils literal notranslate"><span class="pre">None</span></code> (the default) for the
+many-modes form.</p></li>
+<li><p><strong>estimator</strong> (<em>str</em><em>, </em><em>optional</em>) – Keyword only: <code class="docutils literal notranslate"><span class="pre">&quot;mle&quot;</span></code> (the default) or <code class="docutils literal notranslate"><span class="pre">&quot;moments&quot;</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#surpyval.recurrent.DiscreteSteinProjection" title="surpyval.recurrent.DiscreteSteinProjection">DiscreteSteinProjection</a></p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">adpm_stein_projection</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">adpm_stein_projection</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">{</span><span class="s2">"seal"</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span> <span class="s2">"igniter"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"fin"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"fuze"</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span> <span class="n">trials</span><span class="o">=</span><span class="mi">40</span><span class="p">,</span>
+<span class="gp">... </span>    <span class="n">fef</span><span class="o">=</span><span class="p">{</span><span class="s2">"seal"</span><span class="p">:</span> <span class="mf">0.8</span><span class="p">,</span> <span class="s2">"igniter"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">,</span> <span class="s2">"fin"</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">},</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">round</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">theta</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="nb">round</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">projected_reliability</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+<span class="go">(0.721, 0.899)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">finite</span> <span class="o">=</span> <span class="n">adpm_stein_projection</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">{</span><span class="s2">"seal"</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span> <span class="s2">"igniter"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"fin"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"fuze"</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span> <span class="n">trials</span><span class="o">=</span><span class="mi">40</span><span class="p">,</span>
+<span class="gp">... </span>    <span class="n">fef</span><span class="o">=</span><span class="p">{</span><span class="s2">"seal"</span><span class="p">:</span> <span class="mf">0.8</span><span class="p">,</span> <span class="s2">"igniter"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">,</span> <span class="s2">"fin"</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">},</span> <span class="n">k</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">round</span><span class="p">(</span><span class="n">finite</span><span class="o">.</span><span class="n">theta</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="nb">round</span><span class="p">(</span><span class="n">finite</span><span class="o">.</span><span class="n">projected_reliability</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+<span class="go">(0.593, 0.899)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteSteinProjection">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">surpyval.recurrent.</span></span><span class="sig-name descname"><span class="pre">DiscreteSteinProjection</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">trials</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">modes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">DataFrame</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pseudo_trials</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">theta</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">initial_reliability</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unseen_reliability</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">projected_reliability</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">estimator</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'mle'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shape</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#surpyval.recurrent.DiscreteSteinProjection" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>The discrete AMPM-Stein projection for one-shot items (many-modes
+limit): returned by <a class="reference internal" href="#surpyval.recurrent.adpm_stein_projection" title="surpyval.recurrent.adpm_stein_projection"><code class="xref py py-func docutils literal notranslate"><span class="pre">adpm_stein_projection()</span></code></a>.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteSteinProjection.trials">
+<span class="sig-name descname"><span class="pre">trials</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteSteinProjection.trials" title="Link to this definition"></a></dt>
+<dd><p>The trials of the test, <code class="docutils literal notranslate"><span class="pre">T</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteSteinProjection.modes">
+<span class="sig-name descname"><span class="pre">modes</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteSteinProjection.modes" title="Link to this definition"></a></dt>
+<dd><p>One row per mode seen: its failures, fix-effectiveness factor,
+observed chance <code class="docutils literal notranslate"><span class="pre">N_i</span> <span class="pre">/</span> <span class="pre">T</span></code>, Stein estimate <code class="docutils literal notranslate"><span class="pre">theta</span> <span class="pre">N_i</span> <span class="pre">/</span> <span class="pre">T</span></code> and
+projected chance <code class="docutils literal notranslate"><span class="pre">(1</span> <span class="pre">-</span> <span class="pre">d_i)</span> <span class="pre">theta</span> <span class="pre">N_i</span> <span class="pre">/</span> <span class="pre">T</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>pandas.DataFrame</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteSteinProjection.pseudo_trials">
+<span class="sig-name descname"><span class="pre">pseudo_trials</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteSteinProjection.pseudo_trials" title="Link to this definition"></a></dt>
+<dd><p>The beta population’s <code class="docutils literal notranslate"><span class="pre">n</span></code> (pseudo trials) in the limit, the
+maximum likelihood estimate from the counts.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteSteinProjection.theta">
+<span class="sig-name descname"><span class="pre">theta</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteSteinProjection.theta" title="Link to this definition"></a></dt>
+<dd><p>The shrinkage factor, <span class="math notranslate nohighlight">\(T / (n + T)\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteSteinProjection.initial_reliability">
+<span class="sig-name descname"><span class="pre">initial_reliability</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteSteinProjection.initial_reliability" title="Link to this definition"></a></dt>
+<dd><p>The expected chance that a trial succeeds before any fix,
+<span class="math notranslate nohighlight">\(\exp[-m / \sum_{j=0}^{T-1} n / (n + j)]\)</span>: the population
+estimate, an alternative to the share of trials that succeeded.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteSteinProjection.unseen_reliability">
+<span class="sig-name descname"><span class="pre">unseen_reliability</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteSteinProjection.unseen_reliability" title="Link to this definition"></a></dt>
+<dd><p>The chance of no failure from a mode not seen,
+<span class="math notranslate nohighlight">\(\exp[-(1 - \theta) N / T]\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteSteinProjection.projected_reliability">
+<span class="sig-name descname"><span class="pre">projected_reliability</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteSteinProjection.projected_reliability" title="Link to this definition"></a></dt>
+<dd><p>The chance a trial succeeds once the seen modes are fixed.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteSteinProjection.k">
+<span class="sig-name descname"><span class="pre">k</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteSteinProjection.k" title="Link to this definition"></a></dt>
+<dd><p>The number of modes in the population, seen or not, for the
+finite-<code class="docutils literal notranslate"><span class="pre">k</span></code> form; <code class="docutils literal notranslate"><span class="pre">None</span></code> for the many-modes limit.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int or None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteSteinProjection.estimator">
+<span class="sig-name descname"><span class="pre">estimator</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteSteinProjection.estimator" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">&quot;mle&quot;</span></code> (maximum likelihood) or <code class="docutils literal notranslate"><span class="pre">&quot;moments&quot;</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteSteinProjection.shape">
+<span class="sig-name descname"><span class="pre">shape</span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteSteinProjection.shape" title="Link to this definition"></a></dt>
+<dd><p>With <code class="docutils literal notranslate"><span class="pre">k</span></code> modes, each mode’s chance is
+<span class="math notranslate nohighlight">\(\mathrm{Beta}(a, n - a)\)</span>: this is <code class="docutils literal notranslate"><span class="pre">a</span></code>; 0 in the
+many-modes limit.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">adpm_stein_projection</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">adpm_stein_projection</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">{</span><span class="s2">"seal"</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span> <span class="s2">"igniter"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"fin"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"fuze"</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span> <span class="n">trials</span><span class="o">=</span><span class="mi">40</span><span class="p">,</span>
+<span class="gp">... </span>    <span class="n">fef</span><span class="o">=</span><span class="p">{</span><span class="s2">"seal"</span><span class="p">:</span> <span class="mf">0.8</span><span class="p">,</span> <span class="s2">"igniter"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">,</span> <span class="s2">"fin"</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">},</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">type</span><span class="p">(</span><span class="n">result</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">projected_reliability</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+<span class="go">('DiscreteSteinProjection', 0.899)</span>
+</pre></div>
+</div>
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.DiscreteSteinProjection.projected_reliability_cb">
+<span class="sig-name descname"><span class="pre">projected_reliability_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'bootstrap'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'realised'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_boot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.DiscreteSteinProjection.projected_reliability_cb" title="Link to this definition"></a></dt>
+<dd><p>Parametric bootstrap bounds on <a class="reference internal" href="#surpyval.recurrent.DiscreteSteinProjection.projected_reliability" title="surpyval.recurrent.DiscreteSteinProjection.projected_reliability"><code class="xref py py-attr docutils literal notranslate"><span class="pre">projected_reliability</span></code></a>.</p>
+<p>In plain words: each of <code class="docutils literal notranslate"><span class="pre">n_boot</span></code> replicates runs the trials again
+on a design drawn from the fitted model, estimates the projection
+from it the same way, and compares. The model is the many-modes
+beta population at the fitted <code class="docutils literal notranslate"><span class="pre">pseudo_trials</span></code> <span class="math notranslate nohighlight">\(n\)</span> and total
+chance <span class="math notranslate nohighlight">\(c = m / \sum_{j=0}^{T-1} n / (n + j)\)</span>: the number of
+modes that fail exactly <code class="docutils literal notranslate"><span class="pre">j</span></code> of the <code class="docutils literal notranslate"><span class="pre">T</span></code> trials is a Poisson
+count of mean <span class="math notranslate nohighlight">\(c\, n \binom{T}{j} B(j, n + T - j)\)</span>, for
+<code class="docutils literal notranslate"><span class="pre">j</span></code> from 1 to <code class="docutils literal notranslate"><span class="pre">T</span></code>, and each seen mode gets a fix-effectiveness
+factor drawn from those assessed (0 for a mode not to be fixed).</p>
+<p><code class="docutils literal notranslate"><span class="pre">target=&quot;realised&quot;</span></code> (the default) bounds the chance that this
+design’s trial succeeds once its seen modes are fixed: a prediction
+interval. Each replicate also draws its design’s realised value (a
+mode seen <code class="docutils literal notranslate"><span class="pre">j</span></code> times has the chance <span class="math notranslate nohighlight">\(\mathrm{Beta}(j, n + T
+- j)\)</span>; the modes not seen are drawn exactly as a Poisson process),
+and the bounds are the estimate less the percentiles of the
+replicates’ errors, on <span class="math notranslate nohighlight">\(\ln(-\ln r)\)</span>. It closes up as the
+trials grow. <code class="docutils literal notranslate"><span class="pre">target=&quot;expected&quot;</span></code> bounds the model’s expected
+projected reliability over tests like this one (the percentiles of
+the replicates’ estimates).</p>
+<p>Held fixed: the assessed factors themselves and the number of
+trials. A replicate with no mode seen more than once is estimated
+at its limit, <span class="math notranslate nohighlight">\(\theta = 0\)</span> (no credit for the fixes), rather
+than dropped.</p>
+<p>See <a class="reference internal" href="#surpyval.recurrent.AMPMProjection.intensity_cb" title="surpyval.recurrent.AMPMProjection.intensity_cb"><code class="xref py py-meth docutils literal notranslate"><span class="pre">AMPMProjection.intensity_cb()</span></code></a> for the arguments.</p>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">adpm_stein_projection</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">adpm_stein_projection</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">{</span><span class="s2">"seal"</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span> <span class="s2">"igniter"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"fin"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"fuze"</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span> <span class="n">trials</span><span class="o">=</span><span class="mi">40</span><span class="p">,</span>
+<span class="gp">... </span>    <span class="n">fef</span><span class="o">=</span><span class="p">{</span><span class="s2">"seal"</span><span class="p">:</span> <span class="mf">0.8</span><span class="p">,</span> <span class="s2">"igniter"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">,</span> <span class="s2">"fin"</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">},</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">result</span><span class="o">.</span><span class="n">projected_reliability_cb</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">bound</span><span class="o">=</span><span class="s2">"lower"</span><span class="p">,</span> <span class="n">random_state</span><span class="o">=</span><span class="mi">1</span>
+<span class="gp">... </span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+<span class="go">np.float64(0.736)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="discrete_growth.html" class="btn btn-neutral float-left" title="Discrete (Success/Fail) Reliability Growth" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="jelinski_moranda.html" class="btn btn-neutral float-right" title="Jelinski-Moranda" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

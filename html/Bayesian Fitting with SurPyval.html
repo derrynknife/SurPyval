@@ -1,0 +1,1701 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bayesian Fitting with SurPyval &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="_static/thebelab.css" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="_static/copybutton.js?v=30646c52"></script>
+      <script src="_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Pooling Rates Across Sources" href="Pooling%20Rates%20Across%20Sources.html" />
+    <link rel="prev" title="Hazard Ratio" href="Hazard%20Ratio.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="index.html">
+            
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Bayesian Fitting with SurPyval</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#few-failures-and-a-belief-about-the-shape">Few failures and a belief about the shape</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#a-belief-about-a-b-life">A belief about a B-life</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#last-year-s-fleet-as-the-prior-for-a-new-design">Last year’s fleet as the prior for a new design</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#as-data-arrive">As data arrive</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#comparing-fits-waic-and-leave-one-out">Comparing fits: WAIC and leave-one-out</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#many-parameters-the-laplace-approximation">Many parameters: the Laplace approximation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#flexible-families-a-prior-on-the-shape">Flexible families: a prior on the shape</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#regression-a-prior-on-an-effect">Regression: a prior on an effect</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#cured-fractions-and-mixtures">Cured fractions and mixtures</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#an-activation-energy-from-the-literature">An activation energy from the literature</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#beliefs-about-a-life-earlier-fits-and-checks">Beliefs about a life, earlier fits, and checks</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#reliability-growth-and-repairable-systems-crow-amsaa-and-the-hpp">Reliability growth and repairable systems: Crow-AMSAA and the HPP</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#other-intensities-covariates-and-failure-causes">Other intensities, covariates and failure causes</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#repairable-systems-how-good-is-a-repair">Repairable systems: how good is a repair?</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#degradation-processes-wiener-and-gamma">Degradation processes: Wiener and gamma</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#competing-risks-and-multi-state-models">Competing risks and multi-state models</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-every-bayesian-fit-reports">What every Bayesian fit reports</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#priors-the-helpers-and-their-dangers">Priors: the helpers, and their dangers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#the-formulas">The formulas</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Bayesian Fitting with SurPyval</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/Bayesian Fitting with SurPyval.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="bayesian-fitting-with-surpyval">
+<h1>Bayesian Fitting with SurPyval<a class="headerlink" href="#bayesian-fitting-with-surpyval" title="Link to this heading"></a></h1>
+<p>With plenty of failures, the data say what a life distribution is. With
+three failures they say much less, but the engineer, the clinician or the
+manufacturer often knows more than the data show: “wear-out, a Weibull
+shape of about 2”, “a B10 of around 5,000 hours”, “it is the same design
+as last year’s fleet”. A Bayesian fit puts that knowledge, the <strong>prior</strong>,
+together with the data, by Bayes’ rule, and gives back a model that is
+used like any other SurPyval model.</p>
+<p><code class="docutils literal notranslate"><span class="pre">Weibull.fit_bayes(x,</span> <span class="pre">c,</span> <span class="pre">priors=...)</span></code> takes the data exactly as
+<code class="docutils literal notranslate"><span class="pre">Weibull.fit</span></code> does (any censoring, truncation, counts and intervals) and
+returns a <a class="reference internal" href="surpyval.bayes.html#surpyval.bayes.BayesianParametric" title="surpyval.bayes.BayesianParametric"><code class="xref py py-class docutils literal notranslate"><span class="pre">BayesianParametric</span></code></a>:</p>
+<ul class="simple">
+<li><p>its <code class="docutils literal notranslate"><span class="pre">sf</span></code>, <code class="docutils literal notranslate"><span class="pre">ff</span></code>, <code class="docutils literal notranslate"><span class="pre">df</span></code>, <code class="docutils literal notranslate"><span class="pre">hf</span></code>, <code class="docutils literal notranslate"><span class="pre">Hf</span></code>, <code class="docutils literal notranslate"><span class="pre">qf</span></code>, <code class="docutils literal notranslate"><span class="pre">mean</span></code> and
+<code class="docutils literal notranslate"><span class="pre">random</span></code> describe <strong>the life of the next unit</strong>, with the uncertainty
+about the parameters averaged in (the <em>posterior predictive</em>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cri</span></code>, <code class="docutils literal notranslate"><span class="pre">quantile_cri</span></code>, <code class="docutils literal notranslate"><span class="pre">mean_cri</span></code> and <code class="docutils literal notranslate"><span class="pre">param_cri</span></code> say <strong>how sure
+we are</strong>: credible intervals, read as “there is a 95% chance the B10
+lies between these two values, given the prior and the data”.</p></li>
+</ul>
+<p>A credible interval is not a confidence interval. A confidence interval is
+a statement about the method (95% of such intervals contain the truth); a
+credible interval is a statement about this parameter, given what was
+believed and what was seen. A Bayesian model’s <code class="docutils literal notranslate"><span class="pre">cb</span></code> refuses and points to
+<code class="docutils literal notranslate"><span class="pre">cri</span></code>.</p>
+<section id="few-failures-and-a-belief-about-the-shape">
+<h2>Few failures and a belief about the shape<a class="headerlink" href="#few-failures-and-a-belief-about-the-shape" title="Link to this heading"></a></h2>
+<p>Forty pump seals: three have failed, at 2,100, 3,400 and 4,050 hours, and
+37 are still running. The seals wear out, and from the manufacturer’s data
+and experience the Weibull shape is “about 2, somewhere between 1.5 and
+3”.</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">2100</span><span class="p">,</span> <span class="mi">3400</span><span class="p">,</span> <span class="mi">4050</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">1500</span><span class="p">,</span> <span class="mi">6000</span><span class="p">,</span> <span class="mi">37</span><span class="p">)]</span>
+<span class="n">c</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="mi">37</span><span class="p">)]</span>
+
+<span class="n">mle</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">mle</span><span class="o">.</span><span class="n">param_cb</span><span class="p">(</span><span class="s2">"beta"</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>[0.99 6.5 ]
+</pre></div>
+</div>
+</div>
+</div>
+<p>With three failures, the maximum-likelihood fit’s 95% confidence interval
+on the shape runs from about 1 to 6.5: the data alone can hardly tell
+early failures from wear-out.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>Say what is believed, and fit:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">belief</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"beta"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">around</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">between</span><span class="o">=</span><span class="p">(</span><span class="mf">1.5</span><span class="p">,</span> <span class="mi">3</span><span class="p">))}</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">priors</span><span class="o">=</span><span class="n">belief</span><span class="p">,</span> <span class="n">unit</span><span class="o">=</span><span class="s2">"hours"</span><span class="p">)</span>
+<span class="n">model</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>Weibull: Bayesian fit, 40 items (3 failed, 37 running)
+Prior:      alpha: no prior given; flat on the log scale (the data alone identify it)
+            beta about 2 (90% between 1.5 and 3), read as LogNormal(median 2.121, 90% between 1.5 and 3)
+Posterior       median   95% credible interval
+  alpha         14,410   8,296 - 39,030
+  beta           2.091   1.416 - 3.059
+B10 life         4,919 hours   3,015 - 10,420 hours
+Mean life       12,800 hours   7,383 - 35,120 hours
+Compared with the maximum-likelihood fit: alpha 11,230 (95% CI 4,296-29,330); beta 2.534 (95% CI 0.9873-6.504);
+alpha came from the data alone, the prior narrowed beta's interval by about 70%.
+Computed exactly on two offset 90 x 76 grids (integration error &lt; 0.07%).
+Unit : hours
+</pre></div>
+</div>
+</div>
+</div>
+<p>The summary reads from the top: the data, the priors as they were built
+(“about 2, 90% between 1.5 and 3” is a LogNormal whose 5% and 95% points
+are 1.5 and 3), the posterior’s medians and 95% credible intervals, the
+B10 life and the mean life with theirs, and what the prior did: it
+narrowed the shape’s interval by about 70% against the maximum-likelihood
+interval, while the scale, which was given no prior, came from the data
+alone. The last line says how it was computed (below).</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>The model answers the usual questions. The chance that a new seal
+survives 5,000 hours, with the 95% credible interval on that reliability:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">sf</span><span class="p">(</span><span class="mi">5000</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="n">model</span><span class="o">.</span><span class="n">cri</span><span class="p">(</span><span class="mi">5000</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>0.887 [0.744 0.975]
+</pre></div>
+</div>
+</div>
+</div>
+<p>The B10 life comes in two forms, and they answer different questions:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">qf</span><span class="p">(</span><span class="mf">0.1</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>               <span class="c1"># 10% of new seals fail by</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">quantile_cri</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">point</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>  <span class="c1"># our best B10</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">quantile_cri</span><span class="p">(</span><span class="mf">0.1</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>    <span class="c1"># its 95% credible interval</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>4698.0
+4919.0
+[ 3015. 10423.]
+</pre></div>
+</div>
+</div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">qf(0.1)</span></code> is the age by which 10% of new seals will have failed, all
+things considered: the uncertainty in the parameters is averaged in, which
+spreads the distribution and pulls its early quantiles in. It is what a
+spares forecast or a reliability block diagram needs. <code class="docutils literal notranslate"><span class="pre">quantile_cri</span></code>
+is about the population’s B10 itself: its posterior median, the single
+best guess, and the interval it lies in. With few failures the two differ
+(here about 4,700 against 4,900 hours).</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">model.plot()</span></code> draws the data on Weibull paper with the predictive
+curve, its credible band and, dashed, the maximum-likelihood fit, so what
+the prior did is visible at a glance; <code class="docutils literal notranslate"><span class="pre">model.plot_posterior()</span></code> draws
+each parameter’s prior and posterior, and their joint contours.</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ax</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">plot</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<img alt="_images/Bayesian%20Fitting%20with%20SurPyval_7_0.png" src="_images/Bayesian%20Fitting%20with%20SurPyval_7_0.png" />
+</div>
+</div>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">fig</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">plot_posterior</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<img alt="_images/Bayesian%20Fitting%20with%20SurPyval_8_0.png" src="_images/Bayesian%20Fitting%20with%20SurPyval_8_0.png" />
+</div>
+</div>
+</section>
+<section id="a-belief-about-a-b-life">
+<h2>A belief about a B-life<a class="headerlink" href="#a-belief-about-a-b-life" title="Link to this heading"></a></h2>
+<p>People seldom think in shapes and scales. “Our B10 is around 5,000 hours;
+we’d be surprised if it were under 3,000 or over 8,000. And it wears out.”
+<code class="docutils literal notranslate"><span class="pre">prior.on_quantities</span></code> takes the belief as said, one statement for each
+free parameter:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">belief</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">on_quantities</span><span class="p">(</span>
+    <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="p">,</span>
+    <span class="n">B10</span><span class="o">=</span><span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">around</span><span class="p">(</span><span class="mi">5000</span><span class="p">,</span> <span class="n">between</span><span class="o">=</span><span class="p">(</span><span class="mi">3000</span><span class="p">,</span> <span class="mi">8000</span><span class="p">)),</span>
+    <span class="n">beta</span><span class="o">=</span><span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">between</span><span class="p">(</span><span class="mf">1.2</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+<span class="p">)</span>
+<span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">check</span><span class="p">(</span><span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="p">,</span> <span class="n">belief</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>What the prior says before any data (Weibull)
+                  median   90% prior interval
+  B1               1,633   612.6 - 3,361
+  B10              4,899   2,999 - 7,999
+  B50             11,890   6,166 - 27,320
+  mean            12,510   6,222 - 33,810
+  alpha           14,050   6,924 - 36,260
+  beta             2.191   1.2 - 4
+</pre></div>
+</div>
+</div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">prior.check</span></code> shows what the prior says before any data, in the terms
+people use. Here its B10 is between 3,000 and 8,000 hours with 90%
+probability, as said, and so the prior is exactly the belief: SurPyval
+carries the density of the B10 and the shape to the Weibull’s parameters
+by the change of variables, with nothing approximated. Run it on any
+prior: a “vague” prior often says something nobody believes (a LogNormal
+with a spread of 10 on alpha puts B10 anywhere from a nanosecond to
+geological time).</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">priors</span><span class="o">=</span><span class="n">belief</span><span class="p">,</span> <span class="n">unit</span><span class="o">=</span><span class="s2">"hours"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>Weibull: Bayesian fit, 40 items (3 failed, 37 running)
+Prior:      on quantities: B10 about 5,000 (90% between 3,000 and 8,000); beta 90% between 1.2 and 4
+Posterior       median   95% credible interval
+  alpha         13,730   7,886 - 36,640
+  beta           2.169   1.192 - 3.774
+B10 life         4,837 hours   3,343 - 7,451 hours
+Mean life       12,190 hours   7,084 - 34,240 hours
+Compared with the maximum-likelihood fit: alpha 11,230 (95% CI 4,296-29,330); beta 2.534 (95% CI 0.9873-6.504);
+alpha came mostly from the data, the prior narrowed beta's interval by about 53%.
+Computed exactly on two offset 179 x 155 grids (integration error &lt; 0.03%).
+Unit : hours
+</pre></div>
+</div>
+</div>
+</div>
+<p>The same works with the reliability at a time (<code class="docutils literal notranslate"><span class="pre">R_at={2000:</span>
+<span class="pre">sp.prior.between(0.9,</span> <span class="pre">0.99)}</span></code>), with the mean or median, or with any
+quantile (<code class="docutils literal notranslate"><span class="pre">quantile={0.5:</span> <span class="pre">...}</span></code>).</p>
+</section>
+<section id="last-year-s-fleet-as-the-prior-for-a-new-design">
+<h2>Last year’s fleet as the prior for a new design<a class="headerlink" href="#last-year-s-fleet-as-the-prior-for-a-new-design" title="Link to this heading"></a></h2>
+<p>Last year’s fleet of 60 units gave a good Weibull fit. This year’s units
+are a new design, so far with two failures among 20:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">last_year</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">random</span><span class="p">(</span><span class="mi">60</span><span class="p">,</span> <span class="mi">9000</span><span class="p">,</span> <span class="mf">1.8</span><span class="p">,</span>
+                                             <span class="n">random_state</span><span class="o">=</span><span class="mi">2025</span><span class="p">))</span>
+<span class="n">x_new</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">3900</span><span class="p">,</span> <span class="mi">6100</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="mi">5000</span><span class="p">,</span> <span class="mi">18</span><span class="p">)]</span>
+<span class="n">c_new</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="mi">18</span><span class="p">)]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x_new</span><span class="p">,</span> <span class="n">c_new</span><span class="p">)</span><span class="o">.</span><span class="n">param_cb</span><span class="p">(</span><span class="s2">"beta"</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>[ 3.6 19.6]
+</pre></div>
+</div>
+</div>
+</div>
+<p>Two failures say little: the maximum-likelihood shape’s interval runs
+from about 3.6 to 20. The new design is similar, but not the same, so the
+old fleet is counted as half as much evidence:</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">prior</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">from_model</span><span class="p">(</span><span class="n">last_year</span><span class="p">,</span> <span class="n">weight</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>
+<span class="n">new</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span><span class="n">x_new</span><span class="p">,</span> <span class="n">c_new</span><span class="p">,</span> <span class="n">priors</span><span class="o">=</span><span class="n">prior</span><span class="p">)</span>
+<span class="n">new</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>Weibull: Bayesian fit, 20 items (2 failed, 18 running)
+Prior:      from an earlier Weibull fit (alpha 10,620, beta 1.995), weight 0.5
+Posterior       median   95% credible interval
+  alpha         10,720   8,986 - 12,800
+  beta           2.098   1.632 - 2.692
+B10 life         3,662   2,502 - 5,077
+Mean life        9,511   7,979 - 11,360
+Compared with the maximum-likelihood fit: alpha 5,919 (95% CI 4,957-7,068); beta 8.357 (95% CI 3.569-19.57);
+the prior moved alpha outside the maximum-likelihood interval, the prior moved beta outside the maximum-likelihood interval.
+Computed exactly on two offset 69 x 76 grids (integration error &lt; 0.09%).
+</pre></div>
+</div>
+</div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">from_model</span></code> takes the old fit’s estimates and their covariance (how
+sure they were and how they move together), so a fit from 60 failures
+counts for a lot and one from five for little; <code class="docutils literal notranslate"><span class="pre">weight</span></code> discounts it
+(0.5 counts it as half the evidence) and <code class="docutils literal notranslate"><span class="pre">widen</span></code> loosens it further; and
+<code class="docutils literal notranslate"><span class="pre">param=&quot;beta&quot;</span></code> takes only one parameter’s prior from it. The weight is a
+judgement: try two and compare. Where the old data are at hand,
+<code class="docutils literal notranslate"><span class="pre">prior.from_data(x_old,</span> <span class="pre">c_old,</span> <span class="pre">weight=0.5)</span></code> uses their likelihood itself
+(a <em>power prior</em>), which is exact, and better with few old failures. A
+model known only by its numbers (a handbook, a data sheet) is
+<code class="docutils literal notranslate"><span class="pre">prior.from_params(sp.Weibull,</span> <span class="pre">[9000,</span> <span class="pre">1.8],</span> <span class="pre">within=0.2)</span></code>: each within
+about 20%.</p>
+<p>Is the new design’s B10 longer than the old one’s?</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">new</span><span class="o">.</span><span class="n">compare_to</span><span class="p">(</span><span class="n">last_year</span><span class="p">,</span> <span class="n">on</span><span class="o">=</span><span class="s2">"qf"</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="mf">0.10</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>There is a 60.1% chance that this model's 10% quantile (B10 life) is greater than the other's.
+Assumption: the other model's estimate taken as normal on the log scale with its delta-method standard error (its large-sample posterior under a flat prior), independent of this posterior.
+</pre></div>
+</div>
+</div>
+</div>
+<p>The answer is a probability, with the assumption it rests on.</p>
+</section>
+<section id="as-data-arrive">
+<h2>As data arrive<a class="headerlink" href="#as-data-arrive" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">update</span></code> adds data to a Bayesian fit. It keeps the original prior and
+all the data, so updating in steps gives exactly the posterior of fitting
+everything at once:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">first</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span><span class="n">x</span><span class="p">[:</span><span class="mi">20</span><span class="p">],</span> <span class="n">c</span><span class="p">[:</span><span class="mi">20</span><span class="p">],</span> <span class="n">priors</span><span class="o">=</span><span class="p">{</span>
+    <span class="s2">"beta"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">around</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">between</span><span class="o">=</span><span class="p">(</span><span class="mf">1.5</span><span class="p">,</span> <span class="mi">3</span><span class="p">))})</span>
+<span class="n">both</span> <span class="o">=</span> <span class="n">first</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="mi">20</span><span class="p">:],</span> <span class="n">c</span><span class="p">[</span><span class="mi">20</span><span class="p">:])</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">allclose</span><span class="p">(</span><span class="n">both</span><span class="o">.</span><span class="n">params</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">params</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>True
+</pre></div>
+</div>
+</div>
+</div>
+<p>Units that were running at the last update and are still running (or have
+since failed) are the same units: pass the current records with
+<code class="docutils literal notranslate"><span class="pre">replace=True</span></code>, so that no unit counts twice.</p>
+</section>
+<section id="comparing-fits-waic-and-leave-one-out">
+<h2>Comparing fits: WAIC and leave-one-out<a class="headerlink" href="#comparing-fits-waic-and-leave-one-out" title="Link to this heading"></a></h2>
+<p>Which belief predicts the seals better: wear-out (the shape about 2),
+random failures (an Exponential), or early failures (a shape below 1)?
+AIC compares maximum-likelihood fits and ignores the priors. For Bayesian
+fits the question is how well each predicts a seal it has not seen,
+averaged over its posterior: the <em>expected log predictive density</em>
+(<code class="docutils literal notranslate"><span class="pre">elpd</span></code>), estimated by leaving out each unit in turn (<code class="docutils literal notranslate"><span class="pre">loo()</span></code>) or by
+WAIC (<code class="docutils literal notranslate"><span class="pre">waic()</span></code>). Higher is better; <code class="docutils literal notranslate"><span class="pre">ic</span></code> is <code class="docutils literal notranslate"><span class="pre">-2</span> <span class="pre">elpd</span></code>, on AIC’s
+scale.</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">random</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Exponential</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">priors</span><span class="o">=</span><span class="p">{</span><span class="s2">"failure_rate"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">between</span><span class="p">(</span><span class="mf">1e-6</span><span class="p">,</span> <span class="mf">1e-3</span><span class="p">)})</span>
+<span class="n">early</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">priors</span><span class="o">=</span><span class="p">{</span><span class="s2">"beta"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">around</span><span class="p">(</span><span class="mf">0.8</span><span class="p">,</span> <span class="n">between</span><span class="o">=</span><span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">1.2</span><span class="p">))})</span>
+<span class="n">comparison</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">bayes</span><span class="o">.</span><span class="n">compare</span><span class="p">(</span>
+    <span class="p">{</span><span class="s2">"wear-out"</span><span class="p">:</span> <span class="n">model</span><span class="p">,</span> <span class="s2">"random"</span><span class="p">:</span> <span class="n">random</span><span class="p">,</span> <span class="s2">"early"</span><span class="p">:</span> <span class="n">early</span><span class="p">})</span>
+<span class="n">comparison</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>Comparison by LOO
+                elpd       se       p  elpd_diff  se_diff
+wear-out      -35.54    18.23    1.28       0.00      nan
+random        -36.44    18.69    0.99      -0.90     0.73
+early         -37.09    19.13    1.31      -1.54     1.11
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>Wear-out comes first, but by less than one and a half standard errors of
+the difference from random failures: three failures cannot tell the two
+apart. Read <code class="docutils literal notranslate"><span class="pre">se_diff</span></code>, not <code class="docutils literal notranslate"><span class="pre">se</span></code>: each fit’s own standard error is
+large (the three failures and 37 survivors predict very differently),
+but the fits are scored on the same seals, and the paired difference
+cancels most of it.</p>
+<p>Every row counts through its own likelihood term (a survivor’s
+probability of surviving, an interval’s probability, a truncated row’s
+term over the probability of its window), and a row with count <code class="docutils literal notranslate"><span class="pre">n</span></code> is
+<code class="docutils literal notranslate"><span class="pre">n</span></code> units. Each fit is scored from its one posterior, without
+refitting, by <span class="math notranslate nohighlight">\(p(y_i \mid y_{-i}) = 1 / E[1 / p(y_i \mid \theta)]\)</span>:</p>
+<ul class="simple">
+<li><p>a conjugate fit in closed form, exactly;</p></li>
+<li><p>a grid fit by the grid’s quadrature. <code class="docutils literal notranslate"><span class="pre">edge</span></code> is each row’s
+share of its leave-one-out posterior in the grid’s outermost cells, and
+<code class="docutils literal notranslate"><span class="pre">loo()</span></code> warns above 0.001: without that row the data say much less,
+and the grid, laid for the full posterior, may not hold it;</p></li>
+<li><p>a Laplace fit’s draws, and draws from another sampler
+(<code class="docutils literal notranslate"><span class="pre">from_draws</span></code>), by Pareto-smoothed
+importance sampling (Vehtari, Gelman and Gabry, 2017; Vehtari, Simpson,
+Gelman, Yao and Gabry, 2024), as R’s <code class="docutils literal notranslate"><span class="pre">loo</span></code> and ArviZ do, taking the
+draws as independent. <code class="docutils literal notranslate"><span class="pre">pareto_k</span></code> is each row’s diagnostic, and
+<code class="docutils literal notranslate"><span class="pre">loo()</span></code> warns, counting the rows, above
+<span class="math notranslate nohighlight">\(\min(1 - 1/\log_{10} S, 0.7)\)</span> for <span class="math notranslate nohighlight">\(S\)</span> draws.</p></li>
+</ul>
+<p>WAIC is <span class="math notranslate nohighlight">\(\mathrm{lppd} - p_\mathrm{WAIC}\)</span>, with
+<span class="math notranslate nohighlight">\(p_\mathrm{WAIC}\)</span> the posterior variance of each row’s
+log-likelihood; it warns when a row’s term is above 0.4, where it is
+unreliable and <code class="docutils literal notranslate"><span class="pre">loo()</span></code> is the better estimate. The standard errors are
+<span class="math notranslate nohighlight">\(\sqrt{N}\)</span> times the standard deviation of the units’ values (with
+divisor <span class="math notranslate nohighlight">\(N - 1\)</span>, as R’s <code class="docutils literal notranslate"><span class="pre">loo</span></code>).</p>
+</section>
+<section id="many-parameters-the-laplace-approximation">
+<h2>Many parameters: the Laplace approximation<a class="headerlink" href="#many-parameters-the-laplace-approximation" title="Link to this heading"></a></h2>
+<p>The grid computes the posterior exactly, but only for one to three free
+parameters: a grid in more dimensions needs too many points. Past three
+(an offset and a limited-failure proportion on a Weibull, say), and
+whenever <code class="docutils literal notranslate"><span class="pre">method=&quot;laplace&quot;</span></code> is asked for, SurPyval uses the <em>Laplace
+approximation</em>.</p>
+<p><strong>What it is, in words.</strong> Find the single most probable set of parameter
+values (the peak of the posterior), measure how quickly the posterior
+falls away from that peak in every direction, and take the posterior to
+be the bell-shaped (normal) distribution with that centre and that
+spread. It is done where posteriors are closest to bell-shaped: on the
+log of a positive parameter and the logit of a proportion. Every
+interval and prediction is then carried back to the parameters’ own
+scales, so a shape’s interval is still above zero and a proportion’s is
+still between 0 and 1.</p>
+<p><strong>The answer does not depend on your units.</strong> The search for the peak
+(for the grid and for the Laplace approximation alike) measures each
+parameter in units of its own uncertainty: the maximum-likelihood
+standard error along that parameter’s axis, and for a regression
+coefficient one over its covariate’s spread. So lives in hours or in
+millionths of an hour, or a covariate in grams or tonnes, give the same
+posterior, carried into the new units: in SurPyval’s tests, times
+multiplied by 1e-6 to 1e6 change no survival probability or interval by
+more than one part in a million. Only the search’s steps use these
+units: a prior still means what it says in the units of your data.</p>
+<p><strong>When it is good.</strong> With a moderate or large amount of data, a
+posterior is close to normal on that scale, and the approximation is
+then close to the exact answer: in SurPyval’s tests, 100 Weibull lives
+(30% censored) give means and 90% interval ends within 0.2 standard
+deviations of the grid’s exact ones, and an Exponential’s interval moves
+to within 1% of the exact (conjugate) one by 1,000 lives.</p>
+<p><strong>When it is not.</strong> With very few failures, or a parameter pressed
+against a bound (an offset near the first failure, a proportion near 1),
+the posterior is skewed, and a symmetric bell misses one of its tails.
+Then use the grid (up to three free parameters, exact), or sample the
+exact posterior with PyMC through <code class="xref py py-mod docutils literal notranslate"><span class="pre">surpyval.pymc</span></code>.</p>
+<p><strong>How it checks itself.</strong> Every Laplace fit compares the exact posterior
+with its normal at 4,096 points drawn from the normal: where the ratio
+of the two has a heavy tail, the normal is missing mass. The heaviness of
+that tail is the <em>Pareto k</em> (<code class="docutils literal notranslate"><span class="pre">model.diagnostics[&quot;pareto_k&quot;]</span></code>, also in
+the summary and in <code class="docutils literal notranslate"><span class="pre">diagnose()</span></code>): below 0.5 the approximation is good,
+up to 0.7 usable, and above 0.7 poor, and the fit warns. A skewed
+posterior can still give a moderate k, so there is a second check: how
+far reweighting the draws towards the exact posterior (below) would move
+each parameter’s 2.5%, 50% and 97.5% points. Past 10% of the 95%
+interval’s width (<code class="docutils literal notranslate"><span class="pre">diagnostics[&quot;shift&quot;]</span></code>) the fit warns and names the
+point. The draws come from a scrambled Sobol sequence with a fixed seed,
+so a fit gives the same numbers on every run.</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">x4</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">random</span><span class="p">(</span><span class="mi">150</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">random_state</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span> <span class="o">+</span> <span class="mi">50</span>
+<span class="n">c4</span> <span class="o">=</span> <span class="p">(</span><span class="n">x4</span> <span class="o">&gt;</span> <span class="mi">170</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="n">four</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">x4</span><span class="p">,</span> <span class="mi">170</span><span class="p">),</span> <span class="n">c4</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">lfp</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">priors</span><span class="o">=</span><span class="p">{</span><span class="s2">"beta"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">between</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+            <span class="s2">"lfp_p"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">between</span><span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.99</span><span class="p">)})</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">four</span><span class="o">.</span><span class="n">method</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">four</span><span class="o">.</span><span class="n">diagnostics</span><span class="p">[</span><span class="s2">"pareto_k"</span><span class="p">],</span> <span class="mi">2</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">four</span><span class="o">.</span><span class="n">param_cri</span><span class="p">(</span><span class="s2">"gamma"</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>laplace 0.61
+[ 5.  51.3]
+</pre></div>
+</div>
+<div class="stderr docutils container">
+<pre class="stderr literal-block">/tmp/ipykernel_2540/3034626192.py:3: UserWarning: The Laplace approximation is off for this fit: reweighting its draws towards the exact posterior moves lfp_p's 2.5% point by 28% of its 95% interval's width (more than 10%), so the posterior is skewed on the parameters' log scale. Refit with importance=True, which corrects it, or use PyMC through surpyval.pymc for the exact posterior.
+  four = sp.Weibull.fit_bayes(
+</pre>
+</div>
+</div>
+</div>
+<p><strong>A correction.</strong> <code class="docutils literal notranslate"><span class="pre">importance=True</span></code> reweights the normal’s draws
+towards the exact posterior (Pareto-smoothed importance sampling: each
+draw weighted by the ratio of the exact density to the normal’s, the
+largest ratios smoothed). It costs nothing more than the check, and in
+the tests it brings a two-parameter fit’s means and interval ends to
+within 0.01 standard deviations of the grid’s. It is used only where the
+Pareto k is at most 0.7; above that the weights cannot be trusted
+either, and the fit says so.</p>
+<p><strong>The formulas.</strong> With <span class="math notranslate nohighlight">\(\phi\)</span> the free parameters on the
+unconstrained scale and <span class="math notranslate nohighlight">\(\ell(\phi) = \log p(\phi) + \log
+L(\phi)\)</span> the log posterior there (the prior including the change of
+scale), the approximation is</p>
+<div class="math notranslate nohighlight">
+\[p(\phi \mid D) \approx \mathcal{N}\left(\hat\phi,\,
+\left[-\nabla^2 \ell(\hat\phi)\right]^{-1}\right),
+\qquad \hat\phi = \arg\max \ell(\phi),\]</div>
+<p>the Hessian by central differences. A plain Laplace fit’s parameter
+quantiles are the normal’s own, exactly; functions of the parameters
+(<code class="docutils literal notranslate"><span class="pre">sf</span></code>, a B-life) are averaged over the draws. The log evidence is
+<span class="math notranslate nohighlight">\(\ell(\hat\phi) + \tfrac{d}{2}\log 2\pi + \tfrac12 \log
+|\Sigma|\)</span>, or, reweighted, the importance-sampling estimate
+<span class="math notranslate nohighlight">\(\log \tfrac1S \sum_s e^{\ell(\phi_s)} / q(\phi_s)\)</span>. The
+Pareto k is that of Yao, Vehtari, Simpson and Gelman (2018), “Yes, but
+did it work?: evaluating variational inference”.</p>
+</section>
+<section id="flexible-families-a-prior-on-the-shape">
+<h2>Flexible families: a prior on the shape<a class="headerlink" href="#flexible-families-a-prior-on-the-shape" title="Link to this heading"></a></h2>
+<p>The <code class="docutils literal notranslate"><span class="pre">GeneralizedGamma</span></code> and the <code class="docutils literal notranslate"><span class="pre">GeneralizedF</span></code> hold the Weibull, the
+lognormal and the gamma (and the <code class="docutils literal notranslate"><span class="pre">GeneralizedF</span></code> the log-logistic) as
+members, so their extra shapes say <em>which kind</em> of distribution the data
+look like. That is exactly what a moderate sample hardly pins down: far
+out along <code class="docutils literal notranslate"><span class="pre">Q</span></code> (or as <code class="docutils literal notranslate"><span class="pre">P</span></code> grows) the likelihood flattens towards a
+limit of the family instead of falling away, and with every parameter
+flat the posterior has no finite mass. <code class="docutils literal notranslate"><span class="pre">fit_bayes</span></code> refuses such a fit
+and says so, rather than return an interval that only reflects where
+the grid stopped.</p>
+<p>The remedy is a weakly informative prior on the shape alone: one that
+says “somewhere near the familiar members” without choosing between
+them. For the <code class="docutils literal notranslate"><span class="pre">GeneralizedGamma</span></code>, <code class="docutils literal notranslate"><span class="pre">Q</span></code> from a <code class="docutils literal notranslate"><span class="pre">Normal(0,</span> <span class="pre">1)</span></code> puts
+the lognormal (<code class="docutils literal notranslate"><span class="pre">Q</span> <span class="pre">=</span> <span class="pre">0</span></code>), the Weibull and the gamma (<code class="docutils literal notranslate"><span class="pre">Q</span> <span class="pre">=</span> <span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">Q</span> <span class="pre">=</span>
+<span class="pre">sigma</span></code>) well inside its range and anything past <code class="docutils literal notranslate"><span class="pre">|Q|</span> <span class="pre">=</span> <span class="pre">2</span></code> in its
+tails; <code class="docutils literal notranslate"><span class="pre">mu</span></code> and <code class="docutils literal notranslate"><span class="pre">sigma</span></code> can stay flat, as the data fix them.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
+
+<span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">746</span><span class="p">)</span>
+<span class="n">true</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">GeneralizedGamma</span><span class="o">.</span><span class="n">from_params</span><span class="p">([</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.7</span><span class="p">])</span>
+<span class="n">t</span> <span class="o">=</span> <span class="n">true</span><span class="o">.</span><span class="n">qf</span><span class="p">(</span><span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mi">60</span><span class="p">))</span>
+<span class="n">cens</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">60</span><span class="p">)</span>
+<span class="n">x</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">cens</span><span class="p">),</span> <span class="p">(</span><span class="n">cens</span> <span class="o">&lt;</span> <span class="n">t</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">GeneralizedGamma</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">,</span> <span class="n">priors</span><span class="o">=</span><span class="p">{</span><span class="s2">"Q"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">Normal</span><span class="o">.</span><span class="n">from_params</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">])})</span>
+</pre></div>
+</div>
+<p>On these 60 lives (52% censored) <code class="docutils literal notranslate"><span class="pre">Q</span></code> has a 95% credible interval of
+-0.009 to 1.56, against the maximum-likelihood -0.015 to 1.44: the
+prior only stops the tails, and the summary reports that <code class="docutils literal notranslate"><span class="pre">Q</span></code> “came
+mostly from the data”. The grid is exact here (three parameters) and
+takes about ten seconds.</p>
+<p>For the <code class="docutils literal notranslate"><span class="pre">GeneralizedF</span></code> give <code class="docutils literal notranslate"><span class="pre">P</span></code> a prior as well, as a range on its
+own scale, for example <code class="docutils literal notranslate"><span class="pre">sp.prior.between(0.05,</span> <span class="pre">5)</span></code>. On 100 lives from
+<code class="docutils literal notranslate"><span class="pre">GeneralizedF(2,</span> <span class="pre">0.5,</span> <span class="pre">0.5,</span> <span class="pre">1)</span></code> (27% censored, drawn as above with
+censoring times up to 25) and <code class="docutils literal notranslate"><span class="pre">Q</span></code> from <code class="docutils literal notranslate"><span class="pre">Normal(0,</span> <span class="pre">1)</span></code>, a flat <code class="docutils literal notranslate"><span class="pre">P</span></code>
+gets an interval of 0.006 to 26 (maximum likelihood: 1e-4 to 530),
+because the likelihood is nearly as high at the generalised gamma edge
+(<code class="docutils literal notranslate"><span class="pre">P</span></code> near 0) as anywhere; with the range it is 0.053 to 4.1. Four
+parameters are past the grid, so the fit is the Laplace approximation,
+and its Pareto k says how far to trust it: 0.86 with <code class="docutils literal notranslate"><span class="pre">P</span></code> flat (poor),
+0.56 with the range. (<code class="docutils literal notranslate"><span class="pre">surpyval.pymc</span></code> has no <code class="docutils literal notranslate"><span class="pre">GeneralizedF</span></code> yet: it
+needs an incomplete beta function, which torch, whose families are kept
+the same as PyMC’s, does not have.)</p>
+</section>
+<section id="regression-a-prior-on-an-effect">
+<h2>Regression: a prior on an effect<a class="headerlink" href="#regression-a-prior-on-an-effect" title="Link to this heading"></a></h2>
+<p>Small accelerated tests are where a prior on an effect matters most. A
+power-law life model says the life falls as the voltage to a power
+<code class="docutils literal notranslate"><span class="pre">n</span></code>; past tests of the same insulation put <code class="docutils literal notranslate"><span class="pre">n</span></code> near -2, give or take
+0.5. Fifteen units at three voltages, and the life at the use voltage of
+10 with its credible interval:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.life_models</span><span class="w"> </span><span class="kn">import</span> <span class="n">Power</span>
+
+<span class="n">fitter</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">AcceleratedLife</span><span class="p">(</span><span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="p">,</span> <span class="n">Power</span><span class="p">)</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">fitter</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">Z</span><span class="o">=</span><span class="n">voltage</span><span class="p">,</span>
+    <span class="n">priors</span><span class="o">=</span><span class="p">{</span><span class="s2">"n"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">Normal</span><span class="o">.</span><span class="n">from_params</span><span class="p">([</span><span class="o">-</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">]),</span>
+            <span class="s2">"beta"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">around</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">between</span><span class="o">=</span><span class="p">(</span><span class="mf">1.2</span><span class="p">,</span> <span class="mi">4</span><span class="p">))},</span>
+<span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">param_cri</span><span class="p">(</span><span class="s2">"n"</span><span class="p">)</span>                 <span class="c1"># the exponent's credible interval</span>
+<span class="n">model</span><span class="o">.</span><span class="n">sf</span><span class="p">(</span><span class="mf">100.0</span><span class="p">,</span> <span class="p">[[</span><span class="mf">10.0</span><span class="p">]])</span>            <span class="c1"># reliability at use, predictive</span>
+<span class="n">model</span><span class="o">.</span><span class="n">quantile_cri</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="p">[[</span><span class="mf">10.0</span><span class="p">]])</span>    <span class="c1"># the B10 at use, with its interval</span>
+</pre></div>
+</div>
+<p>The proportional hazards and accelerated failure time fitters take the
+same: <code class="docutils literal notranslate"><span class="pre">sp.WeibullPH.fit_bayes(x,</span> <span class="pre">Z,</span> <span class="pre">c,</span> <span class="pre">priors={&quot;coef_0&quot;:</span> <span class="pre">...})</span></code>, a
+coefficient by its name (<code class="docutils literal notranslate"><span class="pre">coef_0</span></code>, or its column’s with
+<code class="docutils literal notranslate"><span class="pre">fit_bayes_from_df</span></code>). The result is a
+<code class="xref py py-class docutils literal notranslate"><span class="pre">BayesianRegression</span></code>: <code class="docutils literal notranslate"><span class="pre">sf</span></code>, <code class="docutils literal notranslate"><span class="pre">ff</span></code>, <code class="docutils literal notranslate"><span class="pre">df</span></code>,
+<code class="docutils literal notranslate"><span class="pre">hf</span></code>, <code class="docutils literal notranslate"><span class="pre">Hf</span></code> and <code class="docutils literal notranslate"><span class="pre">qf</span></code> at covariates are the posterior predictive
+(the uncertainty in the parameters averaged in), <code class="docutils literal notranslate"><span class="pre">cri(x,</span> <span class="pre">Z,</span> <span class="pre">on=...)</span></code>,
+<code class="docutils literal notranslate"><span class="pre">quantile_cri</span></code> and <code class="docutils literal notranslate"><span class="pre">param_cri</span></code> the credible intervals, and
+<code class="docutils literal notranslate"><span class="pre">compare()</span></code> sets each prior, the maximum-likelihood estimate and the
+posterior side by side.</p>
+<p>A regression has at least three parameters (the baseline’s and one per
+covariate), so it is computed by the Laplace approximation of the
+section above, with the same checks (<code class="docutils literal notranslate"><span class="pre">diagnostics[&quot;pareto_k&quot;]</span></code> and
+<code class="docutils literal notranslate"><span class="pre">[&quot;shift&quot;]</span></code>, a warning where it is poor) and the same
+<code class="docutils literal notranslate"><span class="pre">importance=True</span></code> correction. With a few dozen failures it is close to
+exact: in the tests, an exponential model’s reweighted posterior is
+within 0.6% of the exact interval’s width, and with flat priors and 400
+units the posterior medians are the maximum-likelihood estimates and the
+posterior spreads their standard errors (within 0.01%). For the exact
+posterior of a small or awkward regression, sample it with PyMC through
+<code class="xref py py-mod docutils literal notranslate"><span class="pre">surpyval.pymc</span></code>.</p>
+<p>A coefficient of <code class="docutils literal notranslate"><span class="pre">exp(beta'Z)</span></code> that is given no prior gets
+<code class="docutils literal notranslate"><span class="pre">Normal(0,</span> <span class="pre">2.5</span> <span class="pre">/</span> <span class="pre">sd)</span></code>, <code class="docutils literal notranslate"><span class="pre">sd</span></code> its covariate’s standard deviation in the
+data: a change of 2.5 in the log hazard (or the log life) for one
+standard deviation of the covariate is one prior standard deviation,
+which is weak, and the same whatever the covariate’s unit. The summary
+and <code class="docutils literal notranslate"><span class="pre">model.default_priors</span></code> say which priors were chosen this way. Any
+other parameter with no prior is flat on its unconstrained scale, as for
+a distribution, and refused where the data do not determine it. Not
+covered, and refused with what to use: weights, penalties (a prior on a
+coefficient is the Bayesian penalty), time-varying covariates, the
+semi-parametric Cox model and the other regression families.</p>
+<section id="cured-fractions-and-mixtures">
+<h3>Cured fractions and mixtures<a class="headerlink" href="#cured-fractions-and-mixtures" title="Link to this heading"></a></h3>
+<p><strong>A cured fraction with covariates.</strong> In a mixture-cure regression some
+units never fail (patients cured, parts without the defect), and the
+covariates move both how many fail at all (the <em>incidence</em>, <code class="docutils literal notranslate"><span class="pre">lfp_p</span></code>
+at the reference row, with its coefficients on the logit scale) and when
+the rest fail (the <em>latency</em>). <code class="docutils literal notranslate"><span class="pre">MixtureCure(dist).fit_bayes</span></code> puts
+priors on all of them; a coefficient given none gets <code class="docutils literal notranslate"><span class="pre">Normal(0,</span> <span class="pre">2.5</span> <span class="pre">/</span>
+<span class="pre">sd)</span></code>, <code class="docutils literal notranslate"><span class="pre">sd</span></code> its covariate’s standard deviation, as the other
+regressions’ do (on the logit scale, a change of 2.5 in the log odds of
+ever failing for one standard deviation of the covariate). <code class="docutils literal notranslate"><span class="pre">lfp_p</span></code>
+given none is uniform on (0, 1), a proper prior; a prior flat on its
+logit is refused on any data, because the cure model holds the model
+with no cure (<code class="docutils literal notranslate"><span class="pre">lfp_p</span></code> at 1), where its likelihood levels off at a
+positive value, so that posterior has no finite mass. The posterior is
+the Laplace approximation, with its checks.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
+
+<span class="c1"># 150 units followed to 40 hours; z = 1 for the new supplier</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">MixtureCure</span><span class="p">(</span><span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="p">)</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span>
+    <span class="n">priors</span><span class="o">=</span><span class="p">{</span><span class="s2">"lfp_p_coef_0"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">Normal</span><span class="o">.</span><span class="n">from_params</span><span class="p">([</span><span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">])})</span>
+<span class="n">model</span><span class="o">.</span><span class="n">cure_probability</span><span class="p">([[</span><span class="mf">1.0</span><span class="p">]])</span>   <span class="c1"># 0.33: never fail, new supplier</span>
+<span class="n">model</span><span class="o">.</span><span class="n">cure_cri</span><span class="p">([[</span><span class="mf">1.0</span><span class="p">]])</span>           <span class="c1"># 0.24 to 0.43</span>
+<span class="n">model</span><span class="o">.</span><span class="n">cri</span><span class="p">(</span><span class="mf">20.0</span><span class="p">,</span> <span class="p">[[</span><span class="mf">1.0</span><span class="p">]])</span>          <span class="c1"># survival to 20 hours: 0.26 to 0.45</span>
+</pre></div>
+</div>
+<p>A cured fraction is only known from a <em>plateau</em>: units still under
+observation, and not failing, long after the failures have thinned out.
+With too short a follow-up the data cannot tell a cured unit from one
+that has not failed yet. The fit then warns, saying how it knows
+(Maller and Zhou’s check, <code class="docutils literal notranslate"><span class="pre">model.mle.follow_up()</span></code>), and the cure
+fraction’s posterior rests on its prior. Where the data show no cured
+fraction at all (the maximum-likelihood <code class="docutils literal notranslate"><span class="pre">lfp_p</span></code> runs to 1) it warns as
+the maximum-likelihood fit does. Give <code class="docutils literal notranslate"><span class="pre">lfp_p</span></code> a prior from what is
+known (<code class="docutils literal notranslate"><span class="pre">sp.prior.between(0.6,</span> <span class="pre">0.95)</span></code>: “60% to 95% of units at the
+reference row fail eventually”), or follow the units for longer.</p>
+<p><strong>When the normal cannot be trusted, the fit refuses.</strong> With short
+follow-up the posterior of the cure fraction is far from normal: on 150
+simulated units followed to 0.9 of the latency’s scale (the
+coefficients held at 0, so that the exact posterior is on the grid), the
+normal’s 95% interval of <code class="docutils literal notranslate"><span class="pre">lfp_p</span></code> is 0.25 to 0.92 where the exact one is
+0.44 to 0.99. Its check (the Pareto k, 0.71) says so, and above 0.7 the
+fit refuses, saying to give <code class="docutils literal notranslate"><span class="pre">lfp_p</span></code> an informative prior or to sample
+the exact posterior with PyMC; reweighting cannot repair it there. With
+a k between 0.5 and 0.7 it returns the approximation flagged “poor”, and
+<code class="docutils literal notranslate"><span class="pre">importance=True</span></code> corrects it: followed to twice the scale (k 0.68),
+the plain normal’s interval of <code class="docutils literal notranslate"><span class="pre">lfp_p</span></code> is 0.614 to 0.766, the
+reweighted one 0.622 to 0.776, the exact 0.621 to 0.783.</p>
+<p><strong>Mixtures of lives.</strong> <code class="docutils literal notranslate"><span class="pre">MixtureModel.fit_bayes</span></code> refuses. A mixture’s
+likelihood is the same whichever component is called the first, so its
+posterior has a peak for every numbering of the components (<em>label
+switching</em>), and neither a single normal nor the grid describes it.
+Sample it with PyMC through <code class="docutils literal notranslate"><span class="pre">surpyval.pymc.mixture_likelihood</span></code>, which
+numbers the components in order of their scale or location, the first
+the shortest-lived, so that the labels cannot switch (see “Mixtures” in
+<a class="reference internal" href="PyMC%20with%20SurPyval.html"><span class="doc">PyMC with SurPyval</span></a>).</p>
+<p>Checked against: the maximum-likelihood fit (with <code class="docutils literal notranslate"><span class="pre">lfp_p</span></code> uniform and
+the other priors flat, the posterior density on the parameters’ own
+scales peaks at it), the exact posterior on the grid (above), and
+simulation-based calibration of the coverage of the intervals
+(a reduced run of 60 repetitions, 200 units: the 90% intervals held
+the truth in 0.87 to 0.92 of them for the five parameters, no fit
+refused; the latency coefficient’s 50% coverage, 0.383, was below the
+band, by chance: an independent review’s 400 further repetitions gave
+0.520; the full study of 300 runs with the calibration studies). Over 400 such repetitions an independent review
+found the shape <code class="docutils literal notranslate"><span class="pre">beta</span></code> mildly biased: the truth’s posterior
+probability averaged 0.459 rather than 0.5 (a uniformity test’s p-value
+0.005), so the posterior sits a little high on <code class="docutils literal notranslate"><span class="pre">beta</span></code>, though its 50%
+and 90% intervals held the truth as often as they should.</p>
+</section>
+<section id="an-activation-energy-from-the-literature">
+<h3>An activation energy from the literature<a class="headerlink" href="#an-activation-energy-from-the-literature" title="Link to this heading"></a></h3>
+<p>A temperature-accelerated test at three temperatures seldom pins down
+the activation energy on its own, and it is the number the extrapolation
+to the use temperature hangs on. The failure mechanism’s activation
+energy is often known roughly from the literature, say about 0.7 eV,
+fairly surely between 0.6 and 0.8.</p>
+<p><strong>Check the unit before writing the prior.</strong> SurPyval’s <code class="docutils literal notranslate"><span class="pre">Arrhenius</span></code>
+life model is <span class="math notranslate nohighlight">\(L(T) = b\,e^{a / T}\)</span> with <code class="docutils literal notranslate"><span class="pre">T</span></code> in kelvin, so its
+parameter <code class="docutils literal notranslate"><span class="pre">a</span></code> is the activation energy <em>divided by Boltzmann’s
+constant</em>, in kelvin: 0.7 eV is <code class="docutils literal notranslate"><span class="pre">a</span></code> = 8,123 K, not 0.7. The prior is
+written on <code class="docutils literal notranslate"><span class="pre">a</span></code>, so the belief in eV is divided by the constant:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.life_models</span><span class="w"> </span><span class="kn">import</span> <span class="n">Arrhenius</span>
+
+<span class="n">K_B</span> <span class="o">=</span> <span class="mf">8.617333262e-5</span>                     <span class="c1"># Boltzmann's constant, eV / K</span>
+
+<span class="c1"># 36 units, 12 at each of 85, 105 and 125 C; the test stops at 6,000 h</span>
+<span class="n">T</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">85.0</span><span class="p">,</span> <span class="mf">105.0</span><span class="p">,</span> <span class="mf">125.0</span><span class="p">])</span> <span class="o">+</span> <span class="mf">273.15</span><span class="p">,</span> <span class="mi">12</span><span class="p">)</span>
+<span class="n">scale</span> <span class="o">=</span> <span class="mf">2e-6</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">((</span><span class="mf">0.7</span> <span class="o">/</span> <span class="n">K_B</span><span class="p">)</span> <span class="o">/</span> <span class="n">T</span><span class="p">)</span>
+<span class="n">x</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">random</span><span class="p">(</span><span class="mi">36</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.5</span><span class="p">,</span> <span class="n">random_state</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span> <span class="o">*</span> <span class="n">scale</span>
+<span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">x</span> <span class="o">&gt;</span> <span class="mf">6000.0</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mf">6000.0</span><span class="p">)</span>
+
+<span class="n">fitter</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">AcceleratedLife</span><span class="p">(</span><span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="p">,</span> <span class="n">Arrhenius</span><span class="p">)</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">fitter</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">T</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">c</span><span class="p">,</span>
+    <span class="n">priors</span><span class="o">=</span><span class="p">{</span><span class="s2">"a"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">around</span><span class="p">(</span><span class="mf">0.7</span> <span class="o">/</span> <span class="n">K_B</span><span class="p">,</span>
+                                 <span class="n">between</span><span class="o">=</span><span class="p">(</span><span class="mf">0.6</span> <span class="o">/</span> <span class="n">K_B</span><span class="p">,</span> <span class="mf">0.8</span> <span class="o">/</span> <span class="n">K_B</span><span class="p">))},</span>
+    <span class="n">importance</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">param_cri</span><span class="p">(</span><span class="s2">"a"</span><span class="p">)</span> <span class="o">*</span> <span class="n">K_B</span>           <span class="c1"># the activation energy, in eV</span>
+<span class="n">use</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">55.0</span> <span class="o">+</span> <span class="mf">273.15</span><span class="p">]]</span>
+<span class="n">model</span><span class="o">.</span><span class="n">quantile_cri</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">use</span><span class="p">)</span>         <span class="c1"># the B10 life at 55 C</span>
+</pre></div>
+</div>
+<p>With the data alone (no prior on <code class="docutils literal notranslate"><span class="pre">a</span></code>) the activation energy’s 95%
+credible interval is 0.53 to 0.92 eV; with the prior it is 0.60 to 0.80
+eV, and the B10 life at 55 C, an extrapolation 30 C below the lowest
+test temperature, narrows from 17,000-125,600 hours to 23,300-79,200.
+A prior mistakenly written in eV (<code class="docutils literal notranslate"><span class="pre">sp.prior.between(0.6,</span> <span class="pre">0.8)</span></code> on
+<code class="docutils literal notranslate"><span class="pre">a</span></code>) is caught: the fit warns that the data disagree with it, since
+their own estimate of <code class="docutils literal notranslate"><span class="pre">a</span></code> is in the thousands.</p>
+</section>
+<section id="beliefs-about-a-life-earlier-fits-and-checks">
+<h3>Beliefs about a life, earlier fits, and checks<a class="headerlink" href="#beliefs-about-a-life-earlier-fits-and-checks" title="Link to this heading"></a></h3>
+<p>A belief is often about a life at some condition rather than about a
+parameter: “the B10 at the use stress is between 20,000 and 40,000
+hours”. <code class="docutils literal notranslate"><span class="pre">sp.prior.on_function</span></code> states it on any function of the
+regression model, and <code class="docutils literal notranslate"><span class="pre">sp.prior.on_quantities</span></code> carries it to the
+parameters; <code class="docutils literal notranslate"><span class="pre">instead_of</span></code> names the parameter whose prior the
+statement stands in place of (here the scale), and the others keep
+theirs:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">belief</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">on_quantities</span><span class="p">(</span>
+    <span class="n">fitter</span><span class="p">,</span>
+    <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">on_function</span><span class="p">(</span><span class="k">lambda</span> <span class="n">m</span><span class="p">:</span> <span class="n">m</span><span class="o">.</span><span class="n">qf</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">use</span><span class="p">),</span>
+                         <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">between</span><span class="p">(</span><span class="mi">20_000</span><span class="p">,</span> <span class="mi">40_000</span><span class="p">),</span>
+                         <span class="n">name</span><span class="o">=</span><span class="s2">"B10 at 55 C"</span><span class="p">),</span>
+    <span class="n">instead_of</span><span class="o">=</span><span class="s2">"b"</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">fitter</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">T</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">c</span><span class="p">,</span> <span class="n">priors</span><span class="o">=</span><span class="n">belief</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>An earlier regression is a prior in two ways.
+<code class="docutils literal notranslate"><span class="pre">sp.prior.from_model(earlier)</span></code> takes its estimates and their
+covariance as a joint normal (<code class="docutils literal notranslate"><span class="pre">weight=</span></code> counts the old evidence for
+less; an earlier <em>Bayesian</em> regression is taken exactly, its priors and
+its data). <code class="docutils literal notranslate"><span class="pre">sp.prior.from_fit(earlier,</span> <span class="pre">weight=)</span></code> takes its data
+themselves as a power prior: at <code class="docutils literal notranslate"><span class="pre">weight=1</span></code> it is the fit of the old
+and new rows together (to 2e-5 in the tests).</p>
+<p><code class="docutils literal notranslate"><span class="pre">model.loo()</span></code> and <code class="docutils literal notranslate"><span class="pre">model.waic()</span></code> estimate how well the regression
+predicts a row it has not seen (a row is the unit), and
+<code class="docutils literal notranslate"><span class="pre">sp.bayes.compare</span></code> ranks regressions fitted to the same rows by them:
+a model with a covariate against the same model without it, say. In the
+tests the leave-one-out values match leaving each row out exactly (an
+exponential model in two groups, where that has a closed form) within
+0.02 a row.</p>
+<p><code class="docutils literal notranslate"><span class="pre">model.diagnose()</span></code> gathers the checks in one report: the Laplace
+approximation’s, any disagreement between the data and the priors, and
+posterior predictive checks on the number of failures, the total time
+on test and the shortest time, each simulated for the same units at the
+same covariates and censored as the data were.</p>
+</section>
+</section>
+<section id="reliability-growth-and-repairable-systems-crow-amsaa-and-the-hpp">
+<h2>Reliability growth and repairable systems: Crow-AMSAA and the HPP<a class="headerlink" href="#reliability-growth-and-repairable-systems-crow-amsaa-and-the-hpp" title="Link to this heading"></a></h2>
+<p>A reliability growth test has few failures, and the question asked of it
+is rarely “what is <code class="docutils literal notranslate"><span class="pre">beta</span></code>?”. It is “what is the MTBF now, what will it
+be after another 400 hours, how many failures should we plan for, and
+have we met the requirement?”. Each has a plain Bayesian answer.</p>
+<p>In words: the failures say how the failure intensity is changing (for
+the Crow-AMSAA power law, a shape <code class="docutils literal notranslate"><span class="pre">beta</span></code> below 1 is growth). A prior
+says what was believed before the test: about the growth rate, about the
+MTBF the system should have reached, or the previous test phase’s
+result. The posterior combines them, and every answer above is read from
+it.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span>
+
+<span class="c1"># one prototype, tested to 400 hours: 11 failures</span>
+<span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">15</span><span class="p">,</span> <span class="mi">42</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">98</span><span class="p">,</span> <span class="mi">130</span><span class="p">,</span> <span class="mi">171</span><span class="p">,</span> <span class="mi">205</span><span class="p">,</span> <span class="mi">260</span><span class="p">,</span> <span class="mi">310</span><span class="p">,</span> <span class="mi">345</span><span class="p">,</span> <span class="mi">390</span><span class="p">,</span> <span class="mi">400</span><span class="p">]</span>
+<span class="n">c</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">11</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">,</span>
+    <span class="n">priors</span><span class="o">=</span><span class="p">{</span><span class="s2">"beta"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">around</span><span class="p">(</span><span class="mf">0.7</span><span class="p">,</span> <span class="n">between</span><span class="o">=</span><span class="p">(</span><span class="mf">0.4</span><span class="p">,</span> <span class="mf">1.2</span><span class="p">))},</span>
+<span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">mtbf_cri</span><span class="p">()</span>                    <span class="c1"># the MTBF now: 25 to 113 hours</span>
+<span class="n">model</span><span class="o">.</span><span class="n">mtbf_cri</span><span class="p">(</span><span class="mf">800.0</span><span class="p">)</span>               <span class="c1"># projected to 800 hours: 24 to 154</span>
+<span class="n">model</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="n">duration</span><span class="o">=</span><span class="mf">100.0</span><span class="p">)</span>         <span class="c1"># failures in the next 100 hours</span>
+<span class="n">model</span><span class="o">.</span><span class="n">mtbf_probability</span><span class="p">(</span><span class="mf">30.0</span><span class="p">)</span>        <span class="c1"># P(MTBF now &gt;= 30 hours) = 0.92</span>
+</pre></div>
+</div>
+<p>The posterior median of the MTBF now is 51 hours (the maximum-likelihood
+estimate is 41), with a 95% credible interval of 25 to 113; with no
+prior at all it is 22 to 125. The next 100 hours are expected to bring
+2.0 failures, and with 90% probability between 0 and 5:
+<code class="docutils literal notranslate"><span class="pre">model.count</span></code> is the <em>predictive</em> distribution, a Poisson count whose
+mean is itself uncertain, so it is wider than a Poisson at the fitted
+values. The probability that the MTBF now is at least 30 hours is 0.92.</p>
+<p>The posterior of a Crow-AMSAA fit has two parameters, so it is computed
+on the grid: exact, with a stated integration error, and no
+approximation to check. (The grid is laid on the expected number of
+failures by the end of the test and the shape, not on <code class="docutils literal notranslate"><span class="pre">alpha</span></code> and
+<code class="docutils literal notranslate"><span class="pre">beta</span></code> directly, whose posterior is a curved ridge with few failures.)</p>
+<p><strong>A belief about the MTBF, not a parameter.</strong> <code class="docutils literal notranslate"><span class="pre">alpha</span></code> means little to
+most people; the MTBF at the end of the test means a lot. State the
+belief there, in place of a prior on <code class="docutils literal notranslate"><span class="pre">alpha</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">belief</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">on_quantities</span><span class="p">(</span>
+    <span class="n">CrowAMSAA</span><span class="p">,</span>
+    <span class="n">mtbf_at</span><span class="o">=</span><span class="p">{</span><span class="mf">400.0</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">between</span><span class="p">(</span><span class="mi">40</span><span class="p">,</span> <span class="mi">80</span><span class="p">)},</span>
+    <span class="n">instead_of</span><span class="o">=</span><span class="s2">"alpha"</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">,</span>
+    <span class="n">priors</span><span class="o">=</span><span class="p">[</span><span class="n">belief</span><span class="p">,</span>
+            <span class="p">{</span><span class="s2">"beta"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">around</span><span class="p">(</span><span class="mf">0.7</span><span class="p">,</span> <span class="n">between</span><span class="o">=</span><span class="p">(</span><span class="mf">0.4</span><span class="p">,</span> <span class="mf">1.2</span><span class="p">))}],</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">intensity_at</span></code> and <code class="docutils literal notranslate"><span class="pre">cif_at</span></code> (the expected number of failures by a
+time) are stated the same way, and <code class="docutils literal notranslate"><span class="pre">sp.prior.on_function</span></code> takes any
+other function of the model.</p>
+<p><strong>The previous test phase as the prior.</strong> With the earlier phase’s
+fitted model <code class="docutils literal notranslate"><span class="pre">phase1</span></code> at hand:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">x2</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c2</span><span class="p">,</span> <span class="n">priors</span><span class="o">=</span><span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">from_fit</span><span class="p">(</span><span class="n">phase1</span><span class="p">,</span> <span class="n">weight</span><span class="o">=</span><span class="mf">0.5</span><span class="p">))</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">from_fit</span></code> uses the earlier phase’s data themselves, their likelihood
+raised to <code class="docutils literal notranslate"><span class="pre">weight</span></code>: 1 says the design did not change between the
+phases (the fit is then that of both phases’ systems together), and a
+lower weight discounts the old evidence because fixes were made. The
+weight is a judgement; try two and compare.
+<code class="docutils literal notranslate"><span class="pre">sp.prior.from_model(phase1)</span></code> uses the earlier estimates and their
+covariance instead, and takes an earlier Bayesian fit exactly.</p>
+<p><strong>A constant rate, and no failures.</strong> <code class="docutils literal notranslate"><span class="pre">HPP.fit_bayes</span></code> with a Gamma
+prior on the rate is the gamma-Poisson pair, in closed form: a prior
+<code class="docutils literal notranslate"><span class="pre">Gamma(a,</span> <span class="pre">b)</span></code> (worth <code class="docutils literal notranslate"><span class="pre">a</span></code> failures in <code class="docutils literal notranslate"><span class="pre">b</span></code> hours) and <code class="docutils literal notranslate"><span class="pre">r</span></code> failures
+in <code class="docutils literal notranslate"><span class="pre">T</span></code> hours give <code class="docutils literal notranslate"><span class="pre">Gamma(a</span> <span class="pre">+</span> <span class="pre">r,</span> <span class="pre">b</span> <span class="pre">+</span> <span class="pre">T)</span></code>. It answers the question a
+maximum-likelihood fit cannot: after 100 hours with <strong>no</strong> failures,</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">HPP</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">HPP</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="p">[</span><span class="mf">100.0</span><span class="p">],</span> <span class="n">c</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span>
+    <span class="n">priors</span><span class="o">=</span><span class="p">{</span><span class="s2">"lambda"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">Gamma</span><span class="o">.</span><span class="n">from_params</span><span class="p">([</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">100.0</span><span class="p">])})</span>
+<span class="n">model</span><span class="o">.</span><span class="n">mtbf_probability</span><span class="p">(</span><span class="mf">50.0</span><span class="p">)</span>        <span class="c1"># 0.908</span>
+</pre></div>
+</div>
+<p>the rate is <code class="docutils literal notranslate"><span class="pre">Gamma(2,</span> <span class="pre">200)</span></code>, and the probability that the MTBF is at
+least 50 hours is 0.908.</p>
+<p><code class="docutils literal notranslate"><span class="pre">model.loo()</span></code> and <code class="docutils literal notranslate"><span class="pre">model.waic()</span></code> take <strong>one system as the unit</strong>
+(its whole history is one observation of the process), so
+<code class="docutils literal notranslate"><span class="pre">sp.bayes.compare</span></code> between a Crow-AMSAA and an HPP fit asks which
+predicts a new system better; with one system there is nothing to leave
+out. <code class="docutils literal notranslate"><span class="pre">model.diagnose()</span></code> runs posterior predictive checks on the number
+of events, the share of them in the later half of each system’s
+observation (which a wrong trend gets wrong) and the most events on one
+system (which a fleet of unlike systems gets wrong).</p>
+<p>Checked against: the closed form for the shape (with no priors and a
+common end <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">beta</span></code> is Gamma(N - 1, rate <code class="docutils literal notranslate"><span class="pre">sum</span> <span class="pre">log(T</span> <span class="pre">/</span> <span class="pre">t)</span></code>), to
+0.2%), the maximum-likelihood estimate (the posterior’s peak with no
+priors), PyMC (two frozen references: every posterior point within 2.3
+of the sampler’s own Monte Carlo standard errors), and simulation-based
+calibration (300 repetitions each: the 90% intervals held the truth in
+0.93 and 0.91 of them for <code class="docutils literal notranslate"><span class="pre">alpha</span></code> and <code class="docutils literal notranslate"><span class="pre">beta</span></code>, 0.86 and 0.89 for the
+HPP’s rate, all inside three standard errors of 0.90; 0.90 and 0.91 for
+a proportional intensity’s rate and coefficient on the grid, and 0.87 to
+0.92 for one of four parameters by the Laplace approximation).</p>
+<section id="other-intensities-covariates-and-failure-causes">
+<h3>Other intensities, covariates and failure causes<a class="headerlink" href="#other-intensities-covariates-and-failure-causes" title="Link to this heading"></a></h3>
+<p>Every NHPP intensity has <code class="docutils literal notranslate"><span class="pre">fit_bayes</span></code>, with the same priors and
+results: <code class="docutils literal notranslate"><span class="pre">Duane</span></code>, <code class="docutils literal notranslate"><span class="pre">CoxLewis</span></code> and the software reliability growth
+models. Each has two or three parameters, so each posterior is computed
+on the grid. A model with a finite number of faults (<code class="docutils literal notranslate"><span class="pre">GoelOkumoto</span></code> and
+the like) fitted to data that show no levelling off has no posterior
+without priors, and says so: give its parameters priors.</p>
+<p><strong>Covariates.</strong> <code class="docutils literal notranslate"><span class="pre">ProportionalIntensityHPP.fit_bayes(x,</span> <span class="pre">Z,</span> <span class="pre">i,</span> <span class="pre">c)</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ProportionalIntensityNHPP.fit_bayes(x,</span> <span class="pre">Z,</span> <span class="pre">i,</span> <span class="pre">c,</span> <span class="pre">baseline=CrowAMSAA)</span></code>
+put priors on the baseline’s parameters and on the covariates’
+coefficients. A coefficient with no prior gets the regressions’ default,
+<code class="docutils literal notranslate"><span class="pre">Normal(0,</span> <span class="pre">2.5</span> <span class="pre">/</span> <span class="pre">sd)</span></code> with <code class="docutils literal notranslate"><span class="pre">sd</span></code> its covariate’s standard deviation
+over the systems, stated in <code class="docutils literal notranslate"><span class="pre">default_priors</span></code> and the summary. Results
+are given for a covariate set (one kind of system):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span><span class="p">,</span> <span class="n">ProportionalIntensityNHPP</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">ProportionalIntensityNHPP</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">baseline</span><span class="o">=</span><span class="n">CrowAMSAA</span><span class="p">)</span>
+<span class="n">harsh</span> <span class="o">=</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">]</span>
+<span class="n">model</span><span class="o">.</span><span class="n">mtbf_cri</span><span class="p">(</span><span class="n">harsh</span><span class="p">)</span>                     <span class="c1"># the MTBF now, harsh duty</span>
+<span class="n">model</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="n">harsh</span><span class="p">,</span> <span class="n">duration</span><span class="o">=</span><span class="mf">100.0</span><span class="p">)</span>        <span class="c1"># failures in the next 100</span>
+<span class="n">model</span><span class="o">.</span><span class="n">mtbf_probability</span><span class="p">(</span><span class="mf">40.0</span><span class="p">,</span> <span class="n">harsh</span><span class="p">)</span>       <span class="c1"># P(MTBF &gt;= 40)</span>
+</pre></div>
+</div>
+<p>With up to three free parameters (a baseline with one covariate) the
+posterior is on the grid; beyond, it is the Laplace approximation, with
+its checks in <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code> and <code class="docutils literal notranslate"><span class="pre">importance=True</span></code> to correct it. In
+the tests the Laplace intervals are within 3% to 6% of the exact (grid)
+interval’s width on twelve systems, and within 0.2% once reweighted.</p>
+<p><strong>Failure causes.</strong> <code class="docutils literal notranslate"><span class="pre">CauseSpecificNHPP.fit_bayes(x,</span> <span class="pre">i,</span> <span class="pre">c,</span> <span class="pre">e=causes)</span></code>
+fits one process a cause. The causes’ likelihoods are separate, so each
+cause has its own posterior (<code class="docutils literal notranslate"><span class="pre">model.models[cause]</span></code>, the process’s own
+Bayesian fit of that cause’s events). Priors are one set for every
+cause or a set a cause (<code class="docutils literal notranslate"><span class="pre">priors={&quot;seal&quot;:</span> <span class="pre">{&quot;beta&quot;:</span> <span class="pre">...}}</span></code>). Each result
+takes the cause, or <code class="docutils literal notranslate"><span class="pre">event=None</span></code> for all causes together, whose
+intervals combine the causes’ posteriors by 4,000 joint draws with a
+fixed seed:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CauseSpecificNHPP</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">CauseSpecificNHPP</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">e</span><span class="o">=</span><span class="n">causes</span><span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">cri</span><span class="p">(</span><span class="mf">400.0</span><span class="p">,</span> <span class="s2">"seal"</span><span class="p">,</span> <span class="n">on</span><span class="o">=</span><span class="s2">"mtbf"</span><span class="p">)</span>       <span class="c1"># counting seal failures</span>
+<span class="n">model</span><span class="o">.</span><span class="n">cri</span><span class="p">(</span><span class="mf">400.0</span><span class="p">,</span> <span class="n">on</span><span class="o">=</span><span class="s2">"mtbf"</span><span class="p">)</span>               <span class="c1"># counting every failure</span>
+<span class="n">model</span><span class="o">.</span><span class="n">mtbf_probability</span><span class="p">(</span><span class="mf">30.0</span><span class="p">)</span>              <span class="c1"># the system requirement</span>
+</pre></div>
+</div>
+</section>
+</section>
+<section id="repairable-systems-how-good-is-a-repair">
+<h2>Repairable systems: how good is a repair?<a class="headerlink" href="#repairable-systems-how-good-is-a-repair" title="Link to this heading"></a></h2>
+<p>When a repairable system is fixed after each failure, the question is
+often how good the repair is: as good as new (a renewal), as bad as old
+(only the failed part is made good, so the system carries on ageing),
+or somewhere between. The imperfect-repair models put a number on it:
+Kijima’s <code class="docutils literal notranslate"><span class="pre">q</span></code> (<code class="docutils literal notranslate"><span class="pre">GeneralizedRenewal</span></code>: 0 as good as new, 1 as bad as
+old), and the repair efficiency <code class="docutils literal notranslate"><span class="pre">rho</span></code> of the arithmetic reduction of
+age (<code class="docutils literal notranslate"><span class="pre">ARA</span></code>: 1 as good as new, 0 as bad as old) or of intensity
+(<code class="docutils literal notranslate"><span class="pre">ARI</span></code>: 0 as bad as old, 1 the largest reduction).</p>
+<p>Only the order and spacing of each system’s failures say anything about
+the repair, so with a few failures a system it is poorly determined, and
+the data are often consistent with one end of its range. The
+maximum-likelihood estimate then sits on that end, with no standard
+error. The Bayesian fit answers the question a maintainer asks: how much
+belief lies near each end?</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">ARA</span>
+
+<span class="c1"># three pumps, observed to 60 weeks, 13 failures</span>
+<span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">35</span><span class="p">,</span> <span class="mi">56</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">11</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="mi">44</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">18</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="mi">50</span><span class="p">,</span> <span class="mi">60</span><span class="p">]</span>
+<span class="n">i</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="mi">6</span> <span class="o">+</span> <span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">*</span> <span class="mi">5</span> <span class="o">+</span> <span class="p">[</span><span class="mi">3</span><span class="p">]</span> <span class="o">*</span> <span class="mi">5</span>
+<span class="n">c</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+
+<span class="c1"># the life from bench tests of new pumps (a non-repairable fit)</span>
+<span class="n">life</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">([</span><span class="mf">12.0</span><span class="p">,</span> <span class="mf">9.5</span><span class="p">,</span> <span class="mf">15.2</span><span class="p">,</span> <span class="mf">7.8</span><span class="p">,</span> <span class="mf">11.4</span><span class="p">,</span> <span class="mf">18.9</span><span class="p">,</span> <span class="mf">10.3</span><span class="p">,</span> <span class="mf">13.7</span><span class="p">])</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">ARA</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">,</span> <span class="n">m</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+                      <span class="n">priors</span><span class="o">=</span><span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">from_model</span><span class="p">(</span><span class="n">life</span><span class="p">))</span>
+<span class="n">model</span><span class="o">.</span><span class="n">repair_mass</span><span class="p">(</span><span class="n">within</span><span class="o">=</span><span class="mf">0.05</span><span class="p">)</span>    <span class="c1"># 0.71 near perfect repair</span>
+<span class="n">model</span><span class="o">.</span><span class="n">param_cri</span><span class="p">(</span><span class="s2">"rho"</span><span class="p">)</span>            <span class="c1"># 0.86 to 0.999</span>
+<span class="n">model</span><span class="o">.</span><span class="n">next_failure_sf</span><span class="p">(</span><span class="mf">10.0</span><span class="p">)</span>       <span class="c1"># each pump: no failure in 10 weeks</span>
+<span class="n">model</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="mf">20.0</span><span class="p">)</span>                 <span class="c1"># failures in the next 20 weeks</span>
+</pre></div>
+</div>
+<p>The repair efficiency’s maximum-likelihood estimate is 1, on the end of
+its range; the posterior’s median is 0.97, its 95% credible interval
+0.86 to 0.999, and the probability that it is within 0.05 of perfect
+repair is 0.71 (within 0.1, 0.92); of minimal repair, 2e-5. The prior on
+the repair efficiency was left out, so it is uniform on (0, 1) (stated
+in <code class="docutils literal notranslate"><span class="pre">default_priors</span></code>; a Kijima <code class="docutils literal notranslate"><span class="pre">q</span></code>’s default is uniform from 0 to 2,
+from as good as new to twice as bad as old). <code class="docutils literal notranslate"><span class="pre">next_failure_sf</span></code> gives,
+for each pump from its own history, the chance of no failure in the next
+10 weeks (0.32, 0.03 and 0.10: the second has run 16 weeks since its last
+failure), with the uncertainty in the parameters averaged in;
+<code class="docutils literal notranslate"><span class="pre">next_failure_cri</span></code> its credible interval and <code class="docutils literal notranslate"><span class="pre">next_failure_qf</span></code> its
+quantiles. <code class="docutils literal notranslate"><span class="pre">count</span></code> is the predictive distribution of the number of
+failures over the three pumps in the next 20 weeks (mean 5.6, 90%
+between 4 and 8), simulated from 400 posterior draws with a fixed seed;
+its <code class="docutils literal notranslate"><span class="pre">mean_se</span></code> is the Monte Carlo error of the mean, from the spread of
+the draws’ own means (the futures simulated under one draw share its
+parameters, so they are not independent).</p>
+<p><strong>Why the life’s prior matters.</strong> With an Exponential life (a Weibull
+<code class="docutils literal notranslate"><span class="pre">beta</span></code> of 1) the age a repair leaves makes no difference, so every
+repair efficiency fits equally well. With no prior on the life the
+posterior spreads towards <code class="docutils literal notranslate"><span class="pre">beta</span> <span class="pre">=</span> <span class="pre">1</span></code>, where the repair is not
+determined: on these data, the repair efficiency’s interval is then
+0.04 to 0.997, and the fit warns that the data say little about the
+repair (it does wherever the repair parameter’s posterior 95% interval
+is at least 75% as wide as its prior’s). A prior on the life from
+comparable lives
+(<code class="docutils literal notranslate"><span class="pre">prior.from_model(life_fit)</span></code>, or <code class="docutils literal notranslate"><span class="pre">weight=</span></code> to count it for less)
+keeps the life where the evidence puts it, and the data then speak about
+the repair. The prior on the repair efficiency itself is a judgement:
+<code class="docutils literal notranslate"><span class="pre">sp.Beta.from_params([a,</span> <span class="pre">b])</span></code> or <code class="docutils literal notranslate"><span class="pre">sp.prior.uniform(low,</span> <span class="pre">high)</span></code>.</p>
+<p><strong>How the grid holds mass against an end.</strong> The posterior of the repair
+parameter and a two-parameter life is exact, computed on a grid, not by
+the Laplace approximation (a normal cannot be piled against an end of a
+range). The grid is laid out slice by slice along the repair parameter,
+on its unconstrained scale (the logit of <code class="docutils literal notranslate"><span class="pre">rho</span></code>, the log of <code class="docutils literal notranslate"><span class="pre">q</span></code>),
+where the end of the range is at infinity and mass near it is a long
+tail. Walking out from the peak in growing steps, the grid follows the
+tail until the density is <code class="docutils literal notranslate"><span class="pre">1e-8</span></code> of the peak’s (for the example, 21
+standard deviations of the peak’s curvature towards <code class="docutils literal notranslate"><span class="pre">rho</span> <span class="pre">=</span> <span class="pre">1</span></code>, to
+within <code class="docutils literal notranslate"><span class="pre">2e-11</span></code> of it), or to a uniform prior’s end, where the density
+stops and the grid ends exactly (only the prior’s end: where the
+likelihood itself is zero depends on the life’s parameters, as for an
+ARI intensity that a large reduction turns negative, the walk looks for
+the life’s support again in each slice). Across each slice, the life’s
+parameters are laid on their conditional peak and spread, which change
+along the repair parameter. A second grid offset by half a cell checks
+the first, and both are refined until they agree, both in each
+parameter’s quantiles and in the mass near each end of the repair
+parameter’s range. The mass within a
+distance of an end is then the posterior probability of an interval the
+grid holds: on the example, refining the grid from 121 to 241 slices
+(and from 37 to 61 points across each) moves the mass within 0.05 of
+perfect repair from 0.70735 to 0.70736. With more parameters (a three-parameter life)
+the fit is the Laplace approximation, with its checks; fix one
+(<code class="docutils literal notranslate"><span class="pre">prior.fixed</span></code>) to keep the grid.</p>
+<p><code class="docutils literal notranslate"><span class="pre">model.loo()</span></code> and <code class="docutils literal notranslate"><span class="pre">model.waic()</span></code> take one system as the unit, and
+<code class="docutils literal notranslate"><span class="pre">model.diagnose()</span></code> checks the number of failures, the most on one
+system and the shortest gap between failures against replicates.</p>
+<p>Checked against: an independent brute-force integration (a midpoint
+rule on 10 million points) of the evidence (to 2e-5 in its log) and of
+the repair efficiency’s distribution function (to 2e-3, and the mass
+within 0.05 of each end to 1e-3); the maximum-likelihood fit (with flat
+priors the posterior’s peak); the identity of Kijima I with ARA of
+memory 1 (<code class="docutils literal notranslate"><span class="pre">rho</span> <span class="pre">=</span> <span class="pre">1</span> <span class="pre">-</span> <span class="pre">q</span></code>: the two posteriors agree to the grid’s
+accuracy); PyMC (a frozen reference, NUTS with the likelihood written
+from the model’s definition: every posterior point within 0.7% of the
+95% interval’s width, and the mass within 0.05 of perfect repair 0.270
+against the sampler’s 0.269); and simulation-based calibration with truths piled against
+perfect repair (in a reduced run of 40 repetitions a scenario, the
+repair parameter’s 90% intervals held the truth in 0.95 and 0.90 of them
+with truths piled against perfect repair for Kijima I and ARA, 0.875 for
+Kijima II and 0.95 for ARI, every parameter inside the rule; the full
+study, 300 a scenario, runs with the calibration studies).</p>
+</section>
+<section id="degradation-processes-wiener-and-gamma">
+<h2>Degradation processes: Wiener and gamma<a class="headerlink" href="#degradation-processes-wiener-and-gamma" title="Link to this heading"></a></h2>
+<p>Five units are read every 10 hours to 100 hours, and the wear rises by
+about 0.5 an hour with noise; a unit fails when its wear reaches 100.
+<code class="docutils literal notranslate"><span class="pre">WienerProcess.fit_bayes</span></code> (or <code class="docutils literal notranslate"><span class="pre">GammaProcess.fit_bayes</span></code>, for wear that
+never goes down) takes the readings as <code class="docutils literal notranslate"><span class="pre">fit</span></code> does and puts priors on
+the drift <code class="docutils literal notranslate"><span class="pre">mu</span></code> and the diffusion <code class="docutils literal notranslate"><span class="pre">sigma</span></code> (and on any stress
+coefficients). With two or three free parameters the posterior is on
+the grid, exact to its stated error.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.degradation</span><span class="w"> </span><span class="kn">import</span> <span class="n">WienerProcess</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">WienerProcess</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">threshold</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">param_cri</span><span class="p">(</span><span class="s2">"mu"</span><span class="p">)</span>            <span class="c1"># 0.409 to 0.569 an hour</span>
+<span class="n">model</span><span class="o">.</span><span class="n">quantile_cri</span><span class="p">(</span><span class="mf">0.1</span><span class="p">)</span>          <span class="c1"># B10 life: 148.4 to 202.0 hours</span>
+<span class="n">model</span><span class="o">.</span><span class="n">quantile_cri</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">point</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># its best guess, 172.4 hours</span>
+<span class="n">model</span><span class="o">.</span><span class="n">qf</span><span class="p">(</span><span class="mf">0.1</span><span class="p">)</span>                    <span class="c1"># a new unit's B10: 167.8 hours</span>
+<span class="n">model</span><span class="o">.</span><span class="n">mean_cri</span><span class="p">()</span>                 <span class="c1"># mean life: 175.9 to 244.7 hours</span>
+</pre></div>
+</div>
+<p>The life is the time a unit’s wear first reaches the threshold (its
+<em>first passage</em>). As for the distributions, <code class="docutils literal notranslate"><span class="pre">sf</span></code>, <code class="docutils literal notranslate"><span class="pre">ff</span></code> and <code class="docutils literal notranslate"><span class="pre">qf</span></code>
+are for a new unit with all the uncertainty included (so its B10 is
+earlier than the B10 at the best-guess parameters), and <code class="docutils literal notranslate"><span class="pre">cri</span></code> and
+<code class="docutils literal notranslate"><span class="pre">quantile_cri</span></code> are the population’s credible intervals. <code class="docutils literal notranslate"><span class="pre">mean</span></code> is
+the posterior median of the mean life, since a slow process that is
+still credible can make the posterior mean very large.</p>
+<p><strong>Remaining life.</strong> A unit at a wear of 60 has 40 to go, and the
+increments are independent, so its remaining life is a fresh passage
+over 40:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">rul</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict_rul</span><span class="p">(</span><span class="mf">60.0</span><span class="p">)</span>
+<span class="n">rul</span><span class="o">.</span><span class="n">median</span>        <span class="c1"># 80.2 hours: an even chance either side</span>
+<span class="n">rul</span><span class="o">.</span><span class="n">interval</span>      <span class="c1"># 52.7 to 125.2: where this unit's life lies (95%)</span>
+<span class="n">rul</span><span class="o">.</span><span class="n">median_cri</span>    <span class="c1"># 69.0 to 95.4: the population's median, credible</span>
+<span class="n">rul</span><span class="o">.</span><span class="n">cri</span><span class="p">([</span><span class="mf">50.0</span><span class="p">,</span> <span class="mf">100.0</span><span class="p">])</span>   <span class="c1"># bands on the chance of lasting that long</span>
+</pre></div>
+</div>
+<p>The interval is for this one unit; the credible interval of the median
+is the uncertainty in the parameters alone, and narrows with more
+readings, while the unit’s own spread does not.</p>
+<p><strong>A drift from an earlier fleet.</strong> Two new units with only their own
+readings put the B10 between 150 and 245 hours. The earlier fleet’s
+drift, counted at half weight, narrows it to 155 to 216:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
+
+<span class="n">old</span> <span class="o">=</span> <span class="n">WienerProcess</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">threshold</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+<span class="n">drift</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">from_model</span><span class="p">(</span><span class="n">old</span><span class="p">,</span> <span class="n">param</span><span class="o">=</span><span class="s2">"mu"</span><span class="p">,</span> <span class="n">weight</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">WienerProcess</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">t_new</span><span class="p">,</span> <span class="n">y_new</span><span class="p">,</span> <span class="n">i_new</span><span class="p">,</span> <span class="n">threshold</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">priors</span><span class="o">=</span><span class="p">{</span><span class="s2">"mu"</span><span class="p">:</span> <span class="n">drift</span><span class="p">})</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">sp.prior.from_fit(earlier_bayesian_fit,</span> <span class="pre">weight=...)</span></code> takes the
+earlier fleet’s readings themselves (their likelihood raised to the
+weight); at weight 1 it is the same as fitting both fleets’ readings
+together.</p>
+<p><strong>A belief about the life.</strong> “The B10 is about 170 hours, between 140
+and 200” stands in place of a prior on the drift:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">belief</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">on_quantities</span><span class="p">(</span>
+    <span class="n">WienerProcess</span><span class="p">,</span>
+    <span class="n">B10</span><span class="o">=</span><span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">around</span><span class="p">(</span><span class="mi">170</span><span class="p">,</span> <span class="n">between</span><span class="o">=</span><span class="p">(</span><span class="mi">140</span><span class="p">,</span> <span class="mi">200</span><span class="p">)),</span>
+    <span class="n">instead_of</span><span class="o">=</span><span class="p">[</span><span class="s2">"mu"</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">WienerProcess</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">t_new</span><span class="p">,</span> <span class="n">y_new</span><span class="p">,</span> <span class="n">i_new</span><span class="p">,</span> <span class="n">threshold</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">priors</span><span class="o">=</span><span class="p">[</span><span class="n">belief</span><span class="p">])</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">on_quantities</span></code> takes the first-passage life’s B-lives, <code class="docutils literal notranslate"><span class="pre">R_at</span></code> and
+<code class="docutils literal notranslate"><span class="pre">mean</span></code> for either process, at the reference stress, from the fit’s
+<code class="docutils literal notranslate"><span class="pre">y0</span></code>.</p>
+<p>The starting level <code class="docutils literal notranslate"><span class="pre">y0</span></code> is the maximum-likelihood fit’s (given, or
+estimated from the readings) and held: it is not in the likelihood of
+the increments.</p>
+<p><strong>Readings off a coarse gauge.</strong> A gauge that reads wear to the nearest
+2, when an interval adds only about 1 of spread, turns every increment
+into a whole number of steps, some of them zero. Taken as exact, those
+readings look more scattered than the wear is, and the posterior puts
+the shape rate <code class="docutils literal notranslate"><span class="pre">alpha</span></code> too low. Give the step as <code class="docutils literal notranslate"><span class="pre">gauge</span></code> (with
+<code class="docutils literal notranslate"><span class="pre">rounding</span></code>, <code class="docutils literal notranslate"><span class="pre">exact_start</span></code> and <code class="docutils literal notranslate"><span class="pre">gauge_method</span></code> as for <code class="docutils literal notranslate"><span class="pre">fit</span></code>) and
+the posterior is built on the likelihood <code class="docutils literal notranslate"><span class="pre">GammaProcess.fit(...,</span>
+<span class="pre">gauge=)</span></code> maximises: the probability that each unit’s true path passes
+through the bins of its readings. For five units whose wear is a gamma
+process with <code class="docutils literal notranslate"><span class="pre">alpha</span></code> 2 and <code class="docutils literal notranslate"><span class="pre">beta</span></code> 4, read every 10 hours to 100 (the
+<code class="docutils literal notranslate"><span class="pre">GammaProcess.fit_bayes</span></code> example):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">y_read</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">y</span> <span class="o">/</span> <span class="mf">2.0</span><span class="p">)</span> <span class="o">*</span> <span class="mf">2.0</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">GammaProcess</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">y_read</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="n">gauge</span><span class="o">=</span><span class="mf">2.0</span><span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">param_cri</span><span class="p">(</span><span class="s2">"alpha"</span><span class="p">)</span>    <span class="c1"># 1.12 to 3.65: holds the true 2</span>
+<span class="n">GammaProcess</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">y_read</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="mi">100</span><span class="p">)</span><span class="o">.</span><span class="n">param_cri</span><span class="p">(</span><span class="s2">"alpha"</span><span class="p">)</span>
+<span class="c1"># 0.68 to 1.50 with the readings taken as exact</span>
+</pre></div>
+</div>
+<p>With no priors the posterior’s peak is that fit’s estimate; as the
+step shrinks the posterior becomes the one of exact readings; and in
+200 simulated fleets read off such a gauge the gauge fit’s intervals
+hold the truth at their level while the fit that ignores the gauge
+falls well short (<code class="docutils literal notranslate"><span class="pre">test_sbc_process_bayes_gauge.py</span></code>). The exact
+method carries each unit’s path through 16 cells of each bin, so it
+costs about ten times the <code class="docutils literal notranslate"><span class="pre">&quot;independent&quot;</span></code> approximation: a few
+seconds to a minute on the grid with two parameters, minutes with a
+stress coefficient.</p>
+<p><strong>A stress profile.</strong> A fit with stress takes one stress row <code class="docutils literal notranslate"><span class="pre">Z</span></code>, or
+a stress profile (a <code class="docutils literal notranslate"><span class="pre">StepSchedule</span></code>), in <code class="docutils literal notranslate"><span class="pre">sf</span></code>, <code class="docutils literal notranslate"><span class="pre">ff</span></code>, <code class="docutils literal notranslate"><span class="pre">qf</span></code>,
+<code class="docutils literal notranslate"><span class="pre">cri</span></code>, <code class="docutils literal notranslate"><span class="pre">quantile_cri</span></code> and <code class="docutils literal notranslate"><span class="pre">predict_rul</span></code>. Under a profile a unit
+ages at the rate of the stress in force, so its clock is piecewise
+linear in time; each posterior point runs its own clock at its own
+stress coefficients, and the results are those of the fitted model at
+every point at once:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="kn">import</span> <span class="n">StepSchedule</span>
+
+<span class="n">profile</span> <span class="o">=</span> <span class="n">StepSchedule</span><span class="o">.</span><span class="n">from_changepoints</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">120</span><span class="p">],</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">])</span>
+<span class="n">model</span><span class="o">.</span><span class="n">sf</span><span class="p">([</span><span class="mf">90.0</span><span class="p">,</span> <span class="mf">150.0</span><span class="p">],</span> <span class="n">profile</span><span class="p">)</span>    <span class="c1"># a new unit, all uncertainty in</span>
+<span class="n">model</span><span class="o">.</span><span class="n">cri</span><span class="p">([</span><span class="mf">90.0</span><span class="p">,</span> <span class="mf">150.0</span><span class="p">],</span> <span class="n">profile</span><span class="p">)</span>   <span class="c1"># the population's band</span>
+<span class="n">model</span><span class="o">.</span><span class="n">predict_rul</span><span class="p">(</span><span class="mf">60.0</span><span class="p">,</span> <span class="n">Z</span><span class="o">=</span><span class="n">profile</span><span class="p">)</span>  <span class="c1"># time zero of the profile is now</span>
+</pre></div>
+</div>
+<p>For <code class="docutils literal notranslate"><span class="pre">predict_rul</span></code> the profile starts now. <code class="docutils literal notranslate"><span class="pre">model.mean(profile)</span></code> and
+<code class="docutils literal notranslate"><span class="pre">model.mean_cri(profile)</span></code> give the mean life under the profile and its
+credible interval, at every posterior point at once. In words: through
+each step of the profile the unit’s clock runs at that step’s pace, so
+the time it spends alive in the step is the time its clock spends
+alive over the step’s stretch of clock, divided by the pace. For the
+Wiener process that stretch has a closed form (the Inverse Gaussian’s
+partial mean); for the gamma process it is one integral, taken on a
+fixed rule. With <span class="math notranslate nohighlight">\(I(u) = \int_0^u S_0(\tau)\,d\tau\)</span> the
+reference-clock survival’s integral and <span class="math notranslate nohighlight">\(AF_k\)</span> the pace of step
+<span class="math notranslate nohighlight">\(k\)</span>, which takes the clock from <span class="math notranslate nohighlight">\(\tau_k\)</span> to
+<span class="math notranslate nohighlight">\(\tau_{k+1}\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[E[T] = \sum_k \frac{I(\tau_{k+1}) - I(\tau_k)}{AF_k},\]</div>
+<p>the last step running on for ever (a cyclic profile is laid out until
+what is left is below 1e-12 of the whole). A step at a stress so low
+that the clock all but stops (storage, or an idle spell) is integrated
+in calendar time instead, since its stretch of clock is too short for
+the difference of <span class="math notranslate nohighlight">\(I\)</span>: its calendar length then counts in full.
+It agrees with the fitted model’s mean under the profile, point by
+point, to about 1e-9, and with a direct integration of the calendar
+survival through an idle step to 1e-9.</p>
+<p>With no priors the Wiener posterior is the textbook one: flat on <code class="docutils literal notranslate"><span class="pre">mu</span></code>
+and on <code class="docutils literal notranslate"><span class="pre">log</span> <span class="pre">sigma</span></code> is <span class="math notranslate nohighlight">\(p(\mu, \sigma^2) \propto 1/\sigma^2\)</span>, so
+<span class="math notranslate nohighlight">\(\sigma^2\)</span> is <span class="math notranslate nohighlight">\(S / \chi^2_{n-1}\)</span> and <span class="math notranslate nohighlight">\(\mu\)</span> a Student
+<span class="math notranslate nohighlight">\(t_{n-1}\)</span> about <span class="math notranslate nohighlight">\(\hat\mu = \sum \Delta y / \sum \Delta t\)</span>
+with scale <span class="math notranslate nohighlight">\(\sqrt{S / ((n-1) \sum \Delta t)}\)</span>, where
+<span class="math notranslate nohighlight">\(S = \sum (\Delta y - \hat\mu \Delta t)^2 / \Delta t\)</span> over the
+<span class="math notranslate nohighlight">\(n\)</span> increments. The tests hold the grid to it to 0.2% of the 95%
+intervals’ widths.</p>
+</section>
+<section id="competing-risks-and-multi-state-models">
+<h2>Competing risks and multi-state models<a class="headerlink" href="#competing-risks-and-multi-state-models" title="Link to this heading"></a></h2>
+<p>A part that can fail in two ways, wear and cracking, has a life
+distribution for each, and the first to happen ends its life. The
+likelihood of such data splits into one factor a cause: a part that
+cracked contributes the crack’s density and the chance it had not yet
+worn out, and a part still running contributes the chance it has done
+neither. So with priors stated a cause at a time, what is learned about
+one cause does not depend on what is believed about the other, and each
+cause’s posterior is simply the ordinary Bayesian fit of its
+distribution, with the other cause’s failures treated as parts still
+running when they were removed. <code class="docutils literal notranslate"><span class="pre">ParametricCompetingRisks.fit_bayes</span></code>
+does exactly that, and combines the fits:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.univariate.competing_risks</span><span class="w"> </span><span class="kn">import</span> <span class="n">ParametricCompetingRisks</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">12</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="mi">31</span><span class="p">,</span> <span class="mi">40</span><span class="p">,</span> <span class="mi">44</span><span class="p">,</span> <span class="mi">52</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">71</span><span class="p">,</span> <span class="mi">80</span><span class="p">,</span> <span class="mi">80</span><span class="p">]</span>
+<span class="n">e</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"wear"</span><span class="p">,</span> <span class="s2">"crack"</span><span class="p">,</span> <span class="s2">"wear"</span><span class="p">,</span> <span class="s2">"wear"</span><span class="p">,</span> <span class="s2">"crack"</span><span class="p">,</span> <span class="s2">"wear"</span><span class="p">,</span> <span class="s2">"crack"</span><span class="p">,</span>
+     <span class="s2">"wear"</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span>
+<span class="c1"># three cracks: a constant crack rate; wear-out with a shape of about 3</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">ParametricCompetingRisks</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">e</span><span class="p">,</span> <span class="n">dist</span><span class="o">=</span><span class="p">{</span><span class="s2">"wear"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">Weibull</span><span class="p">,</span> <span class="s2">"crack"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">Exponential</span><span class="p">},</span>
+    <span class="n">priors</span><span class="o">=</span><span class="p">{</span><span class="s2">"wear"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"beta"</span><span class="p">:</span> <span class="n">sp</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">around</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="n">between</span><span class="o">=</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">5</span><span class="p">))}})</span>
+
+<span class="n">model</span><span class="o">.</span><span class="n">models</span><span class="p">[</span><span class="s2">"wear"</span><span class="p">]</span>          <span class="c1"># wear's own BayesianParametric fit</span>
+<span class="n">model</span><span class="o">.</span><span class="n">cif</span><span class="p">(</span><span class="mf">50.0</span><span class="p">,</span> <span class="s2">"wear"</span><span class="p">)</span>       <span class="c1"># P(a new part has worn out by 50)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">cri</span><span class="p">(</span><span class="mf">50.0</span><span class="p">,</span> <span class="s2">"wear"</span><span class="p">)</span>       <span class="c1"># the 95% credible interval on it</span>
+<span class="n">model</span><span class="o">.</span><span class="n">quantile_cri</span><span class="p">(</span><span class="mf">0.1</span><span class="p">)</span>       <span class="c1"># the B10 life, failing from any cause</span>
+<span class="n">model</span><span class="o">.</span><span class="n">probability_of_cause</span><span class="p">(</span><span class="s2">"crack"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Priors are one set for every cause or a set a cause, as for the
+cause-specific intensities. The predictions for a new part (<code class="docutils literal notranslate"><span class="pre">sf</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ff</span></code>, <code class="docutils literal notranslate"><span class="pre">cif</span></code>, <code class="docutils literal notranslate"><span class="pre">qf</span></code>) are the posterior predictive, and exact: since
+the causes’ posteriors are independent, the chance a new part survives
+every cause is the product of its chances of surviving each, and its
+chance of wearing out by <code class="docutils literal notranslate"><span class="pre">t</span></code> is the integral of wear’s predictive
+density against the other causes’ predictive survival. The credible
+intervals come from 4,000 joint draws (one from each cause’s posterior)
+with a fixed seed, so the numbers repeat.</p>
+<p><strong>Failures found at an inspection.</strong> A part found cracked at the
+40-hour inspection, having been working at 20 hours, failed somewhere
+in between, and it was the crack that got it first. The chance of that
+is not the crack’s own chance of happening between 20 and 40 hours: wear
+was at work too, and a part that wore out first in that window would
+have been found worn, not cracked. So the part’s contribution to the
+likelihood is the chance that its first failure of any kind came in the
+window <em>and</em> was the crack: at each moment in the window, the chance the
+part is still whole times the crack’s hazard, added up over the window,</p>
+<div class="math notranslate nohighlight">
+\[\int_{x_l}^{x_r} h_{\text{crack}}(u)\, S(u)\, du,
+\qquad S(u) = S_{\text{crack}}(u)\, S_{\text{wear}}(u),\]</div>
+<p>the crack’s cumulative incidence over the window
+(<span class="math notranslate nohighlight">\(\mathrm{CIF}_{\text{crack}}(x_r) - \mathrm{CIF}_{\text{crack}}(x_l)\)</span>),
+not <span class="math notranslate nohighlight">\(F_{\text{crack}}(x_r) - F_{\text{crack}}(x_l)\)</span>. A part found
+failed at its first inspection (<code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">-1</span></code>) has the window from its
+entry (or from the start). This is the likelihood <code class="docutils literal notranslate"><span class="pre">fit</span></code> maximises for
+such rows, and because it holds both causes’ parameters the posterior
+no longer splits: <code class="docutils literal notranslate"><span class="pre">fit_bayes</span></code> then fits every cause’s parameters
+together, on the grid for up to three free parameters in all (two
+Exponential causes, or a Weibull and an Exponential) and by the Laplace
+engine beyond. <code class="docutils literal notranslate"><span class="pre">model.joint</span></code> says which was done, <code class="docutils literal notranslate"><span class="pre">model.posterior</span></code>
+is the joint posterior (its parameters named <code class="docutils literal notranslate"><span class="pre">wear.beta</span></code>,
+<code class="docutils literal notranslate"><span class="pre">crack.failure_rate</span></code>), and each of <code class="docutils literal notranslate"><span class="pre">model.models</span></code> is its cause’s
+marginal. Priors are still one set for every cause or a set a cause:
+a parameter at a time, or a cause’s joint prior
+(<code class="docutils literal notranslate"><span class="pre">prior.on_quantities</span></code> with a belief about a cause’s B10 life,
+<code class="docutils literal notranslate"><span class="pre">prior.from_model</span></code> with an earlier fit of that cause,
+<code class="docutils literal notranslate"><span class="pre">prior.MultivariateNormal</span></code>), which is put on that cause’s parameters
+(<code class="docutils literal notranslate"><span class="pre">wear.alpha</span></code> and <code class="docutils literal notranslate"><span class="pre">wear.beta</span></code>) and means exactly what it means in the
+cause’s own fit. The window’s integral is taken at every
+posterior point on the cause’s own probability scale, by a 48-point
+Gauss-Legendre rule (to about 1e-9 against adaptive quadrature in the
+tests). With flat priors the posterior’s peak is the maximum-likelihood
+estimate, and with no windows in the data the joint fit gives the same
+posterior as the fit a cause at a time.</p>
+<p>A part found failed whose cause was not recorded (<code class="docutils literal notranslate"><span class="pre">e</span></code> missing, <code class="docutils literal notranslate"><span class="pre">c</span></code>
+of 2, or -1 for a window from its entry) is taken too, by <code class="docutils literal notranslate"><span class="pre">fit</span></code> and
+<code class="docutils literal notranslate"><span class="pre">fit_bayes</span></code> alike: all it says is that the part’s first failure, of
+whichever kind, came in the window, so its contribution is the all-cause
+survival over the window, <span class="math notranslate nohighlight">\(S(x_l) - S(x_r)\)</span> (the sum of the
+causes’ incidences over it). It tells the fit mostly about how long
+parts last; about which cause ended them it says only a little, through
+the shape of the all-cause survival. This assumes that whether a cause
+goes unrecorded does not depend on which cause it was (an inspection
+that cannot tell wear from a crack is fine; one that records cracks and
+loses the cause of worn parts is not, and would bias the split). WAIC and leave-one-out
+(<code class="docutils literal notranslate"><span class="pre">model.result.waic()</span></code>, <code class="docutils literal notranslate"><span class="pre">loo()</span></code>) take left truncation (<code class="docutils literal notranslate"><span class="pre">tl</span></code>) on
+this path: each row’s log-likelihood carries its own entry term.</p>
+<p>The same holds for a <strong>multi-state model</strong>: units moving between
+healthy, degraded and failed, say, with a distribution for the hazard of
+each move. Its likelihood is a factor a transition, so
+<code class="docutils literal notranslate"><span class="pre">ParametricMultiState.fit_bayes</span></code> fits each transition’s distribution
+by Bayes’ rule on the spells in its starting state, and the
+probabilities of being in each state follow from joint draws through
+the model’s own equations:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.multistate</span><span class="w"> </span><span class="kn">import</span> <span class="n">ParametricMultiState</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">ParametricMultiState</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">e</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="n">tl</span><span class="o">=</span><span class="n">tl</span><span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">occupancy</span><span class="p">(</span><span class="mf">240.0</span><span class="p">,</span> <span class="s2">"failed"</span><span class="p">)</span>       <span class="c1"># P(a new unit is failed)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">occupancy_cri</span><span class="p">(</span><span class="mf">240.0</span><span class="p">,</span> <span class="s2">"failed"</span><span class="p">)</span>   <span class="c1"># its 95% credible interval</span>
+<span class="n">model</span><span class="o">.</span><span class="n">length_of_stay</span><span class="p">(</span><span class="mf">240.0</span><span class="p">,</span> <span class="s2">"degraded"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>A state occupation probability for a new unit is the mean over 1,000
+joint draws (<code class="docutils literal notranslate"><span class="pre">model.draws</span></code>; fixed seed), so it carries a Monte Carlo
+error of about its spread over the draws divided by 31; the transitions’
+posteriors themselves are exact. A model of two states (working, then
+failed) is the distribution’s own Bayesian fit, posterior for posterior.</p>
+<p><strong>With covariates.</strong> The regression forms split the same way: each
+cause’s (or transition’s) hazard is a regression on the covariates, its
+likelihood a factor of its own, so each posterior is that regression’s
+own <code class="docutils literal notranslate"><span class="pre">fit_bayes</span></code> on the cause-specific data (the Laplace engine, as for
+every regression). The results are for one set of covariates at a time:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="kn">import</span> <span class="n">ParametricCompetingRisksRegression</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.multistate</span><span class="w"> </span><span class="kn">import</span> <span class="n">ParametricMultiStateRegression</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">ParametricCompetingRisksRegression</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+<span class="n">unit</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">at</span><span class="p">([</span><span class="mf">1.0</span><span class="p">])</span>            <span class="c1"># a unit with Z = 1</span>
+<span class="n">unit</span><span class="o">.</span><span class="n">cif</span><span class="p">(</span><span class="mf">10.0</span><span class="p">,</span> <span class="s2">"wear"</span><span class="p">)</span>            <span class="c1"># P(it has worn out by 10)</span>
+<span class="n">unit</span><span class="o">.</span><span class="n">cri</span><span class="p">(</span><span class="mf">10.0</span><span class="p">,</span> <span class="s2">"wear"</span><span class="p">)</span>            <span class="c1"># the 95% credible interval</span>
+<span class="n">unit</span><span class="o">.</span><span class="n">quantile_cri</span><span class="p">(</span><span class="mf">0.1</span><span class="p">)</span>            <span class="c1"># its all-cause B10 life</span>
+<span class="n">model</span><span class="o">.</span><span class="n">cif</span><span class="p">(</span><span class="mf">10.0</span><span class="p">,</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">],</span> <span class="s2">"wear"</span><span class="p">)</span>    <span class="c1"># the same, in one call</span>
+
+<span class="n">ms</span> <span class="o">=</span> <span class="n">ParametricMultiStateRegression</span><span class="o">.</span><span class="n">fit_bayes</span><span class="p">(</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">e</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="n">tl</span><span class="o">=</span><span class="n">tl</span><span class="p">,</span> <span class="n">i</span><span class="o">=</span><span class="n">unit_id</span><span class="p">)</span>
+<span class="n">ms</span><span class="o">.</span><span class="n">occupancy</span><span class="p">(</span><span class="mf">120.0</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="s2">"failed"</span><span class="p">)</span>
+<span class="n">ms</span><span class="o">.</span><span class="n">occupancy_cri</span><span class="p">(</span><span class="mf">120.0</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="s2">"failed"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Priors are one set for every cause (transition) or a set each, named as
+the regression names its parameters (<code class="docutils literal notranslate"><span class="pre">coef_0</span></code>, or a covariate’s
+column; <code class="docutils literal notranslate"><span class="pre">beta</span></code>); a coefficient given none has the regressions’ default,
+<span class="math notranslate nohighlight">\(\mathrm{Normal}(0, 2.5 / \mathrm{sd})\)</span>. A unit’s predictions at
+its covariates are the posterior predictive, as without covariates; the
+competing-risks intervals come from 1,024 joint draws, each draw’s
+regressions evaluated at the covariates, and the multi-state
+probabilities from 1,000. A model of one cause, or of two states, is the
+regression’s own Bayesian fit.</p>
+</section>
+<section id="what-every-bayesian-fit-reports">
+<h2>What every Bayesian fit reports<a class="headerlink" href="#what-every-bayesian-fit-reports" title="Link to this heading"></a></h2>
+<p>The distributions’ fits, the regressions’ and the other families’ are the
+same computation: priors on a model’s parameters times the likelihood the
+family’s own <code class="docutils literal notranslate"><span class="pre">fit</span></code> uses. One rule chooses how the posterior is
+computed, and every result says which was used:</p>
+<ol class="arabic simple">
+<li><p><strong>in closed form</strong> where the prior and the data are conjugate (a Gamma
+prior on a constant rate, for one);</p></li>
+<li><p><strong>on the grid</strong> for one to three free parameters: the exact
+posterior, to a stated integration error;</p></li>
+<li><p><strong>by the Laplace approximation</strong> beyond three, with its two checks
+against the exact posterior (the Pareto k and the shift of the
+interval’s ends) and <code class="docutils literal notranslate"><span class="pre">importance=True</span></code> to correct it.</p></li>
+</ol>
+<p>There is no sampler in SurPyval. For the exact posterior of a model with
+more than three free parameters, sample it with PyMC through
+<code class="xref py py-mod docutils literal notranslate"><span class="pre">surpyval.pymc</span></code>.</p>
+<p>Beside its intervals, each result gives:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">summary()</span></code>: the data, each prior (those SurPyval chose are marked
+“default” and listed in <code class="docutils literal notranslate"><span class="pre">default_priors</span></code>), the posterior beside the
+maximum-likelihood estimate, and the engine with its checks;</p></li>
+<li><p>a note, and a warning at the fit, where <strong>the data disagree with a
+prior</strong>: a parameter whose maximum-likelihood estimate (what the data
+say alone) lies outside the central 99% of the prior given for it
+(<code class="docutils literal notranslate"><span class="pre">diagnostics[&quot;prior_conflict&quot;]</span></code>). Neither is taken as right; the
+note says to look;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">function_cri(fn)</span></code> and <code class="docutils literal notranslate"><span class="pre">probability(condition)</span></code>: the credible
+interval of any function of the fitted model, and the posterior
+probability that a requirement is met;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">waic()</span></code> and <code class="docutils literal notranslate"><span class="pre">loo()</span></code>, per <em>unit</em> of the data (a row of lives; one
+system’s whole history for a recurrent-event process);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ppc()</span></code>, a <strong>posterior predictive check</strong>. In words: simulate a few
+hundred data sets from the fitted model, each from one posterior draw
+and under the observed design (the same units, covariates and
+observation windows), and see whether a summary of the real data, such
+as the number of failures, sits among the simulated ones. If the real
+value is in the extreme 2.5% at either end, the model does not
+reproduce that feature of the data. <code class="docutils literal notranslate"><span class="pre">diagnose()</span></code> gathers this with
+the engine’s checks and the prior conflicts in one report.</p></li>
+</ul>
+<p>A belief about a quantity the model implies, rather than about a
+parameter, is stated with <code class="docutils literal notranslate"><span class="pre">sp.prior.on_function</span></code>: any function of the
+fitted model (a B10 life at a use stress, the MTBF at the end of a test).
+<code class="docutils literal notranslate"><span class="pre">sp.prior.on_quantities</span></code> carries it to the parameters by the change of
+variables; <code class="docutils literal notranslate"><span class="pre">instead_of=</span></code> names the parameters the statements replace
+the priors of, and the others keep their own. An earlier fit of any
+family is a prior through <code class="docutils literal notranslate"><span class="pre">sp.prior.from_model</span></code> (its estimates and
+covariance, or exactly for an earlier Bayesian fit) or
+<code class="docutils literal notranslate"><span class="pre">sp.prior.from_fit</span></code> (its data, as a power prior with a <code class="docutils literal notranslate"><span class="pre">weight</span></code>).</p>
+</section>
+<section id="priors-the-helpers-and-their-dangers">
+<h2>Priors: the helpers, and their dangers<a class="headerlink" href="#priors-the-helpers-and-their-dangers" title="Link to this heading"></a></h2>
+<p>A prior on a parameter is any SurPyval distribution
+(<code class="docutils literal notranslate"><span class="pre">sp.Gamma.from_params([2,</span> <span class="pre">1])</span></code>, <code class="docutils literal notranslate"><span class="pre">sp.Beta.from_params([...])</span></code> for a
+proportion) or one of the helpers:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">prior.around(m,</span> <span class="pre">between=(a,</span> <span class="pre">b),</span> <span class="pre">mass=0.9)</span></code>: “about <code class="docutils literal notranslate"><span class="pre">m</span></code>, almost
+surely between <code class="docutils literal notranslate"><span class="pre">a</span></code> and <code class="docutils literal notranslate"><span class="pre">b</span></code>”; a LogNormal for a positive parameter, a
+logit-normal for a proportion, a Normal on the real line;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">prior.between(a,</span> <span class="pre">b)</span></code>: “somewhere between <code class="docutils literal notranslate"><span class="pre">a</span></code> and <code class="docutils literal notranslate"><span class="pre">b</span></code>”;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">prior.uniform(a,</span> <span class="pre">b)</span></code>: “anything from <code class="docutils literal notranslate"><span class="pre">a</span></code> to <code class="docutils literal notranslate"><span class="pre">b</span></code> equally”, which is
+not “no opinion”: it rules out everything else, and it is not uniform on
+any other scale;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">prior.flat()</span></code>: no opinion, flat on the log scale for a positive
+parameter. It is the default for a parameter given no prior, and it is
+allowed only where the data determine the parameter (old data given as
+a prior with <code class="docutils literal notranslate"><span class="pre">prior.from_data</span></code> or <code class="docutils literal notranslate"><span class="pre">as_prior()</span></code> count with the new):
+with no failures, a flat prior on the scale is refused, with what to do
+instead, and so is a fit in which every parameter is flat where the
+maximum-likelihood fit has no verified maximum;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">prior.fixed(v)</span></code>: the value is known, as <code class="docutils literal notranslate"><span class="pre">fixed=</span></code> in <code class="docutils literal notranslate"><span class="pre">fit</span></code>.</p></li>
+</ul>
+<p>A prior that puts mass where the parameter cannot be (a Normal on a
+shape, which must be positive) is refused. Where the data contradict a
+prior, the fit warns, with the prior’s interval and the posterior median,
+and takes neither side: check both.</p>
+</section>
+<section id="the-formulas">
+<h2>The formulas<a class="headerlink" href="#the-formulas" title="Link to this heading"></a></h2>
+<p>Bayes’ rule: the posterior density of the parameters <span class="math notranslate nohighlight">\(\theta\)</span> given
+the data <span class="math notranslate nohighlight">\(D\)</span> is</p>
+<div class="math notranslate nohighlight">
+\[p(\theta \mid D) = \frac{p(\theta) \, L(\theta; D)}{\int p(\theta)
+\, L(\theta; D) \, d\theta},\]</div>
+<p>where <span class="math notranslate nohighlight">\(p(\theta)\)</span> is the prior and <span class="math notranslate nohighlight">\(L\)</span> the likelihood: the
+same one <code class="docutils literal notranslate"><span class="pre">fit</span></code> maximises, a product of <span class="math notranslate nohighlight">\(f(x)\)</span> for each failure,
+<span class="math notranslate nohighlight">\(S(x)\)</span> for each unit still running, <span class="math notranslate nohighlight">\(F(x)\)</span> for each left
+censored unit, <span class="math notranslate nohighlight">\(F(r) - F(l)\)</span> for each interval, each divided by
+<span class="math notranslate nohighlight">\(S(t_l) - S(t_r)\)</span> for a truncated one. The denominator is the
+<em>evidence</em> (<code class="docutils literal notranslate"><span class="pre">model.log_evidence</span></code>, for Bayes factors, where every prior
+is proper).</p>
+<p>The predictive survival function averages the parameters out,</p>
+<div class="math notranslate nohighlight">
+\[S_{\text{pred}}(t) = \int S(t \mid \theta) \, p(\theta \mid D) \,
+d\theta,\]</div>
+<p>and is a proper distribution: <span class="math notranslate nohighlight">\(F = 1 - S\)</span>, <span class="math notranslate nohighlight">\(f = -S'\)</span>,
+<span class="math notranslate nohighlight">\(h = f / S\)</span>, and <code class="docutils literal notranslate"><span class="pre">qf</span></code> inverts <code class="docutils literal notranslate"><span class="pre">ff</span></code>. The credible interval on
+<span class="math notranslate nohighlight">\(S(t)\)</span> is the 2.5% and 97.5% points of <span class="math notranslate nohighlight">\(S(t \mid \theta)\)</span> over
+the posterior.</p>
+<p><strong>How it is computed.</strong> For the textbook cases the posterior is in closed
+form: an Exponential with a Gamma(<span class="math notranslate nohighlight">\(a, b\)</span>) prior on its rate and
+data that are exact or right censored (with any late entry) has the
+Gamma(<span class="math notranslate nohighlight">\(a + r, b + T\)</span>) posterior, <span class="math notranslate nohighlight">\(r\)</span> the failures and
+<span class="math notranslate nohighlight">\(T\)</span> the total time on test, and a Lomax predictive; a Normal’s mean
+with its spread known, and a Bernoulli with a Beta prior, are the others.
+Otherwise, for one to three free parameters, SurPyval integrates on a grid:
+on the parameters’ unconstrained scale (logs of positive parameters,
+logits of proportions), along the posterior’s own axes at its peak,
+widened until the density at every edge is below <span class="math notranslate nohighlight">\(10^{-8}\)</span> of the
+peak, and laid twice, offset by half a cell. Half the difference between
+the two grids’ summaries is the integration error the summary reports; it
+must be below 0.1% of the 95% interval’s width (0.5% with three free
+parameters), or the grid is refined, and past its budget the fit refuses
+with the numbers. No random numbers are involved: the same data and
+prior give the same answer on every machine. Past three free parameters,
+or with <code class="docutils literal notranslate"><span class="pre">method=&quot;laplace&quot;</span></code>, the Laplace approximation is used instead
+(next section).</p>
+<p><strong>Very small and very large probabilities.</strong> A chance of failure of one
+in a million million is as much a number as one of a half, and it is
+where a safety case or a rare adverse event lives. The predictive
+<code class="docutils literal notranslate"><span class="pre">ff</span></code> is therefore the posterior average of each parameter value’s own
+failure function, <span class="math notranslate nohighlight">\(F_{\text{pred}}(t) = \sum_i w_i F(t \mid
+\theta_i)\)</span>, and not <span class="math notranslate nohighlight">\(1 - S_{\text{pred}}(t)\)</span>: a double next to 1
+holds about sixteen digits, so the subtraction would leave eight digits
+of a probability of <span class="math notranslate nohighlight">\(10^{-8}\)</span> and none of one of <span class="math notranslate nohighlight">\(10^{-16}\)</span>.
+<code class="docutils literal notranslate"><span class="pre">sf</span></code> is the same average of the survival functions, so it keeps its
+digits far past the data (whichever of the two is larger is one minus the
+other, so they always sum to 1); <code class="docutils literal notranslate"><span class="pre">Hf</span></code> is <span class="math notranslate nohighlight">\(-\log(1 - F)\)</span> (as <code class="docutils literal notranslate"><span class="pre">log1p</span></code>)
+while less than half have failed and <span class="math notranslate nohighlight">\(-\log S\)</span> after, and stays
+finite where <code class="docutils literal notranslate"><span class="pre">sf</span></code> itself underflows. The credible intervals from
+<code class="docutils literal notranslate"><span class="pre">cri</span></code> are built the same way, and <code class="docutils literal notranslate"><span class="pre">qf</span></code> solves on the log of <code class="docutils literal notranslate"><span class="pre">ff</span></code> up
+to the median and on the log of <code class="docutils literal notranslate"><span class="pre">sf</span></code> above it, so
+<code class="docutils literal notranslate"><span class="pre">model.qf(1e-12)</span></code> and <code class="docutils literal notranslate"><span class="pre">model.qf(1</span> <span class="pre">-</span> <span class="pre">1e-12)</span></code> are both found (a limited
+failure population’s quantile is infinite above the proportion that ever
+fails).</p>
+<p><strong>Many points: a table.</strong> A grid of two or three free parameters has tens
+of thousands of points, and each value of the predictive is a sum over
+all of them, too slow for a calculation that asks for tens of thousands
+of values (an optimal replacement age, an integral). Where the posterior
+has more than 2,000 points, the first predictive value builds a table:
+the predictive cumulative hazard <span class="math notranslate nohighlight">\(H(t)\)</span> is summed exactly at a few
+hundred times and read between them by a cubic in <span class="math notranslate nohighlight">\(\log H\)</span> against
+<span class="math notranslate nohighlight">\(\log t\)</span> (against <span class="math notranslate nohighlight">\(t\)</span> for a distribution on the whole line),
+with the exact slope at each time, so <code class="docutils literal notranslate"><span class="pre">sf</span></code>, <code class="docutils literal notranslate"><span class="pre">ff</span></code>, <code class="docutils literal notranslate"><span class="pre">Hf</span></code>, <code class="docutils literal notranslate"><span class="pre">hf</span></code> and
+<code class="docutils literal notranslate"><span class="pre">df</span></code> come from one curve and stay a proper distribution. The times are
+placed adaptively: each stretch is checked against the full sum at two
+points and split until <code class="docutils literal notranslate"><span class="pre">sf</span></code> and <code class="docutils literal notranslate"><span class="pre">ff</span></code> (relative to itself, so a small
+failure probability keeps its digits) are within <span class="math notranslate nohighlight">\(3 \times
+10^{-7}\)</span> and <code class="docutils literal notranslate"><span class="pre">hf</span></code> within ten times that. A stretch that cannot be
+brought within that (near the posterior points’ own offsets, say), and
+the far tails (where the points have a failure or survival probability
+below <span class="math notranslate nohighlight">\(10^{-10}\)</span>), use the full sum, so nothing is extrapolated:
+<code class="docutils literal notranslate"><span class="pre">sf</span></code>, <code class="docutils literal notranslate"><span class="pre">ff</span></code> and <code class="docutils literal notranslate"><span class="pre">Hf</span></code> are within <span class="math notranslate nohighlight">\(10^{-6}\)</span> of the full sum,
+relative, and <code class="docutils literal notranslate"><span class="pre">hf</span></code> and <code class="docutils literal notranslate"><span class="pre">df</span></code> within <span class="math notranslate nohighlight">\(10^{-5}\)</span>. Building it
+takes under a second for 37,500 points; after it a value takes
+microseconds. Set <code class="docutils literal notranslate"><span class="pre">model.predictive_table</span> <span class="pre">=</span> <span class="pre">False</span></code> for the full sum
+everywhere.</p>
+<p><strong>Random lives.</strong> <code class="docutils literal notranslate"><span class="pre">model.random(size,</span> <span class="pre">random_state)</span></code> takes one uniform
+number per life. With a closed-form predictive the life is its quantile
+at that number. Otherwise the number picks a parameter value by where it
+falls among the cumulative weights <span class="math notranslate nohighlight">\(w_i\)</span>, and its place within that
+value’s share, rescaled to (0, 1), is the probability at which that
+value’s own quantile function gives the life. The draws follow the
+distribution that <code class="docutils literal notranslate"><span class="pre">sf</span></code>, <code class="docutils literal notranslate"><span class="pre">ff</span></code> and <code class="docutils literal notranslate"><span class="pre">qf</span></code> describe, and the same seed
+gives the same lives.</p>
+<p>The posterior itself is <code class="docutils literal notranslate"><span class="pre">model.posterior</span></code>: <code class="docutils literal notranslate"><span class="pre">draws(k,</span> <span class="pre">random_state)</span></code>,
+<code class="docutils literal notranslate"><span class="pre">to_dataframe()</span></code>, <code class="docutils literal notranslate"><span class="pre">density(points)</span></code> (exact for the grid), and
+<code class="docutils literal notranslate"><span class="pre">marginal(name)</span></code>; <code class="docutils literal notranslate"><span class="pre">model.draw_models(k)</span></code> gives ordinary models, one
+per draw. <a class="reference internal" href="surpyval.bayes.html#surpyval.bayes.BayesianParametric.from_draws" title="surpyval.bayes.BayesianParametric.from_draws"><code class="xref py py-meth docutils literal notranslate"><span class="pre">from_draws()</span></code></a> builds a
+Bayesian model from another sampler’s draws, and
+<a class="reference internal" href="surpyval.bayes.html#surpyval.bayes.log_likelihood_fn" title="surpyval.bayes.log_likelihood_fn"><code class="xref py py-func docutils literal notranslate"><span class="pre">surpyval.bayes.log_likelihood_fn()</span></code></a> gives SurPyval’s likelihood, at
+many parameter points at once, to any sampler.</p>
+<p>References: Gelman et al., <em>Bayesian Data Analysis</em> (3rd ed., 2013);
+Hamada, Wilson, Reese and Martz, <em>Bayesian Reliability</em> (2008); Meeker,
+Escobar and Pascual, <em>Statistical Methods for Reliability Data</em> (2nd ed.,
+2021), chapter 16; Ibrahim and Chen, “Power prior distributions for
+regression models” (2000); Talts et al., “Validating Bayesian inference
+algorithms with simulation-based calibration” (2018).</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="Hazard%20Ratio.html" class="btn btn-neutral float-left" title="Hazard Ratio" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="Pooling%20Rates%20Across%20Sources.html" class="btn btn-neutral float-right" title="Pooling Rates Across Sources" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

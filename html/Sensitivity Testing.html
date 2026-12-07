@@ -1,0 +1,449 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sensitivity Testing &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="_static/thebelab.css" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="_static/copybutton.js?v=30646c52"></script>
+      <script src="_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Discrete Reliability Growth" href="Discrete%20Reliability%20Growth.html" />
+    <link rel="prev" title="Reliability Growth Planning" href="Reliability%20Growth%20Planning.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="index.html">
+            
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Sensitivity Testing</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#the-fit">The fit</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#the-up-and-down-test">The up-and-down test</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#neyer-s-d-optimal-test">Neyer’s D-optimal test</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#references">References</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Sensitivity Testing</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/Sensitivity Testing.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="sensitivity-testing">
+<h1>Sensitivity Testing<a class="headerlink" href="#sensitivity-testing" title="Link to this heading"></a></h1>
+<p>Some items can be tried only once: a detonator fires or it does not, an
+airbag inflates or it does not, a component breaks under a drop or it
+survives. Each unit has a threshold, the smallest stress (voltage, drop
+height, impact energy, dose) at which it responds, and a test can only ask
+whether that threshold is below the stress chosen for the unit. A
+<em>sensitivity test</em> (also called a go/no-go or quantal-response test)
+chooses those stresses one unit at a time and estimates the distribution of
+the thresholds: its mean, its spread, and the stress at which a given share
+of units respond. The “all-fire” level, at which 99.9% respond, and the
+“no-fire” level, at which 0.1% do, are the usual targets.</p>
+<p><code class="docutils literal notranslate"><span class="pre">surpyval.test_planning</span></code> has the analysis and two sequential designs:</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="surpyval.test_planning.html#surpyval.test_planning.sensitivity_fit" title="surpyval.test_planning.sensitivity_fit"><code class="xref py py-func docutils literal notranslate"><span class="pre">sensitivity_fit()</span></code></a>: the probit (or logit)
+fit, with the fitted model’s bounds;</p></li>
+<li><p>the <strong>up-and-down</strong> (Bruceton) test of Dixon and Mood (1948), the test
+of MIL-STD-331, with <a class="reference internal" href="surpyval.test_planning.html#surpyval.test_planning.up_and_down_next_level" title="surpyval.test_planning.up_and_down_next_level"><code class="xref py py-func docutils literal notranslate"><span class="pre">up_and_down_next_level()</span></code></a>
+and Dixon and Mood’s estimates,
+<a class="reference internal" href="surpyval.test_planning.html#surpyval.test_planning.dixon_mood" title="surpyval.test_planning.dixon_mood"><code class="xref py py-func docutils literal notranslate"><span class="pre">dixon_mood()</span></code></a>;</p></li>
+<li><p><strong>Neyer’s D-optimal test</strong> (Neyer 1994),
+<a class="reference internal" href="surpyval.test_planning.html#surpyval.test_planning.neyer_next_level" title="surpyval.test_planning.neyer_next_level"><code class="xref py py-func docutils literal notranslate"><span class="pre">neyer_next_level()</span></code></a>.</p></li>
+</ul>
+<p>As everywhere in SurPyval, a confidence level is given as <code class="docutils literal notranslate"><span class="pre">alpha_ci</span></code>,
+the significance level (<code class="docutils literal notranslate"><span class="pre">alpha_ci=0.05</span></code> for 95% confidence).</p>
+<section id="the-fit">
+<h2>The fit<a class="headerlink" href="#the-fit" title="Link to this heading"></a></h2>
+<p>A unit that responds at stress <span class="math notranslate nohighlight">\(x\)</span> has its threshold at or below
+<span class="math notranslate nohighlight">\(x\)</span>: it is <em>left censored</em> at <span class="math notranslate nohighlight">\(x\)</span>. A unit that does not respond
+is <em>right censored</em> there. So go/no-go data are censored data of the
+thresholds, and the probit fit is the maximum-likelihood fit of a normal
+distribution to them: the share of units responding at stress <span class="math notranslate nohighlight">\(x\)</span> is
+<span class="math notranslate nohighlight">\(\Phi((x - \mu)/\sigma)\)</span>. The logit fit uses a logistic
+distribution, and either can be fitted to log stress (a lognormal or
+log-logistic distribution), which is common for drop heights and energies.</p>
+<p><a class="reference internal" href="surpyval.test_planning.html#surpyval.test_planning.sensitivity_fit" title="surpyval.test_planning.sensitivity_fit"><code class="xref py py-func docutils literal notranslate"><span class="pre">sensitivity_fit()</span></code></a> makes that conversion and
+returns the fitted SurPyval distribution, so everything a fitted model
+does is there: <code class="docutils literal notranslate"><span class="pre">ff(x)</span></code> is the share responding at <code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">qf(p)</span></code> the
+stress at which a share <code class="docutils literal notranslate"><span class="pre">p</span></code> respond, and <code class="docutils literal notranslate"><span class="pre">param_cb</span></code>, <code class="docutils literal notranslate"><span class="pre">quantile_cb</span></code>
+and <code class="docutils literal notranslate"><span class="pre">cb</span></code> bound them. With the few dozen units of a sensitivity test the
+likelihood-ratio bounds (<code class="docutils literal notranslate"><span class="pre">method=&quot;lr&quot;</span></code>) are the ones to use: the Wald
+bounds assume the likelihood is quadratic, and here it is far from it,
+above all for the extreme percentiles. (The bootstrap bounds, which
+resample exact and right censored times, refuse these data and say so.)</p>
+<p>The fit needs a <em>zone of mixed results</em>: at least one response at a lower
+stress than some unit that did not respond. Without one, a normal
+distribution ever narrower between the highest no-go and the lowest go
+explains the data ever better, and there is no estimate of the spread;
+the fit refuses, saying where to test next.</p>
+</section>
+<section id="the-up-and-down-test">
+<h2>The up-and-down test<a class="headerlink" href="#the-up-and-down-test" title="Link to this heading"></a></h2>
+<p>Dixon and Mood’s test, devised for explosives at Bruceton in the 1940s,
+needs only a first stress and a step. After a response the next unit is
+tested one step lower; after no response, one step higher. The stresses
+wander about the median threshold, and the test is analysed by pencil and
+paper. Dixon and Mood recommend a step between half and twice the
+standard deviation of the thresholds.</p>
+<p>The worked example below is a test with steps of 0.2, tabulated as the
+number of responses and of non-responses at each stress:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.test_planning</span><span class="w"> </span><span class="kn">import</span> <span class="n">dixon_mood</span><span class="p">,</span> <span class="n">sensitivity_fit</span>
+
+<span class="n">stress</span> <span class="o">=</span> <span class="p">[</span><span class="mf">4.0</span><span class="p">,</span> <span class="mf">3.8</span><span class="p">,</span> <span class="mf">3.8</span><span class="p">,</span> <span class="mf">3.6</span><span class="p">,</span> <span class="mf">3.6</span><span class="p">,</span> <span class="mf">3.4</span><span class="p">,</span> <span class="mf">3.4</span><span class="p">,</span> <span class="mf">3.2</span><span class="p">,</span> <span class="mf">3.2</span><span class="p">,</span> <span class="mf">3.0</span><span class="p">]</span>
+<span class="n">response</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span>
+<span class="n">n</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+<span class="n">estimate</span> <span class="o">=</span> <span class="n">dixon_mood</span><span class="p">(</span><span class="n">stress</span><span class="p">,</span> <span class="n">response</span><span class="p">,</span> <span class="n">n</span><span class="o">=</span><span class="n">n</span><span class="p">)</span>
+<span class="n">estimate</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>Dixon-Mood Estimate
+===================
+Distribution : Normal
+Outcome used : response (N = 20, A = 35, B = 77)
+Lowest level : 3.2, step 0.2
+Mean         : 3.45
+Std deviation: 0.264546
+</pre></div>
+</div>
+</div>
+</div>
+<p>Dixon and Mood use only the less frequent outcome, here the 20 responses
+(there are 21 non-responses), numbering its stresses from the lowest at
+which it occurred: the mean threshold is 3.45 and the standard deviation
+about 0.265. The formula for the standard deviation holds when
+<span class="math notranslate nohighlight">\((NB - A^2)/N^2\)</span> is above 0.3; below that the function warns, and
+the fit is the estimate to use.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>Dixon and Mood’s estimates have no bounds here: the paper reads their
+standard errors from charts, and they are poor in small samples. The
+probit fit of the same data gives nearly the same estimates, and bounds
+that hold in small samples:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">model</span> <span class="o">=</span> <span class="n">sensitivity_fit</span><span class="p">(</span><span class="n">stress</span><span class="p">,</span> <span class="n">response</span><span class="p">,</span> <span class="n">n</span><span class="o">=</span><span class="n">n</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">param_cb</span><span class="p">(</span><span class="s2">"mu"</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"lr"</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">qf</span><span class="p">(</span><span class="mf">0.999</span><span class="p">),</span> <span class="n">model</span><span class="o">.</span><span class="n">quantile_cb</span><span class="p">(</span><span class="mf">0.999</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"lr"</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>[3.45734219 0.25971725]
+[3.32735973 3.59718886]
+</pre></div>
+</div>
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>4.259928834927874 [3.91486924 5.53283697]
+</pre></div>
+</div>
+</div>
+</div>
+<p>The fit puts the mean at 3.457 and the spread at 0.260, with a 95%
+likelihood-ratio interval for the mean of 3.33 to 3.60. The all-fire
+level, 4.26, is known far less well: its interval runs from 3.91 to 5.53.
+Extreme percentiles depend on the tail of the assumed distribution, which
+a test of 41 units centred on the median barely sees.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>To run an up-and-down test, ask
+<a class="reference internal" href="surpyval.test_planning.html#surpyval.test_planning.up_and_down_next_level" title="surpyval.test_planning.up_and_down_next_level"><code class="xref py py-func docutils literal notranslate"><span class="pre">up_and_down_next_level()</span></code></a> for each stress
+with the results so far. With <code class="docutils literal notranslate"><span class="pre">distribution=surpyval.LogNormal</span></code> the
+steps are equal on the log scale (<code class="docutils literal notranslate"><span class="pre">step</span></code> in log units) and Dixon and
+Mood’s estimates are of log stress.</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.test_planning</span><span class="w"> </span><span class="kn">import</span> <span class="n">up_and_down_next_level</span>
+
+<span class="n">up_and_down_next_level</span><span class="p">([</span><span class="mf">3.6</span><span class="p">,</span> <span class="mf">3.4</span><span class="p">,</span> <span class="mf">3.6</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">start</span><span class="o">=</span><span class="mf">3.6</span><span class="p">,</span> <span class="n">step</span><span class="o">=</span><span class="mf">0.2</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>np.float64(3.8000000000000003)
+</pre></div>
+</div>
+</div>
+</div>
+</section>
+<section id="neyer-s-d-optimal-test">
+<h2>Neyer’s D-optimal test<a class="headerlink" href="#neyer-s-d-optimal-test" title="Link to this heading"></a></h2>
+<p>The up-and-down test spends its units near the median, which tells little
+about the spread, and its result depends on a well-chosen step. Neyer’s
+test (1994) needs guesses of the range of the mean, <code class="docutils literal notranslate"><span class="pre">[mu_min,</span>
+<span class="pre">mu_max]</span></code>, and of the standard deviation, <code class="docutils literal notranslate"><span class="pre">sigma_guess</span></code>, and is
+insensitive to how good they are. It runs in three parts:</p>
+<ol class="arabic simple">
+<li><p>Find a response and a non-response, by steps that grow quickly from
+the middle of the guessed range, then halve the gap between the lowest
+response and the highest non-response until it is no wider than
+<code class="docutils literal notranslate"><span class="pre">sigma_guess</span></code>.</p></li>
+<li><p>Until a response lies below a non-response, test at the D-optimal
+stress for a mean at the gap’s middle and a spread of <code class="docutils literal notranslate"><span class="pre">sigma_guess</span></code>,
+reduced by a fifth after each such test.</p></li>
+<li><p>Then fit the data by maximum likelihood and test at the D-optimal
+stress for the estimates: the stress whose result adds most to the
+determinant of the information about the mean and the spread. For a
+probit model this settles near <span class="math notranslate nohighlight">\(\mu \pm 1.138\sigma\)</span>.</p></li>
+</ol>
+<p><a class="reference internal" href="surpyval.test_planning.html#surpyval.test_planning.neyer_next_level" title="surpyval.test_planning.neyer_next_level"><code class="xref py py-func docutils literal notranslate"><span class="pre">neyer_next_level()</span></code></a> gives the next stress
+from the results so far, and says which rule chose it. Here is the test
+of Neyer’s paper (his Table 1), with a mean guessed to lie between 0.6
+and 1.4 and a spread of 0.1, both far too small:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.test_planning</span><span class="w"> </span><span class="kn">import</span> <span class="n">neyer_next_level</span>
+
+<span class="n">stress</span> <span class="o">=</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.2</span><span class="p">,</span> <span class="mf">1.4</span><span class="p">,</span> <span class="mf">1.8</span><span class="p">,</span> <span class="mf">2.6</span><span class="p">,</span> <span class="mf">4.2</span><span class="p">,</span> <span class="mf">3.4</span><span class="p">,</span> <span class="mf">3.8</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">,</span> <span class="mf">4.1</span><span class="p">,</span>
+          <span class="mf">4.28</span><span class="p">,</span> <span class="mf">4.52</span><span class="p">,</span> <span class="mf">5.55</span><span class="p">,</span> <span class="mf">5.24</span><span class="p">,</span> <span class="mf">6.37</span><span class="p">,</span> <span class="mf">6.08</span><span class="p">,</span> <span class="mf">7.38</span><span class="p">,</span> <span class="mf">7.09</span><span class="p">,</span> <span class="mf">6.89</span><span class="p">,</span> <span class="mf">6.74</span><span class="p">]</span>
+<span class="n">response</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span>
+            <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+<span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">11</span><span class="p">,</span> <span class="mi">20</span><span class="p">):</span>
+    <span class="n">step</span> <span class="o">=</span> <span class="n">neyer_next_level</span><span class="p">(</span><span class="n">stress</span><span class="p">[:</span><span class="n">i</span><span class="p">],</span> <span class="n">response</span><span class="p">[:</span><span class="n">i</span><span class="p">],</span> <span class="mf">0.6</span><span class="p">,</span> <span class="mf">1.4</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">level</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="n">step</span><span class="o">.</span><span class="n">part</span><span class="p">,</span> <span class="n">step</span><span class="o">.</span><span class="n">rule</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>0 1.0 1 start
+5 4.2 1 up
+6 3.4 1 bisect
+10 4.2806 2 overlap
+11 4.5227 3 D-optimal
+20 6.6048 3 D-optimal
+</pre></div>
+</div>
+</div>
+</div>
+<p>The first five units do not respond as the stress grows from 1 to 2.6;
+the sixth, at 4.2, does. The gap is halved down to 0.1, a part 2 test at
+4.28 overlaps the outcomes, and the D-optimal tests follow. These are the
+stresses Neyer’s procedure gives in Roediger’s R package <code class="docutils literal notranslate"><span class="pre">gonogo</span></code>, to
+the six decimals it prints (within 2e-5 where it uses the probit fit,
+which R finds less precisely). The test was recorded with stresses
+rounded to 0.01; pass the stresses actually used, and the next level
+takes them into account.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>At the end of the test, the fit:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">model</span> <span class="o">=</span> <span class="n">sensitivity_fit</span><span class="p">(</span><span class="n">stress</span><span class="p">,</span> <span class="n">response</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">param_cb</span><span class="p">(</span><span class="s2">"sigma"</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"lr"</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>[5.39218464 1.04122504]
+</pre></div>
+</div>
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>[0.53733664 2.74221376]
+</pre></div>
+</div>
+</div>
+</div>
+<p>The spread is estimated at 1.04, ten times the guess, with a 95% interval
+of 0.54 to 2.74: twenty units say a good deal about the spread when they
+are placed for it.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>The test runs on the logistic model with <code class="docutils literal notranslate"><span class="pre">distribution=surpyval.Logistic</span></code>,
+and on log stress with <code class="docutils literal notranslate"><span class="pre">surpyval.LogNormal</span></code> or <code class="docutils literal notranslate"><span class="pre">surpyval.LogLogistic</span></code>
+(<code class="docutils literal notranslate"><span class="pre">mu_min</span></code> and <code class="docutils literal notranslate"><span class="pre">mu_max</span></code> are then stresses and <code class="docutils literal notranslate"><span class="pre">sigma_guess</span></code> is in log
+units).</p>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading"></a></h2>
+<p>Dixon, W. J. and Mood, A. M. (1948). A method for obtaining and analyzing
+sensitivity data. <em>Journal of the American Statistical Association</em> 43,
+109-126.</p>
+<p>Neyer, B. T. (1994). A D-optimality-based sensitivity test.
+<em>Technometrics</em> 36, 61-70.</p>
+<p>Roediger, P. A. (2020). gonogo: an R implementation of test methods to
+perform, analyze and simulate sensitivity experiments. arXiv:2011.11177.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="Reliability%20Growth%20Planning.html" class="btn btn-neutral float-left" title="Reliability Growth Planning" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="Discrete%20Reliability%20Growth.html" class="btn btn-neutral float-right" title="Discrete Reliability Growth" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
