@@ -406,6 +406,10 @@ b.param_cri("beta"); b.cri(5); b.quantile_cri(0.1)   # on="sf" by default for cr
 br = sp.WeibullPH.fit_bayes(x, Z, c, priors={"coef_0": sp.Normal.from_params([0.5, 0.2])})
 # Laplace engine; unnamed coefs: Normal(0, 2.5/sd), stated; importance=True reweights
 br.param_cri("coef_0"); br.sf(5, [[1.0]]); br.quantile_cri(0.1, [[1.0]])
+# Cox: piecewise-constant baseline (gamma priors on its heights, integrated out);
+# defaults reproduce the Breslow partial likelihood; nan after the last time
+bc = sp.CoxPH.fit_bayes(x, Z, c, priors={"coef_0": sp.Normal.from_params([0.5, 0.2])})
+bc.hazard_ratios(); bc.cri(5, [[1.0]]); bc.baseline()   # strata=, tl=, breakpoints=, baseline_prior=
 b.loo(); b.waic()   # compare Bayesian fits: sp.bayes.compare({"a": b, ...}), not aic
 
 # Distributional regression: covariates on every parameter (shape too)

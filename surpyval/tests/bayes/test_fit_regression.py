@@ -314,8 +314,6 @@ def test_refusals_say_what_to_do(fitted):
         sp.WeibullPH.fit_bayes(x, Z, chains=4)
     with pytest.raises(ValueError, match="this is a Proportional Odds"):
         sp.WeibullPO.fit_bayes(x, Z)
-    with pytest.raises(ValueError, match="semi-parametric"):
-        sp.CoxPH.fit_bayes(x, Z)
     with pytest.raises(ValueError, match="determine coef_1 .*Leave the"):
         sp.WeibullPH.fit_bayes(x, np.c_[Z, np.ones(len(x))])
     with pytest.raises(ValueError, match="starts from the maximum-lik"):

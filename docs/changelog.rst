@@ -1,6 +1,60 @@
 Changelog
 =========
 
+v0.33 (unreleased)
+------------------
+
+**Added.**
+
+- **Bayesian Cox regression:** ``CoxPH.fit_bayes`` **and**
+  ``CoxPH.fit_bayes_from_df``. The model is proportional hazards with a
+  piecewise-constant baseline hazard and independent gamma priors on
+  its heights (Kalbfleisch's gamma process, on a grid), and the
+  regressions' priors on the coefficients (``Normal(0, 2.5 / sd)`` for
+  one given none). Given the coefficients the heights' posterior is a
+  gamma distribution in closed form, so they are integrated out: the
+  coefficients' posterior is computed from their marginal likelihood by
+  the existing engines (exactly, on the grid, for one to three
+  coefficients; the Laplace approximation with its checks beyond), and
+  the baseline is drawn exactly given the coefficients. No sampler.
+
+  With the defaults -- a cut at every distinct time in the data, and no
+  prior on the heights (flat on the log of each, the limit of
+  ``Gamma(eps, eps)``) -- the marginal likelihood is Cox's partial
+  likelihood with Breslow's ties, so the fit is ``CoxPH.fit(...,
+  tie_method="breslow")`` with priors on the coefficients, and the
+  baseline's posterior mean given the coefficients is Breslow's
+  estimate. Nothing depends on the unit of time or on a covariate's
+  origin. ``breakpoints=`` gives a coarser grid (a piecewise-exponential
+  model), and ``baseline_prior=`` with ``baseline_strength=`` a gamma
+  process centred on a guess of the baseline's cumulative hazard (a
+  distribution, an earlier fit or a function of time).
+
+  It takes right censoring, delayed entry (``tl``), counts ``n`` and
+  ``strata``. The result, ``surpyval.bayes.BayesianCox``, has
+  ``params`` (the coefficients' posterior medians), ``param_cri``,
+  ``hazard_ratios()``, the posterior predictive ``sf``, ``ff``, ``Hf``,
+  ``qf`` and ``random`` at covariates, ``cri`` and ``quantile_cri``,
+  ``baseline()``, ``at_params()``, ``draw_models()``, ``function_cri``,
+  ``summary()``, ``compare()``, ``as_prior()`` and ``to_dict()``. After
+  the grid's last cut (the largest time in the data, by default) every
+  function and interval is ``nan``: the default prior has no posterior
+  where there are no data. Refused, each naming what to use: left- and
+  interval-censored rows (``IntervalCoxPH.fit``, or a parametric
+  fitter's ``fit_bayes``), weights (``fit``), penalties (a prior),
+  right truncation, causes, time-varying covariates and coefficients,
+  the frequentist ``cb`` methods (``cri``), and ``waic()`` and
+  ``loo()`` (the marginal likelihood is not a sum over rows).
+  ``CoxPH.fit_bayes`` refused until now, naming ``WeibullPH.fit_bayes``.
+
+  Checked against ``CoxPH`` (the partial-likelihood limit, with ties,
+  delayed entry and strata), against the exact posterior by numerical
+  integration on a small data set, against the same model sampled in
+  PyMC, and by simulation-based calibration (four scenarios; one of its
+  16 coverage figures, 0.972, is outside the rule and is kept as an
+  expected failure with the numbers; see ``DECISIONS.md``, 7 Dec 2026).
+  See "Cox regression" in :doc:`Bayesian Fitting with SurPyval`.
+
 v0.32 (6 December 2026)
 -----------------------
 

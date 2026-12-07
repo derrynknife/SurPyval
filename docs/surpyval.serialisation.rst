@@ -576,6 +576,10 @@ with its own ``schema``.
      - ``"model": "BayesianRegression"``
      - ``kind``, ``mle``, ``priors``, ``default_priors``, ``posterior``, ``data``, ``diagnostics``, ``surpyval_version``
      - --
+   * - ``BayesianCox``
+     - ``"model": "BayesianCox"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
+     - --
    * - ``BayesianResult``
      - ``"model": "BayesianResult"``
      - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``

@@ -223,7 +223,7 @@ Cells of the axes with nothing built yet, or only part:
 | Copulas for more than two lifetimes beyond the Gaussian, Student-t and C-/D-vines: regular vines, vines with censoring in more than two series or with truncation, exchangeable Archimedean | multivariate, more than two series |
 | Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines | multivariate / recurrent |
 | Joint models of several readings per item beyond the several-marker model (built: each marker its own path and effect, correlated random effects, with or without failure modes): a combined health index | univariate / single_event / with / parametric |
-| Bayesian inference of the semi-parametric models (Cox and the other step-baseline fits refuse it), of the degradation path models (the Wiener and gamma processes have it) and of the panel multi-state models (the parametric multi-state models have it) | the inference axis |
+| Bayesian inference of the semi-parametric models other than Cox (`CoxPH.fit_bayes` is built: a piecewise-constant baseline with gamma priors on its heights, Cox's model in the limit; the other step-baseline fits have none), of the degradation path models (the Wiener and gamma processes have it) and of the panel multi-state models (the parametric multi-state models have it) | the inference axis |
 | The discrete Weibull with covariates (a hazard ratio on `q^(k^beta)`), and time-varying covariates in the discrete-time hazard regression (`DiscreteTimeRegression` is built) | univariate / single_event / with / discrete |
 
 Not gaps, by choice: discrete time without covariates has no separate
