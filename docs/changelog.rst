@@ -8,13 +8,13 @@ v0.33 (unreleased)
 
 - Every bound method the conformance suite sweeps takes ``method=``.
   Each of ``"wald"``, ``"lr"`` and ``"bootstrap"`` either works or is
-  refused by name: a
-  ``ValueError`` that names the model and the method, says why the
-  bound is not there and what to use instead (``method="wald"``, or
-  another method such as ``bootstrap_cb``). Asking a single-method
-  bound for another kind was a ``TypeError`` (an unexpected keyword).
-  The 61 methods that gain the argument default to what they computed
-  before, so no result changes: ``"wald"`` for the delta-method and
+  refused by name: a ``ValueError`` that names the model and the
+  method, says why the bound is not there and what to use instead
+  (``method="wald"``, or another method such as ``bootstrap_cb``), and
+  what it names works for that model. Asking a single-method bound for
+  another kind was a ``TypeError`` (an unexpected keyword). The 60
+  methods that gain the argument default to what they computed before,
+  so no result changes: ``"wald"`` for the delta-method and
   normal-approximation bounds (the non-parametric ``cb``,
   ``quantile_cb``, ``median_cb``, ``mean_cb`` and ``rmst``;
   ``CompetingRisks.cb`` and ``rmtl``; the multi-state and panel
@@ -33,15 +33,35 @@ v0.33 (unreleased)
   Bayesian credible intervals (``cri`` and the ``*_cri`` methods) and
   ``predict_rul`` (a prediction interval) take no ``method``. A
   conformance check holds every registered model to the rule.
+- One rule for the value of ``method`` on every bound method: ``None``
+  is the default, case does not matter, and ``"likelihood"``,
+  ``"likelihood-ratio"`` and ``"profile"`` mean ``"lr"``, as the
+  parametric and regression models' ``param_cb`` already read it.
 
 **Changed.**
 
-- Two refusals of a bound now say what to use. ``param_cb`` of a
-  probability-plotting fit (``how="MPP"``) asked for a Wald bound names
-  ``method="pivotal"``, as its ``cb`` and ``quantile_cb`` do; it said
-  only that the model carries no covariance. The equivalent-scale
-  models' refusal of ``method="lr"`` and ``"bootstrap"`` ends with
-  ``method="wald"``, the bound they have.
+- Refusals of a kind of bound say why and what to use, where they gave
+  only the list of values ``method`` takes: the copulas' ``cb``,
+  ``param_cb``, ``kendall_tau_cb`` and ``spearman_rho_cb``; ``iif_cb``
+  and ``mtbf_cb`` of the recurrent models; ``band``; the degradation
+  path model's ``cb`` (``"wald"`` names ``method="analytic"``, its
+  delta-method bound); ``PanelCountRegression.param_cb``
+  (``"bootstrap"`` names ``method="percentile"``, the percentile
+  bootstrap); ``param_cb`` of the renewal, frailty, Littlewood-Verrall,
+  equivalence, mixture and probability models;
+  ``CauseSpecificAndersenGill.cif_cb``; Dabrowska's ``cb``; the
+  equivalent-scale models' ``cb``. They name the model as it was
+  fitted (``KaplanMeier.cb``, ``CrowAMSAA.cif_cb``).
+- ``param_cb`` of a probability-plotting fit (``how="MPP"``) asked for
+  a Wald bound says the fit carries no covariance and names
+  ``method="bootstrap"`` and, for a family with pivotal bounds,
+  ``method="pivotal"``; it named nothing to use.
+
+**Fixed.**
+
+- ``method=None`` on the plain parametric models' ``cb``,
+  ``quantile_cb``, ``mean_cb``, ``mrl_cb``, ``rmst_cb`` and ``cs_cb``
+  is the default method; it raised an ``AttributeError``.
 
 v0.32 (6 December 2026)
 -----------------------

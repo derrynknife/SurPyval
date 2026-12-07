@@ -1326,6 +1326,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         >>> bool(lo < model.cif(60.0) < hi)
         True
         """
+        self._check_inference()
         check_bound_method(self, "cif_cb", method)
         return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
 
@@ -1380,6 +1381,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         >>> model.iif_cb([20.0, 40.0]).shape
         (2, 2)
         """
+        self._check_inference()
         check_bound_method(self, "iif_cb", method)
         return self._delta_cb("iif", x, Z, alpha_ci, bound, frailty)
 
@@ -1434,6 +1436,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         >>> bool(model.mcf_cb(60.0, bound="upper") > model.mcf(60.0))
         True
         """
+        self._check_inference()
         check_bound_method(self, "mcf_cb", method)
         return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
 

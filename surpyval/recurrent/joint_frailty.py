@@ -2228,6 +2228,7 @@ class JointFrailtyModel(
         >>> bool(lo < model.cif(10.0) < hi)
         True
         """
+        self._check_inference()
         check_bound_method(self, "cif_cb", method)
         return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
 
@@ -2260,6 +2261,7 @@ class JointFrailtyModel(
         >>> model.iif_cb([5.0, 10.0]).shape
         (2, 2)
         """
+        self._check_inference()
         check_bound_method(self, "iif_cb", method)
         return self._delta_cb("iif", x, Z, alpha_ci, bound, frailty)
 
@@ -2292,6 +2294,7 @@ class JointFrailtyModel(
         >>> model.mcf_cb(10.0, bound="upper") > model.mcf(10.0)
         np.True_
         """
+        self._check_inference()
         check_bound_method(self, "mcf_cb", method)
         return self._delta_cb("mcf", x, Z, alpha_ci, bound, frailty)
 
@@ -2327,6 +2330,7 @@ class JointFrailtyModel(
         >>> bool(lo < model.sf(10.0) < hi)
         True
         """
+        self._check_inference()
         check_bound_method(self, "sf_cb", method)
         return self._delta_cb("sf", x, Z, alpha_ci, bound, frailty)
 

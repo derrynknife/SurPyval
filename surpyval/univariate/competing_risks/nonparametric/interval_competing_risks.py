@@ -137,6 +137,9 @@ class _IntervalCompetingRisks(CompetingRisks):
     1953-1977.
     """
 
+    # The name a refusal of a bound gives this model: the fitter's.
+    _bound_label = "CompetingRisks"
+
     estimator = NPMLE
     #: Each atom's cause index, lower and upper time and mass: cause
     #: ``k``'s CIF rises by ``mass`` at ``upper``. The data say only that

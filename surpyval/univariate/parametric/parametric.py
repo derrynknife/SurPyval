@@ -65,6 +65,7 @@ from surpyval.utils.validation import (
     CB_ON,
     alpha_ci_error,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     no_covariance_error,
     option_error,
@@ -2017,7 +2018,7 @@ class Parametric(
         self._refuse_weighted_method(method, bootstrap=True)
         if self._is_lr(method, bootstrap=True):
             return self._param_cb_lr(name, alpha_ci, bound)
-        if method.lower() == "bootstrap":
+        if str(method or "wald").lower() == "bootstrap":
             check_option("bound", bound, BOUNDS)
             if not 0 < alpha_ci < 1:
                 raise alpha_ci_error(alpha_ci)
@@ -2028,10 +2029,25 @@ class Parametric(
             )
 
         if self.method == "MPP":
-            # A probability-plotting fit has the pivotal bounds only: say
-            # so, with method='pivotal' to use, as cb and quantile_cb do
-            # (it said that the model carries no covariance).
-            raise self._no_bounds_error()
+            # A probability-plotting fit has no Wald bound: name the
+            # bounds its parameters do have (it said only that the model
+            # carries no covariance).
+            from ._pivotal import PIVOTAL_FAMILIES
+
+            use = "method='bootstrap'"
+            if self.dist.name in PIVOTAL_FAMILIES and not self.offset:
+                use += " or method='pivotal'"
+            check_bound_method(
+                str(self.dist.name),
+                "param_cb",
+                "wald",
+                ("bootstrap",),
+                wald=(
+                    "a probability-plotting fit (how='MPP') carries no "
+                    "parameter covariance",
+                    use,
+                ),
+            )
         is_core, idx = self._resolve_param_name(name)
         if is_core:
             self._warn_offset_wald("param_cb")
@@ -3777,7 +3793,7 @@ class Parametric(
         self._refuse_weighted_method(method, bootstrap=True)
         if self._is_lr(method, bootstrap=True):
             return self._cb_lr(t, on, alpha_ci, bound)
-        if method.lower() == "bootstrap":
+        if str(method or "wald").lower() == "bootstrap":
             if not 0 < alpha_ci < 1:
                 raise alpha_ci_error(alpha_ci)
             from . import _bootstrap
@@ -3966,7 +3982,7 @@ class Parametric(
         self._refuse_weighted_method(method, bootstrap=True)
         if self._is_lr(method, bootstrap=True):
             return self._lr_summary("qf", probs, alpha_ci, bound)
-        if method.lower() == "bootstrap":
+        if str(method or "wald").lower() == "bootstrap":
             from . import _bootstrap
 
             return _bootstrap.quantile_cb_bootstrap(
@@ -4210,7 +4226,7 @@ class Parametric(
                 found = self._lr_summary(
                     "mrl", t[ok], alpha_ci, bound, scale=log_scale
                 )
-            elif method.lower() == "bootstrap":
+            elif str(method or "wald").lower() == "bootstrap":
                 from . import _bootstrap
 
                 found = _bootstrap.mrl_cb_bootstrap(
@@ -4535,7 +4551,7 @@ class Parametric(
                         scale=self._rmst_scale(float(tau_i)),
                     )
                     out[i] = onp.ravel(found)
-        elif method.lower() == "bootstrap":
+        elif str(method or "wald").lower() == "bootstrap":
             from . import _bootstrap
 
             out = _bootstrap.rmst_cb_bootstrap(
@@ -4685,7 +4701,7 @@ class Parametric(
             return
         from surpyval.utils.weights import refuse_bootstrap, refuse_lr
 
-        m = method.lower()
+        m = str(method or "wald").lower()
         if m in ("lr", "likelihood", "likelihood-ratio", "profile"):
             raise refuse_lr()
         if m == "bootstrap" and not bootstrap:
@@ -4734,7 +4750,7 @@ class Parametric(
         """Whether ``method`` asks for the likelihood-ratio bound;
         ``"wald"`` (and, where the caller has it, ``"bootstrap"``) is not,
         and anything else is refused."""
-        m = method.lower()
+        m = str(method or "wald").lower()
         if m in ("lr", "likelihood", "likelihood-ratio", "profile"):
             return True
         if m == "bootstrap" and bootstrap:

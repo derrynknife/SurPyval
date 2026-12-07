@@ -998,9 +998,9 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         array([0.0098, 0.1166])
         """
         self._check_cause(event)
+        method = check_bound_method(self, "iif_cb", method, ("wald", "crow"))
         if method == "crow" or self._has_likelihood(event):
             return self.models[event].iif_cb(x, alpha_ci, bound, method)
-        check_option("method", method, ("wald", "crow"))
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         return self._saved_cb(x, "iif", event, alpha_ci, bound)
@@ -1072,9 +1072,9 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         array([  8.57, 102.3 ])
         """
         self._check_cause(event)
+        method = check_bound_method(self, "mtbf_cb", method, ("wald", "crow"))
         if method == "crow" or self._has_likelihood(event):
             return self.models[event].mtbf_cb(x, alpha_ci, bound, method)
-        check_option("method", method, ("wald", "crow"))
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         return ParametricRecurrenceModel._reciprocal_cb(

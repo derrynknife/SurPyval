@@ -2110,8 +2110,16 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
                     f"default Wald bound for {name!r}."
                 )
             return self._k_lr_bound(alpha_ci, bound)
-        if method != "wald":
-            raise option_error("method", method, ("wald", "lr"))
+        check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("wald", "lr"),
+            bootstrap=(
+                "a bootstrap is not built for it",
+                "method='wald' (the default), or method='lr' for k",
+            ),
+        )
         p_hat = float(self.params[i])
         var = float(self.covariance()[i, i])
         lower: float | None

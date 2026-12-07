@@ -19,6 +19,7 @@ from surpyval.utils.units import axis_label
 from surpyval.utils.validation import (
     BOUNDS,
     NO_LIKELIHOOD,
+    canonical_bound_method,
     check_alpha_ci,
     check_bound_method,
     check_option,
@@ -289,6 +290,47 @@ class NonParametric(
                 "Use bootstrap_cb(x, random_state=seed), the weighted "
                 "case bootstrap, for its confidence bounds.",
             )
+
+    def _check_wald_method(self, name: str, method: Any) -> None:
+        """The ``method`` check of a bound that is Wald only. A refusal
+        names ``method='wald'``, so the state in which that is refused
+        too (a weighted estimate with no variance) is refused first, in
+        its own words."""
+        if canonical_bound_method(method, ("wald",)) != "wald":
+            self._refuse_weighted_without_variance(name)
+        check_bound_method(self, name, method, lr=NO_LIKELIHOOD)
+
+    def _check_cb_method(self, method: Any, on: str) -> None:
+        """The ``method`` check of ``cb``. The bootstrap of the estimate
+        is ``bootstrap_cb``, which a refusal names only where it would
+        answer: for the survival function, of a model that carries its
+        data and (unless a Turnbull estimate) no weights."""
+        if canonical_bound_method(method, ("wald",)) == "wald":
+            return
+        bootstrap: str | tuple[str, str]
+        if self._weighted_without_variance():
+            self._refuse_weighted_without_variance("cb")
+        if on not in ("sf", "R"):
+            bootstrap = (
+                "the bootstrap of the estimate, bootstrap_cb, bounds the "
+                "survival function only"
+            )
+        elif self.weighted and self.model != "Turnbull":
+            bootstrap = "a weighted bootstrap of the estimate is not built yet"
+        elif getattr(self, "data", None) is None or "x" not in self.data:
+            bootstrap = (
+                "the bootstrap of the estimate, bootstrap_cb, needs the "
+                "data the model was fitted to, which this model does not "
+                "carry"
+            )
+        else:
+            bootstrap = (
+                "the bootstrap of the estimate is a method of its own",
+                "bootstrap_cb(x)",
+            )
+        check_bound_method(
+            self, "cb", method, lr=NO_LIKELIHOOD, bootstrap=bootstrap
+        )
 
     def _data_repr(self) -> str:
         """The data the estimate was fitted to, in one line, for the
@@ -987,16 +1029,6 @@ class NonParametric(
         http://reliawiki.org/index.php/Non-Parametric_Life_Data_Analysis
 
         """
-        check_bound_method(
-            self,
-            "cb",
-            method,
-            lr=NO_LIKELIHOOD,
-            bootstrap=(
-                "the bootstrap of the estimate is a method of its own",
-                "bootstrap_cb(x)",
-            ),
-        )
         _check_cb_order(alpha_ci)
         bound_type = self._scale_name("cb", bound_type)
         check_alpha_ci(alpha_ci)
@@ -1012,6 +1044,7 @@ class NonParametric(
         )
         _check_bound(bound)
         _check_interp(interp)
+        self._check_cb_method(method, on)
         # Bounded here too so that 'ff' and 'Hf' start at
         # 0.0, not at -log(1) = -0.0.
         return self._bounds_within_support(
@@ -1436,7 +1469,7 @@ class NonParametric(
         Brookmeyer, R. and Crowley, J. (1982), "A confidence interval for
         the median survival time", Biometrics 38, 29-41.
         """
-        check_bound_method(self, "quantile_cb", method, lr=NO_LIKELIHOOD)
+        self._check_wald_method("quantile_cb", method)
         bound_type = self._scale_name("quantile_cb", bound_type)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
@@ -1547,7 +1580,7 @@ class NonParametric(
         Brookmeyer, R. and Crowley, J. (1982), "A confidence interval for
         the median survival time", Biometrics 38, 29-41.
         """
-        check_bound_method(self, "median_cb", method, lr=NO_LIKELIHOOD)
+        self._check_wald_method("median_cb", method)
         out = self.quantile_cb(
             0.5, alpha_ci=alpha_ci, bound_type=bound_type, bound=bound
         )
@@ -1743,7 +1776,7 @@ class NonParametric(
         >>> model.mean_cb(tau=6)
         array([3.36776153, 5.92390514])
         """
-        check_bound_method(self, "mean_cb", method, lr=NO_LIKELIHOOD)
+        self._check_wald_method("mean_cb", method)
         check_alpha_ci(alpha_ci)
         if tau is None:
             # warned here, as mean() warns: rmst() names its horizon
@@ -1863,7 +1896,7 @@ class NonParametric(
         --------
         surpyval.rmst_diff : compare the RMST of two groups.
         """
-        check_bound_method(self, "rmst", method, lr=NO_LIKELIHOOD)
+        self._check_wald_method("rmst", method)
         check_alpha_ci(alpha_ci)
         from scipy.stats import norm
 
@@ -2414,6 +2447,12 @@ class NonParametric(
     # The estimator ladder and derived curves that fully describe a fitted
     # model; everything the public methods need is a function of these.
     _SERIALIZED_ARRAYS = ("x", "r", "d", "R", "F", "H", "greenwood")
+
+    @property
+    def _bound_label(self) -> str:
+        # The name a refusal of a bound gives this model: the estimator
+        # it was fitted by (KaplanMeier, NelsonAalen, ...).
+        return str(self.model).replace("-", "")
 
     def to_dict(self, with_data: bool = False) -> dict:
         r"""

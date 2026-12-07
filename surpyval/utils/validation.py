@@ -99,6 +99,9 @@ def check_option(
 # search or a bootstrap, and each method offers them or refuses them by
 # name (:func:`check_bound_method`).
 BOUND_METHODS = ("wald", "lr", "bootstrap")
+#: The other names of ``"lr"``, as the parametric and regression models
+#: have always taken them.
+LR_ALIASES = ("likelihood", "likelihood-ratio", "profile")
 _BOUND_METHOD_NAMES = {
     "wald": "Wald",
     "lr": "likelihood-ratio",
@@ -115,6 +118,63 @@ _NOT_BUILT = {
 NO_LIKELIHOOD = "the estimate is non-parametric, with no likelihood to profile"
 
 
+def bound_owner(owner: Any) -> str:
+    """The name a refusal gives the model whose bound method was called:
+    ``owner`` itself where it is a string, the model's ``_bound_label``
+    where it has one (the name the user fitted it by, where the class is
+    shared or internal: ``KaplanMeier`` for a ``NonParametric``), and
+    its class's name otherwise.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.utils.validation import bound_owner
+    >>> bound_owner(sp.KaplanMeier.fit([1.0, 2.0, 3.0]))
+    'KaplanMeier'
+    >>> bound_owner("Weibull")
+    'Weibull'
+    """
+    if isinstance(owner, str):
+        return owner
+    label = getattr(owner, "_bound_label", None)
+    if isinstance(label, str) and label:
+        return label
+    return type(owner).__name__.lstrip("_")
+
+
+def canonical_bound_method(method: Any, offered: tuple[str, ...]) -> Any:
+    """``method`` as ``offered`` spells it, by the one rule of every
+    bound method: ``None`` is the default (the first offered), case does
+    not matter, and ``'likelihood'``, ``'likelihood-ratio'`` and
+    ``'profile'`` mean ``'lr'``. A value that is not offered comes back
+    in lower case (``'lr'`` for its aliases), and one that is not a
+    string as it is.
+
+    Examples
+    --------
+    >>> from surpyval.utils.validation import canonical_bound_method
+    >>> canonical_bound_method(None, ("wald", "lr"))
+    'wald'
+    >>> canonical_bound_method("Profile", ("wald", "lr"))
+    'lr'
+    >>> canonical_bound_method("Hall-Wellner", ("hall-wellner", "nair"))
+    'hall-wellner'
+    >>> canonical_bound_method("LR", ("wald",))
+    'lr'
+    """
+    if method is None:
+        return offered[0]
+    if not isinstance(method, str):
+        return method
+    asked = method.lower()
+    if asked in LR_ALIASES:
+        asked = "lr"
+    for name in offered:
+        if name.lower() == asked:
+            return name
+    return asked
+
+
 def check_bound_method(
     owner: Any,
     name: str,
@@ -124,39 +184,46 @@ def check_bound_method(
     wald: str | tuple[str, str] | None = None,
     lr: str | tuple[str, str] | None = None,
     bootstrap: str | tuple[str, str] | None = None,
-) -> None:
-    """The first check of a bound method: is the ``method`` it was given
-    one it offers?
+) -> str:
+    """The check of a bound method's ``method``: is it one the method
+    offers? Returns it as ``offered`` spells it.
 
     Every bound method takes ``method=``, and each of ``'wald'``,
     ``'lr'`` and ``'bootstrap'`` (:data:`BOUND_METHODS`) either works or
-    is refused by name (principles 2 and 22). This returns for a value
-    in ``offered`` (the default first). One of the three that is not
-    offered is refused, naming the model and the method, why the bound
-    is not there and what to use instead; any other value is refused as
-    :func:`check_option` refuses it.
+    is refused by name (principles 2 and 22). ``offered`` lists what the
+    method takes, the default first (its other values too, where it has
+    some: ``'crow'``, ``'pivotal'``). The value is read by one rule
+    everywhere (:func:`canonical_bound_method`): ``None`` is the
+    default, case does not matter, and ``'likelihood'``,
+    ``'likelihood-ratio'`` and ``'profile'`` mean ``'lr'``.
 
-    The reason and the alternative of a refusal are the keyword named
-    after it: a clause (why), or a ``(why, use)`` pair where the
-    alternative is not the default ``method`` (another method, such as
-    ``bootstrap_cb``). Left out, the reason is that the bound is not
-    built, and the alternative is the default.
+    One of the three that is not offered is refused, naming the model
+    and the method, why the bound is not there and what to use instead.
+    The reason and the alternative are the keyword named after it: a
+    clause (why), or a ``(why, use)`` pair where the alternative is not
+    the default ``method`` (another method, such as ``bootstrap_cb``).
+    Left out, the reason is that the bound is not built, and the
+    alternative is the default. Any other value is refused with the
+    kinds a bound comes in and those this method offers.
 
-    ``owner`` is the model (its class is named) or the name to use for
-    it, and ``name`` the bound method's own.
+    ``owner`` is the model (named by :func:`bound_owner`) or the name to
+    use for it, and ``name`` the bound method's own. Call it after the
+    checks of the model's own state (a model with no data, or no
+    covariance), so the alternative it names is one that works.
 
     Examples
     --------
     >>> from surpyval.utils.validation import check_bound_method
     >>> def check(method):
-    ...     check_bound_method(
+    ...     return check_bound_method(
     ...         "KaplanMeier",
     ...         "cb",
     ...         method,
     ...         lr="the estimate has no likelihood to profile",
     ...         bootstrap=("it is a method of its own", "bootstrap_cb(x)"),
     ...     )
-    >>> check("wald")
+    >>> check("wald"), check(None), check("Wald")
+    ('wald', 'wald', 'wald')
     >>> check("lr")
     Traceback (most recent call last):
     ...
@@ -168,21 +235,31 @@ def check_bound_method(
     >>> check("exact")
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'exact'
+    ValueError: 'method' must be 'wald'; got 'exact'. A bound is 'wald', 'lr' or 'bootstrap' (None is the default, and case does not matter); KaplanMeier.cb offers 'wald'.
     """  # noqa: E501
-    if isinstance(method, str) and method in offered:
-        return
-    note = None
-    if isinstance(method, str) and method in BOUND_METHODS:
-        given = {"wald": wald, "lr": lr, "bootstrap": bootstrap}[method]
-        why, use = _NOT_BUILT[method], f"method={offered[0]!r} (the default)"
+    asked = canonical_bound_method(method, offered)
+    if isinstance(asked, str) and asked in offered:
+        return asked
+    # (a name alone where the bound is not a model's method)
+    what = f"{bound_owner(owner)}.{name}" if name else bound_owner(owner)
+    if isinstance(asked, str) and asked in BOUND_METHODS:
+        given = {"wald": wald, "lr": lr, "bootstrap": bootstrap}[asked]
+        why, use = _NOT_BUILT[asked], f"method={offered[0]!r} (the default)"
         if isinstance(given, str):
             why = given
         elif given is not None:
             why, use = given
-        who = owner if isinstance(owner, str) else type(owner).__name__
-        note = "{}.{} has no {} bound: {}. Use {}.".format(
-            who, name, _BOUND_METHOD_NAMES[method], why, use
+        note = "{} has no {} bound: {}. Use {}.".format(
+            what, _BOUND_METHOD_NAMES[asked], why, use
+        )
+    else:
+        note = (
+            "A bound is {} (None is the default, and case does not "
+            "matter); {} offers {}.".format(
+                format_options(BOUND_METHODS),
+                what,
+                format_options(offered).replace(" or ", " and "),
+            )
         )
     raise option_error("method", method, offered, note)
 

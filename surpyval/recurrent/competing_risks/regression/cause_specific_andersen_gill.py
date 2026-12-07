@@ -85,6 +85,7 @@ from surpyval.utils.shapes import covariate_rows, keeps_query_shape
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     check_alpha_ci,
+    check_bound_method,
     check_option,
     unknown_cause_error,
 )
@@ -974,8 +975,13 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         array([1.89, 3.3 ])
         """
         self._check_cause(event)
-        check_option("method", method, ("wald",))
         self._refuse_without_data("The robust bounds on cif")
+        method = check_bound_method(
+            self,
+            "cif_cb",
+            method,
+            lr="the baseline has no likelihood to profile",
+        )
         return self.models[event].cif_cb(
             x,
             Z,

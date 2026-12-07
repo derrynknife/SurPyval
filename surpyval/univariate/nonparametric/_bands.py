@@ -435,7 +435,21 @@ class BandsMixin:
                 "variance of the weighted estimate.",
             )
         check_alpha_ci(alpha_ci)
-        check_option("method", method, ("hall-wellner", "nair"))
+        _band = "a band holds over the whole curve at once, and its "
+        method = check_bound_method(
+            self,
+            "band",
+            method,
+            ("hall-wellner", "nair"),
+            wald=(
+                _band + "method is the kind of band ('hall-wellner' or "
+                "'nair'), each a normal-approximation band",
+                "method='hall-wellner' (the default), or cb(x) for the "
+                "pointwise bounds",
+            ),
+            lr=NO_LIKELIHOOD,
+            bootstrap=_band + "bootstrap is not built",
+        )
         bound_type = self._scale_name("band", bound_type)
         check_option("bound_type", bound_type, ("arcsine", "log-log", "plain"))
         if getattr(self, "greenwood", None) is None:
@@ -654,17 +668,6 @@ class BandsMixin:
                [0.1815625, 0.934375 ],
                [0.       , 0.75     ]])
         """
-        check_bound_method(
-            self,
-            "bootstrap_cb",
-            method,
-            ("bootstrap",),
-            wald=(
-                "this method is the bootstrap of the estimate",
-                "cb(x), the normal-approximation bounds",
-            ),
-            lr=NO_LIKELIHOOD,
-        )
         weighted = bool(getattr(self, "weighted", False))
         if weighted and self.model != "Turnbull":
             from surpyval.utils.weights import refuse_weighted
@@ -684,6 +687,22 @@ class BandsMixin:
                 + "restored with 'from_dict' needs the data saved with "
                 + "it: to_dict(with_data=True)."
             )
+        # (after the checks of the model's state, so that what a refusal
+        # names is there: a weighted Turnbull estimate has no cb)
+        wald: str | tuple[str, str] = (
+            "this method is the bootstrap of the estimate",
+            "cb(x), the normal-approximation bounds",
+        )
+        if getattr(self, "_weighted_without_variance", lambda: False)():
+            wald = "a weighted Turnbull estimate has no variance formula"
+        check_bound_method(
+            self,
+            "bootstrap_cb",
+            method,
+            ("bootstrap",),
+            wald=wald,
+            lr=NO_LIKELIHOOD,
+        )
         # Imported here as nonparametric.py imports this module.
         from .nonparametric import _check_bound
 

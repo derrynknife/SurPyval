@@ -223,11 +223,11 @@ class GrowthAnswersMixin:
         >>> model.remaining_faults_cb(8.0).round(2)
         array([ 1.34, 18.74])
         """
-        check_bound_method(self, "remaining_faults_cb", method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         self._require_finite_total("remaining_faults_cb")
         self._check_inference()
+        check_bound_method(self, "remaining_faults_cb", method)
         shape = np.shape(x)
         flat = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
 

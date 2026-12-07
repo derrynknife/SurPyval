@@ -361,6 +361,7 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
         numpy array
             The confidence bound(s) on the parameter.
         """
+        self._check_inference()
         check_bound_method(self, "param_cb", method)
         check_alpha_ci(alpha_ci)
         self._check_inference()

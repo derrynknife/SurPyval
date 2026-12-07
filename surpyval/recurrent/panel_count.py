@@ -1886,7 +1886,24 @@ class PanelCountRegression(SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        check_option("method", method, ("percentile", "normal"))
+        method = check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("percentile", "normal"),
+            wald=(
+                "the estimator has no variance formula; its normal "
+                "interval takes the bootstrap's standard error",
+                "method='normal'",
+            ),
+            lr="the estimator has no likelihood to profile",
+            bootstrap=(
+                "both of its bounds are bootstraps, named by how the "
+                "interval is formed",
+                "method='percentile' (the default, the percentile "
+                "bootstrap) or method='normal'",
+            ),
+        )
         check_option("name", name, tuple(self.parameter_names))
         k = self.parameter_names.index(name)
         betas, _ = self.bootstrap(n_boot, random_state)

@@ -600,6 +600,7 @@ class ProportionalIntensityModel(
         numpy array
             The confidence bounds on the CIF.
         """
+        self._check_inference()
         check_bound_method(self, "cif_cb", method)
         return self._delta_cb("cif", x, Z, alpha_ci, bound)
 
@@ -657,6 +658,7 @@ class ProportionalIntensityModel(
         >>> bool(cb[0] < model.iif(10.0, [1.0]) < cb[1])
         True
         """
+        self._check_inference()
         check_bound_method(self, "iif_cb", method)
         return self._delta_cb("iif", x, Z, alpha_ci, bound)
 

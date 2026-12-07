@@ -148,8 +148,9 @@ PROPERTIES: dict[str, str] = {
     ),
     "cb_method": (
         "every bound method takes method=, and each of 'wald', 'lr' and "
-        "'bootstrap' the case does not declare gives bounds or raises a "
-        "ValueError that names method= and what to use instead"
+        "'bootstrap' is swept, declared as offered "
+        "(registry_bound_methods.py) or refused by a ValueError that names "
+        "method=, says why and names something to use that works"
     ),
     "cb_contains": "the bounds contain the estimate of the same function",
     "cb_range": (

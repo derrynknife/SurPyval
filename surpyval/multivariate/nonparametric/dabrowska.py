@@ -577,7 +577,9 @@ class BivariateNonParametric(SerialisableMixin):
                 f"'method' must be 'wald' or 'bootstrap', not {method!r}. "
                 "A likelihood-ratio bound needs a likelihood, which a "
                 "non-parametric joint survival does not have; a copula "
-                "(surpyval.multivariate.Clayton and the others) has one."
+                "(surpyval.multivariate.Clayton and the others) has one. "
+                "Use method='bootstrap', or method='wald' for Dabrowska's "
+                "estimator."
             )
         single = np.ndim(x) == 1
         pts = _points(x)
