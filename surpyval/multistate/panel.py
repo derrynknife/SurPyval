@@ -22,6 +22,11 @@ happened (``obstype="exact"``).
 Covariates act on the log intensities (a proportional-intensities model,
 each transition with its own coefficients or one ``shared`` by all), and
 intensities may change at given times (piecewise constant, ``pci``).
+
+A visit may also record the wrong state (``misclassification``): the
+model is then a hidden Markov model, the true state moving as above and
+each visit a reading of it, and the likelihood sums over the true
+states too (:mod:`surpyval.multistate._hidden`).
 """
 
 from __future__ import annotations
@@ -1067,14 +1072,25 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             if not ok:
                 maximum = "unverified"
         if maximum == "no finite maximum" and edge and not runaway:
+            edges = ", ".join(repr(n) for n in edge)
+            fixes = []
+            if any("recorded as" in n for n in edge):
+                fixes.append(
+                    "leave the pair out of 'misclassification', or hold "
+                    "its probability at a value (a dict)"
+                )
+            if any("initial" in n for n in edge):
+                fixes.append("give 'initial_probabilities' as values")
             warn_no_maximum(
-                f"the probability {', '.join(repr(n) for n in edge)} runs "
-                "to 0: the likelihood keeps rising as it does",
+                (
+                    f"the probabilities {edges} run"
+                    if len(edge) > 1
+                    else f"the probability {edges} runs"
+                )
+                + " to 0: the likelihood keeps rising as it does",
                 "The estimates of those parameters, their standard errors "
                 "and bounds are meaningless",
-                "leave the pair out of 'misclassification' or hold its "
-                "probability at a value (a dict), and give the "
-                "'initial_probabilities' as values",
+                "; ".join(fixes),
             )
         elif maximum == "no finite maximum":
             what = (
@@ -2065,6 +2081,14 @@ class PanelMultiState(_PanelMultiStateBase):
     The mean stay in a state is :math:`-1 / q_{rr}`, and the probabilities
     of being in each state later follow from :math:`P(t)`; their bounds
     come from the delta method over the intensities.
+
+    Where a visit can record the wrong state, ``misclassification``
+    names the pairs (true state, recorded state) it can confuse and the
+    model becomes a hidden Markov model (R ``msm``'s ``ematrix``): each
+    pair's probability is estimated with the intensities, the first
+    visit's true state is drawn from ``initial_probabilities``, and
+    :meth:`misclassification_matrix` and :meth:`viterbi` give the
+    fitted probabilities and the most likely true states.
 
     Call the class method ``PanelMultiState.fit`` (or ``fit_from_df``); it
     returns a fitted instance. For covariates on the intensities use

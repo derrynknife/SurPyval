@@ -662,3 +662,45 @@ def test_a_probability_that_runs_to_zero_warns_no_finite_maximum(sample):
     text = str(record[0].message)
     assert "recorded as" in text and "'misclassification'" in text
     assert model.params[4] < 1e-5 and model.params[5] < 1e-5
+
+
+@pytest.mark.parametrize(
+    "argument, value",
+    [
+        ("misclassification", MIS),
+        ("initial_probabilities", "estimate"),
+    ],
+)
+def test_the_parametric_panel_models_refuse_naming_the_model(argument, value):
+    """A ValueError that names the model to use, not Python's TypeError
+    for an unknown keyword."""
+    from surpyval.multistate import (
+        ParametricPanelMultiState,
+        ParametricPanelMultiStateRegression,
+    )
+
+    data = (TINY.x, TINY.s, TINY.i)
+    kw = dict(
+        transitions=TRANSITIONS, censored=TINY_CENSORED, exact_entry="dead"
+    )
+    with pytest.raises(ValueError, match="PanelMultiState.fit") as err:
+        ParametricPanelMultiState.fit(*data, **kw, **{argument: value})
+    assert argument in str(err.value)
+    with pytest.raises(ValueError, match="PanelMultiState.fit"):
+        ParametricPanelMultiStateRegression.fit(
+            TINY.x,
+            np.ones(len(TINY)),
+            TINY.s,
+            TINY.i,
+            **kw,
+            **{argument: value},
+        )
+    df = TINY.assign(z=1.0)
+    with pytest.raises(ValueError, match="PanelMultiState.fit"):
+        ParametricPanelMultiState.fit_from_df(
+            df, "x", "s", "i", **kw, **{argument: value}
+        )
+    with pytest.raises(ValueError, match="PanelMultiState.fit"):
+        ParametricPanelMultiStateRegression.fit_from_df(
+            df, "x", "z", "s", "i", **kw, **{argument: value}
+        )
