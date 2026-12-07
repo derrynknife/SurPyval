@@ -100,7 +100,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.recurrent_data import notes_text
 from surpyval.utils.recurrent_utils import item_label, validate_nhpp_data
 from surpyval.utils.shapes import keeps_query_shape
-from surpyval.utils.validation import check_option
+from surpyval.utils.validation import check_bound_method, check_option
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 __all__ = [
@@ -1280,6 +1280,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         frailty: Any = None,
+        method: str = "wald",
     ) -> Any:
         """
         Confidence bounds on :meth:`cif` by the delta method on its log,
@@ -1298,6 +1299,12 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             Two-sided bounds add a last ``[lower, upper]`` axis.
         frailty : float, optional
             As for :meth:`cif`.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1319,6 +1326,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         >>> bool(lo < model.cif(60.0) < hi)
         True
         """
+        check_bound_method(self, "cif_cb", method)
         return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
 
     @keeps_query_shape
@@ -1329,6 +1337,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         frailty: Any = None,
+        method: str = "wald",
     ) -> Any:
         """
         Confidence bounds on :meth:`iif`, as :meth:`cif_cb`.
@@ -1345,6 +1354,12 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             Two-sided bounds add a last ``[lower, upper]`` axis.
         frailty : float, optional
             As for :meth:`cif`.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1365,6 +1380,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         >>> model.iif_cb([20.0, 40.0]).shape
         (2, 2)
         """
+        check_bound_method(self, "iif_cb", method)
         return self._delta_cb("iif", x, Z, alpha_ci, bound, frailty)
 
     @keeps_query_shape
@@ -1375,6 +1391,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         frailty: Any = None,
+        method: str = "wald",
     ) -> Any:
         """
         Confidence bounds on :meth:`mcf`, as :meth:`cif_cb`.
@@ -1391,6 +1408,12 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             Two-sided bounds add a last ``[lower, upper]`` axis.
         frailty : float, optional
             As for :meth:`cif`.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1411,6 +1434,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         >>> bool(model.mcf_cb(60.0, bound="upper") > model.mcf(60.0))
         True
         """
+        check_bound_method(self, "mcf_cb", method)
         return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
 
     # -- parameters ----------------------------------------------------------

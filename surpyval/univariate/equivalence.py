@@ -126,6 +126,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     option_error,
 )
@@ -2241,7 +2242,8 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
                 "model are Wald (delta-method) bounds, which carry the "
                 "uncertainty of k and the distribution together. A "
                 "likelihood-ratio or bootstrap bound of the distribution "
-                "alone would hold k fixed and be too narrow."
+                "alone would hold k fixed and be too narrow. Use "
+                "method='wald' (the default)."
             )
         if on not in _CB_ON:
             raise option_error("on", on, _CB_ON)
@@ -2359,6 +2361,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         rate: npt.ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> Any:
         """
         Wald bounds on the B-life along a usage path,
@@ -2366,6 +2369,12 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         fraction ``p`` of units used at ``rate`` have failed. The bound
         is formed on the log of the life, by the delta method over every
         parameter (``k`` included), so it stays positive.
+
+        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
+        offered) is the delta-method (normal-approximation) interval described
+        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
+        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
+        ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -2378,6 +2387,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         >>> model.quantile_cb_at_usage(0.1, rate=0.1).round(0)
         array([273., 356.])
         """
+        check_bound_method(self, "quantile_cb_at_usage", method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         cov = self.covariance()

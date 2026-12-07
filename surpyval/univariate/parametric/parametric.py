@@ -2027,6 +2027,11 @@ class Parametric(
                 self, name, alpha_ci, bound, n_boot, random_state
             )
 
+        if self.method == "MPP":
+            # A probability-plotting fit has the pivotal bounds only: say
+            # so, with method='pivotal' to use, as cb and quantile_cb do
+            # (it said that the model carries no covariance).
+            raise self._no_bounds_error()
         is_core, idx = self._resolve_param_name(name)
         if is_core:
             self._warn_offset_wald("param_cb")

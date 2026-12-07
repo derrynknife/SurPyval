@@ -27,12 +27,19 @@ past bugs lived in the others. This module sweeps them:
 
 A case whose uncertainty methods are not all declared fails
 ``cb_declared``, so a new model's bounds join the sweep.
+
+Every bound method takes ``method=`` (``cb_method``): each of ``"wald"``,
+``"lr"`` and ``"bootstrap"`` is a ``Bound`` the case declares, works, or
+is refused by a ``ValueError`` that names ``method`` and what to use
+instead -- never a ``TypeError``. :data:`NO_METHOD` lists the exemptions.
 """
 
 import contextlib
+import fnmatch
 import functools
 import importlib
 import inspect
+import re
 import warnings
 from dataclasses import replace
 
@@ -516,7 +523,16 @@ def _tol(spec, ref):
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("case", cases_for("cb_declared"))
 def test_every_uncertainty_method_is_swept(case):
-    model = fitted(case)
+    missing = _undeclared(case, fitted(case))
+    assert not missing, (
+        f"{case.name}: uncertainty methods not declared in its bounds "
+        f"(registry.py, _bounds): {missing}"
+    )
+
+
+def _undeclared(case, model):
+    """The public uncertainty methods of ``model`` (one taking a level or
+    ``bound=``) that ``case`` neither declares nor is excused from."""
     declared = {spec.method for spec in case.bounds}
     missing = []
     for name in dir(model):
@@ -535,6 +551,12 @@ def test_every_uncertainty_method_is_swept(case):
             # refused where the measure is a matrix (a vine's, one for
             # each pair), saying to bound a pair's parameter instead
             continue
+        if name == "cb" and hasattr(
+            getattr(model, "copula", None), "_no_joint_probability"
+        ):
+            # refused by a vine, which has no joint sf or CDF, saying to
+            # estimate them from draws
+            continue
         if name == "rmtl" and getattr(model, "estimator", "") == "NPMLE":
             # refused for interval-censored rows (the time lost depends on
             # where in each window the mass lies), saying what to use
@@ -549,10 +571,7 @@ def test_every_uncertainty_method_is_swept(case):
             continue
         if any(p in params for p in _LEVEL_NAMES + ("bound",)):
             missing.append(name)
-    assert not missing, (
-        f"{case.name}: uncertainty methods not declared in its bounds "
-        f"(registry.py, _bounds): {missing}"
-    )
+    return missing
 
 
 def _finite_faults(model):
@@ -561,6 +580,174 @@ def _finite_faults(model):
     except ValueError:
         return False
     return True
+
+
+# ---------------------------------------------------------------------------
+# method= on every bound method (#1602): offered, or refused by name
+# ---------------------------------------------------------------------------
+BOUND_METHODS = ("wald", "lr", "bootstrap")
+
+#: Uncertainty methods that take no ``method=``, and why (a name, or a
+#: pattern of names).
+NO_METHOD = {
+    "cri": "a Bayesian fit's credible interval: the quantiles of the "
+    "posterior, not a Wald, likelihood-ratio or bootstrap bound, so there "
+    "is no kind of bound to choose",
+    "*_cri": "a Bayesian fit's credible interval of one quantity "
+    "(quantile_cri, mean_cri, param_cri, mtbf_cri, occupancy_cri, ...): "
+    "the posterior's quantiles, as cri",
+    "predict_rul": "a prediction interval of one unit's remaining life "
+    "(the quantiles of its distribution given the unit's readings), not a "
+    "confidence bound on a function of the model",
+}
+
+
+def _no_method(name):
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in NO_METHOD)
+
+
+@pytest.mark.parametrize("case", cases_for("cb_method"))
+def test_every_bound_method_takes_method(case):
+    # Every bound the case declares and every method the sweep above
+    # would count, but the exemptions of NO_METHOD.
+    model = fitted(case)
+    names = {spec.method for spec in case.bounds}
+    names.update(_undeclared(case, model))
+    missing = [
+        name
+        for name in sorted(names)
+        if not _no_method(name)
+        and "method" not in inspect.signature(getattr(model, name)).parameters
+    ]
+    assert not missing, (
+        f"{case.name}: bound methods that take no method= (give each "
+        "method=, with surpyval.utils.validation.check_bound_method as its "
+        f"first check, or list it in NO_METHOD with the reason): {missing}"
+    )
+
+
+#: The seconds a probe of an undeclared ``method=`` may run. A refusal is
+#: a bound method's first check, so a call still running after this is
+#: computing a bound: the method is offered. (Where the platform has no
+#: alarm the probe runs to its end.)
+_PROBE_SECONDS = 20
+
+
+class _StillComputing(BaseException):
+    # (not an Exception: a search that catches a failed step and goes on
+    # must not catch this)
+    pass
+
+
+@contextlib.contextmanager
+def _time_limit(seconds):
+    import signal
+    import threading
+
+    if (
+        not hasattr(signal, "SIGALRM")
+        or threading.current_thread() is not threading.main_thread()
+    ):
+        yield
+        return
+
+    def stop(signum, frame):
+        raise _StillComputing()
+
+    before = signal.signal(signal.SIGALRM, stop)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, before)
+
+
+def _method_probe_params():
+    """(case, bound method) pairs: each method a case declares that takes
+    ``method=``, slow where every sweep of it is."""
+    params = []
+    for param in cases_for("cb_method"):
+        case = param.values[0]
+        by_method: dict = {}
+        for spec in case.bounds:
+            by_method.setdefault(spec.method, []).append(spec)
+        for name, specs in by_method.items():
+            if _no_method(name):
+                continue
+            # (a known failure keyed "cb_method" is of a signature:
+            # test_every_bound_method_takes_method's)
+            slow = case.is_slow("cb_method") or all(s.slow for s in specs)
+            marks = [pytest.mark.slow] if slow else []
+            params.append(
+                pytest.param(case, name, id=f"{case.name}-{name}", marks=marks)
+            )
+    return params
+
+
+def _probe_spec(spec, how, params):
+    """``spec`` asking for ``method=how``: a bootstrap small and seeded,
+    another method without the bootstrap's arguments."""
+    kwargs = {
+        k: v
+        for k, v in spec.kwargs.items()
+        if k not in ("method", "n_boot", "random_state")
+    }
+    kwargs["method"] = how
+    if how == "bootstrap":
+        if "n_boot" in params:
+            kwargs["n_boot"] = 5
+        if "random_state" in params:
+            kwargs["random_state"] = 0
+    return replace(spec, kwargs=kwargs)
+
+
+def _names_another(refusal, how):
+    """Whether a refusal of ``method=how`` says what to use instead:
+    "Use ...", the values ``method`` takes ("'method' must be one of
+    ...", as ``check_option`` lists them), or another ``method='...'``."""
+    message = str(refusal)
+    others = set(re.findall(r"method='([\w-]+)'", message)) - {how}
+    return bool(others) or bool(
+        re.search(r"\buse\b|\bmust be\b", message, re.IGNORECASE)
+    )
+
+
+@pytest.mark.parametrize("case, name", _method_probe_params())
+def test_undeclared_method_works_or_is_refused_by_name(case, name):
+    model = fitted(case)
+    params = inspect.signature(getattr(model, name)).parameters
+    if "method" not in params:
+        pytest.skip("takes no method=: test_every_bound_method_takes_method")
+    specs = [spec for spec in case.bounds if spec.method == name]
+    # (None is "wald", the plain parametric models' default)
+    default = params["method"].default or "wald"
+    declared = {spec.kwargs.get("method", default) for spec in specs}
+    for how in BOUND_METHODS:
+        if how in declared:
+            continue
+        spec = _probe_spec(specs[0], how, params)
+        fname = (spec.on or (spec.point,))[0]
+        event = case.events[0] if spec.per_cause else None
+        # (a function at its first query point alone: one search)
+        k = 0 if spec.kind == "function" else None
+        try:
+            with _time_limit(_PROBE_SECONDS):
+                _raw(case, spec, model, "two-sided", 0.05, fname, event, k)
+        except _StillComputing:
+            continue
+        except ValueError as refusal:
+            assert "method" in str(refusal) and _names_another(refusal, how), (
+                f"{case.name}: {name}(method={how!r}) is refused without "
+                "naming method= and what to use instead (see "
+                f"check_bound_method): {refusal}"
+            )
+        except Exception as error:
+            raise AssertionError(
+                f"{case.name}: {name}(method={how!r}) must give bounds or "
+                "raise a ValueError naming method= and what to use "
+                f"instead; it raised {type(error).__name__}: {error}"
+            ) from error
 
 
 def _percentile(spec):

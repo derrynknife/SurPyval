@@ -76,6 +76,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     warn_outside_unit_interval,
 )
@@ -508,6 +509,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         bound: str = "two-sided",
         n_boot: int = 200,
         random_state: int | None = None,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
         """
         Bootstrap confidence bounds on the induced lifetime function ``on``.
@@ -533,9 +535,16 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         random_state : int or numpy.random.Generator, optional
             Seed or generator for the resampling. ``None`` (the default) seeds
             from numpy's global RNG, so ``np.random.seed`` controls it.
+        method : ('bootstrap',), str, optional
+            The kind of bound. ``'bootstrap'`` (the default, and the one
+            offered) is the percentile bootstrap described above. ``'wald'`` (a
+            variance of the estimate is not built for it) and ``'lr'`` (a
+            likelihood-ratio search is not built for it) are refused, with a
+            ``ValueError`` that says what to use instead.
         """
         # 'R' and 'F' are the aliases every other ``cb`` takes; they
         # were refused here (#416).
+        check_bound_method(self, "cb", method, ("bootstrap",))
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("bound", bound, BOUNDS)

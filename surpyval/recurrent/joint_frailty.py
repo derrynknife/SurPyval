@@ -81,7 +81,7 @@ from surpyval.utils.recurrent_data import (
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import check_option
+from surpyval.utils.validation import check_bound_method, check_option
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 __all__ = ["JointFrailty", "JointFrailtyModel"]
@@ -2190,6 +2190,7 @@ class JointFrailtyModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         frailty: Any = None,
+        method: str = "wald",
     ) -> Any:
         """
         Confidence bounds on :meth:`cif` by the delta method on its log,
@@ -2207,6 +2208,12 @@ class JointFrailtyModel(
             Two-sided bounds add a last ``[lower, upper]`` axis.
         frailty : float, optional
             As for :meth:`cif`.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -2221,6 +2228,7 @@ class JointFrailtyModel(
         >>> bool(lo < model.cif(10.0) < hi)
         True
         """
+        check_bound_method(self, "cif_cb", method)
         return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
 
     @keeps_query_shape
@@ -2231,8 +2239,15 @@ class JointFrailtyModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         frailty: Any = None,
+        method: str = "wald",
     ) -> Any:
         """Confidence bounds on :meth:`iif`, as :meth:`cif_cb`.
+
+        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
+        offered) is the delta-method (normal-approximation) interval described
+        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
+        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
+        ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -2245,6 +2260,7 @@ class JointFrailtyModel(
         >>> model.iif_cb([5.0, 10.0]).shape
         (2, 2)
         """
+        check_bound_method(self, "iif_cb", method)
         return self._delta_cb("iif", x, Z, alpha_ci, bound, frailty)
 
     @keeps_query_shape
@@ -2255,8 +2271,15 @@ class JointFrailtyModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         frailty: Any = None,
+        method: str = "wald",
     ) -> Any:
         """Confidence bounds on :meth:`mcf`, as :meth:`cif_cb`.
+
+        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
+        offered) is the delta-method (normal-approximation) interval described
+        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
+        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
+        ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -2269,6 +2292,7 @@ class JointFrailtyModel(
         >>> model.mcf_cb(10.0, bound="upper") > model.mcf(10.0)
         np.True_
         """
+        check_bound_method(self, "mcf_cb", method)
         return self._delta_cb("mcf", x, Z, alpha_ci, bound, frailty)
 
     @keeps_query_shape
@@ -2279,10 +2303,17 @@ class JointFrailtyModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         frailty: Any = None,
+        method: str = "wald",
     ) -> Any:
         """Confidence bounds on the terminal event's :meth:`sf`, by the
         delta method on the log of its cumulative hazard, so that they
         stay in [0, 1].
+
+        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
+        offered) is the delta-method (normal-approximation) interval described
+        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
+        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
+        ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -2296,6 +2327,7 @@ class JointFrailtyModel(
         >>> bool(lo < model.sf(10.0) < hi)
         True
         """
+        check_bound_method(self, "sf_cb", method)
         return self._delta_cb("sf", x, Z, alpha_ci, bound, frailty)
 
     # -- parameters ----------------------------------------------------------

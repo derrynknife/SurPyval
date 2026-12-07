@@ -17,7 +17,10 @@ import pytest
 import surpyval as sp
 from surpyval.tests.conformance.registry import CASE_BY_NAME, fitted
 from surpyval.utils.validation import (
+    BOUND_METHODS,
     BOUNDS,
+    NO_LIKELIHOOD,
+    check_bound_method,
     check_option,
     format_options,
     option_error,
@@ -402,3 +405,87 @@ def test_alpha_ci_as_text_is_refused_asking_for_a_number():
     model = sp.Weibull.fit([1.0, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     with pytest.raises(ValueError, match="expected a number"):
         model.cb([5.0], alpha_ci="0.05")
+
+
+# ---------------------------------------------------------------------------
+# check_bound_method: every bound method's ``method=`` (the strict bounds
+# rule): each of 'wald', 'lr' and 'bootstrap' is offered or refused by name
+# ---------------------------------------------------------------------------
+class _Model:
+    pass
+
+
+def _refusal(*args, **kwargs):
+    with pytest.raises(ValueError) as err:
+        check_bound_method(*args, **kwargs)
+    return str(err.value)
+
+
+def test_check_bound_method_returns_for_an_offered_method():
+    assert check_bound_method(_Model(), "cb", "wald") is None
+    for how in BOUND_METHODS:
+        assert check_bound_method(_Model(), "cb", how, BOUND_METHODS) is None
+    assert check_bound_method("M", "cb", "bootstrap", ("bootstrap",)) is None
+
+
+def test_check_bound_method_refuses_by_name_with_the_default_reason():
+    # No reason given: the bound is not built, and the default (the first
+    # offered) is what to use. The model is named by its class.
+    assert _refusal(_Model(), "cb", "lr") == (
+        "'method' must be 'wald'; got 'lr'. _Model.cb has no "
+        "likelihood-ratio bound: a likelihood-ratio search is not built "
+        "for it. Use method='wald' (the default)."
+    )
+    assert _refusal(_Model(), "cif_cb", "bootstrap") == (
+        "'method' must be 'wald'; got 'bootstrap'. _Model.cif_cb has no "
+        "bootstrap bound: a bootstrap is not built for it. Use "
+        "method='wald' (the default)."
+    )
+    assert _refusal("Fit", "param_cb", "wald", ("bootstrap", "lr")) == (
+        "'method' must be one of 'bootstrap' or 'lr'; got 'wald'. "
+        "Fit.param_cb has no Wald bound: a variance of the estimate is not "
+        "built for it. Use method='bootstrap' (the default)."
+    )
+
+
+def test_check_bound_method_takes_a_reason_and_an_alternative():
+    # A clause alone keeps the default alternative; a pair names another.
+    message = _refusal("KaplanMeier", "cb", "lr", lr=NO_LIKELIHOOD)
+    assert message == (
+        "'method' must be 'wald'; got 'lr'. KaplanMeier.cb has no "
+        f"likelihood-ratio bound: {NO_LIKELIHOOD}. Use method='wald' (the "
+        "default)."
+    )
+    message = _refusal(
+        "KaplanMeier",
+        "cb",
+        "bootstrap",
+        lr=NO_LIKELIHOOD,
+        bootstrap=("it is a method of its own", "bootstrap_cb(x)"),
+    )
+    assert message == (
+        "'method' must be 'wald'; got 'bootstrap'. KaplanMeier.cb has no "
+        "bootstrap bound: it is a method of its own. Use bootstrap_cb(x)."
+    )
+
+
+@pytest.mark.parametrize("value", ["exact", "WALD", "", None, 1, ["wald"]])
+def test_check_bound_method_refuses_any_other_value_as_check_option(value):
+    # Not one of the three: check_option's own message, with no note (a
+    # value that is not a string is refused too, never compared).
+    with pytest.raises(ValueError) as expected:
+        check_option("method", value, ("wald",))
+    assert _refusal("M", "cb", value, lr="x", bootstrap="y") == str(
+        expected.value
+    )
+
+
+def test_check_bound_method_every_refusal_names_method_and_what_to_use():
+    for offered in (("wald",), ("bootstrap",), ("wald", "lr")):
+        for how in BOUND_METHODS:
+            if how in offered:
+                continue
+            message = _refusal("M", "cb", how, offered)
+            assert message.startswith("'method' must be ")
+            assert "M.cb has no " in message
+            assert f"Use method={offered[0]!r} (the default)." in message

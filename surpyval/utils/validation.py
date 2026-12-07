@@ -94,6 +94,99 @@ def check_option(
         raise option_error(name, value, accepted, note)
 
 
+# The values every bound method's ``method=`` knows: a bound is a Wald
+# (delta-method or normal-approximation) interval, a likelihood-ratio
+# search or a bootstrap, and each method offers them or refuses them by
+# name (:func:`check_bound_method`).
+BOUND_METHODS = ("wald", "lr", "bootstrap")
+_BOUND_METHOD_NAMES = {
+    "wald": "Wald",
+    "lr": "likelihood-ratio",
+    "bootstrap": "bootstrap",
+}
+# Why a bound is not there, where a method gives no reason of its own.
+_NOT_BUILT = {
+    "wald": "a variance of the estimate is not built for it",
+    "lr": "a likelihood-ratio search is not built for it",
+    "bootstrap": "a bootstrap is not built for it",
+}
+#: Why an estimate with no parametric likelihood has no
+#: likelihood-ratio bound.
+NO_LIKELIHOOD = "the estimate is non-parametric, with no likelihood to profile"
+
+
+def check_bound_method(
+    owner: Any,
+    name: str,
+    method: Any,
+    offered: tuple[str, ...] = ("wald",),
+    *,
+    wald: str | tuple[str, str] | None = None,
+    lr: str | tuple[str, str] | None = None,
+    bootstrap: str | tuple[str, str] | None = None,
+) -> None:
+    """The first check of a bound method: is the ``method`` it was given
+    one it offers?
+
+    Every bound method takes ``method=``, and each of ``'wald'``,
+    ``'lr'`` and ``'bootstrap'`` (:data:`BOUND_METHODS`) either works or
+    is refused by name (principles 2 and 22). This returns for a value
+    in ``offered`` (the default first). One of the three that is not
+    offered is refused, naming the model and the method, why the bound
+    is not there and what to use instead; any other value is refused as
+    :func:`check_option` refuses it.
+
+    The reason and the alternative of a refusal are the keyword named
+    after it: a clause (why), or a ``(why, use)`` pair where the
+    alternative is not the default ``method`` (another method, such as
+    ``bootstrap_cb``). Left out, the reason is that the bound is not
+    built, and the alternative is the default.
+
+    ``owner`` is the model (its class is named) or the name to use for
+    it, and ``name`` the bound method's own.
+
+    Examples
+    --------
+    >>> from surpyval.utils.validation import check_bound_method
+    >>> def check(method):
+    ...     check_bound_method(
+    ...         "KaplanMeier",
+    ...         "cb",
+    ...         method,
+    ...         lr="the estimate has no likelihood to profile",
+    ...         bootstrap=("it is a method of its own", "bootstrap_cb(x)"),
+    ...     )
+    >>> check("wald")
+    >>> check("lr")
+    Traceback (most recent call last):
+    ...
+    ValueError: 'method' must be 'wald'; got 'lr'. KaplanMeier.cb has no likelihood-ratio bound: the estimate has no likelihood to profile. Use method='wald' (the default).
+    >>> check("bootstrap")
+    Traceback (most recent call last):
+    ...
+    ValueError: 'method' must be 'wald'; got 'bootstrap'. KaplanMeier.cb has no bootstrap bound: it is a method of its own. Use bootstrap_cb(x).
+    >>> check("exact")
+    Traceback (most recent call last):
+    ...
+    ValueError: 'method' must be 'wald'; got 'exact'
+    """  # noqa: E501
+    if isinstance(method, str) and method in offered:
+        return
+    note = None
+    if isinstance(method, str) and method in BOUND_METHODS:
+        given = {"wald": wald, "lr": lr, "bootstrap": bootstrap}[method]
+        why, use = _NOT_BUILT[method], f"method={offered[0]!r} (the default)"
+        if isinstance(given, str):
+            why = given
+        elif given is not None:
+            why, use = given
+        who = owner if isinstance(owner, str) else type(owner).__name__
+        note = "{}.{} has no {} bound: {}. Use {}.".format(
+            who, name, _BOUND_METHOD_NAMES[method], why, use
+        )
+    raise option_error("method", method, offered, note)
+
+
 def alpha_ci_error(alpha_ci: Any, note: str | None = None) -> ValueError:
     """The one refusal of an ``alpha_ci`` outside (0, 1), for every
     method that takes it.

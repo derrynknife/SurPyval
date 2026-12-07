@@ -29,6 +29,7 @@ from surpyval.utils.units import label_axes
 from surpyval.utils.validation import (
     BOUNDS,
     alpha_ci_error,
+    check_bound_method,
     check_option,
     warn_outside_unit_interval,
 )
@@ -733,6 +734,7 @@ class ParametricRecurrenceModel(
         x: ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """
         Confidence bounds on the fitted CIF at ``x``, from the delta method.
@@ -754,6 +756,12 @@ class ParametricRecurrenceModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -761,6 +769,7 @@ class ParametricRecurrenceModel(
         numpy array
             The confidence bounds on the CIF.
         """
+        check_bound_method(self, "cif_cb", method)
         check_alpha_ci(alpha_ci)
         self._check_inference()
         x = np.atleast_1d(np.asarray(x, dtype=float))

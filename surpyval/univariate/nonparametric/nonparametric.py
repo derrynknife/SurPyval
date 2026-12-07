@@ -18,7 +18,9 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import axis_label
 from surpyval.utils.validation import (
     BOUNDS,
+    NO_LIKELIHOOD,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     warn_outside_unit_interval,
 )
@@ -807,6 +809,7 @@ class NonParametric(
         interp: str = "step",
         bound_type: str = "log-log",
         dist: str = "z",
+        method: str = "wald",
     ) -> npt.NDArray:
         r"""
 
@@ -900,6 +903,14 @@ class NonParametric(
             supported, which is what the asymptotic theory of the estimator
             justifies. For small-sample or Turnbull bounds use
             ``bootstrap_cb``; for a simultaneous band use ``band``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the normal-approximation interval on the scale ``bound_type`` gives
+            (``method`` is the kind of bound, ``bound_type`` the scale of this
+            one). ``'lr'`` (the estimate is non-parametric, with no likelihood
+            to profile) and ``'bootstrap'`` (the bootstrap of the estimate is a
+            method of its own; use ``bootstrap_cb(x)``) are refused, with a
+            ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -976,6 +987,16 @@ class NonParametric(
         http://reliawiki.org/index.php/Non-Parametric_Life_Data_Analysis
 
         """
+        check_bound_method(
+            self,
+            "cb",
+            method,
+            lr=NO_LIKELIHOOD,
+            bootstrap=(
+                "the bootstrap of the estimate is a method of its own",
+                "bootstrap_cb(x)",
+            ),
+        )
         _check_cb_order(alpha_ci)
         bound_type = self._scale_name("cb", bound_type)
         check_alpha_ci(alpha_ci)
@@ -1354,6 +1375,7 @@ class NonParametric(
         bound_type: str = "log-log",
         dist: str = "z",
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> npt.NDArray:
         r"""
         Confidence interval of the quantile at each probability p using
@@ -1381,6 +1403,13 @@ class NonParametric(
             The two-sided interval (default), or one one-sided bound at
             ``alpha_ci``: the end of the two-sided interval at
             ``2 alpha_ci``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the Brookmeyer-Crowley interval described above, from the pointwise
+            normal-approximation bounds on the survival function. ``'lr'`` (the
+            estimate is non-parametric, with no likelihood to profile) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1407,6 +1436,7 @@ class NonParametric(
         Brookmeyer, R. and Crowley, J. (1982), "A confidence interval for
         the median survival time", Biometrics 38, 29-41.
         """
+        check_bound_method(self, "quantile_cb", method, lr=NO_LIKELIHOOD)
         bound_type = self._scale_name("quantile_cb", bound_type)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
@@ -1454,6 +1484,7 @@ class NonParametric(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         bound_type: str = "log-log",
+        method: str = "wald",
     ) -> npt.NDArray | float:
         r"""
         Confidence interval of the median survival time, :attr:`median`:
@@ -1477,6 +1508,12 @@ class NonParametric(
             The scale of the pointwise survival bounds, any of
             :meth:`cb`'s; the default ``'log-log'`` is R's
             ``conf.type = "log-log"``, ``'log'`` R's default.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the Brookmeyer-Crowley interval of :meth:`quantile_cb`. ``'lr'``
+            (the estimate is non-parametric, with no likelihood to profile) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1510,6 +1547,7 @@ class NonParametric(
         Brookmeyer, R. and Crowley, J. (1982), "A confidence interval for
         the median survival time", Biometrics 38, 29-41.
         """
+        check_bound_method(self, "median_cb", method, lr=NO_LIKELIHOOD)
         out = self.quantile_cb(
             0.5, alpha_ci=alpha_ci, bound_type=bound_type, bound=bound
         )
@@ -1654,7 +1692,10 @@ class NonParametric(
         return float(np.sum(np.diff(times) * surv))
 
     def mean_cb(
-        self, tau: float | None = None, alpha_ci: float = 0.05
+        self,
+        tau: float | None = None,
+        alpha_ci: float = 0.05,
+        method: str = "wald",
     ) -> npt.NDArray:
         r"""
         Two-sided confidence interval of the (restricted) mean survival
@@ -1681,6 +1722,12 @@ class NonParametric(
         alpha_ci : scalar, optional
             The level of significance at which the interval will be
             computed. Defaults to 0.05.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (the estimate is non-parametric, with no likelihood to
+            profile) and ``'bootstrap'`` (a bootstrap is not built for it) are
+            refused, with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1696,6 +1743,7 @@ class NonParametric(
         >>> model.mean_cb(tau=6)
         array([3.36776153, 5.92390514])
         """
+        check_bound_method(self, "mean_cb", method, lr=NO_LIKELIHOOD)
         check_alpha_ci(alpha_ci)
         if tau is None:
             # warned here, as mean() warns: rmst() names its horizon
@@ -1759,7 +1807,12 @@ class NonParametric(
         R = np.exp(np.cumsum(ladder.log_sf_increments(self.model)))
         return ladder.area_variance(self.model, R, tau)
 
-    def rmst(self, tau: float | None = None, alpha_ci: float = 0.05) -> dict:
+    def rmst(
+        self,
+        tau: float | None = None,
+        alpha_ci: float = 0.05,
+        method: str = "wald",
+    ) -> dict:
         r"""
         Restricted mean survival time up to ``tau`` with inference.
 
@@ -1785,6 +1838,12 @@ class NonParametric(
             is above zero, as ``mean`` refuses it.
         alpha_ci : scalar, optional
             Significance level for the interval (default 0.05).
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (the estimate is non-parametric, with no likelihood to
+            profile) and ``'bootstrap'`` (a bootstrap is not built for it) are
+            refused, with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1804,6 +1863,7 @@ class NonParametric(
         --------
         surpyval.rmst_diff : compare the RMST of two groups.
         """
+        check_bound_method(self, "rmst", method, lr=NO_LIKELIHOOD)
         check_alpha_ci(alpha_ci)
         from scipy.stats import norm
 

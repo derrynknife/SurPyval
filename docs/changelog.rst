@@ -1,6 +1,48 @@
 Changelog
 =========
 
+v0.33 (unreleased)
+------------------
+
+**Added.**
+
+- Every bound method the conformance suite sweeps takes ``method=``.
+  Each of ``"wald"``, ``"lr"`` and ``"bootstrap"`` either works or is
+  refused by name: a
+  ``ValueError`` that names the model and the method, says why the
+  bound is not there and what to use instead (``method="wald"``, or
+  another method such as ``bootstrap_cb``). Asking a single-method
+  bound for another kind was a ``TypeError`` (an unexpected keyword).
+  The 61 methods that gain the argument default to what they computed
+  before, so no result changes: ``"wald"`` for the delta-method and
+  normal-approximation bounds (the non-parametric ``cb``,
+  ``quantile_cb``, ``median_cb``, ``mean_cb`` and ``rmst``;
+  ``CompetingRisks.cb`` and ``rmtl``; the multi-state and panel
+  models' ``cb``, ``param_cb``, ``sojourn_cb`` and
+  ``length_of_stay_cb``; the recurrent models' ``cif_cb``, ``iif_cb``,
+  ``mcf_cb``, ``sf_cb``, ``param_cb`` and the cause-specific totals;
+  the wear processes' ``cb`` and ``param_cb``; ``RoystonParmar``,
+  ``JointModel``, ``LandmarkCox`` and ``RelativeSurvival``'s ``cb``;
+  ``remaining_faults_cb``; ``quantile_cb_at_usage``) and
+  ``"bootstrap"`` for the percentile bootstraps (``BuckleyJames`` and
+  ``QuantileRegression``; the destructive degradation model's ``cb``;
+  the panel-count ``mcf_cb``; ``kendall_tau_cb``; ``bootstrap_cb``;
+  ``CompetingRisks.cb`` of a model fitted to left- or interval-censored
+  rows). Where a method also takes ``bound_type``, ``method`` is the
+  kind of bound and ``bound_type`` the scale of the Wald interval. The
+  Bayesian credible intervals (``cri`` and the ``*_cri`` methods) and
+  ``predict_rul`` (a prediction interval) take no ``method``. A
+  conformance check holds every registered model to the rule.
+
+**Changed.**
+
+- Two refusals of a bound now say what to use. ``param_cb`` of a
+  probability-plotting fit (``how="MPP"``) asked for a Wald bound names
+  ``method="pivotal"``, as its ``cb`` and ``quantile_cb`` do; it said
+  only that the model carries no covariance. The equivalent-scale
+  models' refusal of ``method="lr"`` and ``"bootstrap"`` ends with
+  ``method="wald"``, the bound they have.
+
 v0.32 (6 December 2026)
 -----------------------
 
