@@ -241,7 +241,8 @@ brought it in (DECISIONS.md, "Binomial regression").
   (`Distribution.fit_bayes`, `surpyval.bayes`): any censoring and
   truncation, the offset, limited-failure and zero-inflated forms, priors
   on the parameters or on quantities such as a B-life. So are the
-  parametric proportional hazards, accelerated failure time and
+  parametric proportional hazards, accelerated failure time,
+  proportional odds, additive hazards and
   accelerated life regressions (`fit_bayes` on the fitter: priors on the
   coefficients, the baseline and a life model's parameters), the mixture
   cure model, the parametric competing-risks models with and without
