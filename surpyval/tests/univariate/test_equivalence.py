@@ -72,7 +72,11 @@ def test_recovers_k_with_every_distribution(dist):
     n = 2000
     rate = rng.choice(RATES, n)
     T = np.asarray(
-        dist.random(n, *dist.fit(ALPHA * rng.weibull(BETA, 50)).params),
+        dist.random(
+            n,
+            *dist.fit(ALPHA * rng.weibull(BETA, 50)).params,
+            random_state=rng,
+        ),
         dtype=float,
     )
     h = T / (1.0 + K_TRUE * rate)
