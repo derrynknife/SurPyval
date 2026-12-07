@@ -385,8 +385,8 @@ before :math:`t_j` and not yet left (Andersen, Borgan, Gill and Keiding,
 and Aalen's variance above, a function of :math:`r_j` and the failures only,
 carries over unchanged. ``ParametricCompetingRisks`` takes ``tl`` too, as the
 next section explains, and so does the cause-specific Cox model
-(`Delayed entry in the regressions`_); the Fine-Gray model and Gray's test
-refuse it.
+(`Delayed entry in the regressions`_) and the Fine-Gray model, with weights
+for the truncation; Gray's test refuses it.
 
 Parametric Competing Risks
 ---------------------------
@@ -624,12 +624,44 @@ keeps the units that have already failed from a competing cause, weighted by
 the censoring distribution :math:`G(t)/G(x_i)`. With delayed entry the units
 that failed from a competing cause before they would have entered are not
 in the data at all, so the weights must also undo the truncation, with an
-estimate of the entry-time distribution [Geskus2011cr]_. SurPyval does not
-build those weights, so ``FineGray``, ``model="Fine-Gray"`` and Gray's test
-(whose risk set is the same) refuse ``tl`` where an entry is after the first
-time, and the message names what to use instead: the cause-specific Cox
-model for covariate effects, or the Aalen-Johansen estimate with ``tl`` for
-the cumulative incidence.
+estimate of the entry-time distribution [Geskus2011cr]_. A unit under
+observation, :math:`\tau_i < t \leq x_i`, has weight 1; a unit that failed
+from a competing cause at :math:`x_i` has, at a later time :math:`t`,
+
+.. math::
+
+   w_i(t) = \frac{\hat{G}(t^-)\,\hat{H}(t^-)}
+                 {\hat{G}(x_i^-)\,\hat{H}(x_i^-)},
+   \qquad
+   \hat{G}(t) = \prod_{u \leq t}
+       \left(1 - \frac{c_u}{\#\{\tau_j < u \leq x_j\}}\right),
+   \qquad
+   \hat{H}(t) = \prod_{s > t}
+       \left(1 - \frac{l_s}{\#\{\tau_j \leq s < x_j\}}\right),
+
+with :math:`c_u` the units censored at :math:`u` and :math:`l_s` those
+entering at :math:`s`. :math:`\hat{G}` is the Kaplan-Meier estimate of the
+censoring survival with delayed entry, and :math:`\hat{H}` estimates the
+distribution function of the entry times, a Kaplan-Meier estimate in
+reversed time: looking back from :math:`s`, a unit under observation there
+"fails" when its entry is reached. With these weights and no covariates the
+estimate, in product-limit form, is exactly the Aalen-Johansen estimate with
+delayed entry [Geskus2011cr]_; SurPyval's tests check that identity. Entry
+is assumed independent of the failure and censoring times.
+
+``FineGray.fit(..., tl=entry)`` and ``model="Fine-Gray"`` use these weights,
+which are those of R's ``survival::finegray`` with ``Surv(entry, time,
+cause)``. Each unit's influence on the coefficients has three parts: Lin and
+Wei's score residual on the weighted risk sets, Fine and Gray's term for the
+estimated :math:`\hat{G}`, and the like term for the estimated
+:math:`\hat{H}`, the derivative of its factors :math:`1 - l_s / \#\{\cdot\}`
+in the unit's own weight; the robust covariance is the sum of their squares.
+No reference software reports that variance (``coxph`` on ``finegray``'s
+data holds the weights fixed), so it is checked against the estimator's own
+empirical influence function, to which it is equal when nothing is
+censored, and by a coverage study. Gray's test, whose risk set is the same,
+still refuses ``tl`` where an entry is after the first time, and its message
+names what to use instead.
 
 Interval-censored and truncated data: Cox's full likelihood
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

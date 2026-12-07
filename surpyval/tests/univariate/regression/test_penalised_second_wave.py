@@ -221,8 +221,9 @@ def test_fine_gray_refusals_saving_and_criteria():
         restored.covariance()
     with pytest.raises(ValueError, match="does not take weights"):
         FineGray._fit_penalised(x, Z, e, event="dead", w=np.ones(x.size))
-    with pytest.raises(ValueError, match="FineGray"):
-        FineGray._fit_penalised(x, Z, e, event="dead", tl=x / 2)
+    # Delayed entry is taken (tests/.../test_fine_gray_entry.py)
+    entered = FineGray._fit_penalised(x, Z, e, event="dead", tl=x / 2)
+    assert entered.delayed_entry and not model.delayed_entry
 
 
 def test_fine_gray_penalty_path_chooses_by_bic():
