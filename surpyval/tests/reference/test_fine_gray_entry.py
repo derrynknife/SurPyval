@@ -10,11 +10,12 @@ log-likelihood, the baseline cumulative subdistribution hazard and the
 cumulative incidences, for each cause, with counts (R on the repeated
 rows) and with strata. The coefficients agree with R's to 8e-9
 (relative; an optimiser's answer), the model-based standard errors to
-2e-8, the log-likelihood to 1e-13, the baselines and the incidences to
-4e-10; they are tested to ``rtol=1e-6``. R's robust standard errors
+2e-9, the log-likelihood to 1e-12 (absolute), the baselines to 2e-9
+(relative) and the incidences to 2e-10; they are tested to
+``rtol=1e-6``. R's robust standard errors
 (``coxph`` with ``cluster``) hold the weights fixed, so they are compared
 with SurPyval's sandwich without its terms for the estimated censoring
-and entry distributions (2e-8); SurPyval's ``covariance()`` has those
+and entry distributions (4e-9); SurPyval's ``covariance()`` has those
 terms, and is checked against the estimator's own influence function in
 ``tests/univariate/competing_risks/test_fine_gray_entry.py``.
 
@@ -25,9 +26,10 @@ has one such tie: SurPyval is compared with ``finegray`` after that
 censoring is moved after its death (R's answer is the same either way),
 and as it is with ``crprep``'s curves, which now follow ``crr``'s rule
 (see the generator). On the integer times of ``competing`` the two rules
-differ by up to 0.02 in a coefficient, as ``finegray`` and ``crr``
-themselves do there without entry (0.003): the weights written out with
-each rule give each answer.
+differ by up to 0.006 in a coefficient (0.03 standard errors), as
+``finegray`` and ``crr`` themselves do there without entry (0.003): the
+weights written out with each rule give each software's answer (to
+1e-7).
 """
 
 import numpy as np
@@ -40,6 +42,7 @@ from surpyval.univariate.competing_risks import (
     FineGray,
 )
 from surpyval.univariate.competing_risks.regression import fine_gray as fg
+from surpyval.utils.ipcw import step_at
 
 from ._data import fixture, values
 
@@ -120,9 +123,11 @@ def _check(model, ref, newdata=None):
     assert_allclose(-model.neg_ll(), ref["loglik"], rtol=1e-9)
     if newdata is None:
         return
-    p = model.beta.size
+    # The baseline at Z = 0 (R's basehaz(fit, centered = FALSE))
     assert_allclose(
-        -np.log1p(-model.cif(ref["time"], np.zeros(p))), ref["cumhaz"], **TOL
+        step_at(model._times, model._cumhaz, ref["time"], before=0.0),
+        ref["cumhaz"],
+        **TOL,
     )
     for j, z in enumerate(newdata, start=1):
         assert_allclose(model.cif(ref["times"], z), ref[f"cif_row{j}"], **TOL)
@@ -283,11 +288,11 @@ def test_on_tied_times_each_rule_gives_its_softwares_answer(cause):
         _dense_fit(x, tl, status, Z, cause, events_first=False),
         atol=2e-6,
     )
-    # ... which differ, as measured, by less than a tenth of a standard
-    # error
+    # ... which differ, as measured, by up to 0.006: less than a
+    # twentieth of a standard error
     apart = np.abs(model.beta - ref["coef"])
-    assert np.all(apart < 0.025)
-    assert np.all(apart < 0.1 * model.standard_errors())
+    assert np.all(apart < 0.007)
+    assert np.all(apart < 0.05 * model.standard_errors())
 
 
 def test_without_entry_the_two_softwares_differ_and_surpyval_is_crr():
