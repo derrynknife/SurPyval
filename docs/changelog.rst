@@ -1,6 +1,19 @@
 Changelog
 =========
 
+v0.33 (unreleased)
+------------------
+
+**Fixed.**
+
+- ``RoystonParmar.fit_from_df(frame, x_col=..., df=2)`` sets the spline's
+  degrees of freedom, as ``fit(x, df=2)`` does; it raised a
+  ``TypeError``, because the DataFrame argument is also named ``df``.
+  In the ``fit_from_df`` of the distributions and the non-parametric
+  estimators the DataFrame is now the first argument by position, and
+  a keyword ``df`` is passed to ``fit`` when the DataFrame is given
+  first; ``fit_from_df(df=frame, ...)`` works as before.
+
 v0.32 (6 December 2026)
 -----------------------
 
