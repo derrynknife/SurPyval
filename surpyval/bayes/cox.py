@@ -297,8 +297,9 @@ class Stratum:
         #: as places on its grid (where each enters and leaves, its
         #: code, and the count at each), sorted. So its draws depend
         #: neither on its label, nor on its place among the strata, nor
-        #: on the unit of time. Draws are combined across strata (``function_cri`` of
-        #: a contrast between two strata), so two strata must not share
+        #: on the unit of time. Draws are combined across strata
+        #: (``function_cri`` of a contrast between two strata), so two
+        #: strata must not share
         #: a stream: ``CoxTarget`` adds to the key of a stratum whose
         #: rows are, place for place, another's (see ``_distinct``).
         # (counts pooled by place: a row of count 2 is two rows)
