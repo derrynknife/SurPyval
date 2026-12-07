@@ -64,6 +64,11 @@ from surpyval.bayes.spline import (
     inside_model,
     lowest_slopes,
 )
+from surpyval.tests.bayes.kit import (
+    ENDS,
+    same_reweighting,
+    same_working_normal,
+)
 from surpyval.univariate.parametric.royston_parmar import _lowest_slope
 
 
@@ -71,43 +76,6 @@ def quietly(fit, *args, **kwargs):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return fit(*args, **kwargs)
-
-
-#: The tolerance of a credible interval's end between two units: a
-#: weighted quantile of reweighted draws (see the module's rules).
-ENDS = 1e-4
-
-
-def _same_reweighting(got, ref):
-    """The reweighting itself is the same in both fits: the same number
-    of draws outside the model, the same weights once sorted (two
-    nearly tied draws may have swapped theirs) and the same Pareto k."""
-    assert got.diagnostics["outside_model"] == ref.diagnostics["outside_model"]
-    np.testing.assert_allclose(
-        np.sort(got.posterior.weights),
-        np.sort(ref.posterior.weights),
-        rtol=1e-5,
-    )
-    assert got.diagnostics["pareto_k"] == pytest.approx(
-        ref.diagnostics["pareto_k"], abs=1e-5
-    )
-
-
-def _same_working_normal(got, ref, scale=None):
-    """The normal the engine laid in its working coordinates is the same
-    in both fits (``scale`` carries each coordinate of ``got`` to
-    ``ref``'s unit): the mean within 1e-5 of a standard deviation, the
-    covariance within 1e-5 of the standard deviations' products."""
-    a, b = got.diagnostics["working_normal"], ref.diagnostics["working_normal"]
-    d = len(b["mean"])
-    scale = np.ones(d) if scale is None else np.asarray(scale, dtype=float)
-    mean = np.asarray(a["mean"]) * scale
-    cov = np.asarray(a["cov"]) * np.outer(scale, scale)
-    sd = np.sqrt(np.diag(np.asarray(b["cov"])))
-    assert np.all(np.abs(mean - np.asarray(b["mean"])) <= 1e-5 * sd)
-    assert np.all(
-        np.abs(cov - np.asarray(b["cov"])) <= 1e-5 * np.outer(sd, sd)
-    )
 
 
 def _lives(n, seed, censor=0.8):
@@ -231,13 +199,15 @@ def test_a_fit_that_cannot_be_reweighted_is_refused(monkeypatch):
         quietly(sp.RoystonParmar.fit_bayes, x, c, df=3)
     said = str(err.value)
     assert "smaller df" in said and "RoystonParmar.fit_bayes" in said
-    assert "grid" not in said
+    assert "Weibull.fit_bayes" in said
+    assert "grid" not in said and "from_draws" not in said
     xr, Z, cr = _regression(150, 470801)
     with pytest.raises(ValueError, match="too far.*reweighted") as err:
         quietly(sp.RoystonParmarPH.fit_bayes, xr, Z, cr)
     said = str(err.value)
     assert "RoystonParmarRegression(df=...)" in said
-    assert "WeibullPH.fit_bayes" in said and "grid" not in said
+    assert "WeibullPH.fit_bayes" in said
+    assert "grid" not in said and "from_draws" not in said
 
 
 def test_a_peak_on_the_edge_is_refused(monkeypatch):
@@ -254,7 +224,8 @@ def test_a_peak_on_the_edge_is_refused(monkeypatch):
     with pytest.raises(ValueError, match="peaks on the edge") as err:
         quietly(sp.RoystonParmar.fit_bayes, x, c, df=3)
     assert "smaller df" in str(err.value)
-    assert "from_draws" in str(err.value)
+    assert "Weibull.fit_bayes" in str(err.value)
+    assert "from_draws" not in str(err.value)
 
 
 # -- the posterior against the maximum-likelihood fit -------------------------
@@ -334,8 +305,8 @@ def test_the_unit_of_time_does_not_change_the_posterior(univariate, k):
     q = np.array([0.1, 0.5, 0.8])
     np.testing.assert_allclose(got.sf(t * k), ref.sf(t), rtol=1e-5)
     np.testing.assert_allclose(got.qf(q) / k, ref.qf(q), rtol=1e-5)
-    _same_working_normal(got, ref)
-    _same_reweighting(got, ref)
+    same_working_normal(got, ref)
+    same_reweighting(got, ref)
     np.testing.assert_allclose(got.cri(t * k), ref.cri(t), rtol=ENDS)
     np.testing.assert_allclose(
         got.cri(t * k, on="hf") * k, ref.cri(t, on="hf"), rtol=ENDS
@@ -384,8 +355,8 @@ def test_units_and_origins_do_not_change_a_regressions_posterior(
         # the working coordinates: the spline at the middle of its
         # knots and at the covariates' means, gamma_1, gamma_2 and the
         # coefficient, which alone is in the covariate's unit
-        _same_working_normal(got, ref, [1.0, 1.0, 1.0, k_cov])
-        _same_reweighting(got, ref)
+        same_working_normal(got, ref, [1.0, 1.0, 1.0, k_cov])
+        same_reweighting(got, ref)
 
     for k in (1e-3, 1e3):
         same(quietly(fitter.fit_bayes, x * k, Z, c), k_time=k)
@@ -430,8 +401,8 @@ def test_a_far_covariate_origin_is_not_a_loss_of_draws():
     t = np.quantile(x, [0.1, 0.5, 0.9])
     for shift in (-1000.0, 1000.0):
         got = quietly(fitter.fit_bayes, x, Z + shift, c)
-        _same_working_normal(got, ref)
-        _same_reweighting(got, ref)
+        same_working_normal(got, ref)
+        same_reweighting(got, ref)
         np.testing.assert_allclose(
             got.sf(t, [[1.0 + shift]]), ref.sf(t, [[1.0]]), rtol=1e-5
         )

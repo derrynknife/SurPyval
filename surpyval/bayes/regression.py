@@ -748,6 +748,91 @@ def _check_covered(mle: Any) -> None:
         )
 
 
+def centring_reparam(
+    bound: Any,
+    all_names: list[str],
+    k: int,
+    names: list[str],
+    zbar: npt.NDArray,
+    sds: npt.NDArray,
+    mapping: tuple,
+    affine: bool,
+) -> Any | None:
+    """The engines' working coordinates for a model with coefficients of
+    ``exp(beta'Z)``: the baseline at the covariates' means ``zbar`` in
+    place of the baseline at covariates of 0, by ``mapping``
+    (:func:`_centring_map`). ``all_names`` are every parameter's names,
+    the first ``k`` the baseline's, and ``names`` the coefficients', a
+    column of ``Z`` each (``sds`` the columns' spreads). ``None`` where
+    the covariates are centred already or a baseline parameter the map
+    changes is held fixed."""
+    to_c, from_c, log_det_s, changed = mapping
+    if any(all_names[j] in bound.fixed for j in changed):
+        return None
+    if np.all(np.abs(zbar) <= _CENTRED * np.where(sds > 0, sds, 1.0)):
+        return None
+    coef_idx = [all_names.index(nm) for nm in names]
+    transforms = [bound.transforms[i] for i in range(k)]
+
+    def s_of(theta: npt.NDArray) -> npt.NDArray:
+        out: npt.NDArray = theta[:, coef_idx] @ zbar
+        return out
+
+    def to_free(theta: npt.NDArray) -> npt.NDArray:
+        return np.stack(
+            [bound.transforms[i].to_phi(theta[:, i]) for i in bound.free_idx],
+            axis=1,
+        )
+
+    def full(free: npt.NDArray) -> npt.NDArray:
+        out: npt.NDArray = bound.full_theta(np.atleast_2d(free))
+        return out
+
+    def forward(phi: npt.NDArray) -> npt.NDArray:
+        theta = full(phi)
+        s = s_of(theta)
+        with np.errstate(all="ignore"):
+            theta[:, :k] = to_c(theta[:, :k], s)
+        return to_free(theta)
+
+    def inverse(u: npt.NDArray) -> npt.NDArray:
+        theta = full(u)
+        s = s_of(theta)
+        with np.errstate(all="ignore"):
+            theta[:, :k] = from_c(theta[:, :k], s)
+        return to_free(theta)
+
+    def log_det(u: npt.NDArray) -> npt.NDArray:
+        theta = full(u)
+        s = s_of(theta)
+        # only a free location on the whole line scales (its
+        # transform is the identity); every other change is a shift
+        # of an unconstrained coordinate, a Jacobian of 1
+        free_loc = 0 in bound.free_idx and transforms[0].kind == "identity"
+        out: npt.NDArray = (
+            np.asarray(log_det_s(s), dtype=float)
+            if free_loc
+            else np.zeros(len(s))
+        )
+        return np.broadcast_to(out, (len(s),)).copy()
+
+    working = [
+        (f"{nm} at the covariates' means" if bound.names.index(nm) < k else nm)
+        for nm in bound.free_names
+    ]
+    # the coefficients' coordinates are the parameters' own; a shift
+    # of the baseline's unconstrained parameters by +-beta'zbar is
+    # affine in phi, so the Laplace normal is one on phi too
+    return Reparameterisation(
+        working,
+        forward,
+        inverse,
+        log_det,
+        same=[j for j, i in enumerate(bound.free_idx) if i >= k],
+        affine=affine,
+    )
+
+
 @register_target
 class RegressionTarget(Target):
     """The parametric regressions' side of a Bayesian fit
@@ -914,80 +999,15 @@ class RegressionTarget(Target):
         mapping = _centring_map(self.kind, getattr(self.dist, "name", ""))
         if mapping is None:
             return None
-        to_c, from_c, log_det_s, changed = mapping
-        k = int(self.mle.k_dist)
-        if any(self.names[j] in bound.fixed for j in changed):
-            return None
-        zbar = _known_means(self.data, bound)
-        sds = _covariate_sds(self.data)
-        if np.all(np.abs(zbar) <= _CENTRED * np.where(sds > 0, sds, 1.0)):
-            return None
-        coef_idx = [self.names.index(nm) for nm in names]
-        transforms = [bound.transforms[i] for i in range(k)]
-
-        def s_of(theta: npt.NDArray) -> npt.NDArray:
-            out: npt.NDArray = theta[:, coef_idx] @ zbar
-            return out
-
-        def to_free(theta: npt.NDArray) -> npt.NDArray:
-            return np.stack(
-                [
-                    bound.transforms[i].to_phi(theta[:, i])
-                    for i in bound.free_idx
-                ],
-                axis=1,
-            )
-
-        def full(free: npt.NDArray) -> npt.NDArray:
-            out: npt.NDArray = bound.full_theta(np.atleast_2d(free))
-            return out
-
-        def forward(phi: npt.NDArray) -> npt.NDArray:
-            theta = full(phi)
-            s = s_of(theta)
-            with np.errstate(all="ignore"):
-                theta[:, :k] = to_c(theta[:, :k], s)
-            return to_free(theta)
-
-        def inverse(u: npt.NDArray) -> npt.NDArray:
-            theta = full(u)
-            s = s_of(theta)
-            with np.errstate(all="ignore"):
-                theta[:, :k] = from_c(theta[:, :k], s)
-            return to_free(theta)
-
-        def log_det(u: npt.NDArray) -> npt.NDArray:
-            theta = full(u)
-            s = s_of(theta)
-            # only a free location on the whole line scales (its
-            # transform is the identity); every other change is a shift
-            # of an unconstrained coordinate, a Jacobian of 1
-            free_loc = 0 in bound.free_idx and transforms[0].kind == "identity"
-            out: npt.NDArray = (
-                np.asarray(log_det_s(s), dtype=float)
-                if free_loc
-                else np.zeros(len(s))
-            )
-            return np.broadcast_to(out, (len(s),)).copy()
-
-        working = [
-            (
-                f"{nm} at the covariates' means"
-                if bound.names.index(nm) < k
-                else nm
-            )
-            for nm in bound.free_names
-        ]
-        # the coefficients' coordinates are the parameters' own; a shift
-        # of the baseline's unconstrained parameters by +-beta'zbar is
-        # affine in phi, so the Laplace normal is one on phi too
-        return Reparameterisation(
-            working,
-            forward,
-            inverse,
-            log_det,
-            same=[j for j, i in enumerate(bound.free_idx) if i >= k],
-            affine=(self.kind, getattr(self.dist, "name", "")) in _AFFINE,
+        return centring_reparam(
+            bound,
+            self.names,
+            int(self.mle.k_dist),
+            names,
+            _known_means(self.data, bound),
+            _covariate_sds(self.data),
+            mapping,
+            (self.kind, getattr(self.dist, "name", "")) in _AFFINE,
         )
 
     def collinearity(self, bound: Any) -> float | None:
@@ -1373,8 +1393,8 @@ def from_mle(
             method,
             BayesianRegression,
             "Royston-Parmar regression",
-            "RoystonParmarRegression(df=...).fit_bayes; "
-            f"Weibull{scale}.fit_bayes is the fit with no knots at all",
+            "RoystonParmarRegression(df=...).fit_bayes",
+            f"Weibull{scale}.fit_bayes",
         )
         return fitted
     additive = mle.kind == "Additive Hazard"
@@ -1444,8 +1464,9 @@ def _distributional_words(mle: Any) -> tuple[str, str]:
             "promotion-time cure fit",
             "This is usual where follow-up is short and the data hardly "
             "fix the cure fraction. Give theta an informative prior "
-            "(priors={'theta': surpyval.prior.between(low, high)}), or "
-            "sample the exact posterior with PyMC through surpyval.pymc.",
+            "(priors={'theta': surpyval.prior.between(low, high)}), or use "
+            "the maximum-likelihood fit (fit), whose likelihood-ratio and "
+            "bootstrap bounds do not rest on a normal posterior.",
         )
     if _is_zero_inflated(mle):
         return (
@@ -1453,16 +1474,18 @@ def _distributional_words(mle: Any) -> tuple[str, str]:
             "This is usual where very few units, or nearly all, fail at "
             "time 0, so that f0 is next to 0 or 1 at some rows. Give f0 "
             "(and its coefficients) informative priors (priors={'f0': "
-            "surpyval.prior.between(low, high)}), or sample the exact "
-            "posterior with PyMC through surpyval.pymc.",
+            "surpyval.prior.between(low, high)}), or use the "
+            "maximum-likelihood fit (fit), whose likelihood-ratio and "
+            "bootstrap bounds do not rest on a normal posterior.",
         )
     return (
         "distributional regression fit",
         "This is usual with few failures for the number of coefficients "
         "(a covariate on every parameter). Put the covariates on fewer "
         "parameters (covariates={...}), give the coefficients "
-        "informative priors, or sample the exact posterior with PyMC "
-        "through surpyval.pymc.",
+        "informative priors, or use the maximum-likelihood fit (fit), "
+        "whose likelihood-ratio and bootstrap bounds do not rest on a "
+        "normal posterior.",
     )
 
 

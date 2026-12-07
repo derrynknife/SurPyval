@@ -234,3 +234,62 @@ def check_reference(
             problems.append(lines[-1])
     assert not problems, "; ".join(problems)
     return lines
+
+
+# ---------------------------------------------------------------------------
+# The same posterior in another unit (the always-reweighted families)
+# ---------------------------------------------------------------------------
+#: The tolerance of a credible interval's end between the same fit in
+#: two units, for the families whose draws are always reweighted: such
+#: an end is a weighted quantile of the draws, and the smoothing of the
+#: importance weights gives the largest ones their values by rank, so
+#: two draws with nearly tied ratios can swap weights when the peak
+#: search stops 1e-7 away. (The rule of 7 Dec 2026, DECISIONS.md: 1e-5
+#: on what is not a weighted quantile, 1e-4 on what is, and the
+#: mechanism asserted by :func:`same_reweighting`.)
+ENDS = 1e-4
+
+
+def same_reweighting(got: Any, ref: Any) -> None:
+    """The reweighting itself is the same in both fits: the same number
+    of draws outside the model (where the family counts them), the same
+    weights once sorted (two nearly tied draws may have swapped theirs)
+    and the same Pareto k."""
+    assert got.diagnostics.get("outside_model") == ref.diagnostics.get(
+        "outside_model"
+    )
+    np.testing.assert_allclose(
+        np.sort(got.posterior.weights),
+        np.sort(ref.posterior.weights),
+        rtol=1e-5,
+    )
+    assert (
+        abs(
+            float(got.diagnostics["pareto_k"])
+            - float(ref.diagnostics["pareto_k"])
+        )
+        <= 1e-5
+    )
+
+
+def same_working_normal(
+    got: Any, ref: Any, scale: Any = None, shift: Any = None
+) -> None:
+    """The normal the engine laid in its working coordinates is the same
+    in both fits: the mean within 1e-5 of a standard deviation, the
+    covariance within 1e-5 of the standard deviations' products.
+    ``scale`` and ``shift`` carry each coordinate of ``got`` to
+    ``ref``'s unit (``ref = got * scale + shift``: a coefficient per
+    unit of a rescaled covariate, the log of a scale in another unit of
+    time)."""
+    a, b = got.diagnostics["working_normal"], ref.diagnostics["working_normal"]
+    d = len(b["mean"])
+    scale = np.ones(d) if scale is None else np.asarray(scale, dtype=float)
+    shift = np.zeros(d) if shift is None else np.asarray(shift, dtype=float)
+    mean = np.asarray(a["mean"]) * scale + shift
+    cov = np.asarray(a["cov"]) * np.outer(scale, scale)
+    sd = np.sqrt(np.diag(np.asarray(b["cov"])))
+    assert np.all(np.abs(mean - np.asarray(b["mean"])) <= 1e-5 * sd)
+    assert np.all(
+        np.abs(cov - np.asarray(b["cov"])) <= 1e-5 * np.outer(sd, sd)
+    )

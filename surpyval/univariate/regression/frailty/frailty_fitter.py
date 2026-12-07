@@ -857,6 +857,226 @@ class FrailtyFitter(FitterRepr):
         model._fit_data = {"x": x, "c": c, "w": w, "Z": Zc, "inv": inv}
         return model
 
+    def fit_bayes(
+        self,
+        x: Any,
+        Z: Any = None,
+        c: Any = None,
+        n: Any = None,
+        groups: Any = None,
+        *,
+        priors: Any = None,
+        importance: bool = False,
+        method: str = "auto",
+        **options: Any,
+    ) -> Any:
+        """
+        Fit the shared-frailty model by Bayes' rule: priors on the
+        baseline's parameters, the coefficients and the frailty's
+        ``theta``, times the likelihood ``fit`` uses (each group's
+        frailty integrated out, exactly as ``fit`` integrates it),
+        approximated by a normal at the posterior's peak (the Laplace
+        engine) whose draws are reweighted by the exact posterior.
+
+        In words: units of one group share an unseen multiplier of
+        their hazard, and ``theta`` says how much the groups differ. The
+        posterior says how uncertain that is, together with the
+        baseline and the covariates' effects.
+
+        The priors SurPyval chooses for parameters given none, each
+        listed on the result (``default_priors``) and in its summary:
+
+        - a coefficient: ``Normal(0, 2.5 / sd)``, ``sd`` its covariate's
+          standard deviation in the data, on the log hazard ratio (at a
+          given frailty): the same whatever the covariate's unit;
+        - ``theta``: Exponential with rate 1 (uniform on (0, 1) for the
+          positive stable family, whose ``theta`` is Kendall's tau). It
+          has no unit;
+        - the baseline's parameters: flat on their unconstrained scales
+          (the log of a positive parameter), where the unit of time only
+          shifts them.
+
+        ``theta`` at or near 0. The model with ``theta = 0`` is the
+        proportional hazards model without frailty, and the likelihood
+        tends to that model's as ``theta`` goes to 0. So a prior flat on
+        ``log(theta)`` is refused (the posterior would have no finite
+        mass), and where the data show little or no frailty the
+        posterior of ``log(theta)`` runs off to the left with no peak a
+        normal describes. The normal's draws are therefore always
+        reweighted by the exact posterior, and where the engine's check
+        does not allow that (a Pareto k above 0.7) the fit is refused,
+        naming the fit without frailty and an informative prior on
+        ``theta``. ``theta`` is searched and drawn on its log scale (its
+        logit for the positive stable family), so no draw is outside the
+        model.
+
+        Parameters
+        ----------
+        x, Z, c, n, groups
+            The data, as for :meth:`fit`: exact and right-censored
+            times, a group label per row, covariates or none.
+        priors : dict, joint prior or list, optional
+            A prior for each parameter it names: the baseline's
+            (``alpha``, ``beta`` for a Weibull), the coefficients
+            (``coef_0`` or the column's name) and ``theta``.
+        importance : bool, optional
+            The Laplace engine's draws are always reweighted for this
+            model (see above), whatever is passed.
+        method : {'auto', 'laplace', 'grid'}, optional
+            ``'auto'`` is the Laplace approximation; ``'grid'`` the
+            exact posterior for up to three free parameters.
+
+        Returns
+        -------
+        surpyval.bayes.frailty.BayesianFrailty
+            ``params`` (posterior medians), ``param_cri``, the
+            predictive ``sf``/``ff``/``df``/``hf``/``Hf``/``qf`` of a
+            unit of a new group at covariates (or with a given
+            ``frailty``), ``cri`` on each, ``quantile_cri``,
+            ``compare``, ``summary``, ``waic`` and ``loo`` (a group left
+            out at a time) and ``to_dict``. Kendall's tau between two
+            units of a group has the interval
+            ``model.function_cri(lambda m: m.kendall_tau)``.
+
+        Not taken, each refused with what to use: weights, a penalty
+        and ``init``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import WeibullFrailty
+        >>> rng = np.random.default_rng(4)
+        >>> groups = np.repeat(np.arange(40), 6)
+        >>> u = rng.gamma(2.0, 0.5, 40)[groups]
+        >>> Z = rng.binomial(1, 0.5, (240, 1)).astype(float)
+        >>> H = rng.exponential(1, 240) / (u * np.exp(0.5 * Z[:, 0]))
+        >>> x = 10 * H**0.5  # Weibull baseline, alpha 10 and beta 2
+        >>> model = WeibullFrailty.fit_bayes(x, Z=Z, groups=groups)
+        >>> model.parameter_names
+        ['alpha', 'beta', 'coef_0', 'theta']
+        >>> sorted(model.default_priors)
+        ['coef_0', 'theta']
+        >>> lo, hi = model.param_cri("theta")
+        >>> bool(0 < lo < hi)
+        True
+        """
+        from surpyval.bayes.frailty import fit as _fit
+
+        name = f"{self.name}.fit_bayes"
+        for key in options:
+            if key in ("w", "w_col"):
+                raise ValueError(
+                    f"{name} does not take weights ({key}): the posterior "
+                    "of a weighted pseudo-likelihood is not a posterior. "
+                    "Use counts n for identical units."
+                )
+            if key in ("penalizer", "l1_ratio"):
+                raise ValueError(
+                    f"{name} does not take {key}: a prior on a coefficient "
+                    "is the Bayesian penalty (priors={'coef_0': "
+                    "surpyval.Normal.from_params([0, s])}); fit(..., "
+                    "penalizer=...) gives the penalised maximum-likelihood "
+                    "fit."
+                )
+            if key == "init":
+                raise ValueError(
+                    f"{name} does not take init: the search for the "
+                    "posterior's peak starts from the maximum-likelihood "
+                    "fit."
+                )
+            raise ValueError(
+                f"{name} does not take {key}. It takes the data (x, Z, c, "
+                "n, groups), priors, method and importance."
+            )
+        from surpyval.bayes.regression import refuse_time_varying
+
+        refuse_time_varying(Z)
+        return _fit(
+            self,
+            x,
+            Z,
+            c,
+            n,
+            groups,
+            priors=priors,
+            importance=importance,
+            method=method,
+        )
+
+    def fit_bayes_from_df(
+        self,
+        df: pd.DataFrame,
+        x_col: str,
+        group_col: str,
+        Z_cols: "str | list[str] | None" = None,
+        c_col: "str | None" = None,
+        n_col: "str | None" = None,
+        *,
+        priors: Any = None,
+        importance: bool = False,
+        method: str = "auto",
+        **options: Any,
+    ) -> Any:
+        """:meth:`fit_bayes` on the columns of a DataFrame, named as
+        :meth:`fit_from_df` names them (``x_col``, ``group_col``,
+        ``Z_cols``, ``c_col``, ``n_col``); a coefficient is then named
+        by its covariate's column.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import pandas as pd
+        >>> from surpyval import WeibullFrailty
+        >>> rng = np.random.default_rng(4)
+        >>> frame = pd.DataFrame({"site": np.repeat(np.arange(40), 6)})
+        >>> u = rng.gamma(2.0, 0.5, 40)[frame["site"]]
+        >>> frame["load"] = rng.binomial(1, 0.5, 240).astype(float)
+        >>> H = rng.exponential(1, 240) / (u * np.exp(0.5 * frame["load"]))
+        >>> frame["hours"] = 10 * H**0.5
+        >>> model = WeibullFrailty.fit_bayes_from_df(
+        ...     frame, x_col="hours", group_col="site", Z_cols=["load"])
+        >>> model.parameter_names
+        ['alpha', 'beta', 'load', 'theta']
+        """
+        from surpyval.utils.dataframe import as_pandas as _as_pandas
+
+        df = _as_pandas(df)
+        if "formula" in options:
+            raise ValueError(
+                f"{self.name}.fit_bayes_from_df does not take a formula: "
+                "name the covariates' columns with Z_cols (a column built "
+                "from the formula's terms can be added to the frame "
+                "first)."
+            )
+        check_columns(
+            df, x_col=x_col, c_col=c_col, n_col=n_col, group_col=group_col
+        )
+        design = FrameDesign(df, Z_cols, None, optional=True)
+
+        def fit_bayes(x: Any, **data: Any) -> Any:
+            return self.fit_bayes(
+                x,
+                priors=priors,
+                importance=importance,
+                method=method,
+                **data,
+                **options,
+            )
+
+        model = design.fit(
+            fit_bayes,
+            df[x_col].values,
+            Z=design.Z,
+            c=None if c_col is None else df[c_col].values,
+            n=None if n_col is None else df[n_col].values,
+            groups=df[group_col].values,
+        )
+        # (the maximum-likelihood fit predicts from a DataFrame by the
+        # same columns, and so does every draw's model)
+        model.mle.feature_names = model.feature_names
+        model.mle._model_spec = model._model_spec
+        return model
+
     fit_penalised = penalised_entry(
         "_fit_penalised",
         "call fit(..., penalizer=...); its default was penalizer=0.1",

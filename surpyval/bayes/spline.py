@@ -20,7 +20,7 @@ What is particular to a spline
   ``importance=True``): a draw outside has no weight, and is left out
   of the result (their number is ``diagnostics["outside_model"]``).
   Where the engine's check does not allow the reweighting the fit is
-  refused, naming a smaller ``df``.
+  refused, naming a smaller ``df`` and the fit without a spline.
 - **The intercept moves with the unit of time.** In log time the spline
   is ``gamma_0 + gamma_1 log t + ...``: with the times multiplied by
   ``k`` (and the knots moved with them), ``gamma_0`` becomes ``gamma_0 -
@@ -251,21 +251,23 @@ def centred_scales(
 # ---------------------------------------------------------------------------
 # The refusals a spline's edge needs
 # ---------------------------------------------------------------------------
-def edge_refusal(what: str, smaller: str) -> ValueError:
+def edge_refusal(what: str, smaller: str, plain: str) -> ValueError:
     """The refusal of a fit whose posterior peaks where the spline stops
-    rising."""
+    rising: ``smaller`` is the same fit with a smaller ``df``, ``plain``
+    the Bayesian fit with no spline at all."""
     return ValueError(
         f"The posterior of this {what} peaks on the edge of the model: "
         "the fitted spline's slope in log time is 0 somewhere (the "
         "cumulative hazard stops rising there), so no normal "
         "approximation can be made at it. The spline has more knots than "
         f"the data support: fit with a smaller df ({smaller}; df=1 has "
-        "no internal knot), or bring another sampler's draws with "
-        "surpyval.bayes.from_draws."
+        f"no internal knot), or without a spline ({plain})."
     )
 
 
-def unweighted_refusal(what: str, smaller: str, k: float) -> ValueError:
+def unweighted_refusal(
+    what: str, smaller: str, plain: str, k: float
+) -> ValueError:
     """The refusal of a fit whose draws the engine could not reweight
     (so that those outside the model would count)."""
     return ValueError(
@@ -275,8 +277,8 @@ def unweighted_refusal(what: str, smaller: str, k: float) -> ValueError:
         "log time (the cumulative hazard would fall beyond), and the "
         "normal's draws beyond that edge cannot be left in. The spline "
         "has more knots than the data support: fit with a smaller df "
-        f"({smaller}; df=1 has no internal knot), or bring another "
-        "sampler's draws with surpyval.bayes.from_draws."
+        f"({smaller}; df=1 has no internal knot), or without a spline "
+        f"({plain})."
     )
 
 
@@ -288,12 +290,14 @@ def fit_spline_target(
     result: Any,
     what: str,
     smaller: str,
+    plain: str,
 ) -> Any:
     """``fit_target`` for a target with a spline baseline: on the
     Laplace engine the draws are always reweighted by the exact
     posterior (those outside the model then have no weight and are left
     out), and a fit the engine cannot reweight, or whose peak is on the
-    edge, is refused."""
+    edge, is refused, naming the fit with a smaller ``df`` (``smaller``)
+    and the fit without a spline (``plain``)."""
     laplace = method in ("auto", "laplace")
     try:
         model = fit_target(
@@ -306,10 +310,12 @@ def fit_spline_target(
     except ValueError as err:
         if "edge of where the density" not in str(err):
             raise
-        raise edge_refusal(what, smaller) from None
+        raise edge_refusal(what, smaller, plain) from None
     diagnostics = model.diagnostics
     if model.method == "laplace" and not diagnostics["importance"]:
-        raise unweighted_refusal(what, smaller, float(diagnostics["pareto_k"]))
+        raise unweighted_refusal(
+            what, smaller, plain, float(diagnostics["pareto_k"])
+        )
     return model
 
 
@@ -1102,5 +1108,6 @@ def fit(
         BayesianRoystonParmar,
         "Royston-Parmar fit",
         "RoystonParmar.fit_bayes(..., df=...)",
+        "Weibull.fit_bayes, or another life distribution's",
     )
     return model

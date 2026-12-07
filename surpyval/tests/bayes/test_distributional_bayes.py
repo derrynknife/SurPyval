@@ -432,7 +432,6 @@ def test_a_zero_inflation_next_to_zero_stays_in_range():
         model = quietly(fitter.fit_bayes, x, Z)
     except ValueError as err:
         assert "cannot be trusted" in str(err) and "f0" in str(err)
-        assert "surpyval.pymc" in str(err)
         return
     _inside_unit_interval(model, Z, more=("doa_cri",))
     lo, hi = model.doa_cri([[0.0]])
@@ -447,7 +446,6 @@ def test_a_cure_fraction_next_to_zero_stays_in_range_or_is_refused():
         model = quietly(fitter.fit_bayes, x, Z, c)
     except ValueError as err:
         assert "cannot be trusted" in str(err) and "theta" in str(err)
-        assert "surpyval.pymc" in str(err)
         return
     _inside_unit_interval(model, Z, more=("cure_cri",))
 
@@ -455,7 +453,10 @@ def test_a_cure_fraction_next_to_zero_stays_in_range_or_is_refused():
 def test_a_laplace_fit_that_cannot_be_trusted_is_refused(monkeypatch):
     """Above a Pareto k of 0.7 the fit refuses, for every one of the
     families, with what to do; the refusal names something that works
-    (a prior, fewer coefficients, PyMC), never the grid."""
+    for that fit (a prior, fewer coefficients, the maximum-likelihood
+    fit's own bounds): not the grid, which takes three free parameters,
+    and not surpyval.pymc, which has no likelihood for these
+    regressions."""
     import surpyval.bayes.engines.laplace as laplace
 
     monkeypatch.setattr(laplace, "K_BAD", -1.0)
@@ -464,7 +465,9 @@ def test_a_laplace_fit_that_cannot_be_trusted_is_refused(monkeypatch):
         with pytest.raises(ValueError, match="cannot be trusted") as err:
             quietly(make().fit_bayes, x, Z, c)
         said = str(err.value)
-        assert "surpyval.pymc" in said and "grid" not in said, name
+        assert "grid" not in said and "pymc" not in said, name
+        assert "from_draws" not in said, name
+        assert "maximum-likelihood fit (fit)" in said, name
         assert (incidence or "covariates=") in said, name
 
 

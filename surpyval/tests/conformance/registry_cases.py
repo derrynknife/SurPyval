@@ -84,6 +84,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     exact_event_data,
     frailty_recurrent_data,
     genf_data,
+    grouped_reg_data,
     growth_data,
     joint_causes_data,
     joint_data,
@@ -3933,10 +3934,58 @@ def _bayes_spline():
     ]
 
 
+def _bayes_frailty_fit(d):
+    """A Bayesian Weibull shared-frailty regression (the Laplace engine,
+    its draws reweighted), with the default priors."""
+    return sp.WeibullFrailty.fit_bayes(
+        d["x"], d["Z"], d.get("c"), d.get("n"), groups=d["groups"]
+    )
+
+
+def _bayes_frailty_df(d):
+    df = pd.DataFrame(d["Z"], columns=["z0", "z1"])
+    df["x"], df["c"], df["n"] = d["x"], d["c"], d["n"]
+    df["g"] = d["groups"]
+    return sp.WeibullFrailty.fit_bayes_from_df(
+        df, x_col="x", group_col="g", Z_cols=["z0", "z1"], c_col="c", n_col="n"
+    )
+
+
+def _bayes_frailty():
+    """The parametric shared-frailty regression's Bayesian fit, on the
+    maximum-likelihood case's grouped fixture."""
+    return [
+        regression(
+            "WeibullFrailty[bayes]",
+            sp.WeibullFrailty,
+            data=grouped_reg_data,
+            fitters=("surpyval.bayes.frailty.BayesianFrailty",),
+            model_class="surpyval.bayes.frailty.BayesianFrailty",
+            rows=("x", "Z", "c", "n", "groups"),
+            labels=("groups",),
+            fit=_bayes_frailty_fit,
+            paths={"fit_from_df": _bayes_frailty_df},
+            rtol=1e-6,
+            slow=REFIT_PROPERTIES,
+            coefficients=lambda m: np.asarray(m.params, dtype=float)[
+                m.k_dist : -1
+            ],
+            intercept=True,
+            draw=None,
+            exclude={
+                **_BAYES_REGRESSION_EXCLUDE,
+                "random_sf": "a Bayesian frailty fit draws no lives (the "
+                "maximum-likelihood frailty model has no random either)",
+            },
+        )
+    ]
+
+
 def _bayes_regression():
     return [
         *_bayes_distributional(),
         *_bayes_spline(),
+        *_bayes_frailty(),
         regression(
             "WeibullMixtureCure[bayes]",
             sp.WeibullMixtureCure,
@@ -5456,6 +5505,7 @@ def _bounds(case):
         "BayesianMixtureCure": _BAYES_REGRESSION_BOUNDS,
         "BayesianZeroInflated": _BAYES_REGRESSION_BOUNDS,
         "BayesianRoystonParmar": _BAYES_REGRESSION_BOUNDS,
+        "BayesianFrailty": _BAYES_REGRESSION_BOUNDS,
         "BayesianRecurrence": _BAYES_RECURRENCE_BOUNDS,
         "BayesianRenewal": _BAYES_RENEWAL_BOUNDS,
         "BayesianProportionalIntensity": _BAYES_PI_BOUNDS,
