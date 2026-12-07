@@ -614,13 +614,18 @@ The bootstrap is offered on the forward clock as well.
 
 The sums rest on the lengths of the stays being recorded to a common
 resolution (whole days, a tenth of a month), as recorded data are: the
-times a state is entered at then fall on its multiples. Stays of one
-recorded length are also made exactly equal before the fit (the
-difference of two recorded times carries their rounding in its last
-digits, which would break ties). Times with no common resolution, such
-as simulated ones, are taken as they are; the number of entry times then
-grows with every move, and a prediction that would hold more than ten
-million of them refuses, saying to round the times.
+times a state is entered at then fall on its multiples. The resolution
+is found from the lengths themselves, whatever their unit (days given
+as years are on the same grid). Stays of one recorded length are also
+made equal before the fit: the difference of two recorded times carries
+their rounding in its last digits, which would break ties, so lengths
+within about :math:`10^{-8}` of their mean size of one another are
+taken as one, as R's ``timefix`` does. Times with no common resolution,
+such as simulated ones, are taken as they are; the number of entry
+times then grows with every move, and a prediction that would hold more
+than ten million of them refuses, saying to record the times on a grid.
+A model with a way back needs that in practice: off a grid its entry
+times multiply at every move.
 
 Rows that carry on a stay
 ^^^^^^^^^^^^^^^^^^^^^^^^^

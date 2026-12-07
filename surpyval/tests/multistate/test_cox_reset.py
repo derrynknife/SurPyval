@@ -297,19 +297,25 @@ def test_a_later_start_shifts_the_clock(id_model):
 
 
 @pytest.mark.filterwarnings(OVER)
-def test_time_units_do_not_matter(rec_data):
+@pytest.mark.parametrize("k", [3.0, 24.0, 1e-3, 1 / 7, 1 / 365.25])
+def test_time_units_do_not_matter(rec_data, k):
+    """Times in another unit (tenths of a week as days, days as years)
+    tie the same stays, fall on the same grid and give the same model:
+    neither the ties nor the grid are read from the decimal places."""
     d = rec_data
     grid = _fit(d, REC)
-    scaled = _fit(dict(d, x=d["x"] * 3.0, tl=d["tl"] * 3.0), REC)
+    scaled = _fit(dict(d, x=d["x"] * k, tl=d["tl"] * k), REC)
     assert grid._process(np.array([1.0])).step == pytest.approx(0.1)
-    assert scaled._process(np.array([1.0])).step == pytest.approx(0.3)
-    assert_allclose(scaled.params, grid.params, rtol=1e-9)
+    step = scaled._process(np.array([1.0])).step
+    assert step == pytest.approx(0.1 * k, rel=1e-9)
+    assert scaled.t.size == grid.t.size
+    assert_allclose(scaled.params, grid.params, rtol=1e-8)
     x = np.array([0.55, 1.25, 6.0])
     for state in STATES:
         assert_allclose(
-            scaled.occupancy(x * 3.0, [1.0], state, from_state="healthy"),
+            scaled.occupancy(x * k, [1.0], state, from_state="healthy"),
             grid.occupancy(x, [1.0], state, from_state="healthy"),
-            atol=1e-10,
+            atol=1e-9,
         )
 
 
@@ -331,18 +337,40 @@ def test_times_with_no_common_resolution_give_the_same(rec_data, monkeypatch):
 
 
 def test_stays_of_one_recorded_length_are_tied():
-    """6.9 - 2.3 and 4.6 differ in their last digit; both are a stay of
-    4.6."""
+    """6.9 - 2.3 and 4.6 differ in their last digit; both are one stay
+    of 4.6, in any unit. Times that differ by more than rounding are
+    not tied, however close, and none is moved to 0."""
     assert 6.9 - 2.3 != 4.6
-    assert_allclose(
-        _stepmarkov.snapped(np.array([6.9 - 2.3, 4.6, 1.2])),
-        [4.6, 4.6, 1.2],
-        rtol=0,
-        atol=0,
-    )
+    for k in (1.0, 1 / 7, 1 / 365.25, 1e6):
+        got = _stepmarkov.snapped(k * np.array([6.9 - 2.3, 4.6, 1.2]))
+        assert got[0] == got[1] != got[2]
+        assert_allclose(got, k * np.array([4.6, 4.6, 1.2]), rtol=1e-15)
+    apart = np.array([1.0, 1.0000004, 3e-7, 2.0, 5.0])
+    assert_allclose(_stepmarkov.snapped(apart), apart, rtol=0, atol=0)
     free = np.array([np.pi, 1.0])
-    assert _stepmarkov.snapped(free) is not None
     assert_allclose(_stepmarkov.snapped(free), free, rtol=0, atol=0)
+
+
+@pytest.mark.filterwarnings(OVER)
+def test_a_very_short_stay_is_kept():
+    """A stay of 3e-7 among stays of whole units is a stay, not a tie
+    with 0: at the start of a prediction a unit is in the state it has
+    just entered."""
+    x = [2.0, 2.0000003, 3.0, 5.0, 1.0, 4.0, 6.0, 2.0, 7.0]
+    tl = [0.0, 2.0, 0.0, 3.0, 0.0, 1.0, 0.0, 0.0, 2.0]
+    state = ["healthy", "ill", "healthy", "ill", "healthy", "ill",
+             "healthy", "healthy", "ill"]  # fmt: skip
+    e = ["ill", "dead", "ill", "dead", "ill", "dead", "dead", "ill", None]
+    i = [1, 1, 2, 2, 3, 3, 4, 5, 5]
+    Z = np.array([0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0])[:, None]
+    model = MultiStateProportionalHazards.fit(
+        x, Z, e, state, tl=tl, i=i, transitions=ID, clock="reset",
+        shared=[0],
+    )  # fmt: skip
+    assert model.t.min() == pytest.approx(3e-7, rel=1e-6)
+    P = model.transition_probabilities([0.0, 1e-7], [0.0])
+    assert_allclose(P[0], np.eye(3), atol=0)
+    assert_allclose(P[1], np.eye(3), atol=0)
 
 
 def test_resolution():
@@ -350,8 +378,16 @@ def test_resolution():
     assert _stepmarkov.resolution(np.array([0.25, 1.5, 2.0])) == pytest.approx(
         0.25
     )
+    # the same grid in another unit
+    days = np.array([0.3, 1.1, 4.6, 12.0])
+    for k in (1 / 7, 1 / 365.25, 24.0, 1e-3, 1e4):
+        assert _stepmarkov.resolution(days * k) == pytest.approx(
+            0.1 * k, rel=1e-9
+        )
     assert _stepmarkov.resolution(np.array([np.pi, 1.0])) is None
     assert _stepmarkov.resolution(np.array([])) is None
+    rng = np.random.default_rng(3)
+    assert _stepmarkov.resolution(rng.uniform(1, 9, 50)) is None
 
 
 # ---------------------------------------------------------------------------
@@ -455,6 +491,23 @@ def test_refusals(id_model, id_data, monkeypatch):
     fresh = _fit(d, ID)
     with pytest.raises(ValueError, match="common resolution"):
         fresh.occupancy(10.0, [1.0], "dead", from_state="healthy")
+
+
+@pytest.mark.filterwarnings(OVER)
+def test_times_off_a_grid_with_a_way_back_are_refused_saying_so():
+    """Simulated times share no resolution, and with a way back the
+    times a state is entered at multiply with every move: even an early
+    prediction is refused, saying that the model needs times on a grid.
+    Only the entry times up to the time asked for are counted, so a
+    very early one is still worked out."""
+    model = _fit(_data(REC_PARAMS, 150, 20.0, 12), REC)
+    assert model._process(np.array([1.0])).step is None
+    with pytest.raises(ValueError, match="needs times on a grid"):
+        model.occupancy(1.0, [1.0], "ill", from_state="healthy")
+    early = [
+        model.occupancy(0.05, [1.0], s, from_state="healthy") for s in STATES
+    ]
+    assert_allclose(sum(early), 1.0, atol=1e-12)
 
 
 # ---------------------------------------------------------------------------

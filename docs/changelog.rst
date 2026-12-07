@@ -17,10 +17,13 @@ v0.33 (unreleased)
   been entered at, with or without a way back (``mstate`` simulates
   paths for it). The times ``x`` of a prediction are times since ``s``,
   at which the unit has just entered its state. Stays of one recorded
-  length are made exactly equal before the fit, so that they tie.
-  Times with no common resolution are taken as they are, and a
-  prediction that would hold more than ten million entry times refuses,
-  saying to round the times. See :doc:`Multi-State Models`.
+  length are made equal before the fit, so that they tie (lengths
+  within about 1e-8 of their mean size of one another, as R's
+  ``timefix``), whatever the unit of time. Times with no common
+  resolution are taken as they are, and a prediction that would hold
+  more than ten million entry times refuses, saying to record the times
+  on a grid; a model with a way back needs one in practice. See
+  :doc:`Multi-State Models`.
 - ``MultiStateProportionalHazards.cb(..., method="bootstrap", n_boot=200,
   random_state=None)``: the percentile interval of a state occupation
   probability over refits to resamples of the units, on either clock.

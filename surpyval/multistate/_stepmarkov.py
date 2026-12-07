@@ -13,14 +13,17 @@ integrals), which R ``mstate`` approximates by simulating paths
 (``mssample``).
 
 Where every duration is a multiple of one resolution (times recorded in
-whole days, say) the entry times fall on its multiples and are kept as
-whole numbers, so equal ones merge exactly; otherwise they are kept as
-they are, and their number grows with every move.
+whole days, say, in whatever unit they are given) the entry times fall
+on its multiples and are kept as whole numbers, so equal ones merge
+exactly; otherwise they are kept as they are, and their number grows
+with every move.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -30,8 +33,13 @@ MAX_WORK = 10_000_000
 #: A round of moves whose whole chance is below this adds nothing to a
 #: probability in double precision.
 MASS_FLOOR = 1e-17
-#: The decimal places tried for a common resolution of the durations.
-_DECIMALS = 6
+#: Times closer than this share of their mean size are one recorded
+#: time: the square root of the machine's precision, the relative
+#: tolerance of R survival's ``timefix`` (``aeqSurv``).
+TIE_TOLERANCE = float(np.sqrt(np.finfo(float).eps))
+#: A common resolution finer than this share of the longest time is none
+#: (more grid points than a prediction holds).
+_FINEST = 1e-7
 
 
 class TooManyEntryTimes(ValueError):
@@ -45,46 +53,55 @@ class TooManyEntryTimes(ValueError):
         self.moves = moves
 
 
-def _ticks(t: npt.NDArray) -> tuple[npt.NDArray, int, int] | None:
-    """``t`` as whole numbers of ``10 ** -places``, with their greatest
-    common divisor: ``(whole, divisor, places)``, for the fewest decimal
-    places (to six) every time is recorded to, or ``None``. A time
-    within a millionth of the last place counts as on it (a difference
-    of two recorded times carries their rounding)."""
-    t = np.asarray(t, dtype=float)
-    if t.size == 0 or not np.all(np.isfinite(t)):
-        return None
-    for places in range(_DECIMALS + 1):
-        scaled = t * 10.0**places
-        whole = np.rint(scaled)
-        if np.any(np.abs(whole) > 2.0**52):
-            return None
-        if np.all(np.abs(scaled - whole) <= 1e-6):
-            whole = whole.astype(np.int64)
-            g = int(np.gcd.reduce(whole))
-            return None if g == 0 else (whole, g, places)
-    return None
-
-
 def resolution(t: npt.NDArray) -> float | None:
-    """The largest resolution every time in ``t`` is a whole multiple of,
-    among the decimal fractions (to six places), or ``None``."""
-    found = _ticks(t)
-    if found is None:
+    """The largest resolution every time in ``t`` is a whole multiple
+    of (times recorded in whole days, or to a tenth of a month, whatever
+    their unit), or ``None``: their greatest common divisor, found by
+    Euclid's steps with a remainder below a billionth of the longest
+    time taken as none. Times in another unit have the same resolution
+    in that unit."""
+    u = np.unique(np.abs(np.asarray(t, dtype=float)))
+    u = u[u > 0]
+    if u.size == 0 or not np.all(np.isfinite(u)):
         return None
-    return found[1] / 10.0 ** found[2]
+    top = float(u[-1])
+    tol = 1e-9 * top
+    g = 0.0
+    for v in u.tolist():
+        a, b = v, g
+        while b > tol:
+            r = a % b
+            if b - r <= tol:
+                r = 0.0
+            a, b = b, r
+        g = a
+        if g < _FINEST * top:
+            return None
+    # the divisor that fits every time best, and whether it fits them
+    whole = np.rint(u / g)
+    g = float(np.sum(u * whole) / np.sum(whole * whole))
+    if np.any(np.abs(u / g - whole) > 1e-6):
+        return None
+    return g
 
 
 def snapped(t: npt.NDArray) -> npt.NDArray:
-    """``t`` with each time put on the decimal place they are all
-    recorded to (as they are where there is none), so that times recorded
-    as equal are equal: the lengths of stays, differences of two recorded
-    times, otherwise differ in their last digits, which breaks their
-    ties."""
-    found = _ticks(t)
-    if found is None:
-        return np.asarray(t, dtype=float)
-    return found[0] / 10.0 ** found[2]
+    """``t`` with times that are one recorded time made equal: the
+    lengths of stays are differences of two recorded times, and ``6.9 -
+    2.3`` and ``4.6`` differ in their last digit, which would break
+    their tie. Each distinct time within :data:`TIE_TOLERANCE` of the
+    mean size of the times from the one below it joins that one's group,
+    and a group takes its smallest time: R survival's ``timefix``
+    (``aeqSurv``), with its relative tolerance alone, so that the ties
+    do not depend on the unit of time."""
+    t = np.asarray(t, dtype=float)
+    if t.size == 0 or not np.all(np.isfinite(t)):
+        return t
+    u = np.unique(t)
+    tied = np.diff(u) <= TIE_TOLERANCE * float(np.mean(np.abs(u)))
+    first = np.concatenate([[True], ~tied])
+    group = u[first][np.cumsum(first) - 1]
+    return np.asarray(group[np.searchsorted(u, t)])
 
 
 def _merge(keys: list, mass: list) -> tuple[npt.NDArray, npt.NDArray]:
@@ -206,15 +223,7 @@ class StepProcess:
                 found[g][0].append(keys)
                 found[g][1].append(mass)
                 for h in self.exits[g]:
-                    u, f = self.moves[h]
-                    if keys.size * u.size > MAX_WORK:
-                        raise TooManyEntryTimes(g, h, keys.size, u.size)
-                    when = (keys[:, None] + u[None, :]).ravel()
-                    chance = (mass[:, None] * f[None, :]).ravel()
-                    if limit is not None:
-                        keep = when <= limit
-                        when, chance = when[keep], chance[keep]
-                    if when.size:
+                    for when, chance in self._moved(g, h, keys, mass, limit):
                         parts = nxt.setdefault(int(self.to[h]), ([], []))
                         parts[0].append(when)
                         parts[1].append(chance)
@@ -229,6 +238,38 @@ class StepProcess:
         ]
         self._solved[memo] = out
         return out
+
+    def _moved(
+        self,
+        g: int,
+        h: int,
+        keys: npt.NDArray,
+        mass: npt.NDArray,
+        limit: Any,
+    ) -> Iterator[tuple[npt.NDArray, npt.NDArray]]:
+        """The times the transition ``h`` is made at by units entering
+        ``g`` at ``keys`` (with chances ``mass``), up to ``limit``, with
+        their chances, in pieces; refused where there are more than
+        :data:`MAX_WORK` of them."""
+        u, f = self.moves[h]
+        if limit is None:
+            count = keys.size * u.size
+        else:
+            # (u is increasing: those of each entry at or before the limit)
+            count = int(np.searchsorted(u, limit - keys, side="right").sum())
+        if count > MAX_WORK:
+            raise TooManyEntryTimes(g, h, keys.size, u.size)
+        if count == 0:
+            return
+        rows = max(1, 2_000_000 // u.size)
+        for lo in range(0, keys.size, rows):
+            when = (keys[lo : lo + rows, None] + u[None, :]).ravel()
+            chance = (mass[lo : lo + rows, None] * f[None, :]).ravel()
+            if limit is not None:
+                keep = when <= limit
+                when, chance = when[keep], chance[keep]
+            if when.size:
+                yield when, chance
 
     def occupancy(
         self, start: int, tau: npt.NDArray, horizon: float

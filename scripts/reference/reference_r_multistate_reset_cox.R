@@ -31,6 +31,11 @@
 # * exact: for the model with no way back, the state occupation
 #   probabilities from MGUS written out here from msfit's hazards (the
 #   sum over the times pcm is entered at; mstate has no function for it).
+#   It is the same sum as SurPyval's, in R's arithmetic on R's hazards:
+#   a check of the hazards and the bookkeeping, not an independent
+#   method (mssample below is that). It does not apply the rule for
+#   hazards that add up to more than 1, and is compared before the
+#   first such time.
 # * mssample(Haz, trans, clock = "reset", M = 50000): the state
 #   occupation probabilities by simulating paths, mstate's own way; its
 #   Monte Carlo standard error is at most 0.0023. At "sim_times", the
@@ -81,8 +86,9 @@ stack <- function(long, tmat, covs = character()) {
   # coefficients, but msfit's baseline hazards do not (the MGUS
   # fixture's nine deaths 0.1 months after progression were given
   # sequential increments, a pcm -> death hazard 0.0017 higher under
-  # Breslow's ties). SurPyval puts the lengths on the data's decimal
-  # place before fitting; so does this.
+  # Breslow's ties). SurPyval ties lengths within a relative tolerance
+  # of one another before fitting, as timefix does; rounding here to
+  # six places ties the same lengths of these fixtures.
   st$time <- round(st$Tstop - st$Tstart, 6)
   attr(st, "trans") <- tmat
   class(st) <- c("msdata", "data.frame")

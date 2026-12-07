@@ -17,8 +17,16 @@ What is compared:
 - the state occupation probabilities from the first state: for the model
   with no way back, the sum over the times the middle state is entered
   at, written out in the R script from ``msfit``'s hazards (equal to
-  rounding); and ``mssample``'s simulation of 50,000 paths, mstate's own
-  way, to four of its Monte Carlo standard errors.
+  rounding; the same sum in R's arithmetic, so a check of the hazards
+  and the bookkeeping rather than of the method); and ``mssample``'s
+  simulation of 50,000 paths, mstate's own way and the independent
+  check, to four of its Monte Carlo standard errors.
+
+The rule for predicted hazards that add up to more than 1 (every unit
+left leaves) is not checked here: ``mssample`` cannot sample from such
+hazards, and the comparisons stop before the first such time. It is
+checked in ``tests/multistate/test_cox_reset.py`` against a recursion
+and a path simulation that apply the same rule.
 """
 
 import numpy as np

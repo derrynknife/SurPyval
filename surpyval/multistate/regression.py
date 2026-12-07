@@ -210,10 +210,15 @@ class MultiStateProportionalHazards(SerialisableMixin):
             What each hazard is a function of: ``'forward'`` (the
             default), the time since the start, a Markov model; or
             ``'reset'``, the time spent in the state the transition
-            leaves, a semi-Markov model. On the reset clock each spell
-            is fitted on its length, ``x - tl`` (``x`` where the spell
-            was observed from the start), and every spell is a stay from
-            its start: a stay observed only from part-way is not taken.
+            leaves, a semi-Markov model. On the reset clock each row
+            is fitted on its length, ``x - tl`` (``x`` where it was
+            observed from the start), and is read as a stay that began
+            at its ``tl``, as R ``mstate`` reads it: a row that starts
+            part-way through a stay is not marked as such (there is no
+            ``carry_on`` here), so give each stay as one row. Lengths
+            that are one recorded length are made equal first (they are
+            differences of two times, which can differ in their last
+            digit), as R's ``timefix`` does.
             The times ``x`` of the predictions are then times since
             ``s``, at which the unit is taken to have just entered its
             state.
@@ -847,13 +852,15 @@ class MultiStateProportionalHazards(SerialisableMixin):
             )
         return self._cache[key]
 
-    def _horizon(self, tau: npt.NDArray) -> float:
+    def _horizon(self, tau: npt.NDArray, on_a_grid: bool) -> float:
         """The time a clock-reset prediction is worked out to: the
         longest asked for, rounded up to a whole number of the data's
-        spans, so that calls for different times share their sums."""
+        spans where the times are on a grid, so that calls for different
+        times share their sums (which are small there). Off a grid the
+        sums grow with the time, and it is the longest asked for."""
         span = self.last - self.start
         longest = float(np.max(tau, initial=0.0))
-        if not span > 0:
+        if not span > 0 or not on_a_grid:
             return longest
         return span * max(1.0, float(np.ceil(longest / span)))
 
@@ -867,7 +874,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
         from surpyval.multistate._stepmarkov import TooManyEntryTimes
 
         process = self._process(z)
-        horizon = self._horizon(tau)
+        horizon = self._horizon(tau, process.step is not None)
         k = self.transitions.n_states
         out = np.zeros((tau.size, k, k))
         try:
@@ -883,15 +890,17 @@ class MultiStateProportionalHazards(SerialisableMixin):
                 f"{err.entries} entry times into {tm.states[err.state]!r} "
                 f"by the {err.moves} lengths of "
                 f"{tm.transition_names()[err.transition]} are more than a "
-                "prediction holds. Record the times ('x' and 'tl') to a "
-                "common resolution before fitting (whole days, or two "
-                "decimal places), so that the sums fall on its multiples"
+                "prediction holds. "
                 + (
-                    ", or predict to an earlier time (this model has a way "
-                    "back into a state, so the sums grow with the time)."
+                    "This model has a way back into a state, so the entry "
+                    "times multiply with every move, and it needs times "
+                    "on a grid: record"
                     if process.cyclic
-                    else "."
+                    else "Record"
                 )
+                + " the times ('x' and 'tl') to a common resolution before "
+                "fitting (whole days, or a hundredth of a year), so that "
+                "the sums fall on its multiples."
             ) from None
         return out
 
@@ -1213,12 +1222,14 @@ class MultiStateProportionalHazards(SerialisableMixin):
             :meth:`occupancy_se`, on the scale ``bound_type``; on the
             forward clock only. ``'bootstrap'``: the percentile interval
             of the probability over ``n_boot`` refits to resamples of
-            the units (those of ``i``, each with all its spells; the
-            rows, by their counts, without ``i``), on either clock,
-            kept inside [0, 1]; ``bound_type`` and ``variance`` are then
-            not used. A
-            likelihood-ratio bound (``'lr'``) is refused: the baselines
-            have no likelihood to profile.
+            the units (those of ``i``, each with all its spells), on
+            either clock. Without ``i`` every row is resampled as a
+            unit of its own: where a unit has several rows, give ``i``,
+            or its rows are split and the bounds come out too narrow.
+            The bounds are kept inside [0, 1]; ``bound_type`` and
+            ``variance`` are then not used. A likelihood-ratio bound
+            (``'lr'``) is refused: the baselines have no likelihood to
+            profile.
         n_boot : int, optional
             The number of bootstrap refits. Defaults to 200.
         random_state : int, numpy Generator or None, optional
