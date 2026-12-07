@@ -239,12 +239,14 @@ def gray_test(
         R's ``cmprsk`` has no weighted Gray test to check one against.
     tl : array_like or float, optional
         Delayed entry (left truncation) is refused with a ``ValueError``
-        that names what to use instead: the subdistribution risk set keeps
+        that names what to use instead (the Fine-Gray model,
+        ``FineGray.fit(..., tl=)``, with the groups as covariates, or the
+        cause-specific log-rank test): the subdistribution risk set keeps
         the items that failed from another cause, and with late entry it
-        needs truncation weights, which are not built (``cmprsk`` has no
-        delayed entry either). Entry times all before the first time
-        change nothing and are taken. Not taken with left- or
-        interval-censored rows.
+        needs truncation weights, which the test does not have
+        (``cmprsk`` has no delayed entry either). Entry times all before
+        the first time change nothing and are taken. Not taken with left-
+        or interval-censored rows.
     xl, xr : array_like, optional
         In place of ``x``, each row's lower and upper time.
     masked : str, optional
