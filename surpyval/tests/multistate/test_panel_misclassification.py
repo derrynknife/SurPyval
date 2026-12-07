@@ -704,3 +704,94 @@ def test_the_parametric_panel_models_refuse_naming_the_model(argument, value):
         ParametricPanelMultiStateRegression.fit_from_df(
             df, "x", "z", "s", "i", **kw, **{argument: value}
         )
+
+
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        # a label that is no state: the argument and the valid entries
+        (
+            {"misclassification": [("healthy", "zz")]},
+            "'misclassification' names 'zz', which is not a state.*healthy",
+        ),
+        (
+            {"misclassification": [(None, "ill")]},
+            "'misclassification' names None, which is not a state",
+        ),
+        (
+            {"misclassification": [("healthy", float("nan"))]},
+            "'misclassification' names nan, which is not a state",
+        ),
+        (
+            {"initial_probabilities": {"zz": 1.0}},
+            "'initial_probabilities' names 'zz', which is not a state",
+        ),
+        (
+            {"initial_probabilities": {None: 1.0}},
+            "'initial_probabilities' names None, which is not a state",
+        ),
+        # a nested pair
+        (
+            {"misclassification": [(["healthy"], "ill")]},
+            "'misclassification' names \\['healthy'\\], which is not",
+        ),
+        (
+            {"misclassification": [("healthy", ["ill", "dead"])]},
+            "'misclassification' names \\['ill', 'dead'\\], which is not",
+        ),
+        (
+            {"misclassification": [[("healthy", "ill")]]},
+            "'misclassification' takes the pairs",
+        ),
+        # values that are not numbers
+        (
+            {"misclassification": {("healthy", "ill"): "0.1"}},
+            r"probability of \('healthy', 'ill'\) must be a probability, "
+            "a number from 0 to 1; got '0.1'",
+        ),
+        (
+            {"misclassification": {("healthy", "ill"): True}},
+            "must be a probability, a number from 0 to 1; got True",
+        ),
+        (
+            {"initial_probabilities": {"healthy": "1"}},
+            "The initial probability of 'healthy' must be a probability",
+        ),
+        (
+            {"initial_probabilities": [True, False, False]},
+            "The initial probability of 'healthy' must be a probability",
+        ),
+        (
+            {"initial_probabilities": [[0.5, 0.5, 0]]},
+            r"'initial_probabilities' is None.*one number each \(1-D\)",
+        ),
+        (
+            {"initial_probabilities": 0.5},
+            "'initial_probabilities' is None",
+        ),
+    ],
+)
+def test_malformed_entries_are_refused_naming_the_argument(kwargs, match):
+    """Never tm.index's bare "Unknown state", numpy's "inhomogeneous
+    shape", nor a silent coercion of a string, a bool or a 2-D list."""
+    with pytest.raises(ValueError, match=match):
+        _fit_tiny(**kwargs)
+
+
+def test_held_probabilities_that_sum_to_one_leave_no_negative_diagonal():
+    """0.3 + 0.2 + 0.5 is 1 in exact arithmetic and leaves -5.6e-17 in
+    floats: the probability of a correct reading is 0, not below it."""
+    from surpyval.multistate import TransitionMatrix
+    from surpyval.multistate._hidden import Hidden, check_misclassification
+
+    tm = TransitionMatrix(
+        [("a", "b"), ("b", "c"), ("c", "d")], states=["a", "b", "c", "d"]
+    )
+    held = {("a", "b"): 0.3, ("a", "c"): 0.2, ("a", "d"): 0.5}
+    assert 1.0 - 0.3 - 0.2 - 0.5 < 0
+    pairs, values = check_misclassification(held, tm, ())
+    hidden = Hidden(tm, pairs, values, [1.0, 0.0, 0.0, 0.0])
+    E, _ = hidden.emission(np.zeros(0))
+    assert E[0, 0] == 0.0
+    assert np.all(E >= 0.0)
+    assert_allclose(E.sum(axis=1), 1.0)

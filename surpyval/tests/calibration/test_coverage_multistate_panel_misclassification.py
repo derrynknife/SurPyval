@@ -45,7 +45,10 @@ from surpyval.tests.multistate._misclassified import simulate
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
-MODULES = ("surpyval/multistate/",)
+MODULES = (
+    "surpyval/multistate/",
+    "surpyval/tests/multistate/_misclassified.py",
+)
 
 N = 500
 REPS = 400

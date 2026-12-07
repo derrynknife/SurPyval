@@ -45,11 +45,26 @@ def _initial_name(tm: TransitionMatrix, r: int) -> str:
     return f"{tm.states[r]}: initial probability"
 
 
-def _probability(value: Any, what: str) -> float:
+def _state(tm: TransitionMatrix, state: Any, argument: str) -> int:
+    """The position of ``state``, a state named in ``argument``."""
     try:
-        p = float(value)
-    except (TypeError, ValueError):
+        return tm._index[state]
+    except (KeyError, TypeError):
+        raise ValueError(
+            f"'{argument}' names {state!r}, which is not a state: each "
+            f"state it names must be one of {list(tm.states)!r}, the "
+            "states of 'transitions'."
+        ) from None
+
+
+def _probability(value: Any, what: str) -> float:
+    # a number only: not a string that reads as one, nor True or False
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (int, float, np.integer, np.floating)
+    ):
         p = np.nan
+    else:
+        p = float(value)
     if not np.isfinite(p) or p < 0.0 or p > 1.0:
         raise ValueError(
             f"{what} must be a probability, a number from 0 to 1; got "
@@ -86,12 +101,11 @@ def check_misclassification(
     pairs: list = []
     values = []
     for pair, value in items:
-        if isinstance(pair, (str, bytes)) or np.ndim(pair) != 1:
+        if not isinstance(pair, (tuple, list, np.ndarray)) or len(pair) != 2:
             raise ValueError(f"{form}; got the entry {pair!r}.")
         pair = tuple(pair)
-        if len(pair) != 2:
-            raise ValueError(f"{form}; got the entry {pair!r}.")
-        r, o = tm.index(pair[0]), tm.index(pair[1])
+        r = _state(tm, pair[0], "misclassification")
+        o = _state(tm, pair[1], "misclassification")
         if r == o:
             raise ValueError(
                 f"'misclassification' pairs {pair[0]!r} with itself: give "
@@ -159,19 +173,24 @@ def check_initial(initial_probabilities: Any, tm: TransitionMatrix) -> Any:
     p = np.zeros(K)
     if isinstance(initial_probabilities, dict):
         for st, value in initial_probabilities.items():
-            p[tm.index(st)] = _probability(
+            p[_state(tm, st, "initial_probabilities")] = _probability(
                 value, f"The initial probability of {st!r}"
             )
     else:
         try:
-            given = np.asarray(initial_probabilities, dtype=float).ravel()
-        except (TypeError, ValueError):
+            given = list(initial_probabilities)
+        except TypeError:
             raise ValueError(
                 f"{form}; got {initial_probabilities!r}."
             ) from None
-        if given.size != K:
+        if any(np.ndim(v) != 0 for v in given):
             raise ValueError(
-                f"{form}; got {given.size} value(s) for {K} states."
+                f"{form}, one number each (1-D); got "
+                f"{initial_probabilities!r}."
+            )
+        if len(given) != K:
+            raise ValueError(
+                f"{form}; got {len(given)} value(s) for {K} states."
             )
         for st, value in zip(tm.states, given):
             p[tm.index(st)] = _probability(
@@ -265,6 +284,8 @@ class Hidden:
             for k in fixed:
                 E[r, self.pairs[k][1]] = self.held[k]
                 rest -= self.held[k]
+            # (held probabilities that sum to 1 can leave -5.6e-17)
+            rest = max(rest, 0.0)
             w = np.exp(eta[where])
             denom = 1.0 + float(np.sum(w))
             E[r, r] = rest / denom
