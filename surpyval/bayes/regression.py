@@ -344,13 +344,29 @@ def _centring_map(kind: str, dist_name: str) -> Any | None:
 def _hazard_unit(data: Any) -> float:
     """The data's own unit of hazard: the failures over the time at risk
     (the rate of an exponential fitted to them), which rescales with the
-    time unit as an additive hazards coefficient does."""
+    time unit as an additive hazards coefficient does. The time at risk
+    runs from a row's entry (its left truncation; else 0, or the
+    earliest time where times are negative) to its time: the middle of
+    an interval, the upper end of a left-censored row. So it is the same
+    for the same lives on a shifted clock with their entries given."""
     n = np.asarray(data.n, dtype=float)
     x = np.asarray(data.x, dtype=float)
-    time = x[:, -1] if x.ndim == 2 else x
     c = np.asarray(data.c)
+    if x.ndim == 2:
+        low = np.where(np.isfinite(x[:, 0]), x[:, 0], x[:, 1])
+        end = np.where(c == 2, 0.5 * (low + x[:, 1]), x[:, 1])
+        end = np.where(c == 1, x[:, 0], end)
+    else:
+        end = x
+    finite = end[np.isfinite(end)]
+    origin = min(float(finite.min(initial=0.0)), 0.0)
+    tl = getattr(data, "tl", None)
+    start = np.full(end.shape, origin)
+    if tl is not None:
+        tl = np.asarray(tl, dtype=float)
+        start = np.where(np.isfinite(tl), tl, origin)
     events = float(n[c != 1].sum())
-    at_risk = float(np.sum(n * np.abs(time)))
+    at_risk = float(np.nansum(n * np.maximum(end - start, 0.0)))
     return max(events, 1.0) / at_risk if at_risk > 0 else 1.0
 
 
@@ -581,11 +597,16 @@ class RegressionTarget(Target):
         if not columns:
             return out
         sds = _covariate_sds(self.data)
+        # (an additive hazards coefficient is a hazard per unit of its
+        # covariate: its steps are in the data's unit of hazard too)
+        unit = 1.0
+        if self.kind == "Additive Hazard":
+            unit = _hazard_unit(self.data)
         for j, name in enumerate(bound.free_names):
             if name in columns:
                 sd = float(sds[columns[name]])
                 if np.isfinite(sd) and sd > 0:
-                    out[j] = 1.0 / sd
+                    out[j] = unit / sd
         return out
 
     def reparam(self, bound: Any) -> Any | None:
@@ -1039,13 +1060,32 @@ def from_mle(
         _warn_follow_up(mle)
     if _is_mixture_cure(mle):
         return _mixture_cure_from_mle(mle, priors, importance, method)
-    model: BayesianRegression = fit_target(
-        RegressionTarget(mle),
-        priors,
-        method=method,
-        importance=importance,
-        result=BayesianRegression,
-    )
+    additive = mle.kind == "Additive Hazard"
+    if additive and method in ("auto", "laplace"):
+        # The posterior is 0 where a hazard, h0 + beta'Z, is below 0 at
+        # a row of the data, which a normal's draws do not know: they
+        # are always reweighted by the exact posterior, which gives
+        # those draws no weight.
+        importance = True
+    try:
+        model: BayesianRegression = fit_target(
+            RegressionTarget(mle),
+            priors,
+            method=method,
+            importance=importance,
+            result=BayesianRegression,
+        )
+    except ValueError as err:
+        if not (additive and "edge of where the density" in str(err)):
+            raise
+        raise ValueError(
+            "The posterior of this additive hazards fit peaks on the edge "
+            "of the model's support (the hazard, h0 + beta'Z, is 0 at a "
+            "row of the data), so no normal approximation can be made "
+            "there. Use a proportional hazards fitter's fit_bayes (such as "
+            "WeibullPH.fit_bayes), whose hazard cannot reach 0, or bring "
+            "another sampler's draws with surpyval.bayes.from_draws."
+        ) from None
     return model
 
 

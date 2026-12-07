@@ -168,15 +168,19 @@ def test_proportional_odds_and_additive_hazards_match_the_mle(fitter):
     """With flat priors and 400 units: the posterior medians are the
     maximum-likelihood estimates and the spreads their standard errors,
     as for the proportional hazards and accelerated failure time fits
-    (within a tenth of a standard error, and 10% of it)."""
+    (within a tenth of a standard error, and 10% of it). An additive
+    hazards fit's draws are reweighted by the exact posterior, which is
+    cut off at the edge of the model's support and so a little skewed:
+    its medians are within a quarter of a standard error."""
     x, Z, c = _odds_and_additive_data(fitter)
     model = fitter.fit_bayes(x, Z, c, priors={"coef_0": sp.prior.flat()})
     assert model.default_priors == {}
     post = model.posterior
+    near = 0.25 if fitter is sp.ExponentialAH else 0.1
     for name, estimate in zip(model.parameter_names, model.mle.params):
         lo, med, hi = post.quantile(name, [stats.norm.cdf(-1), 0.5, 0.8413])
         sd = float(hi - lo) / 2
-        assert abs(float(med) - float(estimate)) <= 0.1 * sd, name
+        assert abs(float(med) - float(estimate)) <= near * sd, name
         assert abs(sd / _se(model.mle, name) - 1) < 0.1, name
     t = np.array([20.0, 80.0])
     assert_close = np.testing.assert_allclose
@@ -215,17 +219,87 @@ def test_an_additive_hazards_default_prior_is_in_the_datas_unit_of_hazard():
     )
 
 
-def test_an_additive_hazards_fit_on_the_edge_of_its_support_is_refused():
-    """Where the fit ends with the hazard at 0 at an observation, the
-    posterior's peak is on the edge of where the model is defined, and
-    no normal can be put there: refused, with what to use."""
-    rng = np.random.default_rng(1)
-    Z = rng.normal(size=(300, 1))
-    x = sp.Weibull.random(300, 10.0, 2.0, random_state=2)
-    x = x * np.exp(-0.3 * Z[:, 0])
-    c = (rng.uniform(size=300) < 0.2).astype(int)
-    with pytest.raises(ValueError, match="edge of where the density"):
-        quietly(sp.WeibullAH.fit_bayes, x, Z, c)
+def _near_the_edge(seed, k=1.0, shift=0.0):
+    """60 units whose hazard, 0.01 - 0.008 z, falls to a fifth of its
+    start over the covariate's range: positive everywhere, with fits
+    that end near (or on) the edge of the model's support. Times in
+    units of ``1 / k``, on a clock started at ``shift``."""
+    rng = np.random.default_rng(seed)
+    Z = np.linspace(0.0, 1.0, 60)[:, None]
+    life = rng.exponential(1.0 / (0.01 - 0.008 * Z[:, 0]))
+    x = k * np.minimum(life, 200.0) + shift
+    return x, Z, (life > 200.0).astype(int)
+
+
+def test_an_additive_hazards_interval_stays_in_range_at_the_datas_rows():
+    """A normal's draws do not know where the model stops: a draw whose
+    hazard is below 0 at a row of the data has no posterior density.
+    The draws are always reweighted by the exact posterior for an
+    additive hazards fit, so no such draw counts, and a credible
+    interval on sf at a covariate of the data stays in [0, 1] (at seed
+    7, 42% of the unweighted draws had a negative hazard at z = 1 and
+    the 95% interval's upper end was 1.21)."""
+    for seed in (0, 7, 11):
+        x, Z, c = _near_the_edge(seed)
+        model = quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+        assert model.diagnostics["importance"]
+        for z in (0.0, 0.5, 1.0):
+            band = model.cri(np.array([50.0, 100.0]), [[z]], alpha_ci=0.01)
+            assert np.all(band >= 0) and np.all(band <= 1), (seed, z, band)
+        draws = np.asarray(model.posterior.points)
+        w = np.asarray(model.posterior.weights)
+        hazard = draws[:, 0] + draws[:, 1]  # at z = 1, a row of the data
+        assert float(np.sum(w[hazard < 0])) == 0.0
+        if seed == 7:
+            assert np.mean(hazard < 0) > 0.3
+
+
+@pytest.mark.parametrize("k", [1.0, 1e3, 1e-3, 1e5])
+def test_an_additive_hazards_fit_is_refused_only_on_the_edge(k):
+    """An interior fit is fitted and a fit on the edge of its support
+    refused, the same whatever the unit of time: the search's steps for
+    the coefficient are in the data's unit of hazard (in units of 1 over
+    the covariate's spread they crossed the edge, and seed 20's verified
+    interior fit was refused in days and fitted in other units)."""
+    x, Z, c = _near_the_edge(20, k)
+    model = quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+    mle = model.mle.params
+    assert mle[0] + mle[1] > 0  # the hazard at z = 1: inside the support
+    ref = quietly(sp.ExponentialAH.fit_bayes, *_near_the_edge(20))
+    np.testing.assert_allclose(
+        np.ravel(model.param_cri("coef_0")) * k,
+        np.ravel(ref.param_cri("coef_0")),
+        rtol=1e-4,
+    )
+    # seed 4: the fit ends with the hazard at 0 at an observation
+    x, Z, c = _near_the_edge(4, k)
+    with pytest.raises(ValueError, match="edge of the model's support"):
+        quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+
+
+def test_an_additive_hazards_refusal_names_what_to_use():
+    x, Z, c = _near_the_edge(4)
+    with pytest.raises(ValueError) as err:
+        quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+    said = str(err.value)
+    assert "WeibullPH.fit_bayes" in said and "from_draws" in said
+    assert "grid" not in said
+
+
+def test_an_additive_hazards_default_prior_does_not_depend_on_the_clock():
+    """The same lives on a clock started at 1000, with their entries
+    given, have the same likelihood, time at risk and default prior."""
+    x, Z, c = _near_the_edge(3)
+    plain = quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+    moved = quietly(
+        sp.ExponentialAH.fit_bayes, x + 1000.0, Z, c, tl=np.full(60, 1000.0)
+    )
+    assert plain.default_priors["coef_0"] == moved.default_priors["coef_0"]
+    np.testing.assert_allclose(
+        np.ravel(moved.param_cri("coef_0")),
+        np.ravel(plain.param_cri("coef_0")),
+        rtol=1e-4,
+    )
 
 
 def test_a_flattening_prior_moves_to_the_mle():
