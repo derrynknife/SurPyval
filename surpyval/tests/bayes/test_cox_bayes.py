@@ -39,6 +39,20 @@ row by row:
 Units: the times multiplied by 1,000, or a constant added to a
 covariate, moves no coefficient, prediction or interval by more than a
 relative 1e-6.
+
+Scales (added after a review of a sibling fit; the rule fixed before its
+first run): with the times multiplied by 1e-3 or 1e3, or a covariate by
+1 / 731 or 731, on the grid engine (two coefficients) and on the Laplace
+engine (four), the coefficients (times the covariate's factor), ``sf``,
+its credible interval and a quantile's (over the time's factor) are
+those of the fit as given to a relative 1e-6, the Laplace normal's
+covariance scales by the factors to a relative 1e-4 and its Pareto k
+moves by less than 0.05; and each refusal (a flat prior where the
+partial likelihood has no maximum, a column the data do not determine,
+cuts past the data with no prior) refuses at every scale, while the
+default prior fits the separated data at every scale. Every draw is in
+the model's support: finite coefficients, and cumulative hazards that
+start at 0 and never fall.
 """
 
 import json
@@ -426,6 +440,115 @@ def test_covariate_origin_does_not_matter(entry_fit):
     assert np.allclose(
         _read(other, t, Z + shift), _read(model, t, Z), rtol=1e-6, atol=0
     )
+
+
+SCALES = [
+    ("time", 1e-3),
+    ("time", 1e3),
+    ("covariate", 1 / 731),
+    ("covariate", 731.0),
+]
+
+
+def _wide_data(seed=470050, n=150):
+    rng = np.random.default_rng(seed)
+    Z = rng.normal(size=(n, 4))
+    life = rng.exponential(10.0 * np.exp(-Z @ [0.5, -0.3, 0.0, 0.2]))
+    tl = np.where(np.arange(n) % 5 == 0, 0.3 * life, 0.0)
+    return dict(
+        x=np.minimum(life, 20.0), Z=Z, c=(life > 20.0).astype(int), tl=tl
+    )
+
+
+def _scaled(d, what, factor):
+    out = dict(d)
+    if what == "time":
+        out["x"] = d["x"] * factor
+        if "tl" in d:
+            out["tl"] = d["tl"] * factor
+    else:
+        out["Z"] = d["Z"].copy()
+        out["Z"][:, 0] *= factor
+    return out
+
+
+@pytest.mark.parametrize("what, factor", SCALES)
+@pytest.mark.parametrize("engine", ["grid", "laplace"])
+def test_scale_of_time_and_of_a_covariate_does_not_matter(
+    engine, what, factor
+):
+    d = entry_data() if engine == "grid" else _wide_data()
+    p = d["Z"].shape[1]
+    model, other = _bayes(d), _bayes(_scaled(d, what, factor))
+    assert model.method == other.method == engine
+    time = factor if what == "time" else 1.0
+    by = np.ones(p)
+    if what == "covariate":
+        by[0] = factor
+    assert np.allclose(other.params * by, model.params, rtol=1e-6, atol=0)
+    Z = np.full((1, p), 0.3)
+    t = np.array([1.0, 3.0, 8.0])
+    for f in ("sf", "cri"):
+        assert np.allclose(
+            getattr(other, f)(t * time, Z * by),
+            getattr(model, f)(t, Z),
+            rtol=1e-6,
+            atol=0,
+        )
+    assert np.allclose(
+        other.quantile_cri(0.3, Z * by) / time,
+        model.quantile_cri(0.3, Z),
+        rtol=1e-6,
+    )
+    for name in model.parameter_names:
+        k = model.parameter_names.index(name)
+        assert np.allclose(
+            other.param_cri(name) * by[k],
+            model.param_cri(name),
+            rtol=1e-6,
+            atol=0,
+        )
+    if engine == "laplace":
+        a = np.asarray(model.posterior.normal["cov"])
+        b = np.asarray(other.posterior.normal["cov"]) * np.outer(by, by)
+        assert np.allclose(b, a, rtol=1e-4, atol=0)
+        k0, k1 = (m.diagnostics["pareto_k"] for m in (model, other))
+        assert abs(k0 - k1) < 0.05, (k0, k1)
+    # every draw is in the model's support
+    joint = other._joint()
+    assert np.all(np.isfinite(joint["beta"]))
+    for cum in joint["cum"]:
+        assert np.all(cum[:, 0] == 0) and np.all(np.isfinite(cum))
+        assert np.all(np.diff(cum, axis=1) >= 0)
+    lives, _ = other.random(200, Z * by, random_state=1)
+    assert np.all(lives > 0) and not np.isnan(lives).any()
+
+
+@pytest.mark.parametrize("what, factor", [("as given", 1.0)] + SCALES)
+def test_refusals_at_every_scale(what, factor):
+    # a covariate that separates the failures: no maximum
+    x = np.arange(1.0, 13.0)
+    z = (x <= 6).astype(float)[:, None]
+    sep = _scaled(dict(x=x, Z=z), what, factor)
+    with pytest.raises(ValueError, match="flat prior"):
+        _bayes(sep, priors={"coef_0": sp.prior.flat()})
+    model = _bayes(sep)
+    assert (
+        np.isfinite(model.params[0])
+        and model.params[0] * factor ** (what == "covariate") > 0
+    )
+    assert np.all(np.isfinite(model.param_cri("coef_0")))
+    # a column the data do not determine
+    d = _scaled(tied_data(), what, factor)
+    twice = dict(d, Z=np.c_[d["Z"], 2.0 * d["Z"][:, 0]])
+    with pytest.raises(ValueError, match="do not determine"):
+        _bayes(twice)
+    # cuts past the data with no prior on the baseline
+    last = float(d["x"].max())
+    with pytest.raises(ValueError, match="baseline_prior"):
+        _bayes(d, breakpoints=[0.5 * last, 2.0 * last])
+    with pytest.raises(ValueError, match="positive times"):
+        _bayes(dict(d, x=d["x"] - d["x"].max()))
 
 
 def test_counts_are_repetition_and_order_does_not_matter():
