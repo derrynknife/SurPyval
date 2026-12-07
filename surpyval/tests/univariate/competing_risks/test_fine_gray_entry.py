@@ -740,6 +740,50 @@ def test_an_entry_at_or_after_its_time_is_refused():
         FineGray.fit(x, Z, e, event="a", tl=tl)
 
 
+@pytest.mark.parametrize("how", ["FineGray", "model='Fine-Gray'"])
+def test_a_malformed_tl_is_refused_naming_tl_and_the_model(how):
+    x, Z, e, tl, _ = _data()
+
+    def fit(entries):
+        if how == "FineGray":
+            return FineGray.fit(x, Z, e, event="a", tl=entries)
+        return CRPH.fit(x, Z, e, tl=entries, model="Fine-Gray")
+
+    for entries, got in (
+        (np.column_stack([tl, x + 1]), "shape"),
+        ("a", "'a'"),
+        ([["a"]] * x.size, "Got"),
+    ):
+        with pytest.raises(ValueError, match="`tl`") as info:
+            fit(entries)
+        message = str(info.value)
+        assert how in message and got in message
+        assert "one entry time (a number) per row" in message
+        assert "Cox" not in message
+
+
+def test_late_entry_is_judged_on_the_rows_kept():
+    # The only late entrant has a missing covariate and is dropped: the
+    # fit is the one without entries, however it is reached.
+    x, Z, e, _, _ = _data()
+    tl = np.zeros(x.size)
+    last = int(np.argmax(x))
+    tl[last] = x[last] / 2
+    assert tl[last] > x.min()
+    Z = Z.copy()
+    Z[last, 0] = np.nan
+    keep = np.arange(x.size) != last
+    with pytest.warns(UserWarning):
+        one = FineGray.fit(x, Z, e, event="a", tl=tl)
+    with pytest.warns(UserWarning):
+        both = CRPH.fit(x, Z, e, tl=tl, model="Fine-Gray")
+    base = FineGray.fit(x[keep], Z[keep], e[keep], event="a")
+    assert not one.delayed_entry
+    assert not both._fg_models["a"].delayed_entry
+    assert_array_equal(one.beta, base.beta)
+    assert_array_equal(both.betas[both.event_idx_map["a"]], base.beta)
+
+
 def test_the_diagnostics_refuse_entry_saying_what_to_use():
     x, Z, e, tl, _ = _data()
     model = FineGray.fit(x, Z, e, event="a", tl=tl)

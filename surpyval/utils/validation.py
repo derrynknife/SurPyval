@@ -253,6 +253,45 @@ def missing_cause_error(what: str) -> ValueError:
     return ValueError(f"{what} is of one cause at a time; pass `event`.")
 
 
+def entry_times(tl: Any, what: str) -> Any:
+    """The entry times ``tl`` of a subdistribution (Fine-Gray) fit as
+    given, once they can be read: numbers, one per row or one for every
+    row. Anything else is refused, naming ``tl``, the model ``what`` and
+    what a valid ``tl`` is (whether each is before its row's time is
+    checked with the rows).
+
+    Examples
+    --------
+    >>> from surpyval.utils.validation import entry_times
+    >>> entry_times([0.0, 1.5], "FineGray")
+    [0.0, 1.5]
+    >>> try:
+    ...     entry_times("a", "FineGray")
+    ... except ValueError as error:
+    ...     print(str(error).split(":")[0])
+    FineGray takes delayed entry (left truncation) as `tl`
+    """
+    if tl is None:
+        return None
+    try:
+        arr = np.asarray(tl, dtype=float)
+    except (TypeError, ValueError):
+        arr = None
+    if arr is None or arr.ndim > 1:
+        got = (
+            f"an array of shape {arr.shape}"
+            if arr is not None
+            else f"{tl!r}"[:60]
+        )
+        raise ValueError(
+            f"{what} takes delayed entry (left truncation) as `tl`: one "
+            "entry time (a number) per row, each before its row's time, or "
+            f"one number for every row. Got {got}. It takes no right or "
+            "interval truncation: pass the entry times alone, tl=entry."
+        )
+    return tl
+
+
 def late_entry(x: Any, tl: Any) -> bool:
     """Whether some item enters (``tl``) at or after the first time of
     ``x``: delayed entry that changes a subdistribution risk set.

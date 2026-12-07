@@ -75,6 +75,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_option,
+    entry_times,
     late_entry,
     missing_cause_error,
     no_covariance_error,
@@ -1292,13 +1293,19 @@ class CompetingRisksProportionalHazards(
         array([0.59  , 0.7369])
         """
         check_option("model", model, ("Cox", "Fine-Gray"))
-        if model == "Fine-Gray" and not late_entry(x, tl):
-            # Entries all before the first time change no subdistribution
-            # risk set: the fit without them, to the last bit.
-            tl = None
+        if model == "Fine-Gray":
+            tl = entry_times(tl, "The Fine-Gray model (model='Fine-Gray')")
+            if not late_entry(x, tl):
+                # Entries all before the first time change no
+                # subdistribution risk set: the fit without them, to the
+                # last bit.
+                tl = None
         x, Z, e, c, n, w_kept, tl = _validated(
             x, Z, e, c, n, w, _entry_or_none(tl)
         )
+        if model == "Fine-Gray" and tl is not None and not late_entry(x, tl):
+            # (the rows that entered late were dropped)
+            tl = None
 
         # A fixed order for the causes (a set's iteration order depends on
         # the hash seed for strings), so ``betas`` rows are reproducible.

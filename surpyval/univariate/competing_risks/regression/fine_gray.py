@@ -48,10 +48,11 @@ of Geskus (2011),
 with :math:`G` the Kaplan-Meier of the censoring with delayed entry (a
 subject at risk of censoring at :math:`s` when :math:`tl < s \\le x`) and
 :math:`H` the distribution of the entry times, the Kaplan-Meier in reversed
-time (:func:`surpyval.utils.ipcw.entry_distribution`). On data without ties
-it is R's ``survival::finegray(Surv(tl, x, event) ~ ., id = id)`` followed
-by ``coxph`` with its weights. Entry times all before the first time change
-no risk set and no weight, and the fit is the one without them.
+time (:func:`surpyval.utils.ipcw.entry_distribution`). On data with no
+failure (of either cause) at a censoring's time it is R's
+``survival::finegray(Surv(tl, x, event) ~ ., id = id)`` followed by
+``coxph`` with its weights. Entry times all before the first time change no
+risk set and no weight, and the fit is the one without them.
 
 References
 ----------
@@ -171,6 +172,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_option,
+    entry_times,
     late_entry,
     missing_cause_error,
     no_covariance_error,
@@ -2047,6 +2049,7 @@ def _prepared(
     none is at or after the first time (the fit is then the one without
     them)."""
     check_option("strata_censoring", strata_censoring, ("within", "common"))
+    tl = entry_times(tl, "FineGray")
     # Entries all before the first time change no risk set: the fit is
     # then the one without them, to the last bit.
     if not late_entry(x, tl):
@@ -3341,9 +3344,10 @@ class FineGray_(FitterRepr):
             reversed time), so it stands also for the items like it that
             had not yet entered, and the weight can exceed 1. It is R's
             ``survival::finegray(Surv(tl, x, event) ~ ., id = id)`` with
-            ``coxph`` on its weights (the two differ only where an event
-            and a censoring share a time, as ``finegray`` and
-            ``cmprsk::crr`` do without entry). The robust covariance has
+            ``coxph`` on its weights (the two differ only where a
+            failure of either cause and a censoring share a time, as
+            ``finegray`` and ``cmprsk::crr`` do without entry). The
+            robust covariance has
             a term for each estimated distribution; the cumulative
             incidence is conditional on being event-free at the earliest
             entry. Entry is taken to be independent of the event times

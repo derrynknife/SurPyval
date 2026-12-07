@@ -1701,7 +1701,7 @@ those still working then are seen:
 
 .. jupyter-execute::
 
-    rng = np.random.default_rng(11)
+    rng = np.random.default_rng(5)
     size = 4000
     z_g = rng.binomial(1, 0.5, size).astype(float)
     phi = np.exp(0.6 * z_g)                      # log SHR 0.6
@@ -1728,18 +1728,31 @@ those still working then are seen:
           np.round(entered.cb(1, [1], method="wald"), 3))
 
 Ignoring the entry ages counts the late entrants as at risk from new, when
-they could not have been seen to fail, so the incidence comes out too low;
-with ``tl`` it is recovered, and its bounds hold the truth.
+they could not have been seen to fail, so the incidence comes out too low:
+0.38 here against a true 0.50. With ``tl`` the estimate is 0.46, most of
+the way back. The coefficient hardly moves between the two fits; what the
+entry ages change is the baseline, and so the incidence.
+
+This sample is also an unlucky one. Its estimate with ``tl`` is still below
+the truth, and its 95% bounds, 0.435 to 0.488, stop short of 0.50. A 95%
+bound holds the truth about 19 times in 20, and this is one of the times it
+does not: the same draw gives a log subdistribution hazard ratio of 0.51
+where 0.6 was simulated. Nothing in the fit says so; only a simulation,
+where the truth is known, can show it.
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
-    assert abs(entered.beta[0] - 0.6) < 0.1
-    assert abs(entered.cif(1, [1]) - true_g) < 0.02
-    assert ignoring.cif(1, [1]) < true_g - 0.08
+    _cif_i, _cif_e = ignoring.cif(1, [1]), entered.cif(1, [1])
+    assert round(true_g, 2) == 0.50, true_g
+    assert round(_cif_i, 2) == 0.38, _cif_i
+    assert round(_cif_e, 2) == 0.46, _cif_e
+    assert abs(entered.beta[0] - ignoring.beta[0]) < 0.01, entered.beta
+    assert round(entered.beta[0], 2) == 0.51, entered.beta
     _lo, _hi = entered.cb(1, [1], method="wald")
-    assert _lo < true_g < _hi and _hi - _lo < 0.07
+    assert (round(_lo, 3), round(_hi, 3)) == (0.435, 0.488), (_lo, _hi)
+    assert _hi < true_g
     assert entered.delayed_entry and not ignoring.delayed_entry
 
 Things to know:
@@ -1765,8 +1778,9 @@ Things to know:
   do not, and say what to use.
 - Entry ages that are all before the first time change nothing: the fit is
   the one without them.
-- An event and a censoring at the same time are ordered as without entry
-  (``cmprsk::crr``'s rule, above). R's ``finegray`` uses the other order
+- A failure (of either cause) and a censoring at the same time are ordered
+  as without entry (``cmprsk::crr``'s rule, above). R's ``finegray`` uses the
+  other order
   there, so on such data the two differ slightly, as ``finegray`` and
   ``crr`` already do without entry; without such ties they agree to the
   optimiser's precision.

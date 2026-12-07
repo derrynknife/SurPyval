@@ -15,8 +15,8 @@ v0.33 (unreleased)
   distributions, ``G(t-) H(t-) / (G(x-) H(x-))`` (Geskus, 2011): R's
   ``survival::finegray(Surv(entry, time, cause) ~ ., id = id)`` followed
   by ``coxph`` with its weights, which it matches to 8e-9 in the
-  coefficients on data without an event and a censoring at one time
-  (there SurPyval keeps ``cmprsk::crr``'s order, as without entry, and
+  coefficients on data without a failure (of either cause) and a
+  censoring at one time (there SurPyval keeps ``cmprsk::crr``'s order, as without entry, and
   ``finegray`` the other). The robust standard errors and the Wald bound
   of ``cb`` include each unit's influence through both estimated
   distributions, and the bootstrap of ``cb`` resamples each unit with its
