@@ -5,11 +5,16 @@ Every Bayesian fit in SurPyval is priors times a likelihood of a fixed,
 finite set of parameters, turned into a posterior in closed form, on a
 grid or by the Laplace approximation (:mod:`surpyval.bayes`). A family
 with no such likelihood (a baseline hazard that is a step at every
-failure, an estimating equation that is not a likelihood) or one whose
-likelihood integrates unit-level random effects has no ``fit_bayes``.
-Asking one for it is refused with a ``ValueError`` that names the
-family, says why, and says what to use (principle 2), in place of
-Python's ``AttributeError``.
+failure, an estimating equation that is not a likelihood) has no
+``fit_bayes``, nor yet do the joint and degradation path models, whose
+likelihoods integrate random effects for every unit. Random effects
+integrated out are not in themselves a reason: the parametric frailty
+regressions, whose frailties are integrated out as ``fit`` integrates
+them, have a ``fit_bayes`` (:mod:`surpyval.bayes.frailty`).
+
+Asking a family that has none for its ``fit_bayes`` is refused with a
+``ValueError`` that names the family, says why, and says what to use
+(principle 2), in place of Python's ``AttributeError``.
 """
 
 from __future__ import annotations

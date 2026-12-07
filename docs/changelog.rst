@@ -47,12 +47,18 @@ v0.33 (unreleased)
     survival curves (those that never fall in log time): a normal's
     draws outside that set get no weight and are left out
     (``diagnostics["outside_model"]``), and a fit that cannot be
-    reweighted is refused, naming a smaller ``df``;
+    reweighted is refused, saying why (Pareto k, how many draws were
+    outside the model) and naming a smaller ``df`` where there is one.
+    A censored row cut by its own truncation bound is the interval
+    inside its window, as in ``fit``. A prior from an earlier Bayesian
+    fit (``prior.from_model``) on other knots is refused, naming
+    ``knots=``;
   - the parametric shared-frailty regressions: ``WeibullFrailty`` and
     every ``Frailty(dist, family=...)`` (gamma, log-normal, inverse
     Gaussian, positive stable), the frailties integrated out as ``fit``
     integrates them (result ``surpyval.bayes.frailty.BayesianFrailty``;
-    ``loo`` and ``waic`` leave out a group at a time). ``theta`` given
+    ``loo`` and ``waic`` leave out a group at a time, and their
+    printouts count groups). ``theta`` given
     no prior is Exponential with rate 1 (uniform on (0, 1) for the
     positive stable family), a flat prior on it is refused, and a fit
     whose data show little or no frailty is refused, naming the fit

@@ -266,20 +266,64 @@ def edge_refusal(what: str, smaller: str, plain: str) -> ValueError:
 
 
 def unweighted_refusal(
-    what: str, smaller: str, plain: str, k: float
+    what: str,
+    smaller: str,
+    plain: str,
+    k: float,
+    df: int,
+    outside: int,
+    draws: int,
 ) -> ValueError:
     """The refusal of a fit whose draws the engine could not reweight
-    (so that those outside the model would count)."""
-    return ValueError(
+    (so that those outside the model would count): Pareto ``k``, the
+    spline's ``df``, and how many of the normal's ``draws`` are
+    ``outside`` the model. A smaller ``df`` is named only where there is
+    one."""
+    from surpyval.bayes.engines.laplace import K_BAD
+
+    said = (
         f"The normal approximation of this {what} is too far from its "
-        f"posterior to be reweighted (Pareto k {k:.2f}): the posterior "
-        "is cut off close to its peak where the spline stops rising in "
-        "log time (the cumulative hazard would fall beyond), and the "
-        "normal's draws beyond that edge cannot be left in. The spline "
-        "has more knots than the data support: fit with a smaller df "
-        f"({smaller}; df=1 has no internal knot), or without a spline "
-        f"({plain})."
+        f"posterior to be reweighted (Pareto k {k:.2f}, above "
+        f"{K_BAD:g}). "
     )
+    if outside > 0:
+        verb = "is" if outside == 1 else "are"
+        said += (
+            f"{outside} of its {draws} draws {verb} outside the model (the "
+            "spline's cumulative hazard falls somewhere), and only "
+            "reweighting leaves those out. "
+        )
+    else:
+        said += (
+            f"None of its {draws} draws is outside the model: the "
+            "posterior is too far from a normal at its peak for its draws "
+            "to be reweighted. "
+        )
+    if df > 1:
+        said += (
+            "The spline may have more knots than the data support: fit "
+            f"with a smaller df ({smaller}; this fit has df={df}, and df=1 "
+            f"has no internal knot), or without a spline ({plain})."
+        )
+    else:
+        said += (
+            "The spline has no internal knot (df=1), so there is no "
+            f"smaller df: fit without a spline ({plain}), or give the "
+            "spline's coefficients an informative prior."
+        )
+    return ValueError(said)
+
+
+def _outside_count(target: Any, theta: npt.NDArray) -> int:
+    """How many rows of ``theta`` (every parameter, the spline's
+    coefficients first) are not a survival distribution."""
+    k = int(getattr(target.mle, "k_dist", len(target.names)))
+    gamma = np.atleast_2d(np.asarray(theta, dtype=float))[:, :k]
+    finite = np.all(np.isfinite(gamma), axis=1)
+    inside = np.zeros(len(gamma), dtype=bool)
+    if finite.any():
+        inside[finite] = inside_model(target.knots, gamma[finite])
+    return int(np.sum(~inside))
 
 
 def fit_spline_target(
@@ -313,10 +357,49 @@ def fit_spline_target(
         raise edge_refusal(what, smaller, plain) from None
     diagnostics = model.diagnostics
     if model.method == "laplace" and not diagnostics["importance"]:
+        draws = np.asarray(model.posterior.points, dtype=float)
         raise unweighted_refusal(
-            what, smaller, plain, float(diagnostics["pareto_k"])
+            what,
+            smaller,
+            plain,
+            float(diagnostics["pareto_k"]),
+            len(np.asarray(target.knots)) - 1,
+            _outside_count(target, draws),
+            len(draws),
         )
     return model
+
+
+def check_same_knots(bound: Any, knots: npt.NDArray, fix: str) -> None:
+    """Refuse a prior from an earlier Bayesian spline fit
+    (``prior.from_model(earlier_bayesian_fit)``) whose knots are not
+    ``knots``: a spline's coefficients are those of its basis on its
+    knots, so on other knots the same numbers are another curve. ``fix``
+    is the call that fixes the knots to the earlier fit's."""
+    spec = bound.spec
+    for prior in list(spec.single.values()) + list(spec.joint):
+        earlier = getattr(prior, "earlier_knots", None)
+        if earlier is None:
+            earlier = getattr(getattr(prior, "target", None), "knots", None)
+        if earlier is None:
+            continue
+        earlier = np.asarray(earlier, dtype=float)
+        here = np.asarray(knots, dtype=float)
+        if earlier.shape == here.shape and np.allclose(
+            earlier, here, rtol=1e-12, atol=0.0
+        ):
+            continue
+
+        def listed(v: npt.NDArray) -> str:
+            return "[" + ", ".join(repr(float(u)) for u in v) + "]"
+
+        raise ValueError(
+            "The prior is from an earlier spline fit on other knots: a "
+            "spline's coefficients are a curve only on their own knots. "
+            f"The earlier fit's knots (log time) are K = {listed(earlier)}, "
+            f"this fit's {listed(here)}. Fit on the earlier fit's knots, "
+            f"{fix}, or give the coefficients priors of their own."
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -342,9 +425,11 @@ def row_log_lik(
     """The log-likelihood of each row of ``data`` at rows of spline
     coefficients ``gamma``, ``(N, k) -> (N, rows)``: a failure's log
     density, a right-censored row's log survival, a left-censored row's
-    log failure probability, an interval's log probability, each less
-    the log probability of the row's truncation window. Their sum, by
-    the counts ``n``, is the likelihood ``fit`` maximises."""
+    log failure probability, an interval's log probability (a censored
+    row cut by its own truncation bound is the interval inside its
+    window), each less the log probability of the row's truncation
+    window. Their sum, by the counts ``n``, is the likelihood ``fit``
+    maximises."""
     from surpyval.univariate.parametric.royston_parmar import (
         rcs_basis,
         rcs_deriv,
@@ -353,11 +438,8 @@ def row_log_lik(
     )
 
     gamma = np.atleast_2d(np.asarray(gamma, dtype=float))
-    x = np.asarray(data.x, dtype=float)
     c = np.asarray(data.c)
     t = np.asarray(data.t, dtype=float)
-    lo = x if x.ndim == 1 else x[:, 0]
-    hi = x if x.ndim == 1 else x[:, 1]
     out = np.zeros((len(gamma), len(c)))
 
     def survival(times: npt.NDArray) -> npt.NDArray:
@@ -370,26 +452,33 @@ def row_log_lik(
         sf[:, ~pos] = np.where(np.isposinf(times[~pos]), 0.0, 1.0)
         return sf
 
+    # The rows as the data hand them to a likelihood: a left-censored
+    # row with a finite tl is the interval (tl, x], a right-censored row
+    # with a finite tr the interval (x, tr] (docs/Conventions.rst), so
+    # the masks and times are the data's, not c and x.
     with np.errstate(all="ignore"):
-        exact = c == 0
+        exact = np.asarray(data.mask_o, dtype=bool)
         if exact.any():
-            lx = np.log(lo[exact])
+            lx = np.log(np.asarray(data.x_o, dtype=float))
             eta = gamma @ rcs_basis(lx, knots).T
             slope = gamma @ rcs_deriv(lx, knots).T
             _, log_neg_ds = scale_terms(eta, scale)
             out[:, exact] = log_neg_ds + np.log(slope) - lx
-        right = c == 1
+        right = np.asarray(data.mask_r, dtype=bool)
         if right.any():
-            eta = gamma @ rcs_basis(np.log(lo[right]), knots).T
+            xr = np.asarray(data.x_r, dtype=float)
+            eta = gamma @ rcs_basis(np.log(xr), knots).T
             out[:, right] = scale_terms(eta, scale)[0]
-        left = c == -1
+        left = np.asarray(data.mask_l, dtype=bool)
         if left.any():
-            eta = gamma @ rcs_basis(np.log(hi[left]), knots).T
+            xl = np.asarray(data.x_l, dtype=float)
+            eta = gamma @ rcs_basis(np.log(xl), knots).T
             out[:, left] = np.log1p(-np.exp(scale_terms(eta, scale)[0]))
-        interval = c == 2
+        interval = np.asarray(data.mask_i, dtype=bool)
         if interval.any():
             out[:, interval] = np.log(
-                survival(lo[interval]) - survival(hi[interval])
+                survival(np.asarray(data.x_il, dtype=float))
+                - survival(np.asarray(data.x_ir, dtype=float))
             )
         truncated = np.isfinite(t[:, 0]) | np.isfinite(t[:, 1])
         truncated &= ~((t[:, 0] <= 0) & np.isposinf(t[:, 1]))
@@ -579,9 +668,18 @@ class SplineTarget(Target):
                     "prior.from_data holds the lives of a life "
                     "distribution for that distribution's parameters, "
                     "which a spline's coefficients are not. For an "
-                    "earlier Royston-Parmar fit on the same knots use "
-                    "prior.from_model(earlier_model)."
+                    "earlier Bayesian Royston-Parmar fit use "
+                    "prior.from_model(earlier_bayesian_fit), fitting on "
+                    "its knots (knots=earlier_bayesian_fit.knots). "
+                    "from_model does not take a maximum-likelihood "
+                    "Royston-Parmar fit: refit the earlier data with "
+                    "RoystonParmar.fit_bayes first."
                 )
+        check_same_knots(
+            bound,
+            self.knots,
+            "RoystonParmar.fit_bayes(..., knots=K)",
+        )
 
     def check_flat(self, bound: BoundPriors) -> None:
         improper = bound.improper_names

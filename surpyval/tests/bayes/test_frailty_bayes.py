@@ -418,6 +418,9 @@ def test_the_result(fitted):
     loo, waic = model.loo(), model.waic()
     assert int(loo.units) == 40
     assert np.isfinite(loo.elpd) and np.isfinite(waic.elpd)
+    # a frailty fit's pointwise terms are its groups, and say so
+    assert loo.unit == waic.unit == "group"
+    assert "of 40 groups" in repr(loo) and "rows" not in repr(loo)
     assert sorted(model.compare().table) == sorted(model.parameter_names)
     for call, instead in (
         (lambda: model.cb(t, [[0.0]]), "cri"),

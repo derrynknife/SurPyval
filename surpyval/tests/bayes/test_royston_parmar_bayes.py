@@ -212,6 +212,34 @@ def test_a_fit_that_cannot_be_reweighted_is_refused(monkeypatch):
     assert "grid" not in said and "from_draws" not in said
 
 
+def test_a_refusal_to_reweight_says_what_happened(monkeypatch):
+    """The refusal states Pareto k and how many draws were outside the
+    model, says so when none was, and names a smaller ``df`` only where
+    there is one."""
+    import surpyval.bayes.engines.laplace as laplace
+
+    monkeypatch.setattr(laplace, "K_BAD", -1.0)
+    x = sp.Weibull.random(100, 10.0, 2.0, random_state=470812)
+    with pytest.raises(ValueError, match="too far.*reweighted") as err:
+        quietly(sp.RoystonParmar.fit_bayes, x, df=1)
+    said = str(err.value)
+    assert "Pareto k" in said and "cut off" not in said
+    assert "None of its 1024 draws is outside the model" in said
+    assert "no smaller df" in said and "fit with a smaller df" not in said
+    assert "Weibull.fit_bayes" in said
+    from surpyval.bayes.spline import unweighted_refusal
+
+    said = str(
+        unweighted_refusal("fit", "RP(df=...)", "Weibull", 0.9, 3, 12, 1024)
+    )
+    assert "12 of its 1024 draws are outside the model" in said
+    assert "fit with a smaller df (RP(df=...); this fit has df=3" in said
+    said = str(
+        unweighted_refusal("fit", "RP(df=...)", "Weibull", 0.9, 2, 1, 9)
+    )
+    assert "1 of its 9 draws is outside the model" in said
+
+
 def test_a_peak_on_the_edge_is_refused(monkeypatch):
     import surpyval.bayes.spline as spline
 
@@ -552,6 +580,7 @@ def test_the_regressions_result(regressions, scale):
         rel=1e-10,
     )
     assert np.isfinite(model.loo().elpd) and np.isfinite(model.waic().elpd)
+    assert model.loo().unit == "row"
     for call, instead in (
         (lambda: model.cb(t, [[0.0]]), "cri"),
         (lambda: model.quantile_cb(0.1, [[0.0]]), "quantile_cri"),
@@ -592,6 +621,147 @@ def test_every_censoring_and_truncation_and_the_other_scales():
         assert total == pytest.approx(-model.mle._objective(theta), rel=1e-10)
         lo95, hi95 = model.cri(8.0)
         assert 0 < lo95 < model.sf(8.0) < hi95 < 1
+
+
+def _cut_by_their_windows():
+    """Every censoring code with and without a truncation bound on
+    either side, and counts above one: a right-censored row with a
+    finite ``tr`` and a left-censored row with a finite ``tl`` among
+    them, which the data hand to a likelihood as the intervals inside
+    their windows (``docs/Conventions.rst``)."""
+    life = list(sp.Weibull.random(30, 10.0, 2.0, random_state=470860))
+    x = [[v, v] for v in life] + [
+        [9.0, 9.0],  # right-censored, tr = 12: (9, 12]
+        [9.0, 9.0],  # left-censored, tl = 6: (6, 9]
+        [7.0, 7.0],  # right-censored, tl = 2 only
+        [5.0, 5.0],  # left-censored, tr = 14 only
+        [4.0, 8.0],  # interval, tl = 1 and tr = 15
+        [8.0, 8.0],  # failed, tl = 3 and tr = 16
+        [11.0, 11.0],  # right-censored, tl = 4 and tr = 18
+        [7.5, 7.5],  # left-censored, tl = 5 and tr = 20
+    ]
+    c = [0] * 30 + [1, -1, 1, -1, 2, 0, 1, -1]
+    n = [1] * 30 + [3, 2, 1, 2, 4, 1, 2, 3]
+    tl = [0.0] * 30 + [0.0, 6.0, 2.0, 0.0, 1.0, 3.0, 4.0, 5.0]
+    tr = [np.inf] * 30 + [12.0, np.inf, np.inf, 14.0, 15.0, 16.0, 18.0, 20.0]
+    return np.array(x), np.array(c), np.array(n), np.array(tl), np.array(tr)
+
+
+@pytest.mark.parametrize("scale", ["hazard", "odds", "normal"])
+def test_a_censored_row_cut_by_its_window_is_the_interval_inside_it(scale):
+    """The per-row likelihood the posterior, WAIC and LOO use is the
+    one ``fit`` maximises, row by row, where a censored row has a
+    truncation bound on its censored side: each row against its value
+    from the fitted model's own ``sf`` and ``df``, and their sum, by the
+    counts, against the maximum-likelihood objective."""
+    from surpyval.bayes.spline import SplineTarget
+    from surpyval.utils.surpyval_data import SurpyvalData
+
+    x, c, n, tl, tr = _cut_by_their_windows()
+    data = SurpyvalData(x=x, c=c, n=n, tl=tl, tr=tr, group_and_sort=True)
+    mle = sp.RoystonParmar.fit(data, df=2, scale=scale)
+    target = SplineTarget(mle, data)
+    theta = np.asarray(mle.params, dtype=float)
+    rows = target.unit_log_lik(theta)[0]
+    expected = []
+    for xi, ci, ti in zip(data.x, data.c, data.t):
+        a, b = (float(xi[0]), float(xi[-1])) if np.ndim(xi) else (xi, xi)
+
+        def sf(v):
+            return 1.0 if v <= 0 else float(np.atleast_1d(mle.sf(v))[0])
+
+        lo_t, hi_t = float(ti[0]), float(ti[1])
+        if ci == 0:
+            num = float(np.atleast_1d(mle.df(a))[0])
+        elif ci == 1:
+            num = sf(a) - (0.0 if np.isinf(hi_t) else sf(hi_t))
+        elif ci == -1:
+            num = (sf(lo_t) if np.isfinite(lo_t) else 1.0) - sf(b)
+        else:
+            num = sf(a) - sf(b)
+        window = (sf(lo_t) if np.isfinite(lo_t) else 1.0) - (
+            0.0 if np.isinf(hi_t) else sf(hi_t)
+        )
+        expected.append(np.log(num) - np.log(window))
+    np.testing.assert_allclose(rows, expected, rtol=1e-8)
+    total = float(rows @ target.unit_counts())
+    assert total == pytest.approx(-mle._objective(theta), rel=1e-10)
+    assert float(target.log_lik(theta[None])[0]) == pytest.approx(
+        -target.neg_ll(theta), rel=1e-10
+    )
+
+
+def test_flat_priors_peak_at_the_mle_on_rows_cut_by_their_windows():
+    """With flat priors on every coefficient the posterior's peak is the
+    maximum-likelihood estimate, on data whose censored rows are cut by
+    their truncation bounds."""
+    x, c, n, tl, tr = _cut_by_their_windows()
+    model = quietly(sp.RoystonParmar.fit_bayes, x, c, n, tl=tl, tr=tr, df=2)
+    assert model.default_priors == {}
+    np.testing.assert_allclose(
+        model.diagnostics["mode"], model.mle.params, rtol=1e-5, atol=1e-6
+    )
+
+
+def test_a_prior_from_an_earlier_fit_on_other_knots_is_refused(
+    univariate, regressions
+):
+    """A spline's coefficients are a curve only on their own knots: a
+    prior from an earlier Bayesian fit (exact, a normal summary, or one
+    coefficient's) is refused on other knots, naming ``knots=``, and
+    taken on the same knots. ``prior.from_data`` is refused naming
+    ``from_model`` of a Bayesian fit, and saying that ``from_model``
+    does not take a maximum-likelihood fit (which it refuses)."""
+    earlier, (x, c) = univariate
+    later = _lives(80, 470870)
+    for prior in (
+        sp.prior.from_model(earlier),
+        sp.prior.from_model(earlier, widen=2),
+        {"gamma_1": sp.prior.from_model(earlier, param="gamma_1")},
+    ):
+        with pytest.raises(ValueError, match="other knots") as err:
+            quietly(sp.RoystonParmar.fit_bayes, *later, df=3, priors=prior)
+        said = str(err.value)
+        assert "knots=K" in said
+        assert repr(float(earlier.knots[0])) in said
+        model = quietly(
+            sp.RoystonParmar.fit_bayes,
+            *later,
+            knots=earlier.knots,
+            priors=prior,
+        )
+        np.testing.assert_array_equal(model.knots, earlier.knots)
+    with pytest.raises(ValueError, match="from_model does not take") as err:
+        quietly(
+            sp.RoystonParmar.fit_bayes,
+            x,
+            c,
+            df=3,
+            priors=sp.prior.from_data(x, c),
+        )
+    assert "earlier_bayesian_fit" in str(err.value)
+    with pytest.raises(ValueError, match="RoystonParmarModel"):
+        sp.prior.from_model(earlier.mle)
+    ref, (xr, Z, cr), fitter = regressions["hazard"]
+    keep = slice(0, 100)
+    with pytest.raises(ValueError, match="other knots") as err:
+        quietly(
+            sp.RoystonParmarRegression(df=2).fit_bayes,
+            xr[keep],
+            Z[keep],
+            cr[keep],
+            priors=sp.prior.from_model(ref),
+        )
+    assert "RoystonParmarRegression(knots=K)" in str(err.value)
+    knots = ref.target.knots
+    model = quietly(
+        sp.RoystonParmarRegression(knots=knots).fit_bayes,
+        xr[keep],
+        Z[keep],
+        cr[keep],
+        priors=sp.prior.from_model(ref),
+    )
+    np.testing.assert_array_equal(model.target.knots, knots)
 
 
 def test_from_a_data_frame(univariate, regressions):

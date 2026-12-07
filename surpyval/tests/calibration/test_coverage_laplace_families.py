@@ -79,8 +79,7 @@ import surpyval as sp
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = (
-    "surpyval/bayes/frailty.py",
-    "surpyval/bayes/spline.py",
+    "surpyval/bayes/",
     "surpyval/univariate/parametric/distributions/beta.py",
     "surpyval/univariate/parametric/distributions/lognormal.py",
     "surpyval/univariate/parametric/distributions/normal.py",

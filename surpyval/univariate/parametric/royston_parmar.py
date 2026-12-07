@@ -1176,7 +1176,7 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
         (``diagnostics["outside_model"]`` counts them). Where the
         posterior is cut off so close to its peak that the engine's
         check does not allow the reweighting, the fit refuses and says
-        to use a smaller ``df``.
+        why (naming a smaller ``df`` where there is one).
 
         A spline coefficient given no prior is flat (over the survival
         curves). The coefficients have no unit: the same data in hours

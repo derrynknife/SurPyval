@@ -1411,6 +1411,18 @@ class BayesianResult(SerialisableMixin):
         posterior (its covariance divided by ``weight`` and widened by
         ``widen``), and its description says so.
         """
+        prior = self._as_prior(weight, param, widen)
+        # A spline's coefficients mean something only on its knots: the
+        # prior carries them, for a later fit to check against its own
+        # (surpyval.bayes.spline.check_same_knots).
+        knots = getattr(self.target, "knots", None)
+        if knots is not None:
+            prior.earlier_knots = np.asarray(knots, dtype=float)
+        return prior
+
+    def _as_prior(self, weight: Any, param: Any, widen: Any) -> Any:
+        """:meth:`as_prior` before the prior is given the knots of a
+        spline baseline."""
         weight = float(weight)
         if not 0 < weight <= 1:
             raise ValueError(f"weight must be in (0, 1]; got {weight}.")

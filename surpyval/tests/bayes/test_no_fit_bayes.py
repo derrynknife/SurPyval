@@ -146,7 +146,14 @@ def _new_refusals():
         ("RoystonParmarRegression(df=...).fit_bayes", "WeibullPO.fit_bayes"),
     ):
         out.append(str(edge_refusal("fit", smaller, plain)))
-        out.append(str(unweighted_refusal("fit", smaller, plain, 0.9)))
+        for df, outside in ((1, 0), (3, 0), (3, 12)):
+            out.append(
+                str(
+                    unweighted_refusal(
+                        "fit", smaller, plain, 0.9, df, outside, 1024
+                    )
+                )
+            )
     for baseline in ("Weibull", "Exponential", "Gamma", "LogNormal"):
         for n_beta in (0, 1):
             target = SimpleNamespace(baseline=baseline, n_beta=n_beta)

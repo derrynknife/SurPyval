@@ -1116,6 +1116,14 @@ class RegressionTarget(Target):
                     "weight=...), or prior.from_model(earlier_model) for "
                     "its estimates and their covariance."
                 )
+        if self.knots is not None:
+            from surpyval.bayes.spline import check_same_knots
+
+            check_same_knots(
+                bound,
+                self.knots,
+                "RoystonParmarRegression(knots=K)",
+            )
 
     # -- units: one row -------------------------------------------------------
     def unit_log_lik(self, theta: npt.NDArray) -> npt.NDArray:
