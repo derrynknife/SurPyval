@@ -1025,7 +1025,7 @@ def _multistate():
             transitions=d["transitions"],
         )
 
-    def msph_from_df(d):
+    def msph_from_df(d, clock="forward"):
         return ms.MultiStateProportionalHazards.fit_from_df(
             frame(d),
             "x",
@@ -1035,6 +1035,7 @@ def _multistate():
             tl_col="tl",
             n_col="n",
             transitions=d["transitions"],
+            clock=clock,
         )
 
     # The covariate's effect shared by the two transitions into "dead",
@@ -1195,6 +1196,35 @@ def _multistate():
             paths={
                 "fit_from_df": msph_from_df,
                 "fit(data)": from_data(ms.MultiStateProportionalHazards),
+            },
+            rtol=1e-6,
+            coefficients=lambda m: m.betas,
+            intercept=True,
+        ),
+        # The semi-Markov Cox model: each transition's hazard a function
+        # of the time spent in its state, the probabilities exact sums
+        # over the times each state is entered at.
+        Case(
+            name="MultiStateProportionalHazards[reset]",
+            fitters=("surpyval.multistate.MultiStateProportionalHazards",),
+            model_class="surpyval.multistate.MultiStateProportionalHazards",
+            interface=STATES_REGRESSION,
+            data=functools.partial(ms_data, True),
+            fit=_fit(ms.MultiStateProportionalHazards, clock="reset"),
+            functions=(),
+            event_functions=("occupancy",),
+            events=_MS_STATES,
+            x=X_MSR,
+            Z=Z_MS,
+            rows=("x", "Z", "e", "state", "tl", "n"),
+            times=("x", "tl"),
+            covariates="Z",
+            drops_missing_covariate=False,
+            paths={
+                "fit_from_df": functools.partial(msph_from_df, clock="reset"),
+                "fit(data)": from_data(
+                    ms.MultiStateProportionalHazards, clock="reset"
+                ),
             },
             rtol=1e-6,
             coefficients=lambda m: m.betas,
@@ -5326,6 +5356,18 @@ _BIVARIATE_NP_BOOT = (
 )
 
 
+# The percentile interval of an occupation probability over refits to
+# resamples of the units.
+_MULTISTATE_BOOTSTRAP = Bound(
+    "cb",
+    point="occupancy",
+    per_cause=True,
+    kwargs={**_BOOT, "method": "bootstrap"},
+    wald=False,
+    label="cb[bootstrap]",
+)
+
+
 def _bounds(case):
     """The uncertainty methods of ``case``'s model (see :class:`Bound`)."""
     cls = case.model_class.rsplit(".", 1)[-1]
@@ -5378,7 +5420,11 @@ def _bounds(case):
         "MultiState": _multistate_bounds(("greenwood", "aalen", "robust")),
         "MultiStateProportionalHazards": _multistate_bounds(
             ("aalen", "greenwood")
-        ),
+        )
+        + (_MULTISTATE_BOOTSTRAP,),
+        # On the reset clock the probabilities are sums with no
+        # closed-form variance: the bootstrap alone (Wald is refused).
+        "MultiStateProportionalHazards[reset]": (_MULTISTATE_BOOTSTRAP,),
         # The delta method over every transition's parameters, on the
         # occupation probabilities and on the expected length of stay
         # (logit of the fraction of the time, inside (0, x - s)).
