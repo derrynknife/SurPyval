@@ -23,6 +23,17 @@ v0.33 (unreleased)
   at an observation) is refused, as no normal can be put there, naming
   a proportional hazards fit.
 
+**Fixed.**
+
+- The Royston-Parmar regression's baseline (``RoystonParmarPH``, the
+  hazard scale) gave ``log F = -inf`` where its cumulative hazard is
+  too small for a double (``exp`` of less than -745); it is the log
+  cumulative hazard there. A proportional hazards model built on it
+  then read a unit with a very large covariate effect as certain to
+  survive (a cumulative hazard of 0 where it is ``exp(eta + beta'z)``),
+  at parameters far from any fit: no fitted model, bound or prediction
+  changes, but a search over the parameters could run off to them.
+
 v0.32 (6 December 2026)
 -----------------------
 

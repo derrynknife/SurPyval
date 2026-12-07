@@ -145,13 +145,19 @@ class SplineBaseline(ParametricFitter):
     def log_ff(self, x: Numeric, *gamma: Boxable) -> Boxable:
         eta, _ = self._eta_and_slope(x, gamma)
         if self.scale == "hazard":
-            # log(1 - exp(-e^eta)), accurate in both tails
-            H = anp.exp(eta)
-            return anp.where(
+            # log(1 - exp(-e^eta)), accurate in both tails. Where e^eta
+            # is too small for a double (eta below -700) it is eta
+            # itself, to the last bit: the formula gave log(0) there,
+            # and a proportional hazards model built on it a survival
+            # of 1 at any covariates, however large their effect.
+            tiny = eta < -700.0
+            H = anp.exp(anp.where(tiny, 0.0, eta))
+            value = anp.where(
                 H < 0.6931,
                 anp.log(-anp.expm1(-H)),
                 anp.log1p(-anp.exp(-H)),
             )
+            return anp.where(tiny, eta, value)
         return -anp.logaddexp(0.0, -eta)
 
     def log_df(self, x: Numeric, *gamma: Boxable) -> Boxable:
