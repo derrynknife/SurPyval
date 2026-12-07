@@ -170,8 +170,10 @@ def test_proportional_odds_and_additive_hazards_match_the_mle(fitter):
     as for the proportional hazards and accelerated failure time fits
     (within a tenth of a standard error, and 10% of it). An additive
     hazards fit's draws are reweighted by the exact posterior, which is
-    cut off at the edge of the model's support and so a little skewed:
-    its medians are within a quarter of a standard error."""
+    a little skewed, and a weighted median carries the reweighting's own
+    noise (an effective sample of 988 of 1,024 here; no draw is outside
+    the model in this fixture): its medians are within a quarter of a
+    standard error."""
     x, Z, c = _odds_and_additive_data(fitter)
     model = fitter.fit_bayes(x, Z, c, priors={"coef_0": sp.prior.flat()})
     assert model.default_priors == {}
@@ -297,13 +299,48 @@ def test_an_additive_hazards_fit_that_cannot_be_reweighted_is_refused(
 
     x, Z, c = _near_the_edge(7)
     monkeypatch.setattr(laplace, "K_BAD", -np.inf)
-    with pytest.raises(ValueError, match="too far from its posterior") as err:
+    with pytest.raises(ValueError, match="cannot be reweighted") as err:
         quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
-    assert "WeibullPH.fit_bayes" in str(err.value)
+    said = str(err.value)
+    # the cause here is the edge: two fifths of the draws are outside
+    assert "42% of the normal's draws are outside" in said
+    assert "priors=" in said and "WeibullPH.fit_bayes" in said
     # the other families are left as they were: unweighted, with the
     # engine's own warning where it applies
     model = quietly(sp.WeibullPH.fit_bayes, x, Z, c)
     assert not model.diagnostics["importance"]
+
+
+def test_an_additive_hazards_refusal_says_which_cause_it_has():
+    """A fit that cannot be reweighted is refused where a draw is
+    outside the model, and the message says why by its cause: with 15
+    units the posterior is simply far from normal (Pareto k 0.76) and 19
+    of the 1,024 draws are outside, not a fit on the edge. It names
+    priors as a fix."""
+    rng = np.random.default_rng(15)
+    Z = np.linspace(0.0, 1.0, 15)[:, None]
+    life = rng.exponential(1.0 / (0.01 - 0.008 * Z[:, 0]))
+    x, c = np.minimum(life, 200.0), (life > 200.0).astype(int)
+    with pytest.raises(ValueError, match="cannot be reweighted") as err:
+        quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+    said = str(err.value)
+    assert "far from normal" in said and "19 of its 1024 draws" in said
+    assert "priors=" in said and "from_draws" in said
+    assert "cut off close to its peak" not in said
+
+
+def test_an_additive_hazards_fit_with_every_draw_inside_is_returned():
+    """Where the engine cannot reweight but no draw is outside the model
+    (a coefficient far from the edge; the baseline's shape and scale
+    poorly determined), the fit is returned as any other family's, not
+    reweighted, with the engine's own warning."""
+    x, Z, c = _odds_and_additive_data(sp.WeibullAH)
+    with pytest.warns(UserWarning, match="Laplace approximation"):
+        model = sp.WeibullAH.fit_bayes(x, Z, c)
+    assert not model.diagnostics["importance"]
+    assert model.diagnostics["pareto_k"] > 0.7
+    draws = np.asarray(model.posterior.points)
+    assert np.all(draws[:, 2] * Z.min() >= 0) and np.all(draws[:, 2] > 0)
 
 
 def test_an_additive_hazards_default_prior_does_not_depend_on_the_clock():

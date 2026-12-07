@@ -511,7 +511,12 @@ hazard, :math:`h_0 + \beta'Z`, would be below 0 at a row of the data,
 which a normal's draws do not know, so its draws are always reweighted
 by the exact posterior (as ``importance=True`` does for the other
 families): a draw outside the model has no weight, and a credible
-interval at a covariate of the data stays in range. At covariates
+interval at a covariate of the data stays in range. The engine's
+check for reweighting is the Pareto k (at most 0.7, with at least
+half the draws inside the model); where it fails and a draw is outside
+the model, the fit is refused, saying whether the edge or a posterior
+far from normal is the cause and that a prior on the parameters the
+data hardly determine may cure it. At covariates
 beyond the data's the hazard of some draws can still be below 0, and
 the survival above 1, as for the maximum-likelihood fit. A fit that
 ends with the hazard at 0 at an observation (the edge of where the
