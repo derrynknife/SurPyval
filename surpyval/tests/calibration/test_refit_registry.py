@@ -1946,10 +1946,15 @@ EXCLUDED: dict[str, str] = {
     "WeibullMixtureCure[bayes]": "a posterior, not a point estimate to "
     "recover: the coverage of its credible intervals on simulated data is "
     "the calibration study calibration/test_coverage_mixture_cure_bayes.py",
-    "WeibullPH[bayes]": "a posterior, not a point estimate to recover: "
-    "the Laplace engine checks its normal against the exact posterior "
-    "(tests/bayes/test_laplace.py) and the fit is tested in "
-    "tests/bayes/test_fit_regression.py",
+    **dict.fromkeys(
+        ("WeibullPH[bayes]", "WeibullPO[bayes]", "ExponentialAH[bayes]"),
+        "a posterior, not a point estimate to recover: "
+        "the Laplace engine checks its normal against the exact posterior "
+        "(tests/bayes/test_laplace.py), the fit is tested in "
+        "tests/bayes/test_fit_regression.py and the coverage of its "
+        "credible intervals is the calibration study "
+        "calibration/test_coverage_laplace_regression.py",
+    ),
     "ParametricMultiState[truncated]": "a history of moves between "
     "states kept only where the unit reached a state by its cut-off, "
     "which a model draw does not give (no simulator of paths): recovery "
