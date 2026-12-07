@@ -1,0 +1,219 @@
+"""Simulation-based calibration of the Bayesian Cox fit,
+``CoxPH.fit_bayes`` (Talts et al., 2018; the design of
+``test_sbc_bayes.py``).
+
+If the fit is right, then drawing the coefficients and the baseline's
+heights from their priors, simulating data from them and fitting gives a
+posterior in which the truth is as likely to fall at any rank among the
+posterior's draws: the ranks are uniform. That needs proper priors, so
+not the fit's default (no prior on the heights, which is Cox's model and
+is checked against ``CoxPH`` in ``tests/bayes/test_cox_bayes.py``): each
+scenario has a normal prior on every coefficient and a gamma process on
+the heights (``baseline_prior``, ``baseline_strength``), on a grid given
+by ``breakpoints``.
+
+The rules and seeds were fixed before the first run (DECISIONS.md,
+7 Dec 2026):
+
+- 500 replicates per scenario; replicate ``r`` draws the true
+  coefficients and heights from the prior and simulates its data with
+  seed ``12700 + r``, and takes 999 joint posterior draws
+  (``draw_models``) with seed ``13200 + r``;
+- the rank of the truth among the draws, for each coefficient, for the
+  baseline's cumulative hazard at ``T_H`` and for the survival function
+  at ``T_S`` at the covariates ``ROW`` (in the first stratum of a
+  stratified fit), in 20 bins, passes a chi-square test of uniformity at
+  the 0.001 level;
+- the 95% interval's coverage (the truth between the 2.5% and 97.5%
+  points of the draws) is within 0.02 of 0.95;
+- a replicate whose fit refuses fails the scenario.
+
+The design is fixed for each scenario and does not depend on a
+replicate's truth: the covariates (drawn once, with seed ``12600`` plus
+the scenario's position), the entry times, the strata, and the end of
+follow-up, the grid's last cut (a unit still running then is censored
+there).
+
+The prior: each coefficient ``Normal(mean, 0.5)``; the baseline a gamma
+process centred on a Weibull's cumulative hazard, ``(t / 10) ** 1.5``,
+with strength 5, on the cuts 2, 4, 6, 8, 10, 13 and 16.
+
+Scenarios:
+
+- one coefficient, 40 units (the grid engine);
+- two coefficients, 60 units, a third of them entering at time 3
+  (delayed entry; the grid engine);
+- one coefficient, two strata of 30 units, a baseline each;
+- four coefficients, 120 units (the Laplace engine).
+"""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy import stats
+
+import surpyval as sp
+
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
+MODULES = (
+    "surpyval/bayes/",
+    "surpyval/univariate/regression/proportional_hazards/cox_ph.py",
+    "surpyval/univariate/regression/proportional_hazards/cox_likelihood.py",
+)
+
+pytestmark = pytest.mark.calibration
+
+REPS = 500
+DRAWS = 999
+BINS = 20
+SEED_DESIGN = 12600
+SEED_TRUTH = 12700
+SEED_DRAWS = 13200
+
+CUTS = np.array([0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 13.0, 16.0])
+STRENGTH = 5.0
+SPREAD = 0.5
+T_H = 8.0
+T_S = 6.0
+
+
+def guess(t):
+    """The prior's guess of the baseline's cumulative hazard."""
+    return (np.asarray(t, dtype=float) / 10.0) ** 1.5
+
+
+#: label: (coefficients' prior means, units, late entries, strata)
+SCENARIOS = {
+    "one coefficient": ((0.5,), 40, False, 1),
+    "two coefficients, delayed entry": ((0.5, -0.3), 60, True, 1),
+    "two strata": ((0.5,), 60, False, 2),
+    "four coefficients (Laplace)": ((0.5, -0.3, 0.0, 0.2), 120, False, 1),
+}
+
+
+def design(label):
+    """The scenario's covariates, entry times and strata."""
+    means, n, late, strata = SCENARIOS[label]
+    rng = np.random.default_rng(SEED_DESIGN + sorted(SCENARIOS).index(label))
+    Z = rng.normal(size=(n, len(means)))
+    if len(means) > 1:
+        Z[:, 1] = (Z[:, 1] > 0).astype(float)
+    entry = np.where(late & (np.arange(n) % 3 == 0), 3.0, 0.0)
+    return Z, entry, np.arange(n) % strata
+
+
+def cumulative(heights, t):
+    """A piecewise-constant hazard's cumulative hazard at ``t``."""
+    cum = np.concatenate([[0.0], np.cumsum(heights * np.diff(CUTS))])
+    return np.interp(t, CUTS, cum)
+
+
+def simulate(beta, heights, Z, entry, strata, rng):
+    """Lives from the model with coefficients ``beta`` and each
+    stratum's ``heights``, each unit seen from its entry (it has not
+    failed by then) and censored at the grid's last cut."""
+    n = len(Z)
+    x = np.empty(n)
+    c = np.zeros(n, dtype=int)
+    risk = np.exp(Z @ beta)
+    need = rng.exponential(size=n)
+    for i in range(n):
+        h = heights[strata[i]]
+        cum = np.concatenate([[0.0], np.cumsum(h * np.diff(CUTS))])
+        level = cumulative(h, entry[i]) + need[i] / risk[i]
+        if level >= cum[-1]:
+            x[i], c[i] = CUTS[-1], 1
+        else:
+            j = int(np.searchsorted(cum, level, side="right")) - 1
+            x[i] = CUTS[j] + (level - cum[j]) / h[j]
+    return x, c
+
+
+def one_replicate(label, r, seed_truth=SEED_TRUTH, seed_draws=SEED_DRAWS):
+    """``(ranks, None)`` of the truth among the posterior's draws for
+    each quantity, or ``(None, why)`` where the fit refuses."""
+    means, n, late, n_strata = SCENARIOS[label]
+    Z, entry, strata = design(label)
+    rng = np.random.default_rng(seed_truth + r)
+    beta = rng.normal(means, SPREAD)
+    shape = STRENGTH * np.diff(guess(CUTS))
+    rate = STRENGTH * np.diff(CUTS)
+    heights = rng.gamma(shape, 1.0 / rate, size=(n_strata, shape.size))
+    x, c = simulate(beta, heights, Z, entry, strata, rng)
+    names = [f"coef_{k}" for k in range(len(means))]
+    priors = {
+        name: sp.Normal.from_params([m, SPREAD])
+        for name, m in zip(names, means)
+    }
+    kw = {"stratum": 0} if n_strata > 1 else {}
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sp.CoxPH.fit_bayes(
+                x,
+                Z,
+                c,
+                tl=entry if late else None,
+                strata=strata if n_strata > 1 else None,
+                priors=priors,
+                breakpoints=CUTS[1:],
+                baseline_prior=guess,
+                baseline_strength=STRENGTH,
+            )
+            draws = model.draw_models(DRAWS, random_state=seed_draws + r)
+    except ValueError as e:
+        return None, str(e)[:120]
+    row = np.full((1, len(means)), 0.5)
+    zero = np.zeros((1, len(means)))
+    truth = {name: beta[k] for k, name in enumerate(names)}
+    truth["H0"] = cumulative(heights[0], T_H)
+    truth["sf"] = np.exp(-np.exp(row[0] @ beta) * cumulative(heights[0], T_S))
+    values = {
+        name: [m.params[k] for m in draws] for k, name in enumerate(names)
+    }
+    values["H0"] = [float(m.Hf(T_H, zero, **kw)) for m in draws]
+    values["sf"] = [float(m.sf(T_S, row, **kw)) for m in draws]
+    return {
+        k: int(np.sum(np.asarray(values[k]) < truth[k])) for k in truth
+    }, None
+
+
+def _ranks(label):
+    ranks, refused = {}, []
+    for r in range(REPS):
+        got, why = one_replicate(label, r)
+        if got is None:
+            refused.append((r, why))
+            continue
+        for k, v in got.items():
+            ranks.setdefault(k, []).append(v)
+    return ranks, refused
+
+
+def _check(label, ranks, refused):
+    assert not refused, f"{label}: {len(refused)} fits refused: {refused[:3]}"
+    failures = []
+    for name, rk in ranks.items():
+        rk = np.asarray(rk)
+        counts = np.bincount(rk * BINS // (DRAWS + 1), minlength=BINS)
+        expected = len(rk) / BINS
+        stat = float(np.sum((counts - expected) ** 2 / expected))
+        p = float(stats.chi2.sf(stat, BINS - 1))
+        cover = float(np.mean((rk >= 25) & (rk < DRAWS + 1 - 25)))
+        print(
+            f"{label} {name}: chi-square p = {p:.4f}, "
+            f"95% coverage {cover:.3f}"
+        )
+        if p < 0.001:
+            failures.append(f"{name}: ranks not uniform (p = {p:.2e})")
+        if abs(cover - 0.95) > 0.02:
+            failures.append(f"{name}: 95% coverage {cover:.3f}")
+    assert not failures, f"{label}: " + "; ".join(failures)
+
+
+@pytest.mark.parametrize("label", sorted(SCENARIOS))
+def test_simulation_based_calibration(label):
+    ranks, refused = _ranks(label)
+    _check(label, ranks, refused)
