@@ -49,6 +49,7 @@ EXPECTED_SOURCES = {
     "r_landmark",
     "r_multistate_semimarkov",
     "r_multistate_panel",
+    "r_multistate_panel_misclassification",
     "r_multistate_interval",
     "r_multistate_panel_parametric",
     "r_multistate_panel_regression",
