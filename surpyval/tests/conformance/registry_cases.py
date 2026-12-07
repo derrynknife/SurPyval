@@ -977,7 +977,43 @@ def _competing_risks():
             },
         )
     )
+    out.append(
+        Case(
+            name="FineGray[tl]",
+            fitters=(),
+            model_class=(
+                "surpyval.univariate.competing_risks.regression.fine_gray"
+                ".FineGrayModel"
+            ),
+            interface=CAUSES_REGRESSION,
+            data=_fine_gray_entry_data,
+            fit=_fit(cr.FineGray, event="a"),
+            functions=("sf", "cif"),
+            x=X_CR,
+            Z=Z_CR,
+            rows=("x", "Z", "e", "n", "tl"),
+            times=("x", "tl"),
+            covariates="Z",
+            rtol=1e-6,
+            coefficients=_beta,
+            intercept=True,
+            exclude={
+                "cif_sum": "one cause of interest: sf is 1 - cif by "
+                "definition, checked by sf_ff instead",
+            },
+        )
+    )
     return out
+
+
+def _fine_gray_entry_data():
+    """The Fine-Gray fixture with delayed entry: a third of the units
+    from 0, the rest entering part of the way to their exit, many after
+    others have left (the entries of ``CompetingRisks[tl]``)."""
+    d = cr_data(True)
+    share = np.tile([0.0, 0.3, 0.6], 8)[scramble(24)]
+    d["tl"] = np.round(share * d["x"], 3)
+    return d
 
 
 def _fine_gray_strata_data():
@@ -4614,7 +4650,7 @@ def _df_paths():
         cr.CompetingRisks, ("x", "e", "n"), how="Kaplan-Meier"
     )
     paths["FineGray"] = _col_df(cr.FineGray, ("x", "e", "n"), event="a")
-    for label in ("strata", "cluster"):
+    for label in ("strata", "cluster", "tl"):
         paths[f"FineGray[{label}]"] = _col_df(
             cr.FineGray, ("x", "e", "n", label), event="a"
         )
@@ -5677,6 +5713,22 @@ def _bounds(case):
             ),
         ),
         "FineGray": (
+            Bound(
+                "cb",
+                on=("cif", "sf"),
+                kwargs={"n_boot": 40, "random_state": 0},
+                wald=False,
+            ),
+            Bound(
+                "cb",
+                on=("cif", "sf"),
+                kwargs={"method": "wald"},
+                label="cb[wald]",
+            ),
+        ),
+        # ... and with delayed entry, the same two (the Wald bound with
+        # the term for the estimated entry distribution).
+        "FineGray[tl]": (
             Bound(
                 "cb",
                 on=("cif", "sf"),

@@ -239,12 +239,14 @@ def gray_test(
         R's ``cmprsk`` has no weighted Gray test to check one against.
     tl : array_like or float, optional
         Delayed entry (left truncation) is refused with a ``ValueError``
-        that names what to use instead: the subdistribution risk set keeps
+        that names what to use instead (the Fine-Gray model,
+        ``FineGray.fit(..., tl=)``, with the groups as covariates, or the
+        cause-specific log-rank test): the subdistribution risk set keeps
         the items that failed from another cause, and with late entry it
-        needs truncation weights, which are not built (``cmprsk`` has no
-        delayed entry either). Entry times all before the first time
-        change nothing and are taken. Not taken with left- or
-        interval-censored rows.
+        needs truncation weights, which the test does not have
+        (``cmprsk`` has no delayed entry either). Entry times all before
+        the first time change nothing and are taken. Not taken with left-
+        or interval-censored rows.
     xl, xr : array_like, optional
         In place of ``x``, each row's lower and upper time.
     masked : str, optional
@@ -444,11 +446,13 @@ def gray_test(
         x,
         tl,
         "Gray's test",
-        "Compare the cause's hazard across the groups with delayed entry "
-        "by logrank(x, group, c=c_k, tl=tl), c_k censoring every row that "
-        "did not fail from the cause (the cause-specific log-rank test), "
-        "or compare each group's cumulative incidence, CompetingRisks.fit("
-        "x, e, tl=tl) fitted per group, by its bounds.",
+        "Test the groups' effect on the cumulative incidence with delayed "
+        "entry by the Fine-Gray model, FineGray.fit(x, Z, e, event=event, "
+        "tl=tl) with the groups as indicator columns of Z (the Wald tests "
+        "of its summary()), which has the truncation weights; or compare "
+        "the cause's hazard across the groups by logrank(x, group, c=c_k, "
+        "tl=tl), c_k censoring every row that did not fail from the cause "
+        "(the cause-specific log-rank test).",
     )
     x_arr, n_arr, gi, groups, is_cause, is_competing, rho = _validate(
         x, e, group, event, c, n, rho
