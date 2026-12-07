@@ -414,3 +414,22 @@ def test_issue_1602_unknown_cause_names_the_argument():
     assert "Give 'cause' one of them" in str(
         unknown_cause_error(3, [1, 2], "cause")
     )
+
+
+def test_issue_1602_late_entry_names_text_times():
+    # The check of delayed entry in Fine-Gray and Gray's test converted
+    # with a bare np.asarray: numpy's "could not convert string to float".
+    from surpyval.utils.validation import late_entry
+
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        late_entry(np.array(["a", 2, 3], dtype=object), [0, 0, 2.5])
+    with pytest.raises(ValueError, match="'tl' must be numbers"):
+        late_entry([1, 2, 3], ["a", 0, 0])
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        sp.FineGray.fit(
+            x=np.array(["a", 2, 3, 4, 5, 6], dtype=object),
+            Z=np.arange(6.0)[:, None],
+            e=["a", "b", "a", "a", "b", "a"],
+            tl=[0, 0, 2.5, 0, 0, 0],
+            event="a",
+        )

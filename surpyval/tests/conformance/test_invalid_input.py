@@ -610,9 +610,9 @@ EXEMPT: dict[tuple[str, str], str] = {
 # the refusal: a strict xfail.
 KNOWN: dict[tuple[str, str], str] = {
     ("PanelCount*", "fractional[n]"): (
-        "found, not fixed (pull request for #1602 item 8): n = 1.5 "
-        "events at a visit is fitted by the working Poisson likelihood; "
-        "whether a count of events must be whole is the maintainer's call"
+        "#1614 (found by #1602 item 8, not fixed): n = 1.5 events at a "
+        "visit is fitted by the working Poisson likelihood; whether a "
+        "count of events must be whole is the maintainer's call"
     ),
 }
 

@@ -15,6 +15,7 @@ import numpy.typing as npt
 
 from surpyval.utils.covariates import finite_covariate_mask
 from surpyval.utils.data_formats import resolve_cr_censoring, xcnt_handler
+from surpyval.utils.shapes import numeric_array
 
 FG_BASELINE_OPTIONS = ["Nelson-Aalen", "Kaplan-Meier"]
 
@@ -346,8 +347,8 @@ def late_entry(x: Any, tl: Any) -> bool:
     """
     if tl is None:
         return False
-    x_arr = np.asarray(x, dtype=float)
-    tl_arr = np.asarray(tl, dtype=float)
+    x_arr = numeric_array(x, "x")
+    tl_arr = numeric_array(tl, "tl")
     return bool(x_arr.size and np.any(tl_arr >= np.nanmin(x_arr)))
 
 
