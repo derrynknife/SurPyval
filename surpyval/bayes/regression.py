@@ -733,9 +733,8 @@ def _check_covered(mle: Any) -> None:
             f"failure time, proportional odds, additive hazards, "
             f"accelerated life, distributional, mixture-cure, "
             f"promotion-time cure and zero-inflated fitters; this is a "
-            f"{mle.kind} model. Use fit for its maximum-likelihood fit, or "
-            "sample its posterior with another sampler through "
-            "surpyval.bayes.from_draws."
+            f"{mle.kind} model. Use fit for its maximum-likelihood fit "
+            "and that fit's bounds."
         )
     aliased = np.atleast_1d(getattr(mle, "aliased", ())).astype(int)
     if aliased.size:
@@ -1404,9 +1403,10 @@ def from_mle(
         # are always reweighted by the exact posterior, which gives
         # those draws no weight.
         importance = True
+    target = RegressionTarget(mle)
     try:
         model: BayesianRegression = fit_target(
-            RegressionTarget(mle),
+            target,
             priors,
             method=method,
             importance=importance,
@@ -1420,8 +1420,8 @@ def from_mle(
             "of the model's support (the hazard, h0 + beta'Z, is 0 at a "
             "row of the data), so no normal approximation can be made "
             "there. Use a proportional hazards fitter's fit_bayes (such as "
-            "WeibullPH.fit_bayes), whose hazard cannot reach 0, or bring "
-            "another sampler's draws with surpyval.bayes.from_draws."
+            "WeibullPH.fit_bayes), whose hazard cannot reach 0, or fit "
+            "for the maximum-likelihood fit and its bounds."
         ) from None
     diagnostics = model.diagnostics
     if (
@@ -1429,21 +1429,53 @@ def from_mle(
         and model.method == "laplace"
         and not diagnostics["importance"]
     ):
-        # The engine reweights only where its check allows (Pareto k up
-        # to 0.7, and half the draws inside the support): otherwise the
-        # draws would be left equally weighted, those outside the model
-        # among them.
-        raise ValueError(
-            "The normal approximation of this additive hazards fit is too "
-            "far from its posterior to be reweighted (Pareto k "
-            f"{float(diagnostics['pareto_k']):.2f}): the posterior is cut "
-            "off close to its peak by the edge of the model's support, "
-            "where the hazard, h0 + beta'Z, reaches 0 at a row of the "
-            "data. Use a proportional hazards fitter's fit_bayes (such as "
-            "WeibullPH.fit_bayes), whose hazard cannot reach 0, or bring "
-            "another sampler's draws with surpyval.bayes.from_draws."
-        )
+        _refuse_unweighted_additive(model, target)
     return model
+
+
+def _refuse_unweighted_additive(model: Any, target: Any) -> None:
+    """The engine reweights only where its check allows (a Pareto k of
+    at most 0.7, with half the draws inside the support). An additive
+    hazards fit it could not reweight is refused where any of its draws
+    is outside the model (a hazard below 0 at a row of the data), as
+    they would be counted equally with the rest; the message says which
+    of the two is the cause. With every draw inside the model it is
+    returned as any other family's, with the engine's own warning."""
+    points = np.asarray(model.posterior.points, dtype=float)
+    with np.errstate(all="ignore"):
+        inside = np.array(
+            [np.isfinite(target.neg_ll(theta)) for theta in points]
+        )
+    outside = int(np.sum(~inside))
+    if outside == 0:
+        return
+    share = outside / inside.size
+    k = float(model.diagnostics["pareto_k"])
+    if share >= 0.05:
+        why = (
+            f"{share:.0%} of the normal's draws are outside the model's "
+            "support, where the hazard, h0 + beta'Z, is below 0 at a row "
+            "of the data: the posterior is cut off close to its peak"
+        )
+    else:
+        why = (
+            "the posterior is far from normal, as it is where the data "
+            "hardly determine a parameter (the baseline's shape and scale "
+            f"with few failures, say), and {outside} of its {inside.size} "
+            "draws are outside the model's support, where the hazard, h0 "
+            "+ beta'Z, is below 0 at a row of the data"
+        )
+    raise ValueError(
+        "The normal approximation of this additive hazards fit cannot be "
+        f"reweighted to its posterior (Pareto k {k:.2f}, above 0.7): "
+        f"{why}. Its draws outside the model would be counted with the "
+        "rest. Give the parameters the data hardly determine a prior "
+        "(priors={...}: the baseline's, or the coefficient's from what is "
+        "known of the effect), use a proportional hazards fitter's "
+        "fit_bayes (such as WeibullPH.fit_bayes), whose hazard cannot "
+        "reach 0, or use fit for the maximum-likelihood fit and its "
+        "bounds."
+    )
 
 
 def _distributional_words(mle: Any) -> tuple[str, str]:

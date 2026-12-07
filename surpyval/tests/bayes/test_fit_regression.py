@@ -170,8 +170,10 @@ def test_proportional_odds_and_additive_hazards_match_the_mle(fitter):
     as for the proportional hazards and accelerated failure time fits
     (within a tenth of a standard error, and 10% of it). An additive
     hazards fit's draws are reweighted by the exact posterior, which is
-    cut off at the edge of the model's support and so a little skewed:
-    its medians are within a quarter of a standard error."""
+    a little skewed, and a weighted median carries the reweighting's own
+    noise (an effective sample of 988 of 1,024 here; no draw is outside
+    the model in this fixture): its medians are within a quarter of a
+    standard error."""
     x, Z, c = _odds_and_additive_data(fitter)
     model = fitter.fit_bayes(x, Z, c, priors={"coef_0": sp.prior.flat()})
     assert model.default_priors == {}
@@ -282,7 +284,7 @@ def test_an_additive_hazards_refusal_names_what_to_use():
     with pytest.raises(ValueError) as err:
         quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
     said = str(err.value)
-    assert "WeibullPH.fit_bayes" in said and "from_draws" in said
+    assert "WeibullPH.fit_bayes" in said and "from_draws" not in said
     assert "grid" not in said
 
 
@@ -297,13 +299,48 @@ def test_an_additive_hazards_fit_that_cannot_be_reweighted_is_refused(
 
     x, Z, c = _near_the_edge(7)
     monkeypatch.setattr(laplace, "K_BAD", -np.inf)
-    with pytest.raises(ValueError, match="too far from its posterior") as err:
+    with pytest.raises(ValueError, match="cannot be reweighted") as err:
         quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
-    assert "WeibullPH.fit_bayes" in str(err.value)
+    said = str(err.value)
+    # the cause here is the edge: two fifths of the draws are outside
+    assert "42% of the normal's draws are outside" in said
+    assert "priors=" in said and "WeibullPH.fit_bayes" in said
     # the other families are left as they were: unweighted, with the
     # engine's own warning where it applies
     model = quietly(sp.WeibullPH.fit_bayes, x, Z, c)
     assert not model.diagnostics["importance"]
+
+
+def test_an_additive_hazards_refusal_says_which_cause_it_has():
+    """A fit that cannot be reweighted is refused where a draw is
+    outside the model, and the message says why by its cause: with 15
+    units the posterior is simply far from normal (Pareto k 0.76) and 19
+    of the 1,024 draws are outside, not a fit on the edge. It names
+    priors as a fix."""
+    rng = np.random.default_rng(15)
+    Z = np.linspace(0.0, 1.0, 15)[:, None]
+    life = rng.exponential(1.0 / (0.01 - 0.008 * Z[:, 0]))
+    x, c = np.minimum(life, 200.0), (life > 200.0).astype(int)
+    with pytest.raises(ValueError, match="cannot be reweighted") as err:
+        quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+    said = str(err.value)
+    assert "far from normal" in said and "19 of its 1024 draws" in said
+    assert "priors=" in said and "from_draws" not in said
+    assert "cut off close to its peak" not in said
+
+
+def test_an_additive_hazards_fit_with_every_draw_inside_is_returned():
+    """Where the engine cannot reweight but no draw is outside the model
+    (a coefficient far from the edge; the baseline's shape and scale
+    poorly determined), the fit is returned as any other family's, not
+    reweighted, with the engine's own warning."""
+    x, Z, c = _odds_and_additive_data(sp.WeibullAH)
+    with pytest.warns(UserWarning, match="Laplace approximation"):
+        model = sp.WeibullAH.fit_bayes(x, Z, c)
+    assert not model.diagnostics["importance"]
+    assert model.diagnostics["pareto_k"] > 0.7
+    draws = np.asarray(model.posterior.points)
+    assert np.all(draws[:, 2] * Z.min() >= 0) and np.all(draws[:, 2] > 0)
 
 
 def test_an_additive_hazards_default_prior_does_not_depend_on_the_clock():
@@ -1054,3 +1091,29 @@ def test_a_strong_prior_far_from_the_estimate_is_the_brute_force_posterior():
         got = np.ravel(t.to_phi(np.array([lo, med, hi])))
         width = 2 * stats.norm.ppf(0.975) * sd[j]
         np.testing.assert_allclose(got, ref, atol=0.1 * width)
+
+
+def test_a_refusal_names_only_what_exists():
+    """Principle 22: a refusal names what to use instead, so what it
+    names must exist. A family ``fit_bayes`` does not cover was told to
+    use ``surpyval.bayes.from_draws``, which is not a function (draws are
+    brought by ``BayesianParametric.from_draws``, for a life
+    distribution only). Every dotted ``surpyval`` name in the module's
+    messages resolves."""
+    import importlib
+    import inspect
+    import re
+
+    import surpyval.bayes.regression as module
+    from surpyval.bayes.engines import laplace
+
+    for source in (inspect.getsource(module), inspect.getsource(laplace)):
+        text = re.sub(r'"\s*\n\s*f?"', "", source)
+        for name in set(re.findall(r"surpyval(?:\.\w+)+", text)):
+            parts = name.split(".")
+            obj = importlib.import_module(parts[0])
+            for k, part in enumerate(parts[1:], start=1):
+                if hasattr(obj, part):
+                    obj = getattr(obj, part)
+                else:
+                    obj = importlib.import_module(".".join(parts[: k + 1]))

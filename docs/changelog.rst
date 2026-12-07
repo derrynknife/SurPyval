@@ -1,6 +1,5 @@
 Changelog
-=========
-
+==
 v0.33 (unreleased)
 ------------------
 
@@ -33,6 +32,20 @@ v0.33 (unreleased)
   survive (a cumulative hazard of 0 where it is ``exp(eta + beta'z)``),
   at parameters far from any fit: no fitted model, bound or prediction
   changes, but a search over the parameters could run off to them.
+- ``RoystonParmar.fit_from_df(frame, x_col=..., df=2)`` sets the spline's
+  degrees of freedom, as ``fit(x, df=2)`` does; it raised a
+  ``TypeError``, because the DataFrame argument is also named ``df``.
+  In the ``fit_from_df`` of the distributions and the non-parametric
+  estimators the DataFrame is now the first argument by position, and
+  a keyword ``df`` is passed to ``fit`` when the DataFrame is given
+  first; ``fit_from_df(df=frame, ...)`` works as before.
+- The refusals of ``fit_bayes`` on a regression named
+  ``surpyval.bayes.from_draws``, which does not exist (another
+  sampler's draws are brought by ``BayesianParametric.from_draws``, for
+  a life distribution only). A family that is not covered, and an
+  additive hazards fit that cannot be approximated, now name the
+  maximum-likelihood ``fit`` and its bounds, with what they named
+  before (priors, a proportional hazards fit).
 
 v0.32 (6 December 2026)
 -----------------------
@@ -6830,14 +6843,11 @@ are all optional. What can look different:
   difference between a generalised renewal model's standard errors fitted
   in months and in another unit (the test data of the unit checks):
 
-  ======== ========== ==========
-  Unit     Before     After
-  ======== ========== ==========
-  hours    9.4e-8     2.1e-8
+  ======== ========== ===  Unit     Before     After
+  ======== ========== ===  hours    9.4e-8     2.1e-8
   seconds  3.9e-7     6.1e-8
   years    2.4e-7     6.3e-9
-  ======== ========== ==========
-
+  ======== ========== ===
   Against the closed-form Hessian of a power-law process, the standard
   errors are within 2e-9 from years to hours as before and within 4.4e-7
   in seconds (8.3e-9 before). Example: a generalised renewal model in
@@ -7364,10 +7374,8 @@ are all optional. What can look different:
   ``hf`` from the fit in the data's own units, in millionths / seconds /
   years / a million units (``!``: the fit warned):
 
-  =========================== =============================== =============================
-  Model                       Before                          After
-  =========================== =============================== =============================
-  ``WeibullJointPH``          2e-15 / 1! / 6e-15 / 1!         4e-15 / 7e-15 / 2e-15 / 1e-14
+  =========================== =============================== ======================  Model                       Before                          After
+  =========================== =============================== ======================  ``WeibullJointPH``          2e-15 / 1! / 6e-15 / 1!         4e-15 / 7e-15 / 2e-15 / 1e-14
   Joint, value and slope      2e-14 / 9! / 4e-15 / 0.2!       4e-14 / 5e-14 / 5e-14 / 5e-15
   ``LogNormalAH``             1 / 5e-08 / 8e-07 / 5e-08       8e-07 / 8e-07 / 7e-07 / 8e-07
   ``NormalAH``                0.6! / 2e-07 / 2e-07 / 5e-07!   3e-07 / 8e-06 / 1e-07 / 8e-06
@@ -7378,8 +7386,7 @@ are all optional. What can look different:
   ``NormalDistributional``    1e-05! / 2e-05 / 1e-05 / 3!     3e-06 / 5e-06 / 1e-05 / 2e-05
   ``HPP``                     1! / 3e-13 / 1! / 1e7!          9e-16 / 3e-16 / 3e-16 / 2e-15
   ``GammaProcess`` ``hf``     0.01 / 2e-05 / 0.01 / 2e-05     2e-05 / 2e-05 / 2e-05 / 2e-05
-  =========================== =============================== =============================
-
+  =========================== =============================== ======================
   In the data's own units the likelihood at the answer is unchanged to
   1e-12. The changed searches stop elsewhere along flat directions
   within their tolerance. Largest change in a parameter on the test
@@ -7420,14 +7427,11 @@ are all optional. What can look different:
   refits), the average coverage of each size's 16 bounds moved, at 90% /
   95%:
 
-  =========  ===============  ===============
-  Units      before           now
-  =========  ===============  ===============
-  30         0.868 / 0.918    0.880 / 0.930
+  =========  ===============  ========  Units      before           now
+  =========  ===============  ========  30         0.868 / 0.918    0.880 / 0.930
   100        0.879 / 0.934    0.891 / 0.947
   300        0.878 / 0.938    0.888 / 0.946
-  =========  ===============  ===============
-
+  =========  ===============  ========
   On 8,000 simulated data sets of 300 Weibull units (an independent
   implementation of the same bootstrap), the 90% / 95% intervals covered
   89.0% / 94.0% with the old rule and 90.0% / 95.0% with the new one. The
@@ -15787,16 +15791,13 @@ v0.19.0 (4 August 2026)
   Rescaling beats every one of them, and is faster than the tolerance it
   replaces:
 
-  ==============================================  ==========  ==========
-  scale-equivariance of ``se`` (8 distributions)  relative    rescaled
+  ==============================================  ==========  ===  scale-equivariance of ``se`` (8 distributions)  relative    rescaled
                                                   ``gtol``    problem
-  ==============================================  ==========  ==========
-  worst deviation                                 1.6e-3      2.0e-5
+  ==============================================  ==========  ===  worst deviation                                 1.6e-3      2.0e-5
   cases above 1e-5                                1 of 16     1 of 16
   Weibull n=1e5, 30% censored, scale 1            0.163s      0.153s
   Weibull n=1e5, 60% censored, scale 1e6          0.250s      0.119s
-  ==============================================  ==========  ==========
-
+  ==============================================  ==========  ===
   Rescaling the parameters alone reaches 2.8e-8 on the first row, better
   than the 2.0e-5 above, but is the version that leaves BFGS failing at
   large ``n``: those two censored fits take 0.370s and 0.590s under it.
@@ -15873,10 +15874,8 @@ v0.19.0 (4 August 2026)
 
   Wall clock, Efron ties, 40% censored, against ``lifelines``:
 
-  ===========  ======  =========  ========  ===========
-  n            p       before     after     lifelines
-  ===========  ======  =========  ========  ===========
-  500          2       0.038s     0.012s    0.060s
+  ===========  ======  =========  ========  ====  n            p       before     after     lifelines
+  ===========  ======  =========  ========  ====  500          2       0.038s     0.012s    0.060s
   2 000        2       0.146s     0.024s    0.146s
   10 000       2       0.890s     0.105s    0.619s
   50 000       2       5.71s      0.663s    3.13s
@@ -15884,8 +15883,7 @@ v0.19.0 (4 August 2026)
   50 000       5       7.57s      2.01s     3.18s
   2 000        10      0.378s     0.107s    0.164s
   50 000       10      15.39s     8.31s     4.03s
-  ===========  ======  =========  ========  ===========
-
+  ===========  ======  =========  ========  ====
   Heavily tied event times — dates, rounded durations — gain the most:
   n=20 000 with five covariates goes from 1.91s to 0.33s. Breslow, which
   shares ``_GroupBy`` and the einsum hoist, improves alongside it. The
@@ -16120,16 +16118,13 @@ v0.19.0 (4 August 2026)
   collapsed 360 CDF evaluations per likelihood call to one in the test
   case, and the likelihood is called hundreds of times per fit.
 
-  ==============================  ==========  =========
-  fit                             before      after
-  ==============================  ==========  =========
-  plain                           0.014s      0.015s
+  ==============================  ==========  ==  fit                             before      after
+  ==============================  ==========  ==  plain                           0.014s      0.015s
   left truncated                  1.398s      0.022s
   ``tl = 0`` (a no-op)            1.362s      0.041s
   right truncated                 1.344s      0.024s
   both bounds finite              0.019s      0.025s
-  ==============================  ==========  =========
-
+  ==============================  ==========  ==
   Fitted results are unchanged: all 330 reference fits across thirteen
   distributions and five methods are bit-identical, and BFGS now wins
   every truncated fit where Nelder-Mead used to.
@@ -16341,16 +16336,13 @@ v0.18.0 (2 August 2026)
   likelihood estimator attaining the maximum likelihood, which was not
   checkable before:
 
-  ===========  ==========
-  method       ``neg_ll``
-  ===========  ==========
-  MLE          1466.3254
+  ===========  ===  method       ``neg_ll``
+  ===========  ===  MLE          1466.3254
   MPS          1466.3865
   MOM          1466.3979
   MSE          1466.6759
   MPP          1470.7119
-  ===========  ==========
-
+  ===========  ===
 - **MSE and MPS fits try BFGS before Newton-CG, and are several times
   faster for it.** Both go through a shared fallback that reached for
   Newton-CG first, which needs a hessian. Building one is
@@ -16409,15 +16401,12 @@ v0.18.0 (2 August 2026)
   ordinal within its own item bounds the window, which is what stops one
   item's history leaking into the next.
 
-  =========================  ==========  ==========
-  fit                        before      after
-  =========================  ==========  ==========
-  35 items x 6 events        2.11 s      0.07 s
+  =========================  ==========  ===  fit                        before      after
+  =========================  ==========  ===  35 items x 6 events        2.11 s      0.07 s
   250 items x 8 events       19.02 s     0.12 s
   Cramer-von Mises, 10 boot  24.16 s     1.71 s
   1000 items x 10 events     ~80 s       0.53 s
-  =========================  ==========  ==========
-
+  =========================  ==========  ===
   Results are unchanged to floating point: over 312 captured values --
   the reduction helper across memory regimes, the objective on a fixed
   parameter grid, fitted parameters and the rescaled-increment
