@@ -6,6 +6,22 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``fit_bayes`` and ``fit_bayes_from_df`` on the parametric
+  proportional odds and additive hazards regressions (``WeibullPO``,
+  ``ExponentialAH`` and the other baselines), on the Laplace engine, as
+  the proportional hazards and accelerated failure time fits: priors on
+  the baseline and the coefficients, credible intervals, the predictive
+  functions at covariates. They refused before, naming ``fit``. A
+  proportional odds coefficient with no prior gets the regressions'
+  default, ``Normal(0, 2.5 / sd)`` on the log odds ratio. An additive
+  hazards coefficient is a hazard per unit of its covariate, so its
+  default is ``Normal(0, 2.5 r / sd)`` with ``r`` the data's failures
+  per unit of time at risk, the same whatever the unit of time. An
+  additive hazards fit's draws are always reweighted by the exact
+  posterior, so that none with a negative hazard at a row of the data
+  counts. One whose maximum is on the edge of its support (the hazard 0
+  at an observation) is refused, as no normal can be put there, naming
+  a proportional hazards fit.
 - A semi-Markov Cox model: ``MultiStateProportionalHazards.fit(...,
   clock="reset")`` (and ``fit_from_df``) fits the Cox model of each
   transition on the time spent in its state, for a process that starts
@@ -31,6 +47,23 @@ v0.33 (unreleased)
   default) and ``occupancy_se`` refuse there, naming it, as the sums
   have no closed-form standard error. ``method="lr"`` refuses on both
   clocks, saying why and what to use.
+
+**Fixed.**
+
+- ``RoystonParmar.fit_from_df(frame, x_col=..., df=2)`` sets the spline's
+  degrees of freedom, as ``fit(x, df=2)`` does; it raised a
+  ``TypeError``, because the DataFrame argument is also named ``df``.
+  In the ``fit_from_df`` of the distributions and the non-parametric
+  estimators the DataFrame is now the first argument by position, and
+  a keyword ``df`` is passed to ``fit`` when the DataFrame is given
+  first; ``fit_from_df(df=frame, ...)`` works as before.
+- The refusals of ``fit_bayes`` on a regression named
+  ``surpyval.bayes.from_draws``, which does not exist (another
+  sampler's draws are brought by ``BayesianParametric.from_draws``, for
+  a life distribution only). A family that is not covered, and an
+  additive hazards fit that cannot be approximated, now name the
+  maximum-likelihood ``fit`` and its bounds, with what they named
+  before (priors, a proportional hazards fit).
 
 v0.32 (6 December 2026)
 -----------------------
