@@ -151,8 +151,9 @@ from surpyval.utils.dataframe import (
 )
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.ipcw import (
+    censoring_factors,
     censoring_survival,
-    entry_distribution,
+    entry_factors,
     not_entered,
     step_at,
     step_left_limit,
@@ -1712,28 +1713,41 @@ def _entry_risk_sets(
     The weights need a row under observation across every time between a
     competing failure and a later event of interest. Where there is none
     (every row under observation at some time between them entered then,
-    or was censored then) ``G(x_i-) H(x_i-)`` is 0 and the weight is not
-    defined: refused, saying so.
+    or was censored then) a factor of ``G`` or ``H`` between them is 0
+    and the weight is not defined: refused, saying so.
+
+    A weight is a ratio, the product of the factors of ``G`` and of ``H``
+    at the times from ``x_i`` to before ``t``. So only the factors from
+    the first competing failure to before the last event time are kept
+    (the others cancel in every ratio; a factor of 0 among them, as
+    ``H``'s at the first entry time, would make it 0 / 0).
     """
-    g_times, g_vals = censoring_survival(x, c == 1, n, tl=tl)
-    h_times, h_vals = entry_distribution(x, tl, n)
-    weight_x = step_left_limit(
-        g_times, g_vals, x, before=1.0
-    ) * step_left_limit(h_times, h_vals, x, before=0.0)
     order = np.argsort(x, kind="mergesort")
     times, inv = np.unique(x[is_event], return_inverse=True)
     d = np.bincount(inv, weights=n[is_event], minlength=times.size)
     start = np.searchsorted(x[order], times, side="left")
-    weight_t = step_left_limit(
-        g_times, g_vals, times, before=1.0
-    ) * step_left_limit(h_times, h_vals, times, before=0.0)
     # Only a competing failure before the last event time is weighted.
-    weighted = is_competing & (x < (times[-1] if times.size else -np.inf))
-    broken = weighted & ~(weight_x > 0)
-    if broken.any():
-        raise observation_gap_error(float(np.min(x[broken])))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        competing_over_G = np.where(weighted, 1.0 / weight_x, 0.0)[order]
+    last = times[-1] if times.size else -np.inf
+    weighted = is_competing & (x < last)
+    first = np.min(x[weighted]) if weighted.any() else np.inf
+    g_times, g_factor = censoring_factors(x, c == 1, n, tl=tl)
+    h_times, h_factor = entry_factors(x, tl, n)
+    g_factor = np.where((g_times >= first) & (g_times < last), g_factor, 1.0)
+    h_factor = np.where((h_times >= first) & (h_times < last), h_factor, 1.0)
+    for at, factor in ((g_times, g_factor), (h_times, h_factor)):
+        if np.any(factor == 0):
+            raise observation_gap_error(float(at[factor == 0][0]))
+    g_vals = np.cumprod(g_factor)
+    h_all = np.cumprod(h_factor[::-1])[::-1]
+    h_vals = np.append(h_all[1:], 1.0)
+
+    def weight(at: npt.NDArray) -> npt.NDArray:
+        # G(t-) H(t-), up to the factors that cancel
+        return step_left_limit(
+            g_times, g_vals, at, before=1.0
+        ) * step_left_limit(h_times, h_vals, at, before=float(h_all[0]))
+
+    competing_over_G = np.where(weighted, 1.0 / weight(x), 0.0)[order]
     entry = tl[order]
     entry_order = np.argsort(entry, kind="mergesort")
     return _RiskSets(
@@ -1741,7 +1755,7 @@ def _entry_risk_sets(
         times,
         d,
         start,
-        weight_t,
+        weight(times),
         competing_over_G,
         entry,
         np.searchsorted(times, entry, side="right"),
@@ -1750,19 +1764,19 @@ def _entry_risk_sets(
     )
 
 
-def observation_gap_error(after: float) -> ValueError:
+def observation_gap_error(at: float) -> ValueError:
     """The refusal of a Fine-Gray fit with delayed entry whose weights
-    are not defined: no row is under observation across some time after
-    the competing failure at ``after``."""
+    are not defined: no row is under observation across the time ``at``,
+    which is between a competing failure and a later event of interest."""
     return ValueError(
-        "The Fine-Gray weights with delayed entry (`tl`) are not defined "
-        f"for the competing failure(s) from time {after:g}: at some later "
-        "time before an event of interest no item is under observation "
-        "that entered before it (every item there entered, or was "
-        "censored, at that time), so the censoring and entry "
-        "distributions cannot carry the failure across it. Fit the items "
-        "before and after that gap separately, or use the cause-specific "
-        "Cox model, CompetingRisksProportionalHazards.fit(x, Z, e, tl=tl)."
+        "The Fine-Gray weights with delayed entry (`tl`) are not defined: "
+        f"no item is under observation across time {at:g} (every item "
+        "there entered, or was censored, at that time), so the censoring "
+        "and entry distributions cannot carry the items that failed from "
+        "another cause before it to the events of interest after it. Fit "
+        "the items before and after that gap separately, or use the "
+        "cause-specific Cox model, CompetingRisksProportionalHazards.fit("
+        "x, Z, e, tl=tl)."
     )
 
 

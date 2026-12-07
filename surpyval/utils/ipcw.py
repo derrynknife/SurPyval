@@ -94,6 +94,20 @@ def censoring_survival(
     >>> censoring_survival(x, censored, tl=tl)[1]  # 1 - 1/2 at t = 2
     array([1. , 0.5, 0.5])
     """
+    times, factor = censoring_factors(x, censored, n, ties, tl)
+    return times, np.cumprod(factor)
+
+
+def censoring_factors(
+    x: npt.NDArray,
+    censored: npt.NDArray,
+    n: "npt.NDArray | None" = None,
+    ties: str = "censoring_first",
+    tl: "npt.NDArray | None" = None,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The distinct times and the factor of :func:`censoring_survival` at
+    each, ``1 - (censored there) / (at risk there)``: ``G`` is their
+    cumulative product."""
     check_option("ties", ties, ("censoring_first", "events_first"))
     x = np.asarray(x, dtype=float)
     censored = np.asarray(censored, dtype=bool)
@@ -136,7 +150,7 @@ def censoring_survival(
     )
     if tl is not None:
         factor = np.where(emptied, 0.0, factor)
-    return times, np.cumprod(factor)
+    return times, factor
 
 
 def not_entered(
@@ -195,6 +209,19 @@ def entry_distribution(
     >>> entry_distribution(x, tl)
     (array([0., 2.]), array([0.66666667, 1.        ]))
     """
+    times, factor = entry_factors(x, tl, n)
+    # H at each entry time: the product of the later factors.
+    return times, np.append(np.cumprod(factor[::-1])[::-1][1:], 1.0)
+
+
+def entry_factors(
+    x: npt.NDArray,
+    tl: npt.NDArray,
+    n: "npt.NDArray | None" = None,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The distinct entry times and the factor of
+    :func:`entry_distribution` at each, ``1 - d_L(s) / Y_L(s)``: ``H(t)``
+    is the product of those at the entry times after ``t``."""
     x = np.asarray(x, dtype=float)
     tl = np.asarray(tl, dtype=float)
     if n is None:
@@ -220,10 +247,7 @@ def entry_distribution(
     factor = np.divide(
         earlier, at_risk, out=np.ones(times.size), where=at_risk > 0
     )
-    factor = np.where(rows_earlier > 0, factor, 0.0)
-    # H at each entry time: the product of the later factors.
-    values = np.append(np.cumprod(factor[::-1])[::-1][1:], 1.0)
-    return times, values
+    return times, np.where(rows_earlier > 0, factor, 0.0)
 
 
 def step_at(
