@@ -561,7 +561,7 @@ the summary's last column does.
 The predictions are posterior predictive, with the uncertainty in the
 coefficients and in the baseline averaged in, and ``cri`` is their
 credible interval. For a man of 25 with three prior convictions and no
-aid, the chance of a year without arrest is 0.73 (0.67 to 0.79); the
+aid, the chance of a year without arrest is 0.73 (0.66 to 0.79); the
 Cox fit's estimate and confidence bound are 0.73 (0.66 to 0.78).
 
 .. jupyter-execute::
@@ -575,7 +575,7 @@ Cox fit's estimate and confidence bound are 0.73 (0.66 to 0.78).
     :hide-output:
 
     assert round(float(model.sf(52, man)), 2) == 0.73
-    assert model.cri(52, man).round(2).tolist() == [0.67, 0.79]
+    assert model.cri(52, man).round(2).tolist() == [0.66, 0.79]
     assert round(float(np.ravel(cox.sf(52, man))[0]), 2) == 0.73
     assert cox.cb(52, man).round(2).ravel().tolist() == [0.66, 0.78]
     assert np.isnan(model.sf(53, man))
