@@ -11,7 +11,10 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.multistate._entry import refuses_surpyval_data
+from surpyval.multistate._entry import (
+    refuses_misclassification,
+    refuses_surpyval_data,
+)
 from surpyval.multistate.parametric import (
     ParametricMultiState,
     ParametricMultiStateRegression,
@@ -582,6 +585,7 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
 
     @classmethod
     @takes_unit
+    @refuses_misclassification
     def fit(
         cls,
         x: npt.ArrayLike,
@@ -671,6 +675,7 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
 
     @classmethod
     @takes_unit
+    @refuses_misclassification
     def fit_from_df(
         cls,
         df: Any,
@@ -884,6 +889,7 @@ class ParametricPanelMultiStateRegression(
 
     @classmethod
     @takes_unit
+    @refuses_misclassification
     @refuses_surpyval_data
     def fit(
         cls,
@@ -1019,6 +1025,7 @@ class ParametricPanelMultiStateRegression(
 
     @classmethod
     @takes_unit
+    @refuses_misclassification
     def fit_from_df(
         cls,
         df: Any,

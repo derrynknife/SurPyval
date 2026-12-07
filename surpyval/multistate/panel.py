@@ -22,6 +22,11 @@ happened (``obstype="exact"``).
 Covariates act on the log intensities (a proportional-intensities model,
 each transition with its own coefficients or one ``shared`` by all), and
 intensities may change at given times (piecewise constant, ``pci``).
+
+A visit may also record the wrong state (``misclassification``): the
+model is then a hidden Markov model, the true state moving as above and
+each visit a reading of it, and the likelihood sums over the true
+states too (:mod:`surpyval.multistate._hidden`).
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval._parameter_bounds import ParameterBoundsMixin
+from surpyval.multistate import _hidden as hmm
 from surpyval.multistate._base import check_bound_args, probability_bounds
 from surpyval.multistate._entry import refuses_surpyval_data
 from surpyval.multistate.transitions import TransitionMatrix
@@ -89,6 +95,10 @@ class _PanelData:
     censored: dict  # code -> tuple of states
     exact_entry: tuple
     cuts: tuple  # pci cut times (raw)
+    # (N,) bool: the row's ``s`` is a censoring code. With misclassified
+    # states a code states the true state (one of its set); a state's
+    # own label is a reading that may be wrong.
+    coded: npt.NDArray | None = None
 
     @property
     def size(self) -> int:
@@ -220,7 +230,12 @@ def _check_panel(
     censored: Any,
     exact_entry: Any,
     pci: Any,
+    hidden: bool = False,
 ) -> _PanelData:
+    """Check the visits. ``hidden`` is whether the states can be
+    misclassified: a unit's first row may then be a censoring code (the
+    model is not conditional on it), and a move timed exactly
+    (``obstype='exact'``) is refused."""
     import pandas as pd
 
     tm = _transition_matrix(transitions)
@@ -247,6 +262,7 @@ def _check_panel(
 
     K = tm.n_states
     obs = np.zeros((size, K), dtype=bool)
+    coded = np.zeros(size, dtype=bool)
     unknown = []
     for r, lab in enumerate(s_arr):
         try:
@@ -256,6 +272,7 @@ def _check_panel(
         if is_state:
             obs[r, tm._index[lab]] = True
         elif lab in cens:
+            coded[r] = True
             for st in cens[lab]:
                 obs[r, tm._index[st]] = True
         elif lab not in unknown:
@@ -292,6 +309,17 @@ def _check_panel(
             "which is not an absorbing state: an exactly timed entry from "
             "an unknown state is for a state the unit never leaves."
         )
+    if hidden and np.any(kind == _EXACT):
+        k = int(np.flatnonzero(kind == _EXACT)[0])
+        raise ValueError(
+            f"Row {k} has obstype 'exact' (a move seen when it happened), "
+            "which is not built with 'misclassification': a move timed "
+            "exactly is a statement about the true state, and a reading "
+            "that may be wrong cannot time one. Give the row as a "
+            "snapshot (obstype='panel'), use 'exact_entry' for an "
+            "absorbing state entered at a known time, or fit without "
+            "'misclassification'."
+        )
     wrong = (kind == _EXACT) & ~single
     if np.any(wrong):
         k = int(np.flatnonzero(wrong)[0])
@@ -327,7 +355,7 @@ def _check_panel(
     order = np.lexsort((x, unit))
     x, unit = x[order], unit[order]
     obs, kind, Zarr = obs[order], kind[order], Zarr[order]
-    single = single[order]
+    single, coded = single[order], coded[order]
     s_sorted = s_arr[order]
     dup = (unit[1:] == unit[:-1]) & (x[1:] == x[:-1])
     if np.any(dup):
@@ -337,7 +365,7 @@ def _check_panel(
             "give each visit once (one state per unit per time)."
         )
     first = np.r_[True, unit[1:] != unit[:-1]]
-    bad_first = first & ~single
+    bad_first = first & ~single & (not hidden)
     if np.any(bad_first):
         k = int(np.flatnonzero(bad_first)[0])
         raise ValueError(
@@ -359,6 +387,7 @@ def _check_panel(
         censored=cens,
         exact_entry=entry,
         cuts=cuts,
+        coded=coded,
     )
 
 
@@ -611,10 +640,16 @@ class _Likelihood:
     recursion over each unit's visits."""
 
     def __init__(
-        self, data: _PanelData, engine: _Engine, U: npt.NDArray, scale: float
+        self,
+        data: _PanelData,
+        engine: _Engine,
+        U: npt.NDArray,
+        scale: float,
+        hidden: hmm.Hidden | None = None,
     ):
         rows = data.intervals()
         self.engine = engine
+        self.hidden = hidden
         self.t0 = data.x[rows - 1] / scale
         self.t1 = data.x[rows] / scale
         self.U = U[rows - 1]
@@ -636,20 +671,111 @@ class _Likelihood:
         self._cache: dict = {}
         self._hess: dict = {}
         self._scores: tuple = (None, None)
+        if hidden is not None:
+            # a row that is a reading (its recorded state's column of the
+            # misclassification matrix), or -1 where it states the true
+            # state: a censoring code, or an exactly timed entry
+            coded = (
+                np.zeros(data.size, dtype=bool)
+                if data.coded is None
+                else data.coded
+            )
+            read = np.where(
+                coded | (data.kind == _ENTRY), -1, np.argmax(data.obs, axis=1)
+            )
+            self.read, self.read0 = read[rows], read[firsts]
+
+    @property
+    def n_params(self) -> int:
+        """The length of the search vector."""
+        extra = 0 if self.hidden is None else self.hidden.n
+        return self.engine.layout.P + extra
+
+    def _hidden_parts(self, theta: npt.NDArray, deriv: bool) -> tuple:
+        """The emissions of the gaps' rows and of the first rows, and the
+        initial probabilities, with their derivatives by the hidden
+        parameters."""
+        hd = self.hidden
+        assert hd is not None
+        eta_e, eta_pi = hd.split(theta[self.engine.layout.P :])
+        E, dE = hd.emission(eta_e)
+        pi, dpi = hd.initial(eta_pi)
+        dE_ = dE if deriv else None
+        emit, demit = hmm.emissions(E, dE_, self.read, self.emit)
+        e0, de0 = hmm.emissions(E, dE_, self.read0, self.alpha0)
+        return emit, demit, e0, de0, pi, dpi
 
     def unit_loglik(self, theta: npt.NDArray) -> npt.NDArray:
+        Pq = self.engine.layout.P
         M, _ = self.engine.gaps(
-            theta, self.U, self.t0, self.t1, self.kind, deriv=False
+            theta[:Pq], self.U, self.t0, self.t1, self.kind, deriv=False
         )
         alpha = self.alpha0.copy()
+        emit = self.emit
         ll = np.zeros(self.n_units)
         with np.errstate(divide="ignore", invalid="ignore"):
+            if self.hidden is not None:
+                emit, _, e0, _, pi, _ = self._hidden_parts(theta, False)
+                alpha = pi * e0
+                c = alpha.sum(axis=1)
+                ll += np.log(c)
+                alpha = alpha / c[:, None]
             for idx, u in self.layers:
-                v = np.matmul(alpha[u][:, None], M[idx])[:, 0] * self.emit[idx]
+                v = np.matmul(alpha[u][:, None], M[idx])[:, 0] * emit[idx]
                 c = v.sum(axis=1)
                 ll[u] += np.log(c)
                 alpha[u] = v / c[:, None]
         return ll
+
+    def _call_hidden(self, theta: npt.NDArray, deriv: bool) -> tuple:
+        """The forward algorithm over the hidden states: the
+        log-likelihood and each unit's score by every parameter (the
+        intensities' part, the misclassification probabilities' logits,
+        the initial probabilities' logits)."""
+        hd = self.hidden
+        assert hd is not None
+        Pq = self.engine.layout.P
+        P = Pq + hd.n
+        e_end = Pq + hd.n_e
+        M, dM = self.engine.gaps(
+            theta[:Pq], self.U, self.t0, self.t1, self.kind, deriv=deriv
+        )
+        emit, demit, e0, de0, pi, dpi = self._hidden_parts(theta, deriv)
+        v = pi * e0
+        c = v.sum(axis=1)
+        ll = float(np.sum(np.log(c)))
+        alpha = v / c[:, None]
+        scores: Any = None
+        if deriv:
+            dv = np.zeros((self.n_units, P, alpha.shape[1]))
+            dv[:, Pq:e_end] = pi * de0
+            dv[:, e_end:] = dpi[None] * e0[:, None, :]
+            dc = dv.sum(axis=2)
+            scores = dc / c[:, None]
+            dalpha = (
+                dv / c[:, None, None] - alpha[:, None, :] * scores[:, :, None]
+            )
+        for idx, u in self.layers:
+            e = emit[idx]
+            a = alpha[u]
+            w = np.matmul(a[:, None], M[idx])[:, 0]
+            v = w * e
+            c = v.sum(axis=1)
+            ll += float(np.sum(np.log(c)))
+            a_new = v / c[:, None]
+            if deriv:
+                dw = np.matmul(dalpha[u], M[idx])
+                dw[:, :Pq] += np.matmul(a[:, None, None, :], dM[idx])[:, :, 0]
+                dv = dw * e[:, None, :]
+                dv[:, Pq:e_end] += w[:, None, :] * demit[idx]
+                dc = dv.sum(axis=2)
+                scores[u] += dc / c[:, None]
+                dalpha[u] = (
+                    dv / c[:, None, None]
+                    - a_new[:, None, :] * (dc / c[:, None])[:, :, None]
+                )
+            alpha[u] = a_new
+        return ll, scores
 
     def __call__(self, theta: npt.NDArray, deriv: bool = True) -> tuple:
         theta = np.asarray(theta, dtype=float)
@@ -657,6 +783,18 @@ class _Likelihood:
         if key in self._cache:
             return self._cache[key]
         P = self.engine.layout.P
+        if self.hidden is not None:
+            with np.errstate(all="ignore"):
+                ll, unit_scores = self._call_hidden(theta, deriv)
+            g = np.zeros(self.n_params)
+            if deriv:
+                g = unit_scores.sum(axis=0)
+                self._scores = (theta.tobytes(), unit_scores)
+            out = (-ll if np.isfinite(ll) else np.inf, -g if deriv else None)
+            if len(self._cache) > 8:
+                self._cache.clear()
+            self._cache[key] = out
+            return out
         with np.errstate(all="ignore"):
             M, dM = self.engine.gaps(
                 theta, self.U, self.t0, self.t1, self.kind, deriv=deriv
@@ -782,6 +920,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     #: The number of gaps between visits (the likelihood's factors).
     n_obs: int
 
+    #: The misclassification structure and the initial probabilities
+    #: (None where every visit records the true state).
+    _hidden: hmm.Hidden | None = None
     _theta: npt.NDArray
     _cov_theta: npt.NDArray | None
     _neg_ll: float
@@ -800,6 +941,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         data: _PanelData,
         covariate_names: list,
         shared: Any,
+        hidden: hmm.Hidden | None = None,
     ) -> Any:
         from surpyval.univariate.parametric.fitters import (
             is_local_minimum,
@@ -855,12 +997,33 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         out._mean = mean[kept]
         out._sd = sd
         out._kept = kept
+        if hidden is not None:
+            hidden = _initial_support(hidden, data)
+        out._hidden = hidden
         out._setup()
         lik = out._likelihood()
 
-        theta0 = np.zeros(out._layout.P)
+        Pq = out._layout.P
+        theta0 = np.zeros(lik.n_params)
         theta0[: data.tm.n_transitions] = _crude_start(data, scale)
+        if hidden is not None:
+            firsts = data.obs[data.first_rows()].astype(float)
+            theta0[Pq:] = hidden.start(
+                (firsts / firsts.sum(axis=1, keepdims=True)).sum(axis=0)
+            )
         bad = ~np.isfinite(lik.unit_loglik(theta0))
+        if np.any(bad) and hidden is not None:
+            units = [data.ids[k] for k in np.flatnonzero(bad)[:5]]
+            raise ValueError(
+                f"{int(bad.sum())} unit(s) have visits the model cannot "
+                f"explain (the first: {units!r}): no path of true states "
+                "allowed by 'transitions', read as 'misclassification' "
+                "allows from a first state 'initial_probabilities' gives, "
+                "leads to their rows. Give the first states' "
+                "probabilities (initial_probabilities='estimate', or "
+                "values), allow the readings in 'misclassification' or "
+                "the moves in 'transitions', or correct the data."
+            )
         if np.any(bad):
             units = [data.ids[k] for k in np.flatnonzero(bad)[:5]]
             raise ValueError(
@@ -889,7 +1052,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         # units of the mean gap): one that runs to 0, or to infinity, for
         # some of the units has no finite maximum
         owner, _, _, period = _pieces(lik.t0, lik.t1, lik.engine.cuts)
-        logq = lik.engine.layout.design(lik.U[owner], period) @ theta
+        logq = lik.engine.layout.design(lik.U[owner], period) @ theta[:Pq]
         names = data.tm.transition_names()
         runaway = [
             names[h]
@@ -897,8 +1060,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             if np.min(logq[:, h]) < _RUNAWAY_LOG_Q
             or np.max(logq[:, h]) > -_RUNAWAY_LOG_Q
         ]
-        beta_runaway = np.abs(theta[H:]) > _RUNAWAY_BETA
-        if runaway or np.any(beta_runaway):
+        beta_runaway = np.abs(theta[H:Pq]) > _RUNAWAY_BETA
+        edge = [] if hidden is None else hidden.runaway(theta[Pq:])
+        if runaway or np.any(beta_runaway) or edge:
             maximum = "no finite maximum"
         else:
             with np.errstate(all="ignore"), ignoring_warnings():
@@ -907,7 +1071,28 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 )
             if not ok:
                 maximum = "unverified"
-        if maximum == "no finite maximum":
+        if maximum == "no finite maximum" and edge and not runaway:
+            edges = ", ".join(repr(n) for n in edge)
+            fixes = []
+            if any("recorded as" in n for n in edge):
+                fixes.append(
+                    "leave the pair out of 'misclassification', or hold "
+                    "its probability at a value (a dict)"
+                )
+            if any("initial" in n for n in edge):
+                fixes.append("give 'initial_probabilities' as values")
+            warn_no_maximum(
+                (
+                    f"the probabilities {edges} run"
+                    if len(edge) > 1
+                    else f"the probability {edges} runs"
+                )
+                + " to 0: the likelihood keeps rising as it does",
+                "The estimates of those parameters, their standard errors "
+                "and bounds are meaningless",
+                "; ".join(fixes),
+            )
+        elif maximum == "no finite maximum":
             what = (
                 f"the intensity of {', '.join(runaway)} runs to 0 or to "
                 "infinity (for every unit, or for some covariate values or "
@@ -961,7 +1146,28 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             self._engine,
             self._standardise(self._data.Z),
             self._scale,
+            self._hidden,
         )
+
+    @property
+    def _n_params(self) -> int:
+        """The number of fitted parameters."""
+        extra = 0 if self._hidden is None else self._hidden.n
+        return self._layout.P + extra
+
+    @property
+    def _theta_q(self) -> npt.NDArray:
+        """The intensities' part of the search vector (log intensities,
+        coefficients, period effects)."""
+        return self._theta[: self._layout.P]
+
+    def _pad(self, g: npt.NDArray) -> npt.NDArray:
+        """A gradient by the intensities' part, as one by every
+        parameter (0 for the hidden model's probabilities)."""
+        extra = self._n_params - self._layout.P
+        if not extra:
+            return g
+        return np.concatenate([g, np.zeros(g.shape[:-1] + (extra,))], axis=-1)
 
     # -- parameters ---------------------------------------------------------
 
@@ -969,6 +1175,154 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     def states(self) -> tuple:
         """The states, in order."""
         return self.transitions.states
+
+    @property
+    def misclassification(self) -> tuple:
+        """The pairs ``(true state, recorded state)`` a visit can
+        confuse; empty where every visit records the true state."""
+        if self._hidden is None:
+            return ()
+        states = self.states
+        return tuple((states[r], states[o]) for r, o in self._hidden.pairs)
+
+    @property
+    def initial_probabilities(self) -> npt.NDArray:
+        """The probability of each state at a unit's first visit, in the
+        order of :attr:`states`, and the default start of a prediction.
+        With ``misclassification`` they are the model's (given, or
+        estimated); without, the model is conditional on each unit's
+        first state and these are the shares of the first states
+        seen."""
+        hd = self._hidden
+        if hd is None:
+            return self._p0
+        return hd.initial(self._theta[self._n_params - hd.n_pi :])[0]
+
+    def _needs_hidden(self, method: str) -> hmm.Hidden:
+        if self._hidden is None:
+            raise ValueError(
+                f"{method} is for a model fitted with 'misclassification': "
+                "this one takes every visit's state as the true state, so "
+                "it has no misclassification probabilities."
+            )
+        return self._hidden
+
+    def misclassification_matrix(self) -> npt.NDArray:
+        """
+        The fitted misclassification matrix (``(K, K)``, rows summing
+        to 1): element ``[r, o]`` is the probability that a visit of a
+        unit truly in state ``r`` records state ``o`` (R ``msm``'s
+        ``ematrix.msm``). The diagonal is the probability of a correct
+        reading. Refused for a model fitted without
+        ``misclassification``.
+
+        Examples
+        --------
+        >>> from surpyval.multistate import PanelMultiState
+        >>> model = PanelMultiState.fit(
+        ...     x=[0, 1, 2, 3, 0, 1, 2, 0, 2, 3, 0, 1, 3],
+        ...     s=["ok", "ok", "worn", "failed", "ok", "worn", "ok",
+        ...        "ok", "worn", "failed", "ok", "ok", "worn"],
+        ...     i=[1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4],
+        ...     transitions=[("ok", "worn"), ("worn", "failed")],
+        ...     misclassification={("worn", "ok"): 0.1},
+        ... )
+        >>> model.misclassification_matrix()
+        array([[1. , 0. , 0. ],
+               [0.1, 0.9, 0. ],
+               [0. , 0. , 1. ]])
+        """
+        hd = self._needs_hidden("misclassification_matrix")
+        eta = self._theta[self._layout.P :]
+        return hd.emission(hd.split(eta)[0])[0]
+
+    def misclassification_matrix_se(self) -> npt.NDArray:
+        """
+        The standard errors of :meth:`misclassification_matrix`, by the
+        delta method: 0 for a probability held at a value (and for a
+        state always read correctly), NaN where the information is
+        singular.
+
+        Examples
+        --------
+        >>> from surpyval.multistate import PanelMultiState
+        >>> model = PanelMultiState.fit(
+        ...     x=[0, 1, 2, 3, 0, 1, 2, 0, 2, 3, 0, 1, 3],
+        ...     s=["ok", "ok", "worn", "failed", "ok", "worn", "ok",
+        ...        "ok", "worn", "failed", "ok", "ok", "worn"],
+        ...     i=[1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4],
+        ...     transitions=[("ok", "worn"), ("worn", "failed")],
+        ...     misclassification={("worn", "ok"): 0.1},
+        ... )
+        >>> model.misclassification_matrix_se()
+        array([[0., 0., 0.],
+               [0., 0., 0.],
+               [0., 0., 0.]])
+        """
+        hd = self._needs_hidden("misclassification_matrix_se")
+        Pq = self._layout.P
+        _, dE = hd.emission(hd.split(self._theta[Pq:])[0])
+        K = self.transitions.n_states
+        if hd.n_e == 0:
+            return np.zeros((K, K))
+        if self._cov_theta is None:
+            return np.where(np.any(dE != 0, axis=0), np.nan, 0.0)
+        cov = self._cov_theta[Pq : Pq + hd.n_e, Pq : Pq + hd.n_e]
+        var = np.einsum("akl,ab,bkl->kl", dE, cov, dE)
+        return np.sqrt(np.maximum(var, 0.0))
+
+    def viterbi(self) -> Any:
+        """
+        The most likely path of true states behind each unit's rows, by
+        the Viterbi algorithm (R ``msm``'s ``viterbi.msm``): the one
+        sequence of states at the unit's visits with the highest
+        probability given everything recorded for it, under the fitted
+        model.
+
+        With ``misclassification`` it says where a recorded state was
+        probably a misreading. Without, a visit's state is the truth and
+        the path only fills in the visits that saw a set of states
+        (``censored``).
+
+        Returns
+        -------
+        pandas.DataFrame
+            One row per visit, sorted by unit and time: the unit ``i``,
+            the time ``x``, what was recorded ``s`` and the most likely
+            true ``state``.
+
+        Examples
+        --------
+        >>> from surpyval.multistate import PanelMultiState
+        >>> model = PanelMultiState.fit(
+        ...     x=[0, 1, 2, 3, 0, 1, 2, 0, 2, 3, 0, 1, 3],
+        ...     s=["ok", "ok", "worn", "failed", "ok", "worn", "ok",
+        ...        "ok", "worn", "failed", "ok", "ok", "worn"],
+        ...     i=[1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4],
+        ...     transitions=[("ok", "worn"), ("worn", "failed")],
+        ...     misclassification={("worn", "ok"): 0.1},
+        ... )
+        >>> model.viterbi()[4:7]
+           i    x     s state
+        4  2  0.0    ok    ok
+        5  2  1.0  worn  worn
+        6  2  2.0    ok  worn
+        """
+        import pandas as pd
+
+        d = self._data
+        lik = self._likelihood()
+        path = _viterbi(lik, self._theta)
+        states = np.empty(len(self.states), dtype=object)
+        states[:] = list(self.states)
+        return pd.DataFrame(
+            {
+                "i": [d.ids[u] for u in d.unit],
+                "x": d.x,
+                "s": d.labels,
+                "state": states[path],
+            }
+        )
 
     def _reported_map(self) -> tuple[npt.NDArray, npt.NDArray]:
         """``(A, b)``: the reported parameters on their log / coefficient
@@ -990,7 +1344,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
 
     def _phi(self, theta: npt.NDArray | None = None) -> npt.NDArray:
         A, b = self._reported_map()
-        return A @ (self._theta if theta is None else theta) + b
+        return A @ (self._theta_q if theta is None else theta) + b
 
     @property
     def params(self) -> npt.NDArray:
@@ -1001,7 +1355,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         period's log intensity ratios."""
         phi = self._phi()
         H = self._layout.H
-        return np.r_[np.exp(phi[:H]), phi[H:]]
+        out = np.r_[np.exp(phi[:H]), phi[H:]]
+        if self._hidden is not None:
+            eta = self._theta[self._layout.P :]
+            out = np.r_[out, self._hidden.reported(eta)]
+        return out
 
     @property
     def parameter_names(self) -> list[str]:
@@ -1021,6 +1379,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         for k in range(1, L.n_periods):
             hi = cuts[k] if k < len(cuts) else np.inf
             out += [f"{t}: period [{cuts[k - 1]:g}, {hi:g})" for t in names]
+        if self._hidden is not None:
+            out += self._hidden.names()
         return out
 
     @property
@@ -1038,6 +1398,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         H = self._layout.H
         J = A.copy()
         J[:H] *= np.exp(self._phi()[:H])[:, None]
+        if self._hidden is not None:
+            from scipy.linalg import block_diag
+
+            Pq = self._layout.P
+            J = block_diag(J, self._hidden.jacobian(self._theta[Pq:]))
         return J
 
     def covariance(self) -> npt.NDArray:
@@ -1048,7 +1413,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         reported parameters by the delta method. NaN where the
         information is singular.
         """
-        P = self._layout.P
+        P = self._n_params
         if self._cov_theta is None:
             return np.full((P, P), np.nan)
         J = self._jacobian()
@@ -1062,7 +1427,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
 
     def _parameter_bounds(self) -> list[tuple]:
         H = self._layout.H
-        return [(0, None)] * H + [(None, None)] * (self._layout.P - H)
+        return (
+            [(0, None)] * H
+            + [(None, None)] * (self._layout.P - H)
+            + [(0, 1)] * (self._n_params - self._layout.P)
+        )
 
     def _index(self, name: str) -> int:
         names = self.parameter_names
@@ -1111,6 +1480,15 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         if k < self._layout.H:
             rel = se / est
             lower, upper = est * np.exp(-z * rel), est * np.exp(z * rel)
+        elif k >= self._layout.P:
+            # a probability: on the logit scale, inside (0, 1)
+            from scipy.special import expit, logit
+
+            with np.errstate(divide="ignore", invalid="ignore"):
+                centre = logit(est)
+                half = z * se / (est * (1.0 - est))
+                lower = float(expit(centre - half))
+                upper = float(expit(centre + half))
         else:
             lower, upper = est - z * se, est + z * se
         if bound == "lower":
@@ -1148,7 +1526,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         for k, name in enumerate(names):
             lo, hi = self.param_cb(name, alpha_ci)
             est = float(self.params[k])
-            ratio = (np.nan,) * 3 if k < H else tuple(np.exp([est, lo, hi]))
+            effect = H <= k < self._layout.P
+            ratio = tuple(np.exp([est, lo, hi])) if effect else (np.nan,) * 3
             rows.append(
                 (est, float(self.standard_errors()[k]), lo, hi) + ratio
             )
@@ -1175,19 +1554,22 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         import copy
 
         values = np.asarray(params, dtype=float).ravel()
-        P = self._layout.P
+        P = self._n_params
         if values.size != P:
             raise ValueError(
                 f"params holds {P} values, {self.parameter_names}; got "
                 f"{values.size}."
             )
         H = self._layout.H
+        Pq = self._layout.P
         if np.any(values[:H] <= 0):
             raise ValueError("The intensities in params must be positive.")
-        phi = np.r_[np.log(values[:H]), values[H:]]
+        phi = np.r_[np.log(values[:H]), values[H:Pq]]
         A, b = self._reported_map()
         out = copy.copy(self)
         out._theta = np.linalg.solve(A, phi - b)
+        if self._hidden is not None:
+            out._theta = np.r_[out._theta, self._hidden.eta_of(values[Pq:])]
         return out
 
     def neg_ll(self) -> float:
@@ -1202,19 +1584,19 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
 
     def aic(self) -> float:
         """Akaike's information criterion, ``2 K + 2 neg_ll``."""
-        return float(2 * self._layout.P + 2 * self.neg_ll())
+        return float(2 * self._n_params + 2 * self.neg_ll())
 
     def bic(self) -> float:
         """The Bayesian information criterion, ``2 neg_ll + K ln(n)``,
         ``n`` the number of gaps between visits (:attr:`n_obs`)."""
-        return float(2 * self.neg_ll() + self._layout.P * np.log(self.n_obs))
+        return float(2 * self.neg_ll() + self._n_params * np.log(self.n_obs))
 
     def aic_c(self) -> float:
         """The small-sample corrected AIC, with the ``n`` of :meth:`bic`;
         ``nan`` where ``n <= K + 1``."""
         from surpyval.univariate.information_criteria import corrected_aic
 
-        return corrected_aic(self.aic(), self._layout.P, self.n_obs)
+        return corrected_aic(self.aic(), self._n_params, self.n_obs)
 
     # -- predictions --------------------------------------------------------
 
@@ -1231,7 +1613,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
 
     def _start_distribution(self, from_state: Any) -> npt.NDArray:
         if from_state is None:
-            return self._p0
+            return self.initial_probabilities
         p0 = np.zeros(self.transitions.n_states)
         p0[self.transitions.index(from_state)] = 1.0
         return p0
@@ -1246,7 +1628,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         of ``U`` each, with the derivatives by theta."""
         sc = self._scale
         t0 = np.full(times.size, s / sc)
-        return self._engine.gaps(self._theta, U, t0, times / sc, deriv=deriv)
+        return self._engine.gaps(self._theta_q, U, t0, times / sc, deriv=deriv)
 
     def _intensities(self, u: npt.NDArray, at: float) -> tuple:
         """The intensities (per unit time) for one standardised row and
@@ -1254,7 +1636,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         cuts = np.asarray(self.pci, dtype=float)
         period = np.array([np.searchsorted(cuts, at, side="right")])
         D = self._layout.design(u.reshape(1, -1), period)[0]
-        q = np.exp(D @ self._theta) / self._scale
+        q = np.exp(D @ self._theta_q) / self._scale
         return q, D
 
     def _matrix(self, u: npt.NDArray, at: float) -> npt.NDArray:
@@ -1291,7 +1673,12 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             return out
         if self._cov_theta is None:
             return out
-        G = np.einsum("k,npk->np", p0, dP[:, :, :, b])
+        G = self._pad(np.einsum("k,npk->np", p0, dP[:, :, :, b]))
+        hd = self._hidden
+        if from_state is None and hd is not None and hd.n_pi:
+            # the estimated initial probabilities' part
+            _, dpi = hd.initial(self._theta[self._n_params - hd.n_pi :])
+            G[:, self._n_params - hd.n_pi :] = P[:, :, b] @ dpi.T
         var = np.einsum("np,pq,nq->n", G, self._cov_theta, G)
         out[ok] = np.sqrt(np.maximum(var, 0.0))
         return out
@@ -1329,7 +1716,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         q, D = self._intensities(u, self.start)
         total = float(np.sum(q[leaving]))
         grad = -(q[leaving] @ D[leaving]) / total
-        return -np.log(total), grad
+        return -np.log(total), self._pad(grad)
 
     def _sojourn_cb(
         self, state: Any, rows: npt.NDArray, alpha_ci: float, bound: str
@@ -1382,6 +1769,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             "mean": self._mean.tolist(),
             "sd": self._sd.tolist(),
             "kept": self._kept.tolist(),
+            **({} if self._hidden is None else self._hidden.to_dict()),
             **maximum_entry(self.maximum),
         }
 
@@ -1392,6 +1780,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         )
 
         tm = TransitionMatrix.from_dict(model_dict["transitions"])
+        hidden = (
+            hmm.Hidden.from_dict(model_dict, tm)
+            if model_dict.get("misclassification") is not None
+            else None
+        )
         p = len(model_dict["covariate_names"])
         Z = (
             np.asarray(model_dict["Z"], dtype=float).reshape(-1, p)
@@ -1412,8 +1805,10 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             or None,
             [label_from_native(v) for v in model_dict["exact_entry"]] or None,
             model_dict["pci"] or None,
+            hidden=hidden is not None,
         )
         out = cls()
+        out._hidden = hidden
         out.transitions = tm
         out.covariate_names = list(model_dict["covariate_names"])
         out.shared = tuple(bool(v) for v in model_dict["shared"])
@@ -1446,13 +1841,26 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         ]
         for name, q in zip(tm.transition_names(), self.params):
             lines.append(f"    {name}: {q:.6g}")
-        if self._layout.P > self._layout.H:
+        H, Pq = self._layout.H, self._layout.P
+        if Pq > H:
             lines.append("Effects (log intensity ratios):")
-            for name, v in zip(
-                self.parameter_names[self._layout.H :],
-                self.params[self._layout.H :],
-            ):
+            for name, v in zip(self.parameter_names[H:Pq], self.params[H:Pq]):
                 lines.append(f"    {name}: {v:.6g}")
+        if self._hidden is not None:
+            E = self.misclassification_matrix()
+            lines.append(
+                "Misclassification probabilities (true state recorded as):"
+            )
+            for (r, o), held in zip(self._hidden.pairs, self._hidden.held):
+                note = "" if np.isnan(held) else " (held)"
+                lines.append(
+                    f"    {tm.states[r]} recorded as {tm.states[o]}: "
+                    f"{E[r, o]:.6g}{note}"
+                )
+            how = "estimated" if self._hidden.estimates_initial else "given"
+            lines.append(f"Initial state probabilities ({how}):")
+            for st, v in zip(tm.states, self.initial_probabilities):
+                lines.append(f"    {st}: {v:.6g}")
         lines.append(f"Log-likelihood: {self.log_likelihood:.6g}")
         return lines
 
@@ -1488,6 +1896,89 @@ def _shared_columns(shared: Any, names: list) -> tuple:
                 f"covariates are {names!r}."
             )
     return tuple(sorted(set(out)))
+
+
+def _initial_support(hidden: hmm.Hidden, data: _PanelData) -> Any:
+    """``hidden`` with its estimated initial probabilities kept to the
+    states some unit's first row could be a reading of: every other
+    state's is 0, as no first row gives it any likelihood."""
+    if not hidden.estimates_initial:
+        return hidden
+    firsts = data.first_rows()
+    coded = (
+        np.zeros(data.size, dtype=bool) if data.coded is None else data.coded
+    )
+    support = np.zeros(hidden.K, dtype=bool)
+    for k in firsts:
+        if coded[k] or data.kind[k] == _ENTRY:
+            support |= data.obs[k]
+        else:
+            support |= hidden.possible[:, int(np.argmax(data.obs[k]))]
+    return hidden.with_initial_support(support)
+
+
+def _hidden_model(
+    misclassification: Any,
+    initial_probabilities: Any,
+    tm: TransitionMatrix,
+    exact_entry: tuple,
+) -> hmm.Hidden | None:
+    """The hidden Markov structure a fit was asked for, or None."""
+    if misclassification is None:
+        if initial_probabilities is not None:
+            raise ValueError(
+                "'initial_probabilities' is for a model with "
+                "'misclassification': without it the model is conditional "
+                "on each unit's first state, which is seen, so the first "
+                "states' probabilities are not part of it. Leave it out, "
+                "or give 'misclassification'."
+            )
+        return None
+    pairs, held = hmm.check_misclassification(
+        misclassification, tm, exact_entry
+    )
+    initial = hmm.check_initial(initial_probabilities, tm)
+    if isinstance(initial, str):
+        K = tm.n_states
+        return hmm.Hidden(tm, pairs, held, np.zeros(K), np.arange(K))
+    return hmm.Hidden(tm, pairs, held, initial, ())
+
+
+def _viterbi(lik: _Likelihood, theta: npt.NDArray) -> npt.NDArray:
+    """The most likely true state at every row (sorted by unit and
+    time), as state indices: the forward pass keeps, for each state at a
+    visit, the probability of the best path to it and where that path
+    came from; the backward pass reads the best path off."""
+    Pq = lik.engine.layout.P
+    with np.errstate(all="ignore"):
+        M, _ = lik.engine.gaps(
+            theta[:Pq], lik.U, lik.t0, lik.t1, lik.kind, deriv=False
+        )
+        emit = lik.emit
+        delta = lik.alpha0.copy()
+        if lik.hidden is not None:
+            emit, _, e0, _, pi, _ = lik._hidden_parts(theta, False)
+            delta = pi * e0
+        delta = delta / delta.sum(axis=1, keepdims=True)
+        back = np.zeros((lik.n_obs, delta.shape[1]), dtype=np.intp)
+        for idx, u in lik.layers:
+            cand = delta[u][:, :, None] * M[idx]
+            back[idx] = np.argmax(cand, axis=1)
+            best = np.max(cand, axis=1) * emit[idx]
+            delta[u] = best / best.sum(axis=1, keepdims=True)
+    # rows: each unit's first row, then one per gap, in data order
+    n_rows = lik.n_units + lik.n_obs
+    path = np.zeros(n_rows, dtype=np.intp)
+    counts = np.zeros(lik.n_units, dtype=np.intp)
+    for _, u in lik.layers:
+        counts[u] += 1
+    first = np.cumsum(counts + 1) - (counts + 1)
+    path[first + counts] = np.argmax(delta, axis=1)
+    for j in range(len(lik.layers) - 1, -1, -1):
+        idx, u = lik.layers[j]
+        row = first[u] + j + 1
+        path[row - 1] = back[idx, path[row]]
+    return path
 
 
 def _scoring(lik: _Likelihood, theta: npt.NDArray) -> tuple:
@@ -1591,6 +2082,14 @@ class PanelMultiState(_PanelMultiStateBase):
     of being in each state later follow from :math:`P(t)`; their bounds
     come from the delta method over the intensities.
 
+    Where a visit can record the wrong state, ``misclassification``
+    names the pairs (true state, recorded state) it can confuse and the
+    model becomes a hidden Markov model (R ``msm``'s ``ematrix``): each
+    pair's probability is estimated with the intensities, the first
+    visit's true state is drawn from ``initial_probabilities``, and
+    :meth:`misclassification_matrix` and :meth:`viterbi` give the
+    fitted probabilities and the most likely true states.
+
     Call the class method ``PanelMultiState.fit`` (or ``fit_from_df``); it
     returns a fitted instance. For covariates on the intensities use
     :class:`PanelMultiStateRegression`.
@@ -1618,6 +2117,8 @@ class PanelMultiState(_PanelMultiStateBase):
         censored: dict | None = None,
         exact_entry: Any = None,
         pci: Any = None,
+        misclassification: Any = None,
+        initial_probabilities: Any = None,
     ) -> PanelMultiState:
         """
         Fit the transition intensities to the states seen at visits.
@@ -1656,6 +2157,24 @@ class PanelMultiState(_PanelMultiStateBase):
             Times at which every intensity changes (piecewise-constant
             intensities): each period after the first multiplies each
             transition's intensity by its own factor, estimated.
+        misclassification : list of (true, recorded) or dict, optional
+            The pairs of states a visit can confuse: a unit truly in
+            ``true`` may be recorded as ``recorded``, with a probability
+            that is estimated (a hidden Markov model, msm's
+            ``ematrix``). A dict ``{(true, recorded): probability}``
+            holds a pair's probability at the value given (``None`` to
+            estimate it). A state's own label in ``s`` is then a reading
+            that may be wrong, while a code of ``censored`` and an
+            ``exact_entry`` row state the true state (a code listing one
+            state marks a visit whose state is known for certain).
+            ``obstype='exact'`` rows are refused.
+        initial_probabilities : dict, array_like or 'estimate', optional
+            With ``misclassification``, the probability of each true
+            state at a unit's first visit (msm's ``initprobs``): by
+            default every unit is in the first state; a dict ``{state:
+            probability}`` or one value per state gives them; and
+            ``'estimate'`` estimates them (for the states some unit's
+            first row could be a reading of).
 
         Returns
         -------
@@ -1677,10 +2196,26 @@ class PanelMultiState(_PanelMultiStateBase):
         >>> model.occupancy(2.0, "failed", from_state="ok").round(3)
         np.float64(0.302)
         """
-        data = _check_panel(
-            x, s, i, None, obstype, transitions, censored, exact_entry, pci
+        tm = _transition_matrix(transitions)
+        hidden = _hidden_model(
+            misclassification,
+            initial_probabilities,
+            tm,
+            _check_exact_entry(exact_entry, tm),
         )
-        return cls._fit(data, [], None)
+        data = _check_panel(
+            x,
+            s,
+            i,
+            None,
+            obstype,
+            tm,
+            censored,
+            exact_entry,
+            pci,
+            hidden=hidden is not None,
+        )
+        return cls._fit(data, [], None, hidden)
 
     @classmethod
     @takes_unit
@@ -1695,6 +2230,8 @@ class PanelMultiState(_PanelMultiStateBase):
         censored: dict | None = None,
         exact_entry: Any = None,
         pci: Any = None,
+        misclassification: Any = None,
+        initial_probabilities: Any = None,
     ) -> PanelMultiState:
         """
         Fit the model to a DataFrame of visits, one row each; the columns
@@ -1735,6 +2272,8 @@ class PanelMultiState(_PanelMultiStateBase):
             censored=censored,
             exact_entry=exact_entry,
             pci=pci,
+            misclassification=misclassification,
+            initial_probabilities=initial_probabilities,
         )
 
     def intensity_matrix(self, at: float | None = None) -> npt.NDArray:
@@ -2033,6 +2572,8 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         exact_entry: Any = None,
         pci: Any = None,
         shared: Any = None,
+        misclassification: Any = None,
+        initial_probabilities: Any = None,
     ) -> PanelMultiStateRegression:
         """
         Fit the transition intensities and the covariates' effects on
@@ -2050,6 +2591,13 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         shared : str, int or list, optional
             Covariates (names or column numbers) whose one coefficient
             applies to every transition.
+        misclassification, initial_probabilities
+            As for :meth:`PanelMultiState.fit`: the states a visit can
+            confuse, and the first states' probabilities. The covariates
+            act on the intensities only: the misclassification and
+            initial probabilities are the same for every unit
+            (covariates on them, msm's ``misccovariates`` and
+            ``initcovariates``, are not built).
 
         Returns
         -------
@@ -2079,10 +2627,26 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
                 "Z is needed; without covariates use PanelMultiState."
             )
         _, names = _covariates(Z, int(np.size(x_arr)))
-        data = _check_panel(
-            x, s, i, Z, obstype, transitions, censored, exact_entry, pci
+        tm = _transition_matrix(transitions)
+        hidden = _hidden_model(
+            misclassification,
+            initial_probabilities,
+            tm,
+            _check_exact_entry(exact_entry, tm),
         )
-        return cls._fit(data, names, shared)
+        data = _check_panel(
+            x,
+            s,
+            i,
+            Z,
+            obstype,
+            tm,
+            censored,
+            exact_entry,
+            pci,
+            hidden=hidden is not None,
+        )
+        return cls._fit(data, names, shared, hidden)
 
     @classmethod
     @takes_unit
@@ -2099,6 +2663,8 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         exact_entry: Any = None,
         pci: Any = None,
         shared: Any = None,
+        misclassification: Any = None,
+        initial_probabilities: Any = None,
     ) -> PanelMultiStateRegression:
         """
         Fit the model to a DataFrame of visits; the columns are the
@@ -2148,6 +2714,8 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
             exact_entry=exact_entry,
             pci=pci,
             shared=shared,
+            misclassification=misclassification,
+            initial_probabilities=initial_probabilities,
         )
 
     @property

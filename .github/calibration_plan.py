@@ -387,6 +387,13 @@ _NAMED: tuple[Group, ...] = (
         ),
         workers="0",
     ),
+    # The hidden Markov (misclassification) panel model: 400 fits of 500
+    # units on every core.
+    Group(
+        "panel-multistate-misclassification",
+        (_c("test_coverage_multistate_panel_misclassification.py"),),
+        workers="0",
+    ),
     Group(
         "pool-cox",
         (
@@ -402,6 +409,13 @@ _NAMED: tuple[Group, ...] = (
             _c("test_coverage_multistate_cox.py"),
             _c("test_coverage_landmark.py"),
         ),
+        workers="0",
+    ),
+    # The reset-clock Cox model's bootstrap bounds: 200 replicates of
+    # 400 refits each, on every core (26 minutes on four, locally).
+    Group(
+        "multistate-cox-reset",
+        (_c("test_coverage_multistate_cox_reset.py"),),
         workers="0",
     ),
     Group(
