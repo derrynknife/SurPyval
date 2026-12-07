@@ -63,6 +63,7 @@ from surpyval.univariate.regression.regression_data import (
 from surpyval.utils._value_method import value_method
 from surpyval.utils.ipcw import step_at as _step
 from surpyval.utils.linalg import standard_errors_of
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     combined_maximum,
     maximum_entry,
@@ -114,6 +115,13 @@ def _check_interp(interp: str) -> None:
     check_option("interp", interp, ("step",))
 
 
+@refuses_fit_bayes(
+    "CompetingRisksProportionalHazards",
+    NO_FINITE_BASELINE,
+    "Use ParametricCompetingRisksRegression.fit_bayes, each cause's "
+    "hazard a parametric regression, with credible intervals on its "
+    "predictions at covariates.",
+)
 class CompetingRisksProportionalHazards(
     PenalisedModelMixin,
     CompetingRisksPartialEffectsMixin,

@@ -60,6 +60,7 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import bootstrap_quantile
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
@@ -965,6 +966,17 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         return "\n".join(lines)
 
 
+@refuses_fit_bayes(
+    "QuantileRegression",
+    (
+        "it minimises a check loss for one quantile, an estimating equation "
+        "and not the likelihood of a model of the data, so there is nothing "
+        "for a prior to multiply"
+    ),
+    "Use WeibullAFT.fit_bayes or LogNormalAFT.fit_bayes, an accelerated "
+    "failure time fit, whose quantile_cri(p, Z) is a credible interval "
+    "for the p quantile of life at covariates.",
+)
 class QuantileRegression_(FitterRepr):
     r"""
     Censored quantile regression: the quantiles of the time to an event,

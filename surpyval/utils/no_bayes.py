@@ -1,0 +1,102 @@
+"""A ``fit_bayes`` that refuses by name, for the families the Bayesian
+engines do not carry.
+
+Every Bayesian fit in SurPyval is priors times a likelihood of a fixed,
+finite set of parameters, turned into a posterior in closed form, on a
+grid or by the Laplace approximation (:mod:`surpyval.bayes`). A family
+with no such likelihood (a baseline hazard that is a step at every
+failure, an estimating equation that is not a likelihood) or one whose
+likelihood integrates unit-level random effects has no ``fit_bayes``.
+Asking one for it is refused with a ``ValueError`` that names the
+family, says why, and says what to use (principle 2), in place of
+Python's ``AttributeError``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any, TypeVar
+
+T = TypeVar("T")
+
+#: Why a model with a baseline that is not a finite set of parameters
+#: has no Bayesian fit here.
+NO_FINITE_BASELINE = (
+    "its baseline is estimated without a parametric form (a step at "
+    "every failure time, or none at all), so its likelihood has no "
+    "fixed, finite set of parameters for the Bayesian engines (closed "
+    "form, grid, Laplace) to put priors on"
+)
+
+
+class _Refusal:
+    """The descriptor behind :func:`refuses_fit_bayes`: reached from the
+    class or from an instance, it gives a function that raises."""
+
+    def __init__(self, name: str, why: str, instead: str) -> None:
+        self.public = name
+        self.why = why
+        self.instead = instead
+        self.method = "fit_bayes"
+
+    def __set_name__(self, owner: Any, name: str) -> None:
+        self.method = name
+
+    def message(self) -> str:
+        return (
+            f"{self.public} has no {self.method}: {self.why}. "
+            f"{self.instead}"
+        )
+
+    def __get__(self, obj: Any, objtype: Any = None) -> Callable[..., Any]:
+        message = self.message()
+
+        def refuse(*args: Any, **kwargs: Any) -> Any:
+            raise ValueError(message)
+
+        refuse.__name__ = self.method
+        refuse.__doc__ = "Refuses: " + message
+        return refuse
+
+
+def refuses_fit_bayes(
+    name: str, why: str, instead: str
+) -> Callable[[type[T]], type[T]]:
+    """A class decorator giving the class (and its instances) a
+    ``fit_bayes`` and a ``fit_bayes_from_df`` that raise a
+    ``ValueError``: ``"<name> has no fit_bayes: <why>. <instead>"``.
+
+    Parameters
+    ----------
+    name : str
+        The family as the user writes it (``"IntervalCoxPH"``).
+    why : str
+        Why the Bayesian engines do not carry it, as a clause.
+    instead : str
+        What to use, as a sentence: something that works for the data
+        the family takes.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_bayes import refuses_fit_bayes
+    >>> @refuses_fit_bayes(
+    ...     "Steps", "its baseline is a step function",
+    ...     "Use WeibullPH.fit_bayes.")
+    ... class Steps:
+    ...     pass
+    >>> try:
+    ...     Steps().fit_bayes([1.0, 2.0])
+    ... except ValueError as err:
+    ...     print(err)
+    Steps has no fit_bayes: its baseline is a step function. Use \
+WeibullPH.fit_bayes.
+    """
+
+    def decorate(cls: type[T]) -> type[T]:
+        for method in ("fit_bayes", "fit_bayes_from_df"):
+            refusal = _Refusal(name, why, instead)
+            refusal.method = method
+            setattr(cls, method, refusal)
+        return cls
+
+    return decorate

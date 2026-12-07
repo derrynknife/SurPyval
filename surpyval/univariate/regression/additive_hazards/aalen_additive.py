@@ -55,6 +55,7 @@ from surpyval.serialisation import (
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.removed_names import RemovedName, removed_arguments
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
@@ -1348,6 +1349,18 @@ def _aliased(Z: npt.NDArray, n: npt.NDArray) -> npt.NDArray:
     return aliased_columns(gram, Z.shape[0], constant_columns(Z))
 
 
+@refuses_fit_bayes(
+    "AalenAdditive",
+    (
+        "its baseline and every covariate's effect are cumulative functions "
+        "of time estimated without a parametric form, so its likelihood has "
+        "no fixed, finite set of parameters for the Bayesian engines to put "
+        "priors on"
+    ),
+    "Use ExponentialAH.fit_bayes or WeibullAH.fit_bayes, the "
+    "additive hazards model with a parametric baseline and effects "
+    "that are constant in time.",
+)
 class AalenAdditive_(FitterRepr):
     r"""
     Aalen's non-parametric additive hazards model: each covariate adds to

@@ -75,6 +75,7 @@ from surpyval.utils.dataframe import (
     require_frame,
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import combined_maximum
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
@@ -154,6 +155,13 @@ def _bounds(
     return np.stack([lo, hi], axis=-1)
 
 
+@refuses_fit_bayes(
+    "CauseSpecificAndersenGill",
+    NO_FINITE_BASELINE,
+    "Use CauseSpecificNHPP.fit_bayes, each cause's intensity with a "
+    "parametric form, or ProportionalIntensityNHPP.fit_bayes on one "
+    "cause's events for its covariates' effects.",
+)
 class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
     """
     Recurrent events of several types (failure modes) with covariates and

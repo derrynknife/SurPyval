@@ -50,6 +50,7 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -499,6 +500,17 @@ class BuckleyJamesModel(ResidualAFTModel):
         return "\n".join(lines)
 
 
+@refuses_fit_bayes(
+    "BuckleyJames",
+    (
+        "it leaves the distribution of the errors unspecified (it is a "
+        "least-squares estimating equation, not the likelihood of a model "
+        "of the data), so there is nothing for a prior to multiply"
+    ),
+    "Use WeibullAFT.fit_bayes or LogNormalAFT.fit_bayes, the "
+    "accelerated failure time model with a parametric error "
+    "distribution, whose coefficients mean what these do.",
+)
 class BuckleyJames_(FitterRepr):
     """
     The Buckley-James semi-parametric accelerated failure time estimator:

@@ -64,6 +64,7 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.dataframe import call_fit, frame_column, require_frame
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     quiet_maximum_warnings,
@@ -691,6 +692,16 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         )
 
 
+@refuses_fit_bayes(
+    "DestructiveDegradation",
+    (
+        "no Bayesian target is written for it (each unit is measured once, "
+        "so the path and the unit-to-unit spread are confounded but for the "
+        "model's form, which the Laplace engine has not been checked on)"
+    ),
+    "Use fit and its bounds; for units measured repeatedly, "
+    "WienerProcess.fit_bayes or GammaProcess.fit_bayes.",
+)
 class DestructiveDegradation_(FitterRepr):
     """
     Fitter for destructive degradation data (one destructive measurement per

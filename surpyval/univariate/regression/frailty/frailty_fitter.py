@@ -235,6 +235,10 @@ def _group_frailty_ll(
 
 _EPS = float(np.finfo(float).eps)
 
+#: Each group's frailty term, under the name other packages import (the
+#: Bayesian fit's group log-likelihoods, :mod:`surpyval.bayes.frailty`).
+group_frailty_ll = _group_frailty_ll
+
 
 def _held_covariance(
     nll_nat: Callable, nat: npt.NDArray

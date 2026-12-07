@@ -201,6 +201,13 @@ def _sf_at(
     return out
 
 
+#: The link scale's functions under the names other packages import
+#: (the Bayesian fits, :mod:`surpyval.bayes.spline`).
+scale_terms = _scale_terms
+sf_from_eta = _sf_from_eta
+eta_of_probability = _eta_of_probability
+
+
 def _lowest_slope(knots: np.ndarray, gamma: np.ndarray) -> tuple[float, float]:
     """The spline's lowest slope in log time over the whole line, and the
     log time where it is. Below the first knot the slope is ``gamma_1``,

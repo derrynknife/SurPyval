@@ -310,7 +310,7 @@ class FrailtyTarget(Target):
         group's frailty term, which sum to the likelihood ``fit``
         maximises."""
         from surpyval.univariate.regression.frailty.frailty_fitter import (
-            _group_frailty_ll,
+            group_frailty_ll,
         )
 
         theta = np.atleast_2d(np.asarray(theta, dtype=float))
@@ -329,7 +329,7 @@ class FrailtyTarget(Target):
                 logs = np.where(event, np.log(h0) + np.log(eta), 0.0)
                 events = np.bincount(d.inv, weights=d.w * logs, minlength=G)
                 H = np.bincount(d.inv, weights=d.w * eta * H0, minlength=G)
-                out[i] = events + _group_frailty_ll(
+                out[i] = events + group_frailty_ll(
                     D, H, float(row[-1]), None, self.frailty_family
                 )
         return np.where(np.isnan(out), -np.inf, out)

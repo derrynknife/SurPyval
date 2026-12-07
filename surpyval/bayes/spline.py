@@ -346,10 +346,10 @@ def row_log_lik(
     the log probability of the row's truncation window. Their sum, by
     the counts ``n``, is the likelihood ``fit`` maximises."""
     from surpyval.univariate.parametric.royston_parmar import (
-        _scale_terms,
-        _sf_from_eta,
         rcs_basis,
         rcs_deriv,
+        scale_terms,
+        sf_from_eta,
     )
 
     gamma = np.atleast_2d(np.asarray(gamma, dtype=float))
@@ -366,7 +366,7 @@ def row_log_lik(
         pos = np.isfinite(times) & (times > 0)
         if pos.any():
             eta = gamma @ rcs_basis(np.log(times[pos]), knots).T
-            sf[:, pos] = _sf_from_eta(eta, scale)
+            sf[:, pos] = sf_from_eta(eta, scale)
         sf[:, ~pos] = np.where(np.isposinf(times[~pos]), 0.0, 1.0)
         return sf
 
@@ -376,16 +376,16 @@ def row_log_lik(
             lx = np.log(lo[exact])
             eta = gamma @ rcs_basis(lx, knots).T
             slope = gamma @ rcs_deriv(lx, knots).T
-            _, log_neg_ds = _scale_terms(eta, scale)
+            _, log_neg_ds = scale_terms(eta, scale)
             out[:, exact] = log_neg_ds + np.log(slope) - lx
         right = c == 1
         if right.any():
             eta = gamma @ rcs_basis(np.log(lo[right]), knots).T
-            out[:, right] = _scale_terms(eta, scale)[0]
+            out[:, right] = scale_terms(eta, scale)[0]
         left = c == -1
         if left.any():
             eta = gamma @ rcs_basis(np.log(hi[left]), knots).T
-            out[:, left] = np.log1p(-np.exp(_scale_terms(eta, scale)[0]))
+            out[:, left] = np.log1p(-np.exp(scale_terms(eta, scale)[0]))
         interval = c == 2
         if interval.any():
             out[:, interval] = np.log(
@@ -757,9 +757,9 @@ class BayesianRoystonParmar(BayesianResult):
         """``fname`` at the times ``x`` (flat) for every draw, ``(draws,
         len(x))``: 1 (``sf``) or 0 at and below time 0."""
         from surpyval.univariate.parametric.royston_parmar import (
-            _scale_terms,
             rcs_basis,
             rcs_deriv,
+            scale_terms,
         )
 
         g = self._draws()
@@ -778,7 +778,7 @@ class BayesianRoystonParmar(BayesianResult):
         lx = np.log(x[pos])
         with np.errstate(all="ignore"):
             eta = g @ rcs_basis(lx, self.knots).T
-            log_sf, log_neg_ds = _scale_terms(eta, self.scale)
+            log_sf, log_neg_ds = scale_terms(eta, self.scale)
             if fname == "sf":
                 out[:, pos] = np.exp(log_sf)
             elif fname == "Hf":
@@ -844,7 +844,7 @@ class BayesianRoystonParmar(BayesianResult):
         """Each draw's own quantiles at ``p`` (flat): ``(draws,
         len(p))``."""
         from surpyval.univariate.parametric.royston_parmar import (
-            _eta_of_probability,
+            eta_of_probability,
         )
 
         g = self._draws()
@@ -855,7 +855,7 @@ class BayesianRoystonParmar(BayesianResult):
             if pj in (0.0, 1.0):
                 out[:, j] = 0.0 if pj == 0 else np.inf
                 continue
-            eta = _eta_of_probability(np.array([pj]), self.scale)[0]
+            eta = eta_of_probability(np.array([pj]), self.scale)[0]
             out[:, j] = np.exp(
                 _log_time_at(self.knots, g, np.full(len(g), eta))
             )
@@ -921,7 +921,7 @@ class BayesianRoystonParmar(BayesianResult):
         (5,)
         """
         from surpyval.univariate.parametric.royston_parmar import (
-            _eta_of_probability,
+            eta_of_probability,
         )
         from surpyval.utils.rng import as_generator
 
@@ -930,7 +930,7 @@ class BayesianRoystonParmar(BayesianResult):
         g = self._draws()
         which = rng.choice(len(g), size=size, p=self._weights())
         u = rng.random(size)
-        eta = _eta_of_probability(u, self.scale)
+        eta = eta_of_probability(u, self.scale)
         out: npt.NDArray = np.exp(_log_time_at(self.knots, g[which], eta))
         return out
 

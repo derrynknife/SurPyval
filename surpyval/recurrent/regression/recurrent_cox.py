@@ -53,6 +53,7 @@ from surpyval.utils.dataframe import (
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -1588,6 +1589,13 @@ class _StartStopFrame(_RecurrentCoxFitter):
 
 
 @singleton_fitter
+@refuses_fit_bayes(
+    "AndersenGill",
+    NO_FINITE_BASELINE,
+    "Use ProportionalIntensityNHPP.fit_bayes (or "
+    "ProportionalIntensityHPP.fit_bayes), the proportional "
+    "intensity model with a parametric baseline intensity.",
+)
 class AndersenGill(_StartStopFrame):
     """
     The Andersen-Gill model: a proportional-intensity model for repeated
@@ -1765,6 +1773,15 @@ _TIME_SCALES = {"total": PWP_TOTAL, "gap": PWP_GAP}
 
 
 @singleton_fitter
+@refuses_fit_bayes(
+    "PrenticeWilliamsPeterson",
+    NO_FINITE_BASELINE,
+    "Use ProportionalIntensityNHPP.fit_bayes (or "
+    "ProportionalIntensityHPP.fit_bayes), the proportional "
+    "intensity model with a parametric baseline intensity (it has "
+    "one baseline for every event, where this model has one for "
+    "each event number).",
+)
 class PrenticeWilliamsPeterson(_StartStopFrame):
     """
     The Prentice-Williams-Peterson conditional model: an item is at risk
@@ -1980,6 +1997,13 @@ class PrenticeWilliamsPeterson(_StartStopFrame):
 
 
 @singleton_fitter
+@refuses_fit_bayes(
+    "WeiLinWeissfeld",
+    NO_FINITE_BASELINE,
+    "Use ProportionalIntensityNHPP.fit_bayes (or "
+    "ProportionalIntensityHPP.fit_bayes), the proportional "
+    "intensity model with a parametric baseline intensity.",
+)
 class WeiLinWeissfeld(_RecurrentCoxFitter):
     """
     The Wei-Lin-Weissfeld marginal model: the time from the start to an

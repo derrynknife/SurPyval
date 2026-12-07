@@ -59,6 +59,7 @@ from surpyval.utils.covariates import (
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
@@ -668,6 +669,13 @@ class _CoxFrailtyEM:
         return float(theta**2 / curvature)
 
 
+@refuses_fit_bayes(
+    "CoxFrailty",
+    NO_FINITE_BASELINE,
+    "Use WeibullFrailty.fit_bayes (or Frailty(dist, "
+    "family=...).fit_bayes), the same shared frailty on a "
+    "parametric baseline.",
+)
 class CoxFrailtyFitter(FitterRepr):
     """
     The shared gamma frailty model with a Cox (unspecified) baseline: the
