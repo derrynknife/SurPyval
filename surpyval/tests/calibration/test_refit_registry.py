@@ -1804,6 +1804,34 @@ PLANS["VineCopula[D=3]"] = Plan(
     note="the curve is the conditional CDF of the last series given the "
     "others: a vine has no joint sf or CDF",
 )
+
+
+def _copula_middle_censored(case, truth, n):
+    # The second series (the middle of the vine's order, not one of its
+    # ends) right censored at its true 75% point, as the case's fixture
+    # censors it: those rows' likelihood is a quadrature.
+    limit = float(truth.margins[1].qf(0.75))
+
+    def draw(rng):
+        x = np.asarray(truth.random(n, random_state=rng), dtype=float)
+        c = np.zeros(x.shape, int)
+        c[:, 1] = x[:, 1] > limit
+        x[:, 1] = np.minimum(x[:, 1], limit)
+        return {"x": x, "c": c}
+
+    return draw
+
+
+PLANS["VineCopula[D=3,censored]"] = Plan(
+    _copula_middle_censored,
+    300,
+    60,
+    params=_copula_params,
+    curve=_vine_curve,
+    grid=_copula_grid_nd,
+    note="the curve is the conditional CDF of the last series given the "
+    "others: a vine has no joint sf or CDF",
+)
 PLANS["StudentTCopula[D=3]"] = Plan(
     _copula,
     300,

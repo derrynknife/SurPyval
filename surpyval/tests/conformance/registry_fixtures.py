@@ -763,6 +763,19 @@ def copula3_data():
     return {"x": np.round(np.column_stack([x1, x2, x3]), 3), "n": n}
 
 
+def copula3_censored_data():
+    """``copula3_data`` with the second series (the middle of the vine
+    case's order, so not one of its ends) right censored in its longest
+    five rows, at four fifths of each life."""
+    d = copula3_data()
+    x = d["x"].copy()
+    c = np.zeros(x.shape, int)
+    rows = np.argsort(x[:, 1])[-5:]
+    c[rows, 1] = 1
+    x[rows, 1] = np.round(0.8 * x[rows, 1], 3)
+    return {"x": x, "c": c, "n": d["n"]}
+
+
 X_COP3 = np.array(
     [
         [2.0, 1.0, 8.0],

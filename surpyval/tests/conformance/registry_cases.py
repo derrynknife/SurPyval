@@ -74,6 +74,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     beta_geometric_data,
     binary_data,
     campaign_data,
+    copula3_censored_data,
     copula3_data,
     copula_data,
     cr_data,
@@ -2531,7 +2532,29 @@ def _vines():
                 "refuse, saying to estimate them from draws); its density "
                 "is checked against the Gaussian copula's in test_vine.py",
             },
-        )
+        ),
+        # The same vine with its middle series (not an end of the order)
+        # censored in some rows: their likelihood is a quadrature
+        Case(
+            name="VineCopula[D=3,censored]",
+            fitters=("surpyval.multivariate.Vine",),
+            model_class="surpyval.multivariate.CopulaModel",
+            interface=BIVARIATE,
+            data=copula3_censored_data,
+            fit=_fit(mv.Vine, margins=[sp.Weibull] * 3, **_VINE),
+            functions=("pdf",),
+            x=X_COP3,
+            rows=("x", "c", "n"),
+            paths={"from_params": from_params},
+            draw=lambda m, s: m.random(15, random_state=s),
+            explicit_seed=True,
+            exclude={
+                "bounds": "a vine has no joint sf or CDF to check (they "
+                "refuse, saying to estimate them from draws); its censored "
+                "likelihood is checked against the Gaussian copula's and "
+                "scipy's integrals in test_vine_censoring_anywhere.py",
+            },
+        ),
     ]
 
 
@@ -4408,6 +4431,20 @@ def _df_paths():
     paths["VineCopula[D=3]"] = _copula_df(
         mv.Vine, margins=[sp.Weibull] * 3, **_VINE
     )
+
+    def censored_vine(d):
+        df, rest = _frame(d, ("x", "c", "n"))
+        return mv.Vine.fit_from_df(
+            df,
+            x_cols=_column_names(df, "x"),
+            c_cols=_column_names(df, "c"),
+            n_col="n",
+            margins=[sp.Weibull] * 3,
+            **_VINE,
+            **rest,
+        )
+
+    paths["VineCopula[D=3,censored]"] = censored_vine
     for case_name, name, rotation in _ROTATED_COPULAS:
         paths[case_name] = _copula_df(
             getattr(mv, name),
@@ -6107,7 +6144,10 @@ _FAST_BOUNDS += ("Weibull[bayes]", "Exponential[bayes]")
 # The bounds of a case whose model's family has fewer than ``_bounds``
 # gives its class: a vine has no joint sf or CDF (they refuse, saying to
 # estimate them from draws), so no cb on them.
-_OWN_BOUNDS: dict[str, tuple[Bound, ...]] = {"VineCopula[D=3]": (_PARAM_CB,)}
+_OWN_BOUNDS: dict[str, tuple[Bound, ...]] = {
+    "VineCopula[D=3]": (_PARAM_CB,),
+    "VineCopula[D=3,censored]": (_PARAM_CB,),
+}
 # The discrete-time regression: the delta method, the likelihood ratio
 # (a profile with log H, or the linear predictor, held) and the case
 # bootstrap, on sf, ff, Hf and hf, and on each parameter.
