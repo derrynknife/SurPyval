@@ -668,6 +668,22 @@ class ResetPanelLikelihood:
         first = np.r_[True, unit[1:] != unit[:-1]]
         starts = np.flatnonzero(first)
         self.units = list(zip(starts.tolist(), np.r_[starts[1:], unit.size]))
+        #: The units with histories of their own, each with the number
+        #: of units that share it (the same visits, what was seen at
+        #: them and the same covariate patterns): their likelihoods are
+        #: equal, so one is worked out for all of them.
+        seen: dict = {}
+        for lo, hi in self.units:
+            key = (
+                pdata.x[lo:hi].tobytes(),
+                np.ascontiguousarray(pdata.obs[lo:hi]).tobytes(),
+                np.ascontiguousarray(pdata.kind[lo:hi]).tobytes(),
+                self.pattern[lo:hi].tobytes(),
+            )
+            seen.setdefault(key, (lo, hi, []))[2].append(lo)
+        #: ``(lo, hi, starts)``: the first unit's rows, and the first row
+        #: of every unit with its history (itself included).
+        self.histories = list(seen.values())
 
     # Times are carried as distances, so that a node next to an end of
     # its gap keeps its distance from it (a node can be within 1e-18 of
@@ -940,14 +956,19 @@ class ResetPanelLikelihood:
         if not self.cyclic:
             return []
         ev = _Evaluator(self.frm, self.K)
-        for lo, hi in self.units:
+        for lo, hi, _ in self.histories:
             self._unit(ev, lo, hi, [])
-        out: list = []
+        found: dict = {}
         with np.errstate(all="ignore"):
             ev.evaluate(models, self.hazard, self.batched)
-            for lo, hi in self.units:
-                self._unit(ev, lo, hi, out)
-        return out
+            for lo, hi, starts in self.histories:
+                gaps: list = []
+                self._unit(ev, lo, hi, gaps)
+                # (the same for every unit with this history, row for row)
+                for start in starts:
+                    for row, left_out in gaps:
+                        found[start + row - lo] = left_out
+        return sorted(found.items())
 
     def neg_ll(self, models: list) -> float:
         ev = getattr(self, "_ev", None)
@@ -955,15 +976,15 @@ class ResetPanelLikelihood:
             # (the hazards asked for do not depend on the parameters:
             # recorded once)
             ev = _Evaluator(self.frm, self.K)
-            for lo, hi in self.units:
+            for lo, hi, _ in self.histories:
                 self._unit(ev, lo, hi)
             self._ev = ev
         with np.errstate(all="ignore"):
             ev.evaluate(models, self.hazard, self.batched)
             total = 0.0
-            for lo, hi in self.units:
+            for lo, hi, starts in self.histories:
                 value = self._unit(ev, lo, hi)
                 if not np.isfinite(value):
                     return np.inf
-                total += value
+                total += len(starts) * value
         return -total
