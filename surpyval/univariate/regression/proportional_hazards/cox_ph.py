@@ -980,7 +980,9 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             The data.
         x_col, Z_cols, c_col, n_col, formula, strata_col, tl_col
             The columns, as for :meth:`fit_from_df`.
-        priors, breakpoints, baseline_prior, baseline_strength, importance, method
+        priors, breakpoints, baseline_prior, baseline_strength
+            As for :meth:`fit_bayes`.
+        importance, method
             As for :meth:`fit_bayes`.
 
         Returns

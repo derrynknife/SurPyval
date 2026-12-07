@@ -615,7 +615,6 @@ def _guess(baseline_prior: Any, label: Any, stratified: bool) -> Any:
         prior = prior[label]
     Hf = getattr(prior, "Hf", None)
     if callable(Hf):
-        name = repr(prior).split("\n")[0]
         said = (
             getattr(getattr(prior, "dist", None), "name", None)
             or type(prior).__name__
@@ -623,7 +622,6 @@ def _guess(baseline_prior: Any, label: Any, stratified: bool) -> Any:
         params = getattr(prior, "params", None)
         if params is not None and np.ndim(params) == 1:
             said += "(" + ", ".join(f"{float(v):.4g}" for v in params) + ")"
-        del name
         return Hf, said
     if callable(prior):
         return prior, "the function given"
@@ -802,7 +800,7 @@ class CoxTarget(Target):
             )
         self._const = const
 
-    # -- the likelihood -------------------------------------------------------
+    # -- the likelihood -----------------------------------------------------
     def log_lik(self, theta: npt.NDArray) -> npt.NDArray:
         """The log of the marginal likelihood at rows of coefficients."""
         theta = np.atleast_2d(np.asarray(theta, dtype=float))
@@ -821,7 +819,7 @@ class CoxTarget(Target):
     def estimates(self) -> npt.NDArray:
         return np.asarray(self.mle.params, dtype=float)
 
-    # -- the baseline given the coefficients ----------------------------------
+    # -- the baseline given the coefficients --------------------------------
     def heights(self, theta: npt.NDArray, k: int = 0) -> tuple:
         """``(shape, log_rate)`` of the gamma posterior of stratum
         ``k``'s heights given rows of coefficients, for a unit at the
@@ -850,7 +848,7 @@ class CoxTarget(Target):
             theta, self.center, baselines, self.prepare_Z
         )
 
-    # -- priors -----------------------------------------------------------------
+    # -- priors ---------------------------------------------------------------
     def default_priors(self, spec: Any, fixed: dict) -> dict:
         """``Normal(0, 2.5 / sd)`` on each coefficient given none, as
         the parametric regressions'."""
@@ -891,7 +889,7 @@ class CoxTarget(Target):
                 "for the default, Normal(0, 2.5 / sd))."
             )
 
-    # -- words ------------------------------------------------------------------
+    # -- words ----------------------------------------------------------------
     def describe_data(self) -> str:
         r = self.rows
         total = float(r["n"].sum())
@@ -910,7 +908,7 @@ class CoxTarget(Target):
             np.array_equal(self.rows[k], other.rows[k]) for k in self.rows
         )
 
-    # -- saving -----------------------------------------------------------------
+    # -- saving ---------------------------------------------------------------
     def to_dict(self) -> dict:
         return {
             "target": self.tag,
@@ -1020,7 +1018,7 @@ def from_mle(
     proper = baseline_prior is not None
     strength = _strength(baseline_strength) if proper else 1.0
     grids, names = [], []
-    for k in range(len(labels) if stratified else 1):
+    for k in range(1 if labels is None else len(labels)):
         at = rows["strata"] == k
         label = labels[k] if labels is not None else None
         cuts = _cuts(
@@ -1965,9 +1963,7 @@ class BayesianCox(BayesianResult):
         joint = self._joint()
         models = self._models(joint["beta"], joint["cum"])
         with ignoring_warnings(), np.errstate(all="ignore"):
-            values = np.stack(
-                [np.asarray(fn(m), dtype=float) for m in models]
-            )
+            values = np.stack([np.asarray(fn(m), dtype=float) for m in models])
         return values, np.full(len(models), 1.0 / len(models))
 
     # ------------------------------------------------------------------

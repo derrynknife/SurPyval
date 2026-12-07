@@ -3771,8 +3771,68 @@ def _bayes_cure_df(d):
     )
 
 
+#: A Bayesian Cox fit's credible intervals: of the predictive functions
+#: it has (no density or hazard: with a height for every interval they
+#: are the grid's, not the data's), of a quantile and of a coefficient.
+_BAYES_COX_BOUNDS = (
+    Bound("cri", on=("sf", "ff", "Hf"), wald=False),
+    Bound("quantile_cri", point="qf", wald=False),
+    Bound("param_cri", kind="param", wald=False),
+)
+
+
+def _bayes_cox_fit(d):
+    """A Bayesian Cox fit with its defaults (two coefficients: the grid
+    engine)."""
+    return sp.CoxPH.fit_bayes(d["x"], d["Z"], d.get("c"), d.get("n"))
+
+
+def _bayes_cox_df(d):
+    cols = [f"z{k}" for k in range(d["Z"].shape[1])]
+    df = pd.DataFrame(d["Z"], columns=cols)
+    df["x"], df["c"], df["n"] = d["x"], d["c"], d["n"]
+    return sp.CoxPH.fit_bayes_from_df(
+        df, x_col="x", Z_cols=cols, c_col="c", n_col="n"
+    )
+
+
 def _bayes_regression():
     return [
+        regression(
+            "CoxPH[bayes]",
+            sp.CoxPH,
+            fitters=("surpyval.bayes.BayesianCox",),
+            model_class="surpyval.bayes.BayesianCox",
+            fit=_bayes_cox_fit,
+            functions=("sf", "ff", "Hf"),
+            # (every time within the grid: the fixture's largest time is
+            # 16.977, after which every function is nan; and none where
+            # survival is all but 0, 0.002 at 15 for the last row, where
+            # its posterior is so skewed that its mean, the predictive,
+            # is above its 90% point)
+            x=np.array([0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 11.0]),
+            paths={"fit_from_df": _bayes_cox_df},
+            rtol=1e-6,
+            coefficients=_beta,
+            exclude={
+                "random_sf": "a life past the grid's last cut is drawn as "
+                "inf, where ff is nan (the fit says nothing there) and the "
+                "distance from ff is not defined; the draws are checked "
+                "against sf within the grid, with the same band, in "
+                "tests/bayes/test_cox_bayes.py",
+                "convergence": "not an optimiser: the grid checks its own "
+                "accuracy and refuses when it cannot reach it, and the "
+                "Laplace engine checks its normal against the exact "
+                "posterior (tests/bayes/test_cox_bayes.py)",
+                **{
+                    key: "a column the data do not determine is refused, "
+                    "naming its coefficient and saying to leave the column "
+                    "out (a posterior along it would be its prior's), "
+                    "not aliased"
+                    for key in ("aliasing", "aliasing_constant")
+                },
+            },
+        ),
         regression(
             "WeibullMixtureCure[bayes]",
             sp.WeibullMixtureCure,
@@ -5231,6 +5291,7 @@ def _bounds(case):
         "Dabrowska[prentice-cai]": _BIVARIATE_NP_BOOT,
         "Dabrowska[lin-ying]": _BIVARIATE_NP_BOOT,
         "BayesianRegression": _BAYES_REGRESSION_BOUNDS,
+        "BayesianCox": _BAYES_COX_BOUNDS,
         "BayesianMixtureCure": _BAYES_REGRESSION_BOUNDS,
         "BayesianRecurrence": _BAYES_RECURRENCE_BOUNDS,
         "BayesianRenewal": _BAYES_RENEWAL_BOUNDS,

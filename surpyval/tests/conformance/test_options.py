@@ -72,6 +72,13 @@ _GROWTH_ANSWERS = (
 )
 
 NOT_SWEPT = {
+    "hazard_ratios": "a Bayesian Cox fit's hazard ratios: exp of each "
+    "coefficient's posterior median and of its param_cri (swept), checked "
+    "against them in tests/bayes/test_cox_bayes.py",
+    "baseline": "a Bayesian Cox fit's posterior of the baseline's "
+    "cumulative hazard at its own cuts (a table, not a function of the "
+    "case's times): checked against the exact posterior by numerical "
+    "integration in tests/bayes/test_cox_bayes.py",
     "cure_cri": "a Bayesian mixture-cure fit's credible interval of the "
     "cured fraction at one covariate row (the posterior's quantiles of "
     "MixtureCureModel.cure_probability, not a function of time); checked "
@@ -244,9 +251,11 @@ def _parameters(model):
         "BayesianRecurrence",
         "BayesianProportionalIntensity",
         "BayesianRenewal",
+        "BayesianCox",
     ):
         # the posterior medians of the process's parameters (then of the
-        # coefficients), each in its target's range
+        # coefficients; a Cox fit's coefficients), each in its target's
+        # range
         names = list(model.parameter_names)
         supports = [tuple(b) for b in model.target.bounds]
         return names, np.asarray(model.params, float), supports
