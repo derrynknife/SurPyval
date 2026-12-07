@@ -1,0 +1,457 @@
+r"""Misclassified states for the panel-data multi-state models: the
+hidden Markov model of R ``msm``'s ``ematrix`` and ``initprobs``.
+
+A unit's true state moves as the Markov model says, but a visit records
+a state that may be wrong: a true state :math:`r` is recorded as
+:math:`o` with the *misclassification probability* :math:`e_{ro}`, for
+the pairs :math:`(r, o)` the user allows, and correctly with
+:math:`e_{rr} = 1 - \sum_{o \ne r} e_{ro}`. The true state of a unit's
+first visit is drawn from the *initial state probabilities*
+:math:`\pi`.
+
+This module holds the two probability vectors and their search scales
+(:class:`Hidden`): each row of the misclassification matrix on the
+multinomial-logit scale against its diagonal, :math:`\eta_{ro} =
+\log(e_{ro} / e_{rr})`, a probability held at a given value taken out
+of its row first; and the estimated initial probabilities on the
+multinomial-logit scale against the first of them. The likelihood (the
+forward algorithm) is in :mod:`surpyval.multistate.panel`.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval.multistate.transitions import TransitionMatrix
+
+#: A logit (a misclassification probability's against its row's
+#: diagonal, an initial probability's against the reference state's)
+#: beyond this has run off: the probability is going to 0 or to 1.
+RUNAWAY_LOGIT = 14.0
+#: Where the search starts each estimated misclassification probability.
+START_PROBABILITY = 0.1
+
+ESTIMATE = "estimate"
+
+
+def _pair_name(tm: TransitionMatrix, r: int, o: int) -> str:
+    return f"{tm.states[r]} recorded as {tm.states[o]}: probability"
+
+
+def _initial_name(tm: TransitionMatrix, r: int) -> str:
+    return f"{tm.states[r]}: initial probability"
+
+
+def _probability(value: Any, what: str) -> float:
+    try:
+        p = float(value)
+    except (TypeError, ValueError):
+        p = np.nan
+    if not np.isfinite(p) or p < 0.0 or p > 1.0:
+        raise ValueError(
+            f"{what} must be a probability, a number from 0 to 1; got "
+            f"{value!r}."
+        )
+    return p
+
+
+def check_misclassification(
+    misclassification: Any, tm: TransitionMatrix, exact_entry: tuple
+) -> tuple[list, npt.NDArray]:
+    """The pairs ``(true, recorded)`` as state indices, and each one's
+    probability: NaN where it is estimated."""
+    form = (
+        "'misclassification' takes the pairs (true state, recorded state) "
+        "a visit can confuse, such as [('mild', 'well'), ('mild', "
+        "'severe')], each probability estimated; or a dict {(true, "
+        "recorded): probability} that holds some at a value (None to "
+        "estimate one)"
+    )
+    if isinstance(misclassification, dict):
+        items = list(misclassification.items())
+    elif isinstance(misclassification, (str, bytes)) or not hasattr(
+        misclassification, "__iter__"
+    ):
+        raise ValueError(f"{form}; got {misclassification!r}.")
+    else:
+        items = [(pair, None) for pair in misclassification]
+    if not items:
+        raise ValueError(
+            f"{form}; got none. Leave 'misclassification' out for a model "
+            "whose visits record the true state."
+        )
+    pairs: list = []
+    values = []
+    for pair, value in items:
+        if isinstance(pair, (str, bytes)) or np.ndim(pair) != 1:
+            raise ValueError(f"{form}; got the entry {pair!r}.")
+        pair = tuple(pair)
+        if len(pair) != 2:
+            raise ValueError(f"{form}; got the entry {pair!r}.")
+        r, o = tm.index(pair[0]), tm.index(pair[1])
+        if r == o:
+            raise ValueError(
+                f"'misclassification' pairs {pair[0]!r} with itself: give "
+                "only the wrong readings; the probability of a correct "
+                "one is what the others leave."
+            )
+        if (r, o) in pairs:
+            raise ValueError(
+                f"'misclassification' gives the pair ({pair[0]!r}, "
+                f"{pair[1]!r}) twice: give each once."
+            )
+        for st in pair:
+            if st in exact_entry:
+                raise ValueError(
+                    f"'misclassification' names {st!r}, which is in "
+                    "'exact_entry': a state whose entry is timed exactly "
+                    "is recorded without error. Leave it out of "
+                    "'misclassification', or out of 'exact_entry' (its "
+                    "rows are then snapshots that can be misread)."
+                )
+        pairs.append((r, o))
+        values.append(
+            np.nan
+            if value is None
+            else _probability(
+                value,
+                f"The misclassification probability of ({pair[0]!r}, "
+                f"{pair[1]!r})",
+            )
+        )
+    held = np.asarray(values, dtype=float)
+    for r in sorted({r for r, _ in pairs}):
+        in_row = np.array([a == r for a, _ in pairs])
+        total = float(np.nansum(held[in_row]))
+        free = bool(np.any(np.isnan(held[in_row])))
+        if total > 1.0 or (total >= 1.0 and free):
+            raise ValueError(
+                f"The misclassification probabilities held for the true "
+                f"state {tm.states[r]!r} sum to {total:g}: they must sum "
+                "to at most 1, and to less than 1 where others of its "
+                "readings are estimated."
+            )
+    return pairs, held
+
+
+def check_initial(initial_probabilities: Any, tm: TransitionMatrix) -> Any:
+    """``None`` (every unit starts in the first state), ``"estimate"``,
+    or the ``K`` given probabilities."""
+    K = tm.n_states
+    form = (
+        "'initial_probabilities' is None (every unit is in the first "
+        f"state, {tm.states[0]!r}, at its first visit), 'estimate', or "
+        "the probability of each state: a dict {state: probability} "
+        f"(a state left out has 0) or {K} values in the order of the "
+        "states"
+    )
+    if initial_probabilities is None:
+        p = np.zeros(K)
+        p[0] = 1.0
+        return p
+    if isinstance(initial_probabilities, str):
+        if initial_probabilities != ESTIMATE:
+            raise ValueError(f"{form}; got {initial_probabilities!r}.")
+        return ESTIMATE
+    p = np.zeros(K)
+    if isinstance(initial_probabilities, dict):
+        for st, value in initial_probabilities.items():
+            p[tm.index(st)] = _probability(
+                value, f"The initial probability of {st!r}"
+            )
+    else:
+        try:
+            given = np.asarray(initial_probabilities, dtype=float).ravel()
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"{form}; got {initial_probabilities!r}."
+            ) from None
+        if given.size != K:
+            raise ValueError(
+                f"{form}; got {given.size} value(s) for {K} states."
+            )
+        for st, value in zip(tm.states, given):
+            p[tm.index(st)] = _probability(
+                value, f"The initial probability of {st!r}"
+            )
+    total = float(p.sum())
+    if abs(total - 1.0) > 1e-8:
+        raise ValueError(
+            f"'initial_probabilities' sum to {total:g}: the probabilities "
+            "of the states at a unit's first visit must sum to 1."
+        )
+    return p / total
+
+
+class Hidden:
+    """The misclassification probabilities and the initial state
+    probabilities of a hidden Markov model, with their search scales.
+
+    The search vector ``eta`` holds the estimated misclassification
+    probabilities' logits (in the order of ``pairs``), then the logits
+    of the estimated initial probabilities but the first. The reported
+    parameters are the probabilities themselves, in that order."""
+
+    def __init__(
+        self,
+        tm: TransitionMatrix,
+        pairs: list,
+        held: npt.NDArray,
+        initial: npt.NDArray,
+        initial_free: Any = (),
+    ):
+        self.tm = tm
+        self.K = K = tm.n_states
+        self.pairs = [(int(r), int(o)) for r, o in pairs]
+        self.held = np.asarray(held, dtype=float)
+        self.free = np.flatnonzero(np.isnan(self.held))
+        self.n_e = int(self.free.size)
+        # the given initial probabilities (0 at the estimated states)
+        self.initial_given = np.asarray(initial, dtype=float)
+        self.initial_free = np.asarray(initial_free, dtype=np.intp)
+        self.n_pi = max(int(self.initial_free.size) - 1, 0)
+        self.n = self.n_e + self.n_pi
+        # which true state each reading can come from: (K true, K read)
+        possible = np.eye(K, dtype=bool)
+        for (r, o), value in zip(self.pairs, self.held):
+            possible[r, o] = not value == 0.0
+        self.possible = possible
+        # each row's pairs, as (positions held, positions free)
+        rows = []
+        for r in sorted({r for r, _ in self.pairs}):
+            mine = [k for k, (a, _) in enumerate(self.pairs) if a == r]
+            fixed = [k for k in mine if not np.isnan(self.held[k])]
+            free = [k for k in mine if np.isnan(self.held[k])]
+            where = [int(np.flatnonzero(self.free == k)[0]) for k in free]
+            rows.append((r, fixed, free, np.asarray(where, dtype=np.intp)))
+        self._rows = rows
+
+    # -- the structure ------------------------------------------------------
+
+    @property
+    def estimates_initial(self) -> bool:
+        return self.initial_free.size > 0
+
+    def with_initial_support(self, support: npt.NDArray) -> Hidden:
+        """The model whose estimated initial probabilities are those of
+        the states in ``support`` (a mask): the states some unit's first
+        row could be a reading of."""
+        states = np.flatnonzero(support)
+        if states.size < 2:
+            given = np.zeros(self.K)
+            given[states] = 1.0
+            return Hidden(self.tm, self.pairs, self.held, given, ())
+        return Hidden(self.tm, self.pairs, self.held, np.zeros(self.K), states)
+
+    def names(self) -> list[str]:
+        tm = self.tm
+        out = [_pair_name(tm, *self.pairs[k]) for k in self.free]
+        out += [_initial_name(tm, r) for r in self.initial_free[1:]]
+        return out
+
+    # -- the probabilities and their derivatives ----------------------------
+
+    def emission(self, eta: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        """``E`` (K true, K recorded) and ``dE`` (n_e, K, K), its
+        derivatives by the estimated probabilities' logits."""
+        K = self.K
+        E = np.eye(K)
+        dE = np.zeros((self.n_e, K, K))
+        for r, fixed, free, where in self._rows:
+            rest = 1.0
+            for k in fixed:
+                E[r, self.pairs[k][1]] = self.held[k]
+                rest -= self.held[k]
+            w = np.exp(eta[where])
+            denom = 1.0 + float(np.sum(w))
+            E[r, r] = rest / denom
+            for a, k in enumerate(free):
+                o = self.pairs[k][1]
+                E[r, o] = rest * w[a] / denom
+                dE[where[a], r, r] = -rest * w[a] / denom**2
+                for b in range(len(free)):
+                    dE[where[b], r, o] = rest * (
+                        (w[a] / denom if a == b else 0.0)
+                        - w[a] * w[b] / denom**2
+                    )
+        return E, dE
+
+    def initial(self, eta: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        """``pi`` (K) and ``dpi`` (n_pi, K), its derivatives by the
+        estimated initial probabilities' logits."""
+        K = self.K
+        if not self.estimates_initial:
+            return self.initial_given.copy(), np.zeros((0, K))
+        f = self.initial_free
+        w = np.r_[1.0, np.exp(eta)]
+        p = w / w.sum()
+        pi = np.zeros(K)
+        pi[f] = p
+        dpi = np.zeros((self.n_pi, K))
+        for j in range(self.n_pi):
+            d = -p * p[j + 1]
+            d[j + 1] += p[j + 1]
+            dpi[j, f] = d
+        return pi, dpi
+
+    def split(self, eta: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        return eta[: self.n_e], eta[self.n_e :]
+
+    def reported(self, eta: npt.NDArray) -> npt.NDArray:
+        """The reported parameters: each estimated probability."""
+        eta_e, eta_pi = self.split(np.asarray(eta, dtype=float))
+        E, _ = self.emission(eta_e)
+        pi, _ = self.initial(eta_pi)
+        return np.r_[
+            [E[self.pairs[k]] for k in self.free],
+            pi[self.initial_free[1:]],
+        ].astype(float)
+
+    def jacobian(self, eta: npt.NDArray) -> npt.NDArray:
+        """d reported / d eta, ``(n, n)``."""
+        eta_e, eta_pi = self.split(np.asarray(eta, dtype=float))
+        _, dE = self.emission(eta_e)
+        _, dpi = self.initial(eta_pi)
+        J = np.zeros((self.n, self.n))
+        for j, k in enumerate(self.free):
+            r, o = self.pairs[k]
+            J[j, : self.n_e] = dE[:, r, o]
+        for j, r in enumerate(self.initial_free[1:]):
+            J[self.n_e + j, self.n_e :] = dpi[:, r]
+        return J
+
+    def eta_of(self, values: npt.NDArray) -> npt.NDArray:
+        """The search vector of the reported probabilities ``values``
+        (refused where they are not inside their ranges)."""
+        values = np.asarray(values, dtype=float)
+        names = self.names()
+        if np.any(~(values > 0.0)) or np.any(~(values < 1.0)):
+            k = int(np.flatnonzero(~((values > 0.0) & (values < 1.0)))[0])
+            raise ValueError(
+                f"The parameter {names[k]!r} is a probability and must be "
+                f"between 0 and 1 (exclusive); got {values[k]:g}."
+            )
+        eta = np.zeros(self.n)
+        for r, fixed, free, where in self._rows:
+            rest = 1.0 - float(sum(self.held[k] for k in fixed))
+            diag = rest - float(np.sum(values[where]))
+            if free and diag <= 0.0:
+                raise ValueError(
+                    "The misclassification probabilities of the true "
+                    f"state {self.tm.states[r]!r} sum to "
+                    f"{rest - diag:g} with those held: they must leave "
+                    "the probability of a correct reading above 0."
+                )
+            eta[where] = np.log(values[where] / diag)
+        if self.n_pi:
+            p = values[self.n_e :]
+            ref = 1.0 - float(p.sum())
+            if ref <= 0.0:
+                raise ValueError(
+                    f"The initial probabilities sum to {float(p.sum()):g}: "
+                    "they must leave the probability of "
+                    f"{self.tm.states[self.initial_free[0]]!r} above 0."
+                )
+            eta[self.n_e :] = np.log(p / ref)
+        return eta
+
+    def start(self, first: npt.NDArray) -> npt.NDArray:
+        """Where the search starts: each estimated misclassification
+        probability at :data:`START_PROBABILITY` of what its row's held
+        ones leave (less where a row estimates many), and the initial
+        probabilities at the shares ``first`` (K) of the first rows."""
+        eta = np.zeros(self.n)
+        for _, _, free, where in self._rows:
+            share = min(START_PROBABILITY, 0.5 / max(len(free), 1))
+            eta[where] = np.log(share / (1.0 - share * len(free)))
+        if self.n_pi:
+            f = self.initial_free
+            counts = np.asarray(first, dtype=float)[f] + 0.5
+            eta[self.n_e :] = np.log(counts[1:] / counts[0])
+        return eta
+
+    def runaway(self, eta: npt.NDArray) -> list[str]:
+        """The names of what has run off to 0 or 1."""
+        eta_e, eta_pi = self.split(np.asarray(eta, dtype=float))
+        tm = self.tm
+        out = []
+        for r, _, free, where in self._rows:
+            for a, k in enumerate(free):
+                if eta_e[where[a]] < -RUNAWAY_LOGIT:
+                    out.append(_pair_name(tm, *self.pairs[k]))
+            if free and np.max(eta_e[where]) > RUNAWAY_LOGIT:
+                out.append(
+                    f"{tm.states[r]} recorded as {tm.states[r]} (a "
+                    "correct reading): probability"
+                )
+        for j, r in enumerate(self.initial_free[1:]):
+            if abs(eta_pi[j]) > RUNAWAY_LOGIT:
+                out.append(
+                    _initial_name(
+                        tm, r if eta_pi[j] < 0 else self.initial_free[0]
+                    )
+                )
+        return out
+
+    # -- saving and loading --------------------------------------------------
+
+    def to_dict(self) -> dict:
+        from surpyval.serialisation import to_native
+
+        states = self.tm.states
+        return {
+            "misclassification": [
+                [
+                    to_native(states[r]),
+                    to_native(states[o]),
+                    None if np.isnan(v) else float(v),
+                ]
+                for (r, o), v in zip(self.pairs, self.held)
+            ],
+            "initial_probabilities": self.initial_given.tolist(),
+            "initial_estimated": [
+                to_native(states[r]) for r in self.initial_free
+            ],
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict, tm: TransitionMatrix) -> Hidden:
+        from surpyval.univariate.competing_risks.labels import (
+            label_from_native,
+        )
+
+        pairs = [
+            (tm.index(label_from_native(a)), tm.index(label_from_native(b)))
+            for a, b, _ in d["misclassification"]
+        ]
+        held = np.array(
+            [np.nan if v is None else v for _, _, v in d["misclassification"]],
+            dtype=float,
+        )
+        free = [
+            tm.index(label_from_native(st)) for st in d["initial_estimated"]
+        ]
+        return cls(tm, pairs, held, d["initial_probabilities"], free)
+
+
+def emissions(
+    E: npt.NDArray,
+    dE: npt.NDArray | None,
+    read: npt.NDArray,
+    truth: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray | None]:
+    """Each row's probability given each true state, ``(n, K)``, and its
+    derivatives ``(n, n_e, K)``: column ``read`` of ``E`` for a row that
+    is a reading, and the mask ``truth`` for a row that states the true
+    state (``read < 0``)."""
+    is_read = read >= 0
+    out = truth.copy()
+    out[is_read] = E.T[read[is_read]]
+    if dE is None:
+        return out, None
+    d = np.zeros((read.size, dE.shape[0], E.shape[0]))
+    d[is_read] = dE.transpose(2, 0, 1)[read[is_read]]
+    return out, d
