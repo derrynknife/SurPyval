@@ -333,8 +333,25 @@ def _centring_map(kind: str, dist_name: str) -> Any | None:
     return None
 
 
-def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
-    """``Normal(0, 2.5 / sd)`` for each coefficient with no prior."""
+def coefficient_priors(
+    columns: dict[str, int], sds: npt.NDArray, spec: PriorSpec, fixed: dict
+) -> dict:
+    """``Normal(0, COEFFICIENT_SCALE / sd)`` for each coefficient of
+    ``exp(beta'Z)`` with no prior: ``columns`` is ``{name: its column of
+    Z}`` and ``sds`` each column's standard deviation in the data. None
+    where a joint prior covers every free parameter. (The parametric
+    regressions' and the Cox model's default.)
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.bayes.prior import PriorSpec
+    >>> from surpyval.bayes.regression import coefficient_priors
+    >>> out = coefficient_priors(
+    ...     {"coef_0": 0}, np.array([0.5]), PriorSpec.parse(None), {})
+    >>> out["coef_0"].scale
+    5.0
+    """
     covered = set(spec.single) | set(fixed)
     for j in spec.joint:
         if j.is_likelihood:
@@ -344,15 +361,8 @@ def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
             # statement for each)
             return {}
         covered |= set(j.names)
-    sds = _covariate_sds(mle.data)
     out: dict = {}
-    if _is_mixture_cure(mle) and "lfp_p" not in covered:
-        from surpyval.bayes.prior import uniform
-
-        # a proper prior: flat on the logit, the posterior has no finite
-        # mass (see _check_flat)
-        out["lfp_p"] = uniform(0.0, 1.0)
-    for name, k in _coefficient_columns(mle).items():
+    for name, k in columns.items():
         if name in covered:
             continue
         sd = float(sds[k])
@@ -372,6 +382,32 @@ def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
             f"{COEFFICIENT_SCALE:g} over the covariate's standard "
             f"deviation ({sd:.4g})",
         )
+    return out
+
+
+def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
+    """``Normal(0, 2.5 / sd)`` for each coefficient with no prior."""
+    covered = set(spec.single) | set(fixed)
+    for j in spec.joint:
+        if j.is_likelihood:
+            continue
+        if j.names is None:
+            # a joint prior on every free parameter (on_quantities with a
+            # statement for each)
+            return {}
+        covered |= set(j.names)
+    out: dict = {}
+    if _is_mixture_cure(mle) and "lfp_p" not in covered:
+        from surpyval.bayes.prior import uniform
+
+        # a proper prior: flat on the logit, the posterior has no finite
+        # mass (see _check_flat)
+        out["lfp_p"] = uniform(0.0, 1.0)
+    out.update(
+        coefficient_priors(
+            _coefficient_columns(mle), _covariate_sds(mle.data), spec, fixed
+        )
+    )
     return out
 
 

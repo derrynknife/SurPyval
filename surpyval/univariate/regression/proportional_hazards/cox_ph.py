@@ -814,18 +814,217 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
                     h0[t] = np.exp(-log_r[t]) * np.sum(1.0 / steps)
         return unique_x, r, d, h0
 
-    def fit_bayes(self, *args: Any, **kwargs: Any) -> Any:
-        """Refuses: a Bayesian fit needs a parametric baseline. Use a
-        parametric proportional hazards fitter (``WeibullPH.fit_bayes``,
-        ``ExponentialPH.fit_bayes``, ...), whose coefficients mean what
-        Cox's do."""
-        raise ValueError(
-            "CoxPH has no fit_bayes: its baseline hazard is semi-parametric "
-            "(a step at every failure), which the Bayesian regressions do "
-            "not cover. Use a parametric proportional hazards fitter, such "
-            "as WeibullPH.fit_bayes(x, Z, ...), whose coefficients are log "
-            "hazard ratios as Cox's are; or the accelerated failure time "
-            "and accelerated life fitters' fit_bayes."
+    def fit_bayes(
+        self,
+        x: npt.ArrayLike,
+        Z: npt.ArrayLike,
+        c: npt.ArrayLike | None = None,
+        n: npt.ArrayLike | None = None,
+        tl: npt.ArrayLike | None = None,
+        *,
+        strata: npt.ArrayLike | None = None,
+        priors: Any = None,
+        breakpoints: Any = None,
+        baseline_prior: Any = None,
+        baseline_strength: float = 1.0,
+        importance: bool = False,
+        method: str = "auto",
+        **options: Any,
+    ) -> Any:
+        """
+        Fit the Cox model by Bayes' rule: priors on the coefficients,
+        and a piecewise-constant baseline hazard whose heights have
+        gamma priors (Kalbfleisch's gamma process, on a grid).
+
+        Given the coefficients the heights' posterior is a gamma
+        distribution in closed form, so they are integrated out: the
+        coefficients' posterior is computed from their marginal
+        likelihood, exactly on a grid for one to three coefficients and
+        by a checked normal (Laplace) approximation beyond, and the
+        baseline is drawn exactly given the coefficients. With the
+        defaults (a cut at every distinct time in the data, and no prior
+        on the heights) the marginal likelihood is the partial
+        likelihood with Breslow's ties, so the fit is ``CoxPH.fit(...,
+        tie_method="breslow")`` with priors on the coefficients and
+        credible intervals in place of confidence bounds. See
+        :mod:`surpyval.bayes.cox`.
+
+        Parameters
+        ----------
+        x, Z, c, n, tl
+            The data, as for ``fit``: times, covariates, censoring
+            codes (0 observed, 1 right censored), counts and entry
+            times (left truncation). The times are positive.
+        strata : array like, optional
+            A stratum for each row: a baseline of its own for each,
+            with shared coefficients.
+        priors : dict, joint prior or list, optional
+            A prior for each coefficient it names (``coef_0``, or the
+            covariate's column for ``fit_bayes_from_df``), as for
+            ``WeibullPH.fit_bayes``: ``surpyval.Normal.from_params([0.5,
+            0.2])``, ``surpyval.prior.between(low, high)``,
+            ``surpyval.prior.fixed(value)``. A coefficient with none
+            gets ``Normal(0, 2.5 / sd)``, ``sd`` its covariate's
+            standard deviation in the data.
+        breakpoints : int or array like, optional
+            The grid of the baseline, in place of a cut at every
+            distinct time: the cuts between the intervals (increasing
+            positive times), or a number of intervals, cut at the
+            quantiles of the failure times. The grid starts at 0 and its
+            last cut is the largest time in the data, unless the cuts
+            given go further (which needs a ``baseline_prior``). The
+            model is then a piecewise-exponential one, not Cox's in the
+            limit.
+        baseline_prior : model, callable or dict, optional
+            A guess ``H*`` of the baseline's cumulative hazard (that of
+            a unit at covariates of 0), which the heights' priors are
+            centred on: a model with ``Hf`` (a distribution with its
+            parameters, ``surpyval.Weibull.from_params([50, 1.5])``, or
+            an earlier fit), a function of time, or a dict of these by
+            stratum. The cumulative hazard over an interval is then
+            ``Gamma(c dH*, c)``: mean ``dH*`` (the guess's increment
+            there) and variance ``dH* / c``. By default none: each
+            height is flat on its log (the limit of ``Gamma(eps,
+            eps)``), which is Cox's model.
+        baseline_strength : float, optional
+            ``c``: how many units at covariates of 0, followed over the
+            whole grid, the guess is worth. Default 1.
+        importance : bool, optional
+            Reweight the Laplace engine's draws towards the exact
+            posterior (where that engine is used). False by default.
+        method : {'auto', 'grid', 'laplace'}, optional
+            The engine for the coefficients. ``'auto'`` (the default)
+            is the grid for one to three coefficients and the Laplace
+            approximation beyond.
+
+        Returns
+        -------
+        surpyval.bayes.BayesianCox
+            ``params`` (the coefficients' posterior medians),
+            ``param_cri(name)``, ``hazard_ratios()``, ``sf`` / ``ff`` /
+            ``Hf`` / ``qf`` at covariates ``Z`` (posterior predictive),
+            ``cri`` and ``quantile_cri``, ``baseline()``,
+            ``draw_models()``, ``summary()`` and ``to_dict()``. After
+            the grid's last cut every function is ``nan``.
+
+        Not taken, each refused with what to use: left- and
+        interval-censored rows (``IntervalCoxPH.fit``, or a parametric
+        fitter's ``fit_bayes``), weights ``w`` (``fit``), a penalty (a
+        prior), right truncation, causes ``e``, time-varying covariates
+        and time-varying coefficients.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import surpyval as sp
+        >>> rng = np.random.default_rng(3)
+        >>> Z = rng.normal(size=(60, 1))
+        >>> x = rng.exponential(10.0 * np.exp(-0.7 * Z[:, 0]))
+        >>> c = (x > 15).astype(int)
+        >>> x = np.minimum(x, 15)
+        >>> model = sp.CoxPH.fit_bayes(x, Z, c)
+        >>> type(model).__name__, model.method
+        ('BayesianCox', 'grid')
+        >>> cox = sp.CoxPH.fit(x, Z, c, tie_method="breslow")
+        >>> bool(abs(model.params[0] - cox.params[0]) < 0.05)
+        True
+        >>> model.param_cri("coef_0").shape
+        (2,)
+        """
+        from surpyval.bayes.cox import fit as _fit
+
+        return _fit(
+            self,
+            x,
+            Z,
+            c,
+            n,
+            tl,
+            strata=strata,
+            priors=priors,
+            breakpoints=breakpoints,
+            baseline_prior=baseline_prior,
+            baseline_strength=baseline_strength,
+            importance=importance,
+            method=method,
+            **options,
+        )
+
+    def fit_bayes_from_df(
+        self,
+        df: Any,
+        x_col: str | None = None,
+        Z_cols: str | list[str] | None = None,
+        c_col: str | None = None,
+        n_col: str | None = None,
+        formula: str | None = None,
+        strata_col: str | None = None,
+        tl_col: str | None = None,
+        *,
+        priors: Any = None,
+        breakpoints: Any = None,
+        baseline_prior: Any = None,
+        baseline_strength: float = 1.0,
+        importance: bool = False,
+        method: str = "auto",
+        **options: Any,
+    ) -> Any:
+        """
+        :meth:`fit_bayes` on the columns of a DataFrame, named as
+        :meth:`fit_from_df` names them; a coefficient's prior is given
+        by its column's name.
+
+        Parameters
+        ----------
+        df : pandas.DataFrame
+            The data.
+        x_col, Z_cols, c_col, n_col, formula, strata_col, tl_col
+            The columns, as for :meth:`fit_from_df`.
+        priors, breakpoints, baseline_prior, baseline_strength, importance, method
+            As for :meth:`fit_bayes`.
+
+        Returns
+        -------
+        surpyval.bayes.BayesianCox
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import pandas as pd
+        >>> import surpyval as sp
+        >>> rng = np.random.default_rng(3)
+        >>> df = pd.DataFrame({"load": rng.normal(size=60)})
+        >>> df["hours"] = rng.exponential(10.0 * np.exp(-0.7 * df["load"]))
+        >>> model = sp.CoxPH.fit_bayes_from_df(
+        ...     df, x_col="hours", Z_cols=["load"],
+        ...     priors={"load": sp.Normal.from_params([0.5, 0.5])})
+        >>> model.parameter_names
+        ['load']
+        >>> same = sp.CoxPH.fit_bayes(
+        ...     df["hours"].to_numpy(), df[["load"]].to_numpy(),
+        ...     priors={"coef_0": sp.Normal.from_params([0.5, 0.5])})
+        >>> bool(np.allclose(model.params, same.params))
+        True
+        """
+        from surpyval.bayes.cox import fit_from_df as _fit_from_df
+
+        return _fit_from_df(
+            self,
+            df,
+            priors=priors,
+            breakpoints=breakpoints,
+            baseline_prior=baseline_prior,
+            baseline_strength=baseline_strength,
+            importance=importance,
+            method=method,
+            x_col=x_col,
+            Z_cols=Z_cols,
+            c_col=c_col,
+            n_col=n_col,
+            formula=formula,
+            strata_col=strata_col,
+            tl_col=tl_col,
+            **options,
         )
 
     @dataframe_covariates
