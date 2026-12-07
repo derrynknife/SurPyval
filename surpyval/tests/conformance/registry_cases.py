@@ -99,6 +99,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     offset_data,
     panel_count_data,
     panel_data,
+    panel_misclassified_data,
     path_data,
     process_data,
     quantiles,
@@ -975,7 +976,43 @@ def _competing_risks():
             },
         )
     )
+    out.append(
+        Case(
+            name="FineGray[tl]",
+            fitters=(),
+            model_class=(
+                "surpyval.univariate.competing_risks.regression.fine_gray"
+                ".FineGrayModel"
+            ),
+            interface=CAUSES_REGRESSION,
+            data=_fine_gray_entry_data,
+            fit=_fit(cr.FineGray, event="a"),
+            functions=("sf", "cif"),
+            x=X_CR,
+            Z=Z_CR,
+            rows=("x", "Z", "e", "n", "tl"),
+            times=("x", "tl"),
+            covariates="Z",
+            rtol=1e-6,
+            coefficients=_beta,
+            intercept=True,
+            exclude={
+                "cif_sum": "one cause of interest: sf is 1 - cif by "
+                "definition, checked by sf_ff instead",
+            },
+        )
+    )
     return out
+
+
+def _fine_gray_entry_data():
+    """The Fine-Gray fixture with delayed entry: a third of the units
+    from 0, the rest entering part of the way to their exit, many after
+    others have left (the entries of ``CompetingRisks[tl]``)."""
+    d = cr_data(True)
+    share = np.tile([0.0, 0.3, 0.6], 8)[scramble(24)]
+    d["tl"] = np.round(share * d["x"], 3)
+    return d
 
 
 def _fine_gray_strata_data():
@@ -1025,7 +1062,7 @@ def _multistate():
             transitions=d["transitions"],
         )
 
-    def msph_from_df(d):
+    def msph_from_df(d, clock="forward"):
         return ms.MultiStateProportionalHazards.fit_from_df(
             frame(d),
             "x",
@@ -1035,6 +1072,7 @@ def _multistate():
             tl_col="tl",
             n_col="n",
             transitions=d["transitions"],
+            clock=clock,
         )
 
     # The covariate's effect shared by the two transitions into "dead",
@@ -1195,6 +1233,35 @@ def _multistate():
             paths={
                 "fit_from_df": msph_from_df,
                 "fit(data)": from_data(ms.MultiStateProportionalHazards),
+            },
+            rtol=1e-6,
+            coefficients=lambda m: m.betas,
+            intercept=True,
+        ),
+        # The semi-Markov Cox model: each transition's hazard a function
+        # of the time spent in its state, the probabilities exact sums
+        # over the times each state is entered at.
+        Case(
+            name="MultiStateProportionalHazards[reset]",
+            fitters=("surpyval.multistate.MultiStateProportionalHazards",),
+            model_class="surpyval.multistate.MultiStateProportionalHazards",
+            interface=STATES_REGRESSION,
+            data=functools.partial(ms_data, True),
+            fit=_fit(ms.MultiStateProportionalHazards, clock="reset"),
+            functions=(),
+            event_functions=("occupancy",),
+            events=_MS_STATES,
+            x=X_MSR,
+            Z=Z_MS,
+            rows=("x", "Z", "e", "state", "tl", "n"),
+            times=("x", "tl"),
+            covariates="Z",
+            drops_missing_covariate=False,
+            paths={
+                "fit_from_df": functools.partial(msph_from_df, clock="reset"),
+                "fit(data)": from_data(
+                    ms.MultiStateProportionalHazards, clock="reset"
+                ),
             },
             rtol=1e-6,
             coefficients=lambda m: m.betas,
@@ -1446,11 +1513,9 @@ def _panel_multistate():
         return df
 
     def options(d):
-        return {
-            "transitions": d["transitions"],
-            "censored": d["censored"],
-            "exact_entry": d["exact_entry"],
-        }
+        keys = ("transitions", "censored", "exact_entry")
+        hidden = ("misclassification", "initial_probabilities")
+        return {k: d[k] for k in keys + hidden if k in d}
 
     def parametric_from_df(d):
         return ms.ParametricPanelMultiState.fit_from_df(
@@ -1496,6 +1561,47 @@ def _panel_multistate():
             model_class="surpyval.multistate.PanelMultiStateRegression",
             interface=STATES_REGRESSION,
             data=functools.partial(panel_data, True),
+            fit=_fit(ms.PanelMultiStateRegression),
+            functions=(),
+            event_functions=("occupancy",),
+            events=_MS_STATES,
+            x=X_PANEL,
+            Z=Z_MS[: X_PANEL.size],
+            rows=("x", "Z", "s", "i"),
+            times=("x",),
+            covariates="Z",
+            drops_missing_covariate=False,
+            paths={"fit_from_df": reg_from_df},
+            coefficients=lambda m: m.betas,
+            intercept=True,
+            exclude=_PANEL_EXCLUDE,
+        ),
+        # Misclassified states (a hidden Markov model): one
+        # misclassification probability estimated and one held, the first
+        # states' probabilities estimated; a death is timed exactly and a
+        # censoring code states the true state.
+        Case(
+            name="PanelMultiState[misclassification]",
+            fitters=("surpyval.multistate.PanelMultiState",),
+            model_class="surpyval.multistate.PanelMultiState",
+            interface=STATES,
+            data=panel_misclassified_data,
+            fit=_fit(ms.PanelMultiState),
+            functions=(),
+            event_functions=("occupancy",),
+            events=_MS_STATES,
+            x=X_PANEL,
+            rows=("x", "s", "i"),
+            times=("x",),
+            paths={"fit_from_df": from_df},
+            exclude=_PANEL_EXCLUDE,
+        ),
+        Case(
+            name="PanelMultiStateRegression[misclassification]",
+            fitters=("surpyval.multistate.PanelMultiStateRegression",),
+            model_class="surpyval.multistate.PanelMultiStateRegression",
+            interface=STATES_REGRESSION,
+            data=functools.partial(panel_misclassified_data, True),
             fit=_fit(ms.PanelMultiStateRegression),
             functions=(),
             event_functions=("occupancy",),
@@ -3718,29 +3824,38 @@ def _bayes_multistate():
     ]
 
 
-def _bayes_regression_fit(d):
-    """A Bayesian Weibull proportional hazards fit (the Laplace engine): a
-    prior on the shape, the default on the coefficients."""
-    return sp.WeibullPH.fit_bayes(
-        d["x"],
-        d["Z"],
-        d.get("c"),
-        d.get("n"),
-        priors={"beta": sp.prior.around(2, between=(1.2, 4))},
+def _bayes_regression_fit(d, fitter=None):
+    """A Bayesian regression fit (the Laplace engine), Weibull
+    proportional hazards unless ``fitter`` is given: a prior on the shape
+    where the baseline has one, the default on the coefficients."""
+    fitter = sp.WeibullPH if fitter is None else fitter
+    priors = (
+        None
+        if fitter is sp.ExponentialAH
+        else {"beta": sp.prior.around(2, between=(1.2, 4))}
+    )
+    return fitter.fit_bayes(
+        d["x"], d["Z"], d.get("c"), d.get("n"), priors=priors
     )
 
 
-def _bayes_regression_df(d):
+def _bayes_regression_df(d, fitter=None):
+    fitter = sp.WeibullPH if fitter is None else fitter
     cols = [f"z{k}" for k in range(d["Z"].shape[1])]
     df = pd.DataFrame(d["Z"], columns=cols)
     df["x"], df["c"], df["n"] = d["x"], d["c"], d["n"]
-    return sp.WeibullPH.fit_bayes_from_df(
+    priors = (
+        None
+        if fitter is sp.ExponentialAH
+        else {"beta": sp.prior.around(2, between=(1.2, 4))}
+    )
+    return fitter.fit_bayes_from_df(
         df,
         x_col="x",
         Z_cols=cols,
         c_col="c",
         n_col="n",
-        priors={"beta": sp.prior.around(2, between=(1.2, 4))},
+        priors=priors,
     )
 
 
@@ -3806,6 +3921,64 @@ def _bayes_regression():
             model_class="surpyval.bayes.BayesianRegression",
             fit=_bayes_regression_fit,
             paths={"fit_from_df": _bayes_regression_df},
+            rtol=1e-6,
+            slow=REFIT_PROPERTIES,
+            exclude={
+                "convergence": "not an optimiser: the Laplace engine "
+                "refuses where the posterior has no peak, and checks its "
+                "normal against the exact posterior "
+                "(tests/bayes/test_laplace.py)",
+                **{
+                    key: "a column the data do not determine is refused, "
+                    "naming its coefficient and saying to leave the column "
+                    "out (a posterior along it would be its prior's), "
+                    "not aliased"
+                    for key in ("aliasing", "aliasing_constant")
+                },
+            },
+        ),
+        # The other families the Laplace engine carries: a log odds
+        # ratio, and a hazard added per unit of the covariate.
+        regression(
+            "WeibullPO[bayes]",
+            sp.WeibullPO,
+            fitters=("surpyval.bayes.BayesianRegression",),
+            model_class="surpyval.bayes.BayesianRegression",
+            fit=functools.partial(_bayes_regression_fit, fitter=sp.WeibullPO),
+            paths={
+                "fit_from_df": functools.partial(
+                    _bayes_regression_df, fitter=sp.WeibullPO
+                )
+            },
+            rtol=1e-6,
+            slow=REFIT_PROPERTIES,
+            exclude={
+                "convergence": "not an optimiser: the Laplace engine "
+                "refuses where the posterior has no peak, and checks its "
+                "normal against the exact posterior "
+                "(tests/bayes/test_laplace.py)",
+                **{
+                    key: "a column the data do not determine is refused, "
+                    "naming its coefficient and saying to leave the column "
+                    "out (a posterior along it would be its prior's), "
+                    "not aliased"
+                    for key in ("aliasing", "aliasing_constant")
+                },
+            },
+        ),
+        regression(
+            "ExponentialAH[bayes]",
+            sp.ExponentialAH,
+            fitters=("surpyval.bayes.BayesianRegression",),
+            model_class="surpyval.bayes.BayesianRegression",
+            fit=functools.partial(
+                _bayes_regression_fit, fitter=sp.ExponentialAH
+            ),
+            paths={
+                "fit_from_df": functools.partial(
+                    _bayes_regression_df, fitter=sp.ExponentialAH
+                )
+            },
             rtol=1e-6,
             slow=REFIT_PROPERTIES,
             exclude={
@@ -4273,7 +4446,7 @@ def _df_paths():
         cr.CompetingRisks, ("x", "e", "n"), how="Kaplan-Meier"
     )
     paths["FineGray"] = _col_df(cr.FineGray, ("x", "e", "n"), event="a")
-    for label in ("strata", "cluster"):
+    for label in ("strata", "cluster", "tl"):
         paths[f"FineGray[{label}]"] = _col_df(
             cr.FineGray, ("x", "e", "n", label), event="a"
         )
@@ -5199,6 +5372,18 @@ _BIVARIATE_NP_BOOT = (
 )
 
 
+# The percentile interval of an occupation probability over refits to
+# resamples of the units.
+_MULTISTATE_BOOTSTRAP = Bound(
+    "cb",
+    point="occupancy",
+    per_cause=True,
+    kwargs={**_BOOT, "method": "bootstrap"},
+    wald=False,
+    label="cb[bootstrap]",
+)
+
+
 def _bounds(case):
     """The uncertainty methods of ``case``'s model (see :class:`Bound`)."""
     cls = case.model_class.rsplit(".", 1)[-1]
@@ -5250,7 +5435,11 @@ def _bounds(case):
         "MultiState": _multistate_bounds(("greenwood", "aalen", "robust")),
         "MultiStateProportionalHazards": _multistate_bounds(
             ("aalen", "greenwood")
-        ),
+        )
+        + (_MULTISTATE_BOOTSTRAP,),
+        # On the reset clock the probabilities are sums with no
+        # closed-form variance: the bootstrap alone (Wald is refused).
+        "MultiStateProportionalHazards[reset]": (_MULTISTATE_BOOTSTRAP,),
         # The delta method over every transition's parameters, on the
         # occupation probabilities and on the expected length of stay
         # (logit of the fraction of the time, inside (0, x - s)).
@@ -5317,6 +5506,22 @@ def _bounds(case):
             ),
         ),
         "FineGray": (
+            Bound(
+                "cb",
+                on=("cif", "sf"),
+                kwargs={"n_boot": 40, "random_state": 0},
+                wald=False,
+            ),
+            Bound(
+                "cb",
+                on=("cif", "sf"),
+                kwargs={"method": "wald"},
+                label="cb[wald]",
+            ),
+        ),
+        # ... and with delayed entry, the same two (the Wald bound with
+        # the term for the estimated entry distribution).
+        "FineGray[tl]": (
             Bound(
                 "cb",
                 on=("cif", "sf"),

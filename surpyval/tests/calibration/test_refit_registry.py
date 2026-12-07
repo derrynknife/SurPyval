@@ -1885,6 +1885,7 @@ EXCLUDED: dict[str, str] = {
             "MultiState",
             "MultiStateProportionalHazards",
             "MultiStateProportionalHazards[shared]",
+            "MultiStateProportionalHazards[reset]",
         ),
         "no simulation from the model: its fit is a step estimate of the "
         "transition hazards with no shape beyond the data, and the models "
@@ -1946,10 +1947,15 @@ EXCLUDED: dict[str, str] = {
     "WeibullMixtureCure[bayes]": "a posterior, not a point estimate to "
     "recover: the coverage of its credible intervals on simulated data is "
     "the calibration study calibration/test_coverage_mixture_cure_bayes.py",
-    "WeibullPH[bayes]": "a posterior, not a point estimate to recover: "
-    "the Laplace engine checks its normal against the exact posterior "
-    "(tests/bayes/test_laplace.py) and the fit is tested in "
-    "tests/bayes/test_fit_regression.py",
+    **dict.fromkeys(
+        ("WeibullPH[bayes]", "WeibullPO[bayes]", "ExponentialAH[bayes]"),
+        "a posterior, not a point estimate to recover: "
+        "the Laplace engine checks its normal against the exact posterior "
+        "(tests/bayes/test_laplace.py), the fit is tested in "
+        "tests/bayes/test_fit_regression.py and the coverage of its "
+        "credible intervals is the calibration study "
+        "calibration/test_coverage_laplace_regression.py",
+    ),
     "ParametricMultiState[truncated]": "a history of moves between "
     "states kept only where the unit reached a state by its cut-off, "
     "which a model draw does not give (no simulator of paths): recovery "
@@ -2052,6 +2058,19 @@ EXCLUDED: dict[str, str] = {
         "intensities and the coverage of their bounds from simulated "
         "panels is calibration/test_coverage_multistate_panel.py, and the "
         "models' special cases are in tests/multistate/test_panel.py",
+    ),
+    **dict.fromkeys(
+        (
+            "PanelMultiState[misclassification]",
+            "PanelMultiStateRegression[misclassification]",
+        ),
+        "misread states seen only at visits, a history which a model draw "
+        "does not give (no simulator of visit schedules, paths or "
+        "readings): recovery of the intensities and the probabilities "
+        "from simulated panels is tested in "
+        "tests/multistate/test_panel_misclassification.py, and the "
+        "coverage of their bounds in "
+        "calibration/test_coverage_multistate_panel_misclassification.py",
     ),
     **dict.fromkeys(
         (

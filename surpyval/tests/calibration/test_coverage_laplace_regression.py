@@ -1,5 +1,6 @@
 """Coverage of the Bayesian regressions' credible intervals (the Laplace
-engine): a proportional hazards and an accelerated failure time model.
+engine): a proportional hazards, an accelerated failure time, a
+proportional odds and an additive hazards model.
 
 If the parameters are drawn from the priors and the data from them, an
 exact posterior's 90% interval holds the truth in 90% of replicates; this
@@ -17,6 +18,36 @@ The design is fixed for every replicate: 40 units, the covariate evenly
 spaced from -1 to 1, and Type I censoring at a time from the priors'
 central model (every parameter at its prior median), so that it does not
 depend on the truth.
+
+The proportional odds and additive hazards scenarios were added on 7 Dec
+2026 under the same rules and seeds, before their first run. The
+additive model's priors keep its hazard, ``failure_rate + beta z``, above 0
+for every draw that matters (the coefficient's prior standard deviation
+is a tenth of the rate's prior median): a truth with a negative hazard
+at a covariate in the design is not a model, and would fail to simulate.
+
+That scenario stays far from the edge of the additive model's support
+and checks parameters only, so a second study follows it,
+``test_additive_hazards_near_the_edge``, with rules of its own fixed
+before its first run (7 Dec 2026, after the review of the fit): one
+truth near the edge, the default priors, and the credible interval of
+``sf`` at covariates of the data.
+
+- The truth: an exponential baseline with rate 0.01 and a coefficient of
+  -0.008, so the hazard falls from 0.01 at ``z = 0`` to 0.002 at ``z =
+  1``; 60 units with ``z`` evenly spaced from 0 to 1, censored at 200.
+  Replicate ``r`` is simulated with seed ``47400 + r``; 300 replicates.
+- The fit: ``ExponentialAH.fit_bayes(x, Z, c)``, no priors given.
+- A fit whose maximum is on the edge of the support is refused (a gap
+  of the engine, by design). Refusals are counted and printed; more
+  than a quarter of the replicates refused fails the study, as it would
+  then say little.
+- Of the fits made: no end of a 90% credible interval of ``sf(100)`` at
+  ``z`` = 0, 0.5 or 1 may be outside [0, 1]; and each of the three
+  intervals holds the true ``sf(100)`` in 0.90 +- 0.05 of the fits. These
+  are intervals of a posterior with weak default priors, conditional on
+  the fit not being refused, so their frequentist coverage is not
+  guaranteed: a shortfall is reported with its numbers, not tuned away.
 """
 
 import warnings
@@ -36,6 +67,10 @@ MODULES = (
     "surpyval/univariate/regression/_penalised_fit.py",
     "surpyval/univariate/regression/_regression_fitter.py",
     "surpyval/univariate/regression/accelerated_failure_time/",
+    "surpyval/univariate/regression/additive_hazards/",
+    "surpyval/univariate/regression/proportional_odds/",
+    "surpyval/univariate/parametric/distributions/exponential.py",
+    "surpyval/univariate/parametric/distributions/weibull.py",
     "surpyval/univariate/regression/proportional_hazards/",
     "surpyval/univariate/regression/regression_data.py",
     "surpyval/univariate/regression/tvc_fit.py",
@@ -68,6 +103,25 @@ SCENARIOS = {
             "coef_0": sp.Normal.from_params([0.0, 0.5]),
         },
         censor=lambda: float(np.exp(4.0 + 0.5 * stats.norm.ppf(0.7))),
+    ),
+    "WeibullPO": dict(
+        fitter=sp.WeibullPO,
+        priors={
+            "alpha": sp.LogNormal.from_params([np.log(100.0), 0.3]),
+            "beta": sp.LogNormal.from_params([np.log(1.5), 0.2]),
+            "coef_0": sp.Normal.from_params([0.0, 0.5]),
+        },
+        # the central model's 70% quantile at Z = 0
+        censor=lambda: 100.0 * (-np.log(0.3)) ** (1 / 1.5),
+    ),
+    "ExponentialAH": dict(
+        fitter=sp.ExponentialAH,
+        priors={
+            "failure_rate": sp.LogNormal.from_params([np.log(0.01), 0.2]),
+            "coef_0": sp.Normal.from_params([0.0, 0.001]),
+        },
+        # the central model's 70% quantile at Z = 0
+        censor=lambda: -np.log(0.3) / 0.01,
     ),
 }
 
@@ -116,3 +170,60 @@ def test_laplace_regression_coverage(name):
     assert not refused, f"{name}: {len(refused)} refused: {refused[:3]}"
     bad = {k: v for k, v in cover.items() if abs(v - LEVEL) > TOLERANCE}
     assert not bad, f"{name}: 90% coverage {bad}"
+
+
+EDGE_RATE, EDGE_COEF = 0.01, -0.008
+EDGE_N, EDGE_CENSOR, EDGE_T = 60, 200.0, 100.0
+EDGE_Z = (0.0, 0.5, 1.0)
+EDGE_REFUSED = 0.25
+
+
+def near_the_edge():
+    """(coverage of sf(100) at each z, share of interval ends outside
+    [0, 1], refusals) over the replicates."""
+    Zs = np.linspace(0.0, 1.0, EDGE_N)[:, None]
+    truth = np.exp(-(EDGE_RATE + EDGE_COEF * np.array(EDGE_Z)) * EDGE_T)
+    hits, outside, refused = [], 0, []
+    for r in range(REPS):
+        rng = np.random.default_rng(47400 + r)
+        life = rng.exponential(1.0 / (EDGE_RATE + EDGE_COEF * Zs[:, 0]))
+        x = np.minimum(life, EDGE_CENSOR)
+        c = (life > EDGE_CENSOR).astype(int)
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                model = sp.ExponentialAH.fit_bayes(x, Zs, c)
+                bands = np.array(
+                    [
+                        np.ravel(model.cri(EDGE_T, [[z]], alpha_ci=1 - LEVEL))
+                        for z in EDGE_Z
+                    ]
+                )
+        except ValueError as e:
+            refused.append((r, str(e)[:80]))
+            continue
+        outside += int(np.any(bands < 0) or np.any(bands > 1))
+        hits.append((bands[:, 0] <= truth) & (truth <= bands[:, 1]))
+    return np.mean(hits, axis=0), outside, refused
+
+
+def test_additive_hazards_near_the_edge():
+    cover, outside, refused = near_the_edge()
+    fitted = REPS - len(refused)
+    print(
+        "ExponentialAH near the edge: "
+        f"{len(refused)} of {REPS} refused; of the {fitted} fitted, "
+        f"{outside} with an interval end outside [0, 1]; coverage of "
+        "sf(100) at z = "
+        + ", ".join(f"{z:g}: {v:.3f}" for z, v in zip(EDGE_Z, cover))
+    )
+    assert (
+        len(refused) <= EDGE_REFUSED * REPS
+    ), f"{len(refused)} of {REPS} refused: {refused[:3]}"
+    assert outside == 0, f"{outside} fits with an interval outside [0, 1]"
+    bad = {
+        z: float(v)
+        for z, v in zip(EDGE_Z, cover)
+        if abs(v - LEVEL) > TOLERANCE
+    }
+    assert not bad, f"90% coverage of sf(100) at z: {bad}"

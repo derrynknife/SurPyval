@@ -182,7 +182,8 @@ def curvature(
             "The posterior's curvature at its peak is not finite (the peak "
             "is at the edge of where the density is defined), so no normal "
             "approximation can be made. Use method='grid' (up to three free "
-            "parameters) or another sampler's draws (from_draws)."
+            "parameters) or, for a life distribution, another sampler's "
+            "draws (surpyval.bayes.BayesianParametric.from_draws)."
         )
     # judged on the curvature's correlations, so that a parameter on a
     # scale of millions (a coefficient of a covariate in micro-units) is

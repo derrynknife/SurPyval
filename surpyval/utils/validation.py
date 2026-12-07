@@ -256,38 +256,132 @@ def missing_cause_error(what: str) -> ValueError:
     return ValueError(f"{what} is of one cause at a time; pass `event`.")
 
 
+def entry_times(tl: Any, what: str, x: Any = None) -> Any:
+    """The entry times ``tl`` of a subdistribution (Fine-Gray) fit,
+    checked before anything is decided from them: one number per row of
+    ``x`` (a float array), ``None`` for no ``tl``.
+
+    ``tl`` must be numbers, one per row or one for every row, each before
+    its row's time. A missing entry time (``None`` or ``NaN``) means the
+    row was under observation from the start, as ``-inf`` does, and is
+    returned as ``-inf``. Anything else is refused, naming ``tl``, the
+    model ``what`` and what a valid ``tl`` is; an entry at or after its
+    row's time with how many rows and the first.
+
+    Examples
+    --------
+    >>> from surpyval.utils.validation import entry_times
+    >>> entry_times([0.0, float("nan")], "FineGray", [2.0, 3.0])
+    array([  0., -inf])
+    >>> entry_times(1.0, "FineGray", [2.0, 3.0])
+    array([1., 1.])
+    >>> for bad in ("a", [0.0], [0.0, 3.0]):
+    ...     try:
+    ...         entry_times(bad, "FineGray", [2.0, 3.0])
+    ...     except ValueError as error:
+    ...         print(str(error).split(". ")[1].split(",")[0])
+    Got 'a'
+    Got 1 entry time(s) for 2 row(s)
+    Got 1 row(s) with an entry at or after the row's time
+    """
+    if tl is None:
+        return None
+    valid = (
+        f"{what} takes delayed entry (left truncation) as `tl`: one entry "
+        "time (a number) per row, each before its row's time (`tl < x`), "
+        "or one number for every row. "
+    )
+    fix = (
+        " It takes no right or interval truncation: pass the entry times "
+        "alone, tl=entry."
+    )
+    try:
+        arr = np.asarray(tl, dtype=float)
+    except (TypeError, ValueError):
+        raise ValueError(valid + f"Got {tl!r}"[:64] + "." + fix) from None
+    if arr.ndim > 1:
+        raise ValueError(valid + f"Got an array of shape {arr.shape}." + fix)
+    try:
+        x_arr = np.asarray(x, dtype=float)
+    except (TypeError, ValueError):
+        x_arr = None
+    if x_arr is None or x_arr.ndim != 1:
+        # (x itself is refused where the rows are checked)
+        return np.where(np.isnan(arr), -np.inf, arr)
+    if arr.ndim == 1 and arr.size != x_arr.size:
+        raise ValueError(
+            valid + f"Got {arr.size} entry time(s) for {x_arr.size} row(s). "
+            "Give one for each row of x."
+        )
+    arr = np.where(np.isnan(arr), -np.inf, np.broadcast_to(arr, x_arr.shape))
+    with np.errstate(invalid="ignore"):
+        late = np.flatnonzero(arr >= x_arr)
+    if late.size:
+        first = int(late[0])
+        raise ValueError(
+            valid + f"Got {late.size} row(s) with an entry at or after the "
+            f"row's time, the first row {first} (tl = {arr[first]:g}, x = "
+            f"{x_arr[first]:g}). An item is under observation only after "
+            "its entry: correct those rows' tl or x, or drop them."
+        )
+    return arr
+
+
+def late_entry(x: Any, tl: Any) -> bool:
+    """Whether some item enters (``tl``) at or after the first time of
+    ``x``: delayed entry that changes a subdistribution risk set.
+
+    Entry times that are all before the first time change no risk set,
+    and no weight of a subdistribution (Fine-Gray) method, so a method
+    takes them as no entry at all: a ``SurpyvalData`` without truncation
+    passes its ``tl`` of ``-inf``.
+
+    Examples
+    --------
+    >>> from surpyval.utils.validation import late_entry
+    >>> late_entry([2, 3], None), late_entry([2, 3], [0, 0])
+    (False, False)
+    >>> late_entry([2, 3], [0, 2.5])
+    True
+    """
+    if tl is None:
+        return False
+    x_arr = np.asarray(x, dtype=float)
+    tl_arr = np.asarray(tl, dtype=float)
+    return bool(x_arr.size and np.any(tl_arr >= np.nanmin(x_arr)))
+
+
 def refuse_subdistribution_entry(
     x: Any, tl: Any, what: str, instead: str
 ) -> None:
-    """Refuse delayed entry ``tl`` in a subdistribution (Fine-Gray) method.
+    """Refuse delayed entry ``tl`` in a subdistribution method that does
+    not take it (Gray's test).
 
     The subdistribution risk set keeps the units that failed from another
-    cause; with late entry it needs truncation weights (Geskus 2011) that
-    are not built. Entry times that are all before the first time change
-    no risk set, so they are taken (and ignored): a ``SurpyvalData``
-    without truncation passes its ``tl`` of ``-inf``.
+    cause; with late entry it needs the truncation weights of Geskus
+    (2011), which ``FineGray.fit(..., tl=)`` has and this method does
+    not. Entry times that are all before the first time
+    (:func:`late_entry`) change no risk set, so they are taken (and
+    ignored).
 
     Examples
     --------
     >>> from surpyval.utils.validation import refuse_subdistribution_entry
-    >>> refuse_subdistribution_entry([2, 3], [0, 0], "FineGray", "")
+    >>> refuse_subdistribution_entry([2, 3], [0, 0], "Gray's test", "")
     >>> try:
-    ...     refuse_subdistribution_entry([2, 3], [0, 2.5], "FineGray", "")
+    ...     refuse_subdistribution_entry([2, 3], [0, 2.5], "Gray's test", "")
     ... except ValueError as error:
     ...     print(str(error).split(" where")[0])
-    FineGray takes no delayed entry (left truncation, `tl`)
+    Gray's test takes no delayed entry (left truncation, `tl`)
     """
-    if tl is None:
-        return
-    x_arr = np.asarray(x, dtype=float)
-    tl_arr = np.asarray(tl, dtype=float)
-    if x_arr.size == 0 or not np.any(tl_arr >= np.nanmin(x_arr)):
+    if not late_entry(x, tl):
         return
     raise ValueError(
         f"{what} takes no delayed entry (left truncation, `tl`) where an "
         "item enters after the first time: its subdistribution risk set "
         "keeps the items that failed from another cause, and with late "
-        "entry that needs truncation weights, which are not built. " + instead
+        "entry that needs truncation weights, which it does not have. "
+        + instead
     )
 
 

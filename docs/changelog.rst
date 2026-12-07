@@ -4,7 +4,125 @@ Changelog
 v0.33 (unreleased)
 ------------------
 
+**Added.**
+
+- ``fit_bayes`` and ``fit_bayes_from_df`` on the parametric
+  proportional odds and additive hazards regressions (``WeibullPO``,
+  ``ExponentialAH`` and the other baselines), on the Laplace engine, as
+  the proportional hazards and accelerated failure time fits: priors on
+  the baseline and the coefficients, credible intervals, the predictive
+  functions at covariates. They refused before, naming ``fit``. A
+  proportional odds coefficient with no prior gets the regressions'
+  default, ``Normal(0, 2.5 / sd)`` on the log odds ratio. An additive
+  hazards coefficient is a hazard per unit of its covariate, so its
+  default is ``Normal(0, 2.5 r / sd)`` with ``r`` the data's failures
+  per unit of time at risk, the same whatever the unit of time. An
+  additive hazards fit's draws are always reweighted by the exact
+  posterior, so that none with a negative hazard at a row of the data
+  counts. One whose maximum is on the edge of its support (the hazard 0
+  at an observation) is refused, as no normal can be put there, naming
+  a proportional hazards fit.
+- A semi-Markov Cox model: ``MultiStateProportionalHazards.fit(...,
+  clock="reset")`` (and ``fit_from_df``) fits the Cox model of each
+  transition on the time spent in its state, for a process that starts
+  afresh at every move. Its coefficients and cumulative hazards are
+  those of R's ``coxph`` and ``mstate``'s ``msfit`` on that time.
+  ``occupancy`` and ``transition_probabilities`` are exact: a baseline's
+  hazard jumps at the lengths of the observed stays, so the probability
+  of being in a state is a finite sum over the times the state can have
+  been entered at, with or without a way back (``mstate`` simulates
+  paths for it). The times ``x`` of a prediction are times since ``s``,
+  at which the unit has just entered its state. Stays of one recorded
+  length are made equal before the fit, so that they tie (lengths
+  within about 1e-8 of their mean size of one another, as R's
+  ``timefix``), whatever the unit of time. Times with no common
+  resolution are taken as they are, and a prediction that would hold
+  more than ten million entry times refuses, saying to record the times
+  on a grid; a model with a way back needs one in practice. See
+  :doc:`Multi-State Models`.
+- ``MultiStateProportionalHazards.cb(..., method="bootstrap", n_boot=200,
+  random_state=None)``: the percentile interval of a state occupation
+  probability over refits to resamples of the units, on either clock.
+  On the reset clock it is the only bound: ``method="wald"`` (the
+  default) and ``occupancy_se`` refuse there, naming it, as the sums
+  have no closed-form standard error. ``method="lr"`` refuses on both
+  clocks, saying why and what to use.
+- Misclassified states for panel data (a hidden Markov model, R
+  ``msm``'s ``ematrix`` and ``initprobs``): ``PanelMultiState.fit`` and
+  ``PanelMultiStateRegression.fit`` (and their ``fit_from_df``) take
+  ``misclassification``, the pairs (true state, recorded state) a visit
+  can confuse, each probability estimated or, in a dict, held at a
+  value; and ``initial_probabilities``, the probability of each state
+  at a unit's first visit (every unit in the first state by default,
+  given values, or ``"estimate"``). The likelihood is the forward
+  algorithm over the true states, with exact gradients as before. A
+  state's own label is then a reading that may be wrong, while a code
+  of ``censored`` (one listing a single state marks a visit known for
+  certain) and an ``exact_entry`` row state the true state. The
+  probabilities are parameters like the intensities: ``params``,
+  ``summary`` and ``param_cb`` (Wald, on the logit scale, inside
+  (0, 1)); ``misclassification_matrix()`` and
+  ``misclassification_matrix_se()`` give the fitted matrix and its
+  standard errors, ``initial_probabilities`` the first states'
+  probabilities, and ``viterbi()`` the most likely path of true states
+  behind each unit's rows. ``occupancy``, ``cb``,
+  ``transition_probabilities`` and ``sojourn_cb`` are of the true
+  state, and a prediction starts from the initial probabilities (whose
+  uncertainty its bounds carry when they are estimated). A probability
+  that runs to 0 warns "No finite maximum", naming it. Refused, each
+  saying what to use: ``obstype="exact"`` rows, a pair that names an
+  ``exact_entry`` state, ``initial_probabilities`` without
+  ``misclassification``, and both arguments on
+  ``ParametricPanelMultiState`` and its regression (constant
+  intensities only). Not built: msm's general ``hmodel`` outcomes
+  (a measurement with noise in each state), and covariates on the
+  misclassification or initial probabilities. Checked against ``msm``
+  1.7.1 on a simulated four-state model and on its ``cav`` data (the
+  log-likelihoods to :math:`10^{-12}`, the estimates to about
+  :math:`10^{-6}`), against a sum over every path of true states, and
+  by a coverage study. A saved model with ``misclassification`` is
+  stamped schema 7, which SurPyval 0.32 refuses rather than misreads.
+  See :doc:`Multi-State Models`.
+- Fine-Gray regression takes delayed entry (left truncation):
+  ``FineGray.fit(x, Z, e, event=..., tl=entry)``, ``tl_col`` of
+  ``fit_from_df``, the penalised fit, and
+  ``CompetingRisksProportionalHazards`` with ``model="Fine-Gray"``. An
+  item is in a risk set only once it has entered, and after a failure
+  from another cause it is weighted by the censoring and the entry
+  distributions, ``G(t-) H(t-) / (G(x-) H(x-))`` (Geskus, 2011): R's
+  ``survival::finegray(Surv(entry, time, cause) ~ ., id = id)`` followed
+  by ``coxph`` with its weights, which it matches to 8e-9 in the
+  coefficients on data without a failure (of either cause) and a
+  censoring at one time (there SurPyval keeps ``cmprsk::crr``'s order,
+  as without entry, and ``finegray`` the other). The robust standard
+  errors and the Wald bound of ``cb`` include each unit's influence
+  through both estimated distributions, and the bootstrap of ``cb``
+  resamples each unit with its entry time. It combines with ``w``,
+  ``strata`` and ``cluster``. These calls used to refuse an entry at or
+  after the first time; entry times all before it still change nothing,
+  and a missing entry time means the row was there from the start.
+  Refused, saying what to use:
+  ``strata_censoring="common"`` with delayed entry, ``diagnose()`` of
+  such a fit, and data with no item under observation across some time
+  between a competing failure and a later event of interest. The fitted
+  model's ``delayed_entry`` says whether it was fitted this way. See
+  "Delayed entry in the Fine-Gray model" in
+  :doc:`Competing Risks SurPyval Modelling`.
+
 **Changed.**
+
+- ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``
+  on the reset clock are several times faster and lighter, with the same
+  results to rounding: a hazard is worked out once at each distinct time
+  in a state (visits a fixed time apart ask for the same times gap after
+  gap), and units with the same visits and states share one likelihood,
+  in the fit and in the check of what ``max_moves`` leaves out. A fit of
+  150 units seen at six visits with a way back (Weibull hazards,
+  ``max_moves=3``) took over 25 minutes and 5 to 7 GB, and takes about 4
+  minutes and 2.6 GB.
+- Gray's test (``gray_test``) still refuses delayed entry; its message
+  now names ``FineGray.fit(..., tl=)`` with the groups as covariates,
+  beside the cause-specific log-rank test.
 
 - Invalid input is refused by name for every model the conformance
   suite registers (design principle 2): a ``ValueError`` whose message
@@ -42,6 +160,21 @@ v0.33 (unreleased)
     (``'Z'``), and Dabrowska points of the wrong width (``'x'``).
 
 **Fixed.**
+
+- ``RoystonParmar.fit_from_df(frame, x_col=..., df=2)`` sets the spline's
+  degrees of freedom, as ``fit(x, df=2)`` does; it raised a
+  ``TypeError``, because the DataFrame argument is also named ``df``.
+  In the ``fit_from_df`` of the distributions and the non-parametric
+  estimators the DataFrame is now the first argument by position, and
+  a keyword ``df`` is passed to ``fit`` when the DataFrame is given
+  first; ``fit_from_df(df=frame, ...)`` works as before.
+- The refusals of ``fit_bayes`` on a regression named
+  ``surpyval.bayes.from_draws``, which does not exist (another
+  sampler's draws are brought by ``BayesianParametric.from_draws``, for
+  a life distribution only). A family that is not covered, and an
+  additive hazards fit that cannot be approximated, now name the
+  maximum-likelihood ``fit`` and its bounds, with what they named
+  before (priors, a proportional hazards fit).
 
 - Invalid input that raised another exception, or numpy's own message,
   is a ``ValueError`` naming the argument:
@@ -98,6 +231,7 @@ v0.33 (unreleased)
 
 - ``Binomial.fit`` with an infinite count no longer lets numpy's
   "invalid value encountered in remainder" out before its refusal.
+
 
 v0.32 (6 December 2026)
 -----------------------
