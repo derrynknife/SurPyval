@@ -420,3 +420,27 @@ def test_777_hf_at_infinity_is_its_limit(scale):
     assert np.isfinite(tail[0]) and tail[0] > 0
     t = np.array([3.0, 8.0, 15.0])
     np.testing.assert_allclose(rp.hf(t), rp.df(t) / rp.sf(t), rtol=1e-12)
+
+
+def test_issue_1610_fit_from_df_takes_the_splines_df():
+    """``fit_from_df``'s DataFrame argument is named ``df``, as the
+    spline's degrees of freedom are in ``fit``: with the DataFrame given
+    first, ``df=`` is the spline's, and the two entry points agree. The
+    DataFrame by keyword still works."""
+    import pandas as pd
+
+    x = surv.Weibull.random(120, 10.0, 1.5, random_state=1610)
+    frame = pd.DataFrame({"x": x})
+    for dof in (1, 2, 4):
+        from_frame = surv.RoystonParmar.fit_from_df(frame, x_col="x", df=dof)
+        from_arrays = surv.RoystonParmar.fit(x, df=dof)
+        assert from_frame.params.size == dof + 1
+        np.testing.assert_array_equal(from_frame.params, from_arrays.params)
+    np.testing.assert_array_equal(
+        surv.RoystonParmar.fit_from_df(df=frame, x_col="x").params,
+        surv.RoystonParmar.fit(x).params,
+    )
+    with pytest.raises(ValueError, match="needs the DataFrame"):
+        surv.RoystonParmar.fit_from_df(x_col="x")
+    with pytest.raises(ValueError, match="must be a pandas DataFrame"):
+        surv.RoystonParmar.fit_from_df(df=3, x_col="x")
