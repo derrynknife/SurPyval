@@ -1,6 +1,34 @@
 Changelog
 =========
 
+v0.33 (unreleased)
+------------------
+
+**Added.**
+
+- A semi-Markov Cox model: ``MultiStateProportionalHazards.fit(...,
+  clock="reset")`` (and ``fit_from_df``) fits the Cox model of each
+  transition on the time spent in its state, for a process that starts
+  afresh at every move. Its coefficients and cumulative hazards are
+  those of R's ``coxph`` and ``mstate``'s ``msfit`` on that time.
+  ``occupancy`` and ``transition_probabilities`` are exact: a baseline's
+  hazard jumps at the lengths of the observed stays, so the probability
+  of being in a state is a finite sum over the times the state can have
+  been entered at, with or without a way back (``mstate`` simulates
+  paths for it). The times ``x`` of a prediction are times since ``s``,
+  at which the unit has just entered its state. Stays of one recorded
+  length are made exactly equal before the fit, so that they tie.
+  Times with no common resolution are taken as they are, and a
+  prediction that would hold more than ten million entry times refuses,
+  saying to round the times. See :doc:`Multi-State Models`.
+- ``MultiStateProportionalHazards.cb(..., method="bootstrap", n_boot=200,
+  random_state=None)``: the percentile interval of a state occupation
+  probability over refits to resamples of the units, on either clock.
+  On the reset clock it is the only bound: ``method="wald"`` (the
+  default) and ``occupancy_se`` refuse there, naming it, as the sums
+  have no closed-form standard error. ``method="lr"`` refuses on both
+  clocks, saying why and what to use.
+
 v0.32 (6 December 2026)
 -----------------------
 

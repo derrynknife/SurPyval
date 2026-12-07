@@ -31,6 +31,8 @@ from surpyval.utils.validation import check_option
 
 _VARIANCES = ("aalen", "greenwood")
 _TIES = ("efron", "breslow")
+_CLOCKS = ("forward", "reset")
+_CB_METHODS = ("wald", "bootstrap", "lr")
 
 
 class MultiStateProportionalHazards(SerialisableMixin):
@@ -69,6 +71,21 @@ class MultiStateProportionalHazards(SerialisableMixin):
     uncertainty of the coefficients. Like the non-parametric
     :class:`~surpyval.multistate.MultiState` it assumes the process is
     Markov.
+
+    With ``clock="reset"`` each hazard is instead a function of the time
+    spent in the state the transition leaves, :math:`\lambda_h(u \mid z)`
+    with :math:`u` the time since the state was entered: a semi-Markov
+    model, for a process that starts afresh at every move (a repaired
+    machine, a relapse whose risk depends on the time since remission).
+    The Cox model is fitted to the stacked spells on that time, and a
+    baseline's cumulative hazard then jumps at the lengths of the stays
+    its moves ended. The time spent in a state is so a discrete variable
+    on those lengths, and the probability of being in a state at a time
+    is a finite sum over the times the state can have been entered at,
+    worked out exactly (R ``mstate`` simulates paths for it,
+    ``mssample``). Its bounds are by the bootstrap
+    (``cb(..., method="bootstrap")``): there is no closed-form standard
+    error.
 
     Call the class method ``MultiStateProportionalHazards.fit`` (or
     ``fit_from_df``); it returns a fitted instance.
@@ -116,6 +133,10 @@ class MultiStateProportionalHazards(SerialisableMixin):
     start: float
     #: The last observed time.
     last: float
+    #: ``"forward"`` (hazards of the time since the start: a Markov
+    #: model) or ``"reset"`` (hazards of the time in the state: a
+    #: semi-Markov model).
+    clock: str
     _data: SpellData
     _Z: npt.NDArray
     _beta: npt.NDArray
@@ -144,6 +165,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
         shared: Any = None,
         tie_method: str = "efron",
         proportional_baselines: Any = None,
+        clock: str = "forward",
     ) -> MultiStateProportionalHazards:
         """
         Fit a Cox model to each transition of spells in states.
@@ -184,6 +206,17 @@ class MultiStateProportionalHazards(SerialisableMixin):
             constant factor on it, estimated as a coefficient (named
             ``"baseline: <transition> vs <first>"``, the log of the
             ratio). By default every transition has its own baseline.
+        clock : ('forward', 'reset'), str, optional
+            What each hazard is a function of: ``'forward'`` (the
+            default), the time since the start, a Markov model; or
+            ``'reset'``, the time spent in the state the transition
+            leaves, a semi-Markov model. On the reset clock each spell
+            is fitted on its length, ``x - tl`` (``x`` where the spell
+            was observed from the start), and every spell is a stay from
+            its start: a stay observed only from part-way is not taken.
+            The times ``x`` of the predictions are then times since
+            ``s``, at which the unit is taken to have just entered its
+            state.
 
         Returns
         -------
@@ -229,14 +262,28 @@ class MultiStateProportionalHazards(SerialisableMixin):
         ['male: mgus -> pcm', 'male: mgus -> death, pcm -> death']
         >>> grouped.params.round(3)
         array([-0.059,  0.208])
+
+        The same hazards on the time since each state was entered (the
+        clock reset), where the hazard of dying after progression
+        depends on the time since progression:
+
+        >>> reset = MultiStateProportionalHazards.fit(
+        ...     df["x"], df[["male"]], df["e"], df["state"], tl=df["tl"],
+        ...     i=df["id"], transitions=tm, clock="reset",
+        ... )
+        >>> reset.params.round(3)
+        array([-0.059,  0.228,  0.091])
+        >>> reset.occupancy(120, [1], "pcm", from_state="mgus").round(4)
+        np.float64(0.0114)
         """
         check_option("tie_method", tie_method, _TIES)
+        check_option("clock", clock, _CLOCKS)
         data = check_spells(x, e, state, tl, i, n, transitions)
         Z_arr, names = _covariates(Z, data.x.size)
         every, groups = _shared_effects(shared, names, data.tm)
         baselines = _baseline_groups(proportional_baselines, data.tm)
         return cls._fit(
-            data, Z_arr, names, every, tie_method, groups, baselines
+            data, Z_arr, names, every, tie_method, groups, baselines, clock
         )
 
     @classmethod
@@ -249,6 +296,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
         tie_method: str,
         groups: dict | None = None,
         baselines: tuple = (),
+        clock: str = "forward",
     ) -> MultiStateProportionalHazards:
         from surpyval import CoxPH
 
@@ -276,6 +324,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
             strata[list(g)] = g[0]
         out._strata = np.unique(strata, return_inverse=True)[1].ravel()
         out.tie_method = tie_method
+        out.clock = clock
         out._data = data
         out._Z = Z
         stacked = out._stack()
@@ -322,9 +371,17 @@ class MultiStateProportionalHazards(SerialisableMixin):
             if names
             else np.zeros((n_trans, 0))
         )
-        table = _core.event_table(data)
-        out.t = table.t
-        out.start = float(np.min(data.tl))
+        if clock == "reset":
+            # The lengths of the stays that ended in a move, and the
+            # start as the parametric clock-reset models take it.
+            out.t = np.unique(stacked["x"][stacked["status"] == 1])
+            starts = list(data.tl[np.isfinite(data.tl)])
+            if not np.all(np.isfinite(data.tl)):
+                starts.append(0.0)
+            out.start = float(min(starts))
+        else:
+            out.t = _core.event_table(data).t
+            out.start = float(np.min(data.tl))
         out.last = float(np.max(data.x))
         out._stacked = stacked
         out._baselines = out._baseline_parts()
@@ -348,6 +405,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
         shared: Any = None,
         tie_method: str = "efron",
         proportional_baselines: Any = None,
+        clock: str = "forward",
     ) -> MultiStateProportionalHazards:
         """
         Fit the model to a DataFrame of spells, one row each; ``Z_cols``
@@ -387,6 +445,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
         cols = [Z_cols] if isinstance(Z_cols, str) else list(Z_cols)
         Z = np.column_stack([frame_column(df, c, "Z_cols") for c in cols])
         check_option("tie_method", tie_method, _TIES)
+        check_option("clock", clock, _CLOCKS)
         data = check_spells(
             col(x_col, "x_col"),
             col(e_col, "e_col"),
@@ -401,7 +460,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
         every, groups = _shared_effects(shared, names, data.tm)
         baselines = _baseline_groups(proportional_baselines, data.tm)
         return cls._fit(
-            data, Z_arr, names, every, tie_method, groups, baselines
+            data, Z_arr, names, every, tie_method, groups, baselines, clock
         )
 
     # -- the design ---------------------------------------------------------
@@ -455,10 +514,19 @@ class MultiStateProportionalHazards(SerialisableMixin):
         parts: dict = {
             k: [] for k in ("x", "tl", "status", "n", "trans", "U", "row")
         }
+        x, tl = d.x, d.tl
+        if self.clock == "reset":
+            from surpyval.multistate._stepmarkov import snapped
+            from surpyval.multistate.parametric import _durations
+
+            # each spell on the time in its state, entered at 0; stays
+            # of one recorded length made equal (ties, and the times
+            # states are entered at in the predictions)
+            x, tl = snapped(_durations(d)), np.full(d.x.size, -np.inf)
         for h in range(tm.n_transitions):
             rows = np.flatnonzero(d.g == frm[h])
-            parts["x"].append(d.x[rows])
-            parts["tl"].append(d.tl[rows])
+            parts["x"].append(x[rows])
+            parts["tl"].append(tl[rows])
             parts["status"].append((d.h[rows] == to[h]).astype(int))
             parts["n"].append(d.n[rows])
             parts["trans"].append(np.full(rows.size, h))
@@ -728,6 +796,15 @@ class MultiStateProportionalHazards(SerialisableMixin):
             p0 = np.zeros(k)
             p0[self.transitions.index(from_state)] = 1.0
             return p0
+        if self.clock == "reset" and s != self.start:
+            raise ValueError(
+                "With clock='reset' a prediction from a start 's' other "
+                f"than the earliest entry ({self.start:g}) needs "
+                "'from_state': the units under observation at s have been "
+                "in their states for different times, and a prediction "
+                "takes each to have just entered its state at s. Give the "
+                "state entered at s as from_state."
+            )
         key = ("p0", s)
         if key not in self._cache:
             self._cache[key] = _core.at_risk_distribution(
@@ -754,6 +831,96 @@ class MultiStateProportionalHazards(SerialisableMixin):
             idx = np.arange(k)
             self._cache[key] = V[:, idx, :, idx, :].transpose(1, 0, 2, 3)
         return self._cache[key]
+
+    def _process(self, z: npt.NDArray) -> Any:
+        """On the reset clock, the semi-Markov process of one covariate
+        row: its hazards' steps on the time in each state."""
+        from surpyval.multistate._stepmarkov import StepProcess
+
+        key = ("process", tuple(z.tolist()))
+        if key not in self._cache:
+            tm = self.transitions
+            frm, to = tm.from_index(), tm.to_index()
+            dA = self._profile(z)["dA"]
+            self._cache[key] = StepProcess(
+                self.t, dA[:, frm, to].T, frm, to, tm.n_states
+            )
+        return self._cache[key]
+
+    def _horizon(self, tau: npt.NDArray) -> float:
+        """The time a clock-reset prediction is worked out to: the
+        longest asked for, rounded up to a whole number of the data's
+        spans, so that calls for different times share their sums."""
+        span = self.last - self.start
+        longest = float(np.max(tau, initial=0.0))
+        if not span > 0:
+            return longest
+        return span * max(1.0, float(np.ceil(longest / span)))
+
+    def _reset_matrix(
+        self, z: npt.NDArray, tau: npt.NDArray, p0: npt.NDArray | None = None
+    ) -> npt.NDArray:
+        """``(tau.size, k, k)``: on the reset clock, the chance of being
+        in each state (last axis) a time ``tau`` after entering each
+        (middle axis); with ``p0``, worked out for the states it gives a
+        chance to only (0 for the others)."""
+        from surpyval.multistate._stepmarkov import TooManyEntryTimes
+
+        process = self._process(z)
+        horizon = self._horizon(tau)
+        k = self.transitions.n_states
+        out = np.zeros((tau.size, k, k))
+        try:
+            for a in range(k):
+                if p0 is None or p0[a] != 0:
+                    out[:, a, :] = process.occupancy(a, tau, horizon)
+        except TooManyEntryTimes as err:
+            tm = self.transitions
+            raise ValueError(
+                "With clock='reset' the probability of being in a state "
+                "is a sum over the times the state can have been entered "
+                "at, which are sums of the lengths of the observed stays: "
+                f"{err.entries} entry times into {tm.states[err.state]!r} "
+                f"by the {err.moves} lengths of "
+                f"{tm.transition_names()[err.transition]} are more than a "
+                "prediction holds. Record the times ('x' and 'tl') to a "
+                "common resolution before fitting (whole days, or two "
+                "decimal places), so that the sums fall on its multiples"
+                + (
+                    ", or predict to an earlier time (this model has a way "
+                    "back into a state, so the sums grow with the time)."
+                    if process.cyclic
+                    else "."
+                )
+            ) from None
+        return out
+
+    def _reset_by_row(
+        self, x: npt.NDArray, Z: Any, s: float, p0: npt.NDArray, value: Any
+    ) -> npt.NDArray:
+        """On the reset clock, ``value(P)`` for each distinct covariate
+        row, ``P`` its matrices at the times since ``s`` from the states
+        of ``p0`` (:meth:`_reset_matrix`); NaN and the warning as
+        :meth:`_by_row`."""
+        rows = self._rows(Z, x.size)
+        out = np.full(x.size, np.nan)
+        bad = np.isnan(x) | (x < s) | np.any(np.isnan(rows), axis=1)
+        uniq, inverse = np.unique(
+            np.where(np.isnan(rows), 0.0, rows), axis=0, return_inverse=True
+        )
+        inverse = np.asarray(inverse).ravel()
+        flagged: list = []
+        for u in range(uniq.shape[0]):
+            sel = (inverse == u) & ~bad
+            if np.any(sel):
+                tau = x[sel] - s
+                out[sel] = value(self._reset_matrix(uniq[u], tau, p0))
+                first = self._profile(uniq[u])["over"]
+                if np.any(tau >= first):
+                    flagged.append((uniq[u].tolist(), first))
+        if flagged:
+            _warn_over(flagged, "in the state")
+        return out
 
     def _by_row(
         self,
@@ -796,7 +963,8 @@ class MultiStateProportionalHazards(SerialisableMixin):
         The predicted transition probability matrices :math:`P(s, t \\mid
         z)` at the times ``x`` for one covariate row ``Z``: element
         ``[..., a, b]`` is the probability of being in state ``b`` at
-        ``x`` for a unit in state ``a`` at ``s``.
+        ``x`` for a unit in state ``a`` at ``s`` (with ``clock="reset"``,
+        for a unit that has just entered ``a`` at ``s``).
 
         Examples
         --------
@@ -823,6 +991,14 @@ class MultiStateProportionalHazards(SerialisableMixin):
         xs = np.asarray(x, dtype=float)
         flat = xs.ravel()
         k = self.transitions.n_states
+        if self.clock == "reset":
+            out = np.full((flat.size, k, k), np.nan)
+            ok = ~(np.isnan(flat) | (flat < s))
+            out[ok] = self._reset_matrix(z, flat[ok] - s)
+            first = self._profile(z)["over"]
+            if np.any(flat[ok] - s >= first):
+                _warn_over([(z.tolist(), first)], "in the state")
+            return out.reshape(xs.shape + (k, k))
         P = self._P(z, s)
         idx = step_index(self.t, flat)
         j0 = _core.start_index(self.t, s)
@@ -867,7 +1043,10 @@ class MultiStateProportionalHazards(SerialisableMixin):
             The unit's state at ``s``. By default the states of the units
             under observation at ``s``, in proportion (as for
             :meth:`MultiState.occupancy
-            <surpyval.multistate.MultiState.occupancy>`).
+            <surpyval.multistate.MultiState.occupancy>`). With
+            ``clock="reset"`` the unit is taken to have just entered its
+            state at ``s``, and a start other than the earliest entry
+            needs ``from_state``.
 
         Examples
         --------
@@ -888,6 +1067,8 @@ class MultiStateProportionalHazards(SerialisableMixin):
         b = self.transitions.index(state)
         p0 = self._p0(s, from_state)
         x = np.asarray(x, dtype=float)
+        if self.clock == "reset":
+            return self._reset_by_row(x, Z, s, p0, lambda P: P[:, :, b] @ p0)
 
         def value(z: npt.NDArray, j0: int, idx: npt.NDArray) -> npt.NDArray:
             p = p0 @ self._P(z, s)[:, :, b].T
@@ -905,7 +1086,9 @@ class MultiStateProportionalHazards(SerialisableMixin):
     ) -> npt.NDArray:
         """
         The predicted cumulative hazard of the transition from
-        ``from_state`` to ``to_state`` at ``x`` for covariates ``Z``.
+        ``from_state`` to ``to_state`` at ``x`` for covariates ``Z``
+        (with ``clock="reset"``, ``x`` is the time spent in
+        ``from_state``).
 
         Examples
         --------
@@ -976,6 +1159,14 @@ class MultiStateProportionalHazards(SerialisableMixin):
                 "covariates."
             )
         check_option("variance", variance, _VARIANCES)
+        if self.clock == "reset":
+            raise ValueError(
+                "With clock='reset' the state occupation probabilities "
+                "have no closed-form standard error (they are sums over "
+                "the times each state is entered at, not a product "
+                "integral). Use cb(..., method='bootstrap') for their "
+                "confidence bounds."
+            )
         s = self._start(s)
         b = self.transitions.index(state)
         p0 = self._p0(s, from_state)
@@ -1001,6 +1192,9 @@ class MultiStateProportionalHazards(SerialisableMixin):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         variance: str = "aalen",
+        method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
         Pointwise confidence bounds on the predicted state occupation
@@ -1014,6 +1208,22 @@ class MultiStateProportionalHazards(SerialisableMixin):
             As for :meth:`MultiState.cb <surpyval.multistate.MultiState.cb>`.
         variance : ('aalen', 'greenwood'), str, optional
             The variance; see :meth:`occupancy_se`.
+        method : ('wald', 'bootstrap'), str, optional
+            ``'wald'`` (the default): from the standard error
+            :meth:`occupancy_se`, on the scale ``bound_type``; on the
+            forward clock only. ``'bootstrap'``: the percentile interval
+            of the probability over ``n_boot`` refits to resamples of
+            the units (those of ``i``, each with all its spells; the
+            rows, by their counts, without ``i``), on either clock,
+            kept inside [0, 1]; ``bound_type`` and ``variance`` are then
+            not used. A
+            likelihood-ratio bound (``'lr'``) is refused: the baselines
+            have no likelihood to profile.
+        n_boot : int, optional
+            The number of bootstrap refits. Defaults to 200.
+        random_state : int, numpy Generator or None, optional
+            The seed of the resampling. ``None`` draws from numpy's
+            global generator.
 
         Examples
         --------
@@ -1027,15 +1237,51 @@ class MultiStateProportionalHazards(SerialisableMixin):
         array([0.8079, 0.8707])
         """
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
+        if method == "lr":
+            raise ValueError(
+                "MultiStateProportionalHazards has no likelihood-ratio "
+                "bound on its state occupation probabilities: its baseline "
+                "hazards are estimated without a likelihood to profile. "
+                "Use method='bootstrap'"
+                + (
+                    "."
+                    if self.clock == "reset"
+                    else " or method='wald' (the default)."
+                )
+            )
+        check_option("method", method, _CB_METHODS)
+        if method == "wald" and self.clock == "reset":
+            raise ValueError(
+                "With clock='reset' there is no Wald bound (method='wald') "
+                "on the state occupation probabilities: they have no "
+                "closed-form standard error. Use method='bootstrap', "
+                "which refits the model to resamples of the units."
+            )
         x = np.asarray(x, dtype=float)
         p = self.occupancy(x, Z, state, s, from_state)
         from surpyval.utils.warnings import ignoring_warnings
 
-        # occupancy has said where the probabilities can leave [0, 1]
-        with ignoring_warnings(UserWarning, message="For the covariates"):
-            se = self.occupancy_se(x, Z, state, s, from_state, variance)
-        out = probability_bounds(p, se, alpha_ci, bound, bound_type)
+        if method == "bootstrap":
+            from surpyval.utils.linalg import percentile_bounds
+
+            draws = self._bootstrap_occupancy(
+                x, Z, state, s, from_state, n_boot, random_state
+            )
+            # On the forward clock a refit's probabilities can leave
+            # [0, 1] where few are at risk (occupancy warns of it for the
+            # fit itself); a bound on a probability does not.
+            out = np.clip(percentile_bounds(draws, alpha_ci, bound), 0.0, 1.0)
+            nan = np.isnan(p)
+            out = np.where(nan[:, None] if out.ndim == 2 else nan, np.nan, out)
+        else:
+            # occupancy has said where the probabilities can leave [0, 1]
+            with ignoring_warnings(UserWarning, message="For the covariates"):
+                se = self.occupancy_se(x, Z, state, s, from_state, variance)
+            out = probability_bounds(p, se, alpha_ci, bound, bound_type)
         past = x > self.last
+        if self.clock == "reset":
+            # past the longest time the data follow a unit for
+            past = x - self._start(s) > self.last - self.start
         if np.any(past):
             from surpyval.univariate.nonparametric.nonparametric import (
                 warn_bounds_past_data,
@@ -1048,6 +1294,83 @@ class MultiStateProportionalHazards(SerialisableMixin):
                 past if out.ndim == 1 else past[:, None], np.nan, out
             )
         return out
+
+    def _bootstrap_occupancy(
+        self,
+        x: npt.NDArray,
+        Z: Any,
+        state: Any,
+        s: float | None,
+        from_state: Any,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """:meth:`occupancy` at ``x`` of each of ``n_boot`` refits to
+        resamples of the units, one refit a row; a refit that fails (a
+        transition with no events in its resample) is left out, with one
+        warning."""
+        from dataclasses import replace
+
+        from surpyval.univariate.competing_risks.regression.fine_gray import (
+            _resampled_counts,
+        )
+        from surpyval.univariate.regression._bootstrap import check_n_boot
+        from surpyval.utils.no_maximum import warn_bootstrap_refits
+        from surpyval.utils.rng import as_generator
+        from surpyval.utils.warnings import ignoring_warnings
+
+        n_boot = check_n_boot(n_boot)
+        rng = as_generator(random_state)
+        d = self._data
+        counts = np.asarray(d.n, dtype=int)
+        cluster = d.cluster if d.ids_given else None
+        # the start of the prediction is the model's, not a resample's
+        start = self._start(s)
+        if from_state is None:
+            p0 = self._p0(start, None)
+        draws, failed = [], 0
+        for _ in range(n_boot):
+            n_new = _resampled_counts(counts, cluster, rng)
+            keep = n_new > 0
+            resample = replace(
+                d,
+                x=d.x[keep],
+                tl=d.tl[keep],
+                g=d.g[keep],
+                h=d.h[keep],
+                n=n_new[keep].astype(d.n.dtype),
+                cluster=d.cluster[keep],
+            )
+            try:
+                with ignoring_warnings():
+                    refit = self._fit(
+                        resample,
+                        self._Z[keep],
+                        self.covariate_names,
+                        self.shared,
+                        self.tie_method,
+                        self.shared_groups,
+                        self.baseline_groups,
+                        self.clock,
+                    )
+                    refit.start = self.start
+                    if from_state is None:
+                        refit._cache[("p0", start)] = p0
+                    value = refit.occupancy(x, Z, state, start, from_state)
+            except (ValueError, ArithmeticError, np.linalg.LinAlgError):
+                failed += 1
+                continue
+            draws.append(np.asarray(value, dtype=float).ravel())
+        if failed:
+            warn_bootstrap_refits(
+                n_boot,
+                failed=failed,
+                advice="the bounds are from the refits that succeeded; "
+                "treat them as rough, or use more data",
+            )
+        if not draws:
+            return np.full((1, x.size), np.nan)
+        return np.vstack(draws)
 
     # -- serialisation ------------------------------------------------------
 
@@ -1082,6 +1405,8 @@ class MultiStateProportionalHazards(SerialisableMixin):
             out["baseline_groups"] = [
                 [int(h) for h in g] for g in self.baseline_groups
             ]
+        if self.clock != "forward":
+            out["clock"] = self.clock
         return stamp_schema(out)
 
     @classmethod
@@ -1124,6 +1449,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
                 tuple(int(h) for h in g)
                 for g in model_dict.get("baseline_groups", [])
             ),
+            model_dict.get("clock", "forward"),
         )
 
     def __repr__(self) -> str:
@@ -1134,23 +1460,37 @@ class MultiStateProportionalHazards(SerialisableMixin):
             f"States: {list(tm.states)!r}",
             f"Transitions: {', '.join(tm.transition_names())}",
             f"Ties: {self.tie_method}",
-            "Coefficients:",
         ]
+        if self.clock != "forward":
+            lines.append(f"Clock: {self.clock}")
+        lines.append("Coefficients:")
         for name, value in zip(self.parameter_names, self.params):
             lines.append(f"    {name}: {value:.6g}")
         return "\n".join(lines)
 
 
-def _warn_over(flagged: list) -> None:
-    """Say where predicted probabilities can leave [0, 1]."""
+def _warn_over(flagged: list, clock: str = "") -> None:
+    """Say where predicted probabilities can leave [0, 1] (on the reset
+    clock, where every unit left in a state is taken to leave it)."""
     from surpyval.utils.warnings import caller_stacklevel
 
     z, first = flagged[0]
     more = f" (and {len(flagged) - 1} other rows)" if len(flagged) > 1 else ""
+    if clock:
+        what = (
+            f"state add up to more than 1 at a time {clock} of {first:g}, "
+            "so every unit still in the state then is taken to leave it, "
+            "and the predicted probabilities at that time and later are "
+            "rough."
+        )
+    else:
+        what = (
+            f"state add up to more than 1 at time {first:g} and later, so "
+            "the predicted probabilities there can leave [0, 1]."
+        )
     warnings.warn(
         f"For the covariates {z}{more}, the predicted hazards of leaving a "
-        f"state add up to more than 1 at time {first:g} and later, so the "
-        "predicted probabilities there can leave [0, 1]. This happens "
+        f"{what} This happens "
         "where few are at risk or the covariates are far from the data's; "
         "predict to an earlier time, or for covariates within the data.",
         UserWarning,
