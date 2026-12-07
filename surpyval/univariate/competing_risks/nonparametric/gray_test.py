@@ -444,11 +444,13 @@ def gray_test(
         x,
         tl,
         "Gray's test",
-        "Compare the cause's hazard across the groups with delayed entry "
-        "by logrank(x, group, c=c_k, tl=tl), c_k censoring every row that "
-        "did not fail from the cause (the cause-specific log-rank test), "
-        "or compare each group's cumulative incidence, CompetingRisks.fit("
-        "x, e, tl=tl) fitted per group, by its bounds.",
+        "Test the groups' effect on the cumulative incidence with delayed "
+        "entry by the Fine-Gray model, FineGray.fit(x, Z, e, event=event, "
+        "tl=tl) with the groups as indicator columns of Z (the Wald tests "
+        "of its summary()), which has the truncation weights; or compare "
+        "the cause's hazard across the groups by logrank(x, group, c=c_k, "
+        "tl=tl), c_k censoring every row that did not fail from the cause "
+        "(the cause-specific log-rank test).",
     )
     x_arr, n_arr, gi, groups, is_cause, is_competing, rho = _validate(
         x, e, group, event, c, n, rho

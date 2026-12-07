@@ -253,38 +253,61 @@ def missing_cause_error(what: str) -> ValueError:
     return ValueError(f"{what} is of one cause at a time; pass `event`.")
 
 
+def late_entry(x: Any, tl: Any) -> bool:
+    """Whether some item enters (``tl``) at or after the first time of
+    ``x``: delayed entry that changes a subdistribution risk set.
+
+    Entry times that are all before the first time change no risk set,
+    and no weight of a subdistribution (Fine-Gray) method, so a method
+    takes them as no entry at all: a ``SurpyvalData`` without truncation
+    passes its ``tl`` of ``-inf``.
+
+    Examples
+    --------
+    >>> from surpyval.utils.validation import late_entry
+    >>> late_entry([2, 3], None), late_entry([2, 3], [0, 0])
+    (False, False)
+    >>> late_entry([2, 3], [0, 2.5])
+    True
+    """
+    if tl is None:
+        return False
+    x_arr = np.asarray(x, dtype=float)
+    tl_arr = np.asarray(tl, dtype=float)
+    return bool(x_arr.size and np.any(tl_arr >= np.nanmin(x_arr)))
+
+
 def refuse_subdistribution_entry(
     x: Any, tl: Any, what: str, instead: str
 ) -> None:
-    """Refuse delayed entry ``tl`` in a subdistribution (Fine-Gray) method.
+    """Refuse delayed entry ``tl`` in a subdistribution method that does
+    not take it (Gray's test).
 
     The subdistribution risk set keeps the units that failed from another
-    cause; with late entry it needs truncation weights (Geskus 2011) that
-    are not built. Entry times that are all before the first time change
-    no risk set, so they are taken (and ignored): a ``SurpyvalData``
-    without truncation passes its ``tl`` of ``-inf``.
+    cause; with late entry it needs the truncation weights of Geskus
+    (2011), which ``FineGray.fit(..., tl=)`` has and this method does
+    not. Entry times that are all before the first time
+    (:func:`late_entry`) change no risk set, so they are taken (and
+    ignored).
 
     Examples
     --------
     >>> from surpyval.utils.validation import refuse_subdistribution_entry
-    >>> refuse_subdistribution_entry([2, 3], [0, 0], "FineGray", "")
+    >>> refuse_subdistribution_entry([2, 3], [0, 0], "Gray's test", "")
     >>> try:
-    ...     refuse_subdistribution_entry([2, 3], [0, 2.5], "FineGray", "")
+    ...     refuse_subdistribution_entry([2, 3], [0, 2.5], "Gray's test", "")
     ... except ValueError as error:
     ...     print(str(error).split(" where")[0])
-    FineGray takes no delayed entry (left truncation, `tl`)
+    Gray's test takes no delayed entry (left truncation, `tl`)
     """
-    if tl is None:
-        return
-    x_arr = np.asarray(x, dtype=float)
-    tl_arr = np.asarray(tl, dtype=float)
-    if x_arr.size == 0 or not np.any(tl_arr >= np.nanmin(x_arr)):
+    if not late_entry(x, tl):
         return
     raise ValueError(
         f"{what} takes no delayed entry (left truncation, `tl`) where an "
         "item enters after the first time: its subdistribution risk set "
         "keeps the items that failed from another cause, and with late "
-        "entry that needs truncation weights, which are not built. " + instead
+        "entry that needs truncation weights, which it does not have. "
+        + instead
     )
 
 

@@ -31,6 +31,7 @@ def censoring_survival(
     censored: npt.NDArray,
     n: "npt.NDArray | None" = None,
     ties: str = "censoring_first",
+    tl: "npt.NDArray | None" = None,
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """
     Kaplan-Meier estimate of the censoring survival ``G(t) = P(C > t)``.
@@ -66,6 +67,13 @@ def censoring_survival(
           :mod:`surpyval.metrics.validation`.
 
         The two agree unless an event and a censoring share a time.
+    tl : ndarray, optional
+        Entry times (delayed entry, left truncation): a row is then at
+        risk of censoring at ``t`` only once it has entered, ``tl < t``,
+        the left-truncated Kaplan-Meier (Geskus, 2011). Where every row
+        at risk at a time is censored there while rows enter later, the
+        factor is exactly 0 (judged on the rows, not their counts, so
+        that real-valued counts cannot leave a rounding error for it).
 
     Examples
     --------
@@ -77,6 +85,13 @@ def censoring_survival(
     >>> censoring_survival(x, censored)[1]  # 1 - 1/3 at t = 2
     array([1.        , 0.66666667, 0.66666667])
     >>> censoring_survival(x, censored, ties="events_first")[1]  # 1 - 1/2
+    array([1. , 0.5, 0.5])
+
+    The row that fails at 3 enters at 2, after the censoring there, so
+    two rows are at risk of it:
+
+    >>> tl = np.array([0.0, 0.0, 0.0, 2.0])
+    >>> censoring_survival(x, censored, tl=tl)[1]  # 1 - 1/2 at t = 2
     array([1. , 0.5, 0.5])
     """
     check_option("ties", ties, ("censoring_first", "events_first"))
@@ -98,11 +113,117 @@ def censoring_survival(
         at_risk = after + cens_here
     else:
         at_risk = at_or_after
+    if tl is not None:
+        # Less the rows that have not entered by each time (their own
+        # times are later, so they are among those counted).
+        at_risk = at_risk - not_entered(tl, n, times)
+        rows = np.where(n > 0, 1.0, 0.0)
+        rows_at_risk = np.cumsum(np.bincount(inv, rows, times.size)[::-1])[
+            ::-1
+        ]
+        if ties == "events_first":
+            rows_at_risk = np.append(rows_at_risk[1:], 0.0) + np.bincount(
+                inv, np.where(censored, rows, 0.0), times.size
+            )
+        rows_at_risk = rows_at_risk - not_entered(tl, rows, times)
+        rows_censored = np.bincount(
+            inv, np.where(censored, rows, 0.0), times.size
+        )
+        emptied = (rows_censored > 0) & (rows_censored == rows_at_risk)
     # A time nobody is at risk at leaves G as it is.
     factor = 1.0 - np.divide(
         cens_here, at_risk, out=np.zeros(times.size), where=at_risk > 0
     )
+    if tl is not None:
+        factor = np.where(emptied, 0.0, factor)
     return times, np.cumprod(factor)
+
+
+def not_entered(
+    tl: npt.NDArray, n: npt.NDArray, times: npt.NDArray
+) -> npt.NDArray:
+    """The count of the rows with ``tl >= t`` at each of ``times``
+    (sorted): those that have not entered by ``t``."""
+    tl = np.asarray(tl, dtype=float)
+    order = np.argsort(tl, kind="stable")
+    later = np.append(np.cumsum(n[order][::-1])[::-1], 0.0)
+    return later[np.searchsorted(tl[order], times, side="left")]
+
+
+def entry_distribution(
+    x: npt.NDArray,
+    tl: npt.NDArray,
+    n: "npt.NDArray | None" = None,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    r"""
+    The distribution of the entry times ``H(t) = P(L <= t)`` of
+    left-truncated data, by the Kaplan-Meier estimate in reversed time
+    (Geskus, 2011, Biometrics 67):
+
+    .. math::
+        \hat H(t) = \prod_{s > t}
+        \left(1 - \frac{d_L(s)}{Y_L(s)}\right),
+
+    with ``d_L(s)`` the rows entering at ``s`` and ``Y_L(s)`` those under
+    observation there, ``tl <= s < x``. Returns the distinct entry times
+    and the right-continuous ``H`` at each; its left limit ``H(t-)`` (the
+    product over ``s >= t``, which the Fine-Gray weights use) is
+    ``step_left_limit(times, values, t, before=0.0)``: before the first
+    entry nothing has entered.
+
+    A factor is exactly 0 where every row under observation at ``s``
+    entered at ``s`` (as at the first entry time), judged on the rows, not
+    their counts.
+
+    Parameters
+    ----------
+    x : ndarray
+        Observed times.
+    tl : ndarray
+        Entry times, each before its row's time (``-inf`` for none).
+    n : ndarray, optional
+        Count weight per observation; default 1 each.
+
+    Examples
+    --------
+    Three rows enter at 0 and one at 2, where two of the first three are
+    still under observation: ``H(t) = 1 - 1/3`` before 2.
+
+    >>> import numpy as np
+    >>> x = np.array([1.0, 3.0, 4.0, 5.0])
+    >>> tl = np.array([0.0, 0.0, 0.0, 2.0])
+    >>> entry_distribution(x, tl)
+    (array([0., 2.]), array([0.66666667, 1.        ]))
+    """
+    x = np.asarray(x, dtype=float)
+    tl = np.asarray(tl, dtype=float)
+    if n is None:
+        n = np.ones(x.size)
+    n = np.where(np.isnan(x), 0.0, np.asarray(n, dtype=float))
+    times, inv = np.unique(tl, return_inverse=True)
+    x_order = np.argsort(x, kind="stable")
+    x_sorted = x[x_order]
+
+    def spanning(counts: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        # Those entering at each time, and those that entered before it
+        # and are still under observation: tl < s < x.
+        here = np.bincount(inv, counts, times.size)
+        before = np.concatenate([[0.0], np.cumsum(here)[:-1]])
+        gone = np.concatenate([[0.0], np.cumsum(counts[x_order])])[
+            np.searchsorted(x_sorted, times, side="right")
+        ]
+        return here, before - gone
+
+    here, earlier = spanning(n)
+    _, rows_earlier = spanning(np.where(n > 0, 1.0, 0.0))
+    at_risk = here + earlier
+    factor = np.divide(
+        earlier, at_risk, out=np.ones(times.size), where=at_risk > 0
+    )
+    factor = np.where(rows_earlier > 0, factor, 0.0)
+    # H at each entry time: the product of the later factors.
+    values = np.append(np.cumprod(factor[::-1])[::-1][1:], 1.0)
+    return times, values
 
 
 def step_at(
