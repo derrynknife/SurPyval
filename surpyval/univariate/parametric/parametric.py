@@ -3017,6 +3017,8 @@ class Parametric(
         self._refuse_bootstrap_summary("cs_cb", method, "cs(x, given)")
         self._refuse_hr_bound("cs_cb", method)
         self._refuse_weighted_method(method)
+        # (the name is checked whether or not any bound is searched for)
+        self._is_lr(method)
         xs, gs = np.broadcast_arrays(
             np.asarray(x, dtype=float), np.asarray(given, dtype=float)
         )
@@ -4056,6 +4058,8 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         self._check_summary_cb(alpha_ci, bound, "mean_cb")
         self._refuse_bootstrap_summary("mean_cb", method, "mean()")
+        # (the name is checked before the infinite mean returns)
+        self._is_lr(method)
         if self.lfp_p < 1:
             # A fraction 1 - p never fails: E[T] is infinite (#404).
             inf = np.inf
@@ -4210,6 +4214,8 @@ class Parametric(
         """
         check_alpha_ci(alpha_ci)
         self._check_summary_cb(alpha_ci, bound, "mrl_cb")
+        # (the name is checked whether or not any bound is finite)
+        self._is_lr(method, bootstrap=True)
         t = np.atleast_1d(np.asarray(x, dtype=float))
         value = np.asarray(self.mrl(t), dtype=float)
         out = np.repeat(value[:, None], 2 if bound == "two-sided" else 1, 1)

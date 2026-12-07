@@ -62,6 +62,10 @@ v0.33 (unreleased)
 - ``method=None`` on the plain parametric models' ``cb``,
   ``quantile_cb``, ``mean_cb``, ``mrl_cb``, ``rmst_cb`` and ``cs_cb``
   is the default method; it raised an ``AttributeError``.
+- An unknown ``method`` is refused by ``mean_cb`` and ``mrl_cb`` of a
+  limited-failure model and by ``cs_cb`` where no bound is searched
+  for; each returned its bounds (infinite, or the estimate) without
+  reading it.
 
 v0.32 (6 December 2026)
 -----------------------

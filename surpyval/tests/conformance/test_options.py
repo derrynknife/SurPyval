@@ -787,9 +787,7 @@ def method_contract_problems(call, swept, offered, same=()):
                 default = (call(None),)
             except (_StillComputing, Exception):
                 default = ()
-        if default and np.array_equal(
-            np.asarray(result, float), np.asarray(default[0], float), True
-        ):
+        if default and _same_informative_bounds(result, default[0]):
             problems.append(
                 f"method={how!r} returned exactly the default method's "
                 "bounds: is method= ignored? (SAME_AS_DEFAULT lists the "
@@ -825,6 +823,24 @@ def method_contract_problems(call, swept, offered, same=()):
     return problems
 
 
+def _same_informative_bounds(result, default):
+    """Whether two methods' bounds are exactly equal where equality says
+    something: finite bounds of an interval with some width. An infinite
+    mean's bounds, a survival of exactly 1 before any failure or a
+    discrete quantile are the same by every method."""
+    result, default = np.asarray(result, float), np.asarray(default, float)
+    if result.shape != default.shape or not result.size:
+        return False
+    if not (np.isfinite(result).all() and np.isfinite(default).all()):
+        return False
+    if result.shape[-1] != 2 or np.all(default[..., 0] == default[..., 1]):
+        return False
+    if np.all(np.mod(default, 1) == 0):
+        # (whole numbers: a discrete distribution's quantiles)
+        return False
+    return bool(np.array_equal(result, default))
+
+
 def _method_probe_params():
     """(case, bound method) pairs: each method a case declares that takes
     ``method=``, slow where every sweep of it is."""
@@ -857,9 +873,12 @@ def _probe_spec(spec, how, params):
     }
     if how is not None:
         kwargs["method"] = how
-    if "n_boot" in params:
+    # (the bootstrap's arguments for a bootstrap alone: a Wald bound may
+    # refuse them)
+    resampled = how == "bootstrap" or (how is None and "n_boot" in spec.kwargs)
+    if resampled and "n_boot" in params:
         kwargs["n_boot"] = 5
-    if "random_state" in params:
+    if resampled and "random_state" in params:
         kwargs["random_state"] = 0
     return replace(spec, kwargs=kwargs)
 
@@ -873,6 +892,8 @@ def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
             "takes no method=: test_cb_method_every_bound_method_takes_method"
         )
     specs = [spec for spec in case.bounds if spec.method == name]
+    if specs[0].kind == "param" and not _parameters(model)[0]:
+        pytest.skip("no parameter to bound (the independence copula)")
     # (None is "wald", the plain parametric models' default)
     default = params["method"].default or "wald"
     swept = {spec.kwargs.get("method", default) for spec in specs}
