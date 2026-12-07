@@ -75,9 +75,10 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_option,
+    entry_times,
+    late_entry,
     missing_cause_error,
     no_covariance_error,
-    refuse_subdistribution_entry,
     unknown_cause_error,
 )
 from surpyval.utils.weights import (
@@ -86,7 +87,6 @@ from surpyval.utils.weights import (
 )
 
 from .fine_gray import (
-    ENTRY_INSTEAD,
     FineGrayModel,
     _fit_cause,
     _validated,
@@ -951,8 +951,7 @@ class CompetingRisksProportionalHazards(
             Column of weights per row (``w`` of :meth:`fit`). A row dropped
             for a missing covariate drops its weight with it.
         tl_col : str, optional
-            Column of entry times (delayed entry, ``tl`` of :meth:`fit`);
-            ``model='Cox'`` only.
+            Column of entry times (delayed entry, ``tl`` of :meth:`fit`).
 
         Returns
         -------
@@ -1246,9 +1245,10 @@ class CompetingRisksProportionalHazards(
             coefficients and its baseline (and so ``cif``, ``sf`` and the
             other predictions) use the entry-adjusted risk sets. The
             predictions are then conditional on being event-free at the
-            earliest entry. ``model='Fine-Gray'`` refuses entry times that
-            are after the first time: its subdistribution risk set needs
-            truncation weights, which are not built.
+            earliest entry. With ``model='Fine-Gray'`` each cause's model
+            is ``FineGray.fit(..., tl=tl)``: the subdistribution risk sets
+            weighted by the censoring and the entry distributions
+            (Geskus, 2011).
 
         Returns
         -------
@@ -1294,16 +1294,18 @@ class CompetingRisksProportionalHazards(
         """
         check_option("model", model, ("Cox", "Fine-Gray"))
         if model == "Fine-Gray":
-            refuse_subdistribution_entry(
-                x,
-                tl,
-                "The Fine-Gray model (model='Fine-Gray')",
-                ENTRY_INSTEAD,
-            )
-            tl = None
+            tl = entry_times(tl, "The Fine-Gray model (model='Fine-Gray')", x)
+            if not late_entry(x, tl):
+                # Entries all before the first time change no
+                # subdistribution risk set: the fit without them, to the
+                # last bit.
+                tl = None
         x, Z, e, c, n, w_kept, tl = _validated(
             x, Z, e, c, n, w, _entry_or_none(tl)
         )
+        if model == "Fine-Gray" and tl is not None and not late_entry(x, tl):
+            # (the rows that entered late were dropped)
+            tl = None
 
         # A fixed order for the causes (a set's iteration order depends on
         # the hash seed for strings), so ``betas`` rows are reproducible.
@@ -1388,7 +1390,7 @@ class CompetingRisksProportionalHazards(
             for i, event in enumerate(causes):
                 with collect_aliased() as aliased:
                     fits.append(
-                        _fit_cause(x, Z, e, c, n, event, center, w_kept)
+                        _fit_cause(x, Z, e, c, n, event, center, w_kept, tl=tl)
                     )
                 found += aliased
                 fg = FineGrayModel(fits[-1])
