@@ -223,7 +223,7 @@ Cells of the axes with nothing built yet, or only part:
 | Copulas for more than two lifetimes beyond the Gaussian, Student-t and C-/D-vines: regular vines, vines with censoring in more than two series or with truncation, exchangeable Archimedean | multivariate, more than two series |
 | Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines | multivariate / recurrent |
 | Joint models of several readings per item beyond the several-marker model (built: each marker its own path and effect, correlated random effects, with or without failure modes): a combined health index | univariate / single_event / with / parametric |
-| Bayesian inference of the semi-parametric models (Cox and the other step-baseline fits refuse it), of the degradation path models (the Wiener and gamma processes have it) and of the panel multi-state models (the parametric multi-state models have it) | the inference axis |
+| Bayesian inference of the semi-parametric models (Cox and the other step-baseline fits refuse it, naming the parametric and Royston-Parmar fits that have it), of the copulas, the joint models and discrete-time regression (each refuses by name), of the degradation path models (the Wiener and gamma processes have it) and of the panel multi-state models (the parametric multi-state models have it) | the inference axis |
 | The discrete Weibull with covariates (a hazard ratio on `q^(k^beta)`), and time-varying covariates in the discrete-time hazard regression (`DiscreteTimeRegression` is built) | univariate / single_event / with / discrete |
 
 Not gaps, by choice: discrete time without covariates has no separate
@@ -243,15 +243,27 @@ brought it in (DECISIONS.md, "Binomial regression").
   parametric proportional hazards, accelerated failure time,
   proportional odds, additive hazards and
   accelerated life regressions (`fit_bayes` on the fitter: priors on the
-  coefficients, the baseline and a life model's parameters), the mixture
-  cure model, the parametric competing-risks models with and without
+  coefficients, the baseline and a life model's parameters), the
+  regressions with covariates on every parameter (`Distributional`, and
+  the mixture-cure, promotion-time cure and zero-inflated models built
+  on it), the Royston-Parmar spline models with and without covariates
+  (`RoystonParmar`, `RoystonParmarPH`, `RoystonParmarPO`: a flexible
+  baseline with a full posterior, the knots fixed from the data), the
+  parametric shared-frailty regressions (`WeibullFrailty`,
+  `Frailty(dist, family=...)`: the frailties integrated out, a posterior
+  for the frailty's `theta`), the parametric competing-risks models
+  with and without
   covariates, the recurrent-event models (HPP and the NHPPs, their
   proportional-intensity regressions, the cause-specific NHPP, and the
   renewal and imperfect-repair models: `GeneralizedRenewal`, `ARA`,
   `ARI`), the degradation processes (`WienerProcess`, `GammaProcess`)
   and the parametric multi-state models (a Bayesian fit per transition,
-  composed). The semi-parametric models refuse it, naming the parametric
-  fit to use.
+  composed). A family the engines do not carry refuses `fit_bayes` by
+  name, with why and what to use: the semi-parametric models (a baseline
+  that is not a finite set of parameters, or an estimating equation
+  that is not a likelihood), the copulas and vines, the joint models,
+  discrete-time regression and the degradation path models. The table in
+  `docs/Bayesian Fitting with SurPyval.rst` lists every family.
 - **The engines.** SurPyval has no sampler of its own, by decision. A
   posterior is computed in closed form where a conjugate pair exists, on
   a self-checking grid for one to three free parameters, and by the

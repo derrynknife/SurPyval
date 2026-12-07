@@ -526,10 +526,11 @@ and ``model.default_priors`` say which priors were chosen this way. Any
 other parameter with no prior is flat on its unconstrained scale, as for
 a distribution, and refused where the data do not determine it. Not
 covered, and refused with what to use: weights, penalties (a prior on a
-coefficient is the Bayesian penalty), time-varying covariates, the
-semi-parametric Cox model and the regression families other than
-proportional hazards, accelerated failure time, proportional odds,
-additive hazards and accelerated life.
+coefficient is the Bayesian penalty), time-varying covariates, and the
+semi-parametric models (the Cox model among them). The regressions with
+a flexible baseline, with covariates on every parameter and with a
+shared frailty have their own sections below, and the table in "Which
+families have a Bayesian fit" lists every family.
 
 
 Cured fractions and mixtures
@@ -608,6 +609,236 @@ found the shape ``beta`` mildly biased: the truth's posterior
 probability averaged 0.459 rather than 0.5 (a uniformity test's p-value
 0.005), so the posterior sits a little high on ``beta``, though its 50%
 and 90% intervals held the truth as often as they should.
+
+A flexible baseline: the Royston-Parmar spline
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A Weibull baseline draws a straight line for the log cumulative hazard
+against log time, and a Cox model draws no curve at all, only steps.
+The Royston-Parmar model is between them: a smooth spline through a few
+knots, which bends where the data bend, with covariates that multiply
+the hazard as in a Cox model. ``RoystonParmarPH.fit_bayes`` gives it a
+full posterior: the baseline as well as the coefficients, so a credible
+interval for a hazard ratio *and* for the survival, the hazard or a
+quantile at any covariates. It is the Bayesian proportional hazards
+model for someone who does not want to choose a baseline family.
+
+The data are 432 people released from prison and followed for a year
+(Rossi, Berk and Lenihan 1980): the week of their first rearrest, and
+whether they had financial aid, their age and their number of prior
+convictions.
+
+.. jupyter-execute::
+
+    from surpyval.datasets import load_rossi_static
+
+    rossi = load_rossi_static()
+    rossi["censored"] = 1 - rossi["arrest"]
+    spline = sp.RoystonParmarPH.fit_bayes_from_df(
+        rossi, x_col="week", c_col="censored",
+        Z_cols=["fin", "age", "prio"])
+    print(np.exp(spline.params[4]).round(2),
+          np.exp(spline.param_cri("fin")).round(2))
+
+The hazard ratio of financial aid is 0.70, with a 95% credible interval
+of 0.48 to 1.02: aid probably lowers the rate of rearrest, by something
+between a half and nothing. The coefficient itself, -0.35, is what the
+Cox model gives (-0.35), as it should be: both are proportional hazards
+models, and the spline is flexible enough not to distort the effect.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _hr = np.exp(spline.params[4])
+    _lo, _hi = np.exp(spline.param_cri("fin"))
+    assert round(_hr, 2) == 0.70, _hr
+    assert round(_lo, 2) == 0.48 and round(_hi, 2) == 1.02, (_lo, _hi)
+    _cox = sp.CoxPH.fit_from_df(
+        rossi, x_col="week", c_col="censored",
+        Z_cols=["fin", "age", "prio"])
+    assert round(spline.params[4], 2) == -0.35, spline.params
+    assert round(_cox.params[0], 2) == -0.35, _cox.params
+
+What the Cox model does not give is the baseline with its uncertainty.
+For a 25-year-old with three prior convictions, the chance of going a
+year without rearrest, without aid and with it, each with its credible
+interval, and the week by which one in ten such people (without aid) is
+rearrested:
+
+.. jupyter-execute::
+
+    without, aided = [[0.0, 25.0, 3.0]], [[1.0, 25.0, 3.0]]
+    print(spline.sf(52.0, without).round(2),
+          spline.cri(52.0, without).round(2))
+    print(spline.sf(52.0, aided).round(2),
+          spline.cri(52.0, aided).round(2))
+    print(spline.qf(0.1, without).round(0),
+          spline.quantile_cri(0.1, without).round(0))
+
+Without aid the chance is 0.73 (0.66 to 0.79), with it 0.80 (0.74 to
+0.85); and one in ten is rearrested by week 23, give or take (18 to 30).
+``spline.hf`` and ``spline.Hf`` are the hazard and the cumulative
+hazard at covariates, and ``cri(x, Z, on="hf")`` or ``on="Hf"`` their
+intervals.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _s0, _s1 = spline.sf(52.0, without), spline.sf(52.0, aided)
+    assert round(float(_s0), 2) == 0.73 and round(float(_s1), 2) == 0.80
+    _c0, _c1 = spline.cri(52.0, without), spline.cri(52.0, aided)
+    assert [round(float(v), 2) for v in _c0] == [0.66, 0.79], _c0
+    assert [round(float(v), 2) for v in _c1] == [0.74, 0.85], _c1
+    assert round(float(spline.qf(0.1, without))) == 23
+    _q = spline.quantile_cri(0.1, without)
+    assert [round(float(v)) for v in _q] == [18, 30], _q
+    assert np.all(spline.hf([26.0], without) > 0)
+    assert np.all(np.diff(spline.cri([26.0], without, on="Hf")) > 0)
+
+**The knots are fixed, and not every spline is a survival curve.** The
+knots are placed on the data as ``fit`` places them (at quantiles of the
+log failure times; ``df`` is one more than the number between the two
+at the ends) and then held: the posterior is of the spline's
+coefficients ``gamma_0, gamma_1, ...`` on those knots, and of the
+covariates' coefficients. A spline is a survival curve only where it
+never falls in log time (the cumulative hazard cannot decrease). The
+posterior is on the coefficients that are, and 0 elsewhere. A normal's
+draws do not know where that set ends, so these fits are always
+reweighted by the exact posterior, as ``importance=True`` does for
+other families: a draw that is not a survival curve gets no weight and
+is left out of the result, and ``diagnostics["outside_model"]`` says how
+many were. Here one of the 1,024 was, and the approximation's check (a
+Pareto k of 0.44) is good.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert spline.diagnostics["outside_model"] == 1, spline.diagnostics
+    assert round(spline.diagnostics["pareto_k"], 2) == 0.44
+    assert spline.diagnostics["approximation"] == "good"
+    assert len(spline.posterior.weights) == 1023
+
+With few failures for the number of knots, many draws fall outside, and
+where the posterior is cut off so close to its peak that the reweighting
+cannot be trusted (or peaks on that edge) the fit refuses, saying to
+use a smaller ``df`` (``RoystonParmarRegression(df=2)``; ``df=1`` has no
+knot between the ends) or the Weibull fit, which has no spline.
+
+**Priors.** A coefficient of a covariate given no prior gets
+``Normal(0, 2.5 / sd)``, as the other regressions' do (on the log
+hazard ratio; on the log odds ratio for ``RoystonParmarPO``). A spline
+coefficient given none is flat. The spline is in log time, so its
+coefficients have no unit: the same data in weeks and in days give the
+same posterior, with ``gamma_0`` moved by ``-gamma_1 log 7``; a prior
+on ``gamma_0`` is therefore a statement in the data's unit of time.
+
+Without covariates, ``RoystonParmar.fit_bayes(x, c, df=3)`` is the same
+model of one population (on the hazard, odds or probit ``scale``), with
+``sf``, ``hf``, ``Hf``, ``qf``, ``cri`` and ``quantile_cri`` of the
+time alone.
+
+Checked against: the maximum-likelihood fit (with flat priors and 600
+units the posterior medians are within 0.2 posterior standard deviations
+of the estimates and the spreads within 10% of the standard errors); the
+exact posterior on the grid for the splines small enough for it (the
+2.5%, 50% and 97.5% points within a tenth of the exact interval's
+width); the same posterior, a credible interval's ends to 1e-4, with
+the times multiplied by 1e-3 and 1e3, a covariate by 1/731 and 731 and
+its origin moved by 50 and by 1,000; and the coverage studies of
+``tests/calibration/test_coverage_laplace_families.py``.
+
+Covariates on every parameter, zero inflation and bounded hazards
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``Distributional(dist)`` lets the covariates move every parameter of a
+distribution (a Weibull's shape as well as its scale), each through its
+own link. Its ``fit_bayes`` is the mixture-cure regression's, one layer
+up:
+
+.. code-block:: python
+
+    model = sp.Distributional(sp.Weibull).fit_bayes(x, Z, c)
+    model.parameter_names    # alpha, beta, alpha_coef_0, beta_coef_0
+    model.param_cri("beta_coef_0")  # does the shape move with Z?
+    model.cri(40.0, [[1.0]])        # survival at Z = 1, with its interval
+
+A coefficient given no prior gets ``Normal(0, 2.5 / sd)`` on its link's
+scale (a log, a logit) and the same whatever the units. Where the link
+is the identity on a parameter that is a time (the location ``mu`` of a
+Normal, Gumbel or Logistic), the coefficient is a time per unit of the
+covariate, and the default is ``Normal(0, 2.5 s / sd)`` with ``s`` the
+standard deviation of the data's times, so that it means the same in
+hours as in days (and ``2.5 / (s sd)`` for a Gompertz's ``shape``, one
+over a time). The distribution's own parameters at the reference row
+are flat on their unconstrained scales.
+
+``ZeroInflated(dist).fit_bayes`` is for units that may fail at time 0
+(dead on arrival): ``f0``, the probability of that at the reference
+row, is uniform on (0, 1) where given no prior, and the result adds
+``doa_probability(Z)`` and ``doa_cri(Z)``. A quantile of the predictive
+distribution is 0 up to that probability, as the maximum-likelihood
+model's is.
+
+``PromotionTimeCure(dist).fit_bayes`` is the cure model whose cumulative
+hazard rises to a ceiling ``theta`` (so a fraction ``exp(-theta)`` is
+never to fail): ``theta`` given no prior is Exponential with rate 1,
+under which that cure fraction is uniform on (0, 1). A prior flat on
+``log(theta)`` is refused, for the mixture-cure model's reason: as
+``theta`` grows the model becomes the one with no cure, where the
+likelihood levels off, so the posterior would have no finite mass. Its
+result has ``cure_probability(Z)`` and ``cure_cri(Z)``, and it warns
+where follow-up was too short to show a plateau.
+
+Every parameter of these models is searched and drawn on its
+unconstrained scale and every link keeps its parameter in range, so no
+draw is outside the model, and an interval of a probability stays
+inside (0, 1). What can go wrong is a posterior far from normal: a
+probability next to 0 or 1, a cure fraction that short follow-up hardly
+fixes, or few failures for the number of coefficients. The
+approximation's check sees it: above a Pareto k of 0.7 the fit refuses,
+saying which prior would help, and between 0.5 and 0.7 it is returned
+flagged "poor", which ``importance=True`` corrects.
+
+A shared frailty
+~~~~~~~~~~~~~~~~
+
+Units of one group (a site, a batch, a patient with several
+infections) often share something unmeasured that raises or lowers all
+their hazards together: a *frailty*. ``WeibullFrailty.fit_bayes`` (and
+``Frailty(dist, family=...)`` with a gamma, log-normal, inverse
+Gaussian or positive stable frailty) gives the posterior of the
+baseline, the covariates' effects and ``theta``, which says how much
+the groups differ; each group's own frailty is integrated out, exactly
+as ``fit`` integrates it.
+
+.. code-block:: python
+
+    model = sp.WeibullFrailty.fit_bayes(x, Z, c, groups=site)
+    model.param_cri("theta")       # how much the sites differ
+    model.cri(8.0, [[1.0]])        # a unit of a new site: survival to 8
+    model.sf(8.0, [[1.0]], frailty=1.0)   # a unit of an average site
+    model.function_cri(lambda m: m.kendall_tau)  # dependence in a site
+
+``theta`` has no unit. Given no prior it is Exponential with rate 1
+(uniform on (0, 1) for the positive stable family, whose ``theta`` is
+Kendall's tau). It cannot be flat on its log scale: at ``theta = 0``
+the model is the proportional hazards model without frailty, and the
+likelihood levels off at that model's as ``theta`` shrinks, so such a
+posterior has no finite mass. ``theta`` is searched and drawn on its
+log scale, so no draw is outside the model; but where the data do not
+rule a small ``theta`` out the posterior of ``log(theta)`` has a long
+shoulder towards 0 that no normal has, so these fits too are always
+reweighted by the exact posterior. Where the data show little or no
+frailty the reweighting itself cannot be trusted (a Pareto k above
+0.7), and the fit refuses, naming what works: the fit without frailty
+(``WeibullPH.fit_bayes``), or, if frailty is known to be there, a
+prior that keeps ``theta`` away from 0
+(``sp.prior.between(0.2, 1.0)``). ``waic`` and ``loo`` leave out a
+group at a time, since the units of a group are not separate
+observations.
 
 An activation energy from the literature
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1314,6 +1545,112 @@ competing-risks intervals come from 1,024 joint draws, each draw's
 regressions evaluated at the covariates, and the multi-state
 probabilities from 1,000. A model of one cause, or of two states, is the
 regression's own Bayesian fit.
+
+Which families have a Bayesian fit
+----------------------------------
+
+Every Bayesian fit here is priors times a likelihood of a fixed, finite
+set of parameters, turned into a posterior by one of three engines:
+closed form where the prior is conjugate, the self-checking grid for one
+to three free parameters, the Laplace approximation beyond. A family
+whose likelihood is of that kind has a ``fit_bayes``; one whose baseline
+is not a finite set of parameters, whose estimate solves an equation
+that is not a likelihood, or whose likelihood integrates each unit's
+random effects, does not, and asking it for one is refused by name with
+what to use.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Family
+     - ``fit_bayes``
+   * - The life distributions (``Weibull``, ``LogNormal``, ...; with an
+       offset, a limited failure population or zero inflation)
+     - Closed form where conjugate, the grid for one to three free
+       parameters, Laplace beyond.
+   * - ``MixtureModel``
+     - Refuses (label switching), naming
+       ``surpyval.pymc.mixture_likelihood``.
+   * - ``RoystonParmar`` (a spline, no covariates)
+     - Laplace, always reweighted by the exact posterior; the grid on
+       request for up to three coefficients.
+   * - Proportional hazards, accelerated failure time and accelerated
+       life regressions (``WeibullPH``, ``WeibullAFT``,
+       ``AcceleratedLife``)
+     - Laplace (the grid on request, up to three free parameters).
+   * - Proportional odds and additive hazards regressions
+       (``WeibullPO``, ``ExponentialAH``)
+     - Laplace; an additive hazards fit always reweighted, and refused
+       on the edge of its support.
+   * - ``RoystonParmarPH``, ``RoystonParmarPO``
+     - Laplace, always reweighted; refused where the posterior is cut
+       off too close to its peak, naming a smaller ``df``.
+   * - ``Distributional``, ``ZeroInflated``, ``PromotionTimeCure``,
+       ``MixtureCure``
+     - Laplace; refused above a Pareto k of 0.7, naming a prior.
+   * - ``WeibullFrailty`` and every ``Frailty(dist, family=...)``
+     - Laplace, always reweighted; refused where the data show little
+       or no frailty, naming the fit without it.
+   * - ``ParametricCompetingRisks`` and its regression
+     - Each cause's own Bayesian fit, composed.
+   * - ``ParametricMultiState`` and its regression
+     - Each transition's own Bayesian fit, composed.
+   * - ``CrowAMSAA`` and the other NHPP forms, ``HPP``, the software
+       growth models
+     - Closed form, the grid, or Laplace, by the shared rule.
+   * - ``ProportionalIntensityNHPP``, ``ProportionalIntensityHPP``,
+       ``CauseSpecificNHPP``
+     - The grid or Laplace, by the shared rule.
+   * - ``GeneralizedRenewal``, ``ARA``, ``ARI``
+     - The grid or Laplace, by the shared rule.
+   * - ``WienerProcess``, ``GammaProcess``
+     - Closed form, the grid or Laplace.
+   * - ``CoxPH``
+     - Refuses (a baseline that is a step at every failure), naming
+       the parametric proportional hazards fits.
+   * - ``IntervalCoxPH``, ``ProportionalOdds``, ``AdditiveHazards``,
+       ``AalenAdditive``, ``CoxAalen``
+     - Refuse (a baseline with no parametric form), naming
+       ``WeibullPH``, ``WeibullPO`` or ``WeibullAH.fit_bayes`` and the
+       Royston-Parmar fits.
+   * - ``BuckleyJames``, ``RankAFT``, ``QuantileRegression``
+     - Refuse (an estimating equation, not a likelihood), naming
+       ``WeibullAFT.fit_bayes`` and its ``quantile_cri``.
+   * - ``CoxFrailty``, ``CoxMixedEffects``
+     - Refuse, naming ``WeibullFrailty.fit_bayes``.
+   * - ``AndersenGill``, ``PrenticeWilliamsPeterson``,
+       ``WeiLinWeissfeld``, ``CauseSpecificAndersenGill``
+     - Refuse, naming ``ProportionalIntensityNHPP.fit_bayes`` and
+       ``CauseSpecificNHPP.fit_bayes``.
+   * - ``CompetingRisksProportionalHazards``, ``FineGray``
+     - Refuse, naming ``ParametricCompetingRisksRegression.fit_bayes``.
+   * - ``MultiStateProportionalHazards``
+     - Refuses, naming ``ParametricMultiStateRegression.fit_bayes``.
+   * - The parametric panel multi-state models
+     - Refuse (states seen only at visits), naming ``fit``.
+   * - The copulas and ``Vine``
+     - Refuse (margins fitted first and held, a two-stage
+       pseudo-likelihood), naming ``fit`` and each margin's own
+       ``fit_bayes``.
+   * - The joint models (``WeibullJointPH``, ``WeibullJointAFT``,
+       ``JointFrailty``)
+     - Refuse (random effects integrated for every unit), naming
+       ``fit``.
+   * - ``DiscreteTimeRegression``
+     - Refuses, naming ``WeibullPH.fit_bayes`` on the periods as
+       interval-censored times.
+   * - The degradation path models, ``DegradationAnalysis``,
+       ``DestructiveDegradation``
+     - Refuse (unit-level random effects, or two stages), naming
+       ``WienerProcess.fit_bayes`` and ``GammaProcess.fit_bayes``.
+   * - The non-parametric estimators (``KaplanMeier``, ``Turnbull``,
+       the mean cumulative functions, ``MultiState``,
+       ``CompetingRisks``), trees and forests, ``PanelMultiState``,
+       the panel-count models, ``LandmarkCox``, ``RelativeSurvival``,
+       the discrete growth models and the equivalence fits
+     - No ``fit_bayes``: there is no likelihood of a fixed set of
+       parameters, or none has been written.
 
 What every Bayesian fit reports
 -------------------------------

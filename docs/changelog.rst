@@ -21,6 +21,57 @@ v0.33 (unreleased)
   counts. One whose maximum is on the edge of its support (the hazard 0
   at an observation) is refused, as no normal can be put there, naming
   a proportional hazards fit.
+- ``fit_bayes`` and ``fit_bayes_from_df`` on three more families, on
+  the Laplace engine, each with priors on every parameter, credible
+  intervals (``param_cri``, ``cri`` on the predictive functions at
+  covariates, ``quantile_cri``), ``loo`` and ``waic``, ``summary``,
+  ``to_dict`` and pickling:
+
+  - the regressions with covariates on every parameter:
+    ``Distributional(dist)``, ``ZeroInflated(dist)`` and
+    ``PromotionTimeCure(dist)``, by the path ``MixtureCure`` already
+    took. A coefficient with no prior gets ``Normal(0, 2.5 / sd)`` on
+    its link's scale; on the identity link of a parameter that is a
+    time, ``Normal(0, 2.5 s / sd)`` with ``s`` the spread of the data's
+    times, the same whatever the unit of time. A zero-inflated model's
+    ``f0`` is uniform on (0, 1) and a promotion-time model's ``theta``
+    Exponential with rate 1 (its cure fraction uniform) where given no
+    prior. The zero-inflated result
+    (``surpyval.bayes.regression.BayesianZeroInflated``) adds
+    ``doa_probability`` and ``doa_cri``;
+  - the Royston-Parmar spline models: ``RoystonParmar.fit_bayes``
+    (result ``surpyval.bayes.spline.BayesianRoystonParmar``) and
+    ``RoystonParmarPH`` / ``RoystonParmarPO.fit_bayes``, a flexible
+    baseline with a full posterior. The knots are fixed from the data as
+    ``fit`` fixes them. The posterior is on the splines that are
+    survival curves (those that never fall in log time): a normal's
+    draws outside that set get no weight and are left out
+    (``diagnostics["outside_model"]``), and a fit that cannot be
+    reweighted is refused, naming a smaller ``df``;
+  - the parametric shared-frailty regressions: ``WeibullFrailty`` and
+    every ``Frailty(dist, family=...)`` (gamma, log-normal, inverse
+    Gaussian, positive stable), the frailties integrated out as ``fit``
+    integrates them (result ``surpyval.bayes.frailty.BayesianFrailty``;
+    ``loo`` and ``waic`` leave out a group at a time). ``theta`` given
+    no prior is Exponential with rate 1 (uniform on (0, 1) for the
+    positive stable family), a flat prior on it is refused, and a fit
+    whose data show little or no frailty is refused, naming the fit
+    without frailty and an informative prior on ``theta``.
+
+  See "A flexible baseline", "Covariates on every parameter" and "A
+  shared frailty" in :doc:`Bayesian Fitting with SurPyval`, and its
+  table of every family.
+- A family the Bayesian engines do not carry refuses ``fit_bayes`` (and
+  ``fit_bayes_from_df``) by name, with a ``ValueError`` that says why
+  and names a Bayesian fit that exists for the same kind of data, or the
+  maximum-likelihood fit: the semi-parametric regressions other than
+  Cox (``IntervalCoxPH``, ``ProportionalOdds``, ``AdditiveHazards``,
+  ``AalenAdditive``, ``CoxAalen``, ``BuckleyJames``, ``RankAFT``,
+  ``QuantileRegression``, ``CoxFrailty``, ``CoxMixedEffects``, the
+  recurrent Cox models, and the Cox competing-risks and multi-state
+  regressions), ``FineGray``, the copulas and vines, the joint models,
+  ``DiscreteTimeRegression`` and the degradation path models. Asking
+  was an ``AttributeError``.
 
 **Fixed.**
 
