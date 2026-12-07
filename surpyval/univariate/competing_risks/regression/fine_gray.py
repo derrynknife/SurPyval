@@ -2049,18 +2049,11 @@ def _prepared(
     none is at or after the first time (the fit is then the one without
     them)."""
     check_option("strata_censoring", strata_censoring, ("within", "common"))
-    tl = entry_times(tl, "FineGray")
+    tl = entry_times(tl, "FineGray", x)
     # Entries all before the first time change no risk set: the fit is
     # then the one without them, to the last bit.
     if not late_entry(x, tl):
         tl = None
-    elif strata_censoring == "common":
-        raise ValueError(
-            "strata_censoring='common' is not built for a fit with "
-            "delayed entry (`tl`): the entry distribution in the weights "
-            "is estimated within each stratum. Use strata_censoring="
-            "'within' (the default), or fit without strata."
-        )
     if strata is None and strata_censoring != "within":
         raise ValueError(
             "strata_censoring='common' is for a stratified fit: give "
@@ -2119,6 +2112,13 @@ def _prepared(
     if tl_kept is not None and not late_entry(x, tl_kept):
         # (the rows that entered late were dropped)
         tl_kept = None
+    if tl_kept is not None and strata_censoring == "common":
+        raise ValueError(
+            "strata_censoring='common' is not built for a fit with "
+            "delayed entry (`tl`): the entry distribution in the weights "
+            "is estimated within each stratum. Use strata_censoring="
+            "'within' (the default), or fit without strata."
+        )
     return x, Z, e, c, n, w_kept, found, strata_levels, event, tl_kept
 
 
@@ -3353,8 +3353,11 @@ class FineGray_(FitterRepr):
             entry. Entry is taken to be independent of the event times
             and of the covariates (within a stratum). Entry times all
             before the first time change nothing: the fit is the one
-            without them. It combines with ``w``, ``strata`` (each
-            stratum its own ``G`` and ``H``) and ``cluster``;
+            without them. A missing entry time (``None`` or ``NaN``)
+            means the row was under observation from the start, as
+            ``-inf`` does, whether or not other rows enter late. It
+            combines with ``w``, ``strata`` (each stratum its own ``G``
+            and ``H``) and ``cluster``;
             ``strata_censoring='common'`` refuses it. Where no item is
             under observation across some time between a competing
             failure and a later event of interest the weights are not

@@ -732,12 +732,94 @@ def test_a_gap_in_the_observation_is_refused_saying_what_to_do():
         FineGray.fit(x, Z, e, event="a", tl=tl)
 
 
-def test_an_entry_at_or_after_its_time_is_refused():
+def _fits(x, Z, e, **options):
+    """The two ways into the Fine-Gray fit, each with the name its
+    refusals give the model."""
+    return (
+        ("FineGray", lambda tl: FineGray.fit(x, Z, e, event="a", tl=tl)),
+        (
+            "model='Fine-Gray'",
+            lambda tl: CRPH.fit(x, Z, e, tl=tl, model="Fine-Gray"),
+        ),
+    )
+
+
+def test_an_entry_at_or_after_its_time_is_refused_naming_tl_and_the_rows():
     x, Z, e, tl, _ = _data()
     tl = tl.copy()
-    tl[3] = x[3]
-    with pytest.raises(ValueError, match="tl"):
-        FineGray.fit(x, Z, e, event="a", tl=tl)
+    tl[[3, 7]] = x[3], x[7] + 1.0
+    for how, fit in _fits(x, Z, e):
+        with pytest.raises(ValueError, match="entry at or after") as info:
+            fit(tl)
+        message = str(info.value)
+        assert message.startswith(how) or how in message.split(":")[0]
+        assert "`tl`" in message and "`tl < x`" in message
+        assert "Got 2 row(s)" in message and "the first row 3 " in message
+        assert "correct those rows' tl or x, or drop them" in message
+        # ... the same where no other row enters late
+        early = np.zeros(x.size)
+        early[3] = x[3]
+        with pytest.raises(ValueError, match="Got 1 row.s. with an entry"):
+            fit(early)
+
+
+def test_a_tl_of_the_wrong_length_is_refused_with_or_without_late_entry():
+    x, Z, e, tl, _ = _data()
+    for how, fit in _fits(x, Z, e):
+        for entries in (tl[:-1], np.zeros(x.size - 1)):
+            with pytest.raises(ValueError, match="entry time.s. for") as info:
+                fit(entries)
+            message = str(info.value)
+            assert how in message and "`tl`" in message
+            assert f"{x.size - 1} entry time(s) for {x.size} row(s)" in message
+
+
+def test_a_missing_entry_time_is_no_entry_with_or_without_late_entry():
+    # NaN (or None) in tl reads as -inf: the row was there from the start.
+    x, Z, e, tl, _ = _data()
+    base = FineGray.fit(x, Z, e, event="a")
+    for entries in (
+        np.full(x.size, np.nan),
+        [None] * x.size,
+        np.where(np.arange(x.size) == 5, np.nan, 0.0),
+    ):
+        _same_fit(FineGray.fit(x, Z, e, event="a", tl=entries), base)
+        assert_array_equal(
+            CRPH.fit(x, Z, e, tl=entries, model="Fine-Gray").betas,
+            CRPH.fit(x, Z, e, model="Fine-Gray").betas,
+        )
+    # With late entries a missing one is -inf too
+    holed = tl.copy()
+    holed[[2, 9]] = np.nan
+    filled = np.where(np.isnan(holed), -np.inf, holed)
+    assert (filled >= x.min()).any()
+    _same_fit(
+        FineGray.fit(x, Z, e, event="a", tl=holed),
+        FineGray.fit(x, Z, e, event="a", tl=filled),
+    )
+    assert_array_equal(
+        CRPH.fit(x, Z, e, tl=holed, model="Fine-Gray").betas,
+        CRPH.fit(x, Z, e, tl=filled, model="Fine-Gray").betas,
+    )
+
+
+def test_common_censoring_is_judged_on_the_rows_kept():
+    # The only late entrant has a missing covariate and is dropped: the
+    # call is the one without it, which strata_censoring="common" takes.
+    x, Z, e, _, _ = _data()
+    strata = np.arange(x.size) % 2
+    tl = np.zeros(x.size)
+    last = int(np.argmax(x))
+    tl[last] = x[last] / 2
+    Z = Z.copy()
+    Z[last, 0] = np.nan
+    keep = np.arange(x.size) != last
+    kw = dict(event="a", strata_censoring="common")
+    with pytest.warns(UserWarning):
+        model = FineGray.fit(x, Z, e, tl=tl, strata=strata, **kw)
+    base = FineGray.fit(x[keep], Z[keep], e[keep], strata=strata[keep], **kw)
+    assert not model.delayed_entry
+    assert_array_equal(model.beta, base.beta)
 
 
 @pytest.mark.parametrize("how", ["FineGray", "model='Fine-Gray'"])

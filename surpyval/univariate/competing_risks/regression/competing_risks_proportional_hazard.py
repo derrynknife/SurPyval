@@ -1294,7 +1294,7 @@ class CompetingRisksProportionalHazards(
         """
         check_option("model", model, ("Cox", "Fine-Gray"))
         if model == "Fine-Gray":
-            tl = entry_times(tl, "The Fine-Gray model (model='Fine-Gray')")
+            tl = entry_times(tl, "The Fine-Gray model (model='Fine-Gray')", x)
             if not late_entry(x, tl):
                 # Entries all before the first time change no
                 # subdistribution risk set: the fit without them, to the

@@ -16,13 +16,15 @@ v0.33 (unreleased)
   ``survival::finegray(Surv(entry, time, cause) ~ ., id = id)`` followed
   by ``coxph`` with its weights, which it matches to 8e-9 in the
   coefficients on data without a failure (of either cause) and a
-  censoring at one time (there SurPyval keeps ``cmprsk::crr``'s order, as without entry, and
-  ``finegray`` the other). The robust standard errors and the Wald bound
-  of ``cb`` include each unit's influence through both estimated
-  distributions, and the bootstrap of ``cb`` resamples each unit with its
-  entry time. It combines with ``w``, ``strata`` and ``cluster``. These
-  calls used to refuse an entry at or after the first time; entry times
-  all before it still change nothing. Refused, saying what to use:
+  censoring at one time (there SurPyval keeps ``cmprsk::crr``'s order,
+  as without entry, and ``finegray`` the other). The robust standard
+  errors and the Wald bound of ``cb`` include each unit's influence
+  through both estimated distributions, and the bootstrap of ``cb``
+  resamples each unit with its entry time. It combines with ``w``,
+  ``strata`` and ``cluster``. These calls used to refuse an entry at or
+  after the first time; entry times all before it still change nothing,
+  and a missing entry time means the row was there from the start.
+  Refused, saying what to use:
   ``strata_censoring="common"`` with delayed entry, ``diagnose()`` of
   such a fit, and data with no item under observation across some time
   between a competing failure and a later event of interest. The fitted

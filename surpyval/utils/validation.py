@@ -253,43 +253,75 @@ def missing_cause_error(what: str) -> ValueError:
     return ValueError(f"{what} is of one cause at a time; pass `event`.")
 
 
-def entry_times(tl: Any, what: str) -> Any:
-    """The entry times ``tl`` of a subdistribution (Fine-Gray) fit as
-    given, once they can be read: numbers, one per row or one for every
-    row. Anything else is refused, naming ``tl``, the model ``what`` and
-    what a valid ``tl`` is (whether each is before its row's time is
-    checked with the rows).
+def entry_times(tl: Any, what: str, x: Any = None) -> Any:
+    """The entry times ``tl`` of a subdistribution (Fine-Gray) fit,
+    checked before anything is decided from them: one number per row of
+    ``x`` (a float array), ``None`` for no ``tl``.
+
+    ``tl`` must be numbers, one per row or one for every row, each before
+    its row's time. A missing entry time (``None`` or ``NaN``) means the
+    row was under observation from the start, as ``-inf`` does, and is
+    returned as ``-inf``. Anything else is refused, naming ``tl``, the
+    model ``what`` and what a valid ``tl`` is; an entry at or after its
+    row's time with how many rows and the first.
 
     Examples
     --------
     >>> from surpyval.utils.validation import entry_times
-    >>> entry_times([0.0, 1.5], "FineGray")
-    [0.0, 1.5]
-    >>> try:
-    ...     entry_times("a", "FineGray")
-    ... except ValueError as error:
-    ...     print(str(error).split(":")[0])
-    FineGray takes delayed entry (left truncation) as `tl`
+    >>> entry_times([0.0, float("nan")], "FineGray", [2.0, 3.0])
+    array([  0., -inf])
+    >>> entry_times(1.0, "FineGray", [2.0, 3.0])
+    array([1., 1.])
+    >>> for bad in ("a", [0.0], [0.0, 3.0]):
+    ...     try:
+    ...         entry_times(bad, "FineGray", [2.0, 3.0])
+    ...     except ValueError as error:
+    ...         print(str(error).split(". ")[1].split(",")[0])
+    Got 'a'
+    Got 1 entry time(s) for 2 row(s)
+    Got 1 row(s) with an entry at or after the row's time
     """
     if tl is None:
         return None
+    valid = (
+        f"{what} takes delayed entry (left truncation) as `tl`: one entry "
+        "time (a number) per row, each before its row's time (`tl < x`), "
+        "or one number for every row. "
+    )
+    fix = (
+        " It takes no right or interval truncation: pass the entry times "
+        "alone, tl=entry."
+    )
     try:
         arr = np.asarray(tl, dtype=float)
     except (TypeError, ValueError):
-        arr = None
-    if arr is None or arr.ndim > 1:
-        got = (
-            f"an array of shape {arr.shape}"
-            if arr is not None
-            else f"{tl!r}"[:60]
-        )
+        raise ValueError(valid + f"Got {tl!r}"[:64] + "." + fix) from None
+    if arr.ndim > 1:
+        raise ValueError(valid + f"Got an array of shape {arr.shape}." + fix)
+    try:
+        x_arr = np.asarray(x, dtype=float)
+    except (TypeError, ValueError):
+        x_arr = None
+    if x_arr is None or x_arr.ndim != 1:
+        # (x itself is refused where the rows are checked)
+        return np.where(np.isnan(arr), -np.inf, arr)
+    if arr.ndim == 1 and arr.size != x_arr.size:
         raise ValueError(
-            f"{what} takes delayed entry (left truncation) as `tl`: one "
-            "entry time (a number) per row, each before its row's time, or "
-            f"one number for every row. Got {got}. It takes no right or "
-            "interval truncation: pass the entry times alone, tl=entry."
+            valid + f"Got {arr.size} entry time(s) for {x_arr.size} row(s). "
+            "Give one for each row of x."
         )
-    return tl
+    arr = np.where(np.isnan(arr), -np.inf, np.broadcast_to(arr, x_arr.shape))
+    with np.errstate(invalid="ignore"):
+        late = np.flatnonzero(arr >= x_arr)
+    if late.size:
+        first = int(late[0])
+        raise ValueError(
+            valid + f"Got {late.size} row(s) with an entry at or after the "
+            f"row's time, the first row {first} (tl = {arr[first]:g}, x = "
+            f"{x_arr[first]:g}). An item is under observation only after "
+            "its entry: correct those rows' tl or x, or drop them."
+        )
+    return arr
 
 
 def late_entry(x: Any, tl: Any) -> bool:
