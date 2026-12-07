@@ -57,6 +57,7 @@ def fit_fine_gray_penalised(
     tol: float,
     strata: npt.NDArray | None,
     common_censoring: bool,
+    tl: npt.NDArray | None = None,
 ) -> dict:
     """The penalised fit of the Fine-Gray model for ``cause`` on the
     checked rows (``fine_gray._prepared``), as the dict
@@ -74,7 +75,7 @@ def fit_fine_gray_penalised(
         raise ValueError(f"No observed events for cause {cause!r}")
     is_competing = (c == 0) & ~is_cause
     parts = _strata_parts(
-        x, c, n, is_event, is_competing, strata, common_censoring
+        x, c, n, is_event, is_competing, strata, common_censoring, tl
     )
     fitted = [part for part in parts if part.sets.times.size]
     p = Z.shape[1]
@@ -147,6 +148,7 @@ def fit_fine_gray_penalised(
             "is_competing": is_competing,
             "strata": strata,
             "cluster": None,
+            "tl": tl,
         },
         "weighted": False,
         "effective_n": None,

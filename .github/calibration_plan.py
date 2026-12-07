@@ -387,6 +387,13 @@ _NAMED: tuple[Group, ...] = (
         ),
         workers="0",
     ),
+    # The hidden Markov (misclassification) panel model: 400 fits of 500
+    # units on every core.
+    Group(
+        "panel-multistate-misclassification",
+        (_c("test_coverage_multistate_panel_misclassification.py"),),
+        workers="0",
+    ),
     Group(
         "pool-cox",
         (
