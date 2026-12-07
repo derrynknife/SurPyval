@@ -504,8 +504,154 @@ and ``model.default_priors`` say which priors were chosen this way. Any
 other parameter with no prior is flat on its unconstrained scale, as for
 a distribution, and refused where the data do not determine it. Not
 covered, and refused with what to use: weights, penalties (a prior on a
-coefficient is the Bayesian penalty), time-varying covariates, the
-semi-parametric Cox model and the other regression families.
+coefficient is the Bayesian penalty), time-varying covariates and the
+other regression families. The Cox model has a Bayesian fit of its own,
+next.
+
+
+Cox regression: a prior on a hazard ratio, no baseline family
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A Cox model leaves the baseline hazard to the data, and
+``CoxPH.fit_bayes`` keeps that. Of 432 men released from prison, 114
+were arrested again within the year; the covariates are whether a man
+had financial aid, his age and his number of prior convictions.
+
+.. jupyter-execute::
+
+    from surpyval.datasets import load_rossi_static
+
+    df = load_rossi_static()
+    df["c"] = 1 - df["arrest"]
+    columns = dict(x_col="week", Z_cols=["fin", "age", "prio"], c_col="c")
+
+    model = sp.CoxPH.fit_bayes_from_df(df, **columns)
+    model
+
+The baseline is a piecewise-constant hazard with a cut at every distinct
+time in the data, and each height's prior is flat on its log. With those
+defaults the coefficients' likelihood, the heights integrated out, is
+Cox's partial likelihood (with Breslow's ties), so the posterior is
+``CoxPH.fit`` with a prior on each coefficient: the hazard ratio of
+financial aid is 0.71 (95% credible interval 0.48 to 1.02), where the
+maximum partial likelihood fit gives 0.71.
+
+.. jupyter-execute::
+
+    cox = sp.CoxPH.fit_from_df(df, tie_method="breslow", **columns)
+    print(np.exp(cox.params).round(3))
+    for name, (median, low, high) in model.hazard_ratios().items():
+        print(f"{name}: {median:.3f} ({low:.3f} to {high:.3f})")
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _hr = model.hazard_ratios()["fin"]
+    assert [round(v, 2) for v in _hr] == [0.71, 0.48, 1.02], _hr
+    assert round(float(np.exp(cox.params[0])), 2) == 0.71
+    assert len(df) == 432 and int(df["arrest"].sum()) == 114
+    assert model.method == "grid"
+
+The predictions are posterior predictive, with the uncertainty in the
+coefficients and in the baseline averaged in, and ``cri`` is their
+credible interval. For a man of 25 with three prior convictions and no
+aid, the chance of a year without arrest is 0.73 (0.67 to 0.79); the
+Cox fit's estimate and confidence bound are 0.73 (0.66 to 0.78).
+
+.. jupyter-execute::
+
+    man = [[0, 25, 3]]
+    print(model.sf(52, man).round(3), model.cri(52, man).round(3))
+    print(cox.sf(52, man).round(3), cox.cb(52, man).round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert round(float(model.sf(52, man)), 2) == 0.73
+    assert model.cri(52, man).round(2).tolist() == [0.67, 0.79]
+    assert round(float(cox.sf(52, man)[0]), 2) == 0.73
+    assert cox.cb(52, man).round(2).ravel().tolist() == [0.66, 0.78]
+    assert np.isnan(model.sf(53, man))
+
+What the Bayesian fit adds is the prior. Suppose an earlier trial put
+the hazard ratio of financial aid at 0.7, give or take 10% (a normal on
+its log with a spread of 0.1):
+
+.. jupyter-execute::
+
+    informed = sp.CoxPH.fit_bayes_from_df(
+        df, priors={"fin": sp.Normal.from_params([np.log(0.7), 0.1])},
+        **columns)
+    median, low, high = informed.hazard_ratios()["fin"]
+    print(f"{median:.2f} ({low:.2f} to {high:.2f})")
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert [round(v, 2) for v in (median, low, high)] == [0.70, 0.59, 0.83]
+
+The interval is now 0.59 to 0.83: this study's 114 arrests alone could
+not rule out a ratio of 1, and with the earlier trial they do.
+
+How it is computed, and what it takes:
+
+- Given the coefficients, each height's posterior is a gamma
+  distribution in closed form (its prior's shape plus the failures in
+  the interval, its prior's rate plus the time at risk there weighted by
+  ``exp(beta'z)``). So the heights are integrated out, and the
+  coefficients' posterior comes from the engines above: exactly, on the
+  grid, for one to three coefficients, and by the Laplace approximation
+  with its checks beyond. The baseline is then drawn exactly given draws
+  of the coefficients. There is no sampler.
+- Right censoring, delayed entry (``tl``), counts ``n`` and ``strata``
+  (a baseline each; prediction takes ``stratum=``). Left- and
+  interval-censored rows, weights, penalties and time-varying covariates
+  are refused, each with what to use (``IntervalCoxPH.fit``, a
+  parametric fitter's ``fit_bayes``, ``fit``).
+- ``sf``, ``ff``, ``Hf`` and ``qf`` at covariates, ``cri`` and
+  ``quantile_cri``, ``param_cri`` and ``hazard_ratios()``,
+  ``baseline()`` (the posterior of the baseline's cumulative hazard),
+  ``draw_models()`` and ``function_cri``. ``waic()`` and ``loo()``
+  refuse: the marginal likelihood is not a sum over rows.
+- **After the last time in the data every function and interval is**
+  ``nan``. The baseline there has no data and, by default, no prior, so
+  there is no posterior to report; the Cox fit holds its last value
+  instead.
+
+Two options change the baseline. ``breakpoints=`` gives a coarser grid
+(the cuts, or a number of intervals at the quantiles of the failure
+times): a piecewise-exponential model, no longer Cox's in the limit.
+``baseline_prior=`` centres the heights on a guess of the baseline's
+cumulative hazard, from a distribution, an earlier fit or a function of
+time, held as firmly as ``baseline_strength`` units followed over the
+whole grid would hold it (Kalbfleisch's gamma process). The guess is of
+the baseline at covariates of 0, so measure the covariates from a value
+for which there is one (an age from 25, not from birth). With a guess,
+the cuts may go past the data, and the baseline there is the prior's:
+
+.. jupyter-execute::
+
+    df["age25"] = df["age"] - 25
+    guessed = sp.CoxPH.fit_bayes_from_df(
+        df, x_col="week", Z_cols=["fin", "age25", "prio"], c_col="c",
+        breakpoints=[13, 26, 39, 52, 78, 104],
+        baseline_prior=sp.Weibull.from_params([150.0, 1.3]),
+        baseline_strength=20)
+    print(guessed.cri([52, 104], [[0, 0, 3]]).round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _both = guessed.cri([52, 104], [[0, 0, 3]])
+    assert np.diff(_both[1]) > 2 * np.diff(_both[0]), _both
+    assert np.isnan(guessed.sf(105, [[0, 0, 3]]))
+
+The interval at two years, where there are no data, is the prior's and
+more than twice as wide as at one.
 
 
 Cured fractions and mixtures

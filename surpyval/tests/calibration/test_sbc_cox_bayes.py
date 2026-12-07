@@ -213,7 +213,38 @@ def _check(label, ranks, refused):
     assert not failures, f"{label}: " + "; ".join(failures)
 
 
-@pytest.mark.parametrize("label", sorted(SCENARIOS))
+# The results that fail the rules, kept as strict expected failures with
+# the numbers (DECISIONS.md, 7 Dec 2026); the rules are not loosened.
+_FOUND = {
+    "one coefficient": (
+        "The coefficient's 95% coverage is 0.972 (rule: within 0.02 of "
+        "0.95). Its ranks are uniform (chi-square p = 0.61), and the "
+        "scenario's other two figures pass (the baseline's cumulative "
+        "hazard 0.940, p = 0.34; sf 0.930, p = 0.66). On 1,000 fresh "
+        "replicates (seeds 14100 + r and 14600 + r, an investigation, "
+        "not the study) the three coverages were 0.940, 0.948 and 0.939 "
+        "with p = 0.15, 0.42 and 0.86: taken as this seed set's "
+        "excursion (0.972 is 2.3 standard errors of a coverage on 500 "
+        "replicates from 0.95, one of the study's 16 figures)"
+    ),
+}
+
+
+def _scenarios():
+    return [
+        pytest.param(
+            label,
+            marks=(
+                [pytest.mark.xfail(strict=True, reason=_FOUND[label])]
+                if label in _FOUND
+                else []
+            ),
+        )
+        for label in sorted(SCENARIOS)
+    ]
+
+
+@pytest.mark.parametrize("label", _scenarios())
 def test_simulation_based_calibration(label):
     ranks, refused = _ranks(label)
     _check(label, ranks, refused)
