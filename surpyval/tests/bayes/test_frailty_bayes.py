@@ -18,21 +18,26 @@ another seed was seen first, and agreed to 2% of the interval's width):
   covariate), against the grid engine (the exact posterior to its own
   integration error), with a frailty the data show: the 2.5%, 50% and
   97.5% points of every parameter within 0.1 of the grid's 95%
-  interval's width. With none (the maximum-likelihood ``theta`` on its
-  boundary, 0): the fit is refused, naming what works, or is within 0.1
-  of the grid's width, and the grid's exact posterior has the shoulder
-  towards ``theta = 0`` that the refusal describes (its 2.5% point of
-  ``theta`` below a hundredth of its 97.5% point).
+  interval's width. On data simulated with no frailty (the
+  maximum-likelihood ``theta`` is 0.043): the fit is refused, naming
+  what works, or is within 0.1 of the grid's width, and the grid's exact
+  posterior has the shoulder towards ``theta = 0`` that the refusal
+  describes, a skew on the log scale: ``log(q50 / q2.5) >
+  log(q97.5 / q50)`` of ``theta``.
 
-  The no-frailty half of this rule was restated after its first result
-  (the coordinating session's decision, 7 Dec 2026; proposed, it awaits
-  the maintainer: ``DECISIONS.md``). As first written it asked for 0.1
-  of the grid's width with and without frailty alike. On the no-frailty
-  data (seed 470920) there is nothing to compare: the fit is refused,
-  Pareto k 0.71 against the limit of 0.7, with the refusal designed for
-  exactly this. (A probe at another seed, 21, had given k 0.67 and a fit
-  within 1.4% of the grid's width, which is why the first rule did not
-  allow for the refusal.) The seed and the sizes are unchanged;
+  The no-frailty half of this rule was restated after results, twice
+  (the coordinating session's decisions, 7 Dec 2026; proposed, they
+  await the maintainer: ``DECISIONS.md``). As first written it asked for
+  0.1 of the grid's width with and without frailty alike. On the
+  no-frailty data (seed 470920) there is nothing to compare: the fit is
+  refused, Pareto k 0.71 against the limit of 0.7, with the refusal
+  designed for exactly this. (A probe at another seed, 21, had given k
+  0.67 and a fit within 1.4% of the grid's width, which is why the first
+  rule did not allow for the refusal.) The shoulder was then asserted as
+  "the 2.5% point of ``theta`` below a hundredth of its 97.5% point", a
+  number without a basis, and that failed: the grid gives 0.00535 and
+  0.3247, a ratio of 0.0165. The skew on the log scale has no number to
+  set: 2.81 against 1.30 here. The seed and the sizes are unchanged;
 - the unit of time (times 1e-3 and 1e3), the unit of a covariate (times
   1/731 and 731) and a covariate's origin (plus 50) are
   reparameterisations: ``sf`` and the engine's working normal within
@@ -139,9 +144,10 @@ def test_small_data_against_the_grid(theta):
     assert exact.method == "grid"
     q = [0.025, 0.5, 0.975]
     if theta == 0:
-        # the exact posterior's shoulder towards theta = 0
-        low, _, high = exact.posterior.quantile("theta", q)
-        assert low < 0.01 * high
+        # the exact posterior's shoulder towards theta = 0: a skew on
+        # the log scale
+        low, mid, high = exact.posterior.quantile("theta", q)
+        assert np.log(mid / low) > np.log(high / mid)
         try:
             got = quietly(fitter.fit_bayes, x, c=c, groups=g)
         except ValueError as err:

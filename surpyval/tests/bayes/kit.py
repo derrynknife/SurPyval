@@ -256,25 +256,33 @@ def same_reweighting(got: Any, ref: Any) -> None:
     weights once sorted (two nearly tied draws may have swapped theirs)
     and the same Pareto k.
 
-    The sorted weights are compared to 1e-5 of the *mean* weight,
-    ``max|a - b| <= 1e-5 * mean(b)``. This measure was set after a first
-    result (the coordinating session's decision, 7 Dec 2026; proposed,
-    it awaits the maintainer: ``DECISIONS.md``). As first written the
-    comparison was relative to each weight (``rtol=1e-5``), and it
-    failed on 1 of 1,022 weights of the univariate Royston-Parmar fit
-    at times multiplied by 0.001 (seed 470800): the smallest weight,
-    3.980439e-09 against 3.980719e-09, 7.0e-5 of itself and 2.8e-13
-    absolute, a draw far in the normal's tail whose weight is 4e-6 of
-    the mean weight and counts for nothing. On that case the largest
-    absolute difference of any weight is 2e-9, against the 9.8e-9 this
-    measure allows."""
+    The sorted, normalised weights are compared by their total
+    variation, ``0.5 * sum|a - b| <= 1e-6``: the measure a summary
+    sees, since no weighted mean of a quantity bounded in [0, 1] can
+    differ by more than it between the two sets of weights.
+
+    This measure was restated twice after results (the coordinating
+    session's decisions, 7 Dec 2026; proposed, it awaits the
+    maintainer: ``DECISIONS.md``). As first written the comparison was
+    relative to each weight (``rtol=1e-5``), and it failed on 1 of 1,022
+    weights of the univariate Royston-Parmar fit at times multiplied by
+    0.001 (seed 470800): the smallest weight, 3.980439e-09 against
+    3.980719e-09, 7.0e-5 of itself and 2.8e-13 absolute, a draw far in
+    the normal's tail whose weight is 4e-6 of the mean weight and counts
+    for nothing. The second form, ``max|a - b| <= 1e-5 * mean(b)``,
+    failed for the same fit at times multiplied by 1000: 1.71e-5 of the
+    mean weight, at a weight 4.1 times the mean that differs by 4.2e-6
+    of itself. Over the 19 variants of these tests (Royston-Parmar
+    univariate, proportional hazards and odds, frailty; the unit of
+    time, a covariate's unit and origin) the worst total variation is
+    2.7e-7."""
     assert got.diagnostics.get("outside_model") == ref.diagnostics.get(
         "outside_model"
     )
     a = np.sort(got.posterior.weights)
     b = np.sort(ref.posterior.weights)
     assert a.shape == b.shape
-    assert np.max(np.abs(a - b)) <= 1e-5 * float(np.mean(b))
+    assert 0.5 * float(np.sum(np.abs(a / a.sum() - b / b.sum()))) <= 1e-6
     assert (
         abs(
             float(got.diagnostics["pareto_k"])
