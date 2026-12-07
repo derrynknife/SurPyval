@@ -300,7 +300,9 @@ or ``"Fine-Gray"``), ``FineGray.fit(x, Z, e, event=..., w=w)`` and their
   is estimated from the weighted censoring times, so a whole-number
   weight gives exactly the fit of the row repeated that many times. The
   standard errors are robust, each unit's contributions over its time at
-  risk summed (clustered by unit).
+  risk summed (clustered by unit). With delayed entry (``tl``) the entry
+  distribution in the weights is estimated from the weighted entry times
+  the same way.
 
 R's ``survival::finegray(..., weights = w)`` multiplies the weights into
 its censoring weights the same way but estimates ``G`` without the

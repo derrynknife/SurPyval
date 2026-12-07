@@ -1,6 +1,41 @@
 Changelog
 =========
 
+v0.33 (unreleased)
+------------------
+
+**Added.**
+
+- Fine-Gray regression takes delayed entry (left truncation):
+  ``FineGray.fit(x, Z, e, event=..., tl=entry)``, ``tl_col`` of
+  ``fit_from_df``, the penalised fit, and
+  ``CompetingRisksProportionalHazards`` with ``model="Fine-Gray"``. An
+  item is in a risk set only once it has entered, and after a failure
+  from another cause it is weighted by the censoring and the entry
+  distributions, ``G(t-) H(t-) / (G(x-) H(x-))`` (Geskus, 2011): R's
+  ``survival::finegray(Surv(entry, time, cause) ~ ., id = id)`` followed
+  by ``coxph`` with its weights, which it matches to 8e-9 in the
+  coefficients on data without an event and a censoring at one time
+  (there SurPyval keeps ``cmprsk::crr``'s order, as without entry, and
+  ``finegray`` the other). The robust standard errors and the Wald bound
+  of ``cb`` include each unit's influence through both estimated
+  distributions, and the bootstrap of ``cb`` resamples each unit with its
+  entry time. It combines with ``w``, ``strata`` and ``cluster``. These
+  calls used to refuse an entry at or after the first time; entry times
+  all before it still change nothing. Refused, saying what to use:
+  ``strata_censoring="common"`` with delayed entry, ``diagnose()`` of
+  such a fit, and data with no item under observation across some time
+  between a competing failure and a later event of interest. The fitted
+  model's ``delayed_entry`` says whether it was fitted this way. See
+  "Delayed entry in the Fine-Gray model" in
+  :doc:`Competing Risks SurPyval Modelling`.
+
+**Changed.**
+
+- Gray's test (``gray_test``) still refuses delayed entry; its message
+  now names ``FineGray.fit(..., tl=)`` with the groups as covariates,
+  beside the cause-specific log-rank test.
+
 v0.32 (6 December 2026)
 -----------------------
 

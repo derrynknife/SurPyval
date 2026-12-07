@@ -67,7 +67,7 @@ from __future__ import annotations
 import functools
 import warnings
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -171,8 +171,8 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_option,
-    missing_cause_error,
     late_entry,
+    missing_cause_error,
     no_covariance_error,
     unknown_cause_error,
 )
@@ -1330,7 +1330,7 @@ def _censoring_q(
     :func:`_entry_residuals`: the events after ``u`` and the competing
     failures at or before it."""
     p = Z.shape[1]
-    side = "left" if strict else "right"
+    side: Literal["left", "right"] = "left" if strict else "right"
     first = np.searchsorted(x, times, side=side)
     # The competing failures before each censoring time
     carried = sets.competing_over_G * n * risk
