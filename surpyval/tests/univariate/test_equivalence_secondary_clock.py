@@ -123,7 +123,7 @@ def test_shape_mismatches_say_what_is_off():
             hours, SecondaryClock(starts, name="starts"), c=c, tl=tl[:, 0]
         )
     with pytest.raises(
-        ValueError, match="x has 12 rows but the secondary clock has 11"
+        ValueError, match="x has 12 rows but the secondary clock, x2, has 11"
     ):
         WeibullEquivalence.fit(hours, starts[:-1], c=c)
     with pytest.raises(

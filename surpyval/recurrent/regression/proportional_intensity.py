@@ -24,13 +24,20 @@ from surpyval.univariate.regression._aliasing import (
     warn_aliased,
 )
 from surpyval.univariate.regression._penalised import PenalisedModelMixin
-from surpyval.univariate.regression.regression_data import named_covariates
+from surpyval.univariate.regression.regression_data import (
+    check_covariate_width,
+    named_covariates,
+)
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.recurrent_data import notes_text
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import (
+    check_paired_rows,
+    covariate_rows,
+    keeps_query_shape,
+)
 from surpyval.utils.units import label_axes
 
 from ._tvc_evaluation import TVCEvaluationMixin, refuse_schedule
@@ -324,6 +331,18 @@ class ProportionalIntensityModel(
         coeffs = np.asarray(self.coeffs, dtype=float)
         return np.where(np.isnan(coeffs), 0.0, coeffs)
 
+    def _query_rows(self, x: Any, Z: Any) -> Any:
+        """``Z`` as the predictions read it, checked against the model's
+        covariates and the times ``x`` (numpy's matmul and broadcast
+        errors otherwise)."""
+        Z = named_covariates(Z, self.feature_names)
+        p = np.size(self.coeffs)
+        names = self.feature_names or [f"coef_{k}" for k in range(p)]
+        check_covariate_width(Z, [str(name) for name in names])
+        n_rows = covariate_rows(Z, p).shape[0]
+        check_paired_rows(np.size(x), n_rows, grid=False)
+        return Z
+
     @keeps_query_shape
     def cif(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
         """
@@ -340,7 +359,7 @@ class ProportionalIntensityModel(
         Z : array_like
             The covariates for the item.
         """
-        Z = named_covariates(Z, self.feature_names)
+        Z = self._query_rows(x, Z)
         return self.dist.cif(x, *self.params) * np.exp(Z @ self._coef())
 
     @keeps_query_shape
@@ -359,7 +378,7 @@ class ProportionalIntensityModel(
         Z : array_like
             The covariates for the item.
         """
-        Z = named_covariates(Z, self.feature_names)
+        Z = self._query_rows(x, Z)
         return self.dist.iif(x, *self.params) * np.exp(Z @ self._coef())
 
     def inv_cif(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:

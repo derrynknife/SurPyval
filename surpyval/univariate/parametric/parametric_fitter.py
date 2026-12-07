@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+import inspect
 import types
 from collections.abc import Callable
 from math import comb
@@ -13,6 +14,7 @@ from autograd.numpy.numpy_boxes import ArrayBox
 
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -308,6 +310,8 @@ def _array_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
     # ``isf`` takes a probability too, and is checked as ``qf`` is
     is_qf = fn.__name__ in ("qf", "isf")
     inside = getattr(fn, "_inside", None)
+    # (the query's own name, for the refusal of one that is not numbers)
+    query_name = list(inspect.signature(fn).parameters)[1]
 
     @functools.wraps(fn)
     def wrapped(self: ParametricFitter, x: Any, *params: Any) -> Any:
@@ -319,7 +323,7 @@ def _array_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
         params = tuple(_as_array(p) for p in params)
         if isinstance(x, ArrayBox):
             return fn(self, x, *params)
-        x_arr = onp.asarray(x, dtype=float)
+        x_arr = numeric_array(x, query_name)
         if is_qf and all_in_unit_interval(x_arr):
             # none missing or out of range: what the checks below conclude
             return fn(self, x, *params)

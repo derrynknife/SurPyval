@@ -57,6 +57,7 @@ from surpyval.univariate.regression._summary import (
 from surpyval.univariate.regression.regression_data import (
     FrameDesign,
     LinearPredictorMixin,
+    check_covariate_width,
     restore_covariate_meta,
     serialise_covariate_meta,
 )
@@ -69,7 +70,11 @@ from surpyval.utils.no_maximum import (
     restored_maximum,
 )
 from surpyval.utils.removed_names import RemovedName
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import (
+    check_paired_rows,
+    covariate_rows,
+    keeps_query_shape,
+)
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -639,9 +644,12 @@ class CompetingRisksProportionalHazards(
     def _log_phi_e(self, Z: Any, e_i: int) -> npt.NDArray:
         """The log of cause ``e_i``'s hazard multiplier ``phi_e``."""
         beta = self.betas[e_i, :]
-        return (self._prepare_Z(Z) - self.center) @ np.where(
-            np.isnan(beta), 0.0, beta
+        prepared = self._prepare_Z(Z)
+        # (numpy's matmul "mismatch in its core dimension" otherwise)
+        check_covariate_width(
+            prepared, coefficient_names(self, np.shape(self.betas)[1])
         )
+        return (prepared - self.center) @ np.where(np.isnan(beta), 0.0, beta)
 
     def _fg_model(self, event: Any) -> Any:
         # Resolve the per-cause Fine-Gray subdistribution model, requiring an
@@ -673,9 +681,15 @@ class CompetingRisksProportionalHazards(
         base = np.where(idx[None, :] < 0, 0.0, arr[:, np.maximum(idx, 0)])
         base = np.where(np.isnan(x_arr), np.nan, base)
 
+        if event is not None and event not in self.event_idx_map:
+            raise unknown_cause_error(event, self.event_idx_map)
+        # (numpy's "operands could not be broadcast together" otherwise)
+        rows = covariate_rows(
+            np.asarray(self._prepare_Z(Z), dtype=float),
+            np.shape(self.betas)[1],
+        )
+        check_paired_rows(x_arr.size, rows.shape[0], grid=False)
         if event is not None:
-            if event not in self.event_idx_map:
-                raise unknown_cause_error(event, self.event_idx_map)
             e_i = self.event_idx_map[event]
             return self._times_risk(base[e_i], self._log_phi_e(Z, e_i))
         # All causes combined: each cause contributes with its OWN
@@ -1293,6 +1307,9 @@ class CompetingRisksProportionalHazards(
         array([0.59  , 0.7369])
         """
         check_option("model", model, ("Cox", "Fine-Gray"))
+        # Checked for both models: the Fine-Gray fit, which has its own
+        # ties, ignored an unknown value (principle 2).
+        CoxPH._resolve_func_generator(tie_method)
         if model == "Fine-Gray":
             refuse_subdistribution_entry(
                 x,

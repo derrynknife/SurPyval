@@ -53,7 +53,7 @@ from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.no_maximum import quiet_maximum_warnings, warn_no_maximum
 from surpyval.utils.recurrent_utils import item_label
 from surpyval.utils.rng import as_generator
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import BOUNDS, check_option
@@ -190,7 +190,7 @@ def _panel_data(
     Z: npt.ArrayLike | None = None,
 ) -> _Panel:
     """Check and sort panel counts (see :meth:`PanelCountMCF.fit`)."""
-    x_arr = np.asarray(x, dtype=float)
+    x_arr = numeric_array(x, "x")
     if x_arr.ndim != 1 or x_arr.size == 0:
         raise ValueError(
             "x must be a 1-D array of inspection times with at least one "

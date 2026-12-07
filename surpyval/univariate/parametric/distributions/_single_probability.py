@@ -24,6 +24,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     reject_structural_params,
 )
+from surpyval.utils.data_formats import _xcnt_counts
 from surpyval.utils.units import takes_unit
 
 from ..parametric import Parametric
@@ -103,14 +104,24 @@ class SingleProbabilityMixin:
             model's uncertainty is that of ``p``.
         """
         x_arr = np.atleast_1d(x)
+        if x_arr.shape[0] == 0:
+            # As every fit says it (it gave p = nan with numpy's warning)
+            raise ValueError(
+                "'x' is empty: at least one observation is needed"
+            )
         # Each observation must be a 0 or a 1 — elementwise, for any length
         # (the previous check broadcast x against the literal [0, 1], so any
         # input of length != 2 crashed and [1, 1] was rejected, #257).
         if not np.isin(x_arr, (0, 1)).all():
             raise ValueError("'x' must be either 0 or 1")
-        n_arr = np.ones_like(x_arr) if n is None else np.atleast_1d(n)
-        if n_arr.shape[0] != x_arr.shape[0]:
-            raise ValueError("'n' must be the same length as 'x'")
+        # The counts as every fit reads them: positive whole numbers, one
+        # per outcome (a negative, zero or fractional count was summed
+        # into p as it was).
+        n_arr = (
+            np.ones_like(x_arr)
+            if n is None
+            else _xcnt_counts(n, x_arr).astype(int)
+        )
 
         model = Parametric(self, "MLE", None, False, False, False)
         # The proportion is the exact maximum

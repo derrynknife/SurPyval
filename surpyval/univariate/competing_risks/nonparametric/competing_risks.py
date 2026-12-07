@@ -62,7 +62,12 @@ from surpyval.utils.deprecation import positional_option
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data, needs_data
 from surpyval.utils.units import axis_label, takes_unit
-from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    FG_BASELINE_OPTIONS,
+    check_alpha_ci,
+    check_option,
+)
 
 # The functions ``cb`` can bound ('R' and 'F' are aliases of 'sf' and 'ff',
 # as for the single-event estimates).
@@ -1426,6 +1431,9 @@ class CompetingRisks(SerialisableMixin):
                 "marks a right-censored row)."
             )
         check_option("masked", masked, _ic_data.MASKED)
+        # Checked whichever estimate the data take: the NPMLE of windowed
+        # rows, which has no baseline option, ignored an unknown value.
+        check_option("how", how, FG_BASELINE_OPTIONS)
         if _ic_data.windowed_input(x, c, xl, xr, masked):
             rows = _ic_data.read_rows(
                 x, e, c, n, xl, xr, masked, "CompetingRisks"

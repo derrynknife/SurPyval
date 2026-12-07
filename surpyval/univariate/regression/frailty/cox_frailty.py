@@ -65,6 +65,7 @@ from surpyval.utils.no_maximum import (
     warn_no_maximum,
     warn_unverified,
 )
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
@@ -1228,7 +1229,7 @@ class CoxFrailtyModel(_SharedFrailty):
         ``x``: the increase of :meth:`Hf` there (marginal by default, or
         given ``group=`` or ``frailty=``). With a step baseline there is
         no hazard rate; as ``CoxPH``'s ``hf``, this is a step size."""
-        x = np.asarray(x, dtype=float)
+        x = numeric_array(x, "x")
         eta = self._eta(Z)
         self._paired(x, eta)
         u = self._resolve_frailty(group, frailty)

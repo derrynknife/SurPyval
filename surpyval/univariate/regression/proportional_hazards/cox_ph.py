@@ -46,6 +46,7 @@ from surpyval.utils.no_maximum import warn_no_maximum, warn_unverified
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
+from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
 
 from .._aliasing import (
@@ -536,6 +537,15 @@ def _stratified_rows(
     # The per-observation arrays, subset together as rows are dropped,
     # with each row's position among those given.
     obs: list[Any] = [x, c, n, Z, tl, np.arange(len(labels_arr))]
+    for name, given in (("c", c), ("n", n), ("tl", tl)):
+        # Checked before the per-stratum split, as Z is below: a short
+        # array was the boolean mask's bare IndexError.
+        if (
+            given is not None
+            and np.ndim(given)
+            and len(given) != len(labels_arr)  # type: ignore[arg-type]
+        ):
+            raise ValueError(f"'{name}' must be the same length as 'x'")
     if Z is not None:
         # Checked before the per-stratum split, whose boolean mask
         # would otherwise raise a bare IndexError on a Z of the wrong
@@ -1113,8 +1123,12 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         >>> model.sf([20, 52], [1, 25, 3]).round(4)
         array([0.9326, 0.7963])
         """
-        from .cox_npmle import needs_full_likelihood
+        from .cox_npmle import MASKED, needs_full_likelihood
 
+        # Checked whichever likelihood the data take: an unknown value
+        # was ignored where the option was not used (principle 2).
+        check_option("masked", masked, MASKED)
+        self._resolve_func_generator(tie_method)
         if needs_full_likelihood(x, c, tr, masked):
             return self._fit_full_likelihood(
                 x,
@@ -1300,7 +1314,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
                 raise ValueError(
                     f"CoxPH takes {name!r} with exact and right-censored "
                     "data only (the partial likelihood); with left- or "
-                    "interval-censored rows or right truncation the fit is "
+                    "interval-censored rows or right truncation ('tr') the "
+                    "fit is "
                     f"by the full likelihood, which has no {name!r}: "
                     f"{instead}."
                 )

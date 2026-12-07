@@ -224,7 +224,10 @@ def test_an_unknown_cause_has_one_message(name):
     # ...), and a bare KeyError from CauseSpecificMCF.
     with pytest.raises(
         ValueError,
-        match=r"^Unknown cause 'zzz'; the causes are \['a', 'b'\]$",
+        match=(
+            r"^Unknown cause 'zzz'; the causes are \['a', 'b'\]\. Give "
+            r"'event' one of them\.$"
+        ),
     ):
         _unknown_causes()[name]()
 

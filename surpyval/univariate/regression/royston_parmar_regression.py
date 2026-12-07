@@ -210,6 +210,19 @@ def regression_knots(
     observed failures; else the ends of the interval and left censored
     rows)."""
     data = SurpyvalData(x=x, c=c, n=n, t=t, group_and_sort=False)
+    if not np.isfinite(data.x_o).all():
+        # (the knots were nan, and refused as though they had been given)
+        raise ValueError(
+            "Exactly observed values (c=0) must be finite in 'x'; an item "
+            "that had not failed by the end of observation is right "
+            "censored (c=1)."
+        )
+    if np.ndim(Z) and len(np.asarray(Z)) != len(data):
+        # (numpy's "cannot reshape array" otherwise)
+        raise ValueError(
+            f"'Z' must have one row of covariates per time in 'x': got "
+            f"{len(np.asarray(Z))} rows for {len(data)} times."
+        )
     Z_arr = np.asarray(Z, dtype=float).reshape(len(data), -1)
     finite = np.isfinite(Z_arr).all(axis=1)
     if not finite.all() and finite.any():

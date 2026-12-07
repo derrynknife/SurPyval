@@ -208,18 +208,21 @@ def check_alpha_ci(alpha_ci: Any, note: str | None = None) -> None:
         )
 
 
-def unknown_cause_error(cause: Any, causes: Any) -> ValueError:
+def unknown_cause_error(
+    cause: Any, causes: Any, name: str = "event"
+) -> ValueError:
     """The one refusal of a cause (event type) a competing-risks model or
-    its data does not have.
+    its data does not have; ``name`` is the argument it was given as.
 
     Examples
     --------
     >>> from surpyval.utils.validation import unknown_cause_error
     >>> unknown_cause_error("c", ["a", "b"])
-    ValueError("Unknown cause 'c'; the causes are ['a', 'b']")
-    """
+    ValueError("Unknown cause 'c'; the causes are ['a', 'b']. Give 'event' one of them.")
+    """  # noqa: E501
     return ValueError(
-        f"Unknown cause {cause!r}; the causes are {list(causes)}"
+        f"Unknown cause {cause!r}; the causes are {list(causes)}. Give "
+        f"{name!r} one of them."
     )
 
 
@@ -533,7 +536,7 @@ def validate_cr_inputs(
     # so as to put it out of order of the event array, e.
     # A missing event (None / NaN) marks a censored observation; if c is not
     # given it is derived from the events.
-    e, c = resolve_cr_censoring(e, c)
+    e, c = resolve_cr_censoring(e, c, x)
     x, c, n, _ = xcnt_handler(x, c, n, group_and_sort=False)
 
     e = np.array(e)

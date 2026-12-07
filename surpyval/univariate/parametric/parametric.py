@@ -57,7 +57,7 @@ from surpyval.utils.no_maximum import (  # noqa: F401 (re-exported)
 )
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.rng import as_generator
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import axis_label, normalise_unit
 from surpyval.utils.validation import (
@@ -360,6 +360,9 @@ def _query_array(x: Any) -> Any:
     if isinstance(x, ArrayBox):
         return x
     out = onp.asarray(x)
+    if out.dtype.kind == "O" and any(isinstance(v, str) for v in out.flat):
+        # (an object array holding text: read, or refused, the same way)
+        out = out.astype(str)
     if out.dtype.kind in "US":
         # Strings of numbers are read as the numbers, as ``fit`` reads
         # them; numpy's "ufunc 'divide' not supported" said neither (#663).
@@ -2649,7 +2652,7 @@ class Parametric(
             return self._qf_checked(p)
         if isinstance(p, list):
             p = onp.array(p)
-        u = onp.asarray(p, dtype=float)
+        u = numeric_array(p, "p")
         scalar = u.ndim == 0
         u = onp.atleast_1d(u)
         formula = _unchecked_qf(self.dist)

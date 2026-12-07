@@ -60,6 +60,7 @@ from surpyval.univariate.binomial_regression import (
     _separated,
     wald_summary,
 )
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -407,7 +408,7 @@ class _Curve:
 
 
 def _as_rows(x: Any, c: Any, n: Any, tl: Any, tr: Any) -> tuple:
-    x = np.asarray(x, dtype=float)
+    x = numeric_array(x, "x")
     if x.ndim == 2:
         raise ValueError(_CENSORING)
     x = x.ravel()

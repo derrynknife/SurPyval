@@ -26,6 +26,7 @@ from surpyval.utils.covariates import finite_covariate_mask
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_maximum import warn_unverified
 from surpyval.utils.readings_entry import markers_by_row, takes_joint_readings
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import normalise_unit, takes_unit
 from surpyval.utils.validation import check_option
@@ -1359,7 +1360,7 @@ def _records(
     names; what the fit cannot take is refused."""
     from surpyval.utils.item_lifetime import ItemLifetime
 
-    x = np.asarray(x, dtype=float)
+    x = numeric_array(x, "x")
     if x.ndim not in (1, 2) or (x.ndim == 2 and x.shape[1] != 2):
         raise ValueError(
             "'x' is each item's age at failure or censoring, or a [lower, "
@@ -1405,6 +1406,12 @@ def _records(
     n = np.ones(rows) if n is None else np.asarray(n, dtype=float)
     if n.shape != (rows,) or not (np.isfinite(n).all() and (n > 0).all()):
         raise ValueError(f"'n' must hold one count above 0 per item ({rows}).")
+    if np.any(n != np.floor(n)):
+        # (Conventions: a count, not a weight; 1.5 items were fitted)
+        raise ValueError(
+            "'n' must hold whole numbers: a count is the number of "
+            "identical items, not a weight."
+        )
     if t is not None:
         t = np.asarray(t, dtype=float)
         if t.shape != (rows, 2):
@@ -1456,8 +1463,8 @@ def _records(
             value = float(x[k])
         else:
             value = float(x[k, 1] if flag == -1 else x[k, 0])
-        records.append(
-            ItemLifetime(
+        try:
+            record = ItemLifetime(
                 k,
                 **{outcome[flag]: value},
                 left_truncation=(float(tl[k]) if np.isfinite(tl[k]) else None),
@@ -1467,7 +1474,16 @@ def _records(
                 covariates=None if Z is None else Z[k],
                 markers=markers[k] or None,
             )
-        )
+        except ValueError as error:
+            # The record's refusal is in its own words: say which of the
+            # fit's arguments each of them is (principle 2).
+            raise ValueError(
+                f"{error} (Item {k} is row {k} of the data: 'x' with its "
+                f"flag 'c' is its {outcome[flag]} age, 'tl' its "
+                "left_truncation, 'tr' its right_truncation and 'markers' "
+                "its readings.)"
+            ) from None
+        records.append(record)
         counts.append(n[k])
     if not records:
         raise ValueError("No items are left to fit.")

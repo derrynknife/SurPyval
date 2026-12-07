@@ -85,7 +85,7 @@ from surpyval.utils.no_maximum import (
     quiet_maximum_warnings,
 )
 from surpyval.utils.rng import as_generator
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -132,7 +132,7 @@ def _validate(
             )
             x = x_derived
             c = np.where(missing & (derived == 0), 1, derived)
-    e, c = resolve_cr_censoring(e, c)
+    e, c = resolve_cr_censoring(e, c, x)
     x, c, n, t = xcnt_handler(x, c, n, tl=tl, group_and_sort=False)
     x, c, n = (np.asarray(a, dtype=float) for a in (x, c, n))
     e = np.asarray(e, dtype=object)
@@ -559,7 +559,7 @@ class ParametricCompetingRisks(
         if event is not None:
             self._check_event(event)
             return self.models[event].qf(p)
-        u = np.asarray(p, dtype=float)
+        u = numeric_array(p, "p")
         flat = np.atleast_1d(u).ravel()
         outside = warn_outside_unit_interval(flat)
         q = np.full(flat.shape, np.nan)
@@ -811,7 +811,7 @@ class ParametricCompetingRisks(
         if event is None:
             return self.ff(x)
         self._check_event(event)
-        x_arr = np.asarray(x, dtype=float)
+        x_arr = numeric_array(x, "x")
         flat = np.atleast_1d(x_arr).ravel()
         model = self.models[event]
         others = [self.models[j] for j in self.causes if j != event]

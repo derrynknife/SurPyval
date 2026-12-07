@@ -99,6 +99,11 @@ PROPERTIES: dict[str, str] = {
     ),
     "missing_covariate": "a NaN covariate gives NaN for its row only",
     "missing_fit": "a missing time raises; a missing covariate is dropped",
+    # test_invalid_input.py, for every case.
+    "invalid_input": (
+        "an invalid input, at the fit or of the fitted model, raises a "
+        "ValueError that names the argument (principle 2)"
+    ),
     "random_sf": (
         "random(size, Z) draws from the model: the empirical survival of "
         "20,000 draws at one covariate row is within the 0.1% "
