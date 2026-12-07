@@ -251,6 +251,15 @@ and **Fixed**) are the results that change on purpose.
   scale for the edge coordinate and keeps its plain coordinate, as
   before.
 
+**Known limitations.**
+
+- The calibration study of the panel multi-state model with a way back
+  (``test_coverage_multistate_panel_cycles.py``) is not in the release
+  run: each of its 100 fits takes over 25 minutes and 5 to 7 GB, more
+  than a hosted runner has (16 GB, six hours a job). It is run by hand
+  (``.github/calibration_plan.py``'s ``BY_HAND``); the model's other
+  studies run as before.
+
 **Maintenance.**
 
 - A calibration study of every confidence bound of the plain parametric

@@ -35,7 +35,8 @@ this summary, and fix them, not this file, when they are wrong.
   release pull request re-runs only the studies whose code changed since
   the last commit at which every study passed: each study declares its
   code in `MODULES`, and the groups and the selection are in
-  `.github/calibration_plan.py`.
+  `.github/calibration_plan.py`. A study no hosted runner can run is in
+  its `BY_HAND` list instead, run by hand (`DECISIONS.md`, 7 Dec 2026).
 
 ## Running things
 
