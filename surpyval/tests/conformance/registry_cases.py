@@ -99,6 +99,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     offset_data,
     panel_count_data,
     panel_data,
+    panel_misclassified_data,
     path_data,
     process_data,
     quantiles,
@@ -1476,11 +1477,9 @@ def _panel_multistate():
         return df
 
     def options(d):
-        return {
-            "transitions": d["transitions"],
-            "censored": d["censored"],
-            "exact_entry": d["exact_entry"],
-        }
+        keys = ("transitions", "censored", "exact_entry")
+        hidden = ("misclassification", "initial_probabilities")
+        return {k: d[k] for k in keys + hidden if k in d}
 
     def parametric_from_df(d):
         return ms.ParametricPanelMultiState.fit_from_df(
@@ -1526,6 +1525,47 @@ def _panel_multistate():
             model_class="surpyval.multistate.PanelMultiStateRegression",
             interface=STATES_REGRESSION,
             data=functools.partial(panel_data, True),
+            fit=_fit(ms.PanelMultiStateRegression),
+            functions=(),
+            event_functions=("occupancy",),
+            events=_MS_STATES,
+            x=X_PANEL,
+            Z=Z_MS[: X_PANEL.size],
+            rows=("x", "Z", "s", "i"),
+            times=("x",),
+            covariates="Z",
+            drops_missing_covariate=False,
+            paths={"fit_from_df": reg_from_df},
+            coefficients=lambda m: m.betas,
+            intercept=True,
+            exclude=_PANEL_EXCLUDE,
+        ),
+        # Misclassified states (a hidden Markov model): one
+        # misclassification probability estimated and one held, the first
+        # states' probabilities estimated; a death is timed exactly and a
+        # censoring code states the true state.
+        Case(
+            name="PanelMultiState[misclassification]",
+            fitters=("surpyval.multistate.PanelMultiState",),
+            model_class="surpyval.multistate.PanelMultiState",
+            interface=STATES,
+            data=panel_misclassified_data,
+            fit=_fit(ms.PanelMultiState),
+            functions=(),
+            event_functions=("occupancy",),
+            events=_MS_STATES,
+            x=X_PANEL,
+            rows=("x", "s", "i"),
+            times=("x",),
+            paths={"fit_from_df": from_df},
+            exclude=_PANEL_EXCLUDE,
+        ),
+        Case(
+            name="PanelMultiStateRegression[misclassification]",
+            fitters=("surpyval.multistate.PanelMultiStateRegression",),
+            model_class="surpyval.multistate.PanelMultiStateRegression",
+            interface=STATES_REGRESSION,
+            data=functools.partial(panel_misclassified_data, True),
             fit=_fit(ms.PanelMultiStateRegression),
             functions=(),
             event_functions=("occupancy",),

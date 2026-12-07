@@ -47,6 +47,42 @@ v0.33 (unreleased)
   default) and ``occupancy_se`` refuse there, naming it, as the sums
   have no closed-form standard error. ``method="lr"`` refuses on both
   clocks, saying why and what to use.
+- Misclassified states for panel data (a hidden Markov model, R
+  ``msm``'s ``ematrix`` and ``initprobs``): ``PanelMultiState.fit`` and
+  ``PanelMultiStateRegression.fit`` (and their ``fit_from_df``) take
+  ``misclassification``, the pairs (true state, recorded state) a visit
+  can confuse, each probability estimated or, in a dict, held at a
+  value; and ``initial_probabilities``, the probability of each state
+  at a unit's first visit (every unit in the first state by default,
+  given values, or ``"estimate"``). The likelihood is the forward
+  algorithm over the true states, with exact gradients as before. A
+  state's own label is then a reading that may be wrong, while a code
+  of ``censored`` (one listing a single state marks a visit known for
+  certain) and an ``exact_entry`` row state the true state. The
+  probabilities are parameters like the intensities: ``params``,
+  ``summary`` and ``param_cb`` (Wald, on the logit scale, inside
+  (0, 1)); ``misclassification_matrix()`` and
+  ``misclassification_matrix_se()`` give the fitted matrix and its
+  standard errors, ``initial_probabilities`` the first states'
+  probabilities, and ``viterbi()`` the most likely path of true states
+  behind each unit's rows. ``occupancy``, ``cb``,
+  ``transition_probabilities`` and ``sojourn_cb`` are of the true
+  state, and a prediction starts from the initial probabilities (whose
+  uncertainty its bounds carry when they are estimated). A probability
+  that runs to 0 warns "No finite maximum", naming it. Refused, each
+  saying what to use: ``obstype="exact"`` rows, a pair that names an
+  ``exact_entry`` state, ``initial_probabilities`` without
+  ``misclassification``, and both arguments on
+  ``ParametricPanelMultiState`` and its regression (constant
+  intensities only). Not built: msm's general ``hmodel`` outcomes
+  (a measurement with noise in each state), and covariates on the
+  misclassification or initial probabilities. Checked against ``msm``
+  1.7.1 on a simulated four-state model and on its ``cav`` data (the
+  log-likelihoods to :math:`10^{-12}`, the estimates to about
+  :math:`10^{-6}`), against a sum over every path of true states, and
+  by a coverage study. A saved model with ``misclassification`` is
+  stamped schema 7, which SurPyval 0.32 refuses rather than misreads.
+  See :doc:`Multi-State Models`.
 
 **Changed.**
 

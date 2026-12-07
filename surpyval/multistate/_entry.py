@@ -315,3 +315,38 @@ def refuses_surpyval_data(method: F) -> F:
     arrays of visits: there ``s`` is the state seen at each visit, not the
     state a unit was in during a row, as in a SurpyvalData."""
     return refuses_surpyval_data_with(PANEL_REFUSAL)(method)
+
+
+#: The arguments of the hidden Markov (misclassification) panel model.
+MISCLASSIFICATION_ARGUMENTS = ("misclassification", "initial_probabilities")
+
+
+def refuses_misclassification(method: F) -> F:
+    """Refuse ``misclassification`` or ``initial_probabilities`` given
+    to a parametric panel model's ``fit`` with a ``ValueError`` that
+    names the model that takes them (principle 2), not Python's
+    ``TypeError`` for an unknown keyword."""
+
+    @functools.wraps(method)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        given = [
+            name
+            for name in MISCLASSIFICATION_ARGUMENTS
+            if kwargs.get(name) is not None
+        ]
+        if given:
+            raise ValueError(
+                f"{given[0]!r} is not taken by the parametric panel "
+                "models: misclassified states (a hidden Markov model) "
+                "are built for constant intensities only. Use "
+                "PanelMultiState.fit(..., misclassification=...) or "
+                "PanelMultiStateRegression.fit, whose pci= lets the "
+                "intensities change at given times; or leave "
+                f"{given[0]!r} out to take every visit's state as the "
+                "true state."
+            )
+        for name in MISCLASSIFICATION_ARGUMENTS:
+            kwargs.pop(name, None)
+        return method(*args, **kwargs)
+
+    return wrapper  # type: ignore[return-value]
