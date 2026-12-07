@@ -152,6 +152,82 @@ def test_flat_priors_and_plenty_of_data_match_the_mle():
         assert abs(sd / _se(model.mle, name) - 1) < 0.1, name
 
 
+def _odds_and_additive_data(fitter):
+    """400 units from the family's own model, a fifth censored."""
+    rng = np.random.default_rng(460020)
+    Z = rng.uniform(0.0, 1.0, size=(400, 1))
+    params = [0.01, 0.01] if fitter is sp.ExponentialAH else [100.0, 1.5, 0.8]
+    truth = fitter.fit(np.linspace(10.0, 300.0, 400), Z).with_params(params)
+    life, _ = truth.random(1, Z, random_state=rng)
+    stop = float(np.quantile(life, 0.8))
+    return np.minimum(life, stop), Z, (life > stop).astype(int)
+
+
+@pytest.mark.parametrize("fitter", [sp.WeibullPO, sp.ExponentialAH])
+def test_proportional_odds_and_additive_hazards_match_the_mle(fitter):
+    """With flat priors and 400 units: the posterior medians are the
+    maximum-likelihood estimates and the spreads their standard errors,
+    as for the proportional hazards and accelerated failure time fits
+    (within a tenth of a standard error, and 10% of it)."""
+    x, Z, c = _odds_and_additive_data(fitter)
+    model = fitter.fit_bayes(x, Z, c, priors={"coef_0": sp.prior.flat()})
+    assert model.default_priors == {}
+    post = model.posterior
+    for name, estimate in zip(model.parameter_names, model.mle.params):
+        lo, med, hi = post.quantile(name, [stats.norm.cdf(-1), 0.5, 0.8413])
+        sd = float(hi - lo) / 2
+        assert abs(float(med) - float(estimate)) <= 0.1 * sd, name
+        assert abs(sd / _se(model.mle, name) - 1) < 0.1, name
+    t = np.array([20.0, 80.0])
+    assert_close = np.testing.assert_allclose
+    assert_close(
+        model.sf(t, [[0.5]]), model.mle.sf(t, [[0.5], [0.5]]), atol=5e-3
+    )
+
+
+def test_an_additive_hazards_default_prior_is_in_the_datas_unit_of_hazard():
+    """An additive hazards coefficient is a hazard per unit of its
+    covariate, so its default prior's scale is 2.5 of the data's failures
+    per unit of time at risk over the covariate's spread, and the
+    posterior is the same whatever the unit of time: times in hours give
+    the coefficient of times in days over 24."""
+    x, Z, c = _odds_and_additive_data(sp.ExponentialAH)
+    days = quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+    unit = float(np.sum(c == 0)) / float(np.sum(x))
+    sd = float(np.std(Z[:, 0]))
+    said = days.default_priors["coef_0"]
+    assert said.startswith(f"default: Normal(0, {2.5 * unit / sd:.4g})")
+    assert "failures per unit of time at risk" in said
+    hours = quietly(sp.ExponentialAH.fit_bayes, 24.0 * x, Z, c)
+    for name in days.parameter_names:
+        np.testing.assert_allclose(
+            np.ravel(hours.param_cri(name)) * 24.0,
+            np.ravel(days.param_cri(name)),
+            rtol=1e-5,
+        )
+    np.testing.assert_allclose(
+        hours.sf(24.0 * 50.0, [[0.3]]), days.sf(50.0, [[0.3]]), rtol=1e-6
+    )
+    # a proportional odds coefficient is a log odds ratio, as before
+    odds = quietly(sp.WeibullPO.fit_bayes, x, Z, c)
+    assert odds.default_priors["coef_0"].startswith(
+        f"default: Normal(0, {2.5 / sd:.4g})"
+    )
+
+
+def test_an_additive_hazards_fit_on_the_edge_of_its_support_is_refused():
+    """Where the fit ends with the hazard at 0 at an observation, the
+    posterior's peak is on the edge of where the model is defined, and
+    no normal can be put there: refused, with what to use."""
+    rng = np.random.default_rng(1)
+    Z = rng.normal(size=(300, 1))
+    x = sp.Weibull.random(300, 10.0, 2.0, random_state=2)
+    x = x * np.exp(-0.3 * Z[:, 0])
+    c = (rng.uniform(size=300) < 0.2).astype(int)
+    with pytest.raises(ValueError, match="edge of where the density"):
+        quietly(sp.WeibullAH.fit_bayes, x, Z, c)
+
+
 def test_a_flattening_prior_moves_to_the_mle():
     x, Z, c = _aft_data()
     mle = sp.WeibullAFT.fit(x, Z, c)
@@ -312,8 +388,6 @@ def test_refusals_say_what_to_do(fitted):
         sp.WeibullPH.fit_bayes(x, Z, penalizer=0.1)
     with pytest.raises(ValueError, match="does not take chains"):
         sp.WeibullPH.fit_bayes(x, Z, chains=4)
-    with pytest.raises(ValueError, match="this is a Proportional Odds"):
-        sp.WeibullPO.fit_bayes(x, Z)
     with pytest.raises(ValueError, match="semi-parametric"):
         sp.CoxPH.fit_bayes(x, Z)
     with pytest.raises(ValueError, match="determine coef_1 .*Leave the"):
@@ -671,7 +745,9 @@ def _binary_covariate_data():
 
 
 @pytest.mark.parametrize("k", [1 / 731.0, 731.0, 1e-6])
-@pytest.mark.parametrize("fitter", [sp.WeibullPH, sp.LogNormalAFT])
+@pytest.mark.parametrize(
+    "fitter", [sp.WeibullPH, sp.LogNormalAFT, sp.WeibullPO, sp.ExponentialAH]
+)
 def test_a_covariates_unit_does_not_change_the_posterior(fitter, k):
     """A covariate's unit is a reparameterisation: multiplied by ``k``,
     its coefficient is divided by ``k``, the default prior with it (it is

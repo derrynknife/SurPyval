@@ -74,6 +74,8 @@ COVERED = (
     "Proportional Hazard",
     "Accelerated Failure Time",
     "Accelerated Life",
+    "Proportional Odds",
+    "Additive Hazard",
 )
 #: The Laplace engine's draws for a regression: each predictive value is
 #: a sum over them, through the fitted model's own functions.
@@ -118,8 +120,9 @@ def refuse_time_varying(Z: Any) -> None:
         raise ValueError(
             "fit_bayes does not take time-varying covariates in this "
             "version: it covers covariates fixed for each unit, with the "
-            "proportional hazards, accelerated failure time and accelerated "
-            "life fitters. Use fit_tvc for the maximum-likelihood fit."
+            "proportional hazards, accelerated failure time, proportional "
+            "odds, additive hazards and accelerated life fitters. Use "
+            "fit_tvc for the maximum-likelihood fit."
         )
 
 
@@ -144,9 +147,10 @@ def _coefficient_columns(mle: Any) -> dict[str, int]:
 
 
 def _coefficient_names(mle: Any, data: Any = None) -> list[str]:
-    """The parameters that are coefficients of ``exp(beta'Z)``: those of a
-    proportional hazards or accelerated failure time model with the
-    log-linear link. (An accelerated life model's are its life model's
+    """The parameters that are coefficients of the covariates: those of
+    ``exp(beta'Z)`` in a proportional hazards, accelerated failure time
+    or proportional odds model with the log-linear link, and of the
+    hazard added, ``beta'Z``, in an additive hazards model. (An accelerated life model's are its life model's
     parameters, and a custom ``phi``'s need not be one per covariate.)"""
     from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 
@@ -333,8 +337,24 @@ def _centring_map(kind: str, dist_name: str) -> Any | None:
     return None
 
 
+def _hazard_unit(data: Any) -> float:
+    """The data's own unit of hazard: the failures over the time at risk
+    (the rate of an exponential fitted to them), which rescales with the
+    time unit as an additive hazards coefficient does."""
+    n = np.asarray(data.n, dtype=float)
+    x = np.asarray(data.x, dtype=float)
+    time = x[:, -1] if x.ndim == 2 else x
+    c = np.asarray(data.c)
+    events = float(n[c != 1].sum())
+    at_risk = float(np.sum(n * np.abs(time)))
+    return max(events, 1.0) / at_risk if at_risk > 0 else 1.0
+
+
 def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
-    """``Normal(0, 2.5 / sd)`` for each coefficient with no prior."""
+    """``Normal(0, 2.5 / sd)`` for each coefficient with no prior: of
+    ``exp(beta'Z)``, or of a proportional odds model's log odds. An
+    additive hazards coefficient is a hazard per unit of its covariate,
+    so its scale is 2.5 of the data's unit of hazard over ``sd``."""
     covered = set(spec.single) | set(fixed)
     for j in spec.joint:
         if j.is_likelihood:
@@ -364,13 +384,23 @@ def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
                 f"the coefficient a prior (priors={{{name!r}: ...}})."
             )
         scale = COEFFICIENT_SCALE / sd
+        said = (
+            f"{COEFFICIENT_SCALE:g} over the covariate's standard "
+            f"deviation ({sd:.4g})"
+        )
+        if mle.kind == "Additive Hazard":
+            unit = _hazard_unit(mle.data)
+            scale *= unit
+            said = (
+                f"{COEFFICIENT_SCALE:g} times the data's failures per "
+                f"unit of time at risk ({unit:.4g}), over the covariate's "
+                f"standard deviation ({sd:.4g})"
+            )
         out[name] = NormalOnScale(
             loc=0.0,
             scale=scale,
             kind="identity",
-            said=f"default: Normal(0, {scale:.4g}), which is "
-            f"{COEFFICIENT_SCALE:g} over the covariate's standard "
-            f"deviation ({sd:.4g})",
+            said=f"default: Normal(0, {scale:.4g}), which is {said}",
         )
     return out
 
@@ -479,9 +509,11 @@ def _check_covered(mle: Any) -> None:
     if mle.kind not in COVERED and not _is_mixture_cure(mle):
         raise ValueError(
             f"fit_bayes covers the proportional hazards, accelerated "
-            f"failure time, accelerated life and mixture-cure fitters; "
-            f"this is a "
-            f"{mle.kind} model. Use fit for its maximum-likelihood fit."
+            f"failure time, proportional odds, additive hazards, "
+            f"accelerated life and mixture-cure fitters; this is a "
+            f"{mle.kind} model. Use fit for its maximum-likelihood fit, or "
+            "sample its posterior with another sampler through "
+            "surpyval.bayes.from_draws."
         )
     aliased = np.atleast_1d(getattr(mle, "aliased", ())).astype(int)
     if aliased.size:

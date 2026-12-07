@@ -1,5 +1,6 @@
 """Coverage of the Bayesian regressions' credible intervals (the Laplace
-engine): a proportional hazards and an accelerated failure time model.
+engine): a proportional hazards, an accelerated failure time, a
+proportional odds and an additive hazards model.
 
 If the parameters are drawn from the priors and the data from them, an
 exact posterior's 90% interval holds the truth in 90% of replicates; this
@@ -17,6 +18,13 @@ The design is fixed for every replicate: 40 units, the covariate evenly
 spaced from -1 to 1, and Type I censoring at a time from the priors'
 central model (every parameter at its prior median), so that it does not
 depend on the truth.
+
+The proportional odds and additive hazards scenarios were added on 7 Dec
+2026 under the same rules and seeds, before their first run. The
+additive model's priors keep its hazard, ``failure_rate + beta z``, above 0
+for every draw that matters (the coefficient's prior standard deviation
+is a tenth of the rate's prior median): a truth with a negative hazard
+at a covariate in the design is not a model, and would fail to simulate.
 """
 
 import warnings
@@ -36,6 +44,10 @@ MODULES = (
     "surpyval/univariate/regression/_penalised_fit.py",
     "surpyval/univariate/regression/_regression_fitter.py",
     "surpyval/univariate/regression/accelerated_failure_time/",
+    "surpyval/univariate/regression/additive_hazards/",
+    "surpyval/univariate/regression/proportional_odds/",
+    "surpyval/univariate/parametric/distributions/exponential.py",
+    "surpyval/univariate/parametric/distributions/weibull.py",
     "surpyval/univariate/regression/proportional_hazards/",
     "surpyval/univariate/regression/regression_data.py",
     "surpyval/univariate/regression/tvc_fit.py",
@@ -68,6 +80,25 @@ SCENARIOS = {
             "coef_0": sp.Normal.from_params([0.0, 0.5]),
         },
         censor=lambda: float(np.exp(4.0 + 0.5 * stats.norm.ppf(0.7))),
+    ),
+    "WeibullPO": dict(
+        fitter=sp.WeibullPO,
+        priors={
+            "alpha": sp.LogNormal.from_params([np.log(100.0), 0.3]),
+            "beta": sp.LogNormal.from_params([np.log(1.5), 0.2]),
+            "coef_0": sp.Normal.from_params([0.0, 0.5]),
+        },
+        # the central model's 70% quantile at Z = 0
+        censor=lambda: 100.0 * (-np.log(0.3)) ** (1 / 1.5),
+    ),
+    "ExponentialAH": dict(
+        fitter=sp.ExponentialAH,
+        priors={
+            "failure_rate": sp.LogNormal.from_params([np.log(0.01), 0.2]),
+            "coef_0": sp.Normal.from_params([0.0, 0.001]),
+        },
+        # the central model's 70% quantile at Z = 0
+        censor=lambda: -np.log(0.3) / 0.01,
     ),
 }
 
