@@ -257,7 +257,21 @@ def test_every_calibration_test_runs_in_exactly_one_group(plan, collected):
     empty = [name for name, ids in runs.items() if not ids]
     assert empty == []
     count = {i: [n for n, ids in runs.items() if i in ids] for i in collected}
-    assert {i: n for i, n in count.items() if len(n) != 1} == {}
+    by_hand = {
+        i for i in collected if any(_selects(f, i) for f in plan.BY_HAND)
+    }
+    assert {
+        i: n for i, n in count.items() if len(n) != (0 if i in by_hand else 1)
+    } == {}
+
+
+def test_the_studies_run_by_hand_exist_and_are_in_no_group(plan):
+    assert plan.BY_HAND
+    for f in plan.BY_HAND:
+        assert (plan.ROOT / f).is_file(), f
+        assert not any(
+            plan._file(t) == f for g in plan.GROUPS for t in g.tests
+        )
 
 
 def test_the_group_names_are_unique_and_the_limits_nest(plan):
@@ -292,7 +306,7 @@ def test_a_change_to_a_model_re_runs_the_studies_of_it(plan):
     assert "multistate-panel-regression-reset" in runs
     assert "pool-multistate-landmark" in runs
     assert "copula" not in runs
-    assert "multistate-panel-cycles" in runs
+    assert "multistate-panel-cycles" not in runs
     # Of a group, only the studies whose code changed.
     assert runs["pool-multistate-landmark"].split() == [
         f"{plan.CALIBRATION}/test_coverage_semimarkov.py",

@@ -13,6 +13,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-07
+
+### A study no hosted runner can run is run by hand (7 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `test_coverage_multistate_panel_cycles.py` (the panel multi-state model with a way back, bound 3) leaves the release run: it is in no group of `.github/calibration_plan.py` but in its `BY_HAND` list, run by hand on a machine large enough, and is a known gap of the release run listed in the changelog. `test_calibration_plan.py` checks that each `BY_HAND` study exists and is in no group. Its design (seed, `N = 150`, 100 replicates) is unchanged; a study that fits a runner is a follow-up. Narrows "Every calibration study in the release run" (2 Dec 2026, later) for this one study. | maintainer | It has never finished on a runner: each fit takes over 25 minutes and 5 to 7 GB, so two at once ran out of the runner's 16 GB (the weekly run of 5 Dec, and the 0.32 release run twice, within two minutes), and one at a time would take about two days, past GitHub's six hours for a job. It held 0.32 with every other job passed. | done |
+
 ## 2026-12-06
 
 ### The Gamma's and LogNormal's remaining bounds are studied (6 Dec 2026)

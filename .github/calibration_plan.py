@@ -738,18 +738,6 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=20700,
         job_timeout=355,
     ),
-    # The panel multi-state model with a way back (bound 3): each fit
-    # takes minutes and over 5 GB, so four at once stopped the runner
-    # (16 GB) on the 0.30 release run; here two at once (the replicates'
-    # results do not depend on it). Not yet timed on a runner.
-    Group(
-        "multistate-panel-cycles",
-        (_c("test_coverage_multistate_panel_cycles.py"),),
-        workers="0",
-        pool="2",
-        test_timeout=20700,
-        job_timeout=355,
-    ),
     # The calibration-marked tests elsewhere in the suite, which no job
     # ran before: 13 tests, of which 12 passed in 100 minutes on one busy
     # local core (2 December 2026), the four-dimension joint fleet's still
@@ -802,6 +790,17 @@ def _file(test: str) -> str:
     return test.split("::")[0]
 
 
+#: Studies no hosted runner can run, so in no group: they are run by hand
+#: (``python -m pytest --run-calibration <file>`` on a machine large
+#: enough) and are a known gap of the release run (DECISIONS.md, 7 Dec
+#: 2026). The panel multi-state model with a way back (bound 3): each of
+#: its 100 fits takes over 25 minutes and 5 to 7 GB, so two at once ran
+#: out of the runner's 16 GB (the weekly run of 5 December and the 0.32
+#: release run, twice) and one at a time would take about two days, past
+#: GitHub's six hours for a job.
+BY_HAND: tuple[str, ...] = (_c("test_coverage_multistate_panel_cycles.py"),)
+
+
 #: Every study not named above (14 minutes on the 0.31 release run), with
 #: the files above that are split by test.
 REST = Group(
@@ -814,6 +813,7 @@ REST = Group(
             f
             for f in study_files()
             if f not in {_file(t) for g in _NAMED for t in g.tests}
+            and f not in BY_HAND
         ),
     ),
     job_timeout=50,
