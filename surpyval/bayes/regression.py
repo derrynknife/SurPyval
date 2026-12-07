@@ -25,7 +25,10 @@ How it is computed
 - A coefficient of ``exp(beta'Z)`` with no prior gets
   ``Normal(0, 2.5 / sd)``, ``sd`` its covariate's standard deviation in
   the data (:data:`COEFFICIENT_SCALE`): weakly informative, and the same
-  whatever the covariate's unit. Every other parameter with no prior is
+  whatever the covariate's unit; a proportional odds model's the same,
+  on its log odds ratio; an additive hazards model's, a hazard per unit
+  of the covariate, ``Normal(0, 2.5 r / sd)`` with ``r`` the data's
+  failures per unit of time at risk. Every other parameter with no prior is
   flat on its unconstrained scale, as for ``Weibull.fit_bayes``. The
   defaults used are listed on the result (``default_priors``) and in its
   summary.
@@ -74,6 +77,8 @@ COVERED = (
     "Proportional Hazard",
     "Accelerated Failure Time",
     "Accelerated Life",
+    "Proportional Odds",
+    "Additive Hazard",
 )
 #: The Laplace engine's draws for a regression: each predictive value is
 #: a sum over them, through the fitted model's own functions.
@@ -118,8 +123,9 @@ def refuse_time_varying(Z: Any) -> None:
         raise ValueError(
             "fit_bayes does not take time-varying covariates in this "
             "version: it covers covariates fixed for each unit, with the "
-            "proportional hazards, accelerated failure time and accelerated "
-            "life fitters. Use fit_tvc for the maximum-likelihood fit."
+            "proportional hazards, accelerated failure time, proportional "
+            "odds, additive hazards and accelerated life fitters. Use "
+            "fit_tvc for the maximum-likelihood fit."
         )
 
 
@@ -144,10 +150,12 @@ def _coefficient_columns(mle: Any) -> dict[str, int]:
 
 
 def _coefficient_names(mle: Any, data: Any = None) -> list[str]:
-    """The parameters that are coefficients of ``exp(beta'Z)``: those of a
-    proportional hazards or accelerated failure time model with the
-    log-linear link. (An accelerated life model's are its life model's
-    parameters, and a custom ``phi``'s need not be one per covariate.)"""
+    """The parameters that are coefficients of the covariates: those of
+    ``exp(beta'Z)`` in a proportional hazards, accelerated failure time
+    or proportional odds model with the log-linear link, and of the
+    hazard added, ``beta'Z``, in an additive hazards model. (An
+    accelerated life model's are its life model's parameters, and a
+    custom ``phi``'s need not be one per covariate.)"""
     from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 
     if mle.kind == "Accelerated Life":
@@ -333,8 +341,40 @@ def _centring_map(kind: str, dist_name: str) -> Any | None:
     return None
 
 
+def _hazard_unit(data: Any) -> float:
+    """The data's own unit of hazard: the failures over the time at risk
+    (the rate of an exponential fitted to them), which rescales with the
+    time unit as an additive hazards coefficient does. The time at risk
+    runs from a row's entry (its left truncation; else 0, or the
+    earliest time where times are negative) to its time: the middle of
+    an interval, the upper end of a left-censored row. So it is the same
+    for the same lives on a shifted clock with their entries given."""
+    n = np.asarray(data.n, dtype=float)
+    x = np.asarray(data.x, dtype=float)
+    c = np.asarray(data.c)
+    if x.ndim == 2:
+        low = np.where(np.isfinite(x[:, 0]), x[:, 0], x[:, 1])
+        end = np.where(c == 2, 0.5 * (low + x[:, 1]), x[:, 1])
+        end = np.where(c == 1, x[:, 0], end)
+    else:
+        end = x
+    finite = end[np.isfinite(end)]
+    origin = min(float(finite.min(initial=0.0)), 0.0)
+    tl = getattr(data, "tl", None)
+    start = np.full(end.shape, origin)
+    if tl is not None:
+        tl = np.asarray(tl, dtype=float)
+        start = np.where(np.isfinite(tl), tl, origin)
+    events = float(n[c != 1].sum())
+    at_risk = float(np.nansum(n * np.maximum(end - start, 0.0)))
+    return max(events, 1.0) / at_risk if at_risk > 0 else 1.0
+
+
 def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
-    """``Normal(0, 2.5 / sd)`` for each coefficient with no prior."""
+    """``Normal(0, 2.5 / sd)`` for each coefficient with no prior: of
+    ``exp(beta'Z)``, or of a proportional odds model's log odds. An
+    additive hazards coefficient is a hazard per unit of its covariate,
+    so its scale is 2.5 of the data's unit of hazard over ``sd``."""
     covered = set(spec.single) | set(fixed)
     for j in spec.joint:
         if j.is_likelihood:
@@ -364,13 +404,23 @@ def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
                 f"the coefficient a prior (priors={{{name!r}: ...}})."
             )
         scale = COEFFICIENT_SCALE / sd
+        said = (
+            f"{COEFFICIENT_SCALE:g} over the covariate's standard "
+            f"deviation ({sd:.4g})"
+        )
+        if mle.kind == "Additive Hazard":
+            unit = _hazard_unit(mle.data)
+            scale *= unit
+            said = (
+                f"{COEFFICIENT_SCALE:g} times the data's failures per "
+                f"unit of time at risk ({unit:.4g}), over the covariate's "
+                f"standard deviation ({sd:.4g})"
+            )
         out[name] = NormalOnScale(
             loc=0.0,
             scale=scale,
             kind="identity",
-            said=f"default: Normal(0, {scale:.4g}), which is "
-            f"{COEFFICIENT_SCALE:g} over the covariate's standard "
-            f"deviation ({sd:.4g})",
+            said=f"default: Normal(0, {scale:.4g}), which is {said}",
         )
     return out
 
@@ -479,9 +529,11 @@ def _check_covered(mle: Any) -> None:
     if mle.kind not in COVERED and not _is_mixture_cure(mle):
         raise ValueError(
             f"fit_bayes covers the proportional hazards, accelerated "
-            f"failure time, accelerated life and mixture-cure fitters; "
-            f"this is a "
-            f"{mle.kind} model. Use fit for its maximum-likelihood fit."
+            f"failure time, proportional odds, additive hazards, "
+            f"accelerated life and mixture-cure fitters; this is a "
+            f"{mle.kind} model. Use fit for its maximum-likelihood fit, or "
+            "sample its posterior with another sampler through "
+            "surpyval.bayes.from_draws."
         )
     aliased = np.atleast_1d(getattr(mle, "aliased", ())).astype(int)
     if aliased.size:
@@ -545,11 +597,16 @@ class RegressionTarget(Target):
         if not columns:
             return out
         sds = _covariate_sds(self.data)
+        # (an additive hazards coefficient is a hazard per unit of its
+        # covariate: its steps are in the data's unit of hazard too)
+        unit = 1.0
+        if self.kind == "Additive Hazard":
+            unit = _hazard_unit(self.data)
         for j, name in enumerate(bound.free_names):
             if name in columns:
                 sd = float(sds[columns[name]])
                 if np.isfinite(sd) and sd > 0:
-                    out[j] = 1.0 / sd
+                    out[j] = unit / sd
         return out
 
     def reparam(self, bound: Any) -> Any | None:
@@ -1003,14 +1060,86 @@ def from_mle(
         _warn_follow_up(mle)
     if _is_mixture_cure(mle):
         return _mixture_cure_from_mle(mle, priors, importance, method)
-    model: BayesianRegression = fit_target(
-        RegressionTarget(mle),
-        priors,
-        method=method,
-        importance=importance,
-        result=BayesianRegression,
-    )
+    additive = mle.kind == "Additive Hazard"
+    if additive and method in ("auto", "laplace"):
+        # The posterior is 0 where a hazard, h0 + beta'Z, is below 0 at
+        # a row of the data, which a normal's draws do not know: they
+        # are always reweighted by the exact posterior, which gives
+        # those draws no weight.
+        importance = True
+    target = RegressionTarget(mle)
+    try:
+        model: BayesianRegression = fit_target(
+            target,
+            priors,
+            method=method,
+            importance=importance,
+            result=BayesianRegression,
+        )
+    except ValueError as err:
+        if not (additive and "edge of where the density" in str(err)):
+            raise
+        raise ValueError(
+            "The posterior of this additive hazards fit peaks on the edge "
+            "of the model's support (the hazard, h0 + beta'Z, is 0 at a "
+            "row of the data), so no normal approximation can be made "
+            "there. Use a proportional hazards fitter's fit_bayes (such as "
+            "WeibullPH.fit_bayes), whose hazard cannot reach 0, or bring "
+            "another sampler's draws with surpyval.bayes.from_draws."
+        ) from None
+    diagnostics = model.diagnostics
+    if (
+        additive
+        and model.method == "laplace"
+        and not diagnostics["importance"]
+    ):
+        _refuse_unweighted_additive(model, target)
     return model
+
+
+def _refuse_unweighted_additive(model: Any, target: Any) -> None:
+    """The engine reweights only where its check allows (a Pareto k of
+    at most 0.7, with half the draws inside the support). An additive
+    hazards fit it could not reweight is refused where any of its draws
+    is outside the model (a hazard below 0 at a row of the data), as
+    they would be counted equally with the rest; the message says which
+    of the two is the cause. With every draw inside the model it is
+    returned as any other family's, with the engine's own warning."""
+    points = np.asarray(model.posterior.points, dtype=float)
+    with np.errstate(all="ignore"):
+        inside = np.array(
+            [np.isfinite(target.neg_ll(theta)) for theta in points]
+        )
+    outside = int(np.sum(~inside))
+    if outside == 0:
+        return
+    share = outside / inside.size
+    k = float(model.diagnostics["pareto_k"])
+    if share >= 0.05:
+        why = (
+            f"{share:.0%} of the normal's draws are outside the model's "
+            "support, where the hazard, h0 + beta'Z, is below 0 at a row "
+            "of the data: the posterior is cut off close to its peak"
+        )
+    else:
+        why = (
+            "the posterior is far from normal, as it is where the data "
+            "hardly determine a parameter (the baseline's shape and scale "
+            f"with few failures, say), and {outside} of its {inside.size} "
+            "draws are outside the model's support, where the hazard, h0 "
+            "+ beta'Z, is below 0 at a row of the data"
+        )
+    raise ValueError(
+        "The normal approximation of this additive hazards fit cannot be "
+        f"reweighted to its posterior (Pareto k {k:.2f}, above 0.7): "
+        f"{why}. Its draws outside the model would be counted with the "
+        "rest. Give the parameters the data hardly determine a prior "
+        "(priors={...}: the baseline's, or the coefficient's from what is "
+        "known of the effect), use a proportional hazards fitter's "
+        "fit_bayes (such as WeibullPH.fit_bayes), whose hazard cannot "
+        "reach 0, or bring another sampler's draws with "
+        "surpyval.bayes.from_draws."
+    )
 
 
 def _mixture_cure_from_mle(

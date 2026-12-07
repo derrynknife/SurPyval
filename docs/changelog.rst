@@ -1,6 +1,28 @@
 Changelog
 =========
 
+v0.33 (unreleased)
+------------------
+
+**Added.**
+
+- ``fit_bayes`` and ``fit_bayes_from_df`` on the parametric
+  proportional odds and additive hazards regressions (``WeibullPO``,
+  ``ExponentialAH`` and the other baselines), on the Laplace engine, as
+  the proportional hazards and accelerated failure time fits: priors on
+  the baseline and the coefficients, credible intervals, the predictive
+  functions at covariates. They refused before, naming ``fit``. A
+  proportional odds coefficient with no prior gets the regressions'
+  default, ``Normal(0, 2.5 / sd)`` on the log odds ratio. An additive
+  hazards coefficient is a hazard per unit of its covariate, so its
+  default is ``Normal(0, 2.5 r / sd)`` with ``r`` the data's failures
+  per unit of time at risk, the same whatever the unit of time. An
+  additive hazards fit's draws are always reweighted by the exact
+  posterior, so that none with a negative hazard at a row of the data
+  counts. One whose maximum is on the edge of its support (the hazard 0
+  at an observation) is refused, as no normal can be put there, naming
+  a proportional hazards fit.
+
 v0.32 (6 December 2026)
 -----------------------
 
