@@ -138,13 +138,135 @@ def _is_mixture_cure(mle: Any) -> bool:
     return isinstance(mle, MixtureCureModel)
 
 
+def _is_distributional(mle: Any) -> bool:
+    """Whether ``mle`` is the fit of a regression with covariates on
+    every parameter (``Distributional``, and the mixture-cure,
+    promotion-time cure and zero-inflated regressions built on it)."""
+    from surpyval.univariate.regression.distributional.model import (
+        DistributionalRegressionModel,
+    )
+
+    return isinstance(mle, DistributionalRegressionModel)
+
+
+#: The parameters of a distribution that are a time (power 1) or one
+#: over a time (power -1) and can take the identity link: a location on
+#: the whole line, and a Gompertz's ``shape`` (the hazard is ``rate
+#: e^{shape t}``). A coefficient on the identity link is in that unit
+#: per unit of its covariate. Every other parameter that takes the
+#: identity link is a location of log time or has no unit.
+_TIME_POWER = {
+    ("Normal", "mu"): 1,
+    ("Gumbel", "mu"): 1,
+    ("GumbelLEV", "mu"): 1,
+    ("Logistic", "mu"): 1,
+    ("Gompertz", "shape"): -1,
+}
+
+
+def _time_spread(data: Any) -> float:
+    """The spread of the data's times: their standard deviation, each
+    row counted ``n`` times (the middle of an interval, the known end of
+    a left- or right-censored row). It rescales with the unit of time
+    and does not move with the clock's origin."""
+    n = np.asarray(data.n, dtype=float)
+    x = np.asarray(data.x, dtype=float)
+    if x.ndim == 2:
+        lo = np.where(np.isfinite(x[:, 0]), x[:, 0], x[:, 1])
+        hi = np.where(np.isfinite(x[:, 1]), x[:, 1], x[:, 0])
+        x = 0.5 * (lo + hi)
+    keep = np.isfinite(x)
+    if not keep.any():
+        return float("nan")
+    x, n = x[keep], n[keep]
+    mean = float(np.sum(n * x) / n.sum())
+    return float(np.sqrt(np.sum(n * (x - mean) ** 2) / n.sum()))
+
+
+def _coefficient_units(mle: Any) -> dict[str, tuple[float, str]]:
+    """``{name: (unit, words)}`` for the coefficients that are not a
+    change in a log, a logit or another link's scale with no unit, but a
+    quantity in the unit of time per unit of the covariate: an additive
+    hazards model's (a hazard), and a distributional regression's on
+    the identity link of a location in time or of a Gompertz's
+    ``shape``. The unit is the data's own (so that it rescales with the
+    unit of time as the coefficient does); the default prior's scale
+    and the peak search's steps are multiplied by it."""
+    if mle.kind == "Additive Hazard":
+        unit = _hazard_unit(mle.data)
+        words = f"the data's failures per unit of time at risk ({unit:.4g})"
+        return {name: (unit, words) for name in _coefficient_names(mle)}
+    if not _is_distributional(mle):
+        return {}
+    fitter = mle.model
+    latency = getattr(mle.dist, "latency", mle.dist)
+    family = str(getattr(latency, "name", ""))
+    out: dict[str, tuple[float, str]] = {}
+    names = list(mle.parameter_names)
+    at = int(mle.k_dist)
+    for i, cols in enumerate(mle.covariate_positions):
+        m = int(np.size(cols))
+        power = _TIME_POWER.get((family, names[i]), 0)
+        if power and fitter.links[i] == "identity":
+            spread = _time_spread(mle.data)
+            for name in names[at : at + m]:
+                if power > 0:
+                    out[name] = (
+                        spread,
+                        f"the spread of the data's times ({spread:.4g})",
+                    )
+                else:
+                    out[name] = (
+                        1.0 / spread if spread > 0 else float("nan"),
+                        "one over the spread of the data's times "
+                        f"({spread:.4g})",
+                    )
+        at += m
+    return out
+
+
+def _incidence_default(mle: Any) -> tuple[str, Any] | None:
+    """``(name, prior)``: the proper prior a cure or
+    zero-inflation model's own parameter gets where it is given none,
+    or ``None`` for a model without one.
+
+    - A mixture-cure regression's ``lfp_p`` (the probability of ever
+      failing at the reference row): uniform on (0, 1).
+    - A zero-inflated regression's ``f0`` (the probability of a failure
+      at time 0 at the reference row): uniform on (0, 1).
+    - A promotion-time cure regression's ``theta`` (the ceiling of the
+      cumulative hazard at the reference row): Exponential with rate 1,
+      under which the cure fraction there, ``exp(-theta)``, is uniform
+      on (0, 1).
+
+    None has a unit of time or of a covariate."""
+    from surpyval.bayes.prior import from_distribution, uniform
+
+    if _is_mixture_cure(mle):
+        return "lfp_p", uniform(0.0, 1.0)
+    if not _is_distributional(mle):
+        return None
+    names = list(mle.parameter_names)
+    kind = type(mle).__name__
+    if kind == "ZeroInflatedModel" and "f0" in names:
+        return "f0", uniform(0.0, 1.0)
+    if kind == "PromotionTimeCureModel" and "theta" in names:
+        import surpyval
+
+        prior = from_distribution(surpyval.Exponential.from_params([1.0]))
+        return "theta", prior
+    return None
+
+
 def _coefficient_columns(mle: Any) -> dict[str, int]:
     """``{name: its column of Z}`` for the parameters that are
-    coefficients of a covariate: a proportional hazards or accelerated
-    failure time model's with the log-linear link, and every coefficient
-    of a mixture-cure regression (on the incidence's link, or on a
-    latency parameter's)."""
-    if _is_mixture_cure(mle):
+    coefficients of a covariate: a proportional hazards, accelerated
+    failure time, proportional odds or additive hazards model's with the
+    log-linear link, and every coefficient of a regression with
+    covariates on every parameter (each on its parameter's link; the
+    mixture-cure, promotion-time cure and zero-inflated regressions'
+    among them)."""
+    if _is_distributional(mle):
         return dict(mle._coefficient_columns())
     return {name: k for k, name in enumerate(_coefficient_names(mle))}
 
@@ -386,12 +508,12 @@ def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
         covered |= set(j.names)
     sds = _covariate_sds(mle.data)
     out: dict = {}
-    if _is_mixture_cure(mle) and "lfp_p" not in covered:
-        from surpyval.bayes.prior import uniform
-
-        # a proper prior: flat on the logit, the posterior has no finite
-        # mass (see _check_flat)
-        out["lfp_p"] = uniform(0.0, 1.0)
+    incidence = _incidence_default(mle)
+    if incidence is not None and incidence[0] not in covered:
+        # a proper prior: flat on its unconstrained scale, a cure
+        # model's posterior has no finite mass (see _check_flat)
+        out[incidence[0]] = incidence[1]
+    units = _coefficient_units(mle)
     for name, k in _coefficient_columns(mle).items():
         if name in covered:
             continue
@@ -408,13 +530,20 @@ def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
             f"{COEFFICIENT_SCALE:g} over the covariate's standard "
             f"deviation ({sd:.4g})"
         )
-        if mle.kind == "Additive Hazard":
-            unit = _hazard_unit(mle.data)
+        if name in units:
+            unit, words = units[name]
+            if not (np.isfinite(unit) and unit > 0):
+                raise ValueError(
+                    f"The data's times are all the same, so they give no "
+                    f"unit of time for a default prior on {name} (a "
+                    "quantity in the unit of time per unit of its "
+                    "covariate). Give the coefficient a prior "
+                    f"(priors={{{name!r}: ...}})."
+                )
             scale *= unit
             said = (
-                f"{COEFFICIENT_SCALE:g} times the data's failures per "
-                f"unit of time at risk ({unit:.4g}), over the covariate's "
-                f"standard deviation ({sd:.4g})"
+                f"{COEFFICIENT_SCALE:g} times {words}, over the "
+                f"covariate's standard deviation ({sd:.4g})"
             )
         out[name] = NormalOnScale(
             loc=0.0,
@@ -450,7 +579,45 @@ def _mle(fitter: Any, how: Any) -> Any:
             )
     if _is_mixture_cure(model) and model.maximum == "no finite maximum":
         _warn_no_cure(model)
+    elif _is_promotion_time(model) and model.maximum == "no finite maximum":
+        _warn_no_cure_promotion_time(model)
     return model
+
+
+def _is_promotion_time(mle: Any) -> bool:
+    """Whether ``mle`` is a promotion-time cure regression's fit."""
+    return _is_distributional(mle) and (
+        type(mle).__name__ == "PromotionTimeCureModel"
+    )
+
+
+def _is_zero_inflated(mle: Any) -> bool:
+    """Whether ``mle`` is a zero-inflated regression's fit."""
+    return _is_distributional(mle) and (
+        type(mle).__name__ == "ZeroInflatedModel"
+    )
+
+
+def _warn_no_cure_promotion_time(mle: Any) -> None:
+    """Say, as the maximum-likelihood fit says it, that a promotion-time
+    cure fit's likelihood has no finite maximum, so that the data do not
+    identify the cure fraction."""
+    from surpyval.utils.no_maximum import warn_no_maximum
+
+    theta = float(mle.params[list(mle.parameter_names).index("theta")])
+    warn_no_maximum(
+        f"the maximum-likelihood fit's theta ({theta:.4g}), the ceiling "
+        "of the cumulative hazard at the reference row, runs on towards "
+        "infinity (or a coefficient without bound), and the cure fraction "
+        "exp(-theta) towards 0: the data show no sign of units that never "
+        "fail there (no plateau at the end of follow-up), so they do not "
+        "identify the cure fraction",
+        "The posterior of theta and of the cure fraction is then its "
+        "prior's, shaped by F0",
+        "give theta a prior from what is known about the cure fraction, "
+        "fit F0 alone (a PH or AFT model, or Distributional(dist)), or "
+        "follow the units for longer",
+    )
 
 
 def _warn_no_cure(mle: Any) -> None:
@@ -492,11 +659,19 @@ def fit(
 ) -> BayesianRegression:
     """The Bayesian fit of a parametric regression; see the fitters'
     ``fit_bayes``."""
+    # (what a family's own fit takes beside the data: each parameter's
+    # columns and link, for a regression with covariates on every
+    # parameter)
+    own = {
+        k: options.pop(k)
+        for k in getattr(fitter, "_bayes_fit_options", ())
+        if k in options
+    }
     refuse_options("fit_bayes", options)
     refuse_time_varying(Z)
     mle = _mle(
         fitter,
-        lambda: fitter.fit(x, Z, c, n, t, fixed=fixed, tl=tl, tr=tr),
+        lambda: fitter.fit(x, Z, c, n, t, fixed=fixed, tl=tl, tr=tr, **own),
     )
     return from_mle(mle, priors, importance, method)
 
@@ -526,11 +701,12 @@ def fit_from_df(
 def _check_covered(mle: Any) -> None:
     """Refuse the families ``fit_bayes`` does not cover, and a design
     the data do not determine."""
-    if mle.kind not in COVERED and not _is_mixture_cure(mle):
+    if mle.kind not in COVERED and not _is_distributional(mle):
         raise ValueError(
             f"fit_bayes covers the proportional hazards, accelerated "
             f"failure time, proportional odds, additive hazards, "
-            f"accelerated life and mixture-cure fitters; this is a "
+            f"accelerated life, distributional, mixture-cure, "
+            f"promotion-time cure and zero-inflated fitters; this is a "
             f"{mle.kind} model. Use fit for its maximum-likelihood fit, or "
             "sample its posterior with another sampler through "
             "surpyval.bayes.from_draws."
@@ -597,15 +773,15 @@ class RegressionTarget(Target):
         if not columns:
             return out
         sds = _covariate_sds(self.data)
-        # (an additive hazards coefficient is a hazard per unit of its
-        # covariate: its steps are in the data's unit of hazard too)
-        unit = 1.0
-        if self.kind == "Additive Hazard":
-            unit = _hazard_unit(self.data)
+        # (a coefficient in the unit of time per unit of its covariate,
+        # an additive hazards model's or one on the identity link of a
+        # location in time: its steps are in the data's unit too)
+        units = _coefficient_units(self.mle)
         for j, name in enumerate(bound.free_names):
             if name in columns:
                 sd = float(sds[columns[name]])
-                if np.isfinite(sd) and sd > 0:
+                unit = units[name][0] if name in units else 1.0
+                if np.isfinite(sd) and sd > 0 and np.isfinite(unit):
                     out[j] = unit / sd
         return out
 
@@ -991,6 +1167,20 @@ def _check_flat(mle: Any, data: Any, bound: BoundPriors) -> None:
             "cure fraction (priors={'lfp_p': surpyval.prior.between(0.6, "
             "0.95)})."
         )
+    if _is_promotion_time(mle) and "theta" in improper:
+        raise ValueError(
+            "theta, the ceiling of the cumulative hazard at the reference "
+            "row, cannot have a prior flat on its log scale: the "
+            "promotion-time model holds the model with no cure as theta "
+            "goes to infinity (with F0's scale going with it), where its "
+            "likelihood tends to a positive constant (that model's), so "
+            "with a flat prior on log(theta) the posterior has no finite "
+            "mass on any data. Leave theta's prior out for the default, "
+            "Exponential with rate 1 (the cure fraction exp(-theta) "
+            "uniform on (0, 1)), or give one from what is known about the "
+            "cure fraction (priors={'theta': surpyval.prior.between(0.2, "
+            "2.0)})."
+        )
     if not np.any(np.asarray(data.c) != 1):
         raise ValueError(
             f"With no failures, the data do not determine "
@@ -1056,10 +1246,10 @@ def from_mle(
     """The posterior of the regression ``mle`` was fitted for, with
     ``priors``: by the Laplace engine unless ``method`` says otherwise."""
     _check_covered(mle)
-    if _is_mixture_cure(mle):
+    if _is_mixture_cure(mle) or _is_promotion_time(mle):
         _warn_follow_up(mle)
-    if _is_mixture_cure(mle):
-        return _mixture_cure_from_mle(mle, priors, importance, method)
+    if _is_distributional(mle):
+        return _distributional_from_mle(mle, priors, importance, method)
     additive = mle.kind == "Additive Hazard"
     if additive and method in ("auto", "laplace"):
         # The posterior is 0 where a hazard, h0 + beta'Z, is below 0 at
@@ -1109,37 +1299,84 @@ def from_mle(
     return model
 
 
-def _mixture_cure_from_mle(
+def _distributional_words(mle: Any) -> tuple[str, str]:
+    """``(what the fit is, what to do)`` for the refusal of a Laplace
+    fit that cannot be trusted, by family: the parameter whose posterior
+    is far from normal and the prior that repairs it."""
+    if _is_mixture_cure(mle):
+        return (
+            "mixture-cure fit",
+            "This is usual where "
+            "follow-up is short and the data hardly fix the cure "
+            "fraction. Give lfp_p an informative prior (priors={'lfp_p': "
+            "surpyval.prior.between(low, high)}), or sample the exact "
+            "posterior with PyMC through surpyval.pymc.",
+        )
+    if _is_promotion_time(mle):
+        return (
+            "promotion-time cure fit",
+            "This is usual where follow-up is short and the data hardly "
+            "fix the cure fraction. Give theta an informative prior "
+            "(priors={'theta': surpyval.prior.between(low, high)}), or "
+            "sample the exact posterior with PyMC through surpyval.pymc.",
+        )
+    if _is_zero_inflated(mle):
+        return (
+            "zero-inflated fit",
+            "This is usual where very few units, or nearly all, fail at "
+            "time 0, so that f0 is next to 0 or 1 at some rows. Give f0 "
+            "(and its coefficients) informative priors (priors={'f0': "
+            "surpyval.prior.between(low, high)}), or sample the exact "
+            "posterior with PyMC through surpyval.pymc.",
+        )
+    return (
+        "distributional regression fit",
+        "This is usual with few failures for the number of coefficients "
+        "(a covariate on every parameter). Put the covariates on fewer "
+        "parameters (covariates={...}), give the coefficients "
+        "informative priors, or sample the exact posterior with PyMC "
+        "through surpyval.pymc.",
+    )
+
+
+def _distributional_from_mle(
     mle: Any, priors: Any, importance: bool, method: str
-) -> BayesianMixtureCure:
-    """A mixture-cure regression's posterior, refused where its Laplace
-    approximation cannot be trusted (Pareto k above ``K_BAD``): its
-    posterior then is far from normal (short follow-up, a cure fraction
-    the data hardly fix), and neither the normal nor its reweighting
-    describes it."""
+) -> BayesianRegression:
+    """The posterior of a regression with covariates on every parameter
+    (``Distributional``, and the mixture-cure, promotion-time cure and
+    zero-inflated regressions), refused where its Laplace approximation
+    cannot be trusted (Pareto k above ``K_BAD``): its posterior then is
+    far from normal (short follow-up and a cure fraction the data hardly
+    fix, a probability next to 0 or 1), and neither the normal nor its
+    reweighting describes it. No draw of such a fit is outside the
+    model: every parameter is searched and drawn on its unconstrained
+    scale (a log, a logit) and every link keeps its parameter in range,
+    so a probability at any covariate stays in (0, 1)."""
     from surpyval.bayes.engines.laplace import K_BAD
     from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
+    cls: Any = BayesianRegression
+    if _is_mixture_cure(mle) or _is_promotion_time(mle):
+        cls = BayesianMixtureCure
+    elif _is_zero_inflated(mle):
+        cls = BayesianZeroInflated
     with collecting_warnings() as caught:
-        model: BayesianMixtureCure = fit_target(
+        model: BayesianRegression = fit_target(
             RegressionTarget(mle),
             priors,
             method=method,
             importance=importance,
-            result=BayesianMixtureCure,
+            result=cls,
         )
     k = model.diagnostics.get("pareto_k")
     if model.method == "laplace" and k is not None and float(k) > K_BAD:
+        what, advice = _distributional_words(mle)
         raise ValueError(
             "The Laplace approximation cannot be trusted for this "
-            f"mixture-cure fit: the Pareto k of the exact posterior against "
+            f"{what}: the Pareto k of the exact posterior against "
             f"the normal is {float(k):.2f} (above {K_BAD}), so the "
             "posterior is far from normal, and reweighting the draws "
-            "(importance=True) cannot repair it. This is usual where "
-            "follow-up is short and the data hardly fix the cure "
-            "fraction. Give lfp_p an informative prior (priors={'lfp_p': "
-            "surpyval.prior.between(low, high)}), or sample the exact "
-            "posterior with PyMC through surpyval.pymc."
+            f"(importance=True) cannot repair it. {advice}"
         )
     for w in caught:
         warnings.warn(
@@ -1480,6 +1717,12 @@ class BayesianRegression(BayesianResult):
             def gap(t: float, pi: float = pi, z: Any = z) -> float:
                 return float(self.ff(t, z)) - pi
 
+            if gap(lo) >= 0:
+                # an atom at the lowest of the draws' quantiles (a
+                # zero-inflated model's failures at time 0): the
+                # predictive distribution has reached p there
+                out[i] = lo
+                continue
             out[i] = brentq(gap, lo, hi, xtol=1e-300, rtol=1e-13)
         return out
 
@@ -1900,6 +2143,12 @@ class BayesianMixtureCure(BayesianRegression):
     :meth:`cure_cri` give the posterior of the cured fraction at given
     covariates.
 
+    A promotion-time cure regression's fit (``PromotionTimeCure(dist)
+    .fit_bayes``) is one too: its parameters are F0's, ``theta`` (the
+    ceiling of the cumulative hazard at the reference row) and the
+    coefficients, and its cured fraction at covariates is
+    ``exp(-theta(Z))``.
+
     Examples
     --------
     >>> import numpy as np
@@ -1923,13 +2172,7 @@ class BayesianMixtureCure(BayesianRegression):
     def _cure_draws(self, Z: Any) -> npt.NDArray:
         """The cured fraction at ``Z`` (one row) at every posterior
         draw, ``(draws,)``."""
-        points = self._draws()
-        with ignoring_warnings(), np.errstate(all="ignore"):
-            values = [
-                float(np.asarray(self.mle.with_params(p).cure_probability(Z)))
-                for p in points
-            ]
-        return np.asarray(values, dtype=float)
+        return _probability_draws(self, "cure_probability", Z)
 
     def cure_probability(self, Z: Any) -> float:
         """The posterior mean of the cured fraction (the probability of
@@ -1941,12 +2184,80 @@ class BayesianMixtureCure(BayesianRegression):
     ) -> npt.NDArray:
         """A credible interval for the cured fraction at covariates ``Z``
         (one row): the posterior's quantiles of it."""
-        levels = interval_levels(alpha_ci, bound)
-        values = self._cure_draws(Z)
-        out = np.array(
-            [
-                float(weighted_quantile(values, self._weights(), level))
-                for level in levels
-            ]
-        )
-        return out if len(out) == 2 else out[0]
+        return _probability_cri(self, self._cure_draws(Z), alpha_ci, bound)
+
+
+def _probability_draws(model: Any, method: str, Z: Any) -> npt.NDArray:
+    """The maximum-likelihood model's ``method(Z)`` (a probability at
+    one covariate row) at every posterior draw of ``model``,
+    ``(draws,)``."""
+    points = model._draws()
+    with ignoring_warnings(), np.errstate(all="ignore"):
+        values = [
+            float(np.asarray(getattr(model.mle.with_params(p), method)(Z)))
+            for p in points
+        ]
+    return np.asarray(values, dtype=float)
+
+
+def _probability_cri(
+    model: Any, values: npt.NDArray, alpha_ci: float, bound: str
+) -> npt.NDArray:
+    """The posterior's quantiles of ``values`` (one per draw)."""
+    levels = interval_levels(alpha_ci, bound)
+    out = np.array(
+        [
+            float(weighted_quantile(values, model._weights(), level))
+            for level in levels
+        ]
+    )
+    return out if len(out) == 2 else out[0]
+
+
+class BayesianZeroInflated(BayesianRegression):
+    """
+    A Bayesian fit of a zero-inflated regression (``ZeroInflated(dist)
+    .fit_bayes``): the posterior of the latency's parameters, ``f0``
+    (the probability of a failure at time 0 at the reference row) and
+    the coefficients, by the Laplace approximation with its checks.
+    Beside a regression's predictive functions, :meth:`doa_probability`
+    and :meth:`doa_cri` give the posterior of the probability of a
+    failure at time 0 at given covariates.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import surpyval as sp
+    >>> rng = np.random.default_rng(5)
+    >>> Z = rng.binomial(1, 0.5, size=(200, 1)).astype(float)
+    >>> dead = rng.uniform(size=200) < np.where(Z[:, 0] > 0, 0.3, 0.1)
+    >>> life = sp.Weibull.random(200, 10.0, 2.0, random_state=6)
+    >>> x = np.where(dead, 0.0, life)
+    >>> model = sp.ZeroInflated(sp.Weibull).fit_bayes(x, Z)
+    >>> type(model).__name__, model.method
+    ('BayesianZeroInflated', 'laplace')
+    >>> lo, hi = model.doa_cri([[1.0]])
+    >>> bool(0 < lo < model.doa_probability([[1.0]]) < hi < 1)
+    True
+    """
+
+    model_tag = "BayesianZeroInflated"
+
+    def _doa_draws(self, Z: Any) -> npt.NDArray:
+        """The probability of a failure at time 0 at ``Z`` (one row) at
+        every posterior draw, ``(draws,)``."""
+        return _probability_draws(self, "doa_probability", Z)
+
+    def doa_probability(self, Z: Any) -> float:
+        """The posterior mean of the probability that a unit with
+        covariates ``Z`` (one row) fails at time 0 (is dead on
+        arrival)."""
+        return float(self.posterior.expectation(self._doa_draws(Z)))
+
+    def doa_cri(
+        self, Z: Any, alpha_ci: float = 0.05, bound: str = "two-sided"
+    ) -> npt.NDArray:
+        """A credible interval for the probability of a failure at time
+        0 at covariates ``Z`` (one row): the posterior's quantiles of
+        it."""
+        return _probability_cri(self, self._doa_draws(Z), alpha_ci, bound)

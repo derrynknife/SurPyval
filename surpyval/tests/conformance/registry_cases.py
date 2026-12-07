@@ -3780,8 +3780,93 @@ def _bayes_cure_df(d):
     )
 
 
+def _bayes_distributional_fit(d, fitter):
+    """A Bayesian fit of a regression with covariates on every parameter
+    (the Laplace engine), with the default priors."""
+    return fitter.fit_bayes(d["x"], d["Z"], d.get("c"), d.get("n"))
+
+
+def _bayes_distributional_df(d, fitter):
+    cols = [f"z{k}" for k in range(d["Z"].shape[1])]
+    df = pd.DataFrame(d["Z"], columns=cols)
+    df["x"], df["c"], df["n"] = d["x"], d["c"], d["n"]
+    return fitter.fit_bayes_from_df(
+        df, x_col="x", Z_cols=cols, c_col="c", n_col="n"
+    )
+
+
+#: What a Bayesian regression's case leaves out, with the reason.
+_BAYES_REGRESSION_EXCLUDE = {
+    "convergence": "not an optimiser: the Laplace engine "
+    "refuses where the posterior has no peak, and checks its "
+    "normal against the exact posterior "
+    "(tests/bayes/test_laplace.py)",
+    **{
+        key: "a column the data do not determine is refused, "
+        "naming its coefficient and saying to leave the column "
+        "out (a posterior along it would be its prior's), "
+        "not aliased"
+        for key in ("aliasing", "aliasing_constant")
+    },
+}
+
+
+def _bayes_distributional():
+    """The regressions with covariates on every parameter that the
+    Laplace engine carries beside the mixture-cure regression, each on
+    its maximum-likelihood case's fixture."""
+    out = []
+    for name, fitter, data, result, coefficients in (
+        (
+            "WeibullDistributional",
+            sp.WeibullDistributional,
+            reg_data,
+            "surpyval.bayes.BayesianRegression",
+            _distributional_coefficients,
+        ),
+        (
+            "WeibullZeroInflated",
+            sp.WeibullZeroInflated,
+            zi_reg_data,
+            "surpyval.bayes.regression.BayesianZeroInflated",
+            _cure_coefficients,
+        ),
+        (
+            "WeibullPromotionTimeCure",
+            sp.WeibullPromotionTimeCure,
+            cure_data,
+            "surpyval.bayes.regression.BayesianMixtureCure",
+            _cure_coefficients,
+        ),
+    ):
+        out.append(
+            regression(
+                f"{name}[bayes]",
+                fitter,
+                data=data,
+                fitters=(result,),
+                model_class=result,
+                fit=functools.partial(
+                    _bayes_distributional_fit, fitter=fitter
+                ),
+                paths={
+                    "fit_from_df": functools.partial(
+                        _bayes_distributional_df, fitter=fitter
+                    )
+                },
+                rtol=1e-6,
+                slow=REFIT_PROPERTIES,
+                coefficients=coefficients,
+                intercept=True,
+                exclude=dict(_BAYES_REGRESSION_EXCLUDE),
+            )
+        )
+    return out
+
+
 def _bayes_regression():
     return [
+        *_bayes_distributional(),
         regression(
             "WeibullMixtureCure[bayes]",
             sp.WeibullMixtureCure,
@@ -5299,6 +5384,7 @@ def _bounds(case):
         "Dabrowska[lin-ying]": _BIVARIATE_NP_BOOT,
         "BayesianRegression": _BAYES_REGRESSION_BOUNDS,
         "BayesianMixtureCure": _BAYES_REGRESSION_BOUNDS,
+        "BayesianZeroInflated": _BAYES_REGRESSION_BOUNDS,
         "BayesianRecurrence": _BAYES_RECURRENCE_BOUNDS,
         "BayesianRenewal": _BAYES_RENEWAL_BOUNDS,
         "BayesianProportionalIntensity": _BAYES_PI_BOUNDS,
