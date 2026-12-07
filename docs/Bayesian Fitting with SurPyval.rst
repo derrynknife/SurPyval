@@ -499,14 +499,37 @@ A coefficient of ``exp(beta'Z)`` that is given no prior gets
 ``Normal(0, 2.5 / sd)``, ``sd`` its covariate's standard deviation in the
 data: a change of 2.5 in the log hazard (or the log life) for one
 standard deviation of the covariate is one prior standard deviation,
-which is weak, and the same whatever the covariate's unit. The summary
+which is weak, and the same whatever the covariate's unit. The
+proportional odds fitters (``WeibullPO.fit_bayes`` and the others) take
+the same default, on the log odds ratio. An additive hazards
+coefficient (``ExponentialAH.fit_bayes`` and the others) is a hazard
+added per unit of its covariate, so its default is
+``Normal(0, 2.5 r / sd)`` with ``r`` the data's failures per unit of
+time at risk (each row's time from its entry): weak, and the same
+whatever the unit of time. An additive hazards model stops where its
+hazard, :math:`h_0 + \beta'Z`, would be below 0 at a row of the data,
+which a normal's draws do not know, so its draws are always reweighted
+by the exact posterior (as ``importance=True`` does for the other
+families): a draw outside the model has no weight, and a credible
+interval at a covariate of the data stays in range. The engine's
+check for reweighting is the Pareto k (at most 0.7, with at least
+half the draws inside the model); where it fails and a draw is outside
+the model, the fit is refused, saying whether the edge or a posterior
+far from normal is the cause and that a prior on the parameters the
+data hardly determine may cure it. At covariates
+beyond the data's the hazard of some draws can still be below 0, and
+the survival above 1, as for the maximum-likelihood fit. A fit that
+ends with the hazard at 0 at an observation (the edge of where the
+model is defined; ``fit`` warns of it) has no normal approximation and
+is refused, naming a proportional hazards fit. The summary
 and ``model.default_priors`` say which priors were chosen this way. Any
 other parameter with no prior is flat on its unconstrained scale, as for
 a distribution, and refused where the data do not determine it. Not
 covered, and refused with what to use: weights, penalties (a prior on a
 coefficient is the Bayesian penalty), time-varying covariates and the
-other regression families. The Cox model has a Bayesian fit of its own,
-next.
+regression families other than proportional hazards, accelerated
+failure time, proportional odds, additive hazards and accelerated life.
+The Cox model has a Bayesian fit of its own, next.
 
 
 Cox regression: a prior on a hazard ratio, no baseline family

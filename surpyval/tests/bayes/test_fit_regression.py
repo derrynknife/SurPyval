@@ -152,6 +152,213 @@ def test_flat_priors_and_plenty_of_data_match_the_mle():
         assert abs(sd / _se(model.mle, name) - 1) < 0.1, name
 
 
+def _odds_and_additive_data(fitter):
+    """400 units from the family's own model, a fifth censored."""
+    rng = np.random.default_rng(460020)
+    Z = rng.uniform(0.0, 1.0, size=(400, 1))
+    params = [0.01, 0.01] if fitter is sp.ExponentialAH else [100.0, 1.5, 0.8]
+    truth = fitter.fit(np.linspace(10.0, 300.0, 400), Z).with_params(params)
+    life, _ = truth.random(1, Z, random_state=rng)
+    stop = float(np.quantile(life, 0.8))
+    return np.minimum(life, stop), Z, (life > stop).astype(int)
+
+
+@pytest.mark.parametrize("fitter", [sp.WeibullPO, sp.ExponentialAH])
+def test_proportional_odds_and_additive_hazards_match_the_mle(fitter):
+    """With flat priors and 400 units: the posterior medians are the
+    maximum-likelihood estimates and the spreads their standard errors,
+    as for the proportional hazards and accelerated failure time fits
+    (within a tenth of a standard error, and 10% of it). An additive
+    hazards fit's draws are reweighted by the exact posterior, which is
+    a little skewed, and a weighted median carries the reweighting's own
+    noise (an effective sample of 988 of 1,024 here; no draw is outside
+    the model in this fixture): its medians are within a quarter of a
+    standard error."""
+    x, Z, c = _odds_and_additive_data(fitter)
+    model = fitter.fit_bayes(x, Z, c, priors={"coef_0": sp.prior.flat()})
+    assert model.default_priors == {}
+    post = model.posterior
+    near = 0.25 if fitter is sp.ExponentialAH else 0.1
+    for name, estimate in zip(model.parameter_names, model.mle.params):
+        lo, med, hi = post.quantile(name, [stats.norm.cdf(-1), 0.5, 0.8413])
+        sd = float(hi - lo) / 2
+        assert abs(float(med) - float(estimate)) <= near * sd, name
+        assert abs(sd / _se(model.mle, name) - 1) < 0.1, name
+    t = np.array([20.0, 80.0])
+    assert_close = np.testing.assert_allclose
+    assert_close(
+        model.sf(t, [[0.5]]), model.mle.sf(t, [[0.5], [0.5]]), atol=5e-3
+    )
+
+
+def test_an_additive_hazards_default_prior_is_in_the_datas_unit_of_hazard():
+    """An additive hazards coefficient is a hazard per unit of its
+    covariate, so its default prior's scale is 2.5 of the data's failures
+    per unit of time at risk over the covariate's spread, and the
+    posterior is the same whatever the unit of time: times in hours give
+    the coefficient of times in days over 24."""
+    x, Z, c = _odds_and_additive_data(sp.ExponentialAH)
+    days = quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+    unit = float(np.sum(c == 0)) / float(np.sum(x))
+    sd = float(np.std(Z[:, 0]))
+    said = days.default_priors["coef_0"]
+    assert said.startswith(f"default: Normal(0, {2.5 * unit / sd:.4g})")
+    assert "failures per unit of time at risk" in said
+    hours = quietly(sp.ExponentialAH.fit_bayes, 24.0 * x, Z, c)
+    for name in days.parameter_names:
+        np.testing.assert_allclose(
+            np.ravel(hours.param_cri(name)) * 24.0,
+            np.ravel(days.param_cri(name)),
+            rtol=1e-5,
+        )
+    np.testing.assert_allclose(
+        hours.sf(24.0 * 50.0, [[0.3]]), days.sf(50.0, [[0.3]]), rtol=1e-6
+    )
+    # a proportional odds coefficient is a log odds ratio, as before
+    odds = quietly(sp.WeibullPO.fit_bayes, x, Z, c)
+    assert odds.default_priors["coef_0"].startswith(
+        f"default: Normal(0, {2.5 / sd:.4g})"
+    )
+
+
+def _near_the_edge(seed, k=1.0, shift=0.0):
+    """60 units whose hazard, 0.01 - 0.008 z, falls to a fifth of its
+    start over the covariate's range: positive everywhere, with fits
+    that end near (or on) the edge of the model's support. Times in
+    units of ``1 / k``, on a clock started at ``shift``."""
+    rng = np.random.default_rng(seed)
+    Z = np.linspace(0.0, 1.0, 60)[:, None]
+    life = rng.exponential(1.0 / (0.01 - 0.008 * Z[:, 0]))
+    x = k * np.minimum(life, 200.0) + shift
+    return x, Z, (life > 200.0).astype(int)
+
+
+def test_an_additive_hazards_interval_stays_in_range_at_the_datas_rows():
+    """A normal's draws do not know where the model stops: a draw whose
+    hazard is below 0 at a row of the data has no posterior density.
+    The draws are always reweighted by the exact posterior for an
+    additive hazards fit, so no such draw counts, and a credible
+    interval on sf at a covariate of the data stays in [0, 1] (at seed
+    7, 42% of the unweighted draws had a negative hazard at z = 1 and
+    the 95% interval's upper end was 1.21)."""
+    for seed in (0, 7, 11):
+        x, Z, c = _near_the_edge(seed)
+        model = quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+        assert model.diagnostics["importance"]
+        for z in (0.0, 0.5, 1.0):
+            band = model.cri(np.array([50.0, 100.0]), [[z]], alpha_ci=0.01)
+            assert np.all(band >= 0) and np.all(band <= 1), (seed, z, band)
+        draws = np.asarray(model.posterior.points)
+        w = np.asarray(model.posterior.weights)
+        hazard = draws[:, 0] + draws[:, 1]  # at z = 1, a row of the data
+        assert float(np.sum(w[hazard < 0])) == 0.0
+        if seed == 7:
+            assert np.mean(hazard < 0) > 0.3
+
+
+@pytest.mark.parametrize("k", [1.0, 1e3, 1e-3, 1e5])
+def test_an_additive_hazards_fit_is_refused_only_on_the_edge(k):
+    """An interior fit is fitted and a fit on the edge of its support
+    refused, the same whatever the unit of time: the search's steps for
+    the coefficient are in the data's unit of hazard (in units of 1 over
+    the covariate's spread they crossed the edge, and seed 20's verified
+    interior fit was refused in days and fitted in other units)."""
+    x, Z, c = _near_the_edge(20, k)
+    model = quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+    mle = model.mle.params
+    assert mle[0] + mle[1] > 0  # the hazard at z = 1: inside the support
+    ref = quietly(sp.ExponentialAH.fit_bayes, *_near_the_edge(20))
+    np.testing.assert_allclose(
+        np.ravel(model.param_cri("coef_0")) * k,
+        np.ravel(ref.param_cri("coef_0")),
+        rtol=1e-4,
+    )
+    # seed 4: the fit ends with the hazard at 0 at an observation
+    x, Z, c = _near_the_edge(4, k)
+    with pytest.raises(ValueError, match="edge of the model's support"):
+        quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+
+
+def test_an_additive_hazards_refusal_names_what_to_use():
+    x, Z, c = _near_the_edge(4)
+    with pytest.raises(ValueError) as err:
+        quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+    said = str(err.value)
+    assert "WeibullPH.fit_bayes" in said and "from_draws" not in said
+    assert "grid" not in said
+
+
+def test_an_additive_hazards_fit_that_cannot_be_reweighted_is_refused(
+    monkeypatch,
+):
+    """The engine reweights only where its check allows (Pareto k up to
+    0.7). Where it does not, an additive hazards fit's draws would be
+    left equally weighted, those outside the model among them: refused,
+    with what to use. (The bar is lowered here to reach the refusal.)"""
+    import surpyval.bayes.engines.laplace as laplace
+
+    x, Z, c = _near_the_edge(7)
+    monkeypatch.setattr(laplace, "K_BAD", -np.inf)
+    with pytest.raises(ValueError, match="cannot be reweighted") as err:
+        quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+    said = str(err.value)
+    # the cause here is the edge: two fifths of the draws are outside
+    assert "42% of the normal's draws are outside" in said
+    assert "priors=" in said and "WeibullPH.fit_bayes" in said
+    # the other families are left as they were: unweighted, with the
+    # engine's own warning where it applies
+    model = quietly(sp.WeibullPH.fit_bayes, x, Z, c)
+    assert not model.diagnostics["importance"]
+
+
+def test_an_additive_hazards_refusal_says_which_cause_it_has():
+    """A fit that cannot be reweighted is refused where a draw is
+    outside the model, and the message says why by its cause: with 15
+    units the posterior is simply far from normal (Pareto k 0.76) and 19
+    of the 1,024 draws are outside, not a fit on the edge. It names
+    priors as a fix."""
+    rng = np.random.default_rng(15)
+    Z = np.linspace(0.0, 1.0, 15)[:, None]
+    life = rng.exponential(1.0 / (0.01 - 0.008 * Z[:, 0]))
+    x, c = np.minimum(life, 200.0), (life > 200.0).astype(int)
+    with pytest.raises(ValueError, match="cannot be reweighted") as err:
+        quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+    said = str(err.value)
+    assert "far from normal" in said and "19 of its 1024 draws" in said
+    assert "priors=" in said and "from_draws" not in said
+    assert "cut off close to its peak" not in said
+
+
+def test_an_additive_hazards_fit_with_every_draw_inside_is_returned():
+    """Where the engine cannot reweight but no draw is outside the model
+    (a coefficient far from the edge; the baseline's shape and scale
+    poorly determined), the fit is returned as any other family's, not
+    reweighted, with the engine's own warning."""
+    x, Z, c = _odds_and_additive_data(sp.WeibullAH)
+    with pytest.warns(UserWarning, match="Laplace approximation"):
+        model = sp.WeibullAH.fit_bayes(x, Z, c)
+    assert not model.diagnostics["importance"]
+    assert model.diagnostics["pareto_k"] > 0.7
+    draws = np.asarray(model.posterior.points)
+    assert np.all(draws[:, 2] * Z.min() >= 0) and np.all(draws[:, 2] > 0)
+
+
+def test_an_additive_hazards_default_prior_does_not_depend_on_the_clock():
+    """The same lives on a clock started at 1000, with their entries
+    given, have the same likelihood, time at risk and default prior."""
+    x, Z, c = _near_the_edge(3)
+    plain = quietly(sp.ExponentialAH.fit_bayes, x, Z, c)
+    moved = quietly(
+        sp.ExponentialAH.fit_bayes, x + 1000.0, Z, c, tl=np.full(60, 1000.0)
+    )
+    assert plain.default_priors["coef_0"] == moved.default_priors["coef_0"]
+    np.testing.assert_allclose(
+        np.ravel(moved.param_cri("coef_0")),
+        np.ravel(plain.param_cri("coef_0")),
+        rtol=1e-4,
+    )
+
+
 def test_a_flattening_prior_moves_to_the_mle():
     x, Z, c = _aft_data()
     mle = sp.WeibullAFT.fit(x, Z, c)
@@ -312,8 +519,6 @@ def test_refusals_say_what_to_do(fitted):
         sp.WeibullPH.fit_bayes(x, Z, penalizer=0.1)
     with pytest.raises(ValueError, match="does not take chains"):
         sp.WeibullPH.fit_bayes(x, Z, chains=4)
-    with pytest.raises(ValueError, match="this is a Proportional Odds"):
-        sp.WeibullPO.fit_bayes(x, Z)
     with pytest.raises(ValueError, match="determine coef_1 .*Leave the"):
         sp.WeibullPH.fit_bayes(x, np.c_[Z, np.ones(len(x))])
     with pytest.raises(ValueError, match="starts from the maximum-lik"):
@@ -669,7 +874,9 @@ def _binary_covariate_data():
 
 
 @pytest.mark.parametrize("k", [1 / 731.0, 731.0, 1e-6])
-@pytest.mark.parametrize("fitter", [sp.WeibullPH, sp.LogNormalAFT])
+@pytest.mark.parametrize(
+    "fitter", [sp.WeibullPH, sp.LogNormalAFT, sp.WeibullPO, sp.ExponentialAH]
+)
 def test_a_covariates_unit_does_not_change_the_posterior(fitter, k):
     """A covariate's unit is a reparameterisation: multiplied by ``k``,
     its coefficient is divided by ``k``, the default prior with it (it is
@@ -882,3 +1089,29 @@ def test_a_strong_prior_far_from_the_estimate_is_the_brute_force_posterior():
         got = np.ravel(t.to_phi(np.array([lo, med, hi])))
         width = 2 * stats.norm.ppf(0.975) * sd[j]
         np.testing.assert_allclose(got, ref, atol=0.1 * width)
+
+
+def test_a_refusal_names_only_what_exists():
+    """Principle 22: a refusal names what to use instead, so what it
+    names must exist. A family ``fit_bayes`` does not cover was told to
+    use ``surpyval.bayes.from_draws``, which is not a function (draws are
+    brought by ``BayesianParametric.from_draws``, for a life
+    distribution only). Every dotted ``surpyval`` name in the module's
+    messages resolves."""
+    import importlib
+    import inspect
+    import re
+
+    import surpyval.bayes.regression as module
+    from surpyval.bayes.engines import laplace
+
+    for source in (inspect.getsource(module), inspect.getsource(laplace)):
+        text = re.sub(r'"\s*\n\s*f?"', "", source)
+        for name in set(re.findall(r"surpyval(?:\.\w+)+", text)):
+            parts = name.split(".")
+            obj = importlib.import_module(parts[0])
+            for k, part in enumerate(parts[1:], start=1):
+                if hasattr(obj, part):
+                    obj = getattr(obj, part)
+                else:
+                    obj = importlib.import_module(".".join(parts[: k + 1]))
