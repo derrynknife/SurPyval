@@ -1,5 +1,7 @@
 """Censored rows in a vine copula (``vine.py``): censoring in the ends of
-its order (a D-vine's first and last series, a C-vine's last two).
+its order (a D-vine's first and last series, a C-vine's last two), where
+the likelihood is in closed form. Censoring in the other series, and what
+is refused, are in ``test_vine_censoring_anywhere.py``.
 
 The reference is the Gaussian (and Student-t) copula: a vine of Gaussian
 pair-copulas whose parameters are the partial correlations of a
@@ -224,20 +226,3 @@ def test_the_families_are_chosen_on_the_censored_likelihood():
         candidates=[Gaussian, Clayton, Gumbel, Frank],
     )
     assert model.edges[0]["family"] == "Clayton"
-
-
-# -- refusals -----------------------------------------------------------------
-def test_censoring_outside_the_ends_is_refused_with_what_to_do():
-    X, c = _censored_draws(4709, size=100)
-    with pytest.raises(ValueError, match=r"series 1, 2 in the order.*ends"):
-        Vine.fit(
-            X, c=c, margins=[sp.Weibull] * 3, order=[0, 1, 2], structure="c"
-        )
-    with pytest.raises(ValueError, match=r"series 0, 1 in the order"):
-        Vine.fit(X, c=c, margins=[sp.Weibull] * 3, order=[0, 2, 1])
-    c3 = c.copy()
-    c3[:3, 1] = 1
-    with pytest.raises(
-        ValueError, match=r"at most two.*\[0, 1, 2\].*Gaussian"
-    ):
-        Vine.fit(X, c=c3, margins=[sp.Weibull] * 3)

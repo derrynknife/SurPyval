@@ -626,6 +626,15 @@ _NAMED: tuple[Group, ...] = (
         workers="2",
         job_timeout=55,
     ),
+    # A vine censored in any series (0.33): a quadrature in every row
+    # censored away from the vine's ends.
+    Group(
+        "new-vine-anywhere",
+        (_c("test_coverage_vine_censored_anywhere.py"),),
+        workers="2",
+        test_timeout=4200,
+        job_timeout=90,
+    ),
     Group(
         "new-other",
         (
