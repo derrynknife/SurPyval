@@ -878,3 +878,30 @@ def test_held_probabilities_within_rounding_of_one_leave_nothing_to_estimate():
     # a sum over 1 by more than rounding is still refused
     with pytest.raises(ValueError, match="sum to 1.1"):
         check_misclassification({("a", "b"): 0.6, ("a", "c"): 0.5}, tm, ())
+
+
+def test_a_row_the_check_accepts_leaves_something_in_the_emission_matrix():
+    """Found by the review of #1618: the check took a row's remainder as
+    1 - nansum and the emission matrix by subtracting from 1 in turn, so
+    this row (held probabilities 3 eps short of 1, an estimated reading
+    beside them) was accepted and then left nothing, with no derivative
+    for the estimated reading. Both now take it from held_rest."""
+    from surpyval.multistate import TransitionMatrix
+    from surpyval.multistate._hidden import Hidden, check_misclassification
+
+    tm = TransitionMatrix(
+        [("a", "b"), ("b", "c"), ("c", "d"), ("d", "e")],
+        states=["a", "b", "c", "d", "e"],
+    )
+    held = {
+        ("a", "b"): 0.23667685910690278,
+        ("a", "c"): 0.7332801195235473,
+        ("a", "d"): 0.03004302136954918,
+        ("a", "e"): None,
+    }
+    pairs, values = check_misclassification(held, tm, ())
+    hidden = Hidden(tm, pairs, values, [1.0, 0.0, 0.0, 0.0, 0.0])
+    E, dE = hidden.emission(np.zeros(hidden.n_e))
+    assert E[0, 0] > 0.0
+    assert np.any(dE != 0.0)
+    assert_allclose(E.sum(axis=1), 1.0)

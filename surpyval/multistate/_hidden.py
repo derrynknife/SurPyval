@@ -21,6 +21,7 @@ forward algorithm) is in :mod:`surpyval.multistate.panel`.
 from __future__ import annotations
 
 import decimal
+import math
 import numbers
 from typing import Any
 
@@ -42,6 +43,24 @@ def held_slack(m: int) -> float:
     the held probabilities and the emission matrix use it, so a row
     whose held probabilities sum to 1 is full in both."""
     return max(int(m), 1) * float(np.finfo(float).eps)
+
+
+def held_rest(values: Any) -> tuple[float, float]:
+    """What the held probabilities ``values`` of one true state leave of
+    1, computed once for every use: ``(rest, raw)``, ``raw`` being
+    ``1 - fsum(values)`` and ``rest`` the same with a remainder within
+    :func:`held_slack` of 0 taken as none (and never below it).
+
+    The check of ``misclassification``, the emission matrix and the
+    starting values all take the remainder from here, so a row the check
+    accepts as leaving something is never left nothing by the emission
+    matrix, whatever the order the values are given in or the Python
+    version (``math.fsum`` is exact; the built-in ``sum`` compensates
+    only from 3.12)."""
+    held = [float(v) for v in values]
+    raw = 1.0 - math.fsum(held)
+    rest = 0.0 if raw < held_slack(len(held)) else raw
+    return rest, raw
 
 
 #: A logit (a misclassification probability's against its row's
@@ -165,12 +184,15 @@ def check_misclassification(
     held = np.asarray(values, dtype=float)
     for r in sorted({r for r, _ in pairs}):
         in_row = np.array([a == r for a, _ in pairs])
-        total = float(np.nansum(held[in_row]))
-        free = bool(np.any(np.isnan(held[in_row])))
+        row = held[in_row]
+        given = row[~np.isnan(row)]
+        free = bool(np.any(np.isnan(row)))
         # within rounding of 1 is 1 (held_slack), as the emission
-        # matrix takes it: nothing is then left for an estimated reading
-        slack = held_slack(int(np.sum(~np.isnan(held[in_row]))))
-        if total > 1.0 + slack or (total >= 1.0 - slack and free):
+        # matrix takes it (held_rest): nothing is then left for an
+        # estimated reading
+        rest, raw = held_rest(given)
+        total = 1.0 - raw
+        if raw < -held_slack(given.size) or (rest == 0.0 and free):
             raise ValueError(
                 f"The misclassification probabilities held for the true "
                 f"state {tm.states[r]!r} sum to {total:g}: they must sum "
@@ -309,14 +331,11 @@ class Hidden:
         E = np.eye(K)
         dE = np.zeros((self.n_e, K, K))
         for r, fixed, free, where in self._rows:
-            rest = 1.0
             for k in fixed:
                 E[r, self.pairs[k][1]] = self.held[k]
-                rest -= self.held[k]
-            # (held probabilities that sum to 1 can leave -5.6e-17 or
-            # 2.8e-17, by the order they are taken in: none is left)
-            if rest < held_slack(len(fixed)):
-                rest = 0.0
+            # (held probabilities that sum to 1 leave none, as the check
+            # of 'misclassification' takes them: held_rest)
+            rest, _ = held_rest([self.held[k] for k in fixed])
             w = np.exp(eta[where])
             denom = 1.0 + float(np.sum(w))
             E[r, r] = rest / denom
@@ -388,7 +407,7 @@ class Hidden:
             )
         eta = np.zeros(self.n)
         for r, fixed, free, where in self._rows:
-            rest = 1.0 - float(sum(self.held[k] for k in fixed))
+            rest, _ = held_rest([self.held[k] for k in fixed])
             diag = rest - float(np.sum(values[where]))
             if free and diag <= 0.0:
                 raise ValueError(
