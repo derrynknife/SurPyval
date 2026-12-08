@@ -1949,6 +1949,10 @@ EXCLUDED: dict[str, str] = {
         "checked in tests/bayes/test_multistate_bayes.py and "
         "tests/bayes/test_regression_cr_ms_bayes.py",
     ),
+    "CoxPH[bayes]": "a posterior, not a point estimate to recover: its "
+    "calibration is the simulation-based calibration study "
+    "(calibration/test_sbc_cox_bayes.py), and the same model in PyMC is "
+    "compared in calibration/test_cox_bayes_pymc.py",
     "WeibullMixtureCure[bayes]": "a posterior, not a point estimate to "
     "recover: the coverage of its credible intervals on simulated data is "
     "the calibration study calibration/test_coverage_mixture_cure_bayes.py",
