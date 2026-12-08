@@ -364,7 +364,6 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
         self._check_inference()
         check_bound_method(self, "param_cb", method)
         check_alpha_ci(alpha_ci)
-        self._check_inference()
         names = self.parameter_names
         if name not in names:
             raise ValueError(

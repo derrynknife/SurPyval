@@ -565,22 +565,26 @@ class BivariateNonParametric(SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         on = _check_on(on)
-        if method is None:
-            method = "wald" if self.estimator == "Dabrowska" else "bootstrap"
+        default = "wald" if self.estimator == "Dabrowska" else "bootstrap"
         if bound not in ("two-sided", "upper", "lower"):
             raise ValueError(
                 "'bound' must be 'two-sided', 'upper' or 'lower', not "
                 f"{bound!r}."
             )
-        if method not in ("wald", "bootstrap"):
-            raise ValueError(
-                f"'method' must be 'wald' or 'bootstrap', not {method!r}. "
-                "A likelihood-ratio bound needs a likelihood, which a "
-                "non-parametric joint survival does not have; a copula "
-                "(surpyval.multivariate.Clayton and the others) has one. "
-                "Use method='bootstrap', or method='wald' for Dabrowska's "
-                "estimator."
-            )
+        offered = (default, "bootstrap" if default == "wald" else "wald")
+        method = check_bound_method(
+            self,
+            "cb",
+            method,
+            offered,
+            lr=(
+                "a likelihood-ratio bound needs a likelihood, which a "
+                "non-parametric joint survival does not have (a copula, "
+                "surpyval.multivariate.Clayton and the others, has one)",
+                "method='bootstrap', or method='wald' for Dabrowska's "
+                "estimator",
+            ),
+        )
         single = np.ndim(x) == 1
         pts = _points(x)
         shape = np.shape(pts)[:-1]

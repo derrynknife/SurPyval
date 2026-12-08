@@ -2242,16 +2242,21 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             "reference": "0.5 chi2(0) + 0.5 chi2(1)",
         }
 
-    def _check_cb(self, method: Any, on: str) -> None:
-        if method not in (None, "wald", "Wald"):
-            raise ValueError(
-                f"method={method!r}: the bounds of an equivalent-scale "
-                "model are Wald (delta-method) bounds, which carry the "
-                "uncertainty of k and the distribution together. A "
-                "likelihood-ratio or bootstrap bound of the distribution "
-                "alone would hold k fixed and be too narrow. Use "
-                "method='wald' (the default)."
-            )
+    def _check_cb(self, method: Any, on: str, name: str) -> None:
+        alone = (
+            "the bounds of an equivalent-scale model are Wald "
+            "(delta-method) bounds, which carry the uncertainty of k and "
+            "the distribution together, and a {} bound of the distribution "
+            "alone would hold k fixed and be too narrow"
+        )
+        check_bound_method(
+            self,
+            name,
+            method,
+            ("wald",),
+            lr=alone.format("likelihood-ratio"),
+            bootstrap=alone.format("bootstrap"),
+        )
         if on not in _CB_ON:
             raise option_error("on", on, _CB_ON)
 
@@ -2317,7 +2322,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        self._check_cb(method, on)
+        self._check_cb(method, on, "cb")
         xb = np.asarray(x, dtype=float)
         flat = xb.ravel()
         if flat.size == 0:
@@ -2353,7 +2358,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        self._check_cb(method, on)
+        self._check_cb(method, on, "cb_at_usage")
         tb, rb, shape = _broadcast(x, rate)
         if tb.size == 0:
             return np.empty(shape + ((2,) if bound == "two-sided" else ()))

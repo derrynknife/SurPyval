@@ -79,6 +79,7 @@ from surpyval.utils.shapes import (
 )
 from surpyval.utils.validation import (
     BOUNDS,
+    canonical_bound_method,
     check_alpha_ci,
     check_option,
     no_covariance_error,
@@ -1417,6 +1418,7 @@ class CoxNPMLEModel(
         check_option("on", on, _CB_ON)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        method = canonical_bound_method(method, ("bootstrap",))
         if method != "bootstrap":
             raise ValueError(
                 f"cb of a CoxPH full-likelihood fit has method='bootstrap' "

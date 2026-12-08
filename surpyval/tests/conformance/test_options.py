@@ -1102,6 +1102,10 @@ def spelling_problems(call, kinds):
         spellings = BOUND_METHOD_SPELLINGS.get(kind, ())
         if not spellings:
             continue
+        # (the kind asked twice, the second compared: a method's first
+        # call may differ in the last bit from the next ones, whose state
+        # it caches -- InverseGaussian.cs_cb's does)
+        _outcome(call, kind)
         expected = _outcome(call, kind)
         if expected is None:
             continue
@@ -1142,7 +1146,8 @@ def test_spelling_property_fails_a_method_that_compares_before_reading():
         return _fake_bounds("wald")
 
     problems = spelling_problems(compares_first, ("wald", "lr"))
-    assert len(problems) == 4, problems
+    # ("LR", "likelihood", "likelihood-ratio", "profile" and "Profile")
+    assert len(problems) == 5, problems
     assert all("must be the same" in p for p in problems)
 
     def reads_first(how):

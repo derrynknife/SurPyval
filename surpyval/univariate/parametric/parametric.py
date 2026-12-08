@@ -2006,6 +2006,7 @@ class Parametric(
         probability_cb = getattr(self.dist, "_probability_cb", None)
         if probability_cb is not None:
             return probability_cb(self, name, alpha_ci, bound, method)
+        asked = method
         if method is None:
             method = "wald"
         if self._is_pivotal(method):
@@ -2034,19 +2035,27 @@ class Parametric(
             # carries no covariance).
             from ._pivotal import PIVOTAL_FAMILIES
 
-            use = "method='bootstrap'"
+            offered: tuple[str, ...] = ("bootstrap",)
             if self.dist.name in PIVOTAL_FAMILIES and not self.offset:
-                use += " or method='pivotal'"
+                offered += ("pivotal",)
+            use = " or ".join(f"method={m!r}" for m in offered)
+            why = (
+                "a probability-plotting fit (how='MPP') carries no "
+                "parameter covariance"
+            )
+            if asked is None:
+                # (the default, method='wald', is the bound refused)
+                raise ValueError(
+                    f"{self.dist.name}.param_cb has no default bound here: "
+                    f"the default, method='wald', is refused, as {why}. "
+                    f"Use {use}."
+                )
             check_bound_method(
                 str(self.dist.name),
                 "param_cb",
-                "wald",
-                ("bootstrap",),
-                wald=(
-                    "a probability-plotting fit (how='MPP') carries no "
-                    "parameter covariance",
-                    use,
-                ),
+                asked,
+                offered,
+                wald=(why, use),
             )
         is_core, idx = self._resolve_param_name(name)
         if is_core:

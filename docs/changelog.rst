@@ -78,6 +78,14 @@ v0.33 (unreleased)
   is the default, case does not matter, and ``"likelihood"``,
   ``"likelihood-ratio"`` and ``"profile"`` mean ``"lr"``, as the
   parametric and regression models' ``param_cb`` already read it.
+  ``"WALD"``, ``"Bootstrap"``, ``"LR"`` and the other spellings were
+  refused by the Cox, Cox-Aalen, Aalen, Andersen-Gill, Fine-Gray,
+  multi-state Cox, frailty, Jelinski-Moranda, rank AFT, Dabrowska,
+  equivalent-scale, excess hazard, discrete-time and binomial
+  regressions' bounds, and ``"profile"`` by the distributional
+  regression's ``param_cb`` with ``Z``; they now give the bound they
+  name. (The discrete growth models' bounds still take the exact
+  lower-case names.)
 - Misclassified states for panel data (a hidden Markov model, R
   ``msm``'s ``ematrix`` and ``initprobs``): ``PanelMultiState.fit`` and
   ``PanelMultiStateRegression.fit`` (and their ``fit_from_df``) take
@@ -166,13 +174,26 @@ v0.33 (unreleased)
 - ``param_cb`` of a probability-plotting fit (``how="MPP"``) asked for
   a Wald bound says the fit carries no covariance and names
   ``method="bootstrap"`` and, for a family with pivotal bounds,
-  ``method="pivotal"``; it named nothing to use.
+  ``method="pivotal"``; it named nothing to use. Asked for no
+  ``method``, it says the default is refused (not "got 'wald'"), and
+  the values it lists include ``'pivotal'`` where that works.
+- The equivalent-scale models' ``cb`` and ``cb_at_usage``, Dabrowska's
+  ``cb``, the discrete-time and binomial regressions' ``cb`` and
+  ``param_cb``, and the distributional regression's ``param_cb`` with
+  ``Z`` refuse a kind of bound or an unknown value through the one
+  check of every bound method, naming the model and the method, why,
+  and what to use.
 - Gray's test (``gray_test``) still refuses delayed entry; its message
   now names ``FineGray.fit(..., tl=)`` with the groups as covariates,
   beside the cause-specific log-rank test.
 
 **Fixed.**
 
+- ``EquivalenceModel.param_cb(name, method="profile")`` (and
+  ``"likelihood"``, ``"likelihood-ratio"``, ``"LR"``) gave the Wald
+  bound: the value was compared with ``"lr"`` before it was read. It
+  gives the likelihood-ratio bound on ``k``, as ``method="lr"`` does,
+  and refuses it for the other parameters.
 - ``RoystonParmar.fit_from_df(frame, x_col=..., df=2)`` sets the spline's
   degrees of freedom, as ``fit(x, df=2)`` does; it raised a
   ``TypeError``, because the DataFrame argument is also named ``df``.
