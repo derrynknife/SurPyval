@@ -242,3 +242,26 @@ def test_release_time_does_not_depend_on_the_units():
     )
     assert cents["time"] == pytest.approx(days["time"], rel=1e-12)
     assert cents["band"] == pytest.approx(days["band"], rel=1e-9)
+
+
+def test_method_is_read_by_the_one_rule_of_every_bound_method(fitted):
+    # None is the default, case does not matter, and "profile" means "lr"
+    # (refused, saying why); the refusal shows the value as typed.
+    wald = fitted.release_time_cb(C3, C1, C2)
+    for how in ("Wald", "WALD", None):
+        np.testing.assert_array_equal(
+            fitted.release_time_cb(C3, C1, C2, method=how), wald
+        )
+    kw = {"n_boot": 40, "random_state": 3}
+    np.testing.assert_array_equal(
+        fitted.release_time_cb(C3, C1, C2, method="Bootstrap", **kw),
+        fitted.release_time_cb(C3, C1, C2, method="bootstrap", **kw),
+    )
+    with pytest.raises(
+        ValueError,
+        match=r"got 'profile'\. \w+\.release_time_cb has no likelihood-ratio"
+        r" bound: .* Use method='wald' \(the default\)\.",
+    ):
+        fitted.release_time_cb(C3, C1, C2, method="profile")
+    with pytest.raises(ValueError, match="got 'EXACT'"):
+        fitted.release_time_cb(C3, C1, C2, method="EXACT")

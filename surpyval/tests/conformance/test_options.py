@@ -43,6 +43,8 @@ import functools
 import importlib
 import inspect
 import re
+import sys
+import time
 import warnings
 from dataclasses import replace
 
@@ -1078,6 +1080,12 @@ BOUND_METHOD_SPELLINGS = {
 }
 
 
+class SpellingsNotCompared(UserWarning):
+    """Spellings of ``method`` the probe did not compare, the call still
+    running at the time limit (``_PROBE_SECONDS``); the warning gives
+    how many, of how many."""
+
+
 def _outcome(call, how):
     """What ``call(how)`` gives: ("bounds", array), ("refused", type,
     message) or ``None`` at the time limit."""
@@ -1090,13 +1098,66 @@ def _outcome(call, how):
     return ("bounds", np.asarray(result, float))
 
 
-def spelling_problems(call, kinds):
+def _echo(value):
+    """The pattern of a refusal showing ``value`` as the value of
+    ``method``: ``got 'value'`` or ``method='value'``, not where it is
+    named as what to use instead (``Use method='wald'``, ``or
+    method='lr'``)."""
+    return re.compile(
+        r"(?<!Use )(?<!use )(?<!or )(got |method=)" + re.escape(repr(value))
+    )
+
+
+def _spelling_refusal_problem(kind, spelling, expected, got):
+    """What is wrong with the refusal ``got`` of ``method=spelling``,
+    against ``expected``, that of ``method=kind``: the same type, and the
+    same message with what the user typed in each place the kind is
+    shown as the value given. A refusal that does not show the kind (the
+    model's state refuses it, whatever the method) is the same message."""
+    if got[1] != expected[1]:
+        return (
+            f"method={spelling!r} raised {got[1]}, method={kind!r} "
+            f"{expected[1]}: {got[2]}"
+        )
+    if not _echo(kind).search(expected[2]):
+        if got[2] != expected[2]:
+            return (
+                f"method={spelling!r} and method={kind!r} are refused "
+                f"differently: {got[2]!r} against {expected[2]!r}"
+            )
+        return None
+    if not _echo(spelling).search(got[2]):
+        return (
+            f"the refusal of method={spelling!r} shows another value than "
+            f"the one given: {got[2]}"
+        )
+    restored = _echo(spelling).sub(lambda m: m.group(1) + repr(kind), got[2])
+    if restored != expected[2]:
+        return (
+            f"method={spelling!r} and method={kind!r} are refused "
+            f"differently: {got[2]!r} against {expected[2]!r}"
+        )
+    return None
+
+
+def spelling_problems(call, kinds, not_compared=None, unfinished=None):
     """What is wrong with the other spellings of ``kinds`` (the values a
     bound method gives bounds for): each must give exactly what the kind
-    itself gives, bounds or a refusal of the same type. A method that
-    compares the value before reading it (``if method == "lr"`` ahead of
-    ``check_bound_method``) gives the wrong kind of bound under another
-    name."""
+    itself gives: the same bounds, or the same refusal, its message
+    showing the value the user typed (``"got 'Profile'"``, not
+    ``"got 'lr'"``). A method that compares the value before reading it
+    (``if method == "lr"`` ahead of ``check_bound_method``) gives the
+    wrong kind of bound under another name.
+
+    A kind whose own call does not finish within the time limit has
+    nothing to compare against: it is appended to ``unfinished``. A
+    spelling still running at the limit is a problem where the kind was
+    refused, or gave its bounds in under a quarter of the limit (it ran
+    something else); otherwise it is appended to ``not_compared``."""
+    if not_compared is None:
+        not_compared = []
+    if unfinished is None:
+        unfinished = []
     problems = []
     for kind in kinds:
         spellings = BOUND_METHOD_SPELLINGS.get(kind, ())
@@ -1105,9 +1166,14 @@ def spelling_problems(call, kinds):
         # (the kind asked twice, the second compared: a method's first
         # call may differ in the last bit from the next ones, whose state
         # it caches -- InverseGaussian.cs_cb's does)
-        _outcome(call, kind)
+        if _outcome(call, kind) is None:
+            unfinished.append(kind)
+            continue
+        began = time.perf_counter()
         expected = _outcome(call, kind)
+        took = time.perf_counter() - began
         if expected is None:
+            unfinished.append(kind)
             continue
         for spelling in spellings:
             got = _outcome(call, spelling)
@@ -1118,6 +1184,15 @@ def spelling_problems(call, kinds):
                         f"{_PROBE_SECONDS} s, where method={kind!r} is "
                         f"refused: {expected[2]}"
                     )
+                elif took < _PROBE_SECONDS / 4:
+                    problems.append(
+                        f"method={spelling!r} still ran after "
+                        f"{_PROBE_SECONDS} s, where method={kind!r} gave "
+                        f"its bounds in {took:.1f} s: a spelling must run "
+                        "what the kind runs"
+                    )
+                else:
+                    not_compared.append(spelling)
                 continue
             if expected[0] == "bounds" and got[0] == "bounds":
                 if not np.array_equal(got[1], expected[1], equal_nan=True):
@@ -1126,13 +1201,42 @@ def spelling_problems(call, kinds):
                         f"method={kind!r} {expected[1].tolist()}: the same "
                         "kind of bound under another name must be the same"
                     )
-            elif expected[0] != got[0] or expected[1:2] != got[1:2]:
+            elif expected[0] != got[0]:
                 problems.append(
                     f"method={spelling!r} and method={kind!r} disagree: "
                     f"{got[0]} {got[1:]!r} against {expected[0]} "
                     f"{expected[1:]!r}"
                 )
+            else:
+                problem = _spelling_refusal_problem(
+                    kind, spelling, expected, got
+                )
+                if problem:
+                    problems.append(problem)
     return problems
+
+
+def default_problem(omitted, none, default):
+    """What is wrong with ``method=None`` (``none``, an outcome), against
+    leaving ``method`` out (``omitted``): None is the default, so the two
+    give the same bounds, or the same refusal (its message may show
+    ``None`` where the other shows the default, ``default``)."""
+    if omitted is None or none is None:
+        return None
+    if omitted[0] == "bounds" and none[0] == "bounds":
+        if np.array_equal(none[1], omitted[1], equal_nan=True):
+            return None
+        return (
+            f"method=None gave {none[1].tolist()}, method left out "
+            f"{omitted[1].tolist()}: None is the default"
+        )
+    if omitted[0] == none[0] == "refused" and omitted[1] == none[1]:
+        if none[2] in (omitted[2], omitted[2].replace(repr(default), "None")):
+            return None
+    return (
+        f"method=None and method left out disagree: {none[0]} {none[1:]!r} "
+        f"against {omitted[0]} {omitted[1:]!r}: None is the default"
+    )
 
 
 def test_spelling_property_fails_a_method_that_compares_before_reading():
@@ -1156,6 +1260,123 @@ def test_spelling_property_fails_a_method_that_compares_before_reading():
         )
 
     assert spelling_problems(reads_first, ("wald", "lr")) == []
+
+
+def test_spelling_property_fails_a_refusal_showing_another_value():
+    from surpyval.utils.validation import canonical_bound_method
+
+    def converted(how):
+        # the refusal shows the value after reading, not what was typed
+        how = canonical_bound_method(how, ("wald",))
+        if how != "wald":
+            raise ValueError(f"method={how!r} is not built. Use 'wald'.")
+        return _fake_bounds("wald")
+
+    problems = spelling_problems(converted, ("wald", "lr"))
+    # (each of the five spellings of "lr")
+    assert len(problems) == 5, problems
+    assert all("shows another value" in p for p in problems)
+
+    def typed(how):
+        if canonical_bound_method(how, ("wald",)) != "wald":
+            raise ValueError(f"method={how!r} is not built. Use 'wald'.")
+        return _fake_bounds("wald")
+
+    assert spelling_problems(typed, ("wald", "lr")) == []
+
+    def other_words(how):
+        # the same type, the value shown, but another message
+        if canonical_bound_method(how, ("wald",)) != "wald":
+            extra = "" if how == "lr" else " (and more)"
+            raise ValueError(f"method={how!r} is not built.{extra}")
+        return _fake_bounds("wald")
+
+    problems = spelling_problems(other_words, ("lr",))
+    assert len(problems) == 5 and all("differently" in p for p in problems)
+
+    def state(how):
+        # a refusal of the model's state, whatever the method: the same
+        raise ValueError("The model has no data; fit it first.")
+
+    assert spelling_problems(state, ("wald", "lr")) == []
+
+
+def test_spelling_property_counts_what_it_did_not_compare(monkeypatch):
+    def slow_spelling(how):
+        if how.lower() == "bootstrap" and how != "bootstrap":
+            raise _StillComputing
+        return _fake_bounds("wald")
+
+    # a kind that finished at once, a spelling of it at the limit: it
+    # ran something else
+    problems = spelling_problems(slow_spelling, ("bootstrap",))
+    assert len(problems) == 2, problems
+    assert all("must run what the kind runs" in p for p in problems)
+
+    # a kind that took most of the limit: its slow spellings are counted,
+    # not failed (a limit of 0 s makes any kind slow)
+    monkeypatch.setattr(sys.modules[__name__], "_PROBE_SECONDS", 0)
+    not_compared: list = []
+    assert spelling_problems(slow_spelling, ("bootstrap",), not_compared) == []
+    assert not_compared == ["BOOTSTRAP", "Bootstrap"]
+
+    def slow_kind(how):
+        if how.lower() == "lr":
+            raise _StillComputing
+        return _fake_bounds("wald")
+
+    # the kind itself unfinished: nothing compared, the kind reported,
+    # once (no second call after the first ran out)
+    calls: list = []
+
+    def counted(how):
+        calls.append(how)
+        return slow_kind(how)
+
+    unfinished: list = []
+    not_compared = []
+    assert spelling_problems(counted, ("lr",), not_compared, unfinished) == []
+    assert unfinished == ["lr"] and not_compared == [] and calls == ["lr"]
+
+
+def test_spelling_property_reads_the_echo_in_context():
+    # the kind named as what to use, not as the value given: the same
+    # message for every spelling is right
+    def names_the_alternative(how):
+        raise ValueError(
+            "The model has no data: fit it, then use method='lr'."
+        )
+
+    assert spelling_problems(names_the_alternative, ("lr",)) == []
+
+    def echo_and_alternative(how):
+        raise ValueError(
+            f"'method' must be 'wald'; got {how!r}. Use method='lr'."
+        )
+
+    assert spelling_problems(echo_and_alternative, ("lr",)) == []
+
+    # the value shown twice: both are the value given
+    def twice(how):
+        raise ValueError(f"got {how!r}: method={how!r} is not built.")
+
+    assert spelling_problems(twice, ("lr",)) == []
+
+
+def test_default_property_fails_none_running_another_bound():
+    bounds = ("bounds", np.array([1.0, 2.0]))
+    other = ("bounds", np.array([0.0, 0.0]))
+    refused = ("refused", "ValueError", "'method' must be 'b'; got 'wald'.")
+    assert default_problem(bounds, bounds, "wald") is None
+    assert "None is the default" in default_problem(refused, other, "wald")
+    assert (
+        default_problem(
+            refused,
+            ("refused", "ValueError", "'method' must be 'b'; got None."),
+            "wald",
+        )
+        is None
+    )
 
 
 @pytest.mark.parametrize("case, name", _method_probe_params())
@@ -1193,8 +1414,52 @@ def test_cb_method_every_spelling_gives_the_kind_itself(case, name):
         with _time_limit(_PROBE_SECONDS):
             return _raw(case, spec, model, "two-sided", 0.05, fname, event, k)
 
-    problems = spelling_problems(call, sorted(kinds))
+    not_compared: list = []
+    unfinished: list = []
+    problems = spelling_problems(call, sorted(kinds), not_compared, unfinished)
+    # None is the default: where the signature's default is a value
+    # ("wald"), method=None gives what leaving it out does (a method that
+    # passes None to a check offering another value first would run that
+    # value instead)
+    signature_default = params["method"].default
+    if signature_default is not None:
+
+        def call_default(explicit_none):
+            spec = _probe_spec(base, None, params)
+            if explicit_none:
+                spec = replace(spec, kwargs={**spec.kwargs, "method": None})
+            with _time_limit(_PROBE_SECONDS):
+                return _raw(
+                    case, spec, model, "two-sided", 0.05, fname, event, k
+                )
+
+        problem = default_problem(
+            _outcome(call_default, False),
+            _outcome(call_default, True),
+            signature_default,
+        )
+        if problem:
+            problems.append(problem)
     assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
+    for kind in unfinished:
+        warnings.warn(
+            f"{case.name}.{name}: method={kind!r} itself did not finish "
+            f"within {_PROBE_SECONDS} s, so its "
+            f"{len(BOUND_METHOD_SPELLINGS[kind])} spellings were not "
+            "compared",
+            SpellingsNotCompared,
+            stacklevel=1,
+        )
+    if not_compared:
+        total = sum(len(BOUND_METHOD_SPELLINGS.get(k, ())) for k in kinds)
+        warnings.warn(
+            f"{case.name}.{name}: {len(not_compared)} of {total} spellings "
+            f"not compared, still running after {_PROBE_SECONDS} s (where "
+            "the kind itself took over a quarter of that): "
+            f"{', '.join(map(repr, not_compared))}",
+            SpellingsNotCompared,
+            stacklevel=1,
+        )
 
 
 def _percentile(spec):

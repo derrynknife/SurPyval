@@ -1418,11 +1418,12 @@ class CoxNPMLEModel(
         check_option("on", on, _CB_ON)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        asked = method  # (shown as given in a refusal)
         method = canonical_bound_method(method, ("bootstrap",))
         if method != "bootstrap":
             raise ValueError(
                 f"cb of a CoxPH full-likelihood fit has method='bootstrap' "
-                f"only (got {method!r}): the NPMLE baselines have no "
+                f"only (got {asked!r}): the NPMLE baselines have no "
                 "Wald variance. Bound the coefficients with param_cb "
                 "(method='wald', 'lr' or 'bootstrap'), or fit a parametric "
                 "model (e.g. WeibullPH) for Wald bounds on the curves."

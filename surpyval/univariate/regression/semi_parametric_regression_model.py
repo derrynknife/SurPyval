@@ -1409,6 +1409,7 @@ class SemiParametricRegressionModel(
 
         bound_type = scale_name(f"{type(self).__name__}.cb", bound_type)
         check_option("bound_type", bound_type, ("log", "log-log", "plain"))
+        asked = method  # (shown as given in a refusal)
         method = canonical_bound_method(method, ("wald",))
         if method != "wald":
             raise ValueError(
@@ -1416,7 +1417,7 @@ class SemiParametricRegressionModel(
                 "(method='wald'): the baseline has no likelihood for a "
                 "likelihood-ratio bound and no bootstrap is built; refit "
                 "the model to resampled rows for one. Got "
-                "method={!r}.".format(method)
+                "method={!r}.".format(asked)
             )
         check_alpha_ci(alpha_ci)
         # A missing stratum label predicts nan, as sf does: the bounds of
