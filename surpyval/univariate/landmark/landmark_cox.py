@@ -18,7 +18,11 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.utils.shapes import numeric_array
-from surpyval.utils.validation import check_alpha_ci, check_option
+from surpyval.utils.validation import (
+    check_alpha_ci,
+    check_bound_method,
+    check_option,
+)
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._data import Lives, check_landmarks, stack
@@ -978,6 +982,7 @@ class LandmarkCox(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         bound_type: str = "log-log",
+        method: str = "wald",
     ) -> npt.NDArray:
         r"""
         Robust pointwise confidence bounds on the dynamic survival
@@ -1002,7 +1007,15 @@ class LandmarkCox(SerialisableMixin):
 
         Returns ``[lower, upper]`` on a last axis of 2 for two-sided
         bounds, one value per ``x`` otherwise.
+
+        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
+        offered) is the normal-approximation interval on the scale
+        ``bound_type`` gives (``method`` is the kind of bound, ``bound_type``
+        the scale of this one). ``'lr'`` (a likelihood-ratio search is not
+        built for it) and ``'bootstrap'`` (a bootstrap is not built for it) are
+        refused, with a ``ValueError`` that says what to use instead.
         """
+        check_bound_method(self, "cb", method)
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("bound", bound, ("two-sided", "lower", "upper"))

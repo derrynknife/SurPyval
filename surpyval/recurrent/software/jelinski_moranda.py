@@ -55,7 +55,11 @@ from surpyval.utils.recurrent_data import (
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import BOUNDS, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    canonical_bound_method,
+    check_option,
+)
 
 #: The whole numbers of faults past which a profile is read from its
 #: limit: the likelihood there is within 1e-9 of the constant rate's.
@@ -815,12 +819,14 @@ class JelinskiMorandaModel(SerialisableMixin):
     # -- bounds -------------------------------------------------------------
 
     @staticmethod
-    def _check_method(method: str, what: str) -> None:
+    def _check_method(method: str, what: str) -> str:
+        method = canonical_bound_method(method, ("lr", "wald", "bootstrap"))
         check_option("method", method, ("lr", "wald", "bootstrap"))
         if method == "wald":
             raise ValueError(_NO_WALD.format(what=what))
         if method == "bootstrap":
             raise ValueError(_NO_BOOTSTRAP.format(what=what))
+        return method
 
     @staticmethod
     def _drop(alpha_ci: float, bound: str) -> float:

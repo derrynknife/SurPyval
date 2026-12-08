@@ -332,3 +332,31 @@ def test_refusals_say_what_to_do():
         _fit(d).cb([100.0], method="lr")
     with pytest.raises(ValueError, match="does not take weights"):
         sp.WeibullEquivalence.fit(h, s, w=np.ones(50))
+
+
+def test_every_spelling_of_a_bound_gives_that_bound():
+    # "profile" (and the other names of "lr") was compared with "lr"
+    # before it was read, and took the Wald branch.
+    rng = np.random.default_rng(1)
+    rate = rng.choice([0.02, 0.1, 0.5], 300)
+    hours = 2000 * rng.weibull(2.0, 300) / (1 + 10 * rate)
+    model = sp.WeibullEquivalence.fit(hours, rate * hours)
+    lr = model.param_cb("k", method="lr")
+    assert not np.array_equal(lr, model.param_cb("k"))
+    for name in ("LR", "likelihood", "likelihood-ratio", "profile"):
+        np.testing.assert_array_equal(model.param_cb("k", method=name), lr)
+        with pytest.raises(ValueError, match="available for k only"):
+            model.param_cb("alpha", method=name)
+    np.testing.assert_array_equal(
+        model.param_cb("alpha", method="WALD"), model.param_cb("alpha")
+    )
+    # cb and cb_at_usage: any case of "wald"; the others refused by name
+    for call in (
+        lambda m: model.cb([1000.0], method=m),
+        lambda m: model.cb_at_usage(500.0, rate=0.5, method=m),
+    ):
+        for name in ("WALD", "Wald"):
+            np.testing.assert_array_equal(call(name), call("wald"))
+        for name in ("profile", "Bootstrap"):
+            with pytest.raises(ValueError, match="Use method='wald'"):
+                call(name)

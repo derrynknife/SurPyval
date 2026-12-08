@@ -351,10 +351,16 @@ def probability_bounds(
         wald_undefined,
         warn_wald_undefined,
     )
-    from surpyval.utils.validation import alpha_ci_error, check_option
+    from surpyval.utils.validation import alpha_ci_error, check_bound_method
 
-    method = PROBABILITY_CB_METHODS[0] if method is None else method
-    check_option("method", method, PROBABILITY_CB_METHODS)
+    method = check_bound_method(
+        "param_cb of a probability model",
+        "",
+        method,
+        PROBABILITY_CB_METHODS,
+        bootstrap="the exact (Clopper-Pearson) interval of a count needs "
+        "no resampling",
+    )
     alpha, signs = bound_signs(alpha_ci, bound)
     if not 0 < alpha_ci < 1:
         raise alpha_ci_error(alpha_ci)

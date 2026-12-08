@@ -47,6 +47,45 @@ v0.33 (unreleased)
   default) and ``occupancy_se`` refuse there, naming it, as the sums
   have no closed-form standard error. ``method="lr"`` refuses on both
   clocks, saying why and what to use.
+- Every bound method the conformance suite sweeps takes ``method=``.
+  Each of ``"wald"``, ``"lr"`` and ``"bootstrap"`` either works or is
+  refused by name: a ``ValueError`` that names the model and the
+  method, says why the bound is not there and what to use instead
+  (``method="wald"``, or another method such as ``bootstrap_cb``), and
+  what it names works for that model. Asking a single-method bound for
+  another kind was a ``TypeError`` (an unexpected keyword). The 60
+  methods that gain the argument default to what they computed before,
+  so no result changes: ``"wald"`` for the delta-method and
+  normal-approximation bounds (the non-parametric ``cb``,
+  ``quantile_cb``, ``median_cb``, ``mean_cb`` and ``rmst``;
+  ``CompetingRisks.cb`` and ``rmtl``; the multi-state and panel
+  models' ``cb``, ``param_cb``, ``sojourn_cb`` and
+  ``length_of_stay_cb``; the recurrent models' ``cif_cb``, ``iif_cb``,
+  ``mcf_cb``, ``sf_cb``, ``param_cb`` and the cause-specific totals;
+  the wear processes' ``cb`` and ``param_cb``; ``RoystonParmar``,
+  ``JointModel``, ``LandmarkCox`` and ``RelativeSurvival``'s ``cb``;
+  ``remaining_faults_cb``; ``quantile_cb_at_usage``) and
+  ``"bootstrap"`` for the percentile bootstraps (``BuckleyJames`` and
+  ``QuantileRegression``; the destructive degradation model's ``cb``;
+  the panel-count ``mcf_cb``; ``kendall_tau_cb``; ``bootstrap_cb``;
+  ``CompetingRisks.cb`` of a model fitted to left- or interval-censored
+  rows). Where a method also takes ``bound_type``, ``method`` is the
+  kind of bound and ``bound_type`` the scale of the Wald interval. The
+  Bayesian credible intervals (``cri`` and the ``*_cri`` methods) and
+  ``predict_rul`` (a prediction interval) take no ``method``. A
+  conformance check holds every registered model to the rule.
+- One rule for the value of ``method`` on every bound method: ``None``
+  is the default, case does not matter, and ``"likelihood"``,
+  ``"likelihood-ratio"`` and ``"profile"`` mean ``"lr"``, as the
+  parametric and regression models' ``param_cb`` already read it.
+  ``"WALD"``, ``"Bootstrap"``, ``"LR"`` and the other spellings were
+  refused by the Cox, Cox-Aalen, Aalen, Andersen-Gill, Fine-Gray,
+  multi-state Cox, frailty, Jelinski-Moranda, rank AFT, Dabrowska,
+  equivalent-scale, excess hazard, discrete-time and binomial
+  regressions' bounds, and ``"profile"`` by the distributional
+  regression's ``param_cb`` with ``Z``; they now give the bound they
+  name. (The discrete growth models' bounds still take the exact
+  lower-case names.)
 - Misclassified states for panel data (a hidden Markov model, R
   ``msm``'s ``ematrix`` and ``initprobs``): ``PanelMultiState.fit`` and
   ``PanelMultiStateRegression.fit`` (and their ``fit_from_df``) take
@@ -120,6 +159,30 @@ v0.33 (unreleased)
   150 units seen at six visits with a way back (Weibull hazards,
   ``max_moves=3``) took over 25 minutes and 5 to 7 GB, and takes about 4
   minutes and 2.6 GB.
+- Refusals of a kind of bound say why and what to use, where they gave
+  only the list of values ``method`` takes: the copulas' ``cb``,
+  ``param_cb``, ``kendall_tau_cb`` and ``spearman_rho_cb``; ``iif_cb``
+  and ``mtbf_cb`` of the recurrent models; ``band``; the degradation
+  path model's ``cb`` (``"wald"`` names ``method="analytic"``, its
+  delta-method bound); ``PanelCountRegression.param_cb``
+  (``"bootstrap"`` names ``method="percentile"``, the percentile
+  bootstrap); ``param_cb`` of the renewal, frailty, Littlewood-Verrall,
+  equivalence, mixture and probability models;
+  ``CauseSpecificAndersenGill.cif_cb``; Dabrowska's ``cb``; the
+  equivalent-scale models' ``cb``. They name the model as it was
+  fitted (``KaplanMeier.cb``, ``CrowAMSAA.cif_cb``).
+- ``param_cb`` of a probability-plotting fit (``how="MPP"``) asked for
+  a Wald bound says the fit carries no covariance and names
+  ``method="bootstrap"`` and, for a family with pivotal bounds,
+  ``method="pivotal"``; it named nothing to use. Asked for no
+  ``method``, it says the default is refused (not "got 'wald'"), and
+  the values it lists include ``'pivotal'`` where that works.
+- The equivalent-scale models' ``cb`` and ``cb_at_usage``, Dabrowska's
+  ``cb``, the discrete-time and binomial regressions' ``cb`` and
+  ``param_cb``, and the distributional regression's ``param_cb`` with
+  ``Z`` refuse a kind of bound or an unknown value through the one
+  check of every bound method, naming the model and the method, why,
+  and what to use.
 - Gray's test (``gray_test``) still refuses delayed entry; its message
   now names ``FineGray.fit(..., tl=)`` with the groups as covariates,
   beside the cause-specific log-rank test.
@@ -161,6 +224,11 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``EquivalenceModel.param_cb(name, method="profile")`` (and
+  ``"likelihood"``, ``"likelihood-ratio"``, ``"LR"``) gave the Wald
+  bound: the value was compared with ``"lr"`` before it was read. It
+  gives the likelihood-ratio bound on ``k``, as ``method="lr"`` does,
+  and refuses it for the other parameters.
 - ``RoystonParmar.fit_from_df(frame, x_col=..., df=2)`` sets the spline's
   degrees of freedom, as ``fit(x, df=2)`` does; it raised a
   ``TypeError``, because the DataFrame argument is also named ``df``.
@@ -175,6 +243,13 @@ v0.33 (unreleased)
   additive hazards fit that cannot be approximated, now name the
   maximum-likelihood ``fit`` and its bounds, with what they named
   before (priors, a proportional hazards fit).
+- ``method=None`` on the plain parametric models' ``cb``,
+  ``quantile_cb``, ``mean_cb``, ``mrl_cb``, ``rmst_cb`` and ``cs_cb``
+  is the default method; it raised an ``AttributeError``.
+- An unknown ``method`` is refused by ``mean_cb`` and ``mrl_cb`` of a
+  limited-failure model and by ``cs_cb`` where no bound is searched
+  for; each returned its bounds (infinite, or the estimate) without
+  reading it.
 
 - Invalid input that raised another exception, or numpy's own message,
   is a ``ValueError`` naming the argument:

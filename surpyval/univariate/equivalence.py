@@ -126,6 +126,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     option_error,
 )
@@ -2108,7 +2109,16 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        method = "wald" if method is None else str(method).lower()
+        method = check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("wald", "lr"),
+            bootstrap=(
+                "a bootstrap is not built for it",
+                "method='wald' (the default), or method='lr' for k",
+            ),
+        )
         i = self._index(name)
         if method == "lr":
             if name != "k":
@@ -2117,8 +2127,6 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
                     f"default Wald bound for {name!r}."
                 )
             return self._k_lr_bound(alpha_ci, bound)
-        if method != "wald":
-            raise option_error("method", method, ("wald", "lr"))
         p_hat = float(self.params[i])
         var = float(self.covariance()[i, i])
         lower: float | None
@@ -2242,15 +2250,21 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             "reference": "0.5 chi2(0) + 0.5 chi2(1)",
         }
 
-    def _check_cb(self, method: Any, on: str) -> None:
-        if method not in (None, "wald", "Wald"):
-            raise ValueError(
-                f"method={method!r}: the bounds of an equivalent-scale "
-                "model are Wald (delta-method) bounds, which carry the "
-                "uncertainty of k and the distribution together. A "
-                "likelihood-ratio or bootstrap bound of the distribution "
-                "alone would hold k fixed and be too narrow."
-            )
+    def _check_cb(self, method: Any, on: str, name: str) -> None:
+        alone = (
+            "the bounds of an equivalent-scale model are Wald "
+            "(delta-method) bounds, which carry the uncertainty of k and "
+            "the distribution together, and a {} bound of the distribution "
+            "alone would hold k fixed and be too narrow"
+        )
+        check_bound_method(
+            self,
+            name,
+            method,
+            ("wald",),
+            lr=alone.format("likelihood-ratio"),
+            bootstrap=alone.format("bootstrap"),
+        )
         if on not in _CB_ON:
             raise option_error("on", on, _CB_ON)
 
@@ -2316,7 +2330,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        self._check_cb(method, on)
+        self._check_cb(method, on, "cb")
         xb = np.asarray(x, dtype=float)
         flat = xb.ravel()
         if flat.size == 0:
@@ -2352,7 +2366,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        self._check_cb(method, on)
+        self._check_cb(method, on, "cb_at_usage")
         tb, rb, shape = _broadcast(x, rate)
         if tb.size == 0:
             return np.empty(shape + ((2,) if bound == "two-sided" else ()))
@@ -2367,6 +2381,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         rate: npt.ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> Any:
         """
         Wald bounds on the B-life along a usage path,
@@ -2374,6 +2389,12 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         fraction ``p`` of units used at ``rate`` have failed. The bound
         is formed on the log of the life, by the delta method over every
         parameter (``k`` included), so it stays positive.
+
+        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
+        offered) is the delta-method (normal-approximation) interval described
+        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
+        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
+        ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -2386,6 +2407,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         >>> model.quantile_cb_at_usage(0.1, rate=0.1).round(0)
         array([273., 356.])
         """
+        check_bound_method(self, "quantile_cb_at_usage", method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         cov = self.covariance()

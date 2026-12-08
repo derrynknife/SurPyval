@@ -43,7 +43,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
-from surpyval.utils.validation import check_alpha_ci
+from surpyval.utils.validation import check_alpha_ci, check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
@@ -723,7 +723,7 @@ class BinomialRegressionModel(SerialisableMixin):
             )
         rows, shape = self._rows(Z)
         lo, hi = self._eta_bounds(
-            self._a(rows), alpha_ci, bound, method, n_boot, random_state
+            self._a(rows), alpha_ci, bound, method, n_boot, random_state, "cb"
         )
         lo, hi = _shaped(lo, shape), _shaped(hi, shape)
         if on == "linear_predictor":
@@ -794,6 +794,7 @@ class BinomialRegressionModel(SerialisableMixin):
             method,
             n_boot,
             random_state,
+            "param_cb",
         )
         return _pick((lo[0], hi[0]), bound)
 
@@ -805,19 +806,17 @@ class BinomialRegressionModel(SerialisableMixin):
         method: str,
         n_boot: int,
         random_state: Any,
+        name: str,
     ) -> tuple[npt.NDArray, npt.NDArray]:
         """Lower and upper bounds on each linear function ``A @ bs``
         (one-sided at ``alpha_ci``, or two-sided at ``alpha_ci / 2`` a
-        side)."""
+        side), for the bound method ``name``."""
         from scipy import stats
 
         check_alpha_ci(alpha_ci)
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
-        if method not in _CB_METHODS:
-            raise ValueError(
-                f"method must be one of {_CB_METHODS}, got {method!r}."
-            )
+        method = check_bound_method(self, name, method, _CB_METHODS)
         tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
         q = float(stats.norm.ppf(1.0 - tail))
         value = A @ self._bs

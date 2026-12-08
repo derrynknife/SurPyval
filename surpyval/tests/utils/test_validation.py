@@ -17,7 +17,12 @@ import pytest
 import surpyval as sp
 from surpyval.tests.conformance.registry import CASE_BY_NAME, fitted
 from surpyval.utils.validation import (
+    BOUND_METHODS,
     BOUNDS,
+    NO_LIKELIHOOD,
+    bound_owner,
+    canonical_bound_method,
+    check_bound_method,
     check_option,
     format_options,
     option_error,
@@ -433,3 +438,228 @@ def test_issue_1602_late_entry_names_text_times():
             tl=[0, 0, 2.5, 0, 0, 0],
             event="a",
         )
+
+
+# ---------------------------------------------------------------------------
+# check_bound_method: every bound method's ``method=`` (the strict bounds
+# rule): each of 'wald', 'lr' and 'bootstrap' is offered or refused by name
+# ---------------------------------------------------------------------------
+class _Model:
+    pass
+
+
+class _Labelled:
+    _bound_label = "KaplanMeier"
+
+
+def _refusal(*args, **kwargs):
+    with pytest.raises(ValueError) as err:
+        check_bound_method(*args, **kwargs)
+    return str(err.value)
+
+
+def test_check_bound_method_returns_the_offered_method():
+    assert check_bound_method(_Model(), "cb", "wald") == "wald"
+    for how in BOUND_METHODS:
+        assert check_bound_method(_Model(), "cb", how, BOUND_METHODS) == how
+    assert check_bound_method("M", "cb", "bootstrap", ("bootstrap",)) == (
+        "bootstrap"
+    )
+
+
+def test_check_bound_method_one_rule_for_the_value():
+    # None is the default (the first offered), case does not matter, and
+    # the other names of 'lr' mean it: one rule on every bound method.
+    assert check_bound_method("M", "cb", None) == "wald"
+    assert check_bound_method("M", "cb", None, ("bootstrap", "wald")) == (
+        "bootstrap"
+    )
+    assert check_bound_method("M", "cb", "Wald") == "wald"
+    assert check_bound_method("M", "cb", "BOOTSTRAP", BOUND_METHODS) == (
+        "bootstrap"
+    )
+    for alias in ("LR", "likelihood", "Likelihood-Ratio", "profile"):
+        assert check_bound_method("M", "cb", alias, ("wald", "lr")) == "lr"
+        # ... and are refused as 'lr' where it is not offered
+        assert "has no likelihood-ratio bound" in _refusal("M", "cb", alias)
+    # a method's other values are spelt as it offers them
+    assert check_bound_method(
+        "M", "band", "Nair", ("hall-wellner", "nair")
+    ) == ("nair")
+    assert canonical_bound_method(3, ("wald",)) == 3
+
+
+def test_check_bound_method_refuses_by_name_with_the_default_reason():
+    # No reason given: the bound is not built, and the default (the first
+    # offered) is what to use. The model is named by its class.
+    assert _refusal(_Model(), "cb", "lr") == (
+        "'method' must be 'wald'; got 'lr'. _Model.cb has no "
+        "likelihood-ratio bound: a likelihood-ratio search is not built "
+        "for it. Use method='wald' (the default)."
+    ).replace("_Model", "Model")
+    assert _refusal("Fit", "cif_cb", "bootstrap") == (
+        "'method' must be 'wald'; got 'bootstrap'. Fit.cif_cb has no "
+        "bootstrap bound: a bootstrap is not built for it. Use "
+        "method='wald' (the default)."
+    )
+    assert _refusal("Fit", "param_cb", "wald", ("bootstrap", "lr")) == (
+        "'method' must be one of 'bootstrap' or 'lr'; got 'wald'. "
+        "Fit.param_cb has no Wald bound: a variance of the estimate is not "
+        "built for it. Use method='bootstrap' (the default)."
+    )
+
+
+def test_check_bound_method_names_the_model_the_user_fitted():
+    # A model that says what it is called is called that; a class is
+    # named without the underscore of an internal one; a name alone is
+    # used where the bound is not a model's method.
+    assert "KaplanMeier.cb has no" in _refusal(_Labelled(), "cb", "lr")
+    assert bound_owner(_Model()) == "Model"
+    assert bound_owner("Weibull") == "Weibull"
+    assert "param_cb of a count has no bootstrap bound" in _refusal(
+        "param_cb of a count", "", "bootstrap"
+    )
+    x = [1.0, 2.0, 3.0, 4.0, 5.0]
+    assert bound_owner(sp.KaplanMeier.fit(x)) == "KaplanMeier"
+    assert bound_owner(sp.NelsonAalen.fit(x)) == "NelsonAalen"
+    assert bound_owner(sp.CrowAMSAA.fit(x)) == "CrowAMSAA"
+
+
+def test_check_bound_method_takes_a_reason_and_an_alternative():
+    # A clause alone keeps the default alternative; a pair names another.
+    message = _refusal("KaplanMeier", "cb", "lr", lr=NO_LIKELIHOOD)
+    assert message == (
+        "'method' must be 'wald'; got 'lr'. KaplanMeier.cb has no "
+        f"likelihood-ratio bound: {NO_LIKELIHOOD}. Use method='wald' (the "
+        "default)."
+    )
+    message = _refusal(
+        "KaplanMeier",
+        "cb",
+        "bootstrap",
+        lr=NO_LIKELIHOOD,
+        bootstrap=("it is a method of its own", "bootstrap_cb(x)"),
+    )
+    assert message == (
+        "'method' must be 'wald'; got 'bootstrap'. KaplanMeier.cb has no "
+        "bootstrap bound: it is a method of its own. Use bootstrap_cb(x)."
+    )
+
+
+@pytest.mark.parametrize("value", ["exact", "", 1, ["wald"]])
+def test_check_bound_method_refuses_any_other_value(value):
+    # Not a kind of bound: the three kinds, and those this method offers.
+    message = _refusal("M", "cb", value, ("wald", "lr"), bootstrap="y")
+    assert message == (
+        f"'method' must be one of 'wald' or 'lr'; got {value!r}. A bound "
+        "is 'wald', 'lr' or 'bootstrap' (None is the default, and case "
+        "does not matter); M.cb offers 'wald' and 'lr'."
+    )
+
+
+def test_check_bound_method_every_refusal_names_method_and_what_to_use():
+    for offered in (("wald",), ("bootstrap",), ("wald", "lr")):
+        for how in BOUND_METHODS:
+            if how in offered:
+                continue
+            message = _refusal("M", "cb", how, offered)
+            assert message.startswith("'method' must be ")
+            assert "M.cb has no " in message
+            assert f"Use method={offered[0]!r} (the default)." in message
+
+
+# The states in which the usual alternative is itself refused: the
+# refusal names one that works, or the state's own refusal comes first.
+def _raises(call):
+    with pytest.raises(ValueError) as err:
+        call()
+    return str(err.value)
+
+
+def test_a_refusal_names_an_alternative_that_works_in_the_models_state():
+    x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    plain = sp.KaplanMeier.fit(x)
+    with pytest.warns(UserWarning, match="effective sample size"):
+        weighted = sp.KaplanMeier.fit(x, w=[1, 2, 1, 2, 1, 2.0])
+    # the survival function of a model with its data: bootstrap_cb
+    assert "Use bootstrap_cb(x)." in _raises(
+        lambda: plain.cb(3.0, method="bootstrap")
+    )
+    assert np.all(np.isfinite(plain.bootstrap_cb(3.0, random_state=1)))
+    # ... and bootstrap_cb names cb(x) for the Wald bound, which is there
+    assert "Use cb(x)" in _raises(
+        lambda: plain.bootstrap_cb(3.0, method="wald")
+    )
+    assert np.all(np.isfinite(plain.cb(3.0)))
+    # bootstrap_cb bounds sf only, and refuses weights: the Wald bound
+    for model, on in ((plain, "Hf"), (weighted, "sf")):
+        message = _raises(lambda: model.cb(3.0, on=on, method="bootstrap"))
+        assert "bootstrap_cb(x)" not in message
+        assert message.endswith("Use method='wald' (the default).")
+        assert np.all(np.isfinite(model.cb(3.0, on=on)))
+    # a weighted fit has no bootstrap_cb, whatever method it is asked for
+    message = _raises(lambda: weighted.bootstrap_cb(3.0, method="lr"))
+    assert "not available for a fit with weights" in message
+    assert "Use cb()" in message
+    # a model with no likelihood says so before naming a Wald bound
+    built = sp.CrowAMSAA.from_params(list(sp.CrowAMSAA.fit(x).params))
+    for call in (
+        lambda: built.cif_cb(10.0, method="lr"),
+        lambda: built.iif_cb(10.0, method="lr"),
+        lambda: built.param_cb("alpha", method="bootstrap"),
+    ):
+        assert "Likelihood inference is only available" in _raises(call)
+
+
+def test_method_none_and_case_on_the_parametric_models():
+    # method=None was an AttributeError on cb, quantile_cb and the rest.
+    model = sp.Weibull.fit([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])
+    for call in (
+        lambda m: model.cb(3.0, method=m),
+        lambda m: model.quantile_cb(0.5, method=m),
+        lambda m: model.mean_cb(method=m),
+        lambda m: model.param_cb("alpha", method=m),
+        lambda m: model.rmst_cb(5.0, method=m),
+        lambda m: model.mrl_cb(2.0, method=m),
+    ):
+        np.testing.assert_array_equal(call(None), call("wald"))
+        np.testing.assert_array_equal(call("Wald"), call("wald"))
+
+
+def test_a_probability_plot_fit_names_the_bounds_its_parameters_have():
+    x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]
+    weibull = sp.Weibull.fit(x, how="MPP")
+    message = _raises(lambda: weibull.param_cb("alpha", method="wald"))
+    assert message == (
+        "'method' must be one of 'bootstrap' or 'pivotal'; got 'wald'. "
+        "Weibull.param_cb has no Wald bound: a probability-plotting fit "
+        "(how='MPP') carries no parameter covariance. Use "
+        "method='bootstrap' or method='pivotal'."
+    )
+    # asked for nothing, it does not say "got 'wald'"
+    message = _raises(lambda: weibull.param_cb("alpha"))
+    assert message == (
+        "Weibull.param_cb has no default bound here: the default, "
+        "method='wald', is refused, as a probability-plotting fit "
+        "(how='MPP') carries no parameter covariance. Use "
+        "method='bootstrap' or method='pivotal'."
+    )
+    # both are there
+    for kwargs in (
+        dict(method="bootstrap", n_boot=5, random_state=0),
+        dict(method="pivotal", random_state=0),
+    ):
+        assert np.all(np.isfinite(weibull.param_cb("alpha", **kwargs)))
+    # ... and the pivotal bound is named only for a family that has it
+    rayleigh = sp.Rayleigh.fit(x, how="MPP")
+    name = rayleigh.dist.parameter_names[0]
+    message = _raises(lambda: rayleigh.param_cb(name))
+    assert message.endswith("Use method='bootstrap'.")
+    assert "pivotal" not in message
+    assert np.all(
+        np.isfinite(
+            rayleigh.param_cb(
+                name, method="bootstrap", n_boot=5, random_state=0
+            )
+        )
+    )

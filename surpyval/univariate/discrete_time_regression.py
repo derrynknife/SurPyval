@@ -61,7 +61,7 @@ from surpyval.univariate.binomial_regression import (
     wald_summary,
 )
 from surpyval.utils.shapes import numeric_array
-from surpyval.utils.validation import check_alpha_ci
+from surpyval.utils.validation import check_alpha_ci, check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
@@ -1034,10 +1034,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         check_alpha_ci(alpha_ci)
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
-        if method not in _CB_METHODS:
-            raise ValueError(
-                f"method must be one of {_CB_METHODS}, got {method!r}."
-            )
+        method = check_bound_method(self, "cb", method, _CB_METHODS)
         k, zs, shaped = self._query(x, Z)
         with np.errstate(invalid="ignore"):
             kk = np.where(np.isnan(k), np.nan, np.floor(k))
@@ -1275,10 +1272,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         check_alpha_ci(alpha_ci)
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
-        if method not in _CB_METHODS:
-            raise ValueError(
-                f"method must be one of {_CB_METHODS}, got {method!r}."
-            )
+        method = check_bound_method(self, "param_cb", method, _CB_METHODS)
         if np.isnan(self.params[index]):
             nan = np.float64(np.nan)
             return np.array([nan, nan]) if bound == "two-sided" else nan

@@ -39,6 +39,7 @@ from surpyval.utils.shapes import (
     keeps_query_shape,
 )
 from surpyval.utils.units import label_axes
+from surpyval.utils.validation import check_bound_method
 
 from ._tvc_evaluation import TVCEvaluationMixin, refuse_schedule
 
@@ -586,6 +587,7 @@ class ProportionalIntensityModel(
         Z: ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """
         Confidence bounds on the fitted CIF at ``x`` for covariates ``Z``,
@@ -609,6 +611,12 @@ class ProportionalIntensityModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -616,6 +624,8 @@ class ProportionalIntensityModel(
         numpy array
             The confidence bounds on the CIF.
         """
+        self._check_inference()
+        check_bound_method(self, "cif_cb", method)
         return self._delta_cb("cif", x, Z, alpha_ci, bound)
 
     @keeps_query_shape
@@ -625,6 +635,7 @@ class ProportionalIntensityModel(
         Z: ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """
         Confidence bounds on the fitted intensity (``iif``) at ``x`` for
@@ -644,6 +655,12 @@ class ProportionalIntensityModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -665,6 +682,8 @@ class ProportionalIntensityModel(
         >>> bool(cb[0] < model.iif(10.0, [1.0]) < cb[1])
         True
         """
+        self._check_inference()
+        check_bound_method(self, "iif_cb", method)
         return self._delta_cb("iif", x, Z, alpha_ci, bound)
 
     def _delta_cb(

@@ -65,6 +65,7 @@ from surpyval.utils.validation import (
     CB_ON,
     alpha_ci_error,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     no_covariance_error,
     option_error,
@@ -2016,6 +2017,7 @@ class Parametric(
         probability_cb = getattr(self.dist, "_probability_cb", None)
         if probability_cb is not None:
             return probability_cb(self, name, alpha_ci, bound, method)
+        asked = method
         if method is None:
             method = "wald"
         if self._is_pivotal(method):
@@ -2028,7 +2030,7 @@ class Parametric(
         self._refuse_weighted_method(method, bootstrap=True)
         if self._is_lr(method, bootstrap=True):
             return self._param_cb_lr(name, alpha_ci, bound)
-        if method.lower() == "bootstrap":
+        if str(method or "wald").lower() == "bootstrap":
             check_option("bound", bound, BOUNDS)
             if not 0 < alpha_ci < 1:
                 raise alpha_ci_error(alpha_ci)
@@ -2038,6 +2040,34 @@ class Parametric(
                 self, name, alpha_ci, bound, n_boot, random_state
             )
 
+        if self.method == "MPP":
+            # A probability-plotting fit has no Wald bound: name the
+            # bounds its parameters do have (it said only that the model
+            # carries no covariance).
+            from ._pivotal import PIVOTAL_FAMILIES
+
+            offered: tuple[str, ...] = ("bootstrap",)
+            if self.dist.name in PIVOTAL_FAMILIES and not self.offset:
+                offered += ("pivotal",)
+            use = " or ".join(f"method={m!r}" for m in offered)
+            why = (
+                "a probability-plotting fit (how='MPP') carries no "
+                "parameter covariance"
+            )
+            if asked is None:
+                # (the default, method='wald', is the bound refused)
+                raise ValueError(
+                    f"{self.dist.name}.param_cb has no default bound here: "
+                    f"the default, method='wald', is refused, as {why}. "
+                    f"Use {use}."
+                )
+            check_bound_method(
+                str(self.dist.name),
+                "param_cb",
+                asked,
+                offered,
+                wald=(why, use),
+            )
         is_core, idx = self._resolve_param_name(name)
         if is_core:
             self._warn_offset_wald("param_cb")
@@ -3007,6 +3037,8 @@ class Parametric(
         self._refuse_bootstrap_summary("cs_cb", method, "cs(x, given)")
         self._refuse_hr_bound("cs_cb", method)
         self._refuse_weighted_method(method)
+        # (the name is checked whether or not any bound is searched for)
+        self._is_lr(method)
         xs, gs = np.broadcast_arrays(
             np.asarray(x, dtype=float), np.asarray(given, dtype=float)
         )
@@ -3783,7 +3815,7 @@ class Parametric(
         self._refuse_weighted_method(method, bootstrap=True)
         if self._is_lr(method, bootstrap=True):
             return self._cb_lr(t, on, alpha_ci, bound)
-        if method.lower() == "bootstrap":
+        if str(method or "wald").lower() == "bootstrap":
             if not 0 < alpha_ci < 1:
                 raise alpha_ci_error(alpha_ci)
             from . import _bootstrap
@@ -3972,7 +4004,7 @@ class Parametric(
         self._refuse_weighted_method(method, bootstrap=True)
         if self._is_lr(method, bootstrap=True):
             return self._lr_summary("qf", probs, alpha_ci, bound)
-        if method.lower() == "bootstrap":
+        if str(method or "wald").lower() == "bootstrap":
             from . import _bootstrap
 
             return _bootstrap.quantile_cb_bootstrap(
@@ -4046,6 +4078,8 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         self._check_summary_cb(alpha_ci, bound, "mean_cb")
         self._refuse_bootstrap_summary("mean_cb", method, "mean()")
+        # (the name is checked before the infinite mean returns)
+        self._is_lr(method)
         if self.lfp_p < 1:
             # A fraction 1 - p never fails: E[T] is infinite (#404).
             inf = np.inf
@@ -4200,6 +4234,8 @@ class Parametric(
         """
         check_alpha_ci(alpha_ci)
         self._check_summary_cb(alpha_ci, bound, "mrl_cb")
+        # (the name is checked whether or not any bound is finite)
+        self._is_lr(method, bootstrap=True)
         t = np.atleast_1d(np.asarray(x, dtype=float))
         value = np.asarray(self.mrl(t), dtype=float)
         out = np.repeat(value[:, None], 2 if bound == "two-sided" else 1, 1)
@@ -4216,7 +4252,7 @@ class Parametric(
                 found = self._lr_summary(
                     "mrl", t[ok], alpha_ci, bound, scale=log_scale
                 )
-            elif method.lower() == "bootstrap":
+            elif str(method or "wald").lower() == "bootstrap":
                 from . import _bootstrap
 
                 found = _bootstrap.mrl_cb_bootstrap(
@@ -4541,7 +4577,7 @@ class Parametric(
                         scale=self._rmst_scale(float(tau_i)),
                     )
                     out[i] = onp.ravel(found)
-        elif method.lower() == "bootstrap":
+        elif str(method or "wald").lower() == "bootstrap":
             from . import _bootstrap
 
             out = _bootstrap.rmst_cb_bootstrap(
@@ -4691,7 +4727,7 @@ class Parametric(
             return
         from surpyval.utils.weights import refuse_bootstrap, refuse_lr
 
-        m = method.lower()
+        m = str(method or "wald").lower()
         if m in ("lr", "likelihood", "likelihood-ratio", "profile"):
             raise refuse_lr()
         if m == "bootstrap" and not bootstrap:
@@ -4740,7 +4776,7 @@ class Parametric(
         """Whether ``method`` asks for the likelihood-ratio bound;
         ``"wald"`` (and, where the caller has it, ``"bootstrap"``) is not,
         and anything else is refused."""
-        m = method.lower()
+        m = str(method or "wald").lower()
         if m in ("lr", "likelihood", "likelihood-ratio", "profile"):
             return True
         if m == "bootstrap" and bootstrap:

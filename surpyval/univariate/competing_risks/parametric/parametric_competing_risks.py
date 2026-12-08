@@ -91,6 +91,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     no_covariance_error,
     unknown_cause_error,
@@ -1788,7 +1789,11 @@ class ParametricCompetingRisks(
         return mu, max(var, 0.0)
 
     def rmtl(
-        self, event: Any, tau: float | None = None, alpha_ci: float = 0.05
+        self,
+        event: Any,
+        tau: float | None = None,
+        alpha_ci: float = 0.05,
+        method: str = "wald",
     ) -> dict:
         r"""
         Restricted mean time lost to cause ``event`` up to ``tau``, with
@@ -1815,6 +1820,12 @@ class ParametricCompetingRisks(
             extrapolate.
         alpha_ci : scalar, optional
             Significance level for the interval (default 0.05).
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1841,6 +1852,7 @@ class ParametricCompetingRisks(
         >>> print(round(res["rmtl"], 4), round(res["se"], 4))
         2.0452 0.7458
         """
+        check_bound_method(self, "rmtl", method)
         check_alpha_ci(alpha_ci)
         if tau is None:
             tau = self._rmtl_default_tau("rmtl")

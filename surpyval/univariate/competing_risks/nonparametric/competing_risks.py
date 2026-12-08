@@ -65,7 +65,9 @@ from surpyval.utils.units import axis_label, takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
     FG_BASELINE_OPTIONS,
+    NO_LIKELIHOOD,
     check_alpha_ci,
+    check_bound_method,
     check_option,
 )
 
@@ -546,6 +548,7 @@ class CompetingRisks(SerialisableMixin):
         bound_type: str = "log-log",
         n_boot: int | None = None,
         random_state: Any = None,
+        method: str = "wald",
     ) -> npt.NDArray:
         r"""
         Pointwise confidence bounds on the cumulative incidence of cause
@@ -608,6 +611,15 @@ class CompetingRisks(SerialisableMixin):
             to left- or interval-censored rows (``estimator == "NPMLE"``,
             whose bounds are the case bootstrap's); the Aalen-Johansen
             bounds above are not resampled and refuse them.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the normal-approximation interval on the scale ``bound_type`` gives
+            (``method`` is the kind of bound, ``bound_type`` the scale of this
+            one). ``'lr'`` (the estimate is non-parametric, with no likelihood
+            to profile) and ``'bootstrap'`` (the Aalen-Johansen bounds are not
+            resampled (the bootstrap is that of a model fitted to left- or
+            interval-censored rows)) are refused, with a ``ValueError`` that
+            says what to use instead.
 
         Returns
         -------
@@ -673,6 +685,15 @@ class CompetingRisks(SerialisableMixin):
         >>> model.cb(5, on='sf').round(4)
         array([0.2551, 0.8311])
         """
+        check_bound_method(
+            self,
+            "cb",
+            method,
+            lr=NO_LIKELIHOOD,
+            bootstrap="the Aalen-Johansen bounds are not resampled (the "
+            "bootstrap is that of a model fitted to left- or "
+            "interval-censored rows)",
+        )
         _refuse_bootstrap_options(n_boot, random_state)
         check_alpha_ci(alpha_ci)
         check_option(
@@ -816,7 +837,11 @@ class CompetingRisks(SerialisableMixin):
         )
 
     def rmtl(
-        self, event: Any, tau: float | None = None, alpha_ci: float = 0.05
+        self,
+        event: Any,
+        tau: float | None = None,
+        alpha_ci: float = 0.05,
+        method: str = "wald",
     ) -> dict:
         r"""
         Restricted mean time lost to cause ``event`` up to ``tau``, with
@@ -853,6 +878,12 @@ class CompetingRisks(SerialisableMixin):
             refuses it.
         alpha_ci : scalar, optional
             Significance level for the interval (default 0.05).
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (the estimate is non-parametric, with no likelihood to
+            profile) and ``'bootstrap'`` (a bootstrap is not built for it) are
+            refused, with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -893,6 +924,7 @@ class CompetingRisks(SerialisableMixin):
         surpyval.rmtl_diff : compare the time lost to a cause between two
             groups.
         """
+        check_bound_method(self, "rmtl", method, lr=NO_LIKELIHOOD)
         check_alpha_ci(alpha_ci)
         if tau is None:
             tau = self._rmtl_default_tau("rmtl")
