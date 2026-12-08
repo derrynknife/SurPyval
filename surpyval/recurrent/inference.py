@@ -14,7 +14,7 @@ from surpyval.univariate.information_criteria import (
 )
 from surpyval.utils.linalg import scale_free_hessian, wald_bound_on_support
 from surpyval.utils.model_data import event_data
-from surpyval.utils.validation import alpha_ci_error
+from surpyval.utils.validation import alpha_ci_error, check_bound_method
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 
 
@@ -327,6 +327,7 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """
         Confidence bound(s) on a fitted parameter, mirroring the univariate
@@ -347,6 +348,12 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
             The total tail probability of the bound(s). Default is 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are returned as ``[lower, upper]``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -354,8 +361,9 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
         numpy array
             The confidence bound(s) on the parameter.
         """
-        check_alpha_ci(alpha_ci)
         self._check_inference()
+        check_bound_method(self, "param_cb", method)
+        check_alpha_ci(alpha_ci)
         names = self.parameter_names
         if name not in names:
             raise ValueError(

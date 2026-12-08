@@ -90,6 +90,7 @@ from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
+    canonical_bound_method,
     check_alpha_ci,
     check_option,
     warn_outside_unit_interval,
@@ -167,6 +168,7 @@ def _interval(x: npt.NDArray, cuts: npt.NDArray) -> npt.NDArray:
 
 def _check_method(method: Any) -> None:
     """Refuse a bound the model does not have, saying what to use."""
+    method = canonical_bound_method(method, ("wald",))
     if method in ("lr", "bootstrap"):
         raise ValueError(
             f"method={method!r} is not built for the excess hazard model "

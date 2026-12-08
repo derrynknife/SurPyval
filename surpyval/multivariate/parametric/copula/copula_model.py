@@ -26,6 +26,7 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     no_covariance_error,
 )
@@ -55,6 +56,7 @@ _CB_ON = ("sf", "R", "ff", "F")
 # The bounds' methods: the Wald (delta-method) bound from the covariance,
 # and the percentile interval of the case bootstrap.
 _CB_METHODS = ("wald", "bootstrap")
+_BOOT = "method='bootstrap'"
 # The dependence measures with a bound.
 _MEASURES = {"kendall_tau": "Kendall's tau", "spearman_rho": "Spearman's rho"}
 
@@ -647,7 +649,7 @@ class CopulaModel(
         array([1.896, 2.774])
         """
         check_alpha_ci(alpha_ci)
-        check_option("method", method, _CB_METHODS)
+        method = check_bound_method(self, "param_cb", method, _CB_METHODS)
         check_option("bound", bound, BOUNDS)
         names = self.parameter_names
         if name not in names:
@@ -767,7 +769,22 @@ class CopulaModel(
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
-        check_option("method", method, _CB_METHODS)
+        # (with a non-parametric margin the Wald bound is refused below,
+        # so a refusal here names the bootstrap)
+        stepped = self.k is not None and any(
+            not hasattr(m, "dist") for m in self.margins
+        )
+        method = check_bound_method(
+            self,
+            "cb",
+            method,
+            _CB_METHODS,
+            lr=(
+                ("a likelihood-ratio search is not built for it", _BOOT)
+                if stepped
+                else None
+            ),
+        )
         x = onp.atleast_2d(onp.asarray(x, dtype=float))
         if x.shape[1] != len(self.margins):
             raise ValueError(
@@ -995,7 +1012,7 @@ class CopulaModel(
     ) -> npt.NDArray:
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        check_option("method", method, _CB_METHODS)
+        method = check_bound_method(self, measure + "_cb", method, _CB_METHODS)
         at = getattr(self.copula, measure)
         value = onp.asarray(at(*self.params), dtype=float)
         if value.ndim:

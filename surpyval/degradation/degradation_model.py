@@ -37,6 +37,7 @@ from surpyval.utils.validation import (
     BOUNDS,
     alpha_ci_error,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     warn_outside_unit_interval,
 )
@@ -1870,7 +1871,17 @@ class DegradationModel(SerialisableMixin):
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
-        check_option("method", method, ("analytic", "bootstrap"))
+        method = check_bound_method(
+            self,
+            "cb",
+            method,
+            ("analytic", "bootstrap"),
+            wald="its delta-method bound is the one called 'analytic' here",
+            lr=(
+                "a likelihood-ratio search is not built for it",
+                "method='analytic' (the default) or method='bootstrap'",
+            ),
+        )
         if self._is_clock:
             self._clock(Z)  # validates the stress
             Z = self._covariates(Z)
