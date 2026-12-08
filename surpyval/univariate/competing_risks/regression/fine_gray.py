@@ -101,6 +101,7 @@ from surpyval.univariate.regression._aliasing import (
     expand,
     warn_aliased,
 )
+from surpyval.univariate.regression._bootstrap import resampled_counts
 from surpyval.univariate.regression._fit_skeleton import (
     LOG_MAX,
     baseline_at_origin_error,
@@ -2936,7 +2937,7 @@ class FineGrayModel(
         Z_rows = np.asarray(data["Z"], dtype=float)
         draws, failed = [], 0
         for _ in range(n_boot):
-            n_new = _resampled_counts(counts, cluster, rng)
+            n_new = resampled_counts(counts, cluster, rng)
             keep = n_new > 0
             try:
                 with ignoring_warnings():
@@ -3079,29 +3080,6 @@ def _bootstrap_refit(
     model = FineGrayModel(fit)
     model.maximum = _warn_if_monotone([fit])
     return model
-
-
-def _resampled_counts(
-    counts: npt.NDArray, cluster: npt.NDArray | None, rng: Any
-) -> npt.NDArray:
-    """Each row's count in one case-bootstrap resample: the ``sum(counts)``
-    units drawn with replacement (a row counted ``n`` is ``n`` units), or,
-    with clusters, the clusters drawn with replacement, each bringing
-    all its rows."""
-    if cluster is None:
-        # Drawn by unit, so that a row counted n resamples as n rows do.
-        ends = np.cumsum(counts)
-        units = int(ends[-1])
-        drawn = np.searchsorted(
-            ends, rng.integers(0, units, size=units), side="right"
-        )
-        return np.bincount(drawn, minlength=counts.size)
-    codes = np.asarray(cluster, dtype=int)
-    clusters = int(codes.max()) + 1
-    times = np.bincount(
-        rng.integers(0, clusters, size=clusters), minlength=clusters
-    )
-    return counts * times[codes]
 
 
 def _code_of(refit: FineGrayModel, code: int) -> Any:
