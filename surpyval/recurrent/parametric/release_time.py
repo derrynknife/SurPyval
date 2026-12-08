@@ -27,7 +27,7 @@ from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import event_data
 from surpyval.utils.rng import as_generator
-from surpyval.utils.validation import BOUNDS, check_option
+from surpyval.utils.validation import BOUNDS, check_bound_method, check_option
 from surpyval.utils.warnings import ignoring_warnings
 
 from .growth_answers import NeverReached, last_time_above
@@ -425,7 +425,9 @@ class ReleaseTimeMixin:
         ...                       n_boot=50, random_state=1).round(1)
         array([54.9, 79.9])
         """
-        check_option("method", method, ("wald", "bootstrap"))
+        method = check_bound_method(
+            self, "release_time_cb", method, ("wald", "bootstrap")
+        )
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         plan = self._release_plan(

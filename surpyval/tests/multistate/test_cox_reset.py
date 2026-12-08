@@ -413,6 +413,27 @@ def test_bootstrap_bounds(id_model):
     assert np.all(np.isnan(past))
 
 
+def test_method_none_is_the_default_which_the_reset_clock_refuses(id_model):
+    # None is the default, "wald", refused on the reset clock as when
+    # method is left out: never a bootstrap the caller did not ask for.
+    kw = dict(from_state="healthy", n_boot=5, random_state=0)
+    for method in (None, "wald", "WALD"):
+        with pytest.raises(ValueError) as refused:
+            id_model.cb(3.0, [1.0], "ill", method=method, **kw)
+        message = str(refused.value)
+        assert "no Wald bound" in message and "method='bootstrap'" in message
+    with pytest.raises(ValueError) as left_out:
+        id_model.cb(3.0, [1.0], "ill", **kw)
+    with pytest.raises(ValueError) as none:
+        id_model.cb(3.0, [1.0], "ill", method=None, **kw)
+    assert str(none.value) == str(left_out.value)
+    # the bootstrap, asked for in any case
+    np.testing.assert_array_equal(
+        id_model.cb(3.0, [1.0], "ill", method="Bootstrap", **kw),
+        id_model.cb(3.0, [1.0], "ill", method="bootstrap", **kw),
+    )
+
+
 @pytest.mark.filterwarnings(OVER)
 def test_bootstrap_bounds_on_the_forward_clock_are_near_the_wald(id_data):
     d = id_data
