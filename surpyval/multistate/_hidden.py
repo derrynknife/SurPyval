@@ -20,6 +20,8 @@ forward algorithm) is in :mod:`surpyval.multistate.panel`.
 
 from __future__ import annotations
 
+import decimal
+import numbers
 from typing import Any
 
 import numpy as np
@@ -58,9 +60,10 @@ def _state(tm: TransitionMatrix, state: Any, argument: str) -> int:
 
 
 def _probability(value: Any, what: str) -> float:
-    # a number only: not a string that reads as one, nor True or False
+    # a real number of any kind (a Fraction or a Decimal too): not a
+    # string that reads as one, nor True or False
     if isinstance(value, (bool, np.bool_)) or not isinstance(
-        value, (int, float, np.integer, np.floating)
+        value, (numbers.Real, decimal.Decimal)
     ):
         p = np.nan
     else:
@@ -101,7 +104,11 @@ def check_misclassification(
     pairs: list = []
     values = []
     for pair, value in items:
-        if not isinstance(pair, (tuple, list, np.ndarray)) or len(pair) != 2:
+        if (
+            not isinstance(pair, (tuple, list, np.ndarray))
+            or (isinstance(pair, np.ndarray) and pair.ndim != 1)
+            or len(pair) != 2
+        ):
             raise ValueError(f"{form}; got the entry {pair!r}.")
         pair = tuple(pair)
         r = _state(tm, pair[0], "misclassification")
@@ -284,8 +291,10 @@ class Hidden:
             for k in fixed:
                 E[r, self.pairs[k][1]] = self.held[k]
                 rest -= self.held[k]
-            # (held probabilities that sum to 1 can leave -5.6e-17)
-            rest = max(rest, 0.0)
+            # (held probabilities that sum to 1 can leave -5.6e-17 or
+            # 2.8e-17, by the order they are taken in: none is left)
+            if rest < 4.0 * np.finfo(float).eps:
+                rest = 0.0
             w = np.exp(eta[where])
             denom = 1.0 + float(np.sum(w))
             E[r, r] = rest / denom

@@ -76,6 +76,7 @@ RULES = {
     "FineGray": "hold",
     "FineGray[strata]": "hold",
     "FineGray[cluster]": "hold",
+    "FineGray[tl]": "hold",
     "NonParametricCounting": "nan",
     "CauseSpecificMCF": "nan",
     "PanelCountMCF": "nan",
@@ -131,6 +132,7 @@ WITHOUT_SET_SUPPORT = {
     "FineGray": _SEMI,
     "FineGray[strata]": _SEMI,
     "FineGray[cluster]": _SEMI,
+    "FineGray[tl]": _SEMI,
     "LandmarkCox": "a Cox supermodel: its horizon s + w bounds it, not the "
     "data",
     "SurvivalTree[non-parametric]": "a tree of Kaplan-Meier leaves "
