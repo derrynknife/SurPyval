@@ -865,13 +865,14 @@ class AalenAdditiveModel(
         check_option("on", on, _ON)
         on = _ON_ALIASES.get(on, on)
         check_option("bound", bound, _BOUNDS)
+        asked = method  # (shown as given in a refusal)
         method = canonical_bound_method(method, ("wald",))
         if method != "wald":
             raise ValueError(
                 "Aalen's additive model has Wald bounds only "
                 "(method='wald'): there is no likelihood for a "
                 "likelihood-ratio bound and no bootstrap is implemented; "
-                "got method={!r}.".format(method)
+                "got method={!r}.".format(asked)
             )
         _check_alpha(alpha_ci)
         x_arr = np.asarray(x, dtype=float)

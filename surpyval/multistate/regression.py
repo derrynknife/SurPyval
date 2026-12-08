@@ -27,12 +27,12 @@ from surpyval.serialisation import (
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import canonical_bound_method, check_option
+from surpyval.utils.validation import check_bound_method, check_option
 
 _VARIANCES = ("aalen", "greenwood")
 _TIES = ("efron", "breslow")
 _CLOCKS = ("forward", "reset")
-_CB_METHODS = ("wald", "bootstrap", "lr")
+_CB_METHODS = ("wald", "bootstrap")
 
 
 class MultiStateProportionalHazards(SerialisableMixin):
@@ -1248,27 +1248,30 @@ class MultiStateProportionalHazards(SerialisableMixin):
         array([0.8079, 0.8707])
         """
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
-        method = canonical_bound_method(method, _CB_METHODS)
-        if method == "lr":
-            raise ValueError(
-                "MultiStateProportionalHazards has no likelihood-ratio "
-                "bound on its state occupation probabilities: its baseline "
-                "hazards are estimated without a likelihood to profile. "
-                "Use method='bootstrap'"
-                + (
-                    "."
-                    if self.clock == "reset"
-                    else " or method='wald' (the default)."
-                )
-            )
-        check_option("method", method, _CB_METHODS)
-        if method == "wald" and self.clock == "reset":
-            raise ValueError(
-                "With clock='reset' there is no Wald bound (method='wald') "
-                "on the state occupation probabilities: they have no "
-                "closed-form standard error. Use method='bootstrap', "
-                "which refits the model to resamples of the units."
-            )
+        # (with clock='reset' only the bootstrap: the occupation
+        # probabilities have no closed-form standard error)
+        reset = self.clock == "reset"
+        # (None is the default, "wald", which the reset clock refuses: the
+        # first value offered would be a bootstrap the caller did not ask
+        # for)
+        method = check_bound_method(
+            self,
+            "cb",
+            "wald" if method is None else method,
+            ("bootstrap",) if reset else _CB_METHODS,
+            wald=(
+                "with clock='reset' the state occupation probabilities "
+                "have no closed-form standard error",
+                "method='bootstrap', which refits the model to resamples "
+                "of the units",
+            ),
+            lr=(
+                "its baseline hazards are estimated without a likelihood "
+                "to profile",
+                "method='bootstrap'"
+                + ("" if reset else " or method='wald' (the default)"),
+            ),
+        )
         x = np.asarray(x, dtype=float)
         p = self.occupancy(x, Z, state, s, from_state)
         from surpyval.utils.warnings import ignoring_warnings

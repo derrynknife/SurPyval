@@ -52,8 +52,8 @@ from surpyval.utils.units import axis_label, normalise_unit, takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
     CB_ON,
-    canonical_bound_method,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     no_covariance_error,
     option_error,
@@ -2431,16 +2431,17 @@ class MixtureModel(
         """
         return standard_errors_of(self.covariance())
 
-    @staticmethod
-    def _check_wald(method: str | None, bound: str) -> None:
-        """A mixture has Wald bounds only."""
-        check_option(
-            "method",
-            canonical_bound_method(method, ("wald",)),
+    def _check_wald(self, name: str, method: str | None, bound: str) -> None:
+        """A mixture has Wald (delta-method) bounds only."""
+        check_bound_method(
+            self,
+            name,
+            method,
             ("wald",),
-            "A mixture has Wald (delta-method) bounds only: a "
-            "likelihood-ratio search and a bootstrap are not built for it. "
-            "Use method='wald' (the default).",
+            lr="a mixture has Wald (delta-method) bounds only, and a "
+            "likelihood-ratio search is not built for it",
+            bootstrap="a mixture has Wald (delta-method) bounds only, and a "
+            "bootstrap is not built for it",
         )
         check_option("bound", bound, BOUNDS)
 
@@ -2491,7 +2492,7 @@ class MixtureModel(
         array([0.375])
         """
         check_alpha_ci(alpha_ci)
-        self._check_wald(method, bound)
+        self._check_wald("param_cb", method, bound)
         names = self.covariance_names
         if name not in names:
             raise option_error("name", name, names)
@@ -2695,7 +2696,7 @@ class MixtureModel(
                [0.1344, 0.5354]])
         """
         check_alpha_ci(alpha_ci)
-        self._check_wald(method, bound)
+        self._check_wald("cb", method, bound)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("on", on, CB_ON)
         t = np.atleast_1d(np.asarray(x, dtype=float))
@@ -2817,7 +2818,7 @@ class MixtureModel(
         array([1.203, 4.997])
         """
         check_alpha_ci(alpha_ci)
-        self._check_wald(method, bound)
+        self._check_wald("quantile_cb", method, bound)
         probs = np.atleast_1d(np.asarray(p, dtype=float))
         if probs.size == 0:
             return np.empty((0, 2) if bound == "two-sided" else (0,))

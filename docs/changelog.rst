@@ -227,6 +227,18 @@ v0.33 (unreleased)
   ``Z`` refuse a kind of bound or an unknown value through the one
   check of every bound method, naming the model and the method, why,
   and what to use.
+- The growth models' ``release_time_cb`` reads ``method`` by the one
+  rule (``"Wald"``, ``"BOOTSTRAP"``) and refuses another kind of bound
+  through the one check, saying why.
+- The refusals of a kind of bound by the rank AFT, multi-state Cox,
+  Fine-Gray, shared and joint frailty, Jelinski-Moranda, excess hazard
+  and mixture models show the value as it was given (``got
+  'Profile'``), not as it was read (``'lr'``), in the words of the one
+  check; so do the equivalent-scale models' ``param_cb`` refusing a
+  likelihood-ratio bound for a parameter other than ``k``, and the
+  Cox, Cox-Aalen, Aalen additive, recurrent Cox, cause-specific
+  Andersen-Gill and full-likelihood Cox curves' bounds, in their own
+  words.
 - Gray's test (``gray_test``) still refuses delayed entry; its message
   now names ``FineGray.fit(..., tl=)`` with the groups as covariates,
   beside the cause-specific log-rank test.
@@ -249,6 +261,14 @@ v0.33 (unreleased)
   bound: the value was compared with ``"lr"`` before it was read. It
   gives the likelihood-ratio bound on ``k``, as ``method="lr"`` does,
   and refuses it for the other parameters.
+- ``ParametricCompetingRisks.cb`` and
+  ``ParametricCompetingRisksRegression.cb`` with ``method=None``
+  refused it (as ``'none'``); ``None`` is the default, ``"wald"``, and
+  the value is read by the one rule of every bound method.
+- The equivalent-scale models' refusal of an unknown censoring code
+  listed the codes in an order that could change from one run to the
+  next when one was ``nan``; it lists them sorted, with one ``nan``
+  last.
 - ``RoystonParmar.fit_from_df(frame, x_col=..., df=2)`` sets the spline's
   degrees of freedom, as ``fit(x, df=2)`` does; it raised a
   ``TypeError``, because the DataFrame argument is also named ``df``.
