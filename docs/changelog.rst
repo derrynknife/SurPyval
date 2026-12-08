@@ -126,6 +126,12 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``ParametricPanelMultiState`` (reset clock, with cycles): where a gap's
+  left-out chance cannot be computed (fitted hazards at an extreme), the
+  ``max_moves`` warning printed "the most, nan". It now names the
+  largest share it can compute, and says apart how many gaps it cannot
+  and to check that the fit reached its maximum (#1599).
+
 - ``RoystonParmar.fit_from_df(frame, x_col=..., df=2)`` sets the spline's
   degrees of freedom, as ``fit(x, df=2)`` does; it raised a
   ``TypeError``, because the DataFrame argument is also named ``df``.
