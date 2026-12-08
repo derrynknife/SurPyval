@@ -189,7 +189,9 @@ v0.33 (unreleased)
 - The refusals of a kind of bound by the rank AFT, multi-state Cox,
   Fine-Gray, shared and joint frailty, Jelinski-Moranda and excess
   hazard models show the value as it was given (``got 'Profile'``),
-  not as it was read (``'lr'``), in the words of the one check.
+  not as it was read (``'lr'``), in the words of the one check; so
+  does the equivalent-scale models' ``param_cb`` refusing a
+  likelihood-ratio bound for a parameter other than ``k``.
 - Gray's test (``gray_test``) still refuses delayed entry; its message
   now names ``FineGray.fit(..., tl=)`` with the groups as covariates,
   beside the cause-specific log-rank test.

@@ -2103,6 +2103,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        asked = method
         method = check_bound_method(
             self,
             "param_cb",
@@ -2116,8 +2117,9 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         i = self._index(name)
         if method == "lr":
             if name != "k":
+                # (the value as given: "profile" is shown as "profile")
                 raise ValueError(
-                    "method='lr' is available for k only: use the "
+                    f"method={asked!r} is available for k only: use the "
                     f"default Wald bound for {name!r}."
                 )
             return self._k_lr_bound(alpha_ci, bound)

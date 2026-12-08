@@ -377,3 +377,15 @@ def test_an_invalid_censoring_code_is_reported_the_same_every_time(model):
         messages.add(str(refused.value))
     assert len(messages) == 1
     assert messages.pop().endswith("got [0.0, 1.0, 7.0, nan].")
+
+
+def test_the_k_only_refusal_shows_the_value_given():
+    rng = np.random.default_rng(3)
+    x = np.concatenate([rng.weibull(2.0, 30) * 10, rng.weibull(2.0, 30) * 5])
+    Z = np.repeat([0, 1], 30)
+    model = sp.WeibullEquivalence.fit(x, Z)
+    for how in ("lr", "Profile", "likelihood-ratio"):
+        with pytest.raises(
+            ValueError, match=f"^method={how!r} is available for k only"
+        ):
+            model.param_cb("alpha", method=how)
