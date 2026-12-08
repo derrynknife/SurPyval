@@ -2433,7 +2433,16 @@ class MixtureModel(
 
     def _check_wald(self, name: str, method: str | None, bound: str) -> None:
         """A mixture has Wald (delta-method) bounds only."""
-        check_bound_method(self, name, method, ("wald",))
+        check_bound_method(
+            self,
+            name,
+            method,
+            ("wald",),
+            lr="a mixture has Wald (delta-method) bounds only, and a "
+            "likelihood-ratio search is not built for it",
+            bootstrap="a mixture has Wald (delta-method) bounds only, and a "
+            "bootstrap is not built for it",
+        )
         check_option("bound", bound, BOUNDS)
 
     def param_cb(

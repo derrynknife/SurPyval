@@ -206,6 +206,10 @@ v0.33 (unreleased)
   bound: the value was compared with ``"lr"`` before it was read. It
   gives the likelihood-ratio bound on ``k``, as ``method="lr"`` does,
   and refuses it for the other parameters.
+- ``ParametricCompetingRisks.cb`` and
+  ``ParametricCompetingRisksRegression.cb`` with ``method=None``
+  refused it (as ``'none'``); ``None`` is the default, ``"wald"``, and
+  the value is read by the one rule of every bound method.
 - The equivalent-scale models' refusal of an unknown censoring code
   listed the codes in an order that could change from one run to the
   next when one was ``nan``; it lists them sorted, with one ``nan``
