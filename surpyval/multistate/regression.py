@@ -1329,10 +1329,10 @@ class MultiStateProportionalHazards(SerialisableMixin):
         warning."""
         from dataclasses import replace
 
-        from surpyval.univariate.competing_risks.regression.fine_gray import (
-            _resampled_counts,
+        from surpyval.univariate.regression._bootstrap import (
+            check_n_boot,
+            resampled_counts,
         )
-        from surpyval.univariate.regression._bootstrap import check_n_boot
         from surpyval.utils.no_maximum import warn_bootstrap_refits
         from surpyval.utils.rng import as_generator
         from surpyval.utils.warnings import ignoring_warnings
@@ -1348,7 +1348,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
             p0 = self._p0(start, None)
         draws, failed = [], 0
         for _ in range(n_boot):
-            n_new = _resampled_counts(counts, cluster, rng)
+            n_new = resampled_counts(counts, cluster, rng)
             keep = n_new > 0
             resample = replace(
                 d,

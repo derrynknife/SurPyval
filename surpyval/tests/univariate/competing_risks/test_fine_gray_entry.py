@@ -883,3 +883,31 @@ def test_grays_test_still_refuses_and_names_the_fine_gray_fit():
     assert message.startswith("Gray's test")
     assert "FineGray.fit(" in message and "logrank(" in message
     assert gray_test(x, e, group, "a", tl=0.0) == gray_test(x, e, group, "a")
+
+
+def test_entry_times_refuse_bools_and_show_what_was_given():
+    """Low findings of the review: ``True`` and ``False`` are not entry
+    times (they were read as 1 and 0); a long ``tl`` that is not numbers
+    is shown shortened, not cut mid-word; and the row an entry is not
+    before is shown to the digits that tell the two apart."""
+    from surpyval.utils.validation import entry_times
+
+    x = [2.0, 3.0]
+    for bad in (
+        True,
+        [True, False],
+        np.array([False, False]),
+        [True, 1.0],
+        (0.5, np.True_),
+    ):
+        with pytest.raises(ValueError, match="FineGray takes delayed entry"):
+            entry_times(bad, "FineGray", x)
+    with pytest.raises(ValueError) as err:
+        entry_times(["a"] * 40, "FineGray", [1.0] * 40)
+    assert "Got ['a', 'a', 'a', 'a', 'a', 'a', ...]." in str(err.value)
+    with pytest.raises(ValueError) as err:
+        entry_times([0.8000001, 0.1], "FineGray", [0.8, 0.8])
+    assert "tl = 0.8000001, x = 0.8" in str(err.value)
+    # a row a fit would drop is checked with the rest
+    with pytest.raises(ValueError, match="1 row\\(s\\) with an entry at"):
+        entry_times([5.0, 0.0], "FineGray", x)

@@ -743,6 +743,12 @@ def test_the_parametric_panel_models_refuse_naming_the_model(argument, value):
             {"misclassification": [[("healthy", "ill")]]},
             "'misclassification' takes the pairs",
         ),
+        # (a 0-d array is not a pair: never numpy's "len() of unsized
+        # object")
+        (
+            {"misclassification": [np.array("healthy")]},
+            "'misclassification' takes the pairs",
+        ),
         # values that are not numbers
         (
             {"misclassification": {("healthy", "ill"): "0.1"}},
@@ -794,4 +800,108 @@ def test_held_probabilities_that_sum_to_one_leave_no_negative_diagonal():
     E, _ = hidden.emission(np.zeros(0))
     assert E[0, 0] == 0.0
     assert np.all(E >= 0.0)
+    assert_allclose(E.sum(axis=1), 1.0)
+
+
+@pytest.mark.parametrize(
+    "held",
+    [
+        {("a", "b"): 0.3, ("a", "c"): 0.2, ("a", "d"): 0.5},
+        {("a", "b"): 0.7, ("a", "c"): 0.2, ("a", "d"): 0.1},
+        {("a", "b"): 0.1, ("a", "c"): 0.2, ("a", "d"): 0.7},
+        {("a", "b"): 0.2, ("a", "c"): 0.7, ("a", "d"): 0.1},
+    ],
+)
+def test_held_probabilities_that_sum_to_one_leave_none_in_any_order(held):
+    """Taken in turn from 1, 0.7 + 0.2 + 0.1 leaves 2.8e-17, not 0 and
+    not a negative number: whatever the order, the probability of a
+    correct reading is exactly 0."""
+    from surpyval.multistate import TransitionMatrix
+    from surpyval.multistate._hidden import Hidden, check_misclassification
+
+    tm = TransitionMatrix(
+        [("a", "b"), ("b", "c"), ("c", "d")], states=["a", "b", "c", "d"]
+    )
+    pairs, values = check_misclassification(held, tm, ())
+    hidden = Hidden(tm, pairs, values, [1.0, 0.0, 0.0, 0.0])
+    E, _ = hidden.emission(np.zeros(0))
+    assert E[0, 0] == 0.0
+    assert np.all(E >= 0.0)
+
+
+def test_a_probability_can_be_a_fraction_or_a_decimal():
+    """A held probability is any real number: a Fraction and a Decimal
+    are taken as their float; a bool and a string are still refused
+    (``test_malformed_entries_are_refused_naming_the_argument``)."""
+    from decimal import Decimal
+    from fractions import Fraction
+
+    from surpyval.multistate._hidden import _probability
+
+    assert _probability(Fraction(1, 4), "p") == 0.25
+    assert _probability(Decimal("0.25"), "p") == 0.25
+    assert _probability(np.float32(0.5), "p") == 0.5
+    for bad in (
+        True,
+        "0.25",
+        Fraction(5, 4),
+        Decimal("NaN"),
+        Decimal("sNaN"),
+        None,
+    ):
+        with pytest.raises(ValueError, match="must be a probability"):
+            _probability(bad, "p")
+
+
+def test_held_probabilities_within_rounding_of_one_leave_nothing_to_estimate():
+    """0.7 + 0.2 + 0.1 sums to 0.9999999999999999 in floats. The emission
+    matrix takes that as a full row, so an estimated reading in the same
+    row would have nothing left and no identified value: it is refused,
+    as it is where the held probabilities sum to exactly 1."""
+    from surpyval.multistate import TransitionMatrix
+    from surpyval.multistate._hidden import check_misclassification, held_slack
+
+    tm = TransitionMatrix(
+        [("a", "b"), ("b", "c"), ("c", "d"), ("d", "e")],
+        states=["a", "b", "c", "d", "e"],
+    )
+    held = {("a", "b"): 0.7, ("a", "c"): 0.2, ("a", "d"): 0.1}
+    # np.sum, as the check takes it (Python's sum compensates from 3.12)
+    total = float(np.sum(np.array(list(held.values()))))
+    assert total != 1.0
+    assert abs(total - 1.0) < held_slack(3)
+    with pytest.raises(ValueError, match="to less than 1 where others"):
+        check_misclassification({**held, ("a", "e"): None}, tm, ())
+    # held alone, the row is full and accepted
+    pairs, _ = check_misclassification(held, tm, ())
+    assert len(pairs) == 3
+    # a sum over 1 by more than rounding is still refused
+    with pytest.raises(ValueError, match="sum to 1.1"):
+        check_misclassification({("a", "b"): 0.6, ("a", "c"): 0.5}, tm, ())
+
+
+def test_a_row_the_check_accepts_leaves_something_in_the_emission_matrix():
+    """Found by the review of #1618: the check took a row's remainder as
+    1 - nansum and the emission matrix by subtracting from 1 in turn, so
+    this row (held probabilities 3 eps short of 1, an estimated reading
+    beside them) was accepted and then left nothing, with no derivative
+    for the estimated reading. Both now take it from held_rest."""
+    from surpyval.multistate import TransitionMatrix
+    from surpyval.multistate._hidden import Hidden, check_misclassification
+
+    tm = TransitionMatrix(
+        [("a", "b"), ("b", "c"), ("c", "d"), ("d", "e")],
+        states=["a", "b", "c", "d", "e"],
+    )
+    held = {
+        ("a", "b"): 0.23667685910690278,
+        ("a", "c"): 0.7332801195235473,
+        ("a", "d"): 0.03004302136954918,
+        ("a", "e"): None,
+    }
+    pairs, values = check_misclassification(held, tm, ())
+    hidden = Hidden(tm, pairs, values, [1.0, 0.0, 0.0, 0.0, 0.0])
+    E, dE = hidden.emission(np.zeros(hidden.n_e))
+    assert E[0, 0] > 0.0
+    assert np.any(dE != 0.0)
     assert_allclose(E.sum(axis=1), 1.0)

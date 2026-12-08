@@ -6,6 +6,7 @@ and they may change without notice.
 
 from __future__ import annotations
 
+import reprlib
 import warnings
 from collections.abc import Callable
 from typing import Any
@@ -263,7 +264,12 @@ def entry_times(tl: Any, what: str, x: Any = None) -> Any:
     row was under observation from the start, as ``-inf`` does, and is
     returned as ``-inf``. Anything else is refused, naming ``tl``, the
     model ``what`` and what a valid ``tl`` is; an entry at or after its
-    row's time with how many rows and the first.
+    row's time with how many rows and the first. Every row is checked,
+    one a fit would later drop (a missing covariate) too: an entry at or
+    after its row's time is a fault in the data wherever it is. ``True``
+    and ``False`` are not entry times. Where ``x`` is not one number per
+    row the entries are not compared with it: ``x`` itself is refused
+    where the rows are checked.
 
     Examples
     --------
@@ -293,9 +299,20 @@ def entry_times(tl: Any, what: str, x: Any = None) -> Any:
         "alone, tl=entry."
     )
     try:
+        raw = np.asarray(tl)
+        # a list such as [True, 1.0] becomes float64 and hides its bool:
+        # look at what was given, not at numpy's conversion of it
+        given = (
+            raw if isinstance(tl, np.ndarray) else np.asarray(tl, dtype=object)
+        )
+        if raw.dtype == bool or (
+            given.dtype == object
+            and any(isinstance(v, (bool, np.bool_)) for v in given.ravel())
+        ):
+            raise TypeError("True and False are not entry times")
         arr = np.asarray(tl, dtype=float)
     except (TypeError, ValueError):
-        raise ValueError(valid + f"Got {tl!r}"[:64] + "." + fix) from None
+        raise ValueError(valid + f"Got {reprlib.repr(tl)}." + fix) from None
     if arr.ndim > 1:
         raise ValueError(valid + f"Got an array of shape {arr.shape}." + fix)
     try:
@@ -317,8 +334,9 @@ def entry_times(tl: Any, what: str, x: Any = None) -> Any:
         first = int(late[0])
         raise ValueError(
             valid + f"Got {late.size} row(s) with an entry at or after the "
-            f"row's time, the first row {first} (tl = {arr[first]:g}, x = "
-            f"{x_arr[first]:g}). An item is under observation only after "
+            f"row's time, the first row {first} (tl = "
+            f"{float(arr[first])!r}, x = {float(x_arr[first])!r}). An "
+            "item is under observation only after "
             "its entry: correct those rows' tl or x, or drop them."
         )
     return arr
