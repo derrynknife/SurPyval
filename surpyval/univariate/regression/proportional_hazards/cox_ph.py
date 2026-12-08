@@ -922,7 +922,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             ``Hf`` / ``qf`` at covariates ``Z`` (posterior predictive),
             ``cri`` and ``quantile_cri``, ``baseline()``,
             ``draw_models()``, ``summary()`` and ``to_dict()``. After
-            the grid's last cut every function is ``nan``.
+            the grid's last cut every function and credible interval
+            holds its value there, as this class's ``fit`` does.
 
         Not taken, each refused with what to use: left- and
         interval-censored rows (``IntervalCoxPH.fit``, or a parametric

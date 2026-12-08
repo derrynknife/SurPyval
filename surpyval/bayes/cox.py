@@ -59,11 +59,15 @@ After the last cut
 ------------------
 The baseline is defined on its grid. Before the first cut (time 0)
 nothing has happened: survival is 1. After the last cut (the largest
-time in the data, by default) the default prior says nothing and the
-data say nothing, so every function and every interval is ``nan`` there:
-a credible interval would be the prior's alone, and the default prior
-has none. To look further, give ``breakpoints`` that go further with a
-``baseline_prior``; the baseline there is then that prior's.
+time in the data, by default) every function, every draw and every
+credible interval holds its value at the last cut, as ``CoxPH.fit``'s
+baseline holds its last step (the maintainer's decision, 8 Dec 2026):
+the fit adds no hazard where it has no data, which is a convention, not
+knowledge that nothing fails there. A quantile not reached by the last
+cut is ``nan``, and a life drawn past it ``inf``. To model the baseline
+further, give ``breakpoints`` that go further with a
+``baseline_prior``; the baseline there is then that prior's, held after
+the last of those cuts.
 """
 
 from __future__ import annotations
@@ -361,7 +365,8 @@ def _cumulative(
 ) -> npt.NDArray:
     """A piecewise-linear cumulative hazard, ``cum`` at the cuts (the
     last axis, 0 at the first), at times ``t``: 0 up to the first cut,
-    ``nan`` after the last and at a missing time."""
+    its value at the last cut after it (held, as ``CoxPH.fit``'s
+    baseline is), ``nan`` at a missing time."""
     t = np.asarray(t, dtype=float)
     J = cuts.size - 1
     with np.errstate(invalid="ignore"):
@@ -371,7 +376,8 @@ def _cumulative(
         # (written so that a cut gives its own value, to the last bit)
         out = np.where(frac >= 1.0, high, low + frac * (high - low))
         out = np.where(t <= cuts[0], 0.0, out)
-        return np.where((t > cuts[-1]) | np.isnan(t), np.nan, out)
+        out = np.where(t > cuts[-1], cum[..., -1:], out)
+        return np.where(np.isnan(t), np.nan, out)
 
 
 def _first_passage(
@@ -409,8 +415,10 @@ class PiecewiseExponentialPH:
     ``sf``, ``ff``, ``Hf``, ``hf`` and ``qf`` take the times (or
     probabilities) and the covariates, one row for all or one per time,
     and ``stratum`` for a stratified fit. Before the grid's start
-    nothing has happened; after its last cut every function is ``nan``,
-    and a quantile not reached by then is ``nan``.
+    nothing has happened; after its last cut every function holds its
+    value there (``hf`` the last interval's height, as ``CoxPH.fit``'s
+    ``hf`` holds its last increment), and a quantile not reached by
+    then is ``nan``.
 
     Attributes
     ----------
@@ -485,7 +493,8 @@ class PiecewiseExponentialPH:
     @keeps_query_shape
     def hf(self, x: npt.ArrayLike, Z: Any, stratum: Any = None) -> Any:
         """The hazard at ``x`` for covariates ``Z``: the height of the
-        interval ``x`` is in, times ``exp(beta'Z)``."""
+        interval ``x`` is in, times ``exp(beta'Z)``; after the last cut
+        the last interval's height, held."""
         cuts, heights = self._baseline(stratum)
         t = np.atleast_1d(np.asarray(x, dtype=float))
         with np.errstate(invalid="ignore"):
@@ -493,7 +502,7 @@ class PiecewiseExponentialPH:
                 np.searchsorted(cuts, t, side="left") - 1, 0, heights.size - 1
             )
             base = np.where(t <= cuts[0], 0.0, heights[j])
-            base = np.where((t > cuts[-1]) | np.isnan(t), np.nan, base)
+            base = np.where(np.isnan(t), np.nan, base)
         return self._paired(base, Z)
 
     @keeps_query_shape
@@ -509,8 +518,8 @@ class PiecewiseExponentialPH:
     @keeps_query_shape
     def qf(self, p: npt.ArrayLike, Z: Any, stratum: Any = None) -> Any:
         """The time by which a unit with covariates ``Z`` has failed
-        with probability ``p``; ``nan`` where that is after the last
-        cut."""
+        with probability ``p``; ``nan`` where it is not reached by the
+        last cut (the baseline is held after it)."""
         cuts, heights = self._baseline(stratum)
         p = np.atleast_1d(np.asarray(p, dtype=float))
         log_risk = self._risk(Z)
@@ -1414,15 +1423,17 @@ class BayesianCox(BayesianResult):
         height is gamma, so the mean of ``exp(-s height length)`` over
         it is ``(1 + s length / rate) ** -shape`` in closed form (``s``
         the row's ``exp(beta'z)``): the product of those over the
-        intervals up to ``x``, averaged over the coefficients."""
+        intervals up to ``x``, averaged over the coefficients. After
+        the last cut it holds its value there."""
         mean = self._mean_points()
         s = self.target.strata[k]
         cuts, J = s.cuts, s.widths.size
         out = np.full(x.size, np.nan)
         if not np.all(np.isfinite(row)):
             return out
-        inside = ~np.isnan(x) & (x <= cuts[-1])
-        t = x[inside]
+        inside = ~np.isnan(x)
+        # (held after the last cut, as CoxPH.fit's baseline is)
+        t = np.minimum(x[inside], cuts[-1])
         with np.errstate(all="ignore"):
             risk = np.exp(mean["beta"] @ (row - self.center))[:, None]
             scale = mean["scale"][k]
@@ -1573,9 +1584,9 @@ class BayesianCox(BayesianResult):
         Parameters
         ----------
         x : array like or scalar
-            The times. Survival is 1 up to time 0 and ``nan`` after the
-            grid's last cut (the largest time in the data, by default),
-            where neither the data nor the default prior say anything.
+            The times. Survival is 1 up to time 0 and holds its value at
+            the grid's last cut (the largest time in the data, by
+            default) after it, as ``CoxPH.fit``'s does.
         Z : array like or DataFrame
             The covariates: one row per time, or one row for every time.
         stratum : object, optional
@@ -1596,8 +1607,8 @@ class BayesianCox(BayesianResult):
         (2,)
         >>> model.sf([2.0, 5.0], [[0.0], [1.0], [2.0]], grid=True).shape
         (3, 2)
-        >>> model.sf(1e6, [[0.0]])
-        np.float64(nan)
+        >>> bool(model.sf(1e6, [[0.0]]) == model.sf(x.max(), [[0.0]]))
+        True
         """
         return self._predict("sf", x, Z, stratum, grid)
 
@@ -1667,7 +1678,7 @@ class BayesianCox(BayesianResult):
         at covariates ``Z``: the time by which a new unit with those
         covariates has failed with probability ``p``. It inverts
         :meth:`ff`; where ``ff`` has not reached ``p`` by the grid's
-        last cut the quantile is beyond what the fit knows, ``nan``.
+        last cut (after which it is held) the quantile is ``nan``.
 
         Parameters
         ----------
@@ -1731,7 +1742,8 @@ class BayesianCox(BayesianResult):
     ) -> npt.NDArray:
         """Each joint draw's own quantile at paired ``(p, rows)``:
         ``(draws, points)``, ``inf`` where a draw's curve has not
-        reached ``p`` by the last cut."""
+        reached ``p`` by the last cut (the baseline is held after
+        it)."""
         cuts = self.target.strata[k].cuts
         log_risk = joint["beta"] @ (rows - self.center).T
         with np.errstate(all="ignore"):
@@ -1757,9 +1769,9 @@ class BayesianCox(BayesianResult):
         Lives drawn from the posterior predictive distribution at
         covariates ``Z``: for each, one of the joint draws of the
         coefficients and the baseline at random, and a life from it. A
-        life beyond the grid's last cut is ``inf`` (the unit outlives
-        what the fit knows), as often as :meth:`sf` at the last cut
-        says.
+        life beyond the grid's last cut is ``inf``: the baseline is
+        held after it, so the unit never fails, as often as :meth:`sf`
+        at the last cut says.
 
         Parameters
         ----------
@@ -1828,7 +1840,8 @@ class BayesianCox(BayesianResult):
         A credible interval for a function of the model at covariates
         ``Z``: the ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` points of
         the function's value over the joint draws of the coefficients
-        and the baseline. ``nan`` after the grid's last cut.
+        and the baseline. After the grid's last cut it holds its value
+        there, as every draw's baseline does.
 
         The interval is formed from 4,096 joint draws: an end's Monte
         Carlo standard error is about 0.04 of the function's posterior
@@ -1870,8 +1883,9 @@ class BayesianCox(BayesianResult):
         >>> lo, hi = model.cri(5.0, [[0.0]])
         >>> bool(lo < model.sf(5.0, [[0.0]]) < hi)
         True
-        >>> model.cri(1e6, [[0.0]])
-        array([nan, nan])
+        >>> bool(np.all(model.cri(1e6, [[0.0]])
+        ...             == model.cri(x.max(), [[0.0]])))
+        True
         """
         on = {"R": "sf", "F": "ff"}.get(on, on)
         if on not in _ON:
@@ -1913,7 +1927,7 @@ class BayesianCox(BayesianResult):
         covariates ``Z`` (a median life, a B10 life): the posterior's
         points of each joint draw's own quantile. An end that is beyond
         the grid's last cut (too many draws have not reached ``p`` by
-        then) is ``nan``.
+        then, the baseline being held after it) is ``nan``.
 
         Examples
         --------
@@ -2315,7 +2329,7 @@ class BayesianCox(BayesianResult):
         said = target.said
         extra = [
             "Baseline: piecewise-constant hazard, "
-            f"{count} ({said.get('grid', 'the grid given')}); nan after "
+            f"{count} ({said.get('grid', 'the grid given')}); held after "
             f"{until}",
             f"  heights: {said.get('heights', '')}",
         ]

@@ -603,7 +603,7 @@ Cox fit's estimate and confidence bound are 0.73 (0.66 to 0.78).
     assert np.allclose(model.cri(52, man), [0.67, 0.79], atol=0.008)
     assert round(float(np.ravel(cox.sf(52, man))[0]), 2) == 0.73
     assert cox.cb(52, man).round(2).ravel().tolist() == [0.66, 0.78]
-    assert np.isnan(model.sf(53, man))
+    assert model.sf(53, man) == model.sf(52, man)
 
 What the Bayesian fit adds is the prior. Suppose an earlier trial put
 the hazard ratio of financial aid at 0.7, give or take 10% (a normal on
@@ -646,10 +646,10 @@ How it is computed, and what it takes:
   ``baseline()`` (the posterior of the baseline's cumulative hazard),
   ``draw_models()`` and ``function_cri``. ``waic()`` and ``loo()``
   refuse: the marginal likelihood is not a sum over rows.
-- **After the last time in the data every function and interval is**
-  ``nan``. The baseline there has no data and, by default, no prior, so
-  there is no posterior to report; the Cox fit holds its last value
-  instead.
+- **After the last time in the data every function and interval holds
+  its value there**, as the Cox fit's does: the fit adds no hazard
+  where it has no data. That is a convention, not knowledge that
+  nothing fails later; a quantile not reached by then is ``nan``.
 - **Where there are no failures the default says "none", not "unknown".**
   With no prior on the heights, an interval with no failure has height
   0, the limit of its posterior. So before the first failure (where a
@@ -679,7 +679,8 @@ of the baseline at covariates of 0, so the fit then depends on where
 the covariates are measured from** (the default does not): measure them
 from a value for which there is a guess (an age from 25, not from
 birth). The guess must rise over every interval of the grid. With a guess,
-the cuts may go past the data, and the baseline there is the prior's:
+the cuts may go past the data, and the baseline there is the prior's
+(held after the last cut):
 
 .. jupyter-execute::
 
@@ -697,7 +698,7 @@ the cuts may go past the data, and the baseline there is the prior's:
 
     _both = guessed.cri([52, 104], [[0, 0, 3]])
     assert np.diff(_both[1]) > 2 * np.diff(_both[0]), _both
-    assert np.isnan(guessed.sf(105, [[0, 0, 3]]))
+    assert guessed.sf(105, [[0, 0, 3]]) == guessed.sf(104, [[0, 0, 3]])
 
 The interval at two years, where there are no data, is the prior's and
 more than twice as wide as at one.

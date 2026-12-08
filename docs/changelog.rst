@@ -180,8 +180,9 @@ v0.33 (unreleased)
   ``baseline()``, ``at_params()``, ``draw_models()``, ``function_cri``,
   ``summary()``, ``compare()``, ``as_prior()`` and ``to_dict()``. After
   the grid's last cut (the largest time in the data, by default) every
-  function and interval is ``nan``: the default prior has no posterior
-  where there are no data. Refused, each naming what to use: left- and
+  function, draw and credible interval holds its value there, as
+  ``CoxPH.fit``'s baseline holds its last step; a quantile not reached
+  by then is ``nan``. Refused, each naming what to use: left- and
   interval-censored rows (``IntervalCoxPH.fit``, or a parametric
   fitter's ``fit_bayes``), weights (``fit``), penalties (a prior),
   right truncation, causes, time-varying covariates and coefficients,

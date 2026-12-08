@@ -601,18 +601,141 @@ def test_before_the_start_and_after_the_last_cut(entry_fit):
     assert np.all(model.cri(0.0, Z) == 1.0)
     assert np.isfinite(model.sf(last, Z))
     assert np.all(np.isfinite(model.cri(last, Z)))
+    # after the last cut every function holds its value there (the
+    # maintainer's decision, 8 Dec 2026, as CoxPH.fit); a missing time
+    # is nan
     beyond = np.nextafter(last, np.inf)
-    for t in (beyond, 10 * last, np.inf, np.nan):
+    for t in (beyond, 10 * last, np.inf):
         for f in (model.sf, model.ff, model.Hf):
-            assert np.isnan(f(t, Z))
+            assert f(t, Z) == f(last, Z)
         for on in ("sf", "ff", "Hf"):
-            assert np.all(np.isnan(model.cri(t, Z, on=on)))
+            assert np.array_equal(
+                model.cri(t, Z, on=on), model.cri(last, Z, on=on)
+            )
+    for f in (model.sf, model.ff, model.Hf):
+        assert np.isnan(f(np.nan, Z))
+    assert np.all(np.isnan(model.cri(np.nan, Z)))
     point = model.at_params()
-    assert np.isnan(point.sf(beyond, Z)) and point.sf(0.0, Z) == 1.0
+    assert point.sf(beyond, Z) == point.sf(last, Z) and point.sf(0.0, Z) == 1.0
     # a quantile the grid does not reach
     assert np.isnan(model.qf(1.0 - 1e-12, [[-6.0, 0.0]]))
     lives, _ = model.random(400, [[-6.0, 0.0]], random_state=1)
     assert np.isinf(lives).any() and np.all(lives[np.isfinite(lives)] <= last)
+
+
+def _after(last):
+    """The last time, then four times after it."""
+    return np.r_[
+        last, np.nextafter(last, np.inf), 1.5 * last, 10 * last, 1e6 * last
+    ]
+
+
+def _held(values):
+    """Each column after the first is the first, exactly (one call's
+    values: a scalar call sums the coefficient points in another order,
+    which moves the last bit)."""
+    values = np.asarray(values)
+    assert np.all(np.isfinite(values[..., 0]))
+    return bool(np.all(values == values[..., :1]))
+
+
+def _held_cri(model, times, Z, on, **kw):
+    ends = model.cri(times, Z, on=on, **kw)
+    assert np.all(np.isfinite(ends[0])) and ends[0, 0] < ends[0, 1]
+    return bool(np.all(ends == ends[:1]))
+
+
+def test_held_after_the_last_time_as_coxph(entry_fit):
+    """After the last observed time every prediction, every draw and
+    both ends of every credible interval hold their value at that time,
+    exactly, as CoxPH.fit's do (the maintainer's decision, 8 Dec 2026).
+    """
+    d, model = entry_fit
+    last = float(np.max(d["x"]))
+    times = _after(last)
+    cox = _cox(d)
+    for Z in ([[0.0, 0.0]], [[0.7, -1.2]], [[-2.0, 1.5]]):
+        for f in ("sf", "ff", "Hf"):
+            assert _held(getattr(model, f)(times, Z)), f
+            # CoxPH.fit holds from the same time
+            assert _held(np.ravel(getattr(cox, f)(times, Z))), f
+            assert _held_cri(model, times, Z, f), f
+            for bound in ("lower", "upper"):
+                assert _held(model.cri(times, Z, on=f, bound=bound))
+        # and the held value is the value at the last time
+        assert np.isclose(
+            model.sf(times, Z)[-1], model.sf(last, Z), rtol=1e-14, atol=0
+        )
+    # on the grid of rows by times
+    rows = np.array([[0.0, 0.0], [1.0, 1.0]])
+    assert _held(model.sf(times, rows, grid=True))
+    # every draw, and the plain model at a point, holds too
+    for point in [model.at_params()] + model.draw_models(5, random_state=4):
+        for f in ("sf", "ff", "Hf", "hf"):
+            assert _held(getattr(point, f)(times, [[0.3, 0.1]])), f
+    values, _ = model.function_draws(lambda m: m.sf(times, [[0.0, 0.0]]))
+    assert _held(values)
+    ends = model.function_cri(lambda m: m.sf(times, [[0.0, 0.0]]))
+    assert ends.shape == (times.size, 2) and _held(ends.T)
+    # a quantile reached by the last time is unchanged; one not reached
+    # stays nan (the curve is flat after it), and its life is inf
+    p = float(model.ff(last, [[-6.0, 0.0]]))
+    assert 0 < p < 1
+    assert np.isnan(model.qf(min(1.0, p + 1e-3), [[-6.0, 0.0]]))
+    assert model.qf(p / 2, [[-6.0, 0.0]]) <= last
+    lives, _ = model.random(400, [[-6.0, 0.0]], random_state=1)
+    assert np.all(np.isinf(lives) | (lives <= last))
+
+
+def test_held_after_each_strata_last_time():
+    """A stratified fit holds each stratum from its own last time, as
+    CoxPH.fit's stratum does, and so do the interval's ends and the
+    draws."""
+    d = strata_data()
+    model = _bayes(d)
+    cox = _cox(d)
+    Z = [[0.4, -0.2]]
+    lasts = {}
+    for label in ("a", "b", "c"):
+        last = float(d["x"][d["strata"] == label].max())
+        lasts[label] = last
+        assert model.target.strata[model._stratum(label)].cuts[-1] == last
+        times = _after(last)
+        for f in ("sf", "ff", "Hf"):
+            assert _held(getattr(model, f)(times, Z, stratum=label)), f
+            assert _held(np.ravel(getattr(cox, f)(times, Z, stratum=label)))
+            assert _held_cri(model, times, Z, f, stratum=label), f
+        for point in model.draw_models(3, random_state=7):
+            assert _held(point.sf(times, Z, stratum=label))
+    # the strata end at different times: held in one stratum where
+    # another is still moving
+    early, late = min(lasts, key=lasts.get), max(lasts, key=lasts.get)
+    assert lasts[early] < lasts[late]
+    t = np.r_[lasts[early], 0.5 * (lasts[early] + lasts[late])]
+    assert _held(model.sf(t, Z, stratum=early))
+    assert not _held(model.sf(t, Z, stratum=late))
+
+
+def test_held_after_the_last_cut_on_a_coarse_grid_and_with_a_prior():
+    """``breakpoints`` (a number of intervals) and a ``baseline_prior``
+    with cuts past the data hold after the grid's last cut too."""
+    d = tied_data()
+    last = float(d["x"].max())
+    Z = [[0.2, -0.4]]
+    coarse = _bayes(d, breakpoints=4)
+    assert coarse.target.strata[0].cuts[-1] == last
+    guessed = _bayes(
+        d,
+        breakpoints=[5.0, last + 50.0],
+        baseline_prior=sp.Exponential.from_params([0.1]),
+    )
+    for model, end in ((coarse, last), (guessed, last + 50.0)):
+        times = _after(end)
+        for f in ("sf", "ff", "Hf"):
+            assert _held(getattr(model, f)(times, Z)), f
+            assert _held_cri(model, times, Z, f), f
+        lo, hi = model.quantile_cri(0.2, Z)
+        assert np.isfinite(lo) and lo < hi
 
 
 def test_cuts_past_the_data_need_a_baseline_prior():
@@ -628,7 +751,9 @@ def test_cuts_past_the_data_need_a_baseline_prior():
     Z = [[0.0, 0.0]]
     lo, hi = model.cri(last + 50.0, Z)
     assert lo < model.sf(last + 50.0, Z) < hi
-    assert np.isnan(model.sf(last + 51.0, Z))
+    # held after the last of the cuts given, where the prior ends
+    assert model.sf(last + 51.0, Z) == model.sf(last + 50.0, Z)
+    assert np.array_equal(model.cri(last + 51.0, Z), [lo, hi])
 
 
 def test_shapes_and_agreement_of_the_functions(entry_fit):
@@ -1249,8 +1374,13 @@ def test_breakpoints_with_strata_are_checked_against_all_the_data():
     )
     assert np.array_equal(model.target.strata[0].cuts, [0.0, 1.0, 3.7])
     assert np.array_equal(model.target.strata[1].cuts, [0.0, 1.0, 4.5, 24.6])
-    assert np.isnan(model.sf(4.0, [[0.0]], stratum=0))
-    assert np.isfinite(model.sf(4.0, [[0.0]], stratum=1))
+    # stratum 0 is held after its own last time, 3.7
+    assert model.sf(4.0, [[0.0]], stratum=0) == model.sf(
+        3.7, [[0.0]], stratum=0
+    )
+    assert model.sf(4.0, [[0.0]], stratum=1) > model.sf(
+        24.6, [[0.0]], stratum=1
+    )
     with pytest.raises(ValueError, match=r"largest time in the data \(24.6\)"):
         quietly(
             sp.CoxPH.fit_bayes, x, Z, strata=strata, breakpoints=[1.0, 30.0]
