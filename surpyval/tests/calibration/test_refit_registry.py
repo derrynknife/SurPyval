@@ -1897,6 +1897,11 @@ EXCLUDED: dict[str, str] = {
     "FineGray[cluster]": "the estimate is the plain FineGray fit's, planned "
     "above; what the clusters change, the standard errors, is checked by "
     "its own study with dependent units (test_coverage_regression.py)",
+    "FineGray[tl]": "the competing-risks simulator (_cr) draws no entry "
+    "times, so a refit would not use the delayed entry the case is for; "
+    "recovery and coverage of the fit with delayed entry (its "
+    "coefficients and its Wald and bootstrap incidence bounds) are "
+    "checked by its own study (test_coverage_fine_gray_entry.py)",
     **dict.fromkeys(
         ("PrenticeWilliamsPeterson", "PrenticeWilliamsPeterson[gap]"),
         "the fixture's baselines per event number are each estimated "
