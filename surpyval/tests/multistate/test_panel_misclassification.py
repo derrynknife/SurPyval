@@ -743,6 +743,12 @@ def test_the_parametric_panel_models_refuse_naming_the_model(argument, value):
             {"misclassification": [[("healthy", "ill")]]},
             "'misclassification' takes the pairs",
         ),
+        # (a 0-d array is not a pair: never numpy's "len() of unsized
+        # object")
+        (
+            {"misclassification": [np.array("healthy")]},
+            "'misclassification' takes the pairs",
+        ),
         # values that are not numbers
         (
             {"misclassification": {("healthy", "ill"): "0.1"}},
@@ -795,3 +801,46 @@ def test_held_probabilities_that_sum_to_one_leave_no_negative_diagonal():
     assert E[0, 0] == 0.0
     assert np.all(E >= 0.0)
     assert_allclose(E.sum(axis=1), 1.0)
+
+
+@pytest.mark.parametrize(
+    "held",
+    [
+        {("a", "b"): 0.3, ("a", "c"): 0.2, ("a", "d"): 0.5},
+        {("a", "b"): 0.7, ("a", "c"): 0.2, ("a", "d"): 0.1},
+        {("a", "b"): 0.1, ("a", "c"): 0.2, ("a", "d"): 0.7},
+        {("a", "b"): 0.2, ("a", "c"): 0.7, ("a", "d"): 0.1},
+    ],
+)
+def test_held_probabilities_that_sum_to_one_leave_none_in_any_order(held):
+    """Taken in turn from 1, 0.7 + 0.2 + 0.1 leaves 2.8e-17, not 0 and
+    not a negative number: whatever the order, the probability of a
+    correct reading is exactly 0."""
+    from surpyval.multistate import TransitionMatrix
+    from surpyval.multistate._hidden import Hidden, check_misclassification
+
+    tm = TransitionMatrix(
+        [("a", "b"), ("b", "c"), ("c", "d")], states=["a", "b", "c", "d"]
+    )
+    pairs, values = check_misclassification(held, tm, ())
+    hidden = Hidden(tm, pairs, values, [1.0, 0.0, 0.0, 0.0])
+    E, _ = hidden.emission(np.zeros(0))
+    assert E[0, 0] == 0.0
+    assert np.all(E >= 0.0)
+
+
+def test_a_probability_can_be_a_fraction_or_a_decimal():
+    """A held probability is any real number: a Fraction and a Decimal
+    are taken as their float; a bool and a string are still refused
+    (``test_malformed_entries_are_refused_naming_the_argument``)."""
+    from decimal import Decimal
+    from fractions import Fraction
+
+    from surpyval.multistate._hidden import _probability
+
+    assert _probability(Fraction(1, 4), "p") == 0.25
+    assert _probability(Decimal("0.25"), "p") == 0.25
+    assert _probability(np.float32(0.5), "p") == 0.5
+    for bad in (True, "0.25", Fraction(5, 4), Decimal("NaN"), None):
+        with pytest.raises(ValueError, match="must be a probability"):
+            _probability(bad, "p")
