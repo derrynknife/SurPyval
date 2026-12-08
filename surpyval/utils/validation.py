@@ -470,9 +470,14 @@ def entry_times(tl: Any, what: str, x: Any = None) -> Any:
     )
     try:
         raw = np.asarray(tl)
+        # a list such as [True, 1.0] becomes float64 and hides its bool:
+        # look at what was given, not at numpy's conversion of it
+        given = (
+            raw if isinstance(tl, np.ndarray) else np.asarray(tl, dtype=object)
+        )
         if raw.dtype == bool or (
-            raw.dtype == object
-            and any(isinstance(v, (bool, np.bool_)) for v in raw.ravel())
+            given.dtype == object
+            and any(isinstance(v, (bool, np.bool_)) for v in given.ravel())
         ):
             raise TypeError("True and False are not entry times")
         arr = np.asarray(tl, dtype=float)

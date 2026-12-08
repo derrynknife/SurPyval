@@ -845,3 +845,27 @@ def bca_bounds(
         # A missing estimate (a nan time) gives nan.
         out.append(np.where(np.isnan(est), np.nan, v))
     return np.stack(out, axis=-1) if bound == "two-sided" else out[0]
+
+
+def resampled_counts(
+    counts: npt.NDArray, cluster: npt.NDArray | None, rng: Any
+) -> npt.NDArray:
+    """Each row's count in one case-bootstrap resample: the ``sum(counts)``
+    units drawn with replacement (a row counted ``n`` is ``n`` units), or,
+    with clusters, the clusters drawn with replacement, each bringing
+    all its rows. Shared by the Fine-Gray and multi-state Cox case
+    bootstraps."""
+    if cluster is None:
+        # Drawn by unit, so that a row counted n resamples as n rows do.
+        ends = np.cumsum(counts)
+        units = int(ends[-1])
+        drawn = np.searchsorted(
+            ends, rng.integers(0, units, size=units), side="right"
+        )
+        return np.bincount(drawn, minlength=counts.size)
+    codes = np.asarray(cluster, dtype=int)
+    clusters = int(codes.max()) + 1
+    times = np.bincount(
+        rng.integers(0, clusters, size=clusters), minlength=clusters
+    )
+    return counts * times[codes]
