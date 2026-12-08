@@ -82,7 +82,6 @@ from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
-    canonical_bound_method,
     check_bound_method,
     check_option,
 )
@@ -2431,9 +2430,8 @@ class JointFrailtyModel(
 
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        method = canonical_bound_method(method, ("wald", "lr"))
+        method = check_bound_method(self, "param_cb", method, ("wald", "lr"))
         if not is_lr(method):
-            check_option("method", method, ("wald", "lr"))
             names = self.parameter_names
             if name not in names:
                 raise ValueError(

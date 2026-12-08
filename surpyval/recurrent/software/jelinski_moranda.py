@@ -57,7 +57,7 @@ from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
-    canonical_bound_method,
+    check_bound_method,
     check_option,
 )
 
@@ -65,17 +65,17 @@ from surpyval.utils.validation import (
 #: limit: the likelihood there is within 1e-9 of the constant rate's.
 _FAR = 1e15
 
+# Why the Jelinski-Moranda bounds are likelihood-ratio bounds only.
 _NO_WALD = (
-    "{what} has likelihood-ratio bounds only (method='lr'): the "
-    "likelihood of the Jelinski-Moranda model is far from quadratic in "
-    "N, a whole number that may have no upper bound, so a Wald bound "
-    "(an estimate and a standard error) misstates it. Use method='lr'."
+    "the likelihood of the Jelinski-Moranda model is far from quadratic "
+    "in N, a whole number that may have no upper bound, so an estimate "
+    "and a standard error misstate it"
 )
 _NO_BOOTSTRAP = (
-    "{what} has no bootstrap bound: a refit of a simulated campaign has "
-    "no finite N a good share of the time (the same condition that "
-    "refuses a fit), so its quantiles are not defined. Use method='lr', "
-    "whose upper bound says when N is unbounded."
+    "a refit of a simulated campaign has no finite N a good share of the "
+    "time (the same condition that refuses a fit), so its quantiles are "
+    "not defined",
+    "method='lr' (the default), whose upper bound says when N is unbounded",
 )
 
 
@@ -818,15 +818,15 @@ class JelinskiMorandaModel(SerialisableMixin):
 
     # -- bounds -------------------------------------------------------------
 
-    @staticmethod
-    def _check_method(method: str, what: str) -> str:
-        method = canonical_bound_method(method, ("lr", "wald", "bootstrap"))
-        check_option("method", method, ("lr", "wald", "bootstrap"))
-        if method == "wald":
-            raise ValueError(_NO_WALD.format(what=what))
-        if method == "bootstrap":
-            raise ValueError(_NO_BOOTSTRAP.format(what=what))
-        return method
+    def _check_method(self, method: str, what: str) -> str:
+        return check_bound_method(
+            self,
+            what,
+            method,
+            ("lr",),
+            wald=_NO_WALD,
+            bootstrap=_NO_BOOTSTRAP,
+        )
 
     @staticmethod
     def _drop(alpha_ci: float, bound: str) -> float:

@@ -103,6 +103,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     unknown_cause_error,
     validate_cif_event,
@@ -961,8 +962,7 @@ class ParametricCompetingRisksRegression(
         check_option("on", on, _CB_ON)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("bound", bound, BOUNDS)
-        method = str(method).lower()
-        check_option("method", method, _CB_METHODS)
+        method = check_bound_method(self, "cb", method, _CB_METHODS)
         if event is not None:
             self._check_event(event)
         if on != "cif" and event is not None:

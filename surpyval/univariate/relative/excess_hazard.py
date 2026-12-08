@@ -90,8 +90,8 @@ from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
-    canonical_bound_method,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     warn_outside_unit_interval,
 )
@@ -166,17 +166,21 @@ def _interval(x: npt.NDArray, cuts: npt.NDArray) -> npt.NDArray:
     return np.searchsorted(cuts, x, side="left")
 
 
-def _check_method(method: Any) -> None:
+def _check_method(method: Any, name: str) -> None:
     """Refuse a bound the model does not have, saying what to use."""
-    method = canonical_bound_method(method, ("wald",))
-    if method in ("lr", "bootstrap"):
-        raise ValueError(
-            f"method={method!r} is not built for the excess hazard model "
-            "yet: its bounds are Wald bounds, method='wald'. For bootstrap "
-            "bounds, refit ExcessHazard to the rows resampled with "
-            "replacement and take the percentiles of the refits' values."
-        )
-    check_option("method", method, ("wald",))
+    check_bound_method(
+        "ExcessHazard",
+        name,
+        method,
+        ("wald",),
+        lr="a likelihood-ratio search is not built for it yet",
+        bootstrap=(
+            "a bootstrap is not built for it yet",
+            "method='wald' (the default); for bootstrap bounds, refit "
+            "ExcessHazard to the rows resampled with replacement and take "
+            "the percentiles of the refits' values",
+        ),
+    )
 
 
 def _describe(cuts: npt.NDArray, k: int) -> str:
@@ -1055,7 +1059,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        _check_method(method)
+        _check_method(method, "param_cb")
         if name not in self._names:
             raise ValueError(
                 f"Unknown parameter {name!r}; the model's parameters are "
@@ -1112,7 +1116,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
-        _check_method(method)
+        _check_method(method, "cb")
         on = {"R": "sf", "F": "ff"}.get(on, on)
         est, cov, kept = self._log_space()
         t = np.asarray(x, dtype=float)
