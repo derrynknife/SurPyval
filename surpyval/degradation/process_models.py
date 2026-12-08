@@ -88,6 +88,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     warn_outside_unit_interval,
 )
@@ -1634,6 +1635,7 @@ class FirstPassageProcessModel(
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> npt.NDArray:
         """
         The Wald confidence bound on one fitted parameter, from
@@ -1652,12 +1654,19 @@ class FirstPassageProcessModel(
             bound.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are returned as ``[lower, upper]``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
         numpy.ndarray
             The bound(s) on the parameter.
         """
+        check_bound_method(self, "param_cb", method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         names = self.covariance_names
@@ -1684,6 +1693,7 @@ class FirstPassageProcessModel(
         bound: str = "two-sided",
         *,
         y0: float | None = None,
+        method: str = "wald",
     ) -> npt.NDArray:
         """
         Wald confidence bounds on the first-passage ``sf``, ``ff`` or
@@ -1708,6 +1718,12 @@ class FirstPassageProcessModel(
             ``alpha_ci / 2`` in each tail. Default ``'two-sided'``.
         y0 : float, optional
             The starting level, as for :meth:`ff`.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1715,6 +1731,7 @@ class FirstPassageProcessModel(
             The bound(s), the shape of ``x`` (with a last axis of 2 for
             two-sided bounds).
         """
+        check_bound_method(self, "cb", method)
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_alpha_ci(alpha_ci)

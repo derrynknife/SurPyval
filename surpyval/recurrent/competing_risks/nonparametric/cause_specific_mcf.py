@@ -59,7 +59,11 @@ from surpyval.utils.recurrent_utils import (
 )
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.units import label_axes, takes_unit
-from surpyval.utils.validation import unknown_cause_error
+from surpyval.utils.validation import (
+    NO_LIKELIHOOD,
+    check_bound_method,
+    unknown_cause_error,
+)
 
 
 def _cause_model(data: Any, cause: Any) -> Any:
@@ -253,11 +257,19 @@ class CauseSpecificMCF(SerialisableMixin):
         :meth:`set_support` for its values outside the data)."""
         return self._model(event).mcf(x, interp=interp)
 
-    def mcf_cb(self, x: ArrayLike, event: Any, **kwargs: Any) -> Any:
+    def mcf_cb(
+        self, x: ArrayLike, event: Any, *, method: str = "wald", **kwargs: Any
+    ) -> Any:
         """Confidence bounds on the cause-specific MCF for the event type
         ``event``; ``kwargs`` are those of
-        ``NonParametricCounting.mcf_cb``."""
-        return self._model(event).mcf_cb(x, **kwargs)
+        ``NonParametricCounting.mcf_cb``, and so is ``method``:
+        ``'wald'`` (the default, and the one offered) is its
+        normal-approximation interval, and ``'lr'`` (the estimate is
+        non-parametric, with no likelihood to profile) and
+        ``'bootstrap'`` (a bootstrap is not built for it) are refused,
+        with a ``ValueError`` that says what to use instead."""
+        check_bound_method(self, "mcf_cb", method, lr=NO_LIKELIHOOD)
+        return self._model(event).mcf_cb(x, method=method, **kwargs)
 
     def _model(self, event: Any) -> Any:
         # An unknown cause used to escape as a bare KeyError.

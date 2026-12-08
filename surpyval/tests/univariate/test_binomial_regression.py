@@ -165,7 +165,7 @@ def test_bad_options():
     model = BinomialRegression.fit(Y, M, Z)
     with pytest.raises(ValueError, match="link must be one of"):
         BinomialRegression.fit(Y, M, Z, link="log")
-    with pytest.raises(ValueError, match="method must be one of"):
+    with pytest.raises(ValueError, match="'method' must be one of"):
         model.cb([30, 1], method="exact")
     with pytest.raises(ValueError, match="on must be one of"):
         model.cb([30, 1], on="Hf")

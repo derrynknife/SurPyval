@@ -56,7 +56,12 @@ from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import BOUNDS, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    NO_LIKELIHOOD,
+    check_bound_method,
+    check_option,
+)
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 __all__ = ["PanelCountMCF", "PanelCountRegression"]
@@ -1351,6 +1356,7 @@ class PanelCountMCF(SerialisableMixin):
         alpha_ci: float = 0.05,
         n_boot: int = 1000,
         random_state: Any = None,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
         """
         Percentile bootstrap bounds on the mean cumulative function at
@@ -1373,6 +1379,12 @@ class PanelCountMCF(SerialisableMixin):
             The number of resamples. Defaults to 1000.
         random_state : optional
             The seed of the resampling.
+        method : ('bootstrap',), str, optional
+            The kind of bound. ``'bootstrap'`` (the default, and the one
+            offered) is the percentile bootstrap described above. ``'wald'`` (a
+            variance of the estimate is not built for it) and ``'lr'`` (the
+            estimate is non-parametric, with no likelihood to profile) are
+            refused, with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1389,6 +1401,9 @@ class PanelCountMCF(SerialisableMixin):
         >>> model.mcf_cb([5], n_boot=200, random_state=1).shape
         (1, 2)
         """
+        check_bound_method(
+            self, "mcf_cb", method, ("bootstrap",), lr=NO_LIKELIHOOD
+        )
         check_option("bound", bound, BOUNDS)
         check_option("interp", interp, _INTERP)
         check_alpha_ci(alpha_ci)
@@ -1871,7 +1886,24 @@ class PanelCountRegression(SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        check_option("method", method, ("percentile", "normal"))
+        method = check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("percentile", "normal"),
+            wald=(
+                "the estimator has no variance formula; its normal "
+                "interval takes the bootstrap's standard error",
+                "method='normal'",
+            ),
+            lr="the estimator has no likelihood to profile",
+            bootstrap=(
+                "both of its bounds are bootstraps, named by how the "
+                "interval is formed",
+                "method='percentile' (the default, the percentile "
+                "bootstrap) or method='normal'",
+            ),
+        )
         check_option("name", name, tuple(self.parameter_names))
         k = self.parameter_names.index(name)
         betas, _ = self.bootstrap(n_boot, random_state)
@@ -1906,13 +1938,27 @@ class PanelCountRegression(SerialisableMixin):
         alpha_ci: float = 0.05,
         n_boot: int = 1000,
         random_state: Any = None,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
         """
         Percentile bootstrap bounds on the expected count by ``x`` of a
         unit with covariates ``Z``, from refits to resamples of the units
         (each refit's baseline and coefficients together). Arguments as
         for :meth:`PanelCountMCF.mcf_cb`.
+
+        ``method`` is the kind of bound. ``'bootstrap'`` (the default, and the
+        one offered) is the percentile bootstrap described above. ``'wald'`` (a
+        variance of the estimate is not built for it) and ``'lr'`` (the
+        estimator has no likelihood to profile) are refused, with a
+        ``ValueError`` that says what to use instead.
         """
+        check_bound_method(
+            self,
+            "mcf_cb",
+            method,
+            ("bootstrap",),
+            lr="the estimator has no likelihood to profile",
+        )
         check_option("bound", bound, BOUNDS)
         check_option("interp", interp, _INTERP)
         check_alpha_ci(alpha_ci)

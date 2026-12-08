@@ -30,7 +30,13 @@ from surpyval.univariate.competing_risks.nonparametric.competing_risks import (
 from surpyval.utils.deprecation import positional_option
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import axis_label
-from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    NO_LIKELIHOOD,
+    check_alpha_ci,
+    check_bound_method,
+    check_option,
+)
 from surpyval.utils.warnings import caller_stacklevel
 
 _CB_ON = ("cif", "sf", "ff", "R", "F")
@@ -130,6 +136,9 @@ class _IntervalCompetingRisks(CompetingRisks):
     bootstrap: the Grenander estimator", Annals of Statistics 38,
     1953-1977.
     """
+
+    # The name a refusal of a bound gives this model: the fitter's.
+    _bound_label = "CompetingRisks"
 
     estimator = NPMLE
     #: Each atom's cause index, lower and upper time and mass: cause
@@ -370,10 +379,15 @@ class _IntervalCompetingRisks(CompetingRisks):
         )
 
     def rmtl(
-        self, event: Any, tau: float | None = None, alpha_ci: float = 0.05
+        self,
+        event: Any,
+        tau: float | None = None,
+        alpha_ci: float = 0.05,
+        method: str = "wald",
     ) -> dict:
-        """Refused: the time lost depends on where in each interval the
-        mass lies, which the data do not say."""
+        """Refused, whatever the ``method``: the time lost depends on
+        where in each interval the mass lies, which the data do not
+        say."""
         self._rmtl_estimate(event, 0.0)
         return {}  # pragma: no cover (refused above)
 
@@ -445,6 +459,7 @@ class _IntervalCompetingRisks(CompetingRisks):
         bound_type: str = "log-log",
         n_boot: int | None = None,
         random_state: Any = None,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
         """
         Pointwise bootstrap confidence bounds on the cumulative incidence
@@ -482,6 +497,13 @@ class _IntervalCompetingRisks(CompetingRisks):
         random_state : None, int or numpy.random.Generator, optional
             The seed of the resampling. With an int the refits are kept,
             so later calls with the same ``n_boot`` and seed reuse them.
+        method : ('bootstrap',), str, optional
+            The kind of bound. ``'bootstrap'`` (the default, and the one
+            offered) is the percentile bootstrap described above. ``'wald'``
+            (the estimate from left- or interval-censored rows has no variance
+            formula) and ``'lr'`` (the estimate is non-parametric, with no
+            likelihood to profile) are refused, with a ``ValueError`` that says
+            what to use instead.
 
         Returns
         -------
@@ -499,6 +521,15 @@ class _IntervalCompetingRisks(CompetingRisks):
         >>> model.cb(4, "a", n_boot=200, random_state=1).round(2)
         array([0.1, 0.6])
         """
+        check_bound_method(
+            self,
+            "cb",
+            method,
+            ("bootstrap",),
+            wald="the estimate from left- or interval-censored rows has no "
+            "variance formula",
+            lr=NO_LIKELIHOOD,
+        )
         check_option("on", on, _CB_ON)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)

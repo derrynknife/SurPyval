@@ -678,13 +678,19 @@ class DistributionalRegressionModel(ParametricRegressionModel):
     ) -> npt.NDArray:
         """The bounds on the distribution's parameter ``name`` at the rows
         of ``Z`` (see :meth:`param_cb`)."""
-        from surpyval.utils.validation import check_alpha_ci, check_option
+        from surpyval.utils.validation import (
+            check_alpha_ci,
+            check_bound_method,
+            check_option,
+        )
 
         from . import _links
 
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, ("two-sided", "lower", "upper"))
-        check_option("method", method, ("wald", "lr", "bootstrap"))
+        method = check_bound_method(
+            self, "param_cb", method, ("wald", "lr", "bootstrap")
+        )
         names = list(self.distribution.parameter_names)
         if name not in names:
             raise ValueError(

@@ -29,6 +29,8 @@ from surpyval.utils.units import label_axes
 from surpyval.utils.validation import (
     BOUNDS,
     alpha_ci_error,
+    canonical_bound_method,
+    check_bound_method,
     check_option,
     warn_outside_unit_interval,
 )
@@ -45,6 +47,10 @@ _FITTED_BY = {
     "MSE": "MSE (least squares on the MCF)",
     "from_params": "given parameters (not fitted)",
 }
+
+
+#: The bounds of ``iif_cb`` and ``mtbf_cb``.
+_RATE_METHODS = ("wald", "crow")
 
 
 class ParametricRecurrenceModel(
@@ -106,6 +112,12 @@ class ParametricRecurrenceModel(
     maximum: str = "not applicable"
 
     # -- serialisation -----------------------------------------------------
+
+    @property
+    def _bound_label(self) -> str:
+        # The name a refusal of a bound gives this model: the process
+        # it was fitted by (CrowAMSAA, HPP, ...).
+        return type(self.dist).__name__.strip("_")
 
     def to_dict(self) -> dict:
         """
@@ -733,6 +745,7 @@ class ParametricRecurrenceModel(
         x: ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """
         Confidence bounds on the fitted CIF at ``x``, from the delta method.
@@ -754,6 +767,12 @@ class ParametricRecurrenceModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -761,6 +780,8 @@ class ParametricRecurrenceModel(
         numpy array
             The confidence bounds on the CIF.
         """
+        self._check_inference()
+        check_bound_method(self, "cif_cb", method)
         check_alpha_ci(alpha_ci)
         self._check_inference()
         x = np.atleast_1d(np.asarray(x, dtype=float))
@@ -853,7 +874,10 @@ class ParametricRecurrenceModel(
         >>> model.iif_cb(2000.0, alpha_ci=0.2).round(5)
         array([0.00188, 0.00591])
         """
-        check_option("method", method, ("wald", "crow"))
+        if canonical_bound_method(method, _RATE_METHODS) not in _RATE_METHODS:
+            # (so that the method a refusal names is one this model has)
+            self._check_inference()
+        method = check_bound_method(self, "iif_cb", method, _RATE_METHODS)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         if method == "crow":
@@ -963,7 +987,10 @@ class ParametricRecurrenceModel(
         >>> round(float(model.mtbf_cb(2000.0, alpha_ci=0.2, bound="lower")), 1)
         205.9
         """
-        check_option("method", method, ("wald", "crow"))
+        if canonical_bound_method(method, _RATE_METHODS) not in _RATE_METHODS:
+            # (so that the method a refusal names is one this model has)
+            self._check_inference()
+        method = check_bound_method(self, "mtbf_cb", method, _RATE_METHODS)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         if method == "crow":

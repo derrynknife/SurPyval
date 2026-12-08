@@ -35,7 +35,7 @@ from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.recurrent_data import notes_text
 from surpyval.utils.validation import (
-    option_error,
+    check_bound_method,
     warn_outside_unit_interval,
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
@@ -2654,8 +2654,17 @@ class RenewalModel(
         >>> model.param_cb("q", bound="lower").round(3)
         array([0.])
         """
-        if method not in ("wald", "lr"):
-            raise option_error("method", method, ["wald", "lr"])
+        method = check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("wald", "lr"),
+            bootstrap=(
+                "a bootstrap is not built for it",
+                "method='wald' (the default), or method='lr' for the "
+                "restoration parameter",
+            ),
+        )
         restoration = name == self._restoration_param_name
         if method == "lr" and not restoration and name in self.parameter_names:
             raise ValueError(

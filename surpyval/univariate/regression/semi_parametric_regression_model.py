@@ -26,7 +26,11 @@ from surpyval.utils.shapes import (
     covariate_rows,
     keeps_query_shape,
 )
-from surpyval.utils.validation import check_alpha_ci, no_covariance_error
+from surpyval.utils.validation import (
+    canonical_bound_method,
+    check_alpha_ci,
+    no_covariance_error,
+)
 
 from ._concordance import ConcordanceMixin
 from ._fit_skeleton import draws_by_row
@@ -1405,6 +1409,7 @@ class SemiParametricRegressionModel(
 
         bound_type = scale_name(f"{type(self).__name__}.cb", bound_type)
         check_option("bound_type", bound_type, ("log", "log-log", "plain"))
+        method = canonical_bound_method(method, ("wald",))
         if method != "wald":
             raise ValueError(
                 "The Cox model's predicted curves have Wald bounds only "
