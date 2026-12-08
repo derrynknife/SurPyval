@@ -671,8 +671,8 @@ the pair-copulas instead (one family for every pair, or a list per tree),
 ``k`` trees and makes the rest independence copulas.
 
 A vine's density, draws (``random``), ``aic``, standard errors and
-``param_cb`` are as for any copula model. Rows may be censored in two of
-the series, which the vine then has at its ends:
+``param_cb`` are as for any copula model. Rows may be censored (right,
+left or interval) in any of the series:
 
 .. jupyter-execute::
 
@@ -689,22 +689,79 @@ the series, which the vine then has at its ends:
     :hide-output:
 
     assert set(censored_vine.copula.ends) == {0, 2}
+    assert censored_vine.edges[1]["family"] == "Gumbel"
+
+A censored row's likelihood is the vine's density integrated over the
+row's censored series, each over its range. The integral is in closed
+form when the censored series are the *ends* of the vine: a D-vine's
+first and last series, a C-vine's last two. Given the series between
+them, those two are joined by the last tree's pair-copula alone, so a
+censored end's earlier pair-copulas integrate out and the last one gives
+the chance that the end lies in its range (through the h-functions, as
+for a bivariate copula). So the fit puts the censored series at the ends
+of its order where it chooses the order, as above.
+
+A censored series anywhere else in the order is integrated numerically,
+one dimension of quadrature for each such series in the row. Here the
+motor, the middle of the order, is censored as well:
+
+.. jupyter-execute::
+
+    limit = np.array([pump.qf(0.7), motor.qf(0.8), seal.qf(0.7)])
+    c_all = (complete > limit).astype(int)
+    all_censored = Vine.fit(
+        np.minimum(complete, limit),
+        c=c_all,
+        margins=three,
+        order=[0, 1, 2],
+        families=[[Clayton, Gumbel], [Frank]],
+    )
+    print(c_all.sum(axis=0), "censored values of", len(c_all), "rows")
+    print(np.round(all_censored.params, 2))
+    print(np.round(all_censored.standard_errors(), 2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert c_all[:, 1].sum() > 20
+    assert np.all(np.isfinite(all_censored.standard_errors()))
+
+The quadrature is on the series' normal score: Gauss-Kronrod rules on
+panels placed at quantiles of the series' conditional distributions
+given the series the row does observe (so that they are narrow where the
+density's mass is), each panel halved until its two embedded rules
+agree. Its error in a row's log-likelihood is below ``1e-8``, measured
+against ``scipy.integrate`` on vines of every built-in family with a
+Kendall's tau of up to 0.95 on a pair, and against the Gaussian and
+Student-t copulas, which a vine of Gaussian (or Student-t) pair-copulas
+on the partial correlations is. Far in the tail the ends' closed form is
+not used: it carries an end's range through h-functions clipped at
+``1e-10``, which would floor the end's probability given the rest, so
+where a value carried for a censored end (or its probability) is within
+``1e-8`` of 0 or 1 the end is integrated by the quadrature too. Such
+rows are checked to ``1e-8`` (an end alone) and ``1e-6`` (with a series
+away from the ends); a row with two censored series away from the ends
+at strong dependence is accurate to ``1e-7``. Far-tail rows cost as much as a row with one more censored
+series away from the ends. What it costs: a row with one censored
+series away from the ends takes a few hundred evaluations of the density
+where a row censored only at the ends takes one, and a row with two
+takes tens of thousands (rows with the same values, as under one
+censoring time, are computed once). So keep the series that are censored
+most, or censored together, at the ends: the default order does, and with
+more than two censored series it takes as ends the pair that leaves the
+least to integrate.
 
 What a vine does not have:
 
-- **Censoring in more than two series, and truncation.** A censored row's
-  likelihood is the vine's density integrated over its censored series.
-  That integral is in closed form when the censored series are the *ends*
-  of the vine: a D-vine's first and last series, a C-vine's last two.
-  Given the series between them, those two are joined by the last tree's
-  pair-copula alone, so a censored end's earlier pair-copulas integrate
-  out and the last one gives the chance that the end lies in its range
-  (through the h-functions, as for a bivariate copula). So a vine takes
-  right, left and interval censoring in up to two series, and the fit
-  puts the censored series at the ends of its order (or checks that a
-  given ``order`` does). Censoring in more series is refused, saying to
-  fit a Gaussian or Student-t copula, which takes it in any series;
-  truncation is refused.
+- **More than two censored series away from the ends in one row, and
+  truncation.** A row may be censored in both ends and two other series
+  (four censored series). A row with three censored series away from the
+  ends would be a quadrature of three dimensions, millions of evaluations
+  of the density, and is refused: the message says to put two of the
+  series censored together at the ends of ``order``, or to fit a Gaussian
+  or Student-t copula, which takes rows with up to 15 (14) censored
+  series. Truncation is refused.
 - **The joint sf and CDF**, and so ``cb``: the vine has them only as
   integrals of its density. They refuse, saying to estimate them from
   draws (the proportion of ``model.random(n)`` in the region).
