@@ -1068,6 +1068,130 @@ def test_cb_method_property_fails_a_refusal_naming_a_missing_method():
     )
 
 
+#: Other spellings of each kind, which every bound method reads as the
+#: kind itself (``surpyval.utils.validation.canonical_bound_method``): case
+#: does not matter, and three names mean ``"lr"``.
+BOUND_METHOD_SPELLINGS = {
+    "wald": ("WALD", "Wald"),
+    "lr": ("LR", "likelihood", "likelihood-ratio", "profile", "Profile"),
+    "bootstrap": ("BOOTSTRAP", "Bootstrap"),
+}
+
+
+def _outcome(call, how):
+    """What ``call(how)`` gives: ("bounds", array), ("refused", type,
+    message) or ``None`` at the time limit."""
+    try:
+        result = call(how)
+    except _StillComputing:
+        return None
+    except Exception as error:
+        return ("refused", type(error).__name__, str(error))
+    return ("bounds", np.asarray(result, float))
+
+
+def spelling_problems(call, kinds):
+    """What is wrong with the other spellings of ``kinds`` (the values a
+    bound method gives bounds for): each must give exactly what the kind
+    itself gives, bounds or a refusal of the same type. A method that
+    compares the value before reading it (``if method == "lr"`` ahead of
+    ``check_bound_method``) gives the wrong kind of bound under another
+    name."""
+    problems = []
+    for kind in kinds:
+        spellings = BOUND_METHOD_SPELLINGS.get(kind, ())
+        if not spellings:
+            continue
+        expected = _outcome(call, kind)
+        if expected is None:
+            continue
+        for spelling in spellings:
+            got = _outcome(call, spelling)
+            if got is None:
+                if expected[0] == "refused":
+                    problems.append(
+                        f"method={spelling!r} still ran after "
+                        f"{_PROBE_SECONDS} s, where method={kind!r} is "
+                        f"refused: {expected[2]}"
+                    )
+                continue
+            if expected[0] == "bounds" and got[0] == "bounds":
+                if not np.array_equal(got[1], expected[1], equal_nan=True):
+                    problems.append(
+                        f"method={spelling!r} gave {got[1].tolist()}, "
+                        f"method={kind!r} {expected[1].tolist()}: the same "
+                        "kind of bound under another name must be the same"
+                    )
+            elif expected[0] != got[0] or expected[1:2] != got[1:2]:
+                problems.append(
+                    f"method={spelling!r} and method={kind!r} disagree: "
+                    f"{got[0]} {got[1:]!r} against {expected[0]} "
+                    f"{expected[1:]!r}"
+                )
+    return problems
+
+
+def test_spelling_property_fails_a_method_that_compares_before_reading():
+    from surpyval.utils.validation import check_bound_method
+
+    def compares_first(how):
+        # the Wald branch taken for "profile" before it is read as "lr"
+        if how == "lr":
+            return _fake_bounds("lr")
+        how = check_bound_method("Fake", "cb", how, ("wald", "lr"))
+        return _fake_bounds("wald")
+
+    problems = spelling_problems(compares_first, ("wald", "lr"))
+    assert len(problems) == 4, problems
+    assert all("must be the same" in p for p in problems)
+
+    def reads_first(how):
+        return _fake_bounds(
+            check_bound_method("Fake", "cb", how, ("wald", "lr"))
+        )
+
+    assert spelling_problems(reads_first, ("wald", "lr")) == []
+
+
+@pytest.mark.parametrize("case, name", _method_probe_params())
+def test_cb_method_every_spelling_gives_the_kind_itself(case, name):
+    # "LR", "profile", "Wald", ... give exactly the bounds (or the
+    # refusal) of "lr" and "wald", for every kind the method gives.
+    model = fitted(case)
+    params = inspect.signature(getattr(model, name)).parameters
+    if "method" not in params:
+        pytest.skip(
+            "takes no method=: test_cb_method_every_bound_method_takes_method"
+        )
+    specs = [spec for spec in case.bounds if spec.method == name]
+    if specs[0].kind == "param" and not _parameters(model)[0]:
+        pytest.skip("no parameter to bound (the independence copula)")
+    default = params["method"].default or "wald"
+    kinds = {spec.kwargs.get("method", default) for spec in specs}
+    kinds.update(also_offered(case, name))
+    base = specs[0]
+    fname = (base.on or (base.point,))[0]
+    event = case.events[0] if base.per_cause else None
+    k = 0 if base.kind == "function" else None
+
+    def call(how):
+        spec = _probe_spec(base, how, params)
+        if str(how).lower() == "bootstrap" and how != "bootstrap":
+            # (the bootstrap's small seeded arguments, as for "bootstrap")
+            spec = replace(
+                _probe_spec(base, "bootstrap", params),
+                kwargs={
+                    **_probe_spec(base, "bootstrap", params).kwargs,
+                    "method": how,
+                },
+            )
+        with _time_limit(_PROBE_SECONDS):
+            return _raw(case, spec, model, "two-sided", 0.05, fname, event, k)
+
+    problems = spelling_problems(call, sorted(kinds))
+    assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
+
+
 def _percentile(spec):
     return "n_boot" in spec.kwargs
 

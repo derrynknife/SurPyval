@@ -2101,16 +2101,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        method = "wald" if method is None else str(method).lower()
-        i = self._index(name)
-        if method == "lr":
-            if name != "k":
-                raise ValueError(
-                    "method='lr' is available for k only: use the "
-                    f"default Wald bound for {name!r}."
-                )
-            return self._k_lr_bound(alpha_ci, bound)
-        check_bound_method(
+        method = check_bound_method(
             self,
             "param_cb",
             method,
@@ -2120,6 +2111,14 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
                 "method='wald' (the default), or method='lr' for k",
             ),
         )
+        i = self._index(name)
+        if method == "lr":
+            if name != "k":
+                raise ValueError(
+                    "method='lr' is available for k only: use the "
+                    f"default Wald bound for {name!r}."
+                )
+            return self._k_lr_bound(alpha_ci, bound)
         p_hat = float(self.params[i])
         var = float(self.covariance()[i, i])
         lower: float | None
