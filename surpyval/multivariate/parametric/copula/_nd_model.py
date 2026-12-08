@@ -219,15 +219,35 @@ class MultivariateCopulaModel(CopulaModel):
         return X.reshape(shape + (self.n_axes,))
 
     # -- bounds -----------------------------------------------------------
-    def cb(self, x: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def cb(
+        self,
+        x: npt.ArrayLike,
+        on: str = "sf",
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
+    ) -> npt.NDArray:
         """Confidence bounds on the joint ``sf`` or ``ff``, as
-        :meth:`CopulaModel.cb`. A vine has neither, so it refuses, saying
-        what to use, whatever else the model has."""
+        :meth:`CopulaModel.cb` (its arguments, and its ``method``:
+        ``'wald'``, the default, ``'lr'`` or ``'bootstrap'``, each
+        offered or refused by name as there). A vine has neither
+        function, so it refuses, saying what to use, whatever else the
+        model has."""
         if hasattr(self.copula, "_no_joint_probability"):
             raise self.copula._no_joint_probability(
                 "its joint survival function or CDF, so no bound on them"
             )
-        return super().cb(x, *args, **kwargs)
+        return super().cb(
+            x,
+            on=on,
+            alpha_ci=alpha_ci,
+            bound=bound,
+            method=method,
+            n_boot=n_boot,
+            random_state=random_state,
+        )
 
     def _joint_at(
         self,

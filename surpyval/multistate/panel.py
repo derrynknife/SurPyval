@@ -57,7 +57,12 @@ from surpyval.utils.no_maximum import (
 )
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    check_alpha_ci,
+    check_bound_method,
+    check_option,
+)
 from surpyval.utils.warnings import caller_stacklevel
 
 #: The ways a row can be observed: a snapshot of the state (``"panel"``),
@@ -1442,7 +1447,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         return names.index(name)
 
     def param_cb(
-        self, name: str, alpha_ci: float = 0.05, bound: str = "two-sided"
+        self,
+        name: str,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
     ) -> Any:
         """
         The Wald confidence bound on one parameter (named as in
@@ -1450,6 +1459,12 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         that it stays positive, and on the coefficient's own scale for a
         covariate or period effect (exponentiate those for bounds on the
         intensity ratio).
+
+        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
+        offered) is the delta-method (normal-approximation) interval described
+        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
+        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
+        ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -1464,6 +1479,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         >>> model.param_cb("ok -> worn: intensity").round(3)
         array([0.299, 2.539])
         """
+        check_bound_method(self, "param_cb", method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         from scipy.stats import norm
@@ -2422,6 +2438,7 @@ class PanelMultiState(_PanelMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         bound_type: str = "log-log",
+        method: str = "wald",
     ) -> npt.NDArray:
         """
         Pointwise confidence bounds on :meth:`occupancy`, from the
@@ -2442,6 +2459,13 @@ class PanelMultiState(_PanelMultiStateBase):
             keeps the bounds in (0, 1); ``'plain'`` is the estimate plus
             and minus ``z`` standard errors. (``'exp'`` and ``'normal'``
             until v0.30, still accepted with a warning.)
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the normal-approximation interval on the scale ``bound_type`` gives
+            (``method`` is the kind of bound, ``bound_type`` the scale of this
+            one). ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -2456,6 +2480,7 @@ class PanelMultiState(_PanelMultiStateBase):
         >>> model.cb(2.0, "failed").round(3)
         array([0.041, 0.639])
         """
+        check_bound_method(self, "cb", method)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         p = self.occupancy(x, state, s, from_state)
         se = self.occupancy_se(x, state, s, from_state)
@@ -2484,11 +2509,21 @@ class PanelMultiState(_PanelMultiStateBase):
         return float(np.exp(self._sojourn(state, rows)[0]))
 
     def sojourn_cb(
-        self, state: Any, alpha_ci: float = 0.05, bound: str = "two-sided"
+        self,
+        state: Any,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
     ) -> Any:
         """
         The Wald bound on :meth:`mean_sojourn`, on the log scale (so it
         stays positive).
+
+        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
+        offered) is the delta-method (normal-approximation) interval described
+        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
+        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
+        ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -2503,6 +2538,7 @@ class PanelMultiState(_PanelMultiStateBase):
         >>> model.sojourn_cb("ok").round(3)
         array([0.394, 3.346])
         """
+        check_bound_method(self, "sojourn_cb", method)
         rows = np.zeros((1, len(self.covariate_names)))
         return self._sojourn_cb(state, rows, alpha_ci, bound)
 
@@ -2891,11 +2927,20 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         bound_type: str = "log-log",
+        method: str = "wald",
     ) -> npt.NDArray:
         """
         Pointwise confidence bounds on :meth:`occupancy` (as
         :meth:`PanelMultiState.cb`).
+
+        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
+        offered) is the normal-approximation interval on the scale
+        ``bound_type`` gives (``method`` is the kind of bound, ``bound_type``
+        the scale of this one). ``'lr'`` (a likelihood-ratio search is not
+        built for it) and ``'bootstrap'`` (a bootstrap is not built for it) are
+        refused, with a ``ValueError`` that says what to use instead.
         """
+        check_bound_method(self, "cb", method)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         p = self.occupancy(x, Z, state, s, from_state)
         se = self.occupancy_se(x, Z, state, s, from_state)
@@ -2915,9 +2960,18 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         Z: npt.ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> Any:
         """The Wald bound on :meth:`mean_sojourn` (as
-        :meth:`PanelMultiState.sojourn_cb`)."""
+        :meth:`PanelMultiState.sojourn_cb`).
+
+        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
+        offered) is the delta-method (normal-approximation) interval described
+        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
+        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
+        ``ValueError`` that says what to use instead.
+        """
+        check_bound_method(self, "sojourn_cb", method)
         return self._sojourn_cb(state, self._z(Z), alpha_ci, bound)
 
     def to_dict(self) -> dict:

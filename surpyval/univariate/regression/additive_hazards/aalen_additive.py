@@ -64,7 +64,7 @@ from surpyval.utils.shapes import (
 )
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import check_option
+from surpyval.utils.validation import canonical_bound_method, check_option
 from surpyval.utils.weights import (
     check_weights,
     effective_sample_size,
@@ -865,6 +865,7 @@ class AalenAdditiveModel(
         check_option("on", on, _ON)
         on = _ON_ALIASES.get(on, on)
         check_option("bound", bound, _BOUNDS)
+        method = canonical_bound_method(method, ("wald",))
         if method != "wald":
             raise ValueError(
                 "Aalen's additive model has Wald bounds only "
