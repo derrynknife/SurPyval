@@ -47,6 +47,67 @@ v0.33 (unreleased)
   default) and ``occupancy_se`` refuse there, naming it, as the sums
   have no closed-form standard error. ``method="lr"`` refuses on both
   clocks, saying why and what to use.
+- Misclassified states for panel data (a hidden Markov model, R
+  ``msm``'s ``ematrix`` and ``initprobs``): ``PanelMultiState.fit`` and
+  ``PanelMultiStateRegression.fit`` (and their ``fit_from_df``) take
+  ``misclassification``, the pairs (true state, recorded state) a visit
+  can confuse, each probability estimated or, in a dict, held at a
+  value; and ``initial_probabilities``, the probability of each state
+  at a unit's first visit (every unit in the first state by default,
+  given values, or ``"estimate"``). The likelihood is the forward
+  algorithm over the true states, with exact gradients as before. A
+  state's own label is then a reading that may be wrong, while a code
+  of ``censored`` (one listing a single state marks a visit known for
+  certain) and an ``exact_entry`` row state the true state. The
+  probabilities are parameters like the intensities: ``params``,
+  ``summary`` and ``param_cb`` (Wald, on the logit scale, inside
+  (0, 1)); ``misclassification_matrix()`` and
+  ``misclassification_matrix_se()`` give the fitted matrix and its
+  standard errors, ``initial_probabilities`` the first states'
+  probabilities, and ``viterbi()`` the most likely path of true states
+  behind each unit's rows. ``occupancy``, ``cb``,
+  ``transition_probabilities`` and ``sojourn_cb`` are of the true
+  state, and a prediction starts from the initial probabilities (whose
+  uncertainty its bounds carry when they are estimated). A probability
+  that runs to 0 warns "No finite maximum", naming it. Refused, each
+  saying what to use: ``obstype="exact"`` rows, a pair that names an
+  ``exact_entry`` state, ``initial_probabilities`` without
+  ``misclassification``, and both arguments on
+  ``ParametricPanelMultiState`` and its regression (constant
+  intensities only). Not built: msm's general ``hmodel`` outcomes
+  (a measurement with noise in each state), and covariates on the
+  misclassification or initial probabilities. Checked against ``msm``
+  1.7.1 on a simulated four-state model and on its ``cav`` data (the
+  log-likelihoods to :math:`10^{-12}`, the estimates to about
+  :math:`10^{-6}`), against a sum over every path of true states, and
+  by a coverage study. A saved model with ``misclassification`` is
+  stamped schema 7, which SurPyval 0.32 refuses rather than misreads.
+  See :doc:`Multi-State Models`.
+- Fine-Gray regression takes delayed entry (left truncation):
+  ``FineGray.fit(x, Z, e, event=..., tl=entry)``, ``tl_col`` of
+  ``fit_from_df``, the penalised fit, and
+  ``CompetingRisksProportionalHazards`` with ``model="Fine-Gray"``. An
+  item is in a risk set only once it has entered, and after a failure
+  from another cause it is weighted by the censoring and the entry
+  distributions, ``G(t-) H(t-) / (G(x-) H(x-))`` (Geskus, 2011): R's
+  ``survival::finegray(Surv(entry, time, cause) ~ ., id = id)`` followed
+  by ``coxph`` with its weights, which it matches to 8e-9 in the
+  coefficients on data without a failure (of either cause) and a
+  censoring at one time (there SurPyval keeps ``cmprsk::crr``'s order,
+  as without entry, and ``finegray`` the other). The robust standard
+  errors and the Wald bound of ``cb`` include each unit's influence
+  through both estimated distributions, and the bootstrap of ``cb``
+  resamples each unit with its entry time. It combines with ``w``,
+  ``strata`` and ``cluster``. These calls used to refuse an entry at or
+  after the first time; entry times all before it still change nothing,
+  and a missing entry time means the row was there from the start.
+  Refused, saying what to use:
+  ``strata_censoring="common"`` with delayed entry, ``diagnose()`` of
+  such a fit, and data with no item under observation across some time
+  between a competing failure and a later event of interest. The fitted
+  model's ``delayed_entry`` says whether it was fitted this way. See
+  "Delayed entry in the Fine-Gray model" in
+  :doc:`Competing Risks SurPyval Modelling`.
 
 - **Bayesian Cox regression:** ``CoxPH.fit_bayes`` **and**
   ``CoxPH.fit_bayes_from_df``. The model is proportional hazards with a
@@ -124,6 +185,9 @@ v0.33 (unreleased)
   150 units seen at six visits with a way back (Weibull hazards,
   ``max_moves=3``) took over 25 minutes and 5 to 7 GB, and takes about 4
   minutes and 2.6 GB.
+- Gray's test (``gray_test``) still refuses delayed entry; its message
+  now names ``FineGray.fit(..., tl=)`` with the groups as covariates,
+  beside the cause-specific log-rank test.
 
 **Fixed.**
 

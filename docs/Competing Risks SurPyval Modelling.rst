@@ -78,11 +78,12 @@ Every competing-risks fit takes the same core arrays:
   cause and every other row must have one, otherwise a ``ValueError`` explains
   the mismatch;
 - ``n`` -- optional counts, when each row stands for several identical units;
-- ``tl`` -- for ``CompetingRisks``, ``ParametricCompetingRisks`` and the
-  cause-specific ``CompetingRisksProportionalHazards``, the optional age at
-  which each row came under observation (left truncation, or delayed entry;
-  see `Delayed entry`_, `Assembling a model from separately fitted causes`_
-  and `Delayed entry in the cause-specific model`_).
+- ``tl`` -- for ``CompetingRisks``, ``ParametricCompetingRisks``,
+  ``CompetingRisksProportionalHazards`` (either ``model``) and ``FineGray``,
+  the optional age at which each row came under observation (left
+  truncation, or delayed entry; see `Delayed entry`_, `Assembling a model
+  from separately fitted causes`_, `Delayed entry in the cause-specific
+  model`_ and `Delayed entry in the Fine-Gray model`_).
 
 Left- and interval-censored rows (``c`` of ``-1`` or ``2``) are taken by
 ``ParametricCompetingRisks`` (see `Failures found at inspections`_),
@@ -1551,6 +1552,8 @@ hazard, so the bound stays inside (0, 1). Each unit's influence equals the
 derivative of the estimate in that unit's case weight (exactly without
 censoring, to 1e-4 with it), and in a simulation study (n = 150, 400 data
 sets) the 95% bound covered the true incidence 94.5% to 95.5% of the time.
+With delayed entry (``tl``) the estimated entry distribution is one more
+route (`Delayed entry in the Fine-Gray model`_).
 It is built for a model without strata or clusters; there it refuses and
 names the bootstrap. There is no likelihood-ratio bound: ``method="lr"``
 refuses and says to use the bootstrap.
@@ -1663,6 +1666,128 @@ and the diagnostics (``diagnose()``, the proportionality tests and the
 residuals) refuse a fit with strata or clusters, as their tests take one
 baseline and independent units: check proportionality on the fit without
 them, or within each stratum.
+
+Delayed entry in the Fine-Gray model
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When records start after the units did (a registry joined at diagnosis, a
+fleet whose maintenance system went live part-way through its life), pass
+each row's entry age as ``tl`` (``tl_col`` for ``fit_from_df``). In words: a
+unit is counted in a risk set only while it is under observation,
+``tl < t <= x``. A unit that failed from another cause stays in the later
+risk sets, as always in this model, but it now has to stand for two kinds of
+unit that are missing: those that would have been censored by then, and
+those like it that failed from another cause before they would have entered
+and so were never recorded. Its weight therefore uses two estimated
+distributions, the censoring times' and the entry times'
+(Geskus, 2011):
+
+.. math::
+
+   w_i(t) = \frac{\hat{G}(t^-)\,\hat{H}(t^-)}
+                 {\hat{G}(x_i^-)\,\hat{H}(x_i^-)}, \qquad t > x_i,
+
+where :math:`\hat{G}` is the Kaplan-Meier estimate of the censoring survival
+(a unit at risk of censoring from its entry) and :math:`\hat{H}(t)` estimates
+the probability of having entered by :math:`t` (a Kaplan-Meier estimate with
+time run backwards). The second ratio is at least 1, so a weight can exceed
+1. This is R's ``survival::finegray(Surv(entry, time, cause) ~ ., id = id)``
+followed by ``coxph`` with its weights.
+
+Here the incidence of wear follows the Fine-Gray model with a log
+subdistribution hazard ratio of 0.6; three units in ten are followed from
+new, the rest come under observation at a uniform age up to 1, and only
+those still working then are seen:
+
+.. jupyter-execute::
+
+    rng = np.random.default_rng(5)
+    size = 4000
+    z_g = rng.binomial(1, 0.5, size).astype(float)
+    phi = np.exp(0.6 * z_g)                      # log SHR 0.6
+    u = rng.uniform(size=size)
+    wear = u < 1 - 0.5 ** phi                    # these fail from wear
+    with np.errstate(invalid="ignore"):
+        t_wear = -np.log(1 - (1 - (1 - u) ** (1 / phi)) / 0.5)
+    t_g = np.where(wear, t_wear, rng.exponential(1.0, size))
+    entry_g = np.where(rng.uniform(size=size) < 0.3, 0.0,
+                       rng.uniform(0, 1, size))
+    seen_g = t_g > entry_g                       # only units working at entry
+    x_g, Z_g, tl_g = t_g[seen_g], z_g[seen_g, None], entry_g[seen_g]
+    e_g = np.where(wear[seen_g], "wear", "shock")
+
+    ignoring = FineGray.fit(x_g, Z_g, e_g, event="wear")
+    entered = FineGray.fit(x_g, Z_g, e_g, event="wear", tl=tl_g)
+    true_g = 1 - (1 - 0.5 * (1 - np.exp(-1.0))) ** np.exp(0.6)
+    print("log SHR, ignoring entry / with tl: %.3f / %.3f" % (
+        ignoring.beta[0], entered.beta[0]))
+    print("P(wear by 1 | z = 1), true / ignoring entry / with tl: "
+          "%.3f / %.3f / %.3f" % (true_g, ignoring.cif(1, [1]),
+                                  entered.cif(1, [1])))
+    print("95% bounds with tl:",
+          np.round(entered.cb(1, [1], method="wald"), 3))
+
+Ignoring the entry ages counts the late entrants as at risk from new, when
+they could not have been seen to fail, so the incidence comes out too low:
+0.38 here against a true 0.50. With ``tl`` the estimate is 0.46, most of
+the way back. The coefficient hardly moves between the two fits; what the
+entry ages change is the baseline, and so the incidence.
+
+This sample is also an unlucky one. Its estimate with ``tl`` is still below
+the truth, and its 95% bounds, 0.435 to 0.488, stop short of 0.50. A 95%
+bound holds the truth about 19 times in 20, and this is one of the times it
+does not: the same draw gives a log subdistribution hazard ratio of 0.51
+where 0.6 was simulated. Nothing in the fit says so; only a simulation,
+where the truth is known, can show it.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _cif_i, _cif_e = ignoring.cif(1, [1]), entered.cif(1, [1])
+    assert round(true_g, 2) == 0.50, true_g
+    assert round(_cif_i, 2) == 0.38, _cif_i
+    assert round(_cif_e, 2) == 0.46, _cif_e
+    assert abs(entered.beta[0] - ignoring.beta[0]) < 0.01, entered.beta
+    assert round(entered.beta[0], 2) == 0.51, entered.beta
+    _lo, _hi = entered.cb(1, [1], method="wald")
+    assert (round(_lo, 3), round(_hi, 3)) == (0.435, 0.488), (_lo, _hi)
+    assert _hi < true_g
+    assert entered.delayed_entry and not ignoring.delayed_entry
+
+Things to know:
+
+- The incidence is conditional on being event-free at the earliest entry
+  (here some units enter at 0, so it is from new), as for ``KaplanMeier``
+  with ``tl``.
+- Entry is taken to be independent of the failure times and of the
+  censoring, and (like censoring) not to depend on the covariates. With
+  ``strata=`` each stratum has its own censoring and entry distributions;
+  ``strata_censoring="common"`` is refused with ``tl``.
+- The robust standard errors (the default) and the Wald bound of ``cb``
+  include each unit's influence through both estimated distributions, and
+  the bootstrap of ``cb`` resamples each unit with its entry age. In a
+  simulation study (200 units, about half entering late and a third
+  censored) the 95% intervals covered the true coefficients 94.6% and 94.4%
+  of the time, and the Wald and bootstrap bounds the true incidence 94% to
+  96% and 90% to 94% of the time. R's ``coxph`` on ``finegray``'s data takes
+  the weights as known, so its robust standard errors differ a little from
+  these (by under 1% on the ``pbc`` reference data).
+- ``w``, ``cluster=``, ``penalizer=`` and ``CompetingRisksProportionalHazards``
+  with ``model="Fine-Gray"`` all take ``tl``. ``diagnose()`` and Gray's test
+  do not, and say what to use.
+- Entry ages that are all before the first time change nothing: the fit is
+  the one without them.
+- A failure (of either cause) and a censoring at the same time are ordered
+  as without entry (``cmprsk::crr``'s rule, above). R's ``finegray`` uses the
+  other order
+  there, so on such data the two differ slightly, as ``finegray`` and
+  ``crr`` already do without entry; without such ties they agree to the
+  optimiser's precision.
+- The weights need some unit under observation across every age between a
+  failure from another cause and a later failure of interest. If the
+  records have a gap (every unit present at some age entered, or was
+  censored, exactly then) the fit refuses and names the age.
 
 Cause-Specific Proportional Hazards
 -----------------------------------
@@ -1900,12 +2025,11 @@ the earliest entry, as for ``KaplanMeier`` with ``tl``.
     assert abs(entered.cif(2, [1], "wear") - true_cif) < 0.06
     assert abs(entered.betas[entered.event_idx_map["wear"], 0] - 0.8) < 0.1
 
-The Fine-Gray model (``model="Fine-Gray"``, ``FineGray``) and Gray's test
-refuse ``tl`` where an entry is after the first time, with a message naming
-the cause-specific model and the Aalen-Johansen estimate: their
-subdistribution risk set keeps the units that already failed from another
-cause, and with late entry it needs truncation weights, which SurPyval does
-not build (see :doc:`Competing Risks Analysis`).
+The Fine-Gray model takes ``tl`` too (``model="Fine-Gray"`` here, or
+``FineGray``): see `Delayed entry in the Fine-Gray model`_. Gray's test
+refuses ``tl`` where an entry is after the first time, with a message naming
+the Fine-Gray model with the groups as covariates and the cause-specific
+log-rank test.
 
 Fitting from a DataFrame
 ~~~~~~~~~~~~~~~~~~~~~~~~

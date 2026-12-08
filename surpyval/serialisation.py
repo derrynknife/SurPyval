@@ -308,7 +308,15 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # v0.29 reader has no such path, and would fail on the dictionary with a
 # ``TypeError`` or an unhelpful message rather than ask for an upgrade.
 # Every other document keeps the schema it had.
-SCHEMA_VERSION = 6
+#
+# Schema 7 is the layout of v0.33, which a v0.32 reader (schema 6)
+# refuses. It is needed by a panel multi-state model with misclassified
+# states (a ``"misclassification"`` entry): a v0.32 reader would ignore
+# the entry, take the fitted vector's extra entries (the probabilities'
+# logits) for nothing it knows, and fail at its first prediction with a
+# shape error rather than ask for an upgrade. Every other document keeps
+# the schema it had.
+SCHEMA_VERSION = 7
 
 # The schema of a document that needs more than schema 1 but is not
 # weighted.
@@ -350,6 +358,8 @@ _SCHEMA_MEASUREMENTS = 4
 _SCHEMA_ACCELERATED_JOINT = 5
 # A joint or degradation model on a spline path (schema 6).
 _SCHEMA_SPLINE_PATH = 6
+# A panel multi-state model with misclassified states (schema 7).
+_SCHEMA_HIDDEN_PANEL = 7
 
 # The most path parameters a v0.28 joint model may vary between items.
 _MAX_VARYING_V028 = 3
@@ -841,6 +851,10 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
     """
     stamped_versions: list = []
     dicts = _nested_dicts(model_dict, stamped_versions if stamped else None)
+    if _SCHEMA_HIDDEN_PANEL in stamped_versions or any(
+        _is_hidden_panel(d) for d in dicts
+    ):
+        return _SCHEMA_HIDDEN_PANEL
     if _SCHEMA_SPLINE_PATH in stamped_versions or any(
         _is_spline_path(d) for d in dicts
     ):
@@ -880,6 +894,16 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
             for d in dicts
         )
         else _SCHEMA_WITHOUT_NON_FINITE
+    )
+
+
+def _is_hidden_panel(d: dict) -> bool:
+    """Whether ``d`` is a panel multi-state model with misclassified
+    states (a ``"misclassification"`` entry, which a v0.32 reader has no
+    place for): schema 7."""
+    return d.get("misclassification") is not None and d.get("model") in (
+        "PanelMultiState",
+        "PanelMultiStateRegression",
     )
 
 

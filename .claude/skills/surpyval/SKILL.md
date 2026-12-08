@@ -525,6 +525,12 @@ eh.summary(); eh.sf(5, [1]); eh.observed_sf(5, [1], age=70, stratum="F")
   `standard_errors()`, `p_values`, `summary()`. The model-based ones
   (`crr`'s `invinf`) are `covariance(robust=False)`,
   `standard_errors(robust=False)`, `summary(robust=False)`.
+- **Fine-Gray with delayed entry:** `FineGray.fit(..., tl=entry)` (and
+  `tl_col`, `model="Fine-Gray"`) weights the subdistribution risk sets by
+  the censoring and entry distributions (Geskus 2011, R
+  `survival::finegray(Surv(entry, time, cause) ~ ., id=)`); works with
+  `w`, `strata`, `cluster`, `penalizer=`, and `cb` (bootstrap or
+  `method="wald"`). `gray_test` and `diagnose()` refuse delayed entry.
 - **Bayesian:** priors `sp.prior.around`, `between`, `uniform`, `flat`,
   `fixed`, `on_quantities(sp.Weibull, B10=..., beta=...)`,
   `from_model(fit, weight=0.5)`, `from_data(x, c, weight=)`,

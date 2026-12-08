@@ -99,6 +99,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     offset_data,
     panel_count_data,
     panel_data,
+    panel_misclassified_data,
     path_data,
     process_data,
     quantiles,
@@ -975,7 +976,43 @@ def _competing_risks():
             },
         )
     )
+    out.append(
+        Case(
+            name="FineGray[tl]",
+            fitters=(),
+            model_class=(
+                "surpyval.univariate.competing_risks.regression.fine_gray"
+                ".FineGrayModel"
+            ),
+            interface=CAUSES_REGRESSION,
+            data=_fine_gray_entry_data,
+            fit=_fit(cr.FineGray, event="a"),
+            functions=("sf", "cif"),
+            x=X_CR,
+            Z=Z_CR,
+            rows=("x", "Z", "e", "n", "tl"),
+            times=("x", "tl"),
+            covariates="Z",
+            rtol=1e-6,
+            coefficients=_beta,
+            intercept=True,
+            exclude={
+                "cif_sum": "one cause of interest: sf is 1 - cif by "
+                "definition, checked by sf_ff instead",
+            },
+        )
+    )
     return out
+
+
+def _fine_gray_entry_data():
+    """The Fine-Gray fixture with delayed entry: a third of the units
+    from 0, the rest entering part of the way to their exit, many after
+    others have left (the entries of ``CompetingRisks[tl]``)."""
+    d = cr_data(True)
+    share = np.tile([0.0, 0.3, 0.6], 8)[scramble(24)]
+    d["tl"] = np.round(share * d["x"], 3)
+    return d
 
 
 def _fine_gray_strata_data():
@@ -1476,11 +1513,9 @@ def _panel_multistate():
         return df
 
     def options(d):
-        return {
-            "transitions": d["transitions"],
-            "censored": d["censored"],
-            "exact_entry": d["exact_entry"],
-        }
+        keys = ("transitions", "censored", "exact_entry")
+        hidden = ("misclassification", "initial_probabilities")
+        return {k: d[k] for k in keys + hidden if k in d}
 
     def parametric_from_df(d):
         return ms.ParametricPanelMultiState.fit_from_df(
@@ -1526,6 +1561,47 @@ def _panel_multistate():
             model_class="surpyval.multistate.PanelMultiStateRegression",
             interface=STATES_REGRESSION,
             data=functools.partial(panel_data, True),
+            fit=_fit(ms.PanelMultiStateRegression),
+            functions=(),
+            event_functions=("occupancy",),
+            events=_MS_STATES,
+            x=X_PANEL,
+            Z=Z_MS[: X_PANEL.size],
+            rows=("x", "Z", "s", "i"),
+            times=("x",),
+            covariates="Z",
+            drops_missing_covariate=False,
+            paths={"fit_from_df": reg_from_df},
+            coefficients=lambda m: m.betas,
+            intercept=True,
+            exclude=_PANEL_EXCLUDE,
+        ),
+        # Misclassified states (a hidden Markov model): one
+        # misclassification probability estimated and one held, the first
+        # states' probabilities estimated; a death is timed exactly and a
+        # censoring code states the true state.
+        Case(
+            name="PanelMultiState[misclassification]",
+            fitters=("surpyval.multistate.PanelMultiState",),
+            model_class="surpyval.multistate.PanelMultiState",
+            interface=STATES,
+            data=panel_misclassified_data,
+            fit=_fit(ms.PanelMultiState),
+            functions=(),
+            event_functions=("occupancy",),
+            events=_MS_STATES,
+            x=X_PANEL,
+            rows=("x", "s", "i"),
+            times=("x",),
+            paths={"fit_from_df": from_df},
+            exclude=_PANEL_EXCLUDE,
+        ),
+        Case(
+            name="PanelMultiStateRegression[misclassification]",
+            fitters=("surpyval.multistate.PanelMultiStateRegression",),
+            model_class="surpyval.multistate.PanelMultiStateRegression",
+            interface=STATES_REGRESSION,
+            data=functools.partial(panel_misclassified_data, True),
             fit=_fit(ms.PanelMultiStateRegression),
             functions=(),
             event_functions=("occupancy",),
@@ -4430,7 +4506,7 @@ def _df_paths():
         cr.CompetingRisks, ("x", "e", "n"), how="Kaplan-Meier"
     )
     paths["FineGray"] = _col_df(cr.FineGray, ("x", "e", "n"), event="a")
-    for label in ("strata", "cluster"):
+    for label in ("strata", "cluster", "tl"):
         paths[f"FineGray[{label}]"] = _col_df(
             cr.FineGray, ("x", "e", "n", label), event="a"
         )
@@ -5491,6 +5567,22 @@ def _bounds(case):
             ),
         ),
         "FineGray": (
+            Bound(
+                "cb",
+                on=("cif", "sf"),
+                kwargs={"n_boot": 40, "random_state": 0},
+                wald=False,
+            ),
+            Bound(
+                "cb",
+                on=("cif", "sf"),
+                kwargs={"method": "wald"},
+                label="cb[wald]",
+            ),
+        ),
+        # ... and with delayed entry, the same two (the Wald bound with
+        # the term for the estimated entry distribution).
+        "FineGray[tl]": (
             Bound(
                 "cb",
                 on=("cif", "sf"),

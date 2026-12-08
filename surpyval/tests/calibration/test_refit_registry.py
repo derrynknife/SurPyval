@@ -1866,6 +1866,11 @@ EXCLUDED: dict[str, str] = {
     "FineGray[cluster]": "the estimate is the plain FineGray fit's, planned "
     "above; what the clusters change, the standard errors, is checked by "
     "its own study with dependent units (test_coverage_regression.py)",
+    "FineGray[tl]": "the competing-risks simulator (_cr) draws no entry "
+    "times, so a refit would not use the delayed entry the case is for; "
+    "recovery and coverage of the fit with delayed entry (its "
+    "coefficients and its Wald and bootstrap incidence bounds) are "
+    "checked by its own study (test_coverage_fine_gray_entry.py)",
     **dict.fromkeys(
         ("PrenticeWilliamsPeterson", "PrenticeWilliamsPeterson[gap]"),
         "the fixture's baselines per event number are each estimated "
@@ -2058,6 +2063,19 @@ EXCLUDED: dict[str, str] = {
         "intensities and the coverage of their bounds from simulated "
         "panels is calibration/test_coverage_multistate_panel.py, and the "
         "models' special cases are in tests/multistate/test_panel.py",
+    ),
+    **dict.fromkeys(
+        (
+            "PanelMultiState[misclassification]",
+            "PanelMultiStateRegression[misclassification]",
+        ),
+        "misread states seen only at visits, a history which a model draw "
+        "does not give (no simulator of visit schedules, paths or "
+        "readings): recovery of the intensities and the probabilities "
+        "from simulated panels is tested in "
+        "tests/multistate/test_panel_misclassification.py, and the "
+        "coverage of their bounds in "
+        "calibration/test_coverage_multistate_panel_misclassification.py",
     ),
     **dict.fromkeys(
         (

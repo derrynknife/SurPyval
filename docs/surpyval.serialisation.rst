@@ -147,6 +147,15 @@ The later versions, each refused by the SurPyval releases before it:
        (``"survival": "AFT"``, from ``JointAFT``): a reader without it
        would predict from it as a proportional hazards model.
      - 0.29
+   * - 6
+     - A joint or degradation model on a spline path (``"path_model"``
+       a dictionary of its knots, not a name).
+     - 0.30
+   * - 7
+     - A panel multi-state model with misclassified states
+       (``"misclassification"``): a reader without it has no place for
+       the probabilities.
+     - 0.33
 
 .. _saved-model-dictionary:
 
@@ -403,11 +412,11 @@ with its own ``schema``.
    * - ``PanelMultiState``
      - ``"model": "PanelMultiState"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``Z``, ``censored``, ``exact_entry``, ``pci``, ``covariate_names``, ``shared``, ``theta``, ``cov_theta``, ``_neg_ll``, ``n_obs``, ``scale``, ``mean``, ``sd``, ``kept``
-     - ``maximum``
+     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states)
    * - ``PanelMultiStateRegression``
      - ``"model": "PanelMultiStateRegression"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``Z``, ``censored``, ``exact_entry``, ``pci``, ``covariate_names``, ``shared``, ``theta``, ``cov_theta``, ``_neg_ll``, ``n_obs``, ``scale``, ``mean``, ``sd``, ``kept``
-     - ``maximum``
+     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states)
    * - ``ParametricPanelMultiState``
      - ``"model": "ParametricPanelMultiState"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``censored``, ``censored_codes``, ``exact_entry``, ``clock``, ``models``, ``joint``, ``max_moves``, ``truncation_tol``, ``truncation_error``, ``omitted``
