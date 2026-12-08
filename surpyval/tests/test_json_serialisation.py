@@ -1515,5 +1515,5 @@ def test_model_functions_read_strings_of_numbers():
     model = Weibull.from_params([10.0, 2.0])
     assert model.sf("10") == model.sf(10.0)
     np.testing.assert_array_equal(model.ff(["5", "10"]), model.ff([5.0, 10.0]))
-    with pytest.raises(ValueError, match="x must be numbers"):
+    with pytest.raises(ValueError, match="'x' must be numbers"):
         model.sf("ten")

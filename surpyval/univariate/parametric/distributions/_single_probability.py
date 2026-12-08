@@ -37,8 +37,14 @@ def _outcome_counts(n: Any, x: Any) -> Any:
     0], n=[0, 20])`` is no ones in 20). A negative or fractional count was
     summed into ``p`` as it was, and counts of 0 alone gave ``p = nan``."""
     n_arr = onp.atleast_1d(numeric_array(n, "n"))
+    if n_arr.ndim == 2 and n_arr.shape[1] == 1:
+        # A column of counts, as every other fit takes it (#485).
+        n_arr = n_arr[:, 0]
     if n_arr.shape != (x.shape[0],):
-        raise ValueError("'n' must be the same length as 'x'")
+        raise ValueError(
+            f"'n' must be one count per row of 'x': got shape "
+            f"{n_arr.shape} for {x.shape[0]} rows."
+        )
     whole = onp.isfinite(n_arr) & (n_arr == onp.floor(n_arr)) & (n_arr >= 0)
     if not whole.all():
         raise ValueError(

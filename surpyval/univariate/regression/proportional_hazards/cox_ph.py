@@ -534,6 +534,17 @@ def _stratified_rows(
     labels_arr, missing = strata_labels(strata)
     if len(labels_arr) != len(np.atleast_1d(x)):
         raise ValueError("'strata' must have a label for each observation")
+    # A scalar c, n or tl (one value for every row, as the unstratified
+    # fit takes it) is spread over the rows before they are split: it was
+    # the boolean mask's bare IndexError.
+    c, n, tl = (
+        (
+            np.full(len(labels_arr), given)
+            if given is not None and np.ndim(given) == 0
+            else given
+        )
+        for given in (c, n, tl)
+    )
     # The per-observation arrays, subset together as rows are dropped,
     # with each row's position among those given.
     obs: list[Any] = [x, c, n, Z, tl, np.arange(len(labels_arr))]
@@ -1123,11 +1134,11 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         >>> model.sf([20, 52], [1, 25, 3]).round(4)
         array([0.9326, 0.7963])
         """
-        from .cox_npmle import MASKED, needs_full_likelihood
+        from .cox_npmle import MASKED, MASKED_NOTE, needs_full_likelihood
 
         # Checked whichever likelihood the data take: an unknown value
         # was ignored where the option was not used (principle 2).
-        check_option("masked", masked, MASKED)
+        check_option("masked", masked, MASKED, MASKED_NOTE)
         self._resolve_func_generator(tie_method)
         if needs_full_likelihood(x, c, tr, masked):
             return self._fit_full_likelihood(

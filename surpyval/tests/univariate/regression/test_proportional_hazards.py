@@ -1424,3 +1424,21 @@ def test_issue_1602_cox_checks_masked_and_tie_method_on_every_path():
     windows = np.column_stack([x, x + 1.0])
     with pytest.raises(ValueError, match="'tie_method' must be one of"):
         sp.CoxPH.fit(windows, Z, c=np.full(8, 2), tie_method="nope")
+
+
+def test_issue_1602_masked_refusal_says_what_each_value_does():
+    # The check moved to CoxPH.fit for both likelihoods and first lost
+    # the note on what 'refuse' and 'include' do.
+    import numpy as np
+    import pytest
+
+    import surpyval as sp
+
+    x = np.arange(1.0, 9.0)
+    Z = np.linspace(-1.0, 1.0, 8)[:, None] ** 2
+    windows = np.column_stack([x, x + 1.0])
+    for kwargs in (dict(x=x), dict(x=windows, c=np.full(8, 2))):
+        with pytest.raises(
+            ValueError, match=r"'masked' must be one of .*'include' counts it"
+        ):
+            sp.CoxPH.fit(Z=Z, masked="drop", **kwargs)

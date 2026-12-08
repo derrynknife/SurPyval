@@ -324,6 +324,10 @@ def _array_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
         if isinstance(x, ArrayBox):
             return fn(self, x, *params)
         x_arr = numeric_array(x, query_name)
+        if onp.asarray(x).dtype.kind in "OUS":
+            # Text (strings of numbers) is evaluated as the numbers it was
+            # read as; the text itself was a TypeError in the formula.
+            x = x_arr
         if is_qf and all_in_unit_interval(x_arr):
             # none missing or out of range: what the checks below conclude
             return fn(self, x, *params)

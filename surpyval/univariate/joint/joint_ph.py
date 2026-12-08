@@ -1345,6 +1345,21 @@ def JointPH(
 # -- the data ----------------------------------------------------------------
 
 
+def _record_words(message: str, outcome: str) -> str:
+    """Which of the fit's arguments the words of an item record's
+    refusal (``ItemLifetime``'s field names) are, for those it uses."""
+    words = (
+        (outcome, f"its {outcome} age is 'x' with its flag 'c'"),
+        ("left_truncation", "its left_truncation is 'tl'"),
+        ("right_truncation", "its right_truncation is 'tr'"),
+        ("marker", "its marker readings are 'markers'"),
+    )
+    said = [text for word, text in words if word in message]
+    if not said and "outcome" in message:
+        said = [f"its {outcome} age is 'x' with its flag 'c'"]
+    return "; ".join(said) if said else "the arguments are 'x' and 'c'"
+
+
 def _records(
     x: Any,
     c: Any,
@@ -1476,12 +1491,12 @@ def _records(
             )
         except ValueError as error:
             # The record's refusal is in its own words: say which of the
-            # fit's arguments each of them is (principle 2).
+            # fit's arguments the words it uses are (principle 2), and
+            # only those, so that the refusal names the argument at fault.
             raise ValueError(
-                f"{error} (Item {k} is row {k} of the data: 'x' with its "
-                f"flag 'c' is its {outcome[flag]} age, 'tl' its "
-                "left_truncation, 'tr' its right_truncation and 'markers' "
-                "its readings.)"
+                f"{error} (Item {k} is row {k} of the data: "
+                + _record_words(str(error), outcome[flag])
+                + ".)"
             ) from None
         records.append(record)
         counts.append(n[k])
@@ -1729,11 +1744,19 @@ def _arrays(
     checks of what the model needs."""
     T, d, U, L, Rt = _lifetimes(records)
     point = ~np.isfinite(U)
-    if np.any(L < 0) or np.any(T[point] <= 0) or np.any(U[~point] <= 0):
+    at_or_below = int(np.sum(T[point] <= 0) + np.sum(U[~point] <= 0))
+    if at_or_below:
         raise ValueError(
             "The joint model's ages start at 0 (a Weibull baseline): every "
-            "item fails or is censored after 0 and comes under observation "
-            "at 0 or later (left_truncation)."
+            "item fails or is censored after 0, so 'x' must be above 0; "
+            f"{at_or_below} item(s) are at or below 0."
+        )
+    if np.any(L < 0):
+        raise ValueError(
+            "The joint model's ages start at 0 (a Weibull baseline): every "
+            "item comes under observation at 0 or later, so 'tl' "
+            f"(left_truncation) must be 0 or more; {int(np.sum(L < 0))} "
+            "item(s) are below 0."
         )
     Z = (
         np.array([r.covariates for r in records], dtype=float).reshape(-1, p)
@@ -1782,11 +1805,19 @@ def _marker_arrays(
     on enough items to see how they differ."""
     T, d, U, L, Rt = _lifetimes(records)
     point = ~np.isfinite(U)
-    if np.any(L < 0) or np.any(T[point] <= 0) or np.any(U[~point] <= 0):
+    at_or_below = int(np.sum(T[point] <= 0) + np.sum(U[~point] <= 0))
+    if at_or_below:
         raise ValueError(
             "The joint model's ages start at 0 (a Weibull baseline): every "
-            "item fails or is censored after 0 and comes under observation "
-            "at 0 or later (left_truncation)."
+            "item fails or is censored after 0, so 'x' must be above 0; "
+            f"{at_or_below} item(s) are at or below 0."
+        )
+    if np.any(L < 0):
+        raise ValueError(
+            "The joint model's ages start at 0 (a Weibull baseline): every "
+            "item comes under observation at 0 or later, so 'tl' "
+            f"(left_truncation) must be 0 or more; {int(np.sum(L < 0))} "
+            "item(s) are below 0."
         )
     Z = (
         np.array([r.covariates for r in records], dtype=float).reshape(-1, p)

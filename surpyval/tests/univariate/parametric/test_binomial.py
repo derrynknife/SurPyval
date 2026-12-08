@@ -516,3 +516,20 @@ def test_issue_1602_single_probability_checks_its_data(name):
             fitter.fit([0, 1, 1], n)
     assert fitter.fit([0, 1, 1], [1, 2, 3]).params[0] == pytest.approx(5 / 6)
     assert fitter.fit([1, 0], n=[0, 20]).params[0] == 0.0
+
+
+@pytest.mark.parametrize("name", ["Bernoulli", "FixedEventProbability"])
+def test_issue_1602_counts_as_a_column(name):
+    # A column of counts is taken as every other fit takes it (#485). The
+    # first version of the count check refused it as "not the same length
+    # as 'x'"; before that it broadcast to a 2 x 2 array and gave p = 1.
+    import surpyval as sp
+
+    fitter = getattr(sp, name)
+    column = fitter.fit([1, 0], n=[[2], [3]])
+    assert column.params[0] == pytest.approx(0.4)
+    np.testing.assert_array_equal(
+        column.params, fitter.fit([1, 0], n=[2, 3]).params
+    )
+    with pytest.raises(ValueError, match="'n' must be one count per row"):
+        fitter.fit([1, 0], n=[[2, 1], [3, 1]])

@@ -426,3 +426,26 @@ def test_issue_1602_a_missing_or_text_age_names_x():
         sp.WeibullJointPH.fit(
             np.array(["a"] + list(x[1:]), dtype=object), markers=markers
         )
+
+
+def test_issue_1602_ages_below_zero_name_x_or_tl():
+    # "The joint model's ages start at 0" named neither argument; and the
+    # item refusals' glossary named every argument, whichever was at
+    # fault. Each now names the one it is about.
+    import surpyval as sp
+
+    x, markers = _issue_1602_items()
+    bad = x.copy()
+    bad[0] = -1.0
+    no_readings = [None] + markers[1:]
+    with pytest.raises(ValueError, match="so 'x' must be above 0") as caught:
+        sp.WeibullJointPH.fit(bad, markers=no_readings)
+    assert "'tl'" not in str(caught.value)
+    tl = [-5.0] + [0.0] * 5
+    with pytest.raises(ValueError, match="so 'tl'") as caught:
+        sp.WeibullJointPH.fit(x, markers=markers, tl=tl)
+    assert "'x'" not in str(caught.value)
+    late = [250.0] + [0.0] * 5
+    with pytest.raises(ValueError) as caught:
+        sp.WeibullJointPH.fit(x, markers=markers, tl=late)
+    assert "'tl'" in str(caught.value) and "'tr'" not in str(caught.value)

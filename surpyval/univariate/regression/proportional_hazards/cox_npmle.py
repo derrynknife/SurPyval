@@ -113,6 +113,11 @@ PROFILE_STEP = 1.0
 PROFILE_TOL = 1e-9
 COVARIANCE_METHODS = ("profile", "bootstrap")
 MASKED = ("refuse", "include")
+#: What each value of ``masked`` does, for its refusal.
+MASKED_NOTE = (
+    "'refuse' (the default) refuses a failure with no cause; 'include' "
+    "counts it as a failure from some cause in its window."
+)
 #: What ``estimator`` says for each of ``CoxPH``'s routes (as
 #: ``CompetingRisks`` says "Aalen-Johansen" or "NPMLE").
 NPMLE = "NPMLE"
@@ -248,13 +253,7 @@ def parse(
     from surpyval.univariate.competing_risks.labels import ordered_labels
     from surpyval.utils.data_formats import missing_events
 
-    if masked not in MASKED:
-        raise ValueError(
-            f"masked must be one of {list(MASKED)}; got {masked!r}. "
-            "'refuse' (the default) refuses a failure with no cause; "
-            "'include' counts it as a failure from some cause in its "
-            "window."
-        )
+    check_option("masked", masked, MASKED, MASKED_NOTE)
     x = two_columns(x)
     if c is not None and x is not None and np.ndim(x) == 2:
         # A right-censored row may be written [xl, inf] and a left-censored

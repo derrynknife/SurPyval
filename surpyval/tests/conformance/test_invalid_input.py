@@ -40,7 +40,8 @@ At the fit (``<letter>`` is each one the case takes):
 ``below[x]``        a time below the support the fitter declares
 ``reversed[x]``     an interval with its left end above its right
 ``late[tl]``        an entry time at the row's own time (``tl >= x``)
-``early[tr]``       a right truncation time below the row's time
+``early[tr]``       a right truncation time below the row's time (not
+                    for the recurrent-event models, where it is valid)
 ``crossed[tl,tr]``  ``tl >= tr``
 ``nan[Z]``          a missing covariate, where a row is part of a unit
                     and cannot be dropped
@@ -49,6 +50,14 @@ At the fit (``<letter>`` is each one the case takes):
                     that takes a string
 ``keyword``         a keyword argument the fit does not have
 ==================  ====================================================
+
+Each input changes one argument of a fixture that fits, in one row, so
+the refusal it gets is of that change; the argument's name in the
+message is the check. Where building an input changes something else
+too, the refusal can be for that instead (a flag per row given to a
+copula, whose flags are per value; a code put on an interval row): the
+inputs are built to avoid it (``_censoring``), and the messages of the
+inputs that once were are read in the pull request for #1602 item 8.
 
 For ``keyword`` alone, Python's own ``TypeError`` ("got an unexpected
 keyword argument 'no_such_option'") is a refusal that names the
@@ -261,8 +270,24 @@ def _censoring(case, data):
     bad = _with_letter(case, data, "c", 0)
     if bad is None:
         return []
+    x = np.asarray(data["x"]) if "x" in data else None
+    if x is not None and x.ndim == 2 and not _is_interval(case, data):
+        # One flag per value (a copula's columns are its dimensions): a
+        # flag per row would be refused for its shape, before its code.
+        bad["c"] = np.zeros(x.shape) if "c" not in data else bad["c"]
+    k = 0
+    if _is_interval(case, data):
+        # A row whose ends are equal: on one whose ends differ the code
+        # would be refused for the interval window, before its value.
+        equal = np.flatnonzero(x[:, 0] == x[:, 1])
+        if not equal.size:
+            return []
+        k = int(equal[0])
     bad["c"] = bad["c"].astype(int)
-    _set(0, 7)(bad["c"])
+    if bad["c"].ndim == 1:
+        bad["c"][k] = 7
+    else:
+        bad["c"][k, 0] = 7
     return [Invalid("code[c]", ("c",), _refit(case, bad))]
 
 
@@ -339,7 +364,11 @@ def _truncation(case, data):
         late["tl"][k] = hi
         out.append(Invalid("late[tl]", ("tl",), _refit(case, late)))
     early = _with_letter(case, data, "tr", np.inf)
-    if early is not None:
+    if early is not None and not case.interface.startswith("counting"):
+        # Not given to the recurrent-event models: there a right
+        # truncation time below an event is valid, the end of the window
+        # in which that unit's events were recorded (selection by tr,
+        # #924), so the input would test nothing.
         early["tr"][k] = lo - 1.0
         out.append(Invalid("early[tr]", ("tr",), _refit(case, early)))
     if late is not None and early is not None:

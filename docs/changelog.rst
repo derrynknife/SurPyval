@@ -231,6 +231,17 @@ v0.33 (unreleased)
 
 - ``Binomial.fit`` with an infinite count no longer lets numpy's
   "invalid value encountered in remainder" out before its refusal.
+- ``Bernoulli.fit`` and ``FixedEventProbability.fit`` with the counts
+  as a column (``n=[[2], [3]]``, as every other fit takes them) gave
+  ``p = 1``, the counts broadcast against the outcomes; they now give
+  the estimate of the same counts as a list (0.4 there).
+- A distribution's own functions (``Weibull.sf(x, alpha, beta)`` and the
+  rest) with strings of numbers in an object array raised a
+  ``TypeError`` ("unsupported operand type(s) for /"); they evaluate the
+  numbers, as the fitted model's functions do.
+- ``CoxPH.fit(..., strata=)`` with a scalar ``c``, ``n`` or ``tl``
+  (``n=1``, ``tl=0``) raised a bare ``IndexError``; a scalar is taken
+  for every row, as without strata.
 
 
 v0.32 (6 December 2026)
