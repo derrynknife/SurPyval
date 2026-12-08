@@ -358,6 +358,131 @@ def test_rows_with_the_same_values_are_computed_once_and_agree():
     np.testing.assert_array_equal(again, once[pick])
 
 
+# -- 4. the far tail ----------------------------------------------------------
+def _tail_vine():
+    """A D-vine in the order 1, 0, 2, 3 (ends 1 and 3) of Clayton, Joe
+    and Student-t pair-copulas, each at a Kendall's tau of 0.9."""
+    from scipy.optimize import brentq
+
+    joe = brentq(lambda t: Joe.kendall_tau(t) - 0.9, 1.5, 60.0)
+    rho = np.sin(0.45 * np.pi)
+    families = [[Clayton, Joe, StudentT], [Clayton, Joe], [StudentT]]
+    vine = VineCopula("d", [1, 0, 2, 3], families)
+    params = np.array([18.0, joe, rho, 4.0, 18.0, joe, rho, 4.0])
+    return vine, params
+
+
+# rows censored only at the ends, far in the tail: the end's probability
+# given the rest is far under the 1e-10 the h-functions are clipped at
+TAIL_ROWS = [
+    ([0.1, 0.1, 0.5, 0.9], [0, 0, 0, 1]),
+    ([0.05, 0.05, 0.1, 0.99], [0, 0, 0, 1]),
+    ([0.9, 0.9, 0.5, 0.1], [0, 0, 0, -1]),
+    ([0.95, 0.95, 0.9, 0.01], [0, 0, 0, -1]),
+    ([0.9, 0.9, 0.5, 0.05], [0, 0, 0, 2]),
+    ([0.9, 0.1, 0.5, 0.3], [0, -1, 0, 0]),
+]
+
+
+def test_a_censored_end_far_in_the_tail_is_its_density_integrated():
+    # The closed form at an end carries the end's range through the
+    # h-functions, whose values are clipped at 1e-10: in these rows it
+    # was off by 30 to 400 in the log-likelihood. Where a value carried
+    # for the end is that near 0 or 1 the end is integrated by the
+    # quadrature instead.
+    vine, params = _tail_vine()
+    U = np.array([r[0] for r in TAIL_ROWS])
+    c = np.array([r[1] for r in TAIL_ROWS])
+    lo, hi = 0.5 * U, U.copy()
+    args = _args(c, U, lo, hi)
+    got = vine._closed_log_density(args, params)
+    # (``_brute``'s ``quad``, scaled by the integrand's largest value on a
+    # grid, as these densities are as small as exp(-900))
+    expected = np.empty(len(U))
+    for r in range(len(U)):
+        d = int(np.flatnonzero(c[r])[0])
+        a = lo[r, d] if c[r, d] == 2 else U[r, d]
+        b = hi[r, d] if c[r, d] == 2 else U[r, d]
+        a = U_CLIP if c[r, d] == -1 else a
+        b = 1 - U_CLIP if c[r, d] == 1 else b
+        za, zb = ndtri(a), ndtri(b)
+
+        def log_f(z):
+            rows = np.tile(U[r], (np.size(z), 1))
+            rows[:, d] = ndtr(z)
+            z = np.asarray(z, dtype=float)
+            return vine._log_density(rows, params) - 0.5 * z**2
+
+        shift = log_f(np.linspace(za, zb, 2001)).max()
+        value = integrate.quad(
+            lambda z: float(np.exp(log_f(np.array([z]))[0] - shift)),
+            za,
+            zb,
+            epsabs=0,
+            epsrel=1e-10,
+            limit=200,
+        )[0]
+        expected[r] = np.log(value) + shift - 0.5 * np.log(2 * np.pi)
+    np.testing.assert_allclose(got, expected, rtol=0, atol=1e-8)
+    closed = vine._censored_log_density(args, params)
+    assert np.all(np.abs(closed - expected) > 30)
+
+
+def test_a_censored_series_and_a_censored_end_far_in_the_tail():
+    # Series 2 (inner) right-censored and series 3 (an end) left-censored
+    # against the dependence: the end's closed form at each node of the
+    # quadrature over series 2 was floored by the clipping (the row was
+    # -37.35). The reference integrates series 2 by scipy's adaptive
+    # quad and, inside, series 3 by Gauss-Legendre on 40 panels of 32
+    # nodes; at 120 panels it moves by 4e-8, so it is good to about
+    # 1e-7, and the tolerance is 1e-6.
+    vine, params = _tail_vine()
+    u = np.array([0.8, 0.5, 0.7, 0.05])
+    c = np.array([[0, 0, 1, -1]])
+    got = vine._integrated_log_density(_args(c, u[None, :]), params, [2])
+
+    x, w = np.polynomial.legendre.leggauss(32)
+    cut = np.linspace(ndtri(U_CLIP), ndtri(u[3]), 41)
+    z3 = (cut[:-1, None] + np.diff(cut)[:, None] * (x + 1) / 2).ravel()
+    w3 = (np.diff(cut)[:, None] / 2 * w).ravel()
+    shift = 150.0
+
+    def inner(z2):
+        rows = np.tile(u, (z3.size, 1))
+        rows[:, 2] = ndtr(z2)
+        rows[:, 3] = ndtr(z3)
+        log = vine._log_density(rows, params) - 0.5 * (z2**2 + z3**2)
+        return np.sum(w3 * np.exp(log - np.log(2 * np.pi) + shift))
+
+    z2lo, z2hi = ndtri(u[2]), ndtri(1 - U_CLIP)
+    value = integrate.quad(
+        inner,
+        z2lo,
+        z2hi,
+        limit=400,
+        epsabs=0,
+        epsrel=1e-12,
+        points=np.linspace(z2lo, z2hi, 12)[1:-1],
+    )[0]
+    np.testing.assert_allclose(got, np.log(value) - shift, rtol=0, atol=1e-6)
+
+
+def test_two_nested_series_far_in_the_tail_agree_in_either_order():
+    # Series 0 and 2 (away from the ends 1 and 3) censored, with end 3
+    # censored too, at a Kendall's tau of 0.9. End 3's floored closed form
+    # at the nodes put the row 8.8e-7 off; the two orders of nesting were
+    # 6.2e-8 apart before that fix and 5.8e-8 after it (the nested rule's
+    # own error). The accuracy stated for two nested series at such
+    # dependence is 1e-7 (DECISIONS.md, the review fixes of 8 Dec 2026).
+    vine, params = _tail_vine()
+    U = np.array([[0.09853763, 0.39503199, 0.41762588, 0.09074767]])
+    c = np.array([[1, 0, 1, -1]])
+    args = _args(c, U)
+    a = vine._integrated_log_density(args, params, [0, 2], turn=[0, 2])
+    b = vine._integrated_log_density(args, params, [0, 2], turn=[2, 0])
+    np.testing.assert_allclose(a, b, rtol=0, atol=1e-7)
+
+
 # -- fitting ------------------------------------------------------------------
 def _draws(seed, size, limits):
     margins = _margins(3)
@@ -513,17 +638,29 @@ def test_more_censored_series_away_from_the_ends_are_refused_with_what_to_do():
     c[:4] = 1  # four rows censored in all five series
     with pytest.raises(
         ValueError,
-        match=r"up to 2 of its other series; 4 row\(s\) are censored in "
-        r"series \[0, 1, 2, 3, 4\], 3 of them \(\[1, 2, 3\]\) away from "
-        r"the ends.*Gaussian or Student-t copula",
+        match=r"up to 2 of its other series\..*With the order \[0, 1, 2, 3, "
+        r"4\] \(ends: series 0 and 4\), 4 row\(s\) are over the limit: 4 "
+        r"censored in series \[0, 1, 2, 3, 4\] \(3 away from the ends: "
+        r"\[1, 2, 3\]\)\. No choice of the two ends brings every row "
+        r"within the limit, so no `order` does; fit a Gaussian or Student-t "
+        r"copula \(Gaussian\.fit, StudentT\.fit\)",
     ):
         Vine.fit(X, c=c, margins=margins, order=[0, 1, 2, 3, 4])
-    with pytest.raises(ValueError, match=r"up to 2 of its other series"):
+    with pytest.raises(ValueError) as left_out:
         Vine.fit(X, c=c, margins=margins)  # no order has fewer
+    message = str(left_out.value)
+    # (it does not quote the order the fit built as the user's, nor tell
+    # them to leave out `order`, which they did)
+    assert "With `order` left out" in message
+    assert "With the order" not in message
+    assert "leave out `order`" not in message
+    assert "no `order` does" in message and "StudentT.fit" in message
     vine = VineCopula(
         "c", range(5), [[Gaussian] * (5 - t) for t in range(1, 5)]
     )
-    with pytest.raises(ValueError, match=r"its last two series, series 3, 4"):
+    with pytest.raises(
+        ValueError, match=r"its last two series.*\(ends: series 3 and 4\)"
+    ):
         vine.fit(X, c=c, margins=margins)
     # four censored series, two of them at the ends, are taken
     c[:4, 2] = 0
@@ -536,6 +673,32 @@ def test_more_censored_series_away_from_the_ends_are_refused_with_what_to_do():
     # (the Gaussian copula's rectangle of four series is a lattice rule)
     np.testing.assert_allclose(ours[:4], expected[:4], rtol=0, atol=1e-4)
     np.testing.assert_allclose(ours[4:], expected[4:], rtol=0, atol=1e-12)
+
+
+def test_the_refusal_counts_rows_by_pattern_and_names_ends_that_work():
+    # (the review's case: one row censored in series 1, 2, 3 and three in
+    # 2, 3, 4; it said "4 row(s) are censored in series [1, 2, 3], 3 of
+    # them", one row's series against every row's count)
+    rng = np.random.default_rng(0)
+    X = rng.uniform(1, 5, (40, 6))
+    c = np.zeros(X.shape, int)
+    c[0, [1, 2, 3]] = 1
+    c[1:4, [2, 3, 4]] = 1
+    n = np.ones(40, int)
+    n[1] = 3
+    with pytest.raises(ValueError) as refused:
+        Vine.fit(X, c=c, n=n, margins=[sp.Weibull] * 6, order=range(6))
+    message = str(refused.value)
+    assert (
+        "4 row(s), 6 units counting their n, are over the limit: 3 censored "
+        "in series [2, 3, 4] (3 away from the ends: [2, 3, 4]); 1 censored "
+        "in series [1, 2, 3] (3 away from the ends: [1, 2, 3])"
+    ) in message
+    # series 2 and 3 as the ends (censored in every such row) leave each
+    # row one censored series away from them, which is taken
+    assert "Put series 2 and 3 at the ends of `order`" in message
+    assert "[2, 0, 1, 4, 5, 3]" in message
+    assert vine_module._inner("d", [2, 0, 1, 4, 5, 3], c).max() == 1
 
 
 def test_truncation_is_still_refused():

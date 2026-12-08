@@ -20,11 +20,27 @@ v0.33 (unreleased)
   ``scipy.integrate`` on vines of every built-in family to a Kendall's
   tau of 0.95 on a pair, and against the Gaussian and Student-t
   copulas, which a vine of Gaussian or Student-t pair-copulas is). The
-  ends stay in closed form, so fits of data censored only there are
-  unchanged. A row may have up to two censored series away from the
-  ends (four with both ends); more is refused, saying to put the series
-  censored together at the ends of ``order`` or to fit a Gaussian or
-  Student-t copula. A row with one costs a few hundred evaluations of
+  ends stay in closed form, except far in the tail: the closed form
+  carries an end's range through h-functions clipped at ``1e-10``, which
+  floored the end's probability given the rest (rows off by 30 to 400 in
+  the log-likelihood at a Kendall's tau of 0.9, and rows with a censored
+  series away from the ends by 3.6e-6 to 113 through the quadrature's
+  nodes).
+  Where a value carried for a censored end, or its probability, is
+  within ``1e-8`` of 0 or 1, the end is integrated by the quadrature
+  instead: such rows are checked to ``1e-8`` (an end alone) and
+  ``1e-6`` (with a series away from the ends, against a reference good
+  to about ``1e-7``), and the two orders of nesting two series away
+  from the ends to ``1e-7`` (the accuracy stated for such rows at strong
+  dependence); they cost what a row with one more censored series
+  away from the ends costs (a minute per evaluation for a row with two
+  and a censored end in the far tail). Fits of data censored only at the
+  ends and away from the far tail are unchanged. A row may have up to two censored series away from the
+  ends (four with both ends); more is refused, counting the rows over
+  the limit by their pattern of censored series and naming the pair of
+  series to put at the ends of ``order`` where one brings every row
+  within the limit, or else saying that no order does and to fit a
+  Gaussian or Student-t copula. A row with one costs a few hundred evaluations of
   the density and a row with two tens of thousands (rows with the same
   values are computed once), so the default order keeps at the ends the
   two series that leave the least to integrate. An edge's family and

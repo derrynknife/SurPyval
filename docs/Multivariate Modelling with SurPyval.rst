@@ -735,7 +735,15 @@ agree. Its error in a row's log-likelihood is below ``1e-8``, measured
 against ``scipy.integrate`` on vines of every built-in family with a
 Kendall's tau of up to 0.95 on a pair, and against the Gaussian and
 Student-t copulas, which a vine of Gaussian (or Student-t) pair-copulas
-on the partial correlations is. What it costs: a row with one censored
+on the partial correlations is. Far in the tail the ends' closed form is
+not used: it carries an end's range through h-functions clipped at
+``1e-10``, which would floor the end's probability given the rest, so
+where a value carried for a censored end (or its probability) is within
+``1e-8`` of 0 or 1 the end is integrated by the quadrature too. Such
+rows are checked to ``1e-8`` (an end alone) and ``1e-6`` (with a series
+away from the ends); a row with two censored series away from the ends
+at strong dependence is accurate to ``1e-7``. Far-tail rows cost as much as a row with one more censored
+series away from the ends. What it costs: a row with one censored
 series away from the ends takes a few hundred evaluations of the density
 where a row censored only at the ends takes one, and a row with two
 takes tens of thousands (rows with the same values, as under one

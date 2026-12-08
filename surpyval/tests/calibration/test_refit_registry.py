@@ -1808,8 +1808,11 @@ PLANS["VineCopula[D=3]"] = Plan(
 
 def _copula_middle_censored(case, truth, n):
     # The second series (the middle of the vine's order, not one of its
-    # ends) right censored at its true 75% point, as the case's fixture
-    # censors it: those rows' likelihood is a quadrature.
+    # ends) right censored at its true 75% point, the series the case's
+    # fixture censors (the fixture right censors its five longest lives
+    # at four fifths of each, ``copula3_censored_data``; the plan draws
+    # censoring of a fixed point in place of that): those rows'
+    # likelihood is a quadrature.
     limit = float(truth.margins[1].qf(0.75))
 
     def draw(rng):
