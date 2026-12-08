@@ -1397,8 +1397,7 @@ class ParametricCompetingRisks(
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
-        check_option("method", str(method).lower(), _CB_METHODS)
-        method = str(method).lower()
+        method = check_bound_method(self, "cb", method, _CB_METHODS)
         if event is not None:
             self._check_event(event)
         on = {"R": "sf", "F": "ff"}.get(on, on)

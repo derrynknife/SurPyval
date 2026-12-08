@@ -478,10 +478,12 @@ class _Data:
                 f"{c.size} and {n.size} for {size} rows."
             )
         if not np.isin(c, (0, 1, -1, 2)).all():
+            # (np.unique: sorted, one NaN, last; a set orders a NaN by
+            # its identity, so the message changed from run to run)
             raise ValueError(
                 "c must be 0 (failed), 1 (still running), -1 (failed "
                 "before it was seen) or 2 (failed between two "
-                f"inspections); got {sorted(set(c.tolist()))}."
+                f"inspections); got {np.unique(c).tolist()}."
             )
         if not np.isfinite(n).all() or (n <= 0).any():
             raise ValueError(
@@ -2101,6 +2103,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        asked = method
         method = check_bound_method(
             self,
             "param_cb",
@@ -2114,8 +2117,9 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         i = self._index(name)
         if method == "lr":
             if name != "k":
+                # (the value as given: "profile" is shown as "profile")
                 raise ValueError(
-                    "method='lr' is available for k only: use the "
+                    f"method={asked!r} is available for k only: use the "
                     f"default Wald bound for {name!r}."
                 )
             return self._k_lr_bound(alpha_ci, bound)
