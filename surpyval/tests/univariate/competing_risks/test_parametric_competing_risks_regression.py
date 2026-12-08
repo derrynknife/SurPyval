@@ -656,3 +656,16 @@ def test_diagnose_points_to_the_causes_own_models(fitted):
         model.diagnose()
     # each cause's regression has its own
     assert model.models[1].diagnose().table.shape[0] > 0
+
+
+def test_cb_method_none_is_the_default(fitted):
+    # None is the default, "wald" (it was read as the string "none" and
+    # refused); any case; a value it does not take shows what was given.
+    model, _ = fitted
+    wald = model.cb(10.0, [1.0, 0.5], event=1)
+    for method in (None, "Wald", "WALD"):
+        np.testing.assert_array_equal(
+            model.cb(10.0, [1.0, 0.5], event=1, method=method), wald
+        )
+    with pytest.raises(ValueError, match="got 'EXACT'"):
+        model.cb(10.0, [1.0, 0.5], event=1, method="EXACT")

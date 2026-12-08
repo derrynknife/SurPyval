@@ -648,6 +648,7 @@ class CoxAalenModel(
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        asked = method  # (shown as given in a refusal)
         method = canonical_bound_method(method, ("wald",))
         if method != "wald":
             raise ValueError(
@@ -655,7 +656,7 @@ class CoxAalenModel(
                 "no likelihood for a likelihood-ratio bound (fit CoxPH for "
                 "one when the additive part is the baseline alone), and no "
                 "bootstrap is built (refit to resampled rows for one); got "
-                f"method={method!r}."
+                f"method={asked!r}."
             )
         names = self.parameter_names
         if name is not None and name not in names:
@@ -904,13 +905,14 @@ class CoxAalenModel(
         on = _ON_ALIASES.get(on, on)
         check_option("bound", bound, BOUNDS)
         check_option("bound_type", bound_type, _BOUND_TYPES)
+        asked = method  # (shown as given in a refusal)
         method = canonical_bound_method(method, ("wald",))
         if method != "wald":
             raise ValueError(
                 "The Cox-Aalen model's curves have Wald bounds only "
                 "(method='wald'): there is no likelihood for a "
                 "likelihood-ratio bound and no bootstrap is built; refit "
-                f"the model to resampled rows for one. Got method={method!r}."
+                f"the model to resampled rows for one. Got method={asked!r}."
             )
         check_alpha_ci(alpha_ci)
         x_arr = np.asarray(x, dtype=float)

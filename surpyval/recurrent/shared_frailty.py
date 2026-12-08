@@ -101,7 +101,6 @@ from surpyval.utils.recurrent_data import notes_text
 from surpyval.utils.recurrent_utils import item_label, validate_nhpp_data
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
-    canonical_bound_method,
     check_bound_method,
     check_option,
 )
@@ -1542,9 +1541,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         names = self.parameter_names
-        method = canonical_bound_method(method, ("wald", "lr"))
-        if not is_lr(method):
-            check_option("method", method, ("wald", "lr"))
+        method = check_bound_method(self, "param_cb", method, ("wald", "lr"))
         if name not in names:
             raise ValueError(
                 "Unknown parameter {!r}; expected one of {}".format(

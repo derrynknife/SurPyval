@@ -136,8 +136,8 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
-    canonical_bound_method,
     check_alpha_ci,
+    check_bound_method,
     check_option,
 )
 
@@ -848,16 +848,19 @@ class RankAFTModel(ResidualAFTModel):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        method = canonical_bound_method(method, CB_METHODS)
-        if method == "lr":
-            raise ValueError(
-                "RankAFTModel has no likelihood-ratio bound: the rank "
-                "estimator has no likelihood. Use method='wald' (the "
-                "sandwich standard errors) or method='bootstrap', or fit a "
-                "parametric AFT model (WeibullAFT, LogNormalAFT, ...) for "
-                "a profile-likelihood interval."
-            )
-        check_option("method", method, CB_METHODS)
+        method = check_bound_method(
+            self,
+            "param_cb",
+            method,
+            CB_METHODS,
+            lr=(
+                "the rank estimator has no likelihood",
+                "method='wald' (the sandwich standard errors) or "
+                "method='bootstrap', or fit a parametric AFT model "
+                "(WeibullAFT, LogNormalAFT, ...) for a profile-likelihood "
+                "interval",
+            ),
+        )
         names = list(self.parameter_names)
         if name is not None and name not in names:
             raise ValueError(

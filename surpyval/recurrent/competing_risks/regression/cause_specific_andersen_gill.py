@@ -1070,6 +1070,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         check_option("bound", bound, ("two-sided", "lower", "upper"))
         check_option("bound_type", bound_type, ("log", "plain"))
         check_alpha_ci(alpha_ci)
+        asked = method  # (shown as given in a refusal)
         method = canonical_bound_method(method, ("wald",))
         if method != "wald":
             raise ValueError(
@@ -1077,7 +1078,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
                 "(method='wald'): the baselines have no likelihood for a "
                 "likelihood-ratio bound, and no bootstrap is built; for "
                 "one, refit the model to the items drawn with "
-                f"replacement. Got method={method!r}."
+                f"replacement. Got method={asked!r}."
             )
         self._refuse_without_data("The robust bounds on total_cif")
         aliased = self.aliased
