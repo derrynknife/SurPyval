@@ -1251,10 +1251,13 @@ class MultiStateProportionalHazards(SerialisableMixin):
         # (with clock='reset' only the bootstrap: the occupation
         # probabilities have no closed-form standard error)
         reset = self.clock == "reset"
+        # (None is the default, "wald", which the reset clock refuses: the
+        # first value offered would be a bootstrap the caller did not ask
+        # for)
         method = check_bound_method(
             self,
             "cb",
-            method,
+            "wald" if method is None else method,
             ("bootstrap",) if reset else _CB_METHODS,
             wald=(
                 "with clock='reset' the state occupation probabilities "

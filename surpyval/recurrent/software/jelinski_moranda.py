@@ -74,7 +74,7 @@ _NO_BOOTSTRAP = (
     "a refit of a simulated campaign has no finite N a good share of the "
     "time (the same condition that refuses a fit), so its quantiles are "
     "not defined",
-    "method='lr' (the default), whose upper bound says when N is " "unbounded",
+    "method='lr' (the default), whose upper bound says when N is unbounded",
 )
 
 
@@ -817,10 +817,9 @@ class JelinskiMorandaModel(SerialisableMixin):
 
     # -- bounds -------------------------------------------------------------
 
-    @staticmethod
-    def _check_method(method: str, what: str) -> str:
+    def _check_method(self, method: str, what: str) -> str:
         return check_bound_method(
-            "JelinskiMoranda",
+            self,
             what,
             method,
             ("lr",),
