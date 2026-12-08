@@ -893,7 +893,13 @@ def test_entry_times_refuse_bools_and_show_what_was_given():
     from surpyval.utils.validation import entry_times
 
     x = [2.0, 3.0]
-    for bad in (True, [True, False], np.array([False, False])):
+    for bad in (
+        True,
+        [True, False],
+        np.array([False, False]),
+        [True, 1.0],
+        (0.5, np.True_),
+    ):
         with pytest.raises(ValueError, match="FineGray takes delayed entry"):
             entry_times(bad, "FineGray", x)
     with pytest.raises(ValueError) as err:
