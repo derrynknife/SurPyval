@@ -1,6 +1,7 @@
 import numpy.typing as npt
 
 from surpyval._parameter_bounds import ParameterBoundsMixin
+from surpyval.utils.validation import check_bound_method
 
 """
 Royston-Parmar flexible parametric survival models.
@@ -615,6 +616,7 @@ class RoystonParmarModel(
         on: str = "sf",
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """Confidence bound on a function, via the linear predictor.
 
@@ -638,7 +640,14 @@ class RoystonParmarModel(
             Two-sided bounds are ``[lower, upper]`` on the last axis; a
             one-sided bound at ``alpha_ci`` is the matching end of the
             two-sided bound at ``2 * alpha_ci``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
         """
+        check_bound_method(self, "cb", method)
         check_alpha_ci(alpha_ci)
         cov = self.covariance()
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))

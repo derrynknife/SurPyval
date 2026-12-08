@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
 import numpy as onp
@@ -47,6 +47,9 @@ from surpyval.utils.warnings import caller_stacklevel
 from . import _links
 from .fitter import DistributionalFitter, uniform_draws
 from .model import DistributionalRegressionModel
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 #: The latency distributions a mixture-cure regression takes (lifetimes
 #: on the positive half-line), each with the parameter that sets how long
@@ -655,12 +658,32 @@ class MixtureCureModel(DistributionalRegressionModel):
         self._refuse_wald("wald")
         return super()._wald_state(robust, cluster, method)
 
-    def param_cb(self, name: str, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def param_cb(
+        self,
+        name: str,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
+        robust: bool = False,
+        cluster: npt.ArrayLike | None = None,
+        Z: npt.ArrayLike | pd.DataFrame | None = None,
+    ) -> npt.NDArray:
         from surpyval.univariate.regression._bootstrap import bound_method
 
-        method = kwargs.get("method", args[2] if len(args) > 2 else "wald")
         self._refuse_wald(bound_method(method))
-        return super().param_cb(name, *args, **kwargs)
+        return super().param_cb(
+            name,
+            alpha_ci=alpha_ci,
+            bound=bound,
+            method=method,
+            n_boot=n_boot,
+            random_state=random_state,
+            robust=robust,
+            cluster=cluster,
+            Z=Z,
+        )
 
     param_cb.__doc__ = DistributionalRegressionModel.param_cb.__doc__
 

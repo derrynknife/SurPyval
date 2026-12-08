@@ -121,7 +121,12 @@ from surpyval.utils.shapes import (
 )
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    canonical_bound_method,
+    check_alpha_ci,
+    check_option,
+)
 
 from .._aliasing import aliased_columns, constant_columns, warn_aliased
 from .._concordance import ConcordanceMixin
@@ -643,6 +648,7 @@ class CoxAalenModel(
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        method = canonical_bound_method(method, ("wald",))
         if method != "wald":
             raise ValueError(
                 "CoxAalenModel has Wald bounds only (method='wald'): it has "
@@ -898,6 +904,7 @@ class CoxAalenModel(
         on = _ON_ALIASES.get(on, on)
         check_option("bound", bound, BOUNDS)
         check_option("bound_type", bound_type, _BOUND_TYPES)
+        method = canonical_bound_method(method, ("wald",))
         if method != "wald":
             raise ValueError(
                 "The Cox-Aalen model's curves have Wald bounds only "

@@ -146,6 +146,12 @@ PROPERTIES: dict[str, str] = {
         "every uncertainty method of the model (one taking alpha_ci, "
         "confidence or bound) is swept, or excluded with a reason"
     ),
+    "cb_method": (
+        "every bound method takes method=, and each of 'wald', 'lr' and "
+        "'bootstrap' is swept, declared as offered "
+        "(registry_bound_methods.py) or refused by a ValueError that names "
+        "method=, says why and names something to use that works"
+    ),
     "cb_contains": "the bounds contain the estimate of the same function",
     "cb_range": (
         "lower <= upper, inside the function's range or the parameter's "

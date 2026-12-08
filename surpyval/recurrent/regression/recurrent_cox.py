@@ -61,7 +61,7 @@ from surpyval.utils.recurrent_data import (
 )
 from surpyval.utils.shapes import covariate_rows, keeps_query_shape
 from surpyval.utils.units import label_axes, takes_unit
-from surpyval.utils.validation import check_alpha_ci
+from surpyval.utils.validation import canonical_bound_method, check_alpha_ci
 
 ANDERSEN_GILL = "Andersen-Gill"
 PWP_TOTAL = "Prentice-Williams-Peterson, total time"
@@ -858,6 +858,7 @@ class RecurrentCoxModel(SerialisableMixin):
         check_option("bound", bound, ("two-sided", "lower", "upper"))
         check_option("bound_type", bound_type, ("log", "plain"))
         check_alpha_ci(alpha_ci)
+        method = canonical_bound_method(method, ("wald",))
         if method != "wald":
             raise ValueError(
                 "The bounds on cif are robust Wald bounds only "

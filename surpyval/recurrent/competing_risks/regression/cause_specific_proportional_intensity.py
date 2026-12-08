@@ -100,6 +100,7 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
+    check_bound_method,
     check_option,
     unknown_cause_error,
 )
@@ -1710,6 +1711,7 @@ class CauseSpecificProportionalIntensity(
         event: Any,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """
         Confidence bounds on the expected number of events of type
@@ -1730,6 +1732,12 @@ class CauseSpecificProportionalIntensity(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -1750,6 +1758,7 @@ class CauseSpecificProportionalIntensity(
         >>> model.models["a"].cif_cb(60.0, [1]).round(2)
         array([1.04, 6.01])
         """
+        check_bound_method(self, "cif_cb", method)
         self._check_cause(event)
         if self._has_likelihood(event):
             return self.models[event].cif_cb(x, Z, alpha_ci, bound)
@@ -1762,11 +1771,18 @@ class CauseSpecificProportionalIntensity(
         event: Any,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """
         Confidence bounds on the intensity of events of type ``event``
         (:meth:`iif`): that type's model's ``iif_cb(x, Z)``. The
         arguments are those of :meth:`cif_cb`.
+
+        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
+        offered) is the delta-method (normal-approximation) interval described
+        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
+        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
+        ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -1785,6 +1801,7 @@ class CauseSpecificProportionalIntensity(
         >>> model.iif_cb(30.0, [1], "a").round(4)
         array([0.0173, 0.1001])
         """
+        check_bound_method(self, "iif_cb", method)
         self._check_cause(event)
         if self._has_likelihood(event):
             return self.models[event].iif_cb(x, Z, alpha_ci, bound)
@@ -1865,6 +1882,7 @@ class CauseSpecificProportionalIntensity(
         Z: ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """
         Confidence bounds on the expected number of events of any type
@@ -1890,6 +1908,12 @@ class CauseSpecificProportionalIntensity(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -1910,6 +1934,7 @@ class CauseSpecificProportionalIntensity(
         >>> model.total_cif_cb(60.0, [1]).round(2)
         array([1.67, 7.34])
         """
+        check_bound_method(self, "total_cif_cb", method)
         return self._fixed_cb("cif", x, Z, self.event_types, alpha_ci, bound)
 
     @keeps_query_shape
@@ -1919,12 +1944,19 @@ class CauseSpecificProportionalIntensity(
         Z: ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """
         Confidence bounds on the intensity of events of any type
         (:meth:`total_iif`) for an item with covariates ``Z``: the types'
         delta-method variances added, and the bounds formed on the log
         scale, as :meth:`total_cif_cb`.
+
+        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
+        offered) is the delta-method (normal-approximation) interval described
+        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
+        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
+        ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -1943,6 +1975,7 @@ class CauseSpecificProportionalIntensity(
         >>> model.total_iif_cb(30.0, [1]).round(4)
         array([0.0278, 0.1224])
         """
+        check_bound_method(self, "total_iif_cb", method)
         return self._fixed_cb("iif", x, Z, self.event_types, alpha_ci, bound)
 
     @keeps_query_shape

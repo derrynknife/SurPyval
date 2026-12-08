@@ -395,5 +395,10 @@ def test_665_profile_interval_for_an_interior_restoration_parameter():
     )
     with pytest.raises(ValueError, match="restoration parameter 'q' only"):
         model.param_cb("alpha", method="lr")
+    # "profile" is a name for "lr" (one value rule for every bound method);
+    # a value that names no bound is refused.
+    np.testing.assert_array_equal(
+        model.param_cb("q", alpha_ci=0.1, method="profile"), [lower, upper]
+    )
     with pytest.raises(ValueError, match="'method' must be one of"):
-        model.param_cb("q", method="profile")
+        model.param_cb("q", method="score")

@@ -41,7 +41,12 @@ from surpyval.utils.recurrent_utils import (
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import label_axes, takes_unit
-from surpyval.utils.validation import BOUNDS, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    NO_LIKELIHOOD,
+    check_bound_method,
+    check_option,
+)
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -368,6 +373,7 @@ class NonParametricCounting(
         alpha_ci: float = 0.05,
         bound_type: str = "log",
         dist: str = "z",
+        method: str = "wald",
     ) -> npt.NDArray:
         """
         Confidence bounds for the MCF at the query times ``x``.
@@ -406,6 +412,13 @@ class NonParametricCounting(
             the old names of these, were removed in v0.31.)
         dist : str, optional
             Only ``"z"``, the normal critical value.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the normal-approximation interval on the scale ``bound_type`` gives
+            (``method`` is the kind of bound, ``bound_type`` the scale of this
+            one). ``'lr'`` (the estimate is non-parametric, with no likelihood
+            to profile) and ``'bootstrap'`` (a bootstrap is not built for it)
+            are refused, with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -423,6 +436,7 @@ class NonParametricCounting(
         # Up front, as unknown values: 'both' used to fail as an
         # UnboundLocalError ('stat'), and an unknown interp returned the
         # unselected bounds (#416).
+        check_bound_method(self, "mcf_cb", method, lr=NO_LIKELIHOOD)
         check_option("bound", bound, BOUNDS)
         check_option("interp", interp, _MCF_INTERP)
         check_alpha_ci(alpha_ci)

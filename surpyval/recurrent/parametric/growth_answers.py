@@ -20,7 +20,7 @@ from surpyval.utils.linalg import (
     delta_method_se,
     log_transformed_cb,
 )
-from surpyval.utils.validation import BOUNDS, check_option
+from surpyval.utils.validation import BOUNDS, check_bound_method, check_option
 
 # The bound on a falling function of f that a bound on f gives.
 _OPPOSITE = {"two-sided": "two-sided", "lower": "upper", "upper": "lower"}
@@ -178,6 +178,7 @@ class GrowthAnswersMixin:
         x: ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """
         Confidence bounds on :meth:`remaining_faults` at ``x``, by the
@@ -201,6 +202,12 @@ class GrowthAnswersMixin:
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are an ``(len(x), 2)`` array of ``[lower,
             upper]``; a one-sided bound has the shape of ``x``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -220,6 +227,7 @@ class GrowthAnswersMixin:
         check_option("bound", bound, BOUNDS)
         self._require_finite_total("remaining_faults_cb")
         self._check_inference()
+        check_bound_method(self, "remaining_faults_cb", method)
         shape = np.shape(x)
         flat = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
 

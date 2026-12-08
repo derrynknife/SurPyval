@@ -85,7 +85,9 @@ from surpyval.utils.recurrent_data import (
 from surpyval.utils.shapes import covariate_rows, keeps_query_shape
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
+    canonical_bound_method,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     unknown_cause_error,
 )
@@ -982,8 +984,13 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         array([1.89, 3.3 ])
         """
         self._check_cause(event)
-        check_option("method", method, ("wald",))
         self._refuse_without_data("The robust bounds on cif")
+        method = check_bound_method(
+            self,
+            "cif_cb",
+            method,
+            lr="the baseline has no likelihood to profile",
+        )
         return self.models[event].cif_cb(
             x,
             Z,
@@ -1063,6 +1070,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         check_option("bound", bound, ("two-sided", "lower", "upper"))
         check_option("bound_type", bound_type, ("log", "plain"))
         check_alpha_ci(alpha_ci)
+        method = canonical_bound_method(method, ("wald",))
         if method != "wald":
             raise ValueError(
                 "The bounds on total_cif are robust Wald bounds only "

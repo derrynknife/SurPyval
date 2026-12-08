@@ -134,7 +134,12 @@ from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    canonical_bound_method,
+    check_alpha_ci,
+    check_option,
+)
 
 from .._aliasing import expand, warn_aliased
 from .._residual_aft import ResidualAFTModel, residual_km
@@ -843,7 +848,8 @@ class RankAFTModel(ResidualAFTModel):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        if method in ("lr", "likelihood", "likelihood-ratio", "profile"):
+        method = canonical_bound_method(method, CB_METHODS)
+        if method == "lr":
             raise ValueError(
                 "RankAFTModel has no likelihood-ratio bound: the rank "
                 "estimator has no likelihood. Use method='wald' (the "

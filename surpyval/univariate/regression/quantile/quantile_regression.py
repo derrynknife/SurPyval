@@ -46,6 +46,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
@@ -534,6 +535,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         random_state: Any = None,
         *,
         tau: float,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
         """
         Percentile bootstrap confidence bounds on the intercept and the
@@ -564,6 +566,12 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             numpy's global generator, so ``np.random.seed`` reproduces it.
         tau : float
             The level, at most :attr:`tau_max`. Keyword only.
+        method : ('bootstrap',), str, optional
+            The kind of bound. ``'bootstrap'`` (the default, and the one
+            offered) is the percentile bootstrap described above. ``'wald'`` (a
+            variance of the estimate is not built for it) and ``'lr'`` (the
+            estimator has no likelihood to profile) are refused, with a
+            ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -588,6 +596,13 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         array([[0.92, 1.05],
                [0.45, 0.57]])
         """
+        check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("bootstrap",),
+            lr="the estimator has no likelihood to profile",
+        )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         names = ["Intercept"] + self._names()
@@ -630,6 +645,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         bound: str = "two-sided",
         n_boot: int = 200,
         random_state: Any = None,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
         """
         Percentile bootstrap bounds on the quantile ``qf(p, Z)``: on the
@@ -659,6 +675,12 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             The number of resamples. Default 200.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the resampling.
+        method : ('bootstrap',), str, optional
+            The kind of bound. ``'bootstrap'`` (the default, and the one
+            offered) is the percentile bootstrap described above. ``'wald'`` (a
+            variance of the estimate is not built for it) and ``'lr'`` (the
+            estimator has no likelihood to profile) are refused, with a
+            ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -681,6 +703,13 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         ...                   n_boot=50, random_state=1).round(2)
         np.float64(3.03)
         """
+        check_bound_method(
+            self,
+            "quantile_cb",
+            method,
+            ("bootstrap",),
+            lr="the estimator has no likelihood to profile",
+        )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         rows = self._prepare_Z(Z)
@@ -713,6 +742,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         bound: str = "two-sided",
         n_boot: int = 200,
         random_state: Any = None,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
         """
         Percentile bootstrap bounds on ``sf``, ``ff`` or ``Hf`` at ``x``
@@ -742,6 +772,12 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             The number of resamples. Default 200.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the resampling.
+        method : ('bootstrap',), str, optional
+            The kind of bound. ``'bootstrap'`` (the default, and the one
+            offered) is the percentile bootstrap described above. ``'wald'`` (a
+            variance of the estimate is not built for it) and ``'lr'`` (the
+            estimator has no likelihood to profile) are refused, with a
+            ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -763,6 +799,13 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         >>> model.cb(4.0, [1.0], n_boot=50, random_state=1).round(3)
         array([0.633, 0.752])
         """
+        check_bound_method(
+            self,
+            "cb",
+            method,
+            ("bootstrap",),
+            lr="the estimator has no likelihood to profile",
+        )
         check_option("on", on, _CB_ON)
         on = _ON_ALIASES.get(on, on)
         check_alpha_ci(alpha_ci)

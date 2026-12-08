@@ -41,6 +41,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.validation import check_bound_method
+
 if TYPE_CHECKING:
     import pandas as pd
 
@@ -382,6 +384,7 @@ class BuckleyJamesModel(ResidualAFTModel):
         bound: str = "two-sided",
         n_boot: int = 200,
         random_state: Any = None,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
         """
         Percentile bootstrap confidence bounds on the coefficients.
@@ -409,6 +412,12 @@ class BuckleyJamesModel(ResidualAFTModel):
         random_state : None, int or numpy.random.Generator, optional
             The seed of the resampling. ``None`` (the default) draws from
             numpy's global generator, so ``np.random.seed`` reproduces it.
+        method : ('bootstrap',), str, optional
+            The kind of bound. ``'bootstrap'`` (the default, and the one
+            offered) is the percentile bootstrap described above. ``'wald'`` (a
+            variance of the estimate is not built for it) and ``'lr'`` (the
+            estimator has no likelihood to profile) are refused, with a
+            ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -417,6 +426,13 @@ class BuckleyJamesModel(ResidualAFTModel):
             upper]`` bounds (``(n_coef,)`` one-sided); for one, its
             ``[lower, upper]`` (or the one bound).
         """
+        check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("bootstrap",),
+            lr="the estimator has no likelihood to profile",
+        )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         names = list(self.parameter_names)

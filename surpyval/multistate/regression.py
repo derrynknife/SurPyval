@@ -28,7 +28,7 @@ from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import check_option
+from surpyval.utils.validation import canonical_bound_method, check_option
 
 _VARIANCES = ("aalen", "greenwood")
 _TIES = ("efron", "breslow")
@@ -1255,6 +1255,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
         array([0.8079, 0.8707])
         """
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
+        method = canonical_bound_method(method, _CB_METHODS)
         if method == "lr":
             raise ValueError(
                 "MultiStateProportionalHazards has no likelihood-ratio "

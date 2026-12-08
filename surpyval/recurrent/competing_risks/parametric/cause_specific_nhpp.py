@@ -69,6 +69,7 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import label_axes, takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
+    check_bound_method,
     check_option,
     unknown_cause_error,
 )
@@ -885,6 +886,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         event: Any,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """
         Confidence bounds on the cumulative intensity of events of type
@@ -904,6 +906,12 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -923,6 +931,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         >>> model.models["a"].cif_cb(60.0).round(3)
         array([1.041, 6.006])
         """
+        check_bound_method(self, "cif_cb", method)
         self._check_cause(event)
         if self._has_likelihood(event):
             return self.models[event].cif_cb(x, alpha_ci, bound)
@@ -989,9 +998,9 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         array([0.0098, 0.1166])
         """
         self._check_cause(event)
+        method = check_bound_method(self, "iif_cb", method, ("wald", "crow"))
         if method == "crow" or self._has_likelihood(event):
             return self.models[event].iif_cb(x, alpha_ci, bound, method)
-        check_option("method", method, ("wald", "crow"))
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         return self._saved_cb(x, "iif", event, alpha_ci, bound)
@@ -1063,9 +1072,9 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         array([  8.57, 102.3 ])
         """
         self._check_cause(event)
+        method = check_bound_method(self, "mtbf_cb", method, ("wald", "crow"))
         if method == "crow" or self._has_likelihood(event):
             return self.models[event].mtbf_cb(x, alpha_ci, bound, method)
-        check_option("method", method, ("wald", "crow"))
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         return ParametricRecurrenceModel._reciprocal_cb(
@@ -1079,6 +1088,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         x: ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """
         Confidence bounds on the total cumulative intensity
@@ -1101,6 +1111,12 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1123,6 +1139,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         >>> round(float(lower), 3)
         2.936
         """
+        check_bound_method(self, "total_cif_cb", method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         return self._wald_cb(
@@ -1139,6 +1156,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         x: ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """
         Confidence bounds on the total instantaneous intensity
@@ -1155,6 +1173,12 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1172,6 +1196,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         >>> model.total_iif_cb(60.0).round(4)
         array([0.0221, 0.1415])
         """
+        check_bound_method(self, "total_iif_cb", method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         return self._wald_cb(
@@ -1188,6 +1213,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         x: ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
     ) -> np.ndarray:
         """
         Confidence bounds on the instantaneous MTBF of events of any type
@@ -1205,6 +1231,12 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1222,6 +1254,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         >>> model.total_mtbf_cb(60.0).round(2)
         array([ 7.07, 45.25])
         """
+        check_bound_method(self, "total_mtbf_cb", method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         cb = self._wald_cb(
