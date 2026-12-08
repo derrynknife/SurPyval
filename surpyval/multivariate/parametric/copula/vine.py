@@ -312,6 +312,25 @@ def _arg(c: Any, u: Any, lo: Any, hi: Any, known: Any = None) -> dict:
     }
 
 
+def _edge_tail(a: dict, b: dict, tree: int) -> tuple:
+    """``(flags, clipped)``: the rows where the closed form of the
+    censored end whose argument ``a`` meets ``b`` at an edge of the tree
+    ``tree`` is not trusted, and those of them where that is because
+    ``b`` is an h-function's value at the clip. Its own values are
+    looked at on the side of its range that makes its probability small
+    (a left-censored value or an interval's upper end near 0, a
+    right-censored value or an interval's lower end near 1); ``b`` only
+    after the first tree, where it is a value of the row's own."""
+    c = a["c"]
+    low = onp.where(c == 2, a["uhi"], a["u"]) < _TAIL
+    high = onp.where(c == 2, a["ulo"], a["u"]) > 1 - _TAIL
+    flags = ((c == -1) | (c == 2)) & low | ((c == 1) | (c == 2)) & high
+    clipped = onp.zeros(c.shape, dtype=bool)
+    if tree > 1 and not b["censored"]:
+        clipped = (c != 0) & ((b["u"] < _AT_CLIP) | (b["u"] > 1 - _AT_CLIP))
+    return flags | clipped, clipped
+
+
 def _rows_of(arg: dict, rows: Any) -> dict:
     """The rows ``rows`` of an argument (:func:`_arg`)."""
     out = {
@@ -1149,15 +1168,17 @@ class VineCopula(Copula):
         before.
 
         With ``tails``, it returns ``(total, bound, tail)`` instead:
-        ``bound`` is ``total`` without the last edge's term (a log
-        probability, so at most 0), so the integral is at most it; and
-        ``tail`` maps each censored end (a series) to the rows where its
-        closed form is not to be trusted: where a value carried for it
-        (or the last edge's probability) is within ``_TAIL`` of 0 or 1.
-        The h-functions' values are clipped at ``1e-10`` from 0 and 1,
-        so in those rows the closed form can be off by far more than the
-        quadrature's error (``_closed_log_density`` integrates the end
-        by quadrature there instead)."""
+        ``bound`` is an upper bound on the log of each row's integral
+        (:meth:`_tail_bound`); and ``tail`` maps each censored end (a
+        series) to the rows where its closed form is not to be trusted:
+        where a value carried for it (or the last edge's probability) is
+        within ``_TAIL`` of 0 or 1, or an h-function's value it meets
+        after the first tree is within ``_AT_CLIP`` of them
+        (:func:`_edge_tail`). The h-functions' values are clipped at
+        ``1e-10`` from 0 and 1, so in those rows the closed form can be
+        off by far more than the quadrature's error
+        (``_closed_log_density`` integrates the end by quadrature there
+        instead)."""
         D = self.n_axes
         V = [args[d] for d in self.order]
         top = self.edges[-1]
@@ -1170,32 +1191,14 @@ class VineCopula(Copula):
             if args[d]["censored"]
         }
 
-        def near(a: dict) -> Any:
-            # (the side of its range that makes its probability small: a
-            # left-censored value near 0, a right-censored one near 1, an
-            # interval's upper end near 0 or lower end near 1)
-            c = a["c"]
-            low = onp.where(c == 2, a["uhi"], a["u"]) < _TAIL
-            high = onp.where(c == 2, a["ulo"], a["u"]) > 1 - _TAIL
-            return ((c == -1) | (c == 2)) & low | ((c == 1) | (c == 2)) & high
-
         def add(edge: _Edge, x: dict, y: dict, ox: int, oy: int) -> None:
             nonlocal total, last
             if tails:
                 for a, b, o in ((x, y, ox), (y, x, oy)):
                     if a["censored"]:
-                        # (its own values, or the other argument's, which
-                        # the edge's h-function takes with them, where
-                        # that is an h-function's value at the clip; in
-                        # the first tree it is a value of the row's own)
-                        edge_tail = near(a)
-                        if edge.tree > 1 and not b["censored"]:
-                            clipped = (a["c"] != 0) & (
-                                (b["u"] < _AT_CLIP) | (b["u"] > 1 - _AT_CLIP)
-                            )
-                            loose[:] = loose | clipped
-                            edge_tail = edge_tail | clipped
-                        tail[self.order[o]] |= edge_tail
+                        flags, clipped = _edge_tail(a, b, edge.tree)
+                        loose[:] = loose | clipped
+                        tail[self.order[o]] |= flags
             if not (x["known"].all() and y["known"].all()):
                 raise RuntimeError(
                     "a vine edge was given an argument conditioned on a "
@@ -1246,43 +1249,59 @@ class VineCopula(Copula):
                             w[root], w[k], params, first=False
                         )
         if tails:
-            # (the bound: the end's probability is at most 1, and, where
-            # no end is interval censored, at most _SLACK times its closed
-            # form, whose clipping raises a right- or left-censored end's
-            # value; an interval's ends both clipped can give it 0)
-            interval = onp.zeros(total.shape, dtype=bool)
-            for d in tail:
-                interval |= args[d]["c"] == 2
-            # (where only an end's own carried values are near 0 or 1, and
-            # it is right or left censored, the clipping can only raise
-            # its probability, so the closed form is itself a bound)
-            slack = onp.where(interval | loose, onp.log(_SLACK), 0.0)
-            near_value = total
-            if interval.any():
-                # (an interval's probability is at most that of the values
-                # under its upper end, and of those over its lower end,
-                # neither of which a clip can make 0)
-                for side in (-1, 1):
-                    one = list(args)
-                    for d in tail:
-                        a = dict(args[d])
-                        on = a["c"] == 2
-                        a["c"] = onp.where(on, side, a["c"])
-                        a["u"] = onp.where(
-                            on, a["uhi"] if side == -1 else a["ulo"], a["u"]
-                        )
-                        one[d] = a
-                    near_value = onp.where(
-                        interval,
-                        onp.minimum(
-                            near_value if side == 1 else onp.inf,
-                            self._censored_log_density(one, params),
-                        ),
-                        near_value,
-                    )
-            bound = onp.minimum(total - last, near_value + slack)
+            bound = self._tail_bound(args, params, total, last, tail, loose)
             return total, bound, tail
         return total
+
+    def _tail_bound(
+        self,
+        args: list,
+        params: Any,
+        total: Any,
+        last: Any,
+        tail: dict,
+        loose: Any,
+    ) -> Any:
+        """The ``bound`` of :meth:`_censored_log_density` with ``tails``:
+        an upper bound on the log of each row's integral, given its
+        closed form ``total``, the last edge's term ``last``, the ends'
+        ``tail`` rows and the rows ``loose`` where an h-function value an
+        end met was at the clip."""
+        # (the end's probability is at most 1, so the integral is at most
+        # the closed form without the last edge's term; and at most
+        # _SLACK times the closed form, or the closed form itself, below)
+        interval = onp.zeros(total.shape, dtype=bool)
+        for d in tail:
+            interval |= args[d]["c"] == 2
+        # (where only an end's own carried values are near 0 or 1, and
+        # it is right or left censored, the clipping can only raise
+        # its probability, so the closed form is itself a bound)
+        slack = onp.where(interval | loose, onp.log(_SLACK), 0.0)
+        near_value = total
+        if interval.any():
+            # (an interval's probability is at most that of the values
+            # under its upper end, and of those over its lower end,
+            # neither of which a clip can make 0)
+            for side in (-1, 1):
+                one = list(args)
+                for d in tail:
+                    a = dict(args[d])
+                    on = a["c"] == 2
+                    a["c"] = onp.where(on, side, a["c"])
+                    a["u"] = onp.where(
+                        on, a["uhi"] if side == -1 else a["ulo"], a["u"]
+                    )
+                    one[d] = a
+                near_value = onp.where(
+                    interval,
+                    onp.minimum(
+                        near_value if side == 1 else onp.inf,
+                        self._censored_log_density(one, params),
+                    ),
+                    near_value,
+                )
+        bound = onp.minimum(total - last, near_value + slack)
+        return bound
 
     def neg_ll(self, params: Any, dims: list, weights: npt.NDArray) -> float:
         params = onp.asarray(params, dtype=float)
