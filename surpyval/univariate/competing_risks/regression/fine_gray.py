@@ -171,6 +171,7 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
+    canonical_bound_method,
     check_alpha_ci,
     check_option,
     entry_times,
@@ -2794,6 +2795,7 @@ class FineGrayModel(
         on = "sf" if on == "R" else on
         check_option("bound", bound, ("two-sided", "lower", "upper"))
         check_alpha_ci(alpha_ci)
+        method = canonical_bound_method(method, ("bootstrap", "wald", "lr"))
         if method == "wald":
             return self._cb_wald(x, Z, on, alpha_ci, bound, stratum)
         if method == "lr":

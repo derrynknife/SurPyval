@@ -26,7 +26,11 @@ from surpyval.serialisation import (
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import check_option
+from surpyval.utils.validation import (
+    NO_LIKELIHOOD,
+    check_bound_method,
+    check_option,
+)
 
 #: The variance estimators of the non-parametric model.
 _VARIANCES = ("greenwood", "aalen", "robust")
@@ -548,6 +552,7 @@ class MultiState(SerialisableMixin):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         variance: str = "greenwood",
+        method: str = "wald",
     ) -> npt.NDArray:
         r"""
         Pointwise confidence bounds on the state occupation probability
@@ -573,6 +578,13 @@ class MultiState(SerialisableMixin):
             a warning.)
         variance : ('greenwood', 'aalen', 'robust'), str, optional
             The variance; see :meth:`occupancy_se`.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the normal-approximation interval on the scale ``bound_type`` gives
+            (``method`` is the kind of bound, ``bound_type`` the scale of this
+            one). ``'lr'`` (the estimate is non-parametric, with no likelihood
+            to profile) and ``'bootstrap'`` (a bootstrap is not built for it)
+            are refused, with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -594,6 +606,7 @@ class MultiState(SerialisableMixin):
         >>> model.cb(3.5, "b").round(4)
         array([0.009 , 0.7741])
         """
+        check_bound_method(self, "cb", method, lr=NO_LIKELIHOOD)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         check_option("variance", variance, _VARIANCES)
         x = np.asarray(x, dtype=float)

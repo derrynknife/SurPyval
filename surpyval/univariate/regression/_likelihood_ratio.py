@@ -68,13 +68,16 @@ def is_lr(method: str | None) -> bool:
     if m in LR_NAMES:
         return True
     if m != "wald":
-        check_option(
-            "method",
-            method,
-            ("wald", "lr"),
-            "Case does not matter, and 'likelihood', "
-            "'likelihood-ratio' and 'profile' also mean 'lr'.",
+        note = (
+            "Case does not matter, and 'likelihood', 'likelihood-ratio' "
+            "and 'profile' also mean 'lr'."
         )
+        if m == "bootstrap":
+            note = (
+                "This bound has no bootstrap: one is not built for it. "
+                "Use method='wald' (the default) or method='lr'."
+            )
+        check_option("method", method, ("wald", "lr"), note)
     return False
 
 

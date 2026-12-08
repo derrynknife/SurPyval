@@ -88,7 +88,13 @@ from surpyval.serialisation import (
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    NO_LIKELIHOOD,
+    check_alpha_ci,
+    check_bound_method,
+    check_option,
+)
 
 from ._data import REFUSAL, check_data, expected_on_grid
 from .rate_table import RateTable
@@ -451,6 +457,7 @@ class RelativeSurvival(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         bound_type: str = "log",
+        method: str = "wald",
     ) -> npt.NDArray:
         r"""
         Pointwise confidence bounds on net survival (or on ``ff`` or
@@ -482,6 +489,13 @@ class RelativeSurvival(SerialisableMixin):
             minus those on ``sf``, and those on ``Hf`` minus their
             logarithm, so a ``"normal"`` lower bound on survival below 0
             gives an upper bound on ``Hf`` of NaN.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the normal-approximation interval on the scale ``bound_type`` gives
+            (``method`` is the kind of bound, ``bound_type`` the scale of this
+            one). ``'lr'`` (the estimate is non-parametric, with no likelihood
+            to profile) and ``'bootstrap'`` (a bootstrap is not built for it)
+            are refused, with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -499,6 +513,7 @@ class RelativeSurvival(SerialisableMixin):
         >>> model.cb(3).round(3)
         array([0.37 , 1.258])
         """
+        check_bound_method(self, "cb", method, lr=NO_LIKELIHOOD)
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)

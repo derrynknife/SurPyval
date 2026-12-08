@@ -58,7 +58,11 @@ from surpyval.multivariate.nonparametric.lin_ying import (
 from surpyval.serialisation import SerialisableMixin
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
-from surpyval.utils.validation import check_alpha_ci
+from surpyval.utils.validation import (
+    NO_LIKELIHOOD,
+    check_alpha_ci,
+    check_bound_method,
+)
 from surpyval.utils.warnings import caller_stacklevel
 
 __all__ = ["Dabrowska", "BivariateNonParametric"]
@@ -561,20 +565,26 @@ class BivariateNonParametric(SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         on = _check_on(on)
-        if method is None:
-            method = "wald" if self.estimator == "Dabrowska" else "bootstrap"
+        default = "wald" if self.estimator == "Dabrowska" else "bootstrap"
         if bound not in ("two-sided", "upper", "lower"):
             raise ValueError(
                 "'bound' must be 'two-sided', 'upper' or 'lower', not "
                 f"{bound!r}."
             )
-        if method not in ("wald", "bootstrap"):
-            raise ValueError(
-                f"'method' must be 'wald' or 'bootstrap', not {method!r}. "
-                "A likelihood-ratio bound needs a likelihood, which a "
-                "non-parametric joint survival does not have; a copula "
-                "(surpyval.multivariate.Clayton and the others) has one."
-            )
+        offered = (default, "bootstrap" if default == "wald" else "wald")
+        method = check_bound_method(
+            self,
+            "cb",
+            method,
+            offered,
+            lr=(
+                "a likelihood-ratio bound needs a likelihood, which a "
+                "non-parametric joint survival does not have (a copula, "
+                "surpyval.multivariate.Clayton and the others, has one)",
+                "method='bootstrap', or method='wald' for Dabrowska's "
+                "estimator",
+            ),
+        )
         single = np.ndim(x) == 1
         pts = _points(x)
         shape = np.shape(pts)[:-1]
@@ -757,16 +767,26 @@ class BivariateNonParametric(SerialisableMixin):
         t2_max: float | None = None,
         n_boot: int = 200,
         random_state: Any = None,
+        method: str = "bootstrap",
     ) -> Any:
         """
         The case-bootstrap percentile bound on :meth:`kendall_tau` (pairs
         resampled together), over the same region in every resample.
+
+        ``method`` is the kind of bound. ``'bootstrap'`` (the default, and the
+        one offered) is the percentile bootstrap described above. ``'wald'`` (a
+        variance of the estimate is not built for it) and ``'lr'`` (the
+        estimate is non-parametric, with no likelihood to profile) are refused,
+        with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
         numpy array or float
             ``[lower, upper]`` for a two-sided bound, else the one bound.
         """
+        check_bound_method(
+            self, "kendall_tau_cb", method, ("bootstrap",), lr=NO_LIKELIHOOD
+        )
         check_alpha_ci(alpha_ci)
         if bound not in ("two-sided", "upper", "lower"):
             raise ValueError(

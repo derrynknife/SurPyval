@@ -22,8 +22,10 @@ from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
+    NO_LIKELIHOOD,
     alpha_ci_error,
     check_alpha_ci,
+    check_bound_method,
     check_option,
 )
 
@@ -433,7 +435,21 @@ class BandsMixin:
                 "variance of the weighted estimate.",
             )
         check_alpha_ci(alpha_ci)
-        check_option("method", method, ("hall-wellner", "nair"))
+        _band = "a band holds over the whole curve at once, and its "
+        method = check_bound_method(
+            self,
+            "band",
+            method,
+            ("hall-wellner", "nair"),
+            wald=(
+                _band + "method is the kind of band ('hall-wellner' or "
+                "'nair'), each a normal-approximation band",
+                "method='hall-wellner' (the default), or cb(x) for the "
+                "pointwise bounds",
+            ),
+            lr=NO_LIKELIHOOD,
+            bootstrap=_band + "bootstrap is not built",
+        )
         bound_type = self._scale_name("band", bound_type)
         check_option("bound_type", bound_type, ("arcsine", "log-log", "plain"))
         if getattr(self, "greenwood", None) is None:
@@ -558,6 +574,7 @@ class BandsMixin:
         alpha_ci: float = 0.05,
         n_boot: int = 200,
         random_state: int | None = None,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
         r"""
         Confidence bounds of the survival function computed with a
@@ -611,6 +628,13 @@ class BandsMixin:
             Seed or generator for reproducible resampling. ``None`` (the
             default) seeds from numpy's global RNG, so ``np.random.seed``
             controls it.
+        method : ('bootstrap',), str, optional
+            The kind of bound. ``'bootstrap'`` (the default, and the one
+            offered) is the percentile bootstrap described above. ``'wald'``
+            (this method is the bootstrap of the estimate; use ``cb(x)``, the
+            normal-approximation bounds) and ``'lr'`` (the estimate is
+            non-parametric, with no likelihood to profile) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -663,6 +687,22 @@ class BandsMixin:
                 + "restored with 'from_dict' needs the data saved with "
                 + "it: to_dict(with_data=True)."
             )
+        # (after the checks of the model's state, so that what a refusal
+        # names is there: a weighted Turnbull estimate has no cb)
+        wald: str | tuple[str, str] = (
+            "this method is the bootstrap of the estimate",
+            "cb(x), the normal-approximation bounds",
+        )
+        if getattr(self, "_weighted_without_variance", lambda: False)():
+            wald = "a weighted Turnbull estimate has no variance formula"
+        check_bound_method(
+            self,
+            "bootstrap_cb",
+            method,
+            ("bootstrap",),
+            wald=wald,
+            lr=NO_LIKELIHOOD,
+        )
         # Imported here as nonparametric.py imports this module.
         from .nonparametric import _check_bound
 

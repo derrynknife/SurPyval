@@ -52,6 +52,7 @@ from surpyval.utils.units import axis_label, normalise_unit, takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
     CB_ON,
+    canonical_bound_method,
     check_alpha_ci,
     check_option,
     no_covariance_error,
@@ -2433,13 +2434,14 @@ class MixtureModel(
     @staticmethod
     def _check_wald(method: str | None, bound: str) -> None:
         """A mixture has Wald bounds only."""
-        if method is not None:
-            check_option(
-                "method",
-                method,
-                ("wald",),
-                "A mixture has Wald (delta-method) bounds only",
-            )
+        check_option(
+            "method",
+            canonical_bound_method(method, ("wald",)),
+            ("wald",),
+            "A mixture has Wald (delta-method) bounds only: a "
+            "likelihood-ratio search and a bootstrap are not built for it. "
+            "Use method='wald' (the default).",
+        )
         check_option("bound", bound, BOUNDS)
 
     def param_cb(

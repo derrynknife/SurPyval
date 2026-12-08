@@ -29,6 +29,7 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     no_covariance_error,
 )
@@ -2983,6 +2984,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         mode: Any = None,
+        method: str = "wald",
     ) -> npt.NDArray:
         """
         Confidence bounds on one item's survival (``on="sf"``, the
@@ -3019,6 +3021,12 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             With ``on="cif"``, one of the model's failure modes
             (``causes``); ``None`` (the default) for any, which is
             ``on="ff"``.
+        method : ('wald',), str, optional
+            The kind of bound. ``'wald'`` (the default, and the one offered) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'`` (a likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Examples
         --------
@@ -3041,6 +3049,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         >>> model.cb([20, 60], markers={0: 2.0}, given=40).shape
         (2, 2)
         """
+        check_bound_method(self, "cb", method)
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
