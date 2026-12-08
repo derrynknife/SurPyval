@@ -2325,6 +2325,18 @@ def test_option_convention(key):
             )
             for o, m, ps in sigs
         ]
+        # CoxPH.fit_bayes's (and fit_bayes_from_df's) "method" chooses
+        # the engine ("auto", "grid" or "laplace"), not the ties: the
+        # Bayesian Cox fit takes Breslow's ties only, as its docstring
+        # and the docs say, and refuses tie_method.
+        sigs = [
+            (
+                (o, m, [p for p in ps if p.name != "method"])
+                if m in ("fit_bayes", "fit_bayes_from_df")
+                else (o, m, ps)
+            )
+            for o, m, ps in sigs
+        ]
     if key == "cause":
         sigs = [s for s in sigs if s[1] in _TIME_FUNCTIONS + ("mcf_cb",)]
     offenders = check(sigs)
