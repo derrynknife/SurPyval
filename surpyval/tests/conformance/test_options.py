@@ -1078,6 +1078,12 @@ BOUND_METHOD_SPELLINGS = {
 }
 
 
+class SpellingsNotCompared(UserWarning):
+    """Spellings of ``method`` the probe did not compare, the call still
+    running at the time limit (``_PROBE_SECONDS``); the warning gives
+    how many, of how many."""
+
+
 def _outcome(call, how):
     """What ``call(how)`` gives: ("bounds", array), ("refused", type,
     message) or ``None`` at the time limit."""
@@ -1090,13 +1096,50 @@ def _outcome(call, how):
     return ("bounds", np.asarray(result, float))
 
 
-def spelling_problems(call, kinds):
+def _spelling_refusal_problem(kind, spelling, expected, got):
+    """What is wrong with the refusal ``got`` of ``method=spelling``,
+    against ``expected``, that of ``method=kind``: the same type, and the
+    same message with what the user typed in place of the kind. A
+    refusal that does not quote the kind (the model's state refuses it,
+    whatever the method) is the same message."""
+    if got[1] != expected[1]:
+        return (
+            f"method={spelling!r} raised {got[1]}, method={kind!r} "
+            f"{expected[1]}: {got[2]}"
+        )
+    if repr(kind) not in expected[2]:
+        if got[2] != expected[2]:
+            return (
+                f"method={spelling!r} and method={kind!r} are refused "
+                f"differently: {got[2]!r} against {expected[2]!r}"
+            )
+        return None
+    if repr(spelling) not in got[2]:
+        return (
+            f"the refusal of method={spelling!r} shows another value than "
+            f"the one given: {got[2]}"
+        )
+    if got[2].replace(repr(spelling), repr(kind), 1) != expected[2]:
+        return (
+            f"method={spelling!r} and method={kind!r} are refused "
+            f"differently: {got[2]!r} against {expected[2]!r}"
+        )
+    return None
+
+
+def spelling_problems(call, kinds, not_compared=None):
     """What is wrong with the other spellings of ``kinds`` (the values a
     bound method gives bounds for): each must give exactly what the kind
-    itself gives, bounds or a refusal of the same type. A method that
-    compares the value before reading it (``if method == "lr"`` ahead of
-    ``check_bound_method``) gives the wrong kind of bound under another
-    name."""
+    itself gives: the same bounds, or the same refusal, its message
+    showing the value the user typed (``"got 'Profile'"``, not
+    ``"got 'lr'"``). A method that compares the value before reading it
+    (``if method == "lr"`` ahead of ``check_bound_method``) gives the
+    wrong kind of bound under another name.
+
+    A call still running at the time limit is not compared; each such
+    ``method=`` value is appended to ``not_compared``, where given."""
+    if not_compared is None:
+        not_compared = []
     problems = []
     for kind in kinds:
         spellings = BOUND_METHOD_SPELLINGS.get(kind, ())
@@ -1108,6 +1151,7 @@ def spelling_problems(call, kinds):
         _outcome(call, kind)
         expected = _outcome(call, kind)
         if expected is None:
+            not_compared.extend(spellings)
             continue
         for spelling in spellings:
             got = _outcome(call, spelling)
@@ -1118,6 +1162,8 @@ def spelling_problems(call, kinds):
                         f"{_PROBE_SECONDS} s, where method={kind!r} is "
                         f"refused: {expected[2]}"
                     )
+                else:
+                    not_compared.append(spelling)
                 continue
             if expected[0] == "bounds" and got[0] == "bounds":
                 if not np.array_equal(got[1], expected[1], equal_nan=True):
@@ -1126,12 +1172,18 @@ def spelling_problems(call, kinds):
                         f"method={kind!r} {expected[1].tolist()}: the same "
                         "kind of bound under another name must be the same"
                     )
-            elif expected[0] != got[0] or expected[1:2] != got[1:2]:
+            elif expected[0] != got[0]:
                 problems.append(
                     f"method={spelling!r} and method={kind!r} disagree: "
                     f"{got[0]} {got[1:]!r} against {expected[0]} "
                     f"{expected[1:]!r}"
                 )
+            else:
+                problem = _spelling_refusal_problem(
+                    kind, spelling, expected, got
+                )
+                if problem:
+                    problems.append(problem)
     return problems
 
 
@@ -1156,6 +1208,59 @@ def test_spelling_property_fails_a_method_that_compares_before_reading():
         )
 
     assert spelling_problems(reads_first, ("wald", "lr")) == []
+
+
+def test_spelling_property_fails_a_refusal_showing_another_value():
+    from surpyval.utils.validation import canonical_bound_method
+
+    def converted(how):
+        # the refusal shows the value after reading, not what was typed
+        how = canonical_bound_method(how, ("wald",))
+        if how != "wald":
+            raise ValueError(f"method={how!r} is not built. Use 'wald'.")
+        return _fake_bounds("wald")
+
+    problems = spelling_problems(converted, ("wald", "lr"))
+    # (each of the five spellings of "lr")
+    assert len(problems) == 5, problems
+    assert all("shows another value" in p for p in problems)
+
+    def typed(how):
+        if canonical_bound_method(how, ("wald",)) != "wald":
+            raise ValueError(f"method={how!r} is not built. Use 'wald'.")
+        return _fake_bounds("wald")
+
+    assert spelling_problems(typed, ("wald", "lr")) == []
+
+    def other_words(how):
+        # the same type, the value shown, but another message
+        if canonical_bound_method(how, ("wald",)) != "wald":
+            extra = "" if how == "lr" else " (and more)"
+            raise ValueError(f"method={how!r} is not built.{extra}")
+        return _fake_bounds("wald")
+
+    problems = spelling_problems(other_words, ("lr",))
+    assert len(problems) == 5 and all("differently" in p for p in problems)
+
+    def state(how):
+        # a refusal of the model's state, whatever the method: the same
+        raise ValueError("The model has no data; fit it first.")
+
+    assert spelling_problems(state, ("wald", "lr")) == []
+
+
+def test_spelling_property_counts_what_it_did_not_compare():
+    def slow_for_bootstrap(how):
+        if how.lower() == "bootstrap" and how != "bootstrap":
+            raise _StillComputing
+        return _fake_bounds("wald")
+
+    not_compared: list = []
+    assert (
+        spelling_problems(slow_for_bootstrap, ("bootstrap",), not_compared)
+        == []
+    )
+    assert not_compared == ["BOOTSTRAP", "Bootstrap"]
 
 
 @pytest.mark.parametrize("case, name", _method_probe_params())
@@ -1193,8 +1298,18 @@ def test_cb_method_every_spelling_gives_the_kind_itself(case, name):
         with _time_limit(_PROBE_SECONDS):
             return _raw(case, spec, model, "two-sided", 0.05, fname, event, k)
 
-    problems = spelling_problems(call, sorted(kinds))
+    not_compared: list = []
+    problems = spelling_problems(call, sorted(kinds), not_compared)
     assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
+    if not_compared:
+        total = sum(len(BOUND_METHOD_SPELLINGS.get(k, ())) for k in kinds)
+        warnings.warn(
+            f"{case.name}.{name}: {len(not_compared)} of {total} spellings "
+            f"not compared, still running after {_PROBE_SECONDS} s: "
+            f"{', '.join(map(repr, not_compared))}",
+            SpellingsNotCompared,
+            stacklevel=1,
+        )
 
 
 def _percentile(spec):

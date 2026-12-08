@@ -360,3 +360,20 @@ def test_every_spelling_of_a_bound_gives_that_bound():
         for name in ("profile", "Bootstrap"):
             with pytest.raises(ValueError, match="Use method='wald'"):
                 call(name)
+
+
+@pytest.mark.parametrize("model", [sp.WeibullEquivalence, sp.GammaEquivalence])
+def test_an_invalid_censoring_code_is_reported_the_same_every_time(model):
+    # A NaN among the codes: the refusal lists the codes sorted with one
+    # NaN last, whatever objects the NaNs are (a set orders a NaN by its
+    # identity, so the list changed between runs).
+    x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    Z = [0, 0, 0, 1, 1, 1]
+    messages = set()
+    for _ in range(20):
+        c = [float("nan"), 1.0, 0.0, float("nan"), 0.0, 7.0]
+        with pytest.raises(ValueError) as refused:
+            model.fit(x, Z, c=c)
+        messages.add(str(refused.value))
+    assert len(messages) == 1
+    assert messages.pop().endswith("got [0.0, 1.0, 7.0, nan].")

@@ -478,10 +478,12 @@ class _Data:
                 f"{c.size} and {n.size} for {size} rows."
             )
         if not np.isin(c, (0, 1, -1, 2)).all():
+            # (np.unique: sorted, one NaN, last; a set orders a NaN by
+            # its identity, so the message changed from run to run)
             raise ValueError(
                 "c must be 0 (failed), 1 (still running), -1 (failed "
                 "before it was seen) or 2 (failed between two "
-                f"inspections); got {sorted(set(c.tolist()))}."
+                f"inspections); got {np.unique(c).tolist()}."
             )
         if not np.isfinite(n).all() or (n <= 0).any():
             raise ValueError(
