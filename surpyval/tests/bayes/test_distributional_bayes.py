@@ -164,25 +164,21 @@ def test_flat_priors_and_plenty_of_data_match_the_mle(name):
     make, data, cls, incidence = CASES[name]
     x, Z, c = data(600, 470710 + list(CASES).index(name))
     mle = quietly(make().fit, x, Z, c)
-    flat = list(mle.parameter_names)[mle.k_dist :]
-    # (theta cannot be flat: it keeps its default, Exponential(1))
-    kept = ["theta"] if incidence == "theta" else []
-    if incidence == "f0":
-        flat.append("f0")
+    coefficients = list(mle.parameter_names)[mle.k_dist :]
     model = quietly(
         make().fit_bayes,
         x,
         Z,
         c,
-        priors={k: sp.prior.flat() for k in flat},
+        priors={k: sp.prior.flat() for k in coefficients},
     )
     assert type(model) is cls
-    assert sorted(model.default_priors) == kept
+    assert sorted(model.default_priors) == ([incidence] if incidence else [])
     post = model.posterior
     for nm, estimate in zip(model.parameter_names, model.mle.params):
         lo, med, hi = post.quantile(nm, [stats.norm.cdf(-1), 0.5, 0.8413])
         sd = float(hi - lo) / 2
-        near = 0.25 if nm in kept else 0.1
+        near = 0.25 if nm == incidence else 0.1
         assert abs(float(med) - float(estimate)) <= near * sd, nm
         assert abs(sd / _se(model.mle, nm) - 1) < 0.1, nm
 

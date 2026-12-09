@@ -68,6 +68,7 @@ from surpyval.bayes.spline import (
 )
 from surpyval.tests.bayes.kit import (
     ENDS,
+    Recorded,
     same_reweighting,
     same_working_normal,
 )
@@ -327,6 +328,47 @@ def test_a_small_regression_against_the_grid():
 # -- units and origins --------------------------------------------------------
 
 
+# The comparisons that fail the restored rules (the maintainer's
+# decision of 9 Dec 2026, DECISIONS.md), each a strict expected failure
+# of its case alone, with its numbers.
+_RECORDED_WEIGHTS = {
+    1e-3: {
+        "the sorted weights": (
+            "Each weight to 1e-5 of itself (the rule as first committed; "
+            "seed 470800, 150 units, df=3): 1 of 1,022 weights, the "
+            "smallest, is 3.980439e-09 against 3.980719e-09, 7.0e-5 of "
+            "itself and 2.8e-13 absolute, a draw whose weight is 4e-6 of "
+            "the mean. A relative error on a weight of 4e-9 measures "
+            "rounding in a draw that counts for nothing, not the "
+            "reweighting."
+        )
+    }
+}
+_ENDS_REASON = (
+    "Each interval end to 1e-5 (relative) of the reference fit's (the "
+    "rule as first written, never committed: DECISIONS.md, 7 Dec 2026; "
+    "RoystonParmarRegression(df=2), hazard scale, seed 470801): at z = 0 "
+    "the upper 97.5% point of sf at the median time is 0.64246 in each of "
+    "the five rescaled fits, which agree with each other to 1e-7, against "
+    "the reference fit's 0.64248, 3.85e-5; every other end is within "
+    "1e-5. An interval end is a weighted quantile of reweighted draws, "
+    "whose smoothed weights are set by rank, so two nearly tied draws can "
+    "swap weights between units."
+)
+_RECORDED_ENDS = {
+    "hazard": {
+        f"cri at z = 0, {unit}": _ENDS_REASON
+        for unit in (
+            "times x 0.001, covariate x 1, origin + 0",
+            "times x 1000, covariate x 1, origin + 0",
+            "times x 1, covariate x 0.00136799, origin + 0",
+            "times x 1, covariate x 731, origin + 0",
+            "times x 1, covariate x 1, origin + 50",
+        )
+    }
+}
+
+
 @pytest.mark.parametrize("k", [1e-3, 1e3])
 def test_the_unit_of_time_does_not_change_the_posterior(univariate, k):
     ref, (x, c) = univariate
@@ -336,7 +378,8 @@ def test_the_unit_of_time_does_not_change_the_posterior(univariate, k):
     np.testing.assert_allclose(got.sf(t * k), ref.sf(t), rtol=1e-5)
     np.testing.assert_allclose(got.qf(q) / k, ref.qf(q), rtol=1e-5)
     same_working_normal(got, ref)
-    same_reweighting(got, ref)
+    rec = Recorded(_RECORDED_WEIGHTS.get(k))
+    rec.check("the sorted weights", lambda: same_reweighting(got, ref))
     np.testing.assert_allclose(got.cri(t * k), ref.cri(t), rtol=ENDS)
     np.testing.assert_allclose(
         got.cri(t * k, on="hf") * k, ref.cri(t, on="hf"), rtol=ENDS
@@ -344,6 +387,7 @@ def test_the_unit_of_time_does_not_change_the_posterior(univariate, k):
     np.testing.assert_allclose(
         got.quantile_cri(q) / k, ref.quantile_cri(q), rtol=ENDS
     )
+    rec.finish()
     for name in ref.parameter_names[1:]:
         np.testing.assert_allclose(
             got.param_cri(name), ref.param_cri(name), rtol=ENDS, atol=1e-7
@@ -362,6 +406,7 @@ def test_units_and_origins_do_not_change_a_regressions_posterior(
     ref, (x, Z, c), fitter = regressions[scale]
     t = np.quantile(x, [0.1, 0.5, 0.9])
     q = np.array([0.1, 0.5, 0.8])
+    rec = Recorded(_RECORDED_ENDS.get(scale))
 
     def same(got, k_time=1.0, k_cov=1.0, shift=0.0):
         for z in (0.0, 1.0):
@@ -369,8 +414,15 @@ def test_units_and_origins_do_not_change_a_regressions_posterior(
             np.testing.assert_allclose(
                 got.sf(t * k_time, row), ref.sf(t, [[z]]), rtol=1e-5
             )
-            np.testing.assert_allclose(
-                got.cri(t * k_time, row), ref.cri(t, [[z]]), rtol=ENDS
+            label = (
+                f"cri at z = {z:g}, times x {k_time:g}, covariate x "
+                f"{k_cov:g}, origin + {shift:g}"
+            )
+            rec.check(
+                label,
+                lambda: np.testing.assert_allclose(
+                    got.cri(t * k_time, row), ref.cri(t, [[z]]), rtol=ENDS
+                ),
             )
             np.testing.assert_allclose(
                 got.quantile_cri(q, row) / k_time,
@@ -393,6 +445,7 @@ def test_units_and_origins_do_not_change_a_regressions_posterior(
     for k in (1 / 731.0, 731.0):
         same(quietly(fitter.fit_bayes, x, Z * k, c), k_cov=k)
     same(quietly(fitter.fit_bayes, x, Z + 50.0, c), shift=50.0)
+    rec.finish()
 
 
 def test_the_same_fits_are_refused_in_every_unit_of_time():

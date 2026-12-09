@@ -247,7 +247,7 @@ def check_reference(
 #: search stops 1e-7 away. (The rule of 7 Dec 2026, DECISIONS.md: 1e-5
 #: on what is not a weighted quantile, 1e-4 on what is, and the
 #: mechanism asserted by :func:`same_reweighting`.)
-ENDS = 1e-4
+ENDS = 1e-5
 
 
 def same_reweighting(got: Any, ref: Any) -> None:
@@ -282,7 +282,7 @@ def same_reweighting(got: Any, ref: Any) -> None:
     a = np.sort(got.posterior.weights)
     b = np.sort(ref.posterior.weights)
     assert a.shape == b.shape
-    assert 0.5 * float(np.sum(np.abs(a / a.sum() - b / b.sum()))) <= 1e-6
+    np.testing.assert_allclose(a, b, rtol=1e-5)
     assert (
         abs(
             float(got.diagnostics["pareto_k"])
@@ -313,3 +313,47 @@ def same_working_normal(
     assert np.all(
         np.abs(cov - np.asarray(b["cov"])) <= 1e-5 * np.outer(sd, sd)
     )
+
+
+# ---------------------------------------------------------------------------
+# A recorded failure of one comparison (the maintainer's decision of
+# 9 Dec 2026: restored rules that fail are strict expected failures)
+# ---------------------------------------------------------------------------
+class Recorded:
+    """The comparisons of one test case recorded as failing their rule:
+    ``{label: reason}``. :meth:`check` runs a comparison; one whose
+    label is recorded and that fails is noted, not raised, so that the
+    rest of the case still runs and must pass. :meth:`finish` then
+    reports the case as an expected failure with the measured values,
+    and fails it where a recorded comparison passed (the record is out
+    of date). A comparison not recorded fails as usual."""
+
+    def __init__(self, recorded: dict | None = None) -> None:
+        self.recorded = dict(recorded or {})
+        self.seen: dict[str, str] = {}
+
+    def check(self, label: str, compare: Any) -> None:
+        if label not in self.recorded:
+            compare()
+            return
+        try:
+            compare()
+        except AssertionError as err:
+            said = " ".join(str(err).split())
+            self.seen[label] = said[:300]
+
+    def finish(self) -> None:
+        import pytest
+
+        stale = [k for k in self.recorded if k not in self.seen]
+        assert not stale, (
+            "recorded as failing its rule, but now passes (the record is "
+            "out of date): " + "; ".join(stale)
+        )
+        if self.seen:
+            pytest.xfail(
+                " ".join(
+                    f"{k}: {self.recorded[k]} Measured: {self.seen[k]}"
+                    for k in self.seen
+                )
+            )

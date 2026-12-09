@@ -141,23 +141,9 @@ def test_small_data_against_the_grid(theta):
     x, c = np.minimum(life, 60.0), (life > 60.0).astype(int)
     fitter = sp.ExponentialFrailty
     exact = quietly(fitter.fit_bayes, x, c=c, groups=g, method="grid")
+    got = quietly(fitter.fit_bayes, x, c=c, groups=g)
     assert exact.method == "grid"
     q = [0.025, 0.5, 0.975]
-    if theta == 0:
-        # the exact posterior's shoulder towards theta = 0: a skew on
-        # the log scale
-        low, mid, high = exact.posterior.quantile("theta", q)
-        assert np.log(mid / low) > np.log(high / mid)
-        try:
-            got = quietly(fitter.fit_bayes, x, c=c, groups=g)
-        except ValueError as err:
-            said = str(err)
-            assert "cannot be trusted for this frailty fit" in said
-            assert "Exponential.fit_bayes(x, c)" in said
-            assert "priors={'theta': surpyval.prior.between" in said
-            return
-    else:
-        got = quietly(fitter.fit_bayes, x, c=c, groups=g)
     assert got.method == "laplace"
     assert got.diagnostics["importance"]
     for name in exact.parameter_names:
