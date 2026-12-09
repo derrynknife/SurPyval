@@ -63,9 +63,11 @@ time in the data, by default) every function, every draw and every
 credible interval holds its value at the last cut, as ``CoxPH.fit``'s
 baseline holds its last step (the maintainer's decision, 8 Dec 2026):
 the fit adds no hazard where it has no data, which is a convention, not
-knowledge that nothing fails there. A quantile not reached by the last
-cut is ``nan``, and a life drawn past it ``inf``. To model the baseline
-further, give ``breakpoints`` that go further with a
+knowledge that nothing fails there. So the hazard of a model at a point
+of the posterior (``PiecewiseExponentialPH.hf``) is 0 there: ``Hf`` is
+flat (the maintainer's decision, 9 Dec 2026). A quantile not reached by
+the last cut is ``nan``, and a life drawn past it ``inf``. To model the
+baseline further, give ``breakpoints`` that go further with a
 ``baseline_prior``; the baseline there is then that prior's, held after
 the last of those cuts.
 """
@@ -416,8 +418,8 @@ class PiecewiseExponentialPH:
     probabilities) and the covariates, one row for all or one per time,
     and ``stratum`` for a stratified fit. Before the grid's start
     nothing has happened; after its last cut every function holds its
-    value there (``hf`` the last interval's height, as ``CoxPH.fit``'s
-    ``hf`` holds its last increment), and a quantile not reached by
+    value there (``hf``, the rate of the held ``Hf``, is 0), and a
+    quantile not reached by
     then is ``nan``.
 
     Attributes
@@ -493,15 +495,16 @@ class PiecewiseExponentialPH:
     @keeps_query_shape
     def hf(self, x: npt.ArrayLike, Z: Any, stratum: Any = None) -> Any:
         """The hazard at ``x`` for covariates ``Z``: the height of the
-        interval ``x`` is in, times ``exp(beta'Z)``; after the last cut
-        the last interval's height, held."""
+        interval ``x`` is in (at a cut, the interval it ends), times
+        ``exp(beta'Z)``; 0 after the last cut, where :meth:`Hf` is held
+        and so has no rate (the maintainer's decision, 9 Dec 2026)."""
         cuts, heights = self._baseline(stratum)
         t = np.atleast_1d(np.asarray(x, dtype=float))
         with np.errstate(invalid="ignore"):
             j = np.clip(
                 np.searchsorted(cuts, t, side="left") - 1, 0, heights.size - 1
             )
-            base = np.where(t <= cuts[0], 0.0, heights[j])
+            base = np.where((t <= cuts[0]) | (t > cuts[-1]), 0.0, heights[j])
             base = np.where(np.isnan(t), np.nan, base)
         return self._paired(base, Z)
 

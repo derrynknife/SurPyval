@@ -671,8 +671,12 @@ def test_held_after_the_last_time_as_coxph(entry_fit):
     assert _held(model.sf(times, rows, grid=True))
     # every draw, and the plain model at a point, holds too
     for point in [model.at_params()] + model.draw_models(5, random_state=4):
-        for f in ("sf", "ff", "Hf", "hf"):
+        for f in ("sf", "ff", "Hf"):
             assert _held(getattr(point, f)(times, [[0.3, 0.1]])), f
+        # the hazard of the held Hf is 0 after the last time (the
+        # maintainer's decision, 9 Dec 2026)
+        hazard = point.hf(times, [[0.3, 0.1]])
+        assert hazard[0] > 0 and np.all(hazard[1:] == 0.0)
     values, _ = model.function_draws(lambda m: m.sf(times, [[0.0, 0.0]]))
     assert _held(values)
     ends = model.function_cri(lambda m: m.sf(times, [[0.0, 0.0]]))
@@ -736,6 +740,62 @@ def test_held_after_the_last_cut_on_a_coarse_grid_and_with_a_prior():
             assert _held_cri(model, times, Z, f), f
         lo, hi = model.quantile_cri(0.2, Z)
         assert np.isfinite(lo) and lo < hi
+
+
+def _hf_against_Hf(point, last, Z, **kw):
+    """hf is 0 past the last cut and agrees with a numerical derivative
+    of Hf on both sides of it: inside the last interval the interval's
+    height, past it 0."""
+    cuts, heights = point._baseline(kw.get("stratum"))
+    assert cuts[-1] == last
+    width = cuts[-1] - cuts[-2]
+    step = 1e-4 * width
+    inside = last - 0.5 * width
+    for t, expected in ((inside, None), (last + 0.5 * width, 0.0)):
+        slope = (
+            float(point.Hf(t + step, Z, **kw))
+            - float(point.Hf(t - step, Z, **kw))
+        ) / (2 * step)
+        rate = float(point.hf(t, Z, **kw))
+        assert np.isclose(rate, slope, rtol=1e-6, atol=1e-12), (t, rate, slope)
+        if expected is not None:
+            assert rate == expected
+    # inside the last interval, its height times the unit's risk
+    height = heights[-1] * float(np.exp(point._risk(Z))[0])
+    assert np.isclose(float(point.hf(inside, Z, **kw)), height, rtol=1e-12)
+    # at the last cut, the interval it ends; past it, 0 at every time
+    assert point.hf(last, Z, **kw) == point.hf(inside, Z, **kw)
+    assert np.all(point.hf(_after(last)[1:], Z, **kw) == 0.0)
+    assert np.isnan(point.hf(np.nan, Z, **kw))
+    return heights[-1] > 0
+
+
+def test_hf_is_zero_after_the_last_cut():
+    """The maintainer's decision of 9 Dec 2026: Hf is held after the
+    last cut, so hf, its rate, is 0 there; checked against a numerical
+    derivative of Hf on both sides of the last cut, for each stratum, a
+    coarse grid and breakpoints=int."""
+    d = strata_data()
+    model = _bayes(d)
+    Z = [[0.4, -0.2]]
+    positive = []
+    for label in ("a", "b", "c"):
+        last = float(d["x"][d["strata"] == label].max())
+        for point in [model.at_params()] + model.draw_models(
+            2, random_state=9
+        ):
+            positive.append(_hf_against_Hf(point, last, Z, stratum=label))
+    t = tied_data()
+    last = float(t["x"].max())
+    for kw in ({"breakpoints": [3.0, 7.0, 12.0]}, {"breakpoints": 4}):
+        coarse = _bayes(t, **kw)
+        for point in [coarse.at_params()] + coarse.draw_models(
+            2, random_state=9
+        ):
+            positive.append(_hf_against_Hf(point, last, [[0.2, -0.4]]))
+    # not only zero heights: the coarse grids' last interval holds
+    # failures
+    assert sum(positive) >= 6, positive
 
 
 def test_cuts_past_the_data_need_a_baseline_prior():
