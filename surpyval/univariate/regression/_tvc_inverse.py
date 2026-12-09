@@ -27,17 +27,18 @@ def bracketed_root(
     x0: npt.NDArray | None = None,
 ) -> npt.NDArray:
     """
-    Roots of ``f`` between ``lo`` and ``hi``, one per row, by the Illinois
-    variant of regula falsi (bisecting where an end is not finite).
+    Roots of ``f`` between finite ``lo`` and ``hi``, one per row, by the
+    Illinois variant of regula falsi.
 
     ``f(x, rows)`` gives the residual at ``x`` for those rows; ``d_lo < 0
-    <= d_hi`` are the residuals at the ends. Each step stays Dekker's
-    minimum step, ``2 eps |x|``, inside the bracket. A row stops on its
-    own when its residual is 0 or its ends are within ``4 eps |x|``
-    (``brentq``'s default ``rtol``), and its root is the end with the
-    smaller residual: solved in ``x`` to rounding, with no tolerance on
-    ``f``. One value never moves another. ``x0``, inside each bracket, is
-    a first guess tried before the first interpolation.
+    <= d_hi`` are the residuals at the ends. With Brent's tolerance,
+    ``tol = 2 eps |x| + tiny`` at the end ``x`` with the smaller residual,
+    each step stays at least ``tol`` inside the bracket (Dekker's minimum
+    step), and a row stops on its own when its residual is 0 or its ends
+    are within ``2 tol``; its root is the end with the smaller residual:
+    solved in ``x`` to rounding, with no tolerance on ``f``. One value
+    never moves another. ``x0``, inside each bracket, is a first guess
+    tried before the first interpolation.
     """
     lo, hi = lo.astype(float).copy(), hi.astype(float).copy()
     r_lo, r_hi = d_lo.astype(float).copy(), d_hi.astype(float).copy()
@@ -57,9 +58,12 @@ def bracketed_root(
         else:
             with np.errstate(all="ignore"):
                 xn = b - fb * (b - a) / (fb - fa)
-        # At least tol inside the ends (Dekker's minimum step), so a point
-        # landing on the root closes the bracket next pass.
-        tol = 2 * np.finfo(float).eps * np.maximum(np.abs(a), np.abs(b))
+        # Brent's tolerance, from the better end (with the smallest
+        # absolute one, as brentq's xtol): each step stays at least tol
+        # inside the ends (Dekker's minimum step), so a point landing on
+        # the root closes the bracket next pass.
+        best = np.where(np.abs(r_lo[active]) < np.abs(r_hi[active]), a, b)
+        tol = 2 * np.finfo(float).eps * np.abs(best) + np.finfo(float).tiny
         with np.errstate(invalid="ignore"):
             xn = np.clip(xn, a + tol, b - tol)
         bad = ~np.isfinite(xn) | (xn <= a) | (xn >= b)
@@ -80,8 +84,7 @@ def bracketed_root(
         d_hi[active] = np.where(above, fn, np.where(stale_hi, 0.5 * fb, fb))
         side[active] = np.where(above, 1, -1)
         failed[active] = np.isnan(fn)
-        # Done at a root, or when the ends are within 2 tol (brentq's
-        # default rtol, 4 eps).
+        # Done at a root, or when the ends are within 2 tol.
         done = (fn == 0) | (new_hi - new_lo <= 2 * tol) | failed[active]
         active = active[~done]
     x = np.where(np.abs(r_lo) < np.abs(r_hi), lo, hi)

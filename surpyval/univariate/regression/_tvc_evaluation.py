@@ -1623,19 +1623,22 @@ class TVCEvaluationMixin:
         the adaptive quadrature panels :meth:`Hf_tvc` uses, out to where the
         cumulative hazard passes the largest target; each value is then
         found inside its own panel, where the cumulative hazard is
-        monotone, without integrating from 0 again. Each age is solved to
-        a few ulps (a bracketed root, stopped as :func:`scipy.optimize.
-        brentq` stops by default), so the cumulative hazard there meets
-        the target to :meth:`Hf_tvc`'s own accuracy: the quadrature's, a
-        relative error of about ``1e-10`` on ``H`` from 0, and one
-        ``RuntimeWarning`` says if that is not reached. With ``start``, a
-        target far below ``H(start)`` is met to that accuracy, and to the
-        rounding, of ``H(start)``, not of the target. Additive hazards, a
-        time-scaling family on a repeating path, and a baseline defined
-        below 0 without a ``start`` at or after 0 are solved by repeated
-        calls to :meth:`Hf_tvc` instead (to the same accuracy, more
-        slowly); for additive hazards, whose hazard can be negative, the
-        answer is the first age at which the target is reached.
+        monotone, without integrating from 0 again. Each age is solved in
+        ``x`` to a few ulps (a bracketed root with Brent's tolerance, and
+        no tolerance on ``H``), so the cumulative hazard there meets the
+        target to :meth:`Hf_tvc`'s own accuracy: the quadrature's, a
+        relative error of about ``1e-10`` of ``H`` from 0, and one
+        ``RuntimeWarning`` says if that is not reached. No float ``x``
+        does better than one ulp of ``x`` times the hazard there, which
+        can be the larger where the hazard is steep; and with ``start``,
+        where ``H`` past it is a difference (a time-scaling family, or a
+        baseline defined below 0), a target far below ``H(start)`` is met
+        to the rounding of ``H(start)``, not of the target. Additive
+        hazards, a time-scaling family on a repeating path, and a baseline
+        defined below 0 without a ``start`` at or after 0 are solved by
+        repeated calls to :meth:`Hf_tvc` instead (to the same accuracy,
+        more slowly); for additive hazards, whose hazard can be negative,
+        the answer is the first age at which the target is reached.
 
         Where the hazard along the path dies away, so the survival levels
         off above ``1 - p``, that fraction never fails and the answer is

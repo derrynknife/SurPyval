@@ -200,6 +200,25 @@ def test_issue_1509_qf_tvc_meets_1e10_on_H(start):
     assert np.max(np.abs(H - target) / target) <= 1e-10
 
 
+def test_issue_1509_qf_tvc_lower_tail():
+    # Far into the lower tail, from 0 (the first panel's bracket is
+    # [0, b]): the answer's H, in closed form along a constant path, is
+    # within 1e-10 of the target, relatively.
+    rng = np.random.default_rng(0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fit = sp.WeibullPH.fit(
+            rng.weibull(2, 60) * 5000, Z=rng.random((60, 1))
+        )
+    model = fit.with_params([5000.0, 0.5, 0.25])
+    flat = CovariatePath.from_callable(lambda t: np.ones((np.size(t), 1)))
+    p = 10.0 ** -np.arange(4.0, 41.0)
+    x = model.qf_tvc(p, flat)
+    H = np.sqrt(x / 5000.0) * np.exp(0.25)
+    target = -np.log1p(-p)
+    assert np.max(np.abs(H - target) / target) <= 1e-10
+
+
 @pytest.mark.parametrize("name", ["WeibullPH", "WeibullAFT", "WeibullAH"])
 def test_hf_tvc_start_is_minus_log_conditional_survival(name):
     m = _fit(name)
