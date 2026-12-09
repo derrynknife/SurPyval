@@ -691,3 +691,80 @@ def test_a_promotion_time_fit_warns_of_short_follow_up_by_its_own_names():
     said = [str(w.message) for w in caught if "follow-up" in str(w.message)]
     assert said, [str(w.message)[:60] for w in caught]
     assert "posterior of theta" in said[0] and "lfp_p" not in said[0]
+
+
+def _no_failure_at_zero_in_a_group(seed):
+    """120 units of a Weibull in two groups of 60 (``z`` 0 and 1), with
+    some failures at time 0 in the ``z = 1`` group and none in the
+    ``z = 0`` group."""
+    rng = np.random.default_rng(seed)
+    Z = np.tile([0.0, 1.0], 60)[:, None]
+    x = 10.0 * rng.weibull(1.5, size=120)
+    x[np.flatnonzero(Z[:, 0] > 0)[:9]] = 0.0
+    return x, Z
+
+
+def _warned_here(caught, part):
+    found = [w for w in caught if part in str(w.message)]
+    assert len(found) == 1, [str(w.message)[:80] for w in caught]
+    assert found[0].filename == __file__, found[0].filename
+    return str(found[0].message)
+
+
+def test_a_group_with_no_failure_at_zero_is_warned_of():
+    """The maintainer's decision of 9 Dec 2026: a zero-inflated
+    ``fit_bayes`` (and ``fit_bayes_from_df``) warns, at the caller's
+    line, where a group of f0's covariates has no failure at time 0,
+    naming the group, its count of units and the coefficient, saying
+    that the posterior there is the prior's, and what to do. The
+    default prior is unchanged, and data with a failure at 0 in every
+    group get no such warning."""
+    x, Z = _no_failure_at_zero_in_a_group(470790)
+    fitter = sp.ZeroInflated(sp.Weibull)
+    for fit, coef in (
+        (lambda: fitter.fit_bayes(x, Z), "f0_coef_0"),
+        (
+            lambda: fitter.fit_bayes_from_df(
+                pd.DataFrame({"t": x, "z": Z[:, 0]}), x_col="t", Z_cols=["z"]
+            ),
+            "f0_z",
+        ),
+    ):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            model = fit()
+        said = _warned_here(caught, "failed at time 0")
+        assert "in 1 of the 2 groups of f0's covariates" in said
+        assert "Z[:, 0] = 0: 60 units" in said
+        assert f"coefficients {coef})" in said
+        assert "the prior's" in said and "say nothing about f0" in said
+        assert f"priors={{'{coef}'" in said
+        assert coef in model.default_priors
+    # a failure at 0 in each group: no warning of it
+    x[np.flatnonzero(Z[:, 0] == 0)[:4]] = 0.0
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        fitter.fit_bayes(x, Z)
+    assert not [w for w in caught if "failed at time 0" in str(w.message)]
+
+
+def test_a_covariate_that_separates_the_failures_at_zero_is_warned_of():
+    """A continuous covariate of f0 with every failure at time 0 above
+    every other unit: the warning names the coefficient and the counts."""
+    rng = np.random.default_rng(470791)
+    Z = rng.normal(size=(120, 1))
+    x = 10.0 * rng.weibull(1.5, size=120)
+    x[Z[:, 0] > 1.0] = 0.0
+    k = int(np.sum(Z[:, 0] > 1.0))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            sp.ZeroInflated(sp.Weibull).fit_bayes(x, Z)
+        except ValueError as err:
+            assert "cannot be trusted" in str(err)
+    said = _warned_here(caught, "failed at time 0")
+    assert "f0_coef_0 separate" in said
+    assert (
+        f"the {k} units that failed at time 0 from the other {120 - k}" in said
+    )
+    assert "the prior's" in said and "priors={'f0_coef_0'" in said

@@ -32,7 +32,9 @@ reweighting) costs.
   (``_FOUND``; the maintainer's decision of 9 Dec 2026 in
   ``DECISIONS.md``): ``WeibullDistributional``'s ``alpha``, 0.843 of 300.
   Only that cell's coverage is excused; anything else fails as before,
-  and so does the cell passing.
+  and so does the cell passing. Likewise in the second study
+  (``_FOUND_EDGE``): ``WeibullZeroInflated``'s two cells of the
+  probability of a failure at time 0, 0.789 and 0.954.
 
 The Royston-Parmar models have no scenario here: their knots are placed
 on each data set, so a spline's coefficients cannot be drawn from a
@@ -316,7 +318,13 @@ def _check_prior(name, cover, refused):
         # the cell still fails its rule: the scenario reports as an
         # expected failure, not as a pass
         why = [_FOUND[(name, said.split(":")[0])] for said in excused]
-        pytest.xfail(f"{name}: " + "; ".join(excused) + ". " + " ".join(why))
+        every = ", ".join(f"{k} {v:.3f}" for k, v in cover.items())
+        pytest.xfail(
+            f"{name} ({len(refused)} of {REPS} refused; coverage {every}): "
+            + "; ".join(excused)
+            + ". "
+            + " ".join(why)
+        )
 
 
 @pytest.mark.parametrize("name", list(PRIOR_SCENARIOS))
@@ -549,6 +557,74 @@ def near_the_edge(name):
     return cover, outside, refused
 
 
+# The edge study's cells kept as strict expected failures, as
+# ``_FOUND`` (the maintainer's decision of 9 Dec 2026, DECISIONS.md),
+# with the number of fits refused when they were recorded: a scenario
+# with a recorded cell must refuse exactly that many.
+_FOUND_EDGE_REFUSED = {"WeibullZeroInflated": 16}
+_ZERO_INFLATED_EDGE = (
+    "The interval of the probability of a failure at time 0 is decided "
+    "by the count of failures at 0 in that group of 50 (truth 0.03): "
+    "with 0 to 2 every interval holds 0.03, with 3 or more none does. "
+    "Accepted as a known shortfall with a warning where a group has no "
+    "failure at 0 (the posterior there is the prior's); the default "
+    "prior is unchanged"
+)
+_FOUND_EDGE = {
+    ("WeibullZeroInflated", "P(failed at 0) at z = 0"): (
+        "P(failed at 0) at z = 0: 90% coverage 0.789, 224 of the 284 "
+        "fits made (300 replicates, seeds 48600 + 1000 + r, 16 refused; "
+        "rule: 0.90 +- 0.05). " + _ZERO_INFLATED_EDGE
+    ),
+    ("WeibullZeroInflated", "P(failed at 0) at z = 1"): (
+        "P(failed at 0) at z = 1: 90% coverage 0.954, 271 of the 284 "
+        "fits made (300 replicates, seeds 48600 + 1000 + r, 16 refused; "
+        "rule: 0.90 +- 0.05). " + _ZERO_INFLATED_EDGE
+    ),
+}
+
+
+def _check_edge(name, cover, outside, refused):
+    """The rule of a scenario of ``EDGE_SCENARIOS``, with the cells of
+    ``_FOUND_EDGE`` reported as expected failures (``pytest.xfail``)."""
+    recorded = {k for (n, k) in _FOUND_EDGE if n == name}
+    if recorded:
+        assert len(refused) == _FOUND_EDGE_REFUSED[name], (
+            f"{name}: {len(refused)} of {REPS} refused, where "
+            f"{_FOUND_EDGE_REFUSED[name]} were when its expected "
+            f"failures were recorded: {refused[:3]}"
+        )
+    assert (
+        len(refused) <= EDGE_REFUSED * REPS
+    ), f"{len(refused)} of {REPS} refused: {refused[:3]}"
+    assert outside == 0, f"{outside} fits with an interval outside [0, 1]"
+    bad, excused, stale = {}, [], []
+    for k, v in cover.items():
+        fails = abs(v - LEVEL) > TOLERANCE
+        if fails and k in recorded:
+            excused.append(k)
+        elif fails:
+            bad[k] = v
+        elif k in recorded:
+            stale.append(f"{k}: 90% coverage {v:.3f} now passes")
+    assert not bad, f"{name}: 90% coverage {bad}"
+    assert (
+        not stale
+    ), f"{name}: recorded as failing in _FOUND_EDGE, but " + "; ".join(stale)
+    if excused:
+        # the cells still fail their rule: the scenario reports as an
+        # expected failure, not as a pass
+        every = ", ".join(f"{k} {v:.3f}" for k, v in cover.items())
+        pytest.xfail(
+            f"{name} ({len(refused)} of {REPS} refused, {outside} outside "
+            f"[0, 1]; coverage {every}): "
+            + " ".join(
+                f"{k}: 90% coverage {cover[k]:.3f}. {_FOUND_EDGE[(name, k)]}"
+                for k in excused
+            )
+        )
+
+
 @pytest.mark.parametrize("name", list(EDGE_SCENARIOS))
 def test_laplace_families_near_the_edge(name):
     cover, outside, refused = near_the_edge(name)
@@ -558,9 +634,48 @@ def test_laplace_families_near_the_edge(name):
         f"{fitted} fitted, {outside} with an interval end outside [0, 1]; "
         "coverage of " + ", ".join(f"{k}: {v:.3f}" for k, v in cover.items())
     )
-    assert (
-        len(refused) <= EDGE_REFUSED * REPS
-    ), f"{len(refused)} of {REPS} refused: {refused[:3]}"
-    assert outside == 0, f"{outside} fits with an interval outside [0, 1]"
-    bad = {k: v for k, v in cover.items() if abs(v - LEVEL) > TOLERANCE}
-    assert not bad, f"{name}: 90% coverage {bad}"
+    _check_edge(name, cover, outside, refused)
+
+
+def test_the_edge_expected_failures_cover_their_cells_only(monkeypatch):
+    """The check itself (no fit): with the zero-inflated scenario's two
+    cells failing as recorded it reports an expected failure (not a
+    pass), and only one of them failing too; its sf cells failing, a
+    different number refused, an interval end outside [0, 1], either
+    recorded cell passing (both), the same coverage in another
+    scenario, and an exception from a fit, each fails."""
+    name = "WeibullZeroInflated"
+    refused = [(r, "refused") for r in range(16)]
+    as_found = {
+        "sf(8) at z = 0": 0.908,
+        "P(failed at 0) at z = 0": 0.789,
+        "sf(8) at z = 1": 0.923,
+        "P(failed at 0) at z = 1": 0.954,
+    }
+    with pytest.raises(pytest.xfail.Exception, match="0.789.*0.954"):
+        _check_edge(name, as_found, 0, refused)
+    one = dict(as_found, **{"P(failed at 0) at z = 1": 0.90})
+    with pytest.raises(AssertionError, match="z = 1: 90% coverage 0.900 now"):
+        _check_edge(name, one, 0, refused)
+    with pytest.raises(AssertionError, match="sf"):
+        _check_edge(
+            name, dict(as_found, **{"sf(8) at z = 0": 0.84}), 0, refused
+        )
+    with pytest.raises(AssertionError, match="where 16 were"):
+        _check_edge(name, as_found, 0, refused[:15])
+    with pytest.raises(AssertionError, match="where 16 were"):
+        _check_edge(name, as_found, 0, refused + [(99, "refused")])
+    with pytest.raises(AssertionError, match="outside"):
+        _check_edge(name, as_found, 1, refused)
+    passing = {k: 0.90 for k in as_found}
+    with pytest.raises(AssertionError, match="now passes"):
+        _check_edge(name, passing, 0, refused)
+    with pytest.raises(AssertionError, match="P\\(failed at 0\\)"):
+        _check_edge("WeibullPromotionTimeCure", as_found, 0, refused)
+
+    def raises(_):
+        raise RuntimeError("an error in a fit")
+
+    monkeypatch.setitem(globals(), "near_the_edge", raises)
+    with pytest.raises(RuntimeError, match="an error in a fit"):
+        test_laplace_families_near_the_edge(name)

@@ -38,7 +38,10 @@ v0.33 (unreleased)
     Exponential with rate 1 (its cure fraction uniform) where given no
     prior. The zero-inflated result
     (``surpyval.bayes.regression.BayesianZeroInflated``) adds
-    ``doa_probability`` and ``doa_cri``;
+    ``doa_probability`` and ``doa_cri``, and the fit warns where a group
+    of ``f0``'s covariates has no failure at time 0 (or a covariate
+    separates those failures from the rest), since the posterior there
+    is the prior's;
   - the Royston-Parmar spline models: ``RoystonParmar.fit_bayes``
     (result ``surpyval.bayes.spline.BayesianRoystonParmar``) and
     ``RoystonParmarPH`` / ``RoystonParmarPO.fit_bayes``, a flexible

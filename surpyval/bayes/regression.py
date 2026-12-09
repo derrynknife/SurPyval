@@ -607,7 +607,110 @@ def _mle(fitter: Any, how: Any) -> Any:
         _warn_no_cure(model)
     elif _is_promotion_time(model) and model.maximum == "no finite maximum":
         _warn_no_cure_promotion_time(model)
+    elif _is_zero_inflated(model):
+        _warn_no_failures_at_zero(model)
     return model
+
+
+def _warn_no_failures_at_zero(mle: Any) -> None:
+    """Warn, for a zero-inflated fit, where a group of units (a distinct
+    row of ``f0``'s covariates) has no failure at time 0: the data then
+    say nothing about ``f0`` in that group, and its posterior there is
+    the prior's. Where ``f0``'s covariates do not form groups (a
+    continuous covariate), the same is said where no unit failed at time
+    0, or where a covariate of ``f0`` separates the units that did from
+    the rest (all of them above, or all below, every other unit), so
+    that its coefficient's likelihood has no finite maximum. The
+    maintainer's
+    decision of 9 Dec 2026 (``DECISIONS.md``); the default priors are
+    unchanged."""
+    from surpyval.utils.warnings import caller_stacklevel
+
+    data = mle.data
+    x = np.asarray(data.x, dtype=float)
+    first = x if x.ndim == 1 else x[:, 0]
+    counts = np.asarray(data.n, dtype=float)
+    at_zero = (np.asarray(data.c) == 0) & (first == 0.0)
+    cols = np.asarray(
+        mle.covariate_positions[mle.distribution_param_map["f0"]], dtype=int
+    )
+    coefs = sorted(
+        (k for k in mle.phi_param_map if k.startswith("f0_")),
+        key=mle.phi_param_map.__getitem__,
+    )
+    Z = np.asarray(data.Z, dtype=float).reshape(len(first), -1)[:, cols]
+    rows, inverse = np.unique(Z, axis=0, return_inverse=True)
+    inverse = np.asarray(inverse).reshape(-1)
+    units = np.bincount(inverse, weights=counts, minlength=len(rows))
+    zeros = np.bincount(inverse, weights=counts * at_zero, minlength=len(rows))
+    advice = (
+        "Give the incidence (f0) coefficients a prior from what is known "
+        "(priors={"
+        + ", ".join(f"'{k}': ..." for k in coefs or ["f0"])
+        + "}, each a surpyval.Normal.from_params([0.0, scale]), say), or "
+        "leave the covariate off f0 (covariates={'f0': [...]})."
+    )
+    grouped = len(rows) < len(first) and bool(np.all(units >= 2))
+    if grouped:
+        empty = [g for g in range(len(rows)) if zeros[g] == 0]
+        if not empty:
+            return
+        where = (
+            "Z columns " + ", ".join(str(int(c)) for c in cols)
+            if cols.size
+            else "no covariates"
+        )
+        listed = "; ".join(
+            (
+                ", ".join(
+                    f"Z[:, {int(c)}] = {v:g}" for c, v in zip(cols, rows[g])
+                )
+                or "every unit"
+            )
+            + f": {units[g]:g} units"
+            for g in empty[:5]
+        )
+        more = f" (and {len(empty) - 5} more)" if len(empty) > 5 else ""
+        warnings.warn(
+            f"No unit failed at time 0 in {len(empty)} of the "
+            f"{len(rows)} groups of f0's covariates ({where}"
+            + (f"; coefficients {', '.join(coefs)}" if coefs else "")
+            + f"): {listed}{more}. The data say nothing about f0 in such "
+            "a group, so the posterior of the probability of a failure "
+            "at time 0 there is the prior's (on f0 and its "
+            f"coefficients), not the data's. {advice}",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return
+    failed = float(np.sum(counts * at_zero))
+    rest = float(np.sum(counts * ~at_zero))
+    if failed == 0:
+        what = f"No unit of the {rest:g} failed at time 0"
+    else:
+        separated = []
+        for j, name in zip(range(len(cols)), coefs):
+            z_at, z_rest = Z[at_zero, j], Z[~at_zero, j]
+            if z_rest.size and (
+                z_at.max() < z_rest.min() or z_at.min() > z_rest.max()
+            ):
+                separated.append(name)
+        if not separated:
+            return
+        what = (
+            f"The covariate(s) of {', '.join(separated)} separate the "
+            f"{failed:g} units that failed at time 0 from the other "
+            f"{rest:g} (all of them on one side), so the coefficient's "
+            "likelihood has no finite maximum"
+        )
+    warnings.warn(
+        f"{what}. The data say nothing about f0 beyond the units that "
+        "failed at time 0, so the posterior of the probability of a "
+        "failure at time 0 there is the prior's (on f0 and its "
+        f"coefficients), not the data's. {advice}",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def _is_promotion_time(mle: Any) -> bool:
