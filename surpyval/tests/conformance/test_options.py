@@ -1483,8 +1483,22 @@ def _of_a_skewed_mean(case, spec):
     # against an 80% interval's upper end of 3.8e-6). Its ordering, levels
     # and transforms are checked by the other sweeps.
     # (a mixture-cure regression's Bayesian fit is one too)
+    # The zero-inflated, Royston-Parmar and frailty Bayesian fits are
+    # too: the maintainer's decision of 9 Dec 2026 (DECISIONS.md), a
+    # known property of a posterior mean against posterior quantiles.
+    # As found: WeibullZeroInflated[bayes], predictive sf 5.50e-5
+    # against a one-sided upper 80% bound of 2.65e-5;
+    # RoystonParmar[bayes], 0.99619 against a lower bound of 0.99655,
+    # before the first failure; WeibullFrailty[bayes], 0.00578 against
+    # 0.00501.
     return case.model_class.endswith(
-        ("BayesianRegression", "BayesianMixtureCure")
+        (
+            "BayesianRegression",
+            "BayesianMixtureCure",
+            "BayesianZeroInflated",
+            "BayesianRoystonParmar",
+            "BayesianFrailty",
+        )
     ) and (spec.method == "cri")
 
 
