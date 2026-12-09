@@ -34,7 +34,8 @@ reweighting) costs.
   Only that cell's coverage is excused; anything else fails as before,
   and so does the cell passing. Likewise in the second study
   (``_FOUND_EDGE``): ``WeibullZeroInflated``'s two cells of the
-  probability of a failure at time 0, 0.789 and 0.954.
+  probability of a failure at time 0, 0.789 and 0.954, and
+  ``RoystonParmar``'s ``sf(4)``, 0.829.
 
 The Royston-Parmar models have no scenario here: their knots are placed
 on each data set, so a spline's coefficients cannot be drawn from a
@@ -561,7 +562,7 @@ def near_the_edge(name):
 # ``_FOUND`` (the maintainer's decision of 9 Dec 2026, DECISIONS.md),
 # with the number of fits refused when they were recorded: a scenario
 # with a recorded cell must refuse exactly that many.
-_FOUND_EDGE_REFUSED = {"WeibullZeroInflated": 16}
+_FOUND_EDGE_REFUSED = {"WeibullZeroInflated": 16, "RoystonParmar": 14}
 _ZERO_INFLATED_EDGE = (
     "The interval of the probability of a failure at time 0 is decided "
     "by the count of failures at 0 in that group of 50 (truth 0.03): "
@@ -571,6 +572,18 @@ _ZERO_INFLATED_EDGE = (
     "prior is unchanged"
 )
 _FOUND_EDGE = {
+    ("RoystonParmar", "sf(4)"): (
+        "sf(4): 90% coverage 0.829, 237 of the 286 fits made (300 "
+        "replicates, seeds 48600 + 3000 + r, 14 refused; rule: 0.90 +- "
+        "0.05); the truth below the interval in 29 fits, above in 20. "
+        "On the same 300 data sets the maximum-likelihood fit's own 90% "
+        "Wald bound (cb) covers 0.843 (recorded with the finding in "
+        "DECISIONS.md, 7 Dec 2026; not computed by this study). Accepted "
+        "as a recorded small-sample property of the model on 30 units "
+        "(five coefficients), not an engine error: the maintainer's "
+        "decision of 9 Dec 2026, under the bounds principle (textbook "
+        "methods kept as defined, their coverage documented)"
+    ),
     ("WeibullZeroInflated", "P(failed at 0) at z = 0"): (
         "P(failed at 0) at z = 0: 90% coverage 0.789, 224 of the 284 "
         "fits made (300 replicates, seeds 48600 + 1000 + r, 16 refused; "
@@ -640,10 +653,11 @@ def test_laplace_families_near_the_edge(name):
 def test_the_edge_expected_failures_cover_their_cells_only(monkeypatch):
     """The check itself (no fit): with the zero-inflated scenario's two
     cells failing as recorded it reports an expected failure (not a
-    pass), and only one of them failing too; its sf cells failing, a
-    different number refused, an interval end outside [0, 1], either
-    recorded cell passing (both), the same coverage in another
-    scenario, and an exception from a fit, each fails."""
+    pass); its sf cells failing, a different number refused, an
+    interval end outside [0, 1], one recorded cell passing, both
+    passing, the same coverage in another scenario, and an exception
+    from a fit, each fails. Likewise for the Royston-Parmar scenario's
+    sf(4) cell, its sf(8) and sf(16) cells still checked."""
     name = "WeibullZeroInflated"
     refused = [(r, "refused") for r in range(16)]
     as_found = {
@@ -672,6 +686,25 @@ def test_the_edge_expected_failures_cover_their_cells_only(monkeypatch):
         _check_edge(name, passing, 0, refused)
     with pytest.raises(AssertionError, match="P\\(failed at 0\\)"):
         _check_edge("WeibullPromotionTimeCure", as_found, 0, refused)
+
+    # the Royston-Parmar scenario: only its sf(4) cell is excused
+    name = "RoystonParmar"
+    refused = [(r, "refused") for r in range(14)]
+    as_found = {"sf(4)": 0.829, "sf(8)": 0.885, "sf(16)": 0.864}
+    with pytest.raises(pytest.xfail.Exception, match="sf\\(4\\).*0.829"):
+        _check_edge(name, as_found, 0, refused)
+    with pytest.raises(AssertionError, match="sf\\(8\\)"):
+        _check_edge(name, dict(as_found, **{"sf(8)": 0.84}), 0, refused)
+    with pytest.raises(AssertionError, match="sf\\(16\\)"):
+        _check_edge(name, dict(as_found, **{"sf(16)": 0.96}), 0, refused)
+    with pytest.raises(AssertionError, match="where 14 were"):
+        _check_edge(name, as_found, 0, refused[:13])
+    with pytest.raises(AssertionError, match="outside"):
+        _check_edge(name, as_found, 1, refused)
+    with pytest.raises(AssertionError, match="now passes"):
+        _check_edge(name, dict(as_found, **{"sf(4)": 0.90}), 0, refused)
+    with pytest.raises(AssertionError, match="sf\\(4\\)"):
+        _check_edge("RoystonParmarPH", as_found, 0, refused)
 
     def raises(_):
         raise RuntimeError("an error in a fit")
