@@ -1,0 +1,140 @@
+"""Coverage of the Wald bounds of a panel multi-state fit against the
+number of observed moves of each transition: the evidence for the
+threshold of ``ParametricPanelMultiState``'s warning on few moves
+(SurPyval #1599).
+
+The model: a progressive illness-death model on the reset clock
+(``ParametricPanelMultiState(clock="reset")``, the likelihood of
+``_panel_likelihood.ResetPanelLikelihood``, whose Wald bounds the
+warning is about), Weibull hazards of the time in the state (healthy ->
+ill scale 8 shape 1.3, healthy -> dead scale 30 shape 1, ill -> dead
+scale 10 shape 1.2: those of ``test_coverage_multistate_panel_cycles.py``
+without the way back, so that a fit takes seconds). Units start healthy
+at 0 and are seen every 1 until a uniform (5, 10) end
+(``surpyval.tests.multistate._inspected.visits``), deaths timed exactly.
+``N`` = 15, 30, 60, 120 and 240 units, 100 replicates each; replicate
+``r`` of size ``N`` uses the seed ``[20261209, N, r]``.
+
+The observed moves of a transition ``a -> b`` are the pairs of
+consecutive visits of a unit seen in ``a`` and then in ``b`` (R
+``msm``'s ``statetable.msm``), as the warning counts them.
+
+The rule, fixed before any run: every (replicate, transition) gives its
+observed moves ``c`` and whether the 95% Wald bound on the log of each
+of its two parameters (``exp(log p +- 1.96 se / p)``) holds the truth (a
+fit that fails, or a standard error that is not finite, does not). They
+are pooled over sizes and transitions in the bins of ``c`` [0, 5),
+[5, 10), [10, 15), [15, 20), [20, 30), [30, 50) and [50, inf). The
+threshold is the lower edge of the lowest bin from which that bin and
+every bin above it cover at least 0.90 for the scale and for the shape:
+twice the nominal 5% of misses at most. Below it the warning is given.
+The share of runaway fits (a scale over 100 times its truth) and the
+ratio of the mean reported standard error to the spread of the log
+estimates for each (``N``, transition) are reported alongside, not used
+by the rule.
+
+    python scripts/studies/panel_multistate_wald_moves.py [workers]
+
+About 40 minutes on two cores.
+
+Results: (filled in after the run)
+"""
+
+import sys
+import warnings
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+
+from surpyval.multistate import ParametricPanelMultiState, TransitionMatrix
+from surpyval.tests.multistate._inspected import NAMES, visits
+
+PARS = {
+    ("healthy", "ill"): (8.0, 1.3),
+    ("healthy", "dead"): (30.0, 1.0),
+    ("ill", "dead"): (10.0, 1.2),
+}
+TM = TransitionMatrix(list(PARS))
+TRUTH = np.concatenate([PARS[p] for p in TM.transitions])
+SIZES = (15, 30, 60, 120, 240)
+REPS = 100
+EDGES = (0, 5, 10, 15, 20, 30, 50, np.inf)
+CODE = {"healthy": 1, "ill": 2, "dead": 3}
+Z = 1.959963984540054
+
+
+def moves(ids, states):
+    ids, states = np.asarray(ids), np.asarray(states)
+    same = ids[1:] == ids[:-1]
+    a, b = states[:-1][same], states[1:][same]
+    return np.array(
+        [np.sum((a == CODE[f]) & (b == CODE[t])) for f, t in TM.transitions]
+    )
+
+
+def one(job):
+    n, r = job
+    ids, times, states, _ = visits(n, [20261209, n, r], PARS, clock="reset")
+    c = moves(ids, states)
+    s = np.array([NAMES[int(v)] for v in states], dtype=object)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            m = ParametricPanelMultiState.fit(
+                times,
+                s,
+                ids,
+                obstype=np.where(s == "dead", "exact_entry", "panel"),
+                transitions=TM,
+                clock="reset",
+            )
+        est, se = np.asarray(m.params), np.asarray(m.standard_errors())
+    except Exception:  # noqa: BLE001 (a failed fit does not cover)
+        est = se = np.full(TRUTH.size, np.nan)
+    return n, r, c, est, se
+
+
+def main(workers=2):
+    jobs = [(n, r) for n in SIZES for r in range(REPS)]
+    with ProcessPoolExecutor(workers) as pool:
+        out = list(pool.map(one, jobs, chunksize=1))
+    rows = []  # (n, transition, c, est(2), se(2))
+    for n, r, c, est, se in out:
+        for k in range(len(TM.transitions)):
+            rows.append((n, k, c[k], est[2 * k : 2 * k + 2], se[2 * k : 2 * k + 2]))
+    print("bin            count  cover(scale) cover(shape) runaway")
+    for lo, hi in zip(EDGES[:-1], EDGES[1:]):
+        sel = [x for x in rows if lo <= x[2] < hi]
+        if not sel:
+            continue
+        cov = np.zeros(2)
+        run = 0
+        for n, k, c, est, se in sel:
+            t = TRUTH[2 * k : 2 * k + 2]
+            w = Z * se / est
+            ok = (est * np.exp(-w) <= t) & (t <= est * np.exp(w))
+            cov += np.where(np.isfinite(w), ok, False)
+            run += bool(~np.isfinite(est[0]) or est[0] > 100 * t[0])
+        m = len(sel)
+        print(
+            f"[{lo:>2}, {hi:>4})  {m:6d}  {cov[0] / m:12.3f} "
+            f"{cov[1] / m:12.3f} {run / m:7.3f}"
+        )
+    print("\nN  transition  mean moves  se/sd(log scale)  se/sd(log shape)")
+    for n in SIZES:
+        for k, p in enumerate(TM.transitions):
+            sel = [x for x in rows if x[0] == n and x[1] == k]
+            c = np.mean([x[2] for x in sel])
+            est = np.array([x[3] for x in sel])
+            se = np.array([x[4] for x in sel])
+            ok = np.all(np.isfinite(est) & np.isfinite(se) & (est > 0), 1)
+            lse = se[ok] / est[ok]
+            ratio = lse.mean(0) / np.log(est[ok]).std(0, ddof=1)
+            print(
+                f"{n:3d}  {p[0]}->{p[1]:8s} {c:6.1f} "
+                f"{ratio[0]:14.3f} {ratio[1]:16.3f}"
+            )
+
+
+if __name__ == "__main__":
+    main(int(sys.argv[1]) if len(sys.argv) > 1 else 2)
