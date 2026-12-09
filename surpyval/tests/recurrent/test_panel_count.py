@@ -528,3 +528,23 @@ def test_issue_1602_text_times_are_refused_naming_x():
             n=[1, 2, 1, 1],
             i=[1, 1, 2, 2],
         )
+
+
+def test_issue_1614_mcf_refuses_a_fractional_count():
+    # 1.5 events at an inspection was fitted by the working Poisson
+    # likelihood. The maintainer's decision (9 Dec 2026): n is a count,
+    # so it is whole; 0 stays valid.
+    x, i = [5.0, 20.0, 10.0, 25.0], [1, 1, 2, 2]
+    with pytest.raises(ValueError, match="'n' must contain integer values"):
+        PanelCountMCF.fit(x, n=[1.5, 2, 1, 1], i=i)
+    PanelCountMCF.fit(x, n=[0, 2, 1, 1], i=i)
+    PanelCountMCF.fit(x, n=[1.0, 2.0, 1.0, 1.0], i=i)
+
+
+def test_issue_1614_regression_refuses_a_fractional_count():
+    x = [5.0, 20.0, 10.0, 25.0, 8.0, 30.0]
+    i = [1, 1, 2, 2, 3, 3]
+    Z = [[0.0], [0.0], [1.0], [1.0], [0.5], [0.5]]
+    with pytest.raises(ValueError, match="'n' must contain integer values"):
+        PanelCountRegression.fit(x, Z, n=[1, 2, 1, 1.5, 0, 3], i=i)
+    PanelCountRegression.fit(x, Z, n=[1, 2, 1, 1, 0, 3], i=i)

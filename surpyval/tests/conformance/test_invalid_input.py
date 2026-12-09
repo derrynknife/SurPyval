@@ -637,13 +637,7 @@ EXEMPT: dict[tuple[str, str], str] = {
 
 # (case pattern, input pattern) -> the issue and what happens instead of
 # the refusal: a strict xfail.
-KNOWN: dict[tuple[str, str], str] = {
-    ("PanelCount*", "fractional[n]"): (
-        "#1614 (found by #1602 item 8, not fixed): n = 1.5 events at a "
-        "visit is fitted by the working Poisson likelihood; whether a "
-        "count of events must be whole is the maintainer's call"
-    ),
-}
+KNOWN: dict[tuple[str, str], str] = {}
 
 
 def _matches(pattern, name):

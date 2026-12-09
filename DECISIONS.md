@@ -13,6 +13,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-09
+
+### A fractional count of events in the panel-count models (9 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `PanelCountMCF` and `PanelCountRegression` refuse a fractional `n`, naming it ("Count array 'n' must contain integer values: ... a count, not a weight (these models take no weights)"); a count of 0 stays valid. The strict expected failure in `conformance/test_invalid_input.py`'s `KNOWN` is removed, so the property requires the refusal. #1614, decision 13, option (a). | maintainer (2026-12-09) | `n` is the number of events found at an inspection, a count, as everywhere else (Conventions: counts are whole); the working Poisson likelihood computing for any non-negative number is no reason to take a weight as a count. | done |
+
 ## 2026-12-07
 
 ### Principle 2 checked for every registered model (7 Dec 2026)
@@ -29,7 +37,7 @@ Design decisions made while working on the open issues, with the reason for each
 | `unknown_cause_error` takes the argument's name (default `"event"`) and ends "Give 'event' one of them."; the metrics and `EventHistoryData` pass `"cause"`. | proposed | The one message named no argument; every caller but those two takes the cause as `event`. | done |
 | A joint model's item refusals keep the item record's words and add, in the fit, which argument each is ("'x' with its flag 'c' is its observed age, 'tl' its left_truncation, ..."). | proposed | The record (`ItemLifetime`) is also built by the user directly, where its own field names are the right ones; the fit knows it was given arrays. | done |
 | Exempt, each with its reason in `EXEMPT`: a time below the support of an offset fit (the support starts at the fitted `gamma`); a count of 0 in the panel-count models (`n` there is the events seen at a visit) and in `Bernoulli` and `FixedEventProbability` (the count of an outcome seen no times); a count of 0 in `DiscreteTimeRegression` (its own rule is "whole numbers of 0 or more"); `param_cb` of the independence copula (no parameter to call it with). | proposed | Each is a valid input for the model. The `DiscreteTimeRegression` one differs from the Conventions' "positive integers" and is listed for the maintainer. | done |
-| Not fixed, a strict expected failure in `KNOWN`: the panel-count models fit a fractional count of events (`PanelCountMCF.fit(x=[5, 20, 10, 25], n=[1.5, 2, 1, 1], i=[1, 1, 2, 2])`). | proposed | Whether a count of events must be whole (their working likelihood is Poisson's, which is computable for any non-negative number, and averaged counts are sometimes fitted this way) is a design choice, the maintainer's in #1614, which the xfail's reason names. | open (#1614) |
+| Not fixed, a strict expected failure in `KNOWN`: the panel-count models fit a fractional count of events (`PanelCountMCF.fit(x=[5, 20, 10, 25], n=[1.5, 2, 1, 1], i=[1, 1, 2, 2])`). | proposed | Whether a count of events must be whole (their working likelihood is Poisson's, which is computable for any non-negative number, and averaged counts are sometimes fitted this way) is a design choice, the maintainer's in #1614, which the xfail's reason names. | superseded (9 Dec 2026): refused, by the maintainer's decision of 9 Dec 2026 |
 | Not given invalid input by the property: the alternate fit paths (`fit_from_df`, a formula, `fit_tvc`, `from_params`). | proposed | Their inputs are frames and columns, which the registry's paths build themselves; pandas refuses a short column before the package sees it. Their own tests cover their refusals. | gap |
 | `early[tr]` (a right truncation time below the row's time) is not given to the recurrent-event models (the `counting` interfaces, 23 cases). | proposed (after the review of #1619) | There a `tr` below an event is valid: the end of the window in which that unit's events were recorded (selection by `tr`, #924). The input tested nothing. `late[tl]` and `crossed[tl,tr]` stay: they are refused as inconsistent truncation bounds, and a per-item `tl` at an event is refused naming `tl`. | done |
 | `code[c]` puts the unknown code 7 where only the code can be at fault: one flag per value for a copula's (n, d) `x`, and, for `[left, right]` data, a row whose ends are equal. A "names the argument" refusal can be for the wrong reason where building the input changes something else; the inputs are built to avoid it, and the messages of every input were read once (review of #1619). | proposed (after the review of #1619) | With a flag per row a copula refused `c` for its shape, and the code on an interval row was refused for the interval window: the code itself was never checked. | done |

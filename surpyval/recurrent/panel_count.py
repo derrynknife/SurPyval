@@ -228,6 +228,12 @@ def _panel_data(
             "Counts 'n' must be finite and not negative (0 for an "
             "inspection that found no events)."
         )
+    if np.any(n_arr != np.floor(n_arr)):
+        raise ValueError(
+            "Count array 'n' must contain integer values: it is the number "
+            "of events found at each inspection, a count, not a weight "
+            "(these models take no weights)."
+        )
     ids_given = i is not None
     if i is None:
         i_arr = np.zeros(rows, dtype=int)
@@ -1207,10 +1213,10 @@ class PanelCountMCF(SerialisableMixin):
             measured from the start of the unit's observation (all
             positive).
         n : array_like
-            The number of events found at each inspection: those since
-            the unit's previous inspection, or since time 0 at its first.
-            0 where none were found (those rows count: they say no events
-            happened in the interval).
+            The number of events found at each inspection, whole
+            numbers: those since the unit's previous inspection, or since
+            time 0 at its first. 0 where none were found (those rows
+            count: they say no events happened in the interval).
         i : array_like, optional
             The unit each row belongs to. Defaults to a single unit.
         how : str, optional
@@ -1562,7 +1568,8 @@ class PanelCountRegression(SerialisableMixin):
             row of a unit), one column per covariate.
         n : array_like
             The number of events found at each inspection since the
-            previous one (or since time 0); 0 where none were found.
+            previous one (or since time 0), whole numbers; 0 where none
+            were found.
         i : array_like, optional
             The unit each row belongs to. Defaults to a single unit (which
             cannot estimate a covariate effect: give ``i``).

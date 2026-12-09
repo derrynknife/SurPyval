@@ -150,6 +150,10 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``PanelCountMCF`` and ``PanelCountRegression`` refuse a fractional
+  count ``n`` (``n=[1.5, 2, 1, 1]``), naming ``n``: it is the number of
+  events found at an inspection, a count, not a weight. It was fitted by
+  the working Poisson likelihood. A count of 0 stays valid (#1614).
 - ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``
   on the reset clock are several times faster and lighter, with the same
   results to rounding: a hazard is worked out once at each distinct time
