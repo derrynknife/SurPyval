@@ -150,6 +150,16 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``hf`` of a Cox fit (``CoxPH.fit`` and every semi-parametric Cox model,
+  strata and time-varying coefficients included) is 0 strictly after the
+  last baseline time, each stratum's own, where ``Hf`` is flat: the fit
+  adds no hazard where it has no data. It used to hold the last
+  increment for ever when the last observation was a failure (and give
+  0 when it was a censoring). At the last time it is still that time's
+  increment. The same holds for the per-cause ``hf`` of
+  ``CompetingRisksProportionalHazards(model="Cox")`` and for
+  ``CoxFrailty`` and ``CoxMixedEffects``, and so for each one's ``df``
+  (#1623).
 - ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``
   on the reset clock are several times faster and lighter, with the same
   results to rounding: a hazard is worked out once at each distinct time

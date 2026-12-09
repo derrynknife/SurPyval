@@ -13,6 +13,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-09
+
+### The step-baseline Cox `hf` after the data (9 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `hf` of every `SemiParametricRegressionModel` (`CoxPH.fit` and its routes, strata and time-varying coefficients included) is 0 strictly after the last baseline time, each stratum's own; at the last time and before it, it is the baseline increment as documented. One rule from one place: `hazard_steps` in `semi_parametric_regression_model.py` appends a zero increment at the next float after the last time, and the base `hf`, the time-varying model's `hf`, the per-cause `hf` of `CompetingRisksProportionalHazards(model="Cox")`, and `CoxFrailty`'s and `CoxMixedEffects`' `hf` (the same Breslow step, read through the base's `_baseline_step`) all read it. `df = hf * sf` follows. A missing time, covariate or stratum stays nan. (SurPyval #1623, option (i).) | maintainer | `Hf` is flat after the last time, so its rate is 0: the fit adds no hazard where it has no data, the ruling made for the Bayesian Cox fit's `PiecewiseExponentialPH.hf` (#1609, 8 and 9 Dec 2026). Before, the last increment was held for ever when the last observation was a failure and 0 when it was a censoring. | done |
+| `test_outside_data` checks the rule for the step-baseline Cox cases (`HF_ZERO_AFTER`: `CoxPH`, `CoxPH[strata]`, the three `CoxFrailty` cases, `CoxMixedEffects`): `hf` is a number at the last time and exactly 0 after it. The other held cases are not listed: their `hf` follows other conventions (`ProportionalOdds` holds its step; the non-parametric estimates give nan), not ruled on here. `IntervalCoxPH` and `CoxNPMLE` read `hf` as a difference of their own `Hf` and are not changed. | proposed | The issue asked for the check where the mechanism fits; it adds a check and loosens none. | done |
+
 ## 2026-12-07
 
 ### Fine-Gray regression with delayed entry (7 Dec 2026)

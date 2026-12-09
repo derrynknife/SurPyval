@@ -86,7 +86,10 @@ from ..regression_data import (
     restore_covariate_meta,
     serialise_covariate_meta,
 )
-from ..semi_parametric_regression_model import SemiParametricRegressionModel
+from ..semi_parametric_regression_model import (
+    SemiParametricRegressionModel,
+    hazard_steps,
+)
 from .families import LAPLACE_FAMILIES, check_family
 from .frailty_fitter import _log_rising_ratio, grouped_data
 from .frailty_model import _SharedFrailty
@@ -1202,8 +1205,9 @@ class CoxFrailtyModel(_SharedFrailty):
 
     def _h0(self, x: np.ndarray) -> np.ndarray:
         x = np.asarray(x, dtype=float)
+        # The increments hf reads: 0 strictly after the last time (#1623).
         return SemiParametricRegressionModel._baseline_step(
-            self.x, self.h0, x
+            *hazard_steps(self.x, self.h0), x
         ).reshape(x.shape)
 
     def _baseline_names(self) -> "list[str]":

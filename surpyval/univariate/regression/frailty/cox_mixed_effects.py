@@ -93,7 +93,10 @@ from ..regression_data import (
     restore_covariate_meta,
     serialise_covariate_meta,
 )
-from ..semi_parametric_regression_model import SemiParametricRegressionModel
+from ..semi_parametric_regression_model import (
+    SemiParametricRegressionModel,
+    hazard_steps,
+)
 from ._mixed_cox import SD_MAX, MixedCoxEngine, Solution, TermDesign
 from .families import lognormal_log_integral
 
@@ -1568,8 +1571,9 @@ class CoxMixedEffectsModel(
         H0 = SemiParametricRegressionModel._baseline_step(
             base["x"], base["H0"], x
         ).reshape(x.shape)
+        # The increments hf reads: 0 strictly after the last time (#1623).
         h0 = SemiParametricRegressionModel._baseline_step(
-            base["x"], base["h0"], x
+            *hazard_steps(base["x"], base["h0"]), x
         ).reshape(x.shape)
         eta = np.exp(lp)
         if eta.size == 1:
