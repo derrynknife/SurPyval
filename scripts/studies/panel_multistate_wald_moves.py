@@ -3,17 +3,19 @@ number of observed moves of each transition: the evidence for the
 threshold of ``ParametricPanelMultiState``'s warning on few moves
 (SurPyval #1599).
 
-The model: a progressive illness-death model on the reset clock
+The model: a progressive illness-death model on each clock
 (``ParametricPanelMultiState(clock="reset")``, the likelihood of
-``_panel_likelihood.ResetPanelLikelihood``, whose Wald bounds the
-warning is about), Weibull hazards of the time in the state (healthy ->
+``_panel_likelihood.ResetPanelLikelihood``, and ``clock="forward"``,
+``ForwardPanelLikelihood``: the warning is on both), Weibull hazards of
+the time in the state, or since the start on the forward clock (healthy ->
 ill scale 8 shape 1.3, healthy -> dead scale 30 shape 1, ill -> dead
 scale 10 shape 1.2: those of ``test_coverage_multistate_panel_cycles.py``
 without the way back, so that a fit takes seconds). Units start healthy
 at 0 and are seen every 1 until a uniform (5, 10) end
 (``surpyval.tests.multistate._inspected.visits``), deaths timed exactly.
-``N`` = 15, 30, 60, 120 and 240 units, 100 replicates each; replicate
-``r`` of size ``N`` uses the seed ``[20261209, N, r]``.
+``N`` = 15, 30, 60, 120 and 240 units, 100 replicates each on each
+clock; replicate ``r`` of size ``N`` uses the seed ``[20261209, N, r]``
+on the reset clock and ``[20261210, N, r]`` on the forward clock.
 
 The observed moves of a transition ``a -> b`` are the pairs of
 consecutive visits of a unit seen in ``a`` and then in ``b`` (R
@@ -27,7 +29,9 @@ are pooled over sizes and transitions in the bins of ``c`` [0, 5),
 [5, 10), [10, 15), [15, 20), [20, 30), [30, 50) and [50, inf). The
 threshold is the lower edge of the lowest bin from which that bin and
 every bin above it cover at least 0.90 for the scale and for the shape:
-twice the nominal 5% of misses at most. Below it the warning is given.
+twice the nominal 5% of misses at most. The rule is applied to each
+clock; the warning's threshold is the larger of the two, and below it
+the warning is given.
 The share of runaway fits (a scale over 100 times its truth) and the
 ratio of the mean reported standard error to the spread of the log
 estimates for each (``N``, transition) are reported alongside, not used
@@ -35,7 +39,7 @@ by the rule.
 
     python scripts/studies/panel_multistate_wald_moves.py [workers]
 
-About 40 minutes on two cores.
+About 1.5 hours on two cores.
 
 Results: (filled in after the run)
 """
@@ -73,8 +77,9 @@ def moves(ids, states):
 
 
 def one(job):
-    n, r = job
-    ids, times, states, _ = visits(n, [20261209, n, r], PARS, clock="reset")
+    clock, n, r = job
+    seed = [20261209 if clock == "reset" else 20261210, n, r]
+    ids, times, states, _ = visits(n, seed, PARS, clock=clock)
     c = moves(ids, states)
     s = np.array([NAMES[int(v)] for v in states], dtype=object)
     try:
@@ -86,7 +91,7 @@ def one(job):
                 ids,
                 obstype=np.where(s == "dead", "exact_entry", "panel"),
                 transitions=TM,
-                clock="reset",
+                clock=clock,
             )
         est, se = np.asarray(m.params), np.asarray(m.standard_errors())
     except Exception:  # noqa: BLE001 (a failed fit does not cover)
@@ -95,13 +100,21 @@ def one(job):
 
 
 def main(workers=2):
-    jobs = [(n, r) for n in SIZES for r in range(REPS)]
-    with ProcessPoolExecutor(workers) as pool:
-        out = list(pool.map(one, jobs, chunksize=1))
+    for clock in ("reset", "forward"):
+        jobs = [(clock, n, r) for n in SIZES for r in range(REPS)]
+        with ProcessPoolExecutor(workers) as pool:
+            out = list(pool.map(one, jobs, chunksize=1))
+        print(f"\nclock={clock!r}")
+        report(out)
+
+
+def report(out):
     rows = []  # (n, transition, c, est(2), se(2))
     for n, r, c, est, se in out:
         for k in range(len(TM.transitions)):
-            rows.append((n, k, c[k], est[2 * k : 2 * k + 2], se[2 * k : 2 * k + 2]))
+            rows.append(
+                (n, k, c[k], est[2 * k : 2 * k + 2], se[2 * k : 2 * k + 2])
+            )
     print("bin            count  cover(scale) cover(shape) runaway")
     for lo, hi in zip(EDGES[:-1], EDGES[1:]):
         sel = [x for x in rows if lo <= x[2] < hi]
