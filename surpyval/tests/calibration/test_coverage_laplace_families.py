@@ -28,6 +28,11 @@ reweighting) costs.
   the fits made.
 - The design of each scenario is fixed for every replicate: the same
   covariates and censoring time, from the priors' central model.
+- One cell fails its rule and is kept as a strict expected failure
+  (``_FOUND``; the maintainer's decision of 9 Dec 2026 in
+  ``DECISIONS.md``): ``WeibullDistributional``'s ``alpha``, 0.843 of 300.
+  Only that cell's coverage is excused; anything else fails as before,
+  and so does the cell passing.
 
 The Royston-Parmar models have no scenario here: their knots are placed
 on each data set, so a spline's coefficients cannot be drawn from a
@@ -261,6 +266,59 @@ def prior_coverage(name):
     return {k: float(np.mean(v)) for k, v in hits.items()}, refused, ks
 
 
+# The cells (scenario, parameter) whose coverage fails its rule, kept as
+# strict expected failures with their numbers: the maintainer's decision
+# of 9 Dec 2026 (DECISIONS.md). The rule, seeds and sizes are unchanged.
+# Only that cell's coverage is excused: every other cell of its scenario
+# must pass, its scenario must refuse no fit (none was refused when it
+# was recorded), an exception fails as it would anywhere, and the cell
+# passing its rule fails too (the record is then out of date).
+_FOUND = {
+    ("WeibullDistributional", "alpha"): (
+        "alpha's 90% coverage is 0.843, 253 of 300 replicates (seeds "
+        "48100 + r; rule: 0.90 +- 0.05), with none refused; the misses "
+        "are one-sided (the truth above the interval 32 times, below "
+        "15). The scenario's other cells pass (beta 0.873, alpha_coef_0 "
+        "0.907, beta_coef_0 0.923). It is the plain Laplace fit's "
+        "shortfall: reweighted by importance sampling (importance=True) "
+        "the same replicates cover 0.877, 0.900, 0.917 and 0.920, a "
+        "change considered and deferred"
+    ),
+}
+
+
+def _check_prior(name, cover, refused):
+    """The rule of a scenario of ``PRIOR_SCENARIOS``, with the cells of
+    ``_FOUND`` reported as expected failures (``pytest.xfail``)."""
+    recorded = {p for (n, p) in _FOUND if n == name}
+    if recorded:
+        assert not refused, (
+            f"{name}: {len(refused)} of {REPS} refused, where none was "
+            f"when its expected failure was recorded: {refused[:3]}"
+        )
+    assert (
+        len(refused) <= PRIOR_REFUSED * REPS
+    ), f"{name}: {len(refused)} of {REPS} refused: {refused[:3]}"
+    bad, excused, stale = {}, [], []
+    for k, v in cover.items():
+        fails = abs(v - LEVEL) > TOLERANCE
+        if fails and k in recorded:
+            excused.append(f"{k}: 90% coverage {v:.3f}")
+        elif fails:
+            bad[k] = v
+        elif k in recorded:
+            stale.append(f"{k}: 90% coverage {v:.3f} now passes")
+    assert not bad, f"{name}: 90% coverage {bad}"
+    assert (
+        not stale
+    ), f"{name}: recorded as failing in _FOUND, but " + "; ".join(stale)
+    if excused:
+        # the cell still fails its rule: the scenario reports as an
+        # expected failure, not as a pass
+        why = [_FOUND[(name, said.split(":")[0])] for said in excused]
+        pytest.xfail(f"{name}: " + "; ".join(excused) + ". " + " ".join(why))
+
+
 @pytest.mark.parametrize("name", list(PRIOR_SCENARIOS))
 def test_laplace_families_coverage(name):
     cover, refused, ks = prior_coverage(name)
@@ -269,11 +327,42 @@ def test_laplace_families_coverage(name):
         + ", ".join(f"{k} {v:.3f}" for k, v in cover.items())
         + f"; Pareto k median {np.median(ks):.2f}"
     )
-    assert (
-        len(refused) <= PRIOR_REFUSED * REPS
-    ), f"{name}: {len(refused)} of {REPS} refused: {refused[:3]}"
-    bad = {k: v for k, v in cover.items() if abs(v - LEVEL) > TOLERANCE}
-    assert not bad, f"{name}: 90% coverage {bad}"
+    _check_prior(name, cover, refused)
+
+
+def test_the_expected_failure_covers_one_cell_only(monkeypatch):
+    """The check itself (no fit): with the recorded cell failing as
+    recorded the scenario reports an expected failure (not a pass);
+    another cell of that scenario failing, a refused fit, the recorded
+    cell passing, the same coverage in another scenario, and an
+    exception from a fit, each fails."""
+    name = "WeibullDistributional"
+    good = {
+        "alpha": 0.90,
+        "beta": 0.873,
+        "alpha_coef_0": 0.907,
+        "beta_coef_0": 0.923,
+    }
+    as_found = dict(good, alpha=0.843)
+    with pytest.raises(pytest.xfail.Exception, match="coverage 0.843"):
+        _check_prior(name, as_found, [])
+    with pytest.raises(AssertionError, match="beta"):
+        _check_prior(name, dict(as_found, beta=0.84), [])
+    with pytest.raises(AssertionError, match="beta_coef_0"):
+        _check_prior(name, dict(as_found, beta_coef_0=0.96), [])
+    with pytest.raises(AssertionError, match="where none was"):
+        _check_prior(name, as_found, [(3, "refused")])
+    with pytest.raises(AssertionError, match="now passes"):
+        _check_prior(name, good, [])
+    with pytest.raises(AssertionError, match="alpha"):
+        _check_prior("WeibullFrailty", as_found, [])
+
+    def raises(_):
+        raise RuntimeError("an error in a fit")
+
+    monkeypatch.setitem(globals(), "prior_coverage", raises)
+    with pytest.raises(RuntimeError, match="an error in a fit"):
+        test_laplace_families_coverage(name)
 
 
 # ---------------------------------------------------------------------------
