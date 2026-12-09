@@ -278,8 +278,18 @@ def fit_time_interaction(
     labels = None
     if strata is not None:
         positions: list = []
+        # (a stratum with no event is said once, by fit_tvc's fit of
+        # the split rows, which counts each unit once)
         stratum_labels, validated = _stratified_rows(
-            x, Z, c, n, tl, tie_method, strata, rows=positions
+            x,
+            Z,
+            c,
+            n,
+            tl,
+            tie_method,
+            strata,
+            rows=positions,
+            warn_empty=False,
         )
         from .cox_ph import _stratified_fit_data
 

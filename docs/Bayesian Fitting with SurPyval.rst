@@ -657,7 +657,10 @@ How it is computed, and what it takes:
   all, survival is 1 and its credible interval is ``[1, 1]``, as
   ``CoxPH.fit``'s estimate and bounds are. That is the limit's value,
   not knowledge that nothing fails there; a ``baseline_prior`` gives
-  those intervals a width.
+  those intervals a width. Both fits warn of a stratum with no failure,
+  naming it with its number of units: its baseline survival is
+  undefined, so merge it with another stratum or drop the
+  stratification.
 - ``sf``, ``ff``, ``Hf`` and ``baseline()["H0"]`` are closed forms given
   the coefficients, averaged over the engine's points. The credible
   intervals come from 4,096 joint draws made with a fixed seed (the same

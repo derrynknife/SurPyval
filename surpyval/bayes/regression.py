@@ -488,8 +488,12 @@ def _mle(fitter: Any, how: Any) -> Any:
             "fit_bayes starts from the maximum-likelihood fit, which "
             f"refuses these data: {e}"
         ) from None
+    from surpyval.univariate.regression.proportional_hazards.cox_ph import (
+        EVENT_FREE_STRATA,
+    )
+
     for w in caught:
-        if str(w.message).startswith("Dropped "):
+        if str(w.message).startswith(("Dropped ", EVENT_FREE_STRATA)):
             warnings.warn(
                 str(w.message), w.category, stacklevel=caller_stacklevel()
             )

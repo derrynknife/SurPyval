@@ -1284,7 +1284,9 @@ def test_no_failures_under_the_default_prior_is_the_limits_value():
     # the interval up to 1.5 has no failure
     x[0], c[0] = 1.5, 1
     model = quietly(sp.CoxPH.fit_bayes, x, Z, c, strata=strata)
-    cox = sp.CoxPH.fit(x, Z, c, strata=strata, tie_method="breslow")
+    # a stratum with no failure warns (the maintainer, 9 Dec 2026)
+    with pytest.warns(UserWarning, match=r"No events in 1 of 2 strata: 1 "):
+        cox = sp.CoxPH.fit(x, Z, c, strata=strata, tie_method="breslow")
     row = [[0.0]]
     assert model.sf(1.0, row, stratum=0) == 1.0  # before the first failure
     assert np.all(model.cri(1.0, row, stratum=0) == 1.0)
@@ -1306,6 +1308,46 @@ def test_no_failures_under_the_default_prior_is_the_limits_value():
     for stratum, t in ((0, 1.0), (1, 5.0)):
         lo, hi = guessed.cri(t, row, stratum=stratum)
         assert lo < guessed.sf(t, row, stratum=stratum) < hi < 1.0
+
+
+def test_a_stratum_without_events_warns_once():
+    """The maintainer's decision of 9 Dec 2026: fit_bayes and
+    fit_bayes_from_df fit as before (survival 1, interval [1, 1] in the
+    stratum) and warn once, as CoxPH.fit does, naming the stratum with
+    its number of units."""
+    import pandas as pd
+
+    rng = np.random.default_rng(20261209)
+    Z = rng.normal(size=(60, 1))
+    x = rng.weibull(1.5, 60) * 10.0 * np.exp(-0.5 * Z[:, 0])
+    c = np.zeros(60, dtype=int)
+    c[40:] = 1
+    strata = np.array(["A"] * 40 + ["B"] * 20)
+    df = pd.DataFrame({"x": x, "z": Z[:, 0], "c": c, "g": strata})
+    for fit in (
+        lambda: sp.CoxPH.fit_bayes(x, Z, c, strata=strata),
+        lambda: sp.CoxPH.fit_bayes_from_df(
+            df, x_col="x", Z_cols=["z"], c_col="c", strata_col="g"
+        ),
+    ):
+        with pytest.warns(UserWarning, match="No events in ") as caught:
+            model = fit()
+        mine = [
+            str(w.message) for w in caught if "No events in" in str(w.message)
+        ]
+        assert len(mine) == 1, mine
+        assert mine[0].startswith(
+            "No events in 1 of 2 strata: 'B' (20 units)."
+        )
+        assert "baseline survival is undefined" in mine[0]
+        assert "with bounds [1, 1]" in mine[0]
+        assert "strata=None" in mine[0]
+        assert [
+            w.filename for w in caught if "No events in" in str(w.message)
+        ] == [__file__]
+        row = [[0.0]]
+        assert np.all(model.sf([1.0, 5.0], row, stratum="B") == 1.0)
+        assert np.all(model.cri(5.0, row, stratum="B") == 1.0)
 
 
 def test_a_coefficient_that_runs_off_warns_once():

@@ -8,7 +8,9 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from copy import copy
 from typing import TYPE_CHECKING, Any
 
@@ -514,6 +516,91 @@ def _require_an_event(c: npt.NDArray, n: npt.NDArray) -> None:
         )
 
 
+#: How the warning of strata with no event begins (``fit_bayes``
+#: passes it on from the maximum-likelihood fit it starts from).
+EVENT_FREE_STRATA = "No events in "
+
+#: The subject of each row given to ``fit``, set while ``fit_tvc`` fits a
+#: subject's episodes as rows, so that a stratum's units are counted as
+#: its subjects, not its rows; ``None`` otherwise.
+ROW_SUBJECTS: ContextVar[npt.NDArray | None] = ContextVar(
+    "cox_row_subjects", default=None
+)
+
+
+def warn_event_free_strata(strata: list) -> None:
+    """Warn, once for the fit, of every stratum in which no unit failed,
+    naming each with its number of units: ``strata`` holds ``(label,
+    has_event, units)`` for each of the fit's strata. The fit goes on:
+    such a stratum's baseline is 0, so its survival reads 1 with bounds
+    ``[1, 1]``, but only because none of its units failed; its baseline
+    survival is not defined by the data (principle 22: what happened,
+    with counts, and what to do).
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.univariate.regression.proportional_hazards import (
+    ...     cox_ph,
+    ... )
+    >>> warn_event_free_strata = cox_ph.warn_event_free_strata
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     warn_event_free_strata([("A", True, 2.0), ("B", False, 5.0)])
+    >>> print(caught[0].message)  # doctest: +NORMALIZE_WHITESPACE
+    No events in 1 of 2 strata: 'B' (5 units). A stratum's baseline
+    survival is undefined where none of its units failed: it reads 1,
+    with bounds [1, 1], only because there is no failure to estimate it
+    from. Merge the stratum with another, or drop the stratification
+    (strata=None).
+    """
+    empty = []
+    for label, has_event, units in strata:
+        if has_event:
+            continue
+        label = label.item() if isinstance(label, np.generic) else label
+        word = "unit" if units == 1 else "units"
+        empty.append(f"{label!r} ({float(units):g} {word})")
+    if not empty:
+        return
+    them = "the stratum" if len(empty) == 1 else "the strata"
+    warnings.warn(
+        f"{EVENT_FREE_STRATA}{len(empty)} of {len(strata)} strata: "
+        f"{', '.join(empty)}. A stratum's baseline survival is undefined "
+        "where none of its units failed: it reads 1, with bounds [1, 1], "
+        "only because there is no failure to estimate it from. Merge "
+        f"{them} with another, or drop the stratification (strata=None).",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+@contextmanager
+def _subjects(ident: npt.ArrayLike) -> Iterator[None]:
+    """While a fit of episodes runs (``fit_tvc``), each row's subject
+    (:data:`ROW_SUBJECTS`)."""
+    token = ROW_SUBJECTS.set(np.asarray(ident))
+    try:
+        yield
+    finally:
+        ROW_SUBJECTS.reset(token)
+
+
+def _units(positions: npt.NDArray, counts: npt.NDArray) -> float:
+    """The units among the rows at ``positions`` of those given to
+    ``fit`` (``counts`` each given row's ``n``): their counts' sum, or,
+    while ``fit_tvc`` fits episodes (:data:`ROW_SUBJECTS`), the counts
+    of their distinct subjects."""
+    mine = counts[positions]
+    subjects = ROW_SUBJECTS.get()
+    if subjects is not None and len(subjects) == counts.size:
+        _, first = np.unique(
+            np.asarray(subjects)[positions], return_index=True
+        )
+        mine = mine[first]
+    return float(np.sum(mine))
+
+
 def _stratified_rows(
     x: npt.ArrayLike,
     Z: npt.ArrayLike,
@@ -523,13 +610,15 @@ def _stratified_rows(
     tie_method: str,
     strata: npt.ArrayLike,
     rows: list | None = None,
+    warn_empty: bool = True,
 ) -> tuple[npt.NDArray, list]:
     """The strata of a stratified Cox fit, ``labels``, and each stratum's
     validated rows, ``(label, x, c, n, tl, Z)``: rows with a missing
     covariate or stratum label dropped (with a warning), shared by
     :meth:`CoxPH_._fit_stratified` and the penalised fit. Given a list
     ``rows``, each stratum's positions among the rows given are appended
-    to it, in the order of ``validated``."""
+    to it, in the order of ``validated``. A stratum with no event warns
+    (:func:`warn_event_free_strata`) unless ``warn_empty`` is false."""
     labels_arr, missing = strata_labels(strata)
     if len(labels_arr) != len(np.atleast_1d(x)):
         raise ValueError("'strata' must have a label for each observation")
@@ -568,10 +657,18 @@ def _stratified_rows(
 
     labels = np.unique(labels_arr)
     validated = []
+    units = []
+    given = len(np.atleast_1d(x))
+    counts = (
+        np.ones(given)
+        if n is None
+        else np.broadcast_to(np.asarray(n, dtype=float), (given,))
+    )
     for s in labels:
         mask = labels_arr == s
         if rows is not None:
             rows.append(at_o[mask])
+        units.append(_units(at_o[mask], counts))
         xs, cs, ns_, tls, Zs = validate_coxph(
             _sub(x_o, mask),
             _sub(c_o, mask),
@@ -588,6 +685,13 @@ def _stratified_rows(
         np.concatenate([v[2] for v in validated]),
         np.concatenate([v[3] for v in validated]),
     )
+    if warn_empty:
+        warn_event_free_strata(
+            [
+                (v[0], bool(np.any((v[2] == 0) & (v[3] > 0))), u)
+                for v, u in zip(validated, units)
+            ]
+        )
     return labels, validated
 
 
@@ -858,7 +962,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         an interval with no failure (before the first failure, or all
         of a stratum with none) has height 0: survival 1 and a credible
         interval of ``[1, 1]`` there are the limit's values, not
-        knowledge.
+        knowledge. A stratum with no failure warns, as ``fit`` does.
 
         Parameters
         ----------
@@ -1231,7 +1335,11 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             (``hf``/``Hf``/``sf``/``ff``/``df``) then takes a ``stratum``
             argument to select that stratum's baseline. Observations with a
             missing label (``None``, ``NaN`` or pandas ``NA``) are dropped,
-            with a warning.
+            with a warning. A stratum in which no unit failed is fitted
+            (its survival reads 1, with bounds ``[1, 1]``) with one
+            warning naming every such stratum and its number of units:
+            its baseline survival is undefined. Merge it with another
+            stratum, or drop the stratification.
         center: bool, optional
             ``False`` (the default) reports the baseline (``h0``, ``H0``,
             each stratum's) at ``Z = 0``; ``True`` reports it at the
@@ -2354,17 +2462,18 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
                 cluster=ident,
             )
             return _as_tvc(model, ident, row_order)
-        model = self.fit(
-            x=x,
-            Z=Z_arr,
-            c=c,
-            n=n_arr,
-            tl=tl,
-            tie_method=tie_method,
-            tol=tol,
-            center=center,
-            strata=strata_arr,
-        )
+        with _subjects(ident):
+            model = self.fit(
+                x=x,
+                Z=Z_arr,
+                c=c,
+                n=n_arr,
+                tl=tl,
+                tie_method=tie_method,
+                tol=tol,
+                center=center,
+                strata=strata_arr,
+            )
         return _as_tvc(model, ident, row_order)
 
     def fit_tvc_from_df(
@@ -2566,23 +2675,24 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             i, xl, xr, c, Z, n, strata
         )
         w_rows = _row_weights(w, row_order)
-        model = fit_cox_penalised(
-            self,
-            x,
-            Z_arr,
-            c_,
-            n_arr,
-            tl,
-            penalizer,
-            l1_ratio,
-            standardise,
-            tie_method,
-            center,
-            tol,
-            strata=strata_arr,
-            w=w_rows,
-            units=_subject_covariates(x, tl, Z_arr, n_arr, ident, w_rows),
-        )
+        with _subjects(ident):
+            model = fit_cox_penalised(
+                self,
+                x,
+                Z_arr,
+                c_,
+                n_arr,
+                tl,
+                penalizer,
+                l1_ratio,
+                standardise,
+                tie_method,
+                center,
+                tol,
+                strata=strata_arr,
+                w=w_rows,
+                units=_subject_covariates(x, tl, Z_arr, n_arr, ident, w_rows),
+            )
         return _as_tvc(model, ident, row_order)
 
     fit_tvc_timeline_penalised = penalised_entry(

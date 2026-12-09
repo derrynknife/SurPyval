@@ -1853,8 +1853,9 @@ class BayesianCox(BayesianResult):
         posterior. So before the first failure, and in a stratum with
         no failure at all, survival is 1 and this interval is ``[1,
         1]``: that is the limit's value (and ``CoxPH.fit``'s), not
-        knowledge that nothing can fail there. A ``baseline_prior``
-        gives those intervals a width.
+        knowledge that nothing can fail there (the fit warns of a
+        stratum with no failure, as ``CoxPH.fit`` does). A
+        ``baseline_prior`` gives those intervals a width.
 
         Parameters
         ----------

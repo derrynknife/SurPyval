@@ -216,6 +216,15 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``CoxPH.fit`` (and the other stratified Cox fits: ``fit_from_df``,
+  the Firth, penalised and time-interaction fits, ``fit_tvc``, which
+  counts a subject's episodes as one unit, and ``CoxPH.fit_bayes``)
+  warns of a stratum in which no unit failed,
+  naming each such stratum with its number of units. The fit is as
+  before (survival 1 there, with bounds ``[1, 1]``), but that stratum's
+  baseline survival is undefined: merge it with another stratum or drop
+  the stratification.
+
 - ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``
   on the reset clock are several times faster and lighter, with the same
   results to rounding: a hazard is worked out once at each distinct time
