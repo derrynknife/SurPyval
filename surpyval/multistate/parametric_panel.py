@@ -34,6 +34,13 @@ PANEL_TOL = 1e-9
 #: out of it without a warning.
 MAX_MOVES = 3
 TRUNCATION_TOL = 1e-8
+#: The fewest observed moves of a transition (a unit seen in its first
+#: state at one visit and in its second at the next) without a warning
+#: that its Wald bounds are unreliable. Set from the study
+#: ``scripts/studies/panel_multistate_wald_moves.py`` (DECISIONS.md,
+#: 9 Dec 2026): below it the 95% Wald bounds on the log of a
+#: transition's parameters covered less than 90% of the time.
+FEW_MOVES = 0
 
 
 def _check_truncation_options(max_moves: Any, truncation_tol: Any) -> None:
@@ -52,6 +59,27 @@ def _check_truncation_options(max_moves: Any, truncation_tol: Any) -> None:
             "'truncation_tol' must be a positive number (a share of a "
             f"gap's chance, such as 1e-8); got {truncation_tol!r}."
         )
+
+
+def observed_moves(pdata: Any) -> npt.NDArray:
+    """The observed moves of each transition (in the order of
+    ``pdata.tm.transitions``): the gaps between two visits of a unit seen
+    in the transition's first state at one and in its second at the
+    next (R ``msm``'s ``statetable.msm``). A visit whose state is a
+    censoring code (one of several states) is not counted."""
+    tm = pdata.tm
+    one = pdata.obs.sum(axis=1) == 1
+    seen = np.argmax(pdata.obs, axis=1)
+    r = pdata.intervals()
+    r = r[one[r] & one[r - 1]]
+    a, b = seen[r - 1], seen[r]
+    return np.array(
+        [
+            np.sum((a == f) & (b == t))
+            for f, t in zip(tm.from_index(), tm.to_index())
+        ],
+        dtype=int,
+    )
 
 
 def _exponential_starts(pdata: Any, fitters: list) -> list:
@@ -425,6 +453,33 @@ class _PanelFit:
                 stacklevel=caller_stacklevel(),
             )
 
+    def _check_moves(self) -> None:
+        """A warning where a transition has fewer than ``FEW_MOVES``
+        observed moves (:func:`observed_moves`): its Wald bounds are then
+        unreliable."""
+        tm = self._panel.tm
+        counts = observed_moves(self._panel)
+        few = np.flatnonzero(counts < FEW_MOVES)
+        if few.size == 0:
+            return
+        from surpyval.utils.warnings import caller_stacklevel
+
+        names = tm.transition_names()
+        listed = ", ".join(f"{names[k]} {counts[k]}" for k in few)
+        warnings.warn(
+            f"{few.size} of the {counts.size} transitions have fewer than "
+            f"{FEW_MOVES} observed moves (a unit seen in the first state "
+            f"at one visit and in the second at the next): {listed}. "
+            "Their parameters' standard errors and the Wald bounds built "
+            "on them (cb, length_of_stay_cb) are unreliable with so few; "
+            f"in simulation 95% bounds covered less than 90% below "
+            f"{FEW_MOVES}. This model has no likelihood-ratio or "
+            "bootstrap bound: refit to units resampled with replacement "
+            "for a bootstrap, or add units or follow-up.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
     @property
     def truncation_errors(self) -> Any:
         """A table of the gaps between visits (``unit``, ``start``,
@@ -771,6 +826,7 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
         out.truncation_tol = truncation_tol
         out._setup()
         out._check_truncation()
+        out._check_moves()
         return out
 
     # -- serialisation ------------------------------------------------------
@@ -1130,6 +1186,7 @@ class ParametricPanelMultiStateRegression(
         out.truncation_tol = truncation_tol
         out._setup()
         out._check_truncation()
+        out._check_moves()
         return out
 
     # -- serialisation ------------------------------------------------------

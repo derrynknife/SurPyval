@@ -113,7 +113,7 @@ def report(out):
     for n, r, c, est, se in out:
         for k in range(len(TM.transitions)):
             rows.append(
-                (n, k, c[k], est[2 * k : 2 * k + 2], se[2 * k : 2 * k + 2])
+                (n, k, c[k], est.reshape(-1, 2)[k], se.reshape(-1, 2)[k])
             )
     print("bin            count  cover(scale) cover(shape) runaway")
     for lo, hi in zip(EDGES[:-1], EDGES[1:]):
@@ -123,7 +123,7 @@ def report(out):
         cov = np.zeros(2)
         run = 0
         for n, k, c, est, se in sel:
-            t = TRUTH[2 * k : 2 * k + 2]
+            t = TRUTH.reshape(-1, 2)[k]
             w = Z * se / est
             ok = (est * np.exp(-w) <= t) & (t <= est * np.exp(w))
             cov += np.where(np.isfinite(w), ok, False)
