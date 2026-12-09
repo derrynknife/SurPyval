@@ -51,7 +51,7 @@ def test_qf_tvc_inverts_hf_tvc(name, path, start):
         q = m.qf_tvc(P, path, start=start)
         H = m.Hf_tvc(q, path, start=start)
     target = -np.log1p(-P)
-    # To the quadrature's accuracy on H (rtol 1e-10, solved to 4e-10).
+    # To the quadrature's accuracy on H (rtol 1e-10; solved to ulps).
     np.testing.assert_allclose(H, target, rtol=1e-9, atol=0)
     assert np.all(np.diff(q) > 0)
     if start is not None:
@@ -155,6 +155,49 @@ def test_qf_tvc_draws_lives_along_a_path():
     t = np.array([20.0, 50.0, 80.0])
     emp = (lives[:, None] > t[None, :]).mean(axis=0)
     np.testing.assert_allclose(emp, m.sf_tvc(t, RAMP, given=7.0), atol=0.025)
+
+
+@pytest.mark.parametrize("start", [None, 700.0], ids=["from-0", "start"])
+def test_issue_1509_qf_tvc_meets_1e10_on_H(start):
+    # A Weibull PH along a covariate ramping with the time since the last
+    # service: every answer's cumulative hazard from the start, by SciPy
+    # quad at epsrel 1e-13 split at the services, is within 1e-10 of the
+    # target, relatively (the issue's reproducer and seeds).
+    from scipy.integrate import quad
+
+    services = np.array([2000.0, 4500.0, 7000.0])
+    edges = np.concatenate(([0.0], services))
+
+    def z(t):
+        t = np.asarray(t, dtype=float)
+        last = edges[np.searchsorted(services, t, side="right")]
+        return (t - last).reshape(-1, 1)
+
+    path = CovariatePath.from_callable(z, p=1, breakpoints=services)
+    rng = np.random.default_rng(0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fit = sp.WeibullPH.fit(
+            rng.weibull(2, 60) * 5000, Z=rng.random((60, 1))
+        )
+    model = fit.with_params([5000.0, 2.0, 1.0 / 4000.0])
+
+    def h(a):
+        return (2 / 5000) * (a / 5000) * np.exp(z([a])[0, 0] / 4000)
+
+    def H_ref(x, s):
+        cuts = [s, *services[(services > s) & (services < x)], x]
+        return sum(
+            quad(h, lo, hi, epsabs=0, epsrel=1e-13, limit=200)[0]
+            for lo, hi in zip(cuts[:-1], cuts[1:])
+        )
+
+    p = np.random.default_rng(1).random(200)
+    x = model.qf_tvc(p, path, start=start)
+    target = -np.log1p(-p)
+    s = 0.0 if start is None else start
+    H = np.array([H_ref(xi, s) for xi in x])
+    assert np.max(np.abs(H - target) / target) <= 1e-10
 
 
 @pytest.mark.parametrize("name", ["WeibullPH", "WeibullAFT", "WeibullAH"])

@@ -13,6 +13,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-09
+
+### `qf_tvc`'s stopping rule and its accuracy claim (9 Dec 2026, #1509)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The bracketed solver behind `qf_tvc` (`_tvc_inverse.bracketed_root`, both the in-panel solve and the repeated-`Hf_tvc` one) has no tolerance on `H`: each row stops when its residual is 0 or its ends are within `4 eps \|x\|` (`brentq`'s default `rtol`), each step stays Dekker's minimum step `2 eps \|x\|` inside the bracket, and the answer is the end with the smaller residual. Before, it stopped at `\|H - target\| <= 4e-10 target`, which is what missed the documented `1e-10` (the quadrature itself was within 1e-15 of the reference). The minimum step is Dekker's/Brent's: without it, a regula falsi point landing on the root rounds onto the end and the solver bisects some 20 times. scipy's vectorised `elementwise.find_root` needs scipy 1.15; the floor is 1.13, so the Illinois solver stays. | Claude (proposed) | The textbook stopping rule, with no tolerance chosen against the reproducer. On the issue's 200 draws the answer's `H` is within 1.3e-15 of the reference from 0 and 8.5e-16 with `start=700`; passes per call 6 (5 before), time per call unchanged. | done |
+| The documented accuracy is `Hf_tvc`'s own: the quadrature's, about `1e-10` relative on `H` from 0. With `start`, a target far below `H(start)` is met to the accuracy and rounding of `H(start)`, not of the target (e.g. LogNormalAFT from 55, `p = 1e-6`: one ulp of `x` moves `H` by 1.3e-15, 1.3e-9 of the target). | Claude (proposed) | What is true; no method can resolve an increment finer than the rounding of the `H(start)` it is measured from. | done |
+
 ## 2026-12-07
 
 ### Fine-Gray regression with delayed entry (7 Dec 2026)
