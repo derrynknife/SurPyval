@@ -24,6 +24,7 @@ from surpyval.utils.linalg import (
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
+    BCA_OFFERED,
     BOUNDS,
     check_alpha_ci,
     check_bound_method,
@@ -781,6 +782,11 @@ class CopulaModel(
             _CB_METHODS,
             lr=(
                 ("a likelihood-ratio search is not built for it", _BOOT)
+                if stepped
+                else None
+            ),
+            bca=(
+                (f"method='bca' is offered by {BCA_OFFERED}", _BOOT)
                 if stepped
                 else None
             ),

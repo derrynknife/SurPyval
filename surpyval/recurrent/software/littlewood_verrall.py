@@ -54,7 +54,12 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import BOUNDS, check_bound_method, check_option
+from surpyval.utils.validation import (
+    BCA_OFFERED,
+    BOUNDS,
+    check_bound_method,
+    check_option,
+)
 from surpyval.utils.warnings import ignoring_warnings
 
 from .jelinski_moranda import _campaign, _from_data
@@ -853,6 +858,10 @@ class LittlewoodVerrallModel(SerialisableMixin):
             ("lr", "wald"),
             bootstrap=(
                 "a bootstrap is not built for it",
+                "method='wald', or method='lr' for alpha (its default)",
+            ),
+            bca=(
+                f"method='bca' is offered by {BCA_OFFERED}",
                 "method='wald', or method='lr' for alpha (its default)",
             ),
         )
