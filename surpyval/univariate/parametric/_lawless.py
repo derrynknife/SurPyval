@@ -48,12 +48,10 @@ class Conditional:
 
     def __init__(self, a: np.ndarray, n: np.ndarray, failed: np.ndarray):
         from scipy.optimize import minimize_scalar
-        from scipy.special import logsumexp
 
         self.a, self.n = a, n
         self.r = float(n[failed].sum())
         self.sum_failed = float(np.sum(n[failed] * a[failed]))
-        self._logsumexp = logsumexp
 
         def neg(v: float) -> float:
             return -self._log_weight(v)
@@ -70,13 +68,16 @@ class Conditional:
         self.total = self._integral(lambda v: 1.0)
 
     def log_s(self, z2: float) -> float:
-        return float(self._logsumexp(self.a * z2, b=self.n))
+        """``log sum n e^(a z2)``, from its largest term."""
+        e = self.a * z2
+        top = e.max()
+        return float(top + np.log(np.sum(self.n * np.exp(e - top))))
 
     def _log_weight(self, v: float) -> float:
         """The log density of ``v = log z2``, unnormalised."""
         z2 = np.exp(v)
-        return (self.r - 1) * v + z2 * self.sum_failed - self.r * self.log_s(
-            z2
+        return (
+            (self.r - 1) * v + z2 * self.sum_failed - self.r * self.log_s(z2)
         )
 
     def _integral(self, f: Any) -> float:
