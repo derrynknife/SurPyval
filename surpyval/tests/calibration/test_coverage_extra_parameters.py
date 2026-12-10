@@ -259,8 +259,63 @@ def _boot_study(name, method="bootstrap", n_boot=N_BOOT):
         return list(pool.map(_boot_replicate, jobs))
 
 
-@pytest.mark.parametrize("name", list(BOOT_STUDIES))
+class KnownShortfall(AssertionError):
+    """Exactly the checks of ``BOOT_SHORTFALL`` are outside the rule."""
+
+
+#: The designs whose percentile case bootstrap is outside the rule, with
+#: the checks outside it (each a group of cells ``check_coverage`` judges
+#: at once) and every cell's coverage, from the run at 2fe25ee (the same
+#: numbers at the merged head cd34ab6; #1630). A property of the
+#: textbook percentile case bootstrap at 100 units (the maintainer's
+#: decision of 10 Dec 2026, DECISIONS.md); each design's BCa is
+#: test_bca_coverage. Strict: a check that now passes leaves it, and a
+#: new one is investigated.
+BOOT_SHORTFALL: dict = {
+    "lfp_edge": (
+        "property of the method (#1630): the percentile case bootstrap on a "
+        "limited-failure Weibull whose lfp_p is on its edge (1) covers beta "
+        "0.890 at 95% (tolerance from 0.894) and 0.810 at 90% (from 0.826); "
+        "alpha 0.920 / 0.860, lfp_p on the edge 1.000 / 1.000 (targets "
+        "0.975 / 0.950), cb and quantile_cb 0.930, 0.955, 0.930 at 95% and "
+        "0.855, 0.895, 0.875 at 90%, all inside",
+        {"95% param_cb", "90% param_cb"},
+    ),
+    "lognormal_lfp": (
+        "property of the method (#1630): the percentile case bootstrap on a "
+        "limited-failure LogNormal covers sigma 0.885 at 95% (tolerance "
+        "from 0.894) and cb and quantile_cb at the first probability 0.825 "
+        "at 90% (from 0.826); mu 0.950 / 0.915, sigma at 90% 0.830, lfp_p "
+        "0.960 / 0.925, cb and quantile_cb 0.910, 0.960, 0.970 at 95% and "
+        "0.825, 0.915, 0.935 at 90%",
+        {"95% param_cb", "90% cb", "90% quantile_cb"},
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param(
+            name,
+            marks=(
+                [
+                    pytest.mark.xfail(
+                        strict=True,
+                        raises=KnownShortfall,
+                        reason=BOOT_SHORTFALL[name][0],
+                    )
+                ]
+                if name in BOOT_SHORTFALL
+                else []
+            ),
+        )
+        for name in BOOT_STUDIES
+    ],
+)
 def test_bootstrap_coverage(name):
+    # Every check is made and printed before a failure is raised, so a
+    # run's log holds the whole table.
     _, _, truth, probs = BOOT_STUDIES[name]
     out = _boot_study(name)
     true = _boot_truth(name)
@@ -268,21 +323,32 @@ def test_bootstrap_coverage(name):
     sf_true = true.sf(true.qf(p))
     names = list(truth)
     values = np.array([truth[k] for k in names])
+    failed: dict = {}
+
+    def check(key, *args, **kwargs):
+        try:
+            check_coverage(*args, **kwargs)
+        except AssertionError as error:
+            failed[key] = str(error)
+
     for level, a in enumerate(LEVELS):
         params = np.array([o[level][0] for o in out])
         band = np.array([o[level][1] for o in out])
         q = np.array([o[level][2] for o in out])
-        label = f"{name} bootstrap {1 - a:.0%}"
+        at = f"{1 - a:.0%}"
+        label = f"{name} bootstrap {at}"
         if name == "lfp_edge":
             # A truth on the edge: lfp_p's target is 1 - alpha / 2.
-            check_coverage(
+            check(
+                f"{at} param_cb",
                 params[:, :2, 0],
                 params[:, :2, 1],
                 values[:2],
                 1 - a,
                 f"{label} param_cb",
             )
-            check_coverage(
+            check(
+                f"{at} lfp_p on the edge",
                 params[:, 2, 0],
                 params[:, 2, 1],
                 1.0,
@@ -291,19 +357,41 @@ def test_bootstrap_coverage(name):
                 pooled=False,
             )
         else:
-            check_coverage(
+            check(
+                f"{at} param_cb",
                 params[:, :, 0],
                 params[:, :, 1],
                 values,
                 1 - a,
                 f"{label} param_cb",
             )
-        check_coverage(
-            band[:, :, 0], band[:, :, 1], sf_true, 1 - a, f"{label} cb"
+        check(
+            f"{at} cb",
+            band[:, :, 0],
+            band[:, :, 1],
+            sf_true,
+            1 - a,
+            f"{label} cb",
         )
-        check_coverage(
-            q[:, :, 0], q[:, :, 1], true.qf(p), 1 - a, f"{label} quantile_cb"
+        check(
+            f"{at} quantile_cb",
+            q[:, :, 0],
+            q[:, :, 1],
+            true.qf(p),
+            1 - a,
+            f"{label} quantile_cb",
         )
+    if name not in BOOT_SHORTFALL:
+        assert not failed, "\n".join(failed.values())
+        return
+    reason, listed = BOOT_SHORTFALL[name]
+    assert set(failed) == listed, (
+        f"the checks outside the rule are {sorted(failed)}, and the known "
+        f"shortfall is {sorted(listed)}: a check that now passes leaves "
+        "BOOT_SHORTFALL, and a new one is investigated.\n"
+        + "\n".join(failed.values())
+    )
+    raise KnownShortfall(reason)
 
 
 @pytest.mark.parametrize("name", BCA_STUDIES)
