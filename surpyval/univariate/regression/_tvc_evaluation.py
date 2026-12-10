@@ -808,6 +808,7 @@ class TVCEvaluationMixin:
         is refused.
         """
         from .tvc_path import (
+            _TAIL_KNOTS,
             integrate_on,
             integrate_panels,
             integrate_to_infinity,
@@ -873,6 +874,9 @@ class TVCEvaluationMixin:
                 return np.broadcast_to(np.asarray(h, float).ravel(), u.shape)
 
             def knots(t_max: float) -> npt.NDArray:
+                # As mean_tvc's: counted before they are built (#1627).
+                if mirror._n_breakpoints(t_max) > _TAIL_KNOTS:
+                    return np.empty(0)
                 return mirror.breakpoints(t_max)
 
             if frozen is not None and "tail" in frozen:
@@ -1864,32 +1868,48 @@ class TVCEvaluationMixin:
             path = step_path(path)
         scale, _, _ = self._qf_tvc_horizon(path, max(origin, path.start, 0.0))
         steps = scale * 2.0 ** np.arange(-60.0, 201.0)
-        grid = np.array([origin])
-        if g is None and real_line:
-            # Back to where the path starts (to -inf, where it does).
-            below = origin - steps[::-1]
-            below = below[below > path.start]
-            first = [path.start] if path.start > -np.inf else []
-            grid = np.concatenate([first, below, grid])
-        state: dict[str, Any] = {"falls": 0, "accuracy": None}
+        state: dict[str, Any] = {"falls": False, "accuracy": None}
 
         def H_at(x: npt.NDArray) -> npt.NDArray:
             H, falls, accuracy, outside = self._hf_tvc_from(x, Z, xl, g)
-            state["falls"] += falls + int(outside)
+            # One covariate row is asked about: whether it falls at all.
+            state["falls"] |= bool(falls) or bool(outside)
             if accuracy is not None:
                 state["accuracy"] = accuracy
             return H
 
-        # The bracket doubles outward until it holds the largest target
-        # (bracket expansion): the path is integrated no further than the
-        # answer needs, not to 2^200 time scales, where a periodic path
-        # has more panels than memory holds (#1627).
+        # The bracket doubles outward from the origin until it holds every
+        # target (bracket expansion), so the path is integrated no further
+        # than the answer needs, not to 2^200 time scales either way, where
+        # a periodic path has more panels than memory holds (#1627): up
+        # until H reaches the largest target, and, from -inf on a real
+        # line, down until it is below the smallest or the path starts.
+        grid = np.array([origin])
         H_grid = H_at(grid)
+
+        def reached(H: npt.NDArray) -> float:
+            return float(np.max(np.nan_to_num(H, nan=-np.inf)))
+
+        if g is None and real_line:
+            for t in origin - steps:
+                if reached(H_grid[:1]) < np.min(target):
+                    break
+                if t <= path.start:
+                    t = path.start
+                grid = np.insert(grid, 0, t)
+                H_grid = np.insert(H_grid, 0, H_at(np.array([t])))
+                if t == path.start:
+                    break
         for t in origin + steps:
-            if np.max(np.nan_to_num(H_grid, nan=-np.inf)) >= np.max(target):
+            if reached(H_grid) >= np.max(target):
                 break
             grid = np.append(grid, t)
             H_grid = np.append(H_grid, H_at(np.array([t])))
+            if self._is_additive() and np.isnan(H_grid[-1]):
+                # An additive hazard has gone negative: H is nan from
+                # there on, past the model's support, so no later age
+                # reaches a target.
+                break
         out = np.full(target.shape, np.inf)
         if np.isnan(H_grid).all():
             out[:] = np.nan
@@ -1925,7 +1945,7 @@ class TVCEvaluationMixin:
                     H_grid[jf] - tgt,
                 )
         if state["falls"]:
-            self._warn_negative_hazard(state["falls"], 1, stacklevel=6)
+            self._warn_negative_hazard(1, 1, stacklevel=6)
         self._warn_tvc(out, 0, state["accuracy"], stacklevel=6)
         return out
 

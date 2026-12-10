@@ -284,3 +284,55 @@ def test_issue_1627_a_far_time_on_a_periodic_path_is_refused_by_name():
     m = _fit("WeibullAH")
     with pytest.raises(ValueError, match="quadrature panels.*repeats every"):
         m.sf_tvc([1e20], PERIODIC)
+
+
+@pytest.mark.parametrize("name", ["NormalPH", "GumbelAFT", "LogisticPO"])
+def test_issue_1627_real_line_qf_tvc_along_a_periodic_path(name):
+    # A real-line baseline asked from -inf: the bracket also grows down
+    # from 0, no further than below the smallest target.
+    m = _fit(name)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        q = m.qf_tvc(P, PERIODIC)
+        sf = m.sf_tvc(q, PERIODIC)
+    np.testing.assert_allclose(sf, 1 - P, rtol=1e-8)
+    assert np.all(np.diff(q) > 0)
+
+
+def test_issue_1627_real_line_additive_qf_tvc_along_a_periodic_path():
+    # NormalAH from -inf: the smallest probability's age is so far below 0
+    # that H there is outside the model's support (nan, with the warning);
+    # every other quantile is found and inverts sf_tvc.
+    m = _fit("NormalAH")
+    with pytest.warns(RuntimeWarning, match="additive hazard"):
+        q = m.qf_tvc(P, PERIODIC)
+    assert np.isnan(q[0])
+    np.testing.assert_allclose(m.sf_tvc(q[1:], PERIODIC), 1 - P[1:], rtol=1e-8)
+
+
+def test_issue_1627_a_negative_additive_hazard_on_a_periodic_path():
+    # The hazard goes negative within the first period: H is nan from
+    # there on, so no quantile is reached (inf), with the warning, and the
+    # search stops there rather than walking on to the panel limit.
+    m = _fit("WeibullAH")
+    neg = CovariatePath.from_points([0, 5, 10], [1.0, -30.0, 1.0], period=10)
+    with pytest.warns(RuntimeWarning, match="additive hazard"):
+        q = m.qf_tvc([0.01, 0.5], neg)
+    assert np.all(q == np.inf)
+
+
+def test_issue_1627_a_periodic_path_below_zero_is_not_built_whole():
+    # A real-line baseline integrated from -inf along a periodic path: the
+    # tail's knots are counted before they are built (5 GiB of them here).
+    rng = np.random.default_rng(0)
+    Z = rng.uniform(0, 2, (300, 1))
+    x = rng.normal(1e6, 6.7e4, 300)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        m = sp.NormalPH.fit(x, Z)
+    path = CovariatePath.from_points(
+        [0, 0.05, 0.1], [0.0, 1.0, 0.0], period=0.1
+    )
+    sf = m.sf_tvc([10.0], path)[0]
+    low, high = m.sf(np.array([10.0]), [[0.0], [1.0]])
+    assert min(low, high) <= sf <= max(low, high)

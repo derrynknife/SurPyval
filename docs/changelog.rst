@@ -351,17 +351,25 @@ v0.33 (unreleased)
 **Fixed.**
 
 - ``qf_tvc`` of an additive hazards model (``WeibullAH``,
-  ``ExponentialAH`` and the others) along a periodic ``CovariatePath``
-  raised numpy's "Maximum allowed size exceeded". It searched for the
-  quantile on a fixed grid of ages reaching 2^200 of the model's time
-  scale, and a periodic path's breakpoints over that span are more than
+  ``ExponentialAH`` and the others), or of a real-line baseline asked
+  from ``-inf`` (``NormalPH``, ``GumbelAFT``, ``LogisticPO`` and the
+  others), along a periodic ``CovariatePath`` raised numpy's "Maximum
+  allowed size exceeded". It searched for the quantile on a fixed grid of
+  ages reaching 2^200 of the model's time scale either side of the
+  origin, and a periodic path's breakpoints over that span are more than
   memory holds. The search now doubles its bracket outward only until it
-  holds the probability asked for, so a quantile is found wherever the
-  path can be integrated, and elsewhere it is the same as before, to the quadrature's accuracy. A
-  time too far along a periodic path for ``sf_tvc``, ``Hf_tvc`` or
-  ``cb_tvc`` is refused, saying how many quadrature panels it would take
-  and what to do, in place of numpy's error: its breakpoints are counted
-  before they are built (#1627).
+  holds the probabilities asked for, so the quantile is found; elsewhere
+  it is the same as before, to the quadrature's accuracy. An additive
+  hazard that goes negative stops the search there, as no later age can
+  reach a target (``inf`` or ``nan``, with the warning, as before). The
+  warning now says the one covariate row asked about falls, not a count
+  of the ages searched. A time too far along a periodic path for
+  ``sf_tvc``, ``Hf_tvc``, ``cb_tvc`` or ``qf_tvc`` is refused, saying
+  how many quadrature panels it would take and what to do, in place of
+  numpy's error, and a real-line baseline's integral from ``-inf`` along
+  a periodic path no longer builds every period's knots (5 GiB for a
+  period of 0.1 on a baseline of a million hours): both count the
+  breakpoints before building them (#1627).
 - The Royston-Parmar regression's baseline (``RoystonParmarPH``, the
   hazard scale) gave ``log F = -inf`` where its cumulative hazard is
   too small for a double (``exp`` of less than -745); it is the log
