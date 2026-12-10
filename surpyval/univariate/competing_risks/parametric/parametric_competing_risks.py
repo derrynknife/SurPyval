@@ -89,6 +89,7 @@ from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
+    BCA_OFFERED,
     BOUNDS,
     check_alpha_ci,
     check_bound_method,
@@ -1397,7 +1398,18 @@ class ParametricCompetingRisks(
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
-        method = check_bound_method(self, "cb", method, _CB_METHODS)
+        method = check_bound_method(
+            self,
+            "cb",
+            method,
+            _CB_METHODS,
+            bca=(
+                f"method='bca' is offered by {BCA_OFFERED}",
+                "method='wald' (the default), or method='bootstrap' for one "
+                "cause's net sf, ff or Hf (cb(x, event=k, on='sf', "
+                "method='bootstrap'))",
+            ),
+        )
         if event is not None:
             self._check_event(event)
         on = {"R": "sf", "F": "ff"}.get(on, on)

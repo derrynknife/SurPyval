@@ -477,10 +477,18 @@ def quantile_cb_bootstrap(
     kind: str = "bootstrap",
 ) -> npt.NDArray:
     """``quantile_cb(method=kind)``: the bounds of the refits' quantiles
-    ``qf(p)``."""
-    return _bounds(
+    ``qf(p)``. A discrete model's refits' quantiles are whole numbers, and
+    its bounds are read outward onto them (the lower down, the upper up),
+    as its other quantile bounds are: the levels' interpolation between
+    refits is not a value the quantile takes."""
+    out = _bounds(
         model, kind, lambda m: m.qf(p), alpha_ci, bound, n_boot, random_state
     )
+    if not model.dist.discrete:
+        return out
+    if bound == "two-sided":
+        return np.stack([np.floor(out[..., 0]), np.ceil(out[..., 1])], -1)
+    return np.floor(out) if bound == "lower" else np.ceil(out)
 
 
 def mrl_cb_bootstrap(

@@ -442,6 +442,38 @@ def test_1630_a_discrete_fit_is_bootstrapped_by_case():
         assert lo <= m.params[0] <= hi
         q = _boot(m.quantile_cb, 0.5, method=method, random_state=3)
         assert q[0] <= m.qf(0.5) <= q[1]
+        # Read outward onto the whole numbers the quantile takes, one- and
+        # two-sided, as the other quantile bounds of a discrete model.
+        for bound in ("two-sided", "lower", "upper"):
+            q = _boot(
+                m.quantile_cb,
+                [0.2, 0.5, 0.9],
+                method=method,
+                bound=bound,
+                random_state=3,
+            )
+            np.testing.assert_array_equal(q, np.round(q))
+        lo, hi = _boot(m.quantile_cb, 0.5, method=method, random_state=3)
+        assert lo <= _boot(
+            m.quantile_cb, 0.5, method=method, bound="lower", random_state=3
+        )
+        assert hi >= _boot(
+            m.quantile_cb, 0.5, method=method, bound="upper", random_state=3
+        )
+
+
+def test_1630_refusals_of_bca_and_bootstrap_name_what_works():
+    """A weighted fit's mean_cb refusal names Wald, not the
+    likelihood-ratio bound weights refuse. (The other refusals' named
+    alternative is followed for every model by test_options' cb_method
+    property.)"""
+    x = np.linspace(1.0, 20.0, 30)
+    w = surv.Weibull.fit(x, w=np.linspace(0.5, 1.5, 30))
+    for method in ("bootstrap", "bca"):
+        with pytest.raises(ValueError) as refusal:
+            w.mean_cb(method=method)
+        assert "method='lr'" not in str(refusal.value)
+        assert np.all(np.isfinite(w.mean_cb(method="wald")))
 
 
 def test_no_covariance_refusal_of_a_weighted_fit_names_what_it_takes():

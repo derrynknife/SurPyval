@@ -4934,16 +4934,19 @@ class Parametric(
             if self.dist.name == "Uniform":
                 # No covariance, so no Wald bound either (#460)
                 use = "method='lr' (a Uniform has no Wald bounds)"
+            elif self.weighted:
+                # (weights make the likelihood-ratio bound invalid)
+                use = "method='wald' (the default)"
             asked = method.lower()
             from surpyval.utils.validation import BCA_OFFERED
 
             where = (
-                f" (method='bca' is offered by {BCA_OFFERED})"
+                f"BCa bound (method='bca' is offered by {BCA_OFFERED})"
                 if asked == "bca"
-                else ""
+                else "bootstrap bound (method='bootstrap')"
             )
             raise ValueError(
-                f"{what} has no bootstrap bound (method={asked!r}){where}: "
+                f"{what} has no {where}: "
                 f"use {use}. For a bootstrap interval, refit with boot = "
                 "model.bootstrap(n_boot, random_state) and take the "
                 f"percentiles of [m.{call} for m in boot.models]."
