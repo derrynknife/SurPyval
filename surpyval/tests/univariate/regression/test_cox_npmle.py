@@ -513,3 +513,67 @@ def test_issue_1602_interval_cox_refuses_covariates_of_another_width():
     model = sp.CoxPH.fit(np.column_stack([lo, lo + 2.0]), Z, c=np.full(12, 2))
     with pytest.raises(ValueError, match="Z gives 2 per row"):
         model.sf([2.0, 4.0], [[0.1, 0.2], [0.3, 0.4]])
+
+
+def _issue_1626_fit(censor_at=None):
+    rng = np.random.default_rng(0)
+    Z = rng.normal(size=(60, 1))
+    x = rng.weibull(1.5, 60) * 10
+    left = np.floor(x)
+    X = np.c_[left, left + 1]
+    c = np.full(60, 2)
+    if censor_at is not None:
+        X[x > censor_at], c[x > censor_at] = censor_at, 1
+    e = rng.integers(1, 3, 60)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return CoxPH.fit(X, Z, c=c, e=e)
+
+
+@pytest.mark.parametrize("event", [None, 1, 2])
+def test_issue_1626_hf_is_zero_after_data_ending_in_failures(event):
+    m = _issue_1626_fit()
+    assert isinstance(m, CoxNPMLEModel)
+    last = np.max(m.right)
+    after = [np.nextafter(last, np.inf), last + 1, 100.0]
+    np.testing.assert_array_equal(m.hf(after, [0.0], event), 0.0)
+    np.testing.assert_array_equal(m.df(after, [0.0], event), 0.0)
+    H = m.Hf([last, 100.0], [0.0], event)
+    assert H[0] == H[1]
+    if event is None:
+        # The baseline survival falls to 0 at the last time: hf is inf
+        # there, the jump of Hf.
+        assert m.hf(last, [0.0]) == np.inf
+
+
+@pytest.mark.parametrize("event", [None, 1, 2])
+def test_issue_1626_hf_is_zero_after_a_last_censoring(event):
+    # The last atom is (12, inf]: hf is 0 after 12, the last observed
+    # time, where Hf is flat; at inf it is that atom's jump, as Hf(inf)
+    # is inf.
+    m = _issue_1626_fit(censor_at=12.0)
+    assert np.isinf(np.max(m.right))
+    H = m.Hf([11.0, 12.0], [0.0], event)
+    assert m.hf(12.0, [0.0], event) == pytest.approx(H[1] - H[0])
+    np.testing.assert_array_equal(m.hf([13.0, 1e3], [0.0], event), 0.0)
+    np.testing.assert_array_equal(m.df([13.0, 1e3], [0.0], event), 0.0)
+    np.testing.assert_array_equal(
+        m.hf([13.0, 1e3], [[0.0], [1.0]], event, grid=True), 0.0
+    )
+    if event is None:
+        assert m.hf(12.0, [0.0]) > 0
+        assert m.Hf(np.inf, [0.0]) == np.inf
+        assert m.hf(np.inf, [0.0]) == np.inf
+    assert np.isnan(m.hf(np.nan, [0.0], event))
+
+
+def test_issue_1626_hf_of_a_high_risk_row_is_finite_and_zero_after():
+    # A row whose survival underflows to 0 before the last atom: hf was a
+    # difference of -log S, inf - inf (nan), there and after the data.
+    m = _issue_1626_fit()
+    z = [600.0 / float(m.betas[0][0])]  # a risk of e^600, finite
+    ends = np.sort(m.right)
+    assert m.sf(ends[-2], z) == 0.0
+    h = m.hf(ends[-3:], z)
+    assert not np.isnan(h).any()
+    np.testing.assert_array_equal(m.hf([ends[-1] + 1, 100.0], z), 0.0)
