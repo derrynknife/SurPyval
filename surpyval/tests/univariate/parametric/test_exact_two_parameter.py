@@ -166,8 +166,24 @@ def test_other_bounds_and_data_refuse():
     with pytest.raises(ValueError, match="complete data.*method='lr'"):
         censored.param_cb("mu", method="exact")
     fixed = sp.Normal.fit(X, fixed={"sigma": 1.0})
-    with pytest.raises(ValueError, match="fixed at fit time"):
+    with pytest.raises(ValueError, match="built with one fixed"):
         fixed.param_cb("mu", method="exact")
+
+
+def test_far_times_large_samples_and_missing_values():
+    # scipy's nct.cdf is nan far from the root: the bracket starts near it
+    x = stats.norm.ppf((np.arange(1, 501) - 0.5) / 500)
+    for model, t in (
+        (sp.Normal.fit(x), np.array([2.5, 3.0, 4.0])),
+        (sp.LogNormal.fit(np.exp(x)), np.exp([2.5, 3.0, 4.0])),
+    ):
+        ff = model.cb(t, on="ff", method="exact")
+        assert np.all(np.isfinite(ff)) and np.all(np.diff(ff, axis=0) > 0)
+    for dist in (sp.Uniform, sp.Normal, sp.LogNormal):
+        model = dist.fit(X)
+        out = model.cb([np.nan, -np.inf, np.inf], on="ff", method="exact")
+        assert np.isnan(out[0]).all()
+        np.testing.assert_array_equal(out[1:], [[0, 0], [1, 1]])
 
 
 # -- exactness ---------------------------------------------------------------

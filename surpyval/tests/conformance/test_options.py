@@ -1497,7 +1497,12 @@ def _beyond_an_extreme(case, spec):
     # outside the interval by the method's definition (DECISIONS.md, 10
     # Dec 2026, #1639 part b); the levels, order and range are checked
     # by the other sweeps.
-    return case.name == "Uniform" and spec.kwargs.get("method") == "exact"
+    # (Its mean, the midrange's interval, is checked.)
+    return (
+        case.name == "Uniform"
+        and spec.kwargs.get("method") == "exact"
+        and spec.method in ("param_cb", "quantile_cb", "cb")
+    )
 
 
 def _of_a_skewed_mean(case, spec):

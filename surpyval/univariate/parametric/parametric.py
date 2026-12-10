@@ -5061,16 +5061,19 @@ class Parametric(
             # estimate's, so its percentile intervals on them stop at
             # the estimate and never hold the truth (#1585).
             return ValueError(
-                "A Uniform has no Wald bound (method='wald', the default): "
+                "A Uniform has no parameter covariance, and no Wald bound "
+                "(method='wald', the default): "
                 "it is a non-regular family, whose parameters are the ends "
                 "of its support, and its likelihood is largest at the "
                 "sample's extremes, where it has no derivative, so there is "
                 "no Fisher information to give a standard error (Cox and "
                 "Hinkley 1974, section 9.2). Use method='lr' (on every "
                 "bound; Wilks' limit fails at a support end, so it covers "
-                "about 83 to 85% at a nominal 95%) or, on complete data, "
+                "less than its level, about 83 to 85% at a nominal 95%) or, "
+                "on complete data, "
                 "method='exact' (the order-statistic interval, which holds "
-                "its level; on param_cb, cb, quantile_cb and mean_cb)."
+                "its level; on param_cb, cb on sf, ff and Hf, quantile_cb "
+                "and mean_cb, with no parameter fixed)."
             )
         else:
             use = "method='lr' (the likelihood-ratio bound, on every bound)"
