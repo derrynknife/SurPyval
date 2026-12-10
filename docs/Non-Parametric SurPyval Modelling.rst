@@ -296,6 +296,26 @@ on ``Hf`` are :math:`-\ln` of them. The ``'plain'`` interval at 6 runs below zer
 
 The formulas are in the section *From a variance to confidence bounds* of :doc:`Non-Parametric Estimation`. (``cb()`` also takes ``dist``, but only its default ``'z'`` is accepted; for small samples use ``bootstrap_cb()``, below.)
 
+Likelihood-ratio (empirical-likelihood) bounds
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``cb(..., method='lr')`` gives the empirical-likelihood interval instead of the Wald one: the values of the survival function whose likelihood ratio statistic is within the chi-squared critical value. It needs no variance and no scale (``bound_type`` does not apply), stays within [0, 1], and is not symmetric about the estimate. For the Kaplan-Meier it is Thomas and Grunkemeier's (1975) interval, R's ``km.ci(method="grunkemeier")``, which with no censoring is the binomial likelihood ratio interval of the proportion surviving; for the Nelson-Aalen it is Pan and Zhou's (2002) Poisson empirical likelihood of the cumulative hazard (R's ``emplik::emplikH1.test``), and for the Fleming-Harrington the same on its tie ladder. ``quantile_cb`` and ``median_cb`` take ``method='lr'`` too, inverting these bounds as they invert the Wald ones.
+
+.. jupyter-execute::
+
+    print('Wald (log-log):', model.cb([3, 6]).round(4))
+    print('likelihood ratio:', model.cb([3, 6], method='lr').round(4))
+    print('median interval:', model.median_cb(method='lr'))
+
+Before the first event both bounds are 1; where the Kaplan-Meier estimate is 0 the lower bound is 0. A weighted estimate refuses ``method='lr'``: its empirical likelihood is not defined. The bounds of the mean and the restricted mean have no likelihood-ratio form here yet.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _lr = model.cb([3, 6], method='lr')
+    assert np.all((_lr[:, 0] < model.sf([3, 6])) & (model.sf([3, 6]) < _lr[:, 1]))
+
 .. jupyter-execute::
     :hide-code:
     :hide-output:
@@ -989,6 +1009,26 @@ The bootstrap interval at 8 is much wider than the one from ``cb()``: six of the
 interval or left censored, and the formula-based bound does not know how uncertain their failure times
 are. Each bootstrap resample refits the Turnbull EM, with the same ``turnbull_estimator``, ``tol``
 and ``max_iter`` as the original fit, so keep ``n_boot`` modest for large data sets.
+
+The bootstrap is not exact here either: for the NPMLE of interval-censored data it is known to be
+inconsistent (its limit is not the estimate's, as for the other estimators that converge at the cube
+root of the sample size; Sen, Banerjee and Woodroofe 2010), so read its bounds as a guide. For
+*current-status* data -- each item inspected once, found failed (left censored, ``c=-1``) or not
+(right censored, ``c=1``), with no truncation -- there is an interval with a known limit:
+``cb(..., method='lr')`` inverts Banerjee and Wellner's (2001) likelihood ratio test of
+:math:`F(t) = \theta`, whose statistic converges to a distribution :math:`D` free of the unknowns,
+not to chi-squared. Its critical values are their tabled quantiles of :math:`D` (2.269 for 95%), at
+the levels 0.25, 0.5, 0.75, 0.8, 0.85, 0.9, 0.95 and 0.99; another ``alpha_ci`` is refused.
+``quantile_cb(..., method='lr')`` inverts it into Banerjee and Wellner's (2005) interval of a
+quantile. For any other data ``method='lr'`` is refused, naming ``bootstrap_cb``:
+
+.. jupyter-execute::
+
+    rng = np.random.default_rng(2)
+    inspected = rng.exponential(1.0, 80)
+    failed = rng.exponential(1.0, 80) <= inspected
+    status = TB.fit(inspected, c=np.where(failed, -1, 1))
+    print(status.cb([0.5, 1.0], method='lr').round(3))
 
 .. jupyter-execute::
     :hide-code:
