@@ -1379,6 +1379,9 @@ def fit_layout(
     names: list[str] | None,
 ) -> RecurrentCoxModel:
     from surpyval.univariate.regression.proportional_hazards import CoxPH
+    from surpyval.univariate.regression.proportional_hazards.cox_ph import (
+        strata_set_internally,
+    )
 
     layout = _layout(kind, rows, _check_max_events(max_events))
     if not (layout["c"] == 0).any():
@@ -1386,16 +1389,20 @@ def fit_layout(
             "The data have no events (every row has c = 1), so there is "
             "nothing to fit."
         )
-    cox = CoxPH.fit(
-        layout["x"],
-        layout["Z"],
-        c=layout["c"],
-        tl=layout["tl"],
-        strata=layout["strata"],
-        tie_method=tie_method,
-        tol=tol,
-        center=center,
-    )
+    # (the strata are event numbers: the last ones often hold only the
+    # censored tail after the last event, which is not the user's to fix
+    # with strata=None)
+    with strata_set_internally():
+        cox = CoxPH.fit(
+            layout["x"],
+            layout["Z"],
+            c=layout["c"],
+            tl=layout["tl"],
+            strata=layout["strata"],
+            tie_method=tie_method,
+            tol=tol,
+            center=center,
+        )
     if names is not None:
         cox.feature_names = [str(name) for name in names]
     model = RecurrentCoxModel()

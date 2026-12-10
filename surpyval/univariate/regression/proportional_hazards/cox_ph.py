@@ -528,6 +528,27 @@ ROW_SUBJECTS: ContextVar[npt.NDArray | None] = ContextVar(
 )
 
 
+#: Set while a fit that forms its own strata calls ``CoxPH.fit``
+#: (:func:`strata_set_internally`), whose user gave no ``strata``.
+INTERNAL_STRATA: ContextVar[bool] = ContextVar(
+    "cox_internal_strata", default=False
+)
+
+
+@contextmanager
+def strata_set_internally() -> Iterator[None]:
+    """While a fit that forms its own strata (a Prentice-Williams-Peterson
+    fit's event numbers, a landmark fit's landmarks) fits them with
+    ``CoxPH.fit``: no warning of a stratum without events, whose advice
+    (``strata=None``) its user cannot follow; such a fit says it in its
+    own terms where it matters."""
+    token = INTERNAL_STRATA.set(True)
+    try:
+        yield
+    finally:
+        INTERNAL_STRATA.reset(token)
+
+
 def warn_event_free_strata(strata: list) -> None:
     """Warn, once for the fit, of every stratum in which no unit failed,
     naming each with its number of units: ``strata`` holds ``(label,
@@ -552,7 +573,7 @@ def warn_event_free_strata(strata: list) -> None:
     survival is undefined where none of its units failed: it reads 1,
     with bounds [1, 1], only because there is no failure to estimate it
     from. Merge the stratum with another, or drop the stratification
-    (strata=None).
+    (strata=None, or no strata_col).
     """
     empty = []
     for label, has_event, units in strata:
@@ -561,7 +582,7 @@ def warn_event_free_strata(strata: list) -> None:
         label = label.item() if isinstance(label, np.generic) else label
         word = "unit" if units == 1 else "units"
         empty.append(f"{label!r} ({float(units):g} {word})")
-    if not empty:
+    if not empty or INTERNAL_STRATA.get():
         return
     them = "the stratum" if len(empty) == 1 else "the strata"
     warnings.warn(
@@ -569,7 +590,8 @@ def warn_event_free_strata(strata: list) -> None:
         f"{', '.join(empty)}. A stratum's baseline survival is undefined "
         "where none of its units failed: it reads 1, with bounds [1, 1], "
         "only because there is no failure to estimate it from. Merge "
-        f"{them} with another, or drop the stratification (strata=None).",
+        f"{them} with another, or drop the stratification (strata=None, "
+        "or no strata_col).",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -659,16 +681,25 @@ def _stratified_rows(
     validated = []
     units = []
     given = len(np.atleast_1d(x))
-    counts = (
-        np.ones(given)
-        if n is None
-        else np.broadcast_to(np.asarray(n, dtype=float), (given,))
-    )
+    # each given row's count, for the units of a stratum without events
+    # (None where n's shape is wrong: validate_coxph refuses it below)
+    counts: npt.NDArray | None = np.ones(given)
+    if n is not None:
+        n_given = np.asarray(n, dtype=float)
+        counts = (
+            n_given.reshape(-1)
+            if n_given.size == given
+            else (
+                np.full(given, float(n_given.reshape(-1)[0]))
+                if n_given.size == 1
+                else None
+            )
+        )
     for s in labels:
         mask = labels_arr == s
         if rows is not None:
             rows.append(at_o[mask])
-        units.append(_units(at_o[mask], counts))
+        units.append(None if counts is None else _units(at_o[mask], counts))
         xs, cs, ns_, tls, Zs = validate_coxph(
             _sub(x_o, mask),
             _sub(c_o, mask),
@@ -688,7 +719,11 @@ def _stratified_rows(
     if warn_empty:
         warn_event_free_strata(
             [
-                (v[0], bool(np.any((v[2] == 0) & (v[3] > 0))), u)
+                (
+                    v[0],
+                    bool(np.any((v[2] == 0) & (v[3] > 0))),
+                    float(np.sum(v[3])) if u is None else u,
+                )
                 for v, u in zip(validated, units)
             ]
         )

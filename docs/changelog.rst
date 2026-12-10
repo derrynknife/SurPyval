@@ -283,7 +283,11 @@ v0.33 (unreleased)
   naming each such stratum with its number of units. The fit is as
   before (survival 1 there, with bounds ``[1, 1]``), but that stratum's
   baseline survival is undefined: merge it with another stratum or drop
-  the stratification.
+  the stratification. ``LandmarkCox.fit(baseline="stratified")`` warns
+  likewise of a landmark with no event in its window, naming the
+  landmark and advising ``baseline="pooled"``; a
+  ``PrenticeWilliamsPeterson`` fit, whose strata are event numbers, does
+  not warn.
 
 - ``hf`` of a Cox fit (``CoxPH.fit`` and its routes, strata and
   time-varying coefficients included) is 0 strictly after the

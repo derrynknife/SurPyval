@@ -672,7 +672,9 @@ How it is computed, and what it takes:
 - ``sf``, ``ff``, ``Hf`` and ``baseline()["H0"]`` are closed forms given
   the coefficients, averaged over the engine's points. The credible
   intervals come from 4,096 joint draws made with a fixed seed (the same
-  on every call): an interval's end has a Monte Carlo standard error of
+  on every call; fewer, down to 256, on a grid so fine that draws times
+  intervals would pass 25 million, as ``diagnostics["baseline_draws"]``
+  says): at 4,096 an interval's end has a Monte Carlo standard error of
   about 0.04 of the function's posterior standard deviation.
 - Where a covariate orders the failures completely, the partial
   likelihood has no maximum in its coefficient. ``CoxPH.fit`` warns; so

@@ -851,6 +851,21 @@ def test_shapes_and_agreement_of_the_functions(entry_fit):
         model.cri(1.0, Z[:1], on="hf")
 
 
+def test_one_time_for_several_rows_and_no_negative_zero(entry_fit):
+    """cri takes one time for several covariate rows, as sf does (found
+    in review); Hf where nothing has happened is 0.0, not -0.0."""
+    _, model = entry_fit
+    Z = [[0.0, 0.0], [1.0, 1.0], [-1.0, 0.5]]
+    both = model.cri(5.0, Z)
+    assert both.shape == (3, 2)
+    for k, row in enumerate(Z):
+        assert np.array_equal(both[k], model.cri(5.0, [row]))
+        assert both[k, 0] < model.sf(5.0, [row]) < both[k, 1]
+    assert model.cri(5.0, Z, on="Hf", bound="lower").shape == (3,)
+    for value in (model.Hf(0.0, Z[:1]), model.cri(0.0, Z[:1], on="Hf")):
+        assert np.all(value == 0.0) and not np.any(np.signbit(value))
+
+
 def test_quantiles_invert_the_predictive(entry_fit):
     d, model = entry_fit
     Z = [[0.3, 0.3]]

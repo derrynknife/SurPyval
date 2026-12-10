@@ -579,3 +579,54 @@ def test_issue_1623_hf_is_zero_after_each_strata_last_time():
     # The rule is the stratum's: stratum a ends inside stratum b's data.
     assert x[s == "a"].max() < x[s == "b"].max()
     assert np.isnan(m.hf(1e3, [0.0], stratum=np.nan))
+
+
+def test_every_stratified_route_warns_once_with_the_count():
+    """fit_from_df, the penalised and Firth fits and fit_tvc_penalised
+    warn as fit does, once; a 2-D column of counts fits as before."""
+    import pandas as pd
+
+    x, Z, c, strata = _one_stratum_without_events()
+    df = pd.DataFrame({"x": x, "z": Z[:, 0], "c": c, "g": strata})
+    i = np.r_[np.arange(60), np.arange(60)]
+    routes = {
+        "fit_from_df": lambda: CoxPH.fit_from_df(
+            df, x_col="x", Z_cols=["z"], c_col="c", strata_col="g"
+        ),
+        "penalizer": lambda: CoxPH.fit(x, Z, c, strata=strata, penalizer=0.1),
+        "firth": lambda: CoxPH.fit(x, Z, c, strata=strata, firth=True),
+        "fit_tvc penalised": lambda: CoxPH.fit_tvc(
+            i,
+            np.r_[np.zeros(60), x / 2],
+            np.r_[x / 2, x],
+            np.r_[np.ones(60, dtype=int), c],
+            np.r_[Z, Z],
+            strata=np.r_[strata, strata],
+            penalizer=0.1,
+        ),
+        "2-D n": lambda: CoxPH.fit(x, Z, c, np.ones((60, 1)), strata=strata),
+    }
+    for name, route in routes.items():
+        with pytest.warns(UserWarning, match="No events in ") as caught:
+            route()
+        mine = [
+            str(w.message) for w in caught if "No events in" in str(w.message)
+        ]
+        assert len(mine) == 1, (name, mine)
+        assert "'B' (20 units)" in mine[0], (name, mine)
+
+
+def test_fits_that_form_their_own_strata_do_not_give_this_warning():
+    """A Prentice-Williams-Peterson fit's strata are event numbers, whose
+    last often holds only the censored tail; its user gave no strata, so
+    the warning's advice (strata=None) does not apply and it is not
+    given."""
+    x = [5, 9, 12, 3, 6, 8, 12, 7, 12, 2, 4, 9, 12, 6, 10, 12, 12]
+    i = [1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 4, 4, 5, 5, 5, 6]
+    c = [0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 1]
+    Z = np.array([0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = sp.PrenticeWilliamsPeterson.fit(x, Z, i=i, c=c)
+    assert len(model.strata) > 3  # the last stratum holds no event
+    assert not [w for w in caught if "No events in" in str(w.message)]

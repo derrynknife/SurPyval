@@ -1581,7 +1581,8 @@ class BayesianCox(BayesianResult):
         if fname == "ff":
             return 1.0 - sf
         with np.errstate(divide="ignore"):
-            return -np.log(sf)
+            # (0.0 - log: Hf is 0, not -0.0, where nothing has happened)
+            return 0.0 - np.log(sf)
 
     # ------------------------------------------------------------------
     # The posterior predictive at covariates
@@ -1863,10 +1864,14 @@ class BayesianCox(BayesianResult):
         and the baseline. After the grid's last cut it holds its value
         there, as every draw's baseline does.
 
-        The interval is formed from 4,096 joint draws: an end's Monte
-        Carlo standard error is about 0.04 of the function's posterior
-        standard deviation (:meth:`sf` itself has none from the
-        baseline: it is a closed form given the coefficients).
+        The interval is formed from 4,096 joint draws (fewer, down to
+        256, where the grid is so fine that draws times intervals would
+        pass 25 million: ``diagnostics["baseline_draws"]`` says how
+        many): at 4,096 an end's Monte Carlo standard error is about
+        0.04 of the function's posterior standard deviation, and it
+        grows as one over the square root of the draws (:meth:`sf`
+        itself has none from the baseline: it is a closed form given
+        the coefficients).
 
         With the default prior on the heights (none), an interval of
         the grid with no failure has height 0, the limit of its
@@ -1920,6 +1925,9 @@ class BayesianCox(BayesianResult):
         shape = np.shape(x)
         flat = np.reshape(np.asarray(x, dtype=float), -1)
         draws = self._survival_draws(flat, Z, stratum, False)
+        if np.ndim(x) == 0 and draws.shape[1] > 1:
+            # one time for several covariate rows, as sf takes them
+            shape = (draws.shape[1],)
         out = []
         for level in levels:
             # (ff and Hf fall in sf: their interval is sf's, turned
@@ -1930,7 +1938,7 @@ class BayesianCox(BayesianResult):
                 value = (
                     sf
                     if on == "sf"
-                    else (1.0 - sf if on == "ff" else -np.log(sf))
+                    else (1.0 - sf if on == "ff" else 0.0 - np.log(sf))
                 )
             out.append(np.reshape(value, shape))
         return np.stack(out, axis=-1) if len(out) == 2 else out[0]

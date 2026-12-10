@@ -88,9 +88,8 @@ DIFFERENT_ON_PURPOSE = {
         "exact is the conditional likelihood of a matched set (R's clogit)"
     ),
     # ``method`` is the engine of every ``fit_bayes`` ("auto", "grid",
-    # "laplace"), and the case-cohort estimator of ``fit_case_cohort``
-    # ("prentice", ...): two options, each named as its own family of
-    # entry points names it.
+    # "laplace"), not an option fit has: its default is the engine's,
+    # not fit's.
     ("surpyval.CoxPH", "fit_bayes", "method"): (
         "the Bayesian engine, as every fit_bayes names it"
     ),
