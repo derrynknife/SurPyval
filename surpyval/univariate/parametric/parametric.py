@@ -4121,9 +4121,10 @@ class Parametric(
         kind = self._boot_kind(method)
         if self.dist.discrete and not kind:
             self._refuse_weighted_method(method)
-            if self._is_exact("quantile_cb", method):
+            # (bootstrap=True: a refusal lists the bootstrap kinds it has)
+            if self._is_exact("quantile_cb", method, bootstrap=True):
                 return self._quantile_cb_exact(probs, alpha_ci, bound)
-            self._is_lr("quantile_cb", method)  # checks the name
+            self._is_lr("quantile_cb", method, bootstrap=True)
             return self._quantile_cb_discrete(probs, alpha_ci, bound, method)
         self._refuse_weighted_method(method, bootstrap=True)
         if self._is_exact("quantile_cb", method, bootstrap=True):
