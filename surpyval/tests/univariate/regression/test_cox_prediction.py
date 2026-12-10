@@ -268,3 +268,17 @@ def test_issue_1623_hf_is_zero_after_a_last_censoring():
     c = (x > 12).astype(int)
     m = CoxPH.fit(np.minimum(x, 12), Z, c=c)
     np.testing.assert_array_equal(m.hf([12.0, 13.0, 100.0], [0.0]), 0.0)
+
+
+def test_issue_1626_hazard_steps_after_an_inf_jump_is_zero():
+    # The zero step after the last time is 0 after an inf last jump (a
+    # baseline survival falling to 0) and nan only for a nan baseline.
+    from surpyval.univariate.regression.semi_parametric_regression_model import (  # noqa: E501
+        hazard_steps,
+    )
+
+    bx, h = hazard_steps([1.0, 2.0], [0.5, np.inf])
+    np.testing.assert_array_equal(bx, [1.0, 2.0, np.nextafter(2.0, 3.0)])
+    np.testing.assert_array_equal(h, [0.5, np.inf, 0.0])
+    _, h = hazard_steps([1.0, 2.0], [np.nan, np.nan])
+    assert np.isnan(h).all()

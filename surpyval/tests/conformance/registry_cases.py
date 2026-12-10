@@ -5323,6 +5323,41 @@ def _nonparametric_bounds(case):
     out.append(
         Bound("rmst", kind="summary", sides=False, query=((6.0,), (12.0,)))
     )
+    if case.name != "Turnbull":
+        # The empirical-likelihood bounds (#1638). Turnbull's is for
+        # current-status data alone, and this fixture is not that: it
+        # refuses, naming bootstrap_cb.
+        for interp in ("step", "linear"):
+            out.append(
+                Bound(
+                    "cb",
+                    on=_ON_SURVIVAL,
+                    kwargs={"method": "lr", "interp": interp},
+                    nan_ok=True,
+                    label=f"cb[lr,{interp}]",
+                )
+            )
+        out.append(
+            Bound(
+                "quantile_cb",
+                point="qf",
+                kwargs={"method": "lr"},
+                sides=False,
+                nan_ok=True,
+                label="quantile_cb[lr]",
+            )
+        )
+        out.append(
+            Bound(
+                "median_cb",
+                kind="summary",
+                query=((),),
+                kwargs={"method": "lr"},
+                wald=False,
+                nan_ok=True,
+                label="median_cb[lr]",
+            )
+        )
     return tuple(out)
 
 
