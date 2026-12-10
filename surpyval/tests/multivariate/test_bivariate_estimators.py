@@ -728,3 +728,34 @@ def test_prentice_cai_is_0_where_nobody_is_at_risk_in_both():
     assert S1[-1] == 0
     # (the recursion's rounding where Y > 0)
     np.testing.assert_allclose(grid[-1], 0, rtol=0, atol=1e-15)
+
+
+def test_wald_bound_where_prentice_cai_is_negative_is_nan_with_a_warning():
+    # Prentice and Cai's estimate can be negative in a small sample (the
+    # review's case: 20 pairs, seed 4, at (5, 9.5)); the logit bound does
+    # not exist there
+    rng = np.random.default_rng(4)
+    T = mv.Clayton.from_params(
+        [2.0],
+        [
+            sp.Weibull.from_params([10.0, 2.0]),
+            sp.Weibull.from_params([20.0, 3.0]),
+        ],
+    ).random(20, random_state=rng)
+    limit = rng.uniform(0, [33.0, 60.0], size=(20, 2))
+    x, c = np.minimum(T, limit), (T > limit).astype(int)
+    model = _fit(x, c, None, "prentice-cai")
+    grid = np.array(
+        [
+            [a, b]
+            for a in np.linspace(0, 20, 41)
+            for b in np.linspace(0, 40, 81)
+        ]
+    )
+    negative = model.sf(grid) < 0
+    if not negative.any():
+        pytest.skip("no negative estimate in this sample")
+    with pytest.warns(UserWarning, match="outside \\[0, 1\\].*bootstrap"):
+        out = model.cb(grid, method="wald")
+    assert np.isnan(out[negative]).all()
+    assert np.isfinite(out[~negative]).all()

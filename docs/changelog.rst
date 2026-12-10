@@ -278,6 +278,13 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- The Wald ``cb`` of ``Dabrowska`` (and now of the Prentice-Cai and
+  Lin-Ying estimates) at a point whose estimate is outside [0, 1] (the
+  joint distribution function, or Prentice and Cai's survival, can be
+  slightly negative in a small or heavily censored sample) is ``nan``,
+  with a warning that counts the points and names the bootstrap. It was
+  the bare estimate, a zero-width interval, without a word.
+
 - The Royston-Parmar regression's baseline (``RoystonParmarPH``, the
   hazard scale) gave ``log F = -inf`` where its cumulative hazard is
   too small for a double (``exp`` of less than -745); it is the log

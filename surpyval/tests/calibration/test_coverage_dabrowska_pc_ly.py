@@ -11,7 +11,8 @@ sf 0.382) and (4, 10) (0.827), 400 replications.
 - **Prentice-Cai**: each series right-censored independently, as in that
   study (uniform on 0 to 33 and 0 to 60).
 - **Lin-Ying**: its assumption, one censoring time shared by both series
-  of a pair, uniform on 0 to 45 (``common_censoring=True``).
+  of a pair, uniform on 0 to 45 (``common_censoring=True``; 20% and 40%
+  of the series censored).
 
 The seeds are ``SeedSequence([20261210, study, n])``. Slack 0.01
 (``_montecarlo``); the band is +- 4.3 points at 95% and +- 5.5 at 90%.

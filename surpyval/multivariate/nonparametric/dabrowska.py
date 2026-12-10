@@ -521,13 +521,16 @@ class BivariateNonParametric(SerialisableMixin):
 
         For Dabrowska's estimator they are worked out for its product
         form; for Prentice and Cai's (1992) by differentiating its
-        recursion; for Lin and Ying's (1993) from its ratio form, which
-        gives their variance.
+        recursion; for Lin and Ying's (1993) from its ratio form, the
+        plug-in of their asymptotic variance.
         """
         on = _check_on(on)
         pts = _points(x)
         if pts.ndim != 2:
             pts = pts.reshape(-1, 2)
+        if self.estimator == "Prentice-Cai":
+            # (one pass over the grid for every point: it blocks the units)
+            return self._influence_prentice_cai(pts, on)
         out = np.empty((len(self.x), len(pts)))
         step = max(1, _CHUNK // max(len(self.x), 1))
         for s in range(0, len(pts), step):
@@ -535,8 +538,6 @@ class BivariateNonParametric(SerialisableMixin):
         return out
 
     def _influence(self, pts: npt.NDArray, on: str) -> npt.NDArray:
-        if self.estimator == "Prentice-Cai":
-            return self._influence_prentice_cai(pts, on)
         if self.estimator == "Lin-Ying":
             return self._influence_lin_ying(pts, on)
         g, e = self._grid, self._est
@@ -627,9 +628,12 @@ class BivariateNonParametric(SerialisableMixin):
             - \frac{1}{N} - \frac{d \log \hat G(\max(s, t))}{d w_i}
             \Big),
 
-        the last the Kaplan-Meier's (:func:`_log_km_derivative`), as
-        Lin and Ying's (1993) variance has it. The margins are the same
-        with the other time below every time.
+        the last the Kaplan-Meier's (:func:`_log_km_derivative`). Its
+        variance is the plug-in estimate of Lin and Ying's (1993)
+        asymptotic variance, with the Kaplan-Meier's own increments
+        where a Nelson-Aalen form would use ``D / R^2``; the two agree
+        as the sample grows. The margins are the same with the other
+        time below every time.
         """
         g, w = self._grid, self.n.astype(float)
         e = self._est
@@ -685,7 +689,10 @@ class BivariateNonParametric(SerialisableMixin):
         the standard error from the estimator's influence function
         (:meth:`standard_errors`) on the logit scale of the probability,
         so the bound stays in (0, 1), as the copula models' bounds do. At
-        a point where the estimate is 0 or 1 the bound is that value.
+        a point where the estimate is 0 or 1 the bound is that value;
+        where it is outside [0, 1] (Prentice and Cai's estimate can be
+        negative in small samples) the bound is ``nan``, with a warning
+        naming the bootstrap.
 
         ``method="bootstrap"`` gives the percentile interval of the
         estimate over ``n_boot`` resamples of the units (the case
@@ -752,6 +759,19 @@ class BivariateNonParametric(SerialisableMixin):
         )
         if method == "wald":
             se = np.atleast_1d(self.standard_errors(flat, on))
+            outside = (value < 0) | (value > 1)
+            if outside.any():
+                warnings.warn(
+                    f"{int(outside.sum())} of {len(value)} points have an "
+                    f"estimate outside [0, 1] ({self.estimator}'s estimate "
+                    "can put negative probability on a rectangle in a small "
+                    "or heavily censored sample); the logit-scale Wald bound "
+                    "does not exist there, so it is nan. Use "
+                    "method='bootstrap' for those points.",
+                    UserWarning,
+                    stacklevel=caller_stacklevel(),
+                )
+                value = np.where(outside, np.nan, value)
             inside = (value > 0) & (value < 1)
             p = np.where(inside, value, 0.5)
             logit = np.log(p / (1 - p))
@@ -1269,13 +1289,14 @@ class Dabrowska:
               both series. Same data as Dabrowska's (each lifetime its
               own censoring time). R's ``mhazard`` calls it
               ``"prentice-cai"``; its ``"volterra"`` is a different
-              estimate. Bounds: bootstrap.
+              estimate. Bounds: bootstrap (the default) and Wald.
             - ``'lin-ying'`` (Lin and Ying 1993): the fraction of units
               seen past both times, divided by the chance follow-up lasts
               past the later one. Only for *common* censoring (one
               censoring time shared by both lifetimes of a unit), which
               must be declared with ``common_censoring=True``. Bounds:
-              bootstrap. Its margins are not the Kaplan-Meier estimates
+              bootstrap (the default) and Wald. Its margins are not the
+              Kaplan-Meier estimates
               but a weighted empirical estimate, :math:`\#\{X_1 > s\} /
               (N \hat G(s))`, which agrees with them where nothing is
               censored before ``s``.
