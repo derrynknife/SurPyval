@@ -504,9 +504,10 @@ v0.33 (unreleased)
   negative stops the search there (``inf`` or ``nan``, with the warning,
   as before), as ``H`` is ``nan`` from then on. The negative-hazard
   warning is given once for the covariate row asked about ("1 of the 1
-  queried points"), where it counted every age searched. A "missed its
-  accuracy target" warning that came from ages far past the answer is
-  no longer given. A time too far along a periodic path for ``sf_tvc``,
+  queried points"), where it counted every age searched, and like the
+  "missed its accuracy target" warning it now comes only from the ages
+  searched: a fall, or a missed accuracy, past every quantile asked for
+  no longer warns, as the quantiles do not depend on it. A time too far along a periodic path for ``sf_tvc``,
   ``Hf_tvc``, ``cb_tvc`` or ``qf_tvc`` is refused, saying how many
   quadrature panels it would take and what to do, in place of numpy's
   error: its breakpoints are counted before they are built (#1627).
