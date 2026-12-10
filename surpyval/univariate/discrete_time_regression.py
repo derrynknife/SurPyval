@@ -1666,7 +1666,9 @@ class DiscreteTimeRegression_:
             Left and interval censoring are refused, naming what takes
             them.
         n : array like, optional
-            The number of lives in each row, 1 by default.
+            The number of lives in each row, whole numbers, 1 by
+            default. A count of 0 is a row seen no times, which carries
+            no life.
         tl : array like, optional
             Delayed entry: the counts each life had already survived when
             it came under observation (0 by default).

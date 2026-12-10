@@ -210,6 +210,11 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- The conventions (:doc:`Conventions`, :doc:`Data Model`) say where a
+  count ``n`` of 0 is allowed: where a fitter documents it, as the count
+  of an outcome seen no times (``Bernoulli``, ``FixedEventProbability``,
+  ``DiscreteTimeRegression`` and the panel-count models), as those fits
+  already took it. Elsewhere a count is a whole number of at least 1.
 - ``PanelCountMCF`` and ``PanelCountRegression`` refuse a fractional
   count ``n`` (``n=[1.5, 2, 1, 1]``), naming ``n``: it is the number of
   events found at an inspection, a count, not a weight. It was fitted by

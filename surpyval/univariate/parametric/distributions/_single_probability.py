@@ -116,7 +116,10 @@ class SingleProbabilityMixin:
         x : array like
             The 0/1 outcomes; any other value raises a ``ValueError``.
         n : array like, optional
-            The count of each outcome in ``x``. Defaults to one each.
+            The count of each outcome in ``x``, whole numbers. Defaults
+            to one each. A count of 0 is an outcome seen no times
+            (``fit([1, 0], n=[0, 20])`` is no ones in 20); counts that
+            are all 0 are refused.
 
         Returns
         -------

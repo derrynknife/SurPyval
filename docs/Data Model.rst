@@ -70,7 +70,8 @@ The letters
    * - ``n``
      - count
      - How many identical units the row stands for.
-     - whole numbers, at least 1
+     - whole numbers, at least 1 (0 where a fitter documents it, as the
+       count of an outcome seen no times: see :doc:`Conventions`)
      - 1
    * - ``t`` (``tl``, ``tr``)
      - truncation, entry
