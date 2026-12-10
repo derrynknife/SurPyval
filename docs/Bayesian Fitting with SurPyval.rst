@@ -527,10 +527,194 @@ other parameter with no prior is flat on its unconstrained scale, as for
 a distribution, and refused where the data do not determine it. Not
 covered, and refused with what to use: weights, penalties (a prior on a
 coefficient is the Bayesian penalty), time-varying covariates, and the
-semi-parametric models (the Cox model among them). The regressions with
-a flexible baseline, with covariates on every parameter and with a
-shared frailty have their own sections below, and the table in "Which
-families have a Bayesian fit" lists every family.
+semi-parametric models other than Cox. The Cox model has a Bayesian fit
+of its own, next; the regressions with a flexible baseline, with
+covariates on every parameter and with a shared frailty have their own
+sections below, and the table in "Which families have a Bayesian fit"
+lists every family.
+
+
+Cox regression: a prior on a hazard ratio, no baseline family
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A Cox model leaves the baseline hazard to the data, and
+``CoxPH.fit_bayes`` keeps that. Of 432 men released from prison, 114
+were arrested again within the year; the covariates are whether a man
+had financial aid, his age and his number of prior convictions.
+
+.. jupyter-execute::
+
+    from surpyval.datasets import load_rossi_static
+
+    df = load_rossi_static()
+    df["c"] = 1 - df["arrest"]
+    columns = dict(x_col="week", Z_cols=["fin", "age", "prio"], c_col="c")
+
+    model = sp.CoxPH.fit_bayes_from_df(df, **columns)
+    model
+
+The baseline is a piecewise-constant hazard with a cut at every distinct
+time in the data, and each height's prior is flat on its log. With those
+defaults the coefficients' likelihood, the heights integrated out, is
+Cox's partial likelihood (with Breslow's ties), so the posterior is
+``CoxPH.fit`` with a prior on each coefficient: the hazard ratio of
+financial aid is 0.71 (95% credible interval 0.48 to 1.02), where the
+maximum partial likelihood fit gives 0.71.
+
+That fit is the one with Breslow's ties. ``CoxPH.fit`` takes Efron's by
+default, so where times are tied its default estimate is not this
+posterior's peak; compare with ``tie_method="breslow"``, as below and as
+the summary's last column does. This is the textbook Bayesian Cox model
+(Kalbfleisch 1978, "Non-parametric Bayesian analysis of survival time
+data", JRSS B 40; Ibrahim, Chen and Sinha 2001, *Bayesian Survival
+Analysis*, chapter 3), whose marginal likelihood gives Breslow's ties.
+Efron's are not yet offered for ``fit_bayes``: ``tie_method`` is refused,
+naming ``CoxPH.fit(..., tie_method="efron")`` for the maximum-likelihood
+fit.
+
+.. jupyter-execute::
+
+    cox = sp.CoxPH.fit_from_df(df, tie_method="breslow", **columns)
+    print(np.exp(cox.params).round(3))
+    for name, (median, low, high) in model.hazard_ratios().items():
+        print(f"{name}: {median:.3f} ({low:.3f} to {high:.3f})")
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _hr = model.hazard_ratios()["fin"]
+    assert [round(v, 2) for v in _hr] == [0.71, 0.48, 1.02], _hr
+    assert round(float(np.exp(cox.params[0])), 2) == 0.71
+    assert len(df) == 432 and int(df["arrest"].sum()) == 114
+    assert model.method == "grid"
+
+The predictions are posterior predictive, with the uncertainty in the
+coefficients and in the baseline averaged in, and ``cri`` is their
+credible interval. For a man of 25 with three prior convictions and no
+aid, the chance of a year without arrest is 0.73 (0.67 to 0.79); the
+Cox fit's estimate and confidence bound are 0.73 (0.66 to 0.78).
+
+.. jupyter-execute::
+
+    man = [[0, 25, 3]]
+    print(model.sf(52, man).round(3), model.cri(52, man).round(3))
+    print(cox.sf(52, man).round(3), cox.cb(52, man).round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert round(float(model.sf(52, man)), 2) == 0.73
+    # (the interval's ends are from seeded draws: within their Monte
+    # Carlo error of the numbers quoted)
+    assert np.allclose(model.cri(52, man), [0.67, 0.79], atol=0.008)
+    assert round(float(np.ravel(cox.sf(52, man))[0]), 2) == 0.73
+    assert cox.cb(52, man).round(2).ravel().tolist() == [0.66, 0.78]
+    assert model.sf(53, man) == model.sf(52, man)
+
+What the Bayesian fit adds is the prior. Suppose an earlier trial put
+the hazard ratio of financial aid at 0.7, give or take 10% (a normal on
+its log with a spread of 0.1):
+
+.. jupyter-execute::
+
+    informed = sp.CoxPH.fit_bayes_from_df(
+        df, priors={"fin": sp.Normal.from_params([np.log(0.7), 0.1])},
+        **columns)
+    median, low, high = informed.hazard_ratios()["fin"]
+    print(f"{median:.2f} ({low:.2f} to {high:.2f})")
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert [round(v, 2) for v in (median, low, high)] == [0.70, 0.59, 0.83]
+
+The interval is now 0.59 to 0.83: this study's 114 arrests alone could
+not rule out a ratio of 1, and with the earlier trial they do.
+
+How it is computed, and what it takes:
+
+- Given the coefficients, each height's posterior is a gamma
+  distribution in closed form (its prior's shape plus the failures in
+  the interval, its prior's rate plus the time at risk there weighted by
+  ``exp(beta'z)``). So the heights are integrated out, and the
+  coefficients' posterior comes from the engines above: exactly, on the
+  grid, for one to three coefficients, and by the Laplace approximation
+  with its checks beyond. The baseline is then drawn exactly given draws
+  of the coefficients. There is no sampler.
+- Right censoring, delayed entry (``tl``), counts ``n`` and ``strata``
+  (a baseline each; prediction takes ``stratum=``). Left- and
+  interval-censored rows, weights, penalties and time-varying covariates
+  are refused, each with what to use (``IntervalCoxPH.fit``, a
+  parametric fitter's ``fit_bayes``, ``fit``).
+- ``sf``, ``ff``, ``Hf`` and ``qf`` at covariates, ``cri`` and
+  ``quantile_cri``, ``param_cri`` and ``hazard_ratios()``,
+  ``baseline()`` (the posterior of the baseline's cumulative hazard),
+  ``draw_models()`` and ``function_cri``. ``waic()`` and ``loo()``
+  refuse: the marginal likelihood is not a sum over rows.
+- **After the last time in the data every function and interval holds
+  its value there**, as the Cox fit's does: the fit adds no hazard
+  where it has no data. That is a convention, not knowledge that
+  nothing fails later; a quantile not reached by then is ``nan``.
+- **Where there are no failures the default says "none", not "unknown".**
+  With no prior on the heights, an interval with no failure has height
+  0, the limit of its posterior. So before the first failure (where a
+  unit left or entered earlier), and in a stratum with no failure at
+  all, survival is 1 and its credible interval is ``[1, 1]``, as
+  ``CoxPH.fit``'s estimate and bounds are. That is the limit's value,
+  not knowledge that nothing fails there; a ``baseline_prior`` gives
+  those intervals a width. Both fits warn of a stratum with no failure,
+  naming it with its number of units: its baseline survival is
+  undefined, so merge it with another stratum or drop the
+  stratification.
+- ``sf``, ``ff``, ``Hf`` and ``baseline()["H0"]`` are closed forms given
+  the coefficients, averaged over the engine's points. The credible
+  intervals come from 4,096 joint draws made with a fixed seed (the same
+  on every call; fewer, down to 256, on a grid so fine that draws times
+  intervals would pass 25 million, as ``diagnostics["baseline_draws"]``
+  says): at 4,096 an interval's end has a Monte Carlo standard error of
+  about 0.04 of the function's posterior standard deviation.
+- Where a covariate orders the failures completely, the partial
+  likelihood has no maximum in its coefficient. ``CoxPH.fit`` warns; so
+  does this fit, whose posterior for that coefficient then rests on its
+  prior.
+
+Two options change the baseline. ``breakpoints=`` gives a coarser grid
+(the cuts, or a number of intervals at the quantiles of the failure
+times): a piecewise-exponential model, no longer Cox's in the limit.
+``baseline_prior=`` centres the heights on a guess of the baseline's
+cumulative hazard, from a distribution, an earlier fit or a function of
+time, held as firmly as ``baseline_strength`` units followed over the
+whole grid would hold it (Kalbfleisch's gamma process). **The guess is
+of the baseline at covariates of 0, so the fit then depends on where
+the covariates are measured from** (the default does not): measure them
+from a value for which there is a guess (an age from 25, not from
+birth). The guess must rise over every interval of the grid. With a guess,
+the cuts may go past the data, and the baseline there is the prior's
+(held after the last cut):
+
+.. jupyter-execute::
+
+    df["age25"] = df["age"] - 25
+    guessed = sp.CoxPH.fit_bayes_from_df(
+        df, x_col="week", Z_cols=["fin", "age25", "prio"], c_col="c",
+        breakpoints=[13, 26, 39, 52, 78, 104],
+        baseline_prior=sp.Weibull.from_params([150.0, 1.3]),
+        baseline_strength=20)
+    print(guessed.cri([52, 104], [[0, 0, 3]]).round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _both = guessed.cri([52, 104], [[0, 0, 3]])
+    assert np.diff(_both[1]) > 2 * np.diff(_both[0]), _both
+    assert guessed.sf(105, [[0, 0, 3]]) == guessed.sf(104, [[0, 0, 3]])
+
+The interval at two years, where there are no data, is the prior's and
+more than twice as wide as at one.
 
 
 Cured fractions and mixtures
@@ -1611,8 +1795,10 @@ what to use.
    * - ``WienerProcess``, ``GammaProcess``
      - Closed form, the grid or Laplace.
    * - ``CoxPH``
-     - Refuses (a baseline that is a step at every failure), naming
-       the parametric proportional hazards fits.
+     - A piecewise-constant baseline with gamma priors on its heights
+       (Kalbfleisch's gamma process): the heights integrate out in
+       closed form, the coefficients by the grid or Laplace; see "Cox
+       regression" above.
    * - ``IntervalCoxPH``, ``ProportionalOdds``, ``AdditiveHazards``,
        ``AalenAdditive``, ``CoxAalen``
      - Refuse (a baseline with no parametric form), naming

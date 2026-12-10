@@ -54,6 +54,7 @@ def register_adapter(
 
 def _load_families() -> None:
     """Import the modules that register targets and adapters."""
+    import surpyval.bayes.cox  # noqa: F401
     import surpyval.bayes.frailty  # noqa: F401
     import surpyval.bayes.regression  # noqa: F401
     import surpyval.bayes.spline  # noqa: F401

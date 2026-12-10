@@ -220,7 +220,86 @@ v0.33 (unreleased)
   "Delayed entry in the Fine-Gray model" in
   :doc:`Competing Risks SurPyval Modelling`.
 
+- **Bayesian Cox regression:** ``CoxPH.fit_bayes`` **and**
+  ``CoxPH.fit_bayes_from_df``. The model is proportional hazards with a
+  piecewise-constant baseline hazard and independent gamma priors on
+  its heights (Kalbfleisch's gamma process, on a grid), and the
+  regressions' priors on the coefficients (``Normal(0, 2.5 / sd)`` for
+  one given none). Given the coefficients the heights' posterior is a
+  gamma distribution in closed form, so they are integrated out: the
+  coefficients' posterior is computed from their marginal likelihood by
+  the existing engines (exactly, on the grid, for one to three
+  coefficients; the Laplace approximation with its checks beyond), and
+  the baseline is drawn exactly given the coefficients. No sampler.
+
+  With the defaults -- a cut at every distinct time in the data, and no
+  prior on the heights (flat on the log of each, the limit of
+  ``Gamma(eps, eps)``) -- the marginal likelihood is Cox's partial
+  likelihood with Breslow's ties, so the fit is ``CoxPH.fit(...,
+  tie_method="breslow")`` with priors on the coefficients, and the
+  baseline's posterior mean given the coefficients is Breslow's
+  estimate. Nothing depends on the unit of time or on a covariate's
+  origin. ``breakpoints=`` gives a coarser grid (a piecewise-exponential
+  model), and ``baseline_prior=`` with ``baseline_strength=`` a gamma
+  process centred on a guess of the baseline's cumulative hazard (a
+  distribution, an earlier fit or a function of time).
+
+  It takes right censoring, delayed entry (``tl``), counts ``n`` and
+  ``strata``. The result, ``surpyval.bayes.BayesianCox``, has
+  ``params`` (the coefficients' posterior medians), ``param_cri``,
+  ``hazard_ratios()``, the posterior predictive ``sf``, ``ff``, ``Hf``,
+  ``qf`` and ``random`` at covariates, ``cri`` and ``quantile_cri``,
+  ``baseline()``, ``at_params()``, ``draw_models()``, ``function_cri``,
+  ``summary()``, ``compare()``, ``as_prior()`` and ``to_dict()``. After
+  the grid's last cut (the largest time in the data, by default) every
+  function, draw and credible interval holds its value there, as
+  ``CoxPH.fit``'s baseline holds its last step; a quantile not reached
+  by then is ``nan``. Refused, each naming what to use: left- and
+  interval-censored rows (``IntervalCoxPH.fit``, or a parametric
+  fitter's ``fit_bayes``), weights (``fit``), penalties (a prior),
+  right truncation, causes, time-varying covariates and coefficients,
+  the frequentist ``cb`` methods (``cri``), and ``waic()`` and
+  ``loo()`` (the marginal likelihood is not a sum over rows), and
+  ``hf`` and ``df`` (a height for every interval has no rate to
+  report). ``CoxPH.fit_bayes`` refused until now, naming
+  ``WeibullPH.fit_bayes``.
+
+  To know when reading its results: the fit corresponds to Breslow's
+  ties (``CoxPH.fit`` defaults to Efron's); with no prior on the
+  heights an interval with no failure has height 0, so survival is 1
+  with a credible interval of ``[1, 1]`` before the first failure and
+  in a stratum with none, as ``CoxPH.fit``'s are; where the partial
+  likelihood has no maximum the fit warns that the coefficient's
+  posterior rests on its prior; a ``baseline_prior`` is a guess at
+  covariates of 0, so the fit then depends on a covariate's origin; and
+  the credible intervals come from 4,096 seeded draws (an end's Monte
+  Carlo standard error is about 0.04 of a posterior standard
+  deviation), while ``sf`` and the baseline's mean are closed forms
+  given the coefficients.
+
+  Checked against ``CoxPH`` (the partial-likelihood limit, with ties,
+  delayed entry and strata), against the exact posterior by numerical
+  integration on a small data set, against the same model sampled in
+  PyMC, and by simulation-based calibration (four scenarios; one of its
+  16 coverage figures, 0.972, is outside the rule and is kept as an
+  expected failure of that one cell, with the numbers; see
+  ``DECISIONS.md``, 7 Dec 2026).
+  See "Cox regression" in :doc:`Bayesian Fitting with SurPyval`.
+
 **Changed.**
+
+- ``CoxPH.fit`` (and the other stratified Cox fits: ``fit_from_df``,
+  the Firth, penalised and time-interaction fits, ``fit_tvc``, which
+  counts a subject's episodes as one unit, and ``CoxPH.fit_bayes``)
+  warns of a stratum in which no unit failed,
+  naming each such stratum with its number of units. The fit is as
+  before (survival 1 there, with bounds ``[1, 1]``), but that stratum's
+  baseline survival is undefined: merge it with another stratum or drop
+  the stratification. ``LandmarkCox.fit(baseline="stratified")`` warns
+  likewise of a landmark with no event in its window, naming the
+  landmark and advising ``baseline="pooled"``; a
+  ``PrenticeWilliamsPeterson`` fit, whose strata are event numbers, does
+  not warn.
 
 - ``hf`` of a Cox fit (``CoxPH.fit`` and its routes, strata and
   time-varying coefficients included) is 0 strictly after the
@@ -336,6 +415,20 @@ v0.33 (unreleased)
   limited-failure model and by ``cs_cb`` where no bound is searched
   for; each returned its bounds (infinite, or the estimate) without
   reading it.
+
+**Documentation.**
+
+- Six places where a textbook bound does not hold its level are
+  documented as properties of the method, with the coverage measured
+  and what to use instead (#1584 to #1589). The ``Uniform``'s
+  likelihood-ratio bounds on its ends cover 85% at a nominal 95% (an
+  end's deviance is ``n / (n - 1)`` times a chi-square(2)), and its
+  percentile bootstrap never holds an end; an exact interval is planned
+  (#1639). The Wald bounds fall short in a tail the data barely reach
+  (``quantile_cb``, ``cb``), where the function is stationary in the
+  parameters (``cb`` on ``df``), for a mean with a pole (``mean_cb``),
+  and on a ``Beta4``'s parameters, whose ends are regular only for a
+  shape above 2. See :ref:`textbook-shortfalls`.
 
 v0.32 (6 December 2026)
 -----------------------
