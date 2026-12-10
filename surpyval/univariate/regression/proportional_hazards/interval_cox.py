@@ -64,12 +64,19 @@ censored data in R", Journal of Statistical Software 81(12).
 from __future__ import annotations
 
 from copy import copy
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+)
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
@@ -97,13 +104,12 @@ from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds, wald_bound_on_support
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
     maximum_entry,
     restored_maximum,
-    warn_bootstrap_refits,
     warn_no_maximum,
     warn_unverified,
 )
-from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -119,7 +125,7 @@ from surpyval.utils.validation import (
 )
 
 from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
-from .._bootstrap import bound_method, check_n_boot
+from .._bootstrap import bound_method
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
 from .._prediction import (
@@ -829,39 +835,27 @@ class IntervalCoxPHModel(
                 "whole numbers; use method='profile' for fractional "
                 "counts."
             )
-        rng = as_generator(random_state)
-        units = int(np.round(counts.sum()))
-        prob = counts / counts.sum()
         p = np.asarray(self.beta).size
-        out = np.full((n_boot, p), np.nan)
-        failed = no_max = unverified = 0
-        for b in range(n_boot):
-            draw = rng.multinomial(units, prob)
-            sample = data.subset(draw)
-            try:
-                with np.errstate(all="ignore"):
-                    fit = _Fit(sample, np.arange(p), 1e-10)
-                aliased, scale = _aliased(sample)
-                if aliased.size:
-                    failed += 1
-                    continue
-                state = _check_maximum(fit, scale, np.arange(p), warn=False)
-            except (ValueError, np.linalg.LinAlgError, ArithmeticError):
-                failed += 1
-                continue
+
+        def refit(resample: Resample) -> SimpleNamespace:
+            sample = data.subset(resample.counts)
+            fit = _Fit(sample, np.arange(p), 1e-10)
+            aliased, scale = _aliased(sample)
+            if aliased.size:
+                raise ValueError("a coefficient is aliased in the resample")
+            state = _check_maximum(fit, scale, np.arange(p), warn=False)
             if state == "no finite maximum":
-                no_max += 1
-                continue
-            if state == "unverified":
-                unverified += 1
-            out[b] = fit.solution.beta
-        warn_bootstrap_refits(
-            n_boot,
-            no_estimate=no_max,
-            unverified=unverified,
-            failed=failed,
-            advice="treat the bootstrap as rough, or use method='profile'",
+                raise NoFiniteMaximumError("the refit ran off")
+            return SimpleNamespace(beta=fit.solution.beta, maximum=state)
+
+        rs = Resampling(np.round(counts), refit, multinomial=True)
+        fits = bootstrap_draws(rs, lambda f: f.beta, n_boot, random_state)
+        fits.warn(
+            advice="treat the bootstrap as rough, or use method='profile'"
         )
+        out = np.full((n_boot, p), np.nan)
+        if fits.index.size:
+            out[fits.index] = fits.values
         if key is not None:
             self._boot = (key, out)
         return out

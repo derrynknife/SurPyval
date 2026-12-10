@@ -79,6 +79,12 @@ from autograd.tracer import getval
 from scipy.optimize import OptimizeResult, minimize
 from scipy.stats import norm
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+)
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -101,7 +107,6 @@ from surpyval.univariate.regression._aliasing import (
     expand,
     warn_aliased,
 )
-from surpyval.univariate.regression._bootstrap import resampled_counts
 from surpyval.univariate.regression._fit_skeleton import (
     LOG_MAX,
     baseline_at_origin_error,
@@ -2899,11 +2904,6 @@ class FineGrayModel(
         """The cumulative incidence at ``x`` (flattened) of each of
         ``n_boot`` case-bootstrap refits, one refit a row; a refit that
         fails is left out, with one warning."""
-        from surpyval.univariate.regression._bootstrap import check_n_boot
-        from surpyval.utils.no_maximum import warn_bootstrap_refits
-        from surpyval.utils.rng import as_generator
-        from surpyval.utils.warnings import ignoring_warnings
-
         n_boot = check_n_boot(n_boot)
         if self._fit_data is None:
             raise ValueError(
@@ -2929,50 +2929,33 @@ class FineGrayModel(
                 for i, label in enumerate(self.strata_labels)
                 if _same_label(label, stratum)
             )
-        rng = as_generator(random_state)
         counts = np.asarray(data["n"], dtype=int)
         cause = "event"
         e = np.full(counts.size, None, dtype=object)
         e[np.asarray(data["is_competing"], dtype=bool)] = "other"
         e[np.asarray(data["is_event"], dtype=bool)] = cause
-        cluster = data.get("cluster")
         Z_rows = np.asarray(data["Z"], dtype=float)
-        draws, failed = [], 0
-        for _ in range(n_boot):
-            n_new = resampled_counts(counts, cluster, rng)
-            keep = n_new > 0
-            try:
-                with ignoring_warnings():
-                    refit = _bootstrap_refit(
-                        data,
-                        Z_rows,
-                        e,
-                        cause,
-                        n_new,
-                        keep,
-                        self.strata_censoring or "within",
-                    )
-                    value = refit.cif(
-                        x.ravel(),
-                        rows,
-                        stratum=(
-                            None if code is None else _code_of(refit, code)
-                        ),
-                    )
-            except (ValueError, ArithmeticError, np.linalg.LinAlgError):
-                failed += 1
-                continue
-            draws.append(np.asarray(value, dtype=float).ravel())
-        if failed:
-            warn_bootstrap_refits(
-                n_boot,
-                failed=failed,
-                advice="the bounds are from the refits that succeeded; "
-                "treat them as rough, or use more data",
+        strata_censoring = self.strata_censoring or "within"
+
+        def refit(resample: Resample) -> FineGrayModel:
+            n_new = resample.counts
+            return _bootstrap_refit(
+                data, Z_rows, e, cause, n_new, n_new > 0, strata_censoring
             )
-        if not draws:
+
+        def cif(refit: FineGrayModel) -> npt.NDArray:
+            stratum = None if code is None else _code_of(refit, code)
+            return np.ravel(refit.cif(x.ravel(), rows, stratum=stratum))
+
+        rs = Resampling(counts, refit, units=data.get("cluster"))
+        fits = bootstrap_draws(rs, cif, n_boot, random_state)
+        fits.warn(
+            advice="the bounds are from the refits that succeeded; treat "
+            "them as rough, or use more data"
+        )
+        if not fits.values.size:
             return np.full((1, x.size), np.nan)
-        return np.vstack(draws)
+        return fits.values
 
     def __repr__(self) -> str:
         lines = [
