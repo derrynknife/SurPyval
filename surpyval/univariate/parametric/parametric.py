@@ -1917,8 +1917,8 @@ class Parametric(
           2002, §10.3.1). An end of a ``Uniform``'s support is not one:
           its deviance is ``n / (n - 1)`` times a :math:`\\chi^2_2`, so a
           nominal 95%, 90% or 99% interval on ``a`` or ``b`` covers 85%,
-          74% or 96%. This is a property of the method; an exact
-          interval is planned (#1639).
+          74% or 96%. This is a property of the method; on complete
+          data ``"exact"`` holds its level (below).
         - ``"bootstrap"`` -- the parametric bootstrap, as for ``cb``: the
           bias-corrected percentile interval of the parameter over
           ``n_boot`` refits to data simulated from the model. It is the
@@ -1940,8 +1940,8 @@ class Parametric(
           ``Uniform``'s ends, whose refits all fall inside the
           estimate's, the interval never holds the truth. This is a
           property of the method: use ``"lr"`` there, which covers about
-          85% at a nominal 95% (see the ``"lr"`` item); an exact
-          interval is planned (#1639).
+          85% at a nominal 95% (see the ``"lr"`` item), or ``"exact"``
+          on complete data.
         - ``"pivotal"`` -- for a probability-plotting fit
           (``how="MPP"``) of the Weibull, LogNormal, LogLogistic,
           Normal, Logistic, Gumbel, GumbelLEV or Exponential: the Monte
@@ -1964,8 +1964,19 @@ class Parametric(
           raises, naming ``"lr"`` (and, for type I,
           ``test_planning.demonstrated_mtbf``). For a ``Poisson``,
           complete counts only: Garwood's (1936) interval of the mean,
-          from the total count, which holds at least its level. Each
-          family is ordered in its parameter, so ``cb`` (but on
+          from the total count, which holds at least its level. For a
+          ``Uniform``, complete data: the order-statistic pivots of its
+          quantiles, Beta(1, ``n - 1``) at its ends (see ``Uniform``).
+          For a ``Normal``, complete data: Student's t for ``mu``,
+          chi-square on ``n - 1`` for ``sigma`` (from the sample standard
+          deviation), the noncentral t for a quantile (the one-sided
+          tolerance bound) and its inverse for ``sf`` and ``ff`` (Owen
+          1968; Meeker, Hahn and Escobar 2017, ch. 4); a ``LogNormal``
+          the same on ``log x``. Their mean is their median's interval,
+          but a LogNormal's mean, which has no closed-form exact interval
+          (Land 1971), refuses; ``mrl_cb``, ``rmst_cb``, ``cs_cb`` and
+          ``cb`` on ``hf`` and ``df`` refuse too. Each
+          one-parameter family is ordered in its parameter, so ``cb`` (but on
           ``"df"``), ``quantile_cb``, ``mean_cb``, ``mrl_cb``,
           ``rmst_cb`` and ``cs_cb`` take ``"exact"`` too: the function
           at the ends of the parameter's interval. A maximum-likelihood

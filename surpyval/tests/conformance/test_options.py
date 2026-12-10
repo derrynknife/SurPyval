@@ -1489,6 +1489,17 @@ def _percentile(spec):
     return "n_boot" in spec.kwargs
 
 
+def _beyond_an_extreme(case, spec):
+    # A Uniform's exact bounds (#1639): the estimates of its ends are the
+    # sample's extremes, which the ends lie beyond with probability 1, so
+    # the exact interval of a (b) is strictly below X(1) (above X(n)),
+    # and so are those of a quantile and of sf near an end. The MLE is
+    # outside the interval by the method's definition (DECISIONS.md, 10
+    # Dec 2026, #1639 part b); the levels, order and range are checked
+    # by the other sweeps.
+    return case.name == "Uniform" and spec.kwargs.get("method") == "exact"
+
+
 def _of_a_skewed_mean(case, spec):
     # A Bayesian regression's sf is the predictive, the mean of the
     # draws' sf, and its credible interval's ends are their quantiles: in
@@ -1523,7 +1534,9 @@ def _of_a_skewed_mean(case, spec):
     "case, spec",
     _bound_params(
         "cb_contains",
-        where=lambda c, s: not _percentile(s) and not _of_a_skewed_mean(c, s),
+        where=lambda c, s: not _percentile(s)
+        and not _of_a_skewed_mean(c, s)
+        and not _beyond_an_extreme(c, s),
     ),
 )
 def test_bounds_contain_the_estimate(case, spec):

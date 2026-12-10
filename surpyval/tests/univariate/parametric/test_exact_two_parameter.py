@@ -141,7 +141,7 @@ def test_shapes_are_the_lr_bounds_shapes(dist):
     for bound in ("two-sided", "lower", "upper"):
         for call in (
             lambda m: model.param_cb(
-                model.dist.param_names[0], bound=bound, method=m
+                model.dist.parameter_names[0], bound=bound, method=m
             ),
             lambda m: model.cb([2.0, 3.0], bound=bound, method=m),
             lambda m: model.cb(3.0, bound=bound, method=m),
