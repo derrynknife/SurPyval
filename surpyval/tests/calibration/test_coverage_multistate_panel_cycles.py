@@ -17,6 +17,21 @@ parameter. The truncation's own error is recorded, not checked: the
 study is of the fit as offered (bound 3). The seed, replicates, sizes and
 slack (0.01, the suite's rule) were fixed before any run. Each fit takes
 minutes (the nested integrals of bound 3), so the study runs for hours.
+
+**This design fails, and is kept as it was** (``BY_HAND`` in
+``.github/calibration_plan.py``; DECISIONS.md, 7 and 10 Dec 2026). Over
+its 100 replicates (run by hand on dev, 7 to 9 Dec 2026) ill -> dead had
+only 2 to 13 observed moves a replicate and is not identified at
+``N = 150``: on the natural scale the reported standard error over the
+spread is 18.91 (healthy -> dead scale), 1.467 (ill -> healthy scale)
+and 6.523 (ill -> dead scale), against 1 (a fourth figure, 0.0006, is
+an artefact of ``check_bias``'s handling of nan, #1621); on the log
+scale it is 0.95 to 1.03 for the parameters of the other transitions;
+18 of the 100 fits ran away (estimates diverging) and replicates 5 and
+98 ended at an unverified maximum. The failure is the design, not the
+fit. ``test_coverage_multistate_panel_cycles_identified.py`` is the
+design that replaces it in the release run (``N = 600``, checks on the
+log scale).
 """
 
 import os

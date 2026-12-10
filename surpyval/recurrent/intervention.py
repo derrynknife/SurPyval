@@ -83,7 +83,11 @@ from surpyval.test_planning.rate_ratio import (
 )
 from surpyval.utils.data_formats import refuse_time_values
 from surpyval.utils.recurrent_utils import item_label, number_text
-from surpyval.utils.validation import check_alpha_ci, check_option
+from surpyval.utils.validation import (
+    check_alpha_ci,
+    check_bound_method,
+    check_option,
+)
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 ALTERNATIVES = ("two-sided", "decrease", "increase")
@@ -1560,13 +1564,14 @@ def intervention_test(
     check_option("alternative", alternative, ALTERNATIVES)
     check_alpha_ci(alpha_ci, "It is the test's significance level.")
     hpp = model == "hpp"
-    if method is None:
-        method = "exact" if hpp else "likelihood-ratio"
-    check_option(
-        "method",
+    power_law = "the power law is tested by the likelihood ratio"
+    method = check_bound_method(
+        "intervention_test",
+        "",
         method,
         HPP_METHODS if hpp else POWER_LAW_METHODS,
-        None if hpp else "The power law is tested by the likelihood ratio.",
+        wald=None if hpp else power_law,
+        exact=None if hpp else power_law,
     )
     if target_ratio is None:
         target_ratio = 2.0 if alternative == "increase" else 0.5

@@ -29,9 +29,9 @@ A case whose uncertainty methods are not all declared fails
 ``cb_declared``, so a new model's bounds join the sweep.
 
 Every bound method takes ``method=`` (``cb_method``): each of ``"wald"``,
-``"lr"`` and ``"bootstrap"`` is a ``Bound`` the case sweeps, a kind
-``registry_bound_methods.py`` declares as offered, or refused by a
-``ValueError`` that names ``method=``, says why and what to use instead
+``"lr"``, ``"bootstrap"`` and ``"exact"`` is a ``Bound`` the case sweeps,
+a kind ``registry_bound_methods.py`` declares as offered, or refused by
+a ``ValueError`` that names ``method=``, says why and what to use instead
 (and what it says to use must work) -- never a ``TypeError``, and never
 bounds of a kind that was not asked for. :data:`NO_METHOD` lists the
 exemptions.
@@ -608,11 +608,11 @@ def _finite_faults(model):
 
 # ---------------------------------------------------------------------------
 # method= on every bound method (#1602, property cb_method): each of
-# "wald", "lr", "bootstrap" and "bca" (the BCa bootstrap interval, #1630)
-# is offered or refused by name, by a declaration and not by what a call
-# happens to do
+# "wald", "lr", "bootstrap", "exact" and "bca" (the BCa bootstrap
+# interval, #1630) is offered or refused by name, by a declaration and
+# not by what a call happens to do
 # ---------------------------------------------------------------------------
-BOUND_METHODS = ("wald", "lr", "bootstrap", "bca")
+BOUND_METHODS = ("wald", "lr", "bootstrap", "exact", "bca")
 
 #: Uncertainty methods that take no ``method=``, and why (a name, or a
 #: pattern of names).
@@ -989,7 +989,8 @@ def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
 # method that takes method= and ignores it (the mutation: its
 # check_bound_method line replaced by ``pass``) must fail it.
 def _fake_bounds(kind):
-    return np.array([0.2, 0.8]) + {"wald": 0.0, "lr": 0.01}.get(kind, 0.02)
+    offsets = {"wald": 0.0, "lr": 0.01, "bootstrap": 0.02}
+    return np.array([0.2, 0.8]) + offsets.get(kind, 0.03)
 
 
 def test_cb_method_property_fails_a_method_that_ignores_method():
@@ -999,6 +1000,7 @@ def test_cb_method_property_fails_a_method_that_ignores_method():
     problems = method_contract_problems(ignores, {"wald"}, ())
     assert any("method='lr' returned bounds" in p for p in problems)
     assert any("method='bootstrap' returned bounds" in p for p in problems)
+    assert any("method='exact' returned bounds" in p for p in problems)
     assert any("'no-such-method' returned bounds" in p for p in problems)
 
 
@@ -1075,11 +1077,11 @@ def test_cb_method_property_fails_a_refusal_naming_a_missing_method():
     def call(how):
         if how in (None, "wald"):
             return _fake_bounds("wald")
-        use = (
-            "bootstrap_cb(x)."
-            if how in ("bootstrap", "bca")
-            else "from_draws(x)."
-        )
+        use = {
+            "bootstrap": "bootstrap_cb(x).",
+            "bca": "bootstrap_cb(x).",
+            "lr": "from_draws(x).",
+        }.get(how, "method='wald' (the default).")
         raise ValueError(
             f"'method' must be 'wald'; got {how!r}. Model.cb has no such "
             "bound: it is a method of its own. Use " + use
@@ -1102,6 +1104,7 @@ BOUND_METHOD_SPELLINGS = {
     "wald": ("WALD", "Wald"),
     "lr": ("LR", "likelihood", "likelihood-ratio", "profile", "Profile"),
     "bootstrap": ("BOOTSTRAP", "Bootstrap"),
+    "exact": ("EXACT", "Exact"),
 }
 
 
@@ -1491,6 +1494,22 @@ def _percentile(spec):
     return "n_boot" in spec.kwargs
 
 
+def _beyond_an_extreme(case, spec):
+    # A Uniform's exact bounds (#1639): the estimates of its ends are the
+    # sample's extremes, which the ends lie beyond with probability 1, so
+    # the exact interval of a (b) is strictly below X(1) (above X(n)),
+    # and so are those of a quantile and of sf near an end. The MLE is
+    # outside the interval by the method's definition (DECISIONS.md, 10
+    # Dec 2026, #1639 part b); the levels, order and range are checked
+    # by the other sweeps.
+    # (Its mean, the midrange's interval, is checked.)
+    return (
+        case.name == "Uniform"
+        and spec.kwargs.get("method") == "exact"
+        and spec.method in ("param_cb", "quantile_cb", "cb")
+    )
+
+
 def _of_a_skewed_mean(case, spec):
     # A Bayesian regression's sf is the predictive, the mean of the
     # draws' sf, and its credible interval's ends are their quantiles: in
@@ -1525,7 +1544,9 @@ def _of_a_skewed_mean(case, spec):
     "case, spec",
     _bound_params(
         "cb_contains",
-        where=lambda c, s: not _percentile(s) and not _of_a_skewed_mean(c, s),
+        where=lambda c, s: not _percentile(s)
+        and not _of_a_skewed_mean(c, s)
+        and not _beyond_an_extreme(c, s),
     ),
 )
 def test_bounds_contain_the_estimate(case, spec):

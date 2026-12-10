@@ -32,6 +32,7 @@ from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
 from surpyval.recurrent.parametric.parametric_recurrence import (
     OPPOSITE_BOUND,
     ParametricRecurrenceModel,
+    exact_from_crow,
 )
 from surpyval.recurrent.serialisation import intensity_dist_by_name
 from surpyval.serialisation import (
@@ -282,7 +283,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         model's Wald bounds, :meth:`growth` and :meth:`summary` are
         computed from, so they are the fitted model's. The data are not
         kept: what needs them (a forecast of the fitted items,
-        ``method="crow"``, ``plot``, the likelihood) is refused on the
+        ``method="exact"``, ``plot``, the likelihood) is refused on the
         restored model.
 
         Examples
@@ -906,12 +907,15 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : ('wald', 'exact'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the
+            delta-method (normal-approximation) interval described above.
+            ``'exact'``, for an ``HPP`` cause, is ``x`` times the exact
+            (Garwood or chi-square) interval of its rate, as the cause's
+            own model's ``cif_cb``; it needs the data. ``'lr'`` (a
+            likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused,
+            with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -931,8 +935,18 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         >>> model.models["a"].cif_cb(60.0).round(3)
         array([1.041, 6.006])
         """
-        check_bound_method(self, "cif_cb", method)
         self._check_cause(event)
+        hpp = self.models[event].dist.name == "Homogeneous Poisson Process"
+        method = check_bound_method(
+            self,
+            "cif_cb",
+            method,
+            ("wald", "exact") if hpp else ("wald",),
+            exact="an exact cif_cb is built for an HPP cause (its rate's "
+            "interval times x)",
+        )
+        if method == "exact":
+            return self.models[event].cif_cb(x, alpha_ci, bound, "exact")
         if self._has_likelihood(event):
             return self.models[event].cif_cb(x, alpha_ci, bound)
         check_alpha_ci(alpha_ci)
@@ -974,12 +988,14 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : {'wald', 'crow'}, optional
+        method : {'wald', 'exact'}, optional
             ``"wald"`` (default): the delta method on the log of the
-            intensity. ``"crow"``: Crow's exact bounds, for a ``CrowAMSAA``
-            cause at the end of a test of the designs the single-process
-            method takes; it needs the data, so a restored model refuses
-            it.
+            intensity. ``"exact"``: Crow's exact bounds, for a
+            ``CrowAMSAA`` cause at the end of a test of the designs the
+            single-process method takes, or an ``HPP`` cause's exact
+            (Garwood or chi-square) bounds at any ``x``; it needs the
+            data, so a restored model refuses it. ``"crow"``, its old
+            name, is deprecated and will be removed in v0.34.
 
         Returns
         -------
@@ -998,12 +1014,32 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         array([0.0098, 0.1166])
         """
         self._check_cause(event)
-        method = check_bound_method(self, "iif_cb", method, ("wald", "crow"))
-        if method == "crow" or self._has_likelihood(event):
+        method = self._rate_method("iif_cb", method, event)
+        if method == "exact" or self._has_likelihood(event):
             return self.models[event].iif_cb(x, alpha_ci, bound, method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         return self._saved_cb(x, "iif", event, alpha_ci, bound)
+
+    def _rate_method(self, name: str, method: Any, event: Any) -> str:
+        """The ``method`` of ``iif_cb`` or ``mtbf_cb`` (``name``) for the
+        cause ``event``, checked: ``"wald"``, or ``"exact"`` where that
+        cause's model is a ``CrowAMSAA`` (``"crow"``, deprecated) or an
+        ``HPP``."""
+        offered: tuple[str, ...] = ("wald",)
+        if self.models[event].dist.name == "Crow-AMSAA":
+            offered = ("wald", "exact")
+            method = exact_from_crow(f"CauseSpecificNHPP.{name}", method)
+        elif self.models[event].dist.name == "Homogeneous Poisson Process":
+            offered = ("wald", "exact")
+        return check_bound_method(
+            self,
+            name,
+            method,
+            offered,
+            exact="exact bounds are built for a CrowAMSAA cause (Crow's) "
+            "and an HPP cause (chi-square)",
+        )
 
     def mtbf(self, x: ArrayLike, event: Any) -> np.ndarray:
         """
@@ -1052,7 +1088,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : {'wald', 'crow'}, optional
+        method : {'wald', 'exact'}, optional
             As :meth:`iif_cb`.
 
         Returns
@@ -1072,8 +1108,8 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         array([  8.57, 102.3 ])
         """
         self._check_cause(event)
-        method = check_bound_method(self, "mtbf_cb", method, ("wald", "crow"))
-        if method == "crow" or self._has_likelihood(event):
+        method = self._rate_method("mtbf_cb", method, event)
+        if method == "exact" or self._has_likelihood(event):
             return self.models[event].mtbf_cb(x, alpha_ci, bound, method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)

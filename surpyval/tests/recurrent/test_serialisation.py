@@ -285,9 +285,9 @@ def test_cause_specific_nhpp_restored_refuses_what_needs_the_data():
     with pytest.raises(ValueError, match="age is required"):
         restored.forecast(horizon=10.0, event="A")
     with pytest.raises(ValueError, match="requires a model fitted from data"):
-        restored.mtbf_cb(400.0, "A", method="crow")
+        restored.mtbf_cb(400.0, "A", method="exact")
     with pytest.raises(ValueError, match="requires a model fitted from data"):
-        restored.iif_cb(400.0, "A", method="crow")
+        restored.iif_cb(400.0, "A", method="exact")
     with pytest.raises(ValueError, match="restored with from_dict"):
         restored.aic()
 
@@ -425,7 +425,7 @@ def test_restored_recurrence_model_refuses_what_needs_the_data():
         with pytest.raises(ValueError, match="keeps the parameter covariance"):
             call()
     with pytest.raises(ValueError, match="requires a model fitted from data"):
-        restored.mtbf_cb([500.0], method="crow")
+        restored.mtbf_cb([500.0], method="exact")
     with pytest.raises(ValueError, match="requires a model fitted from data"):
         restored.residuals()
 

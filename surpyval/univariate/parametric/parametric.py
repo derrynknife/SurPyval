@@ -57,7 +57,7 @@ from surpyval.utils.no_maximum import (  # noqa: F401 (re-exported)
 )
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.rng import as_generator
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import axis_label, normalise_unit
 from surpyval.utils.validation import (
@@ -361,15 +361,13 @@ def _query_array(x: Any) -> Any:
     if isinstance(x, ArrayBox):
         return x
     out = onp.asarray(x)
-    if out.dtype.kind in "US":
+    if out.dtype.kind in "US" or (
+        out.dtype.kind == "O" and any(isinstance(v, str) for v in out.flat)
+    ):
         # Strings of numbers are read as the numbers, as ``fit`` reads
-        # them; numpy's "ufunc 'divide' not supported" said neither (#663).
-        try:
-            return out.astype(float)
-        except ValueError:
-            raise ValueError(
-                f"x must be numbers (or strings of numbers); got {x!r}."
-            ) from None
+        # them, and None among them as NaN (NaN in, NaN out); other text
+        # is refused naming the argument (#663, principle 2).
+        return numeric_array(out, "x")
     if out.dtype.kind == "f" and out.dtype.itemsize < 8:
         # A float32 (or float16) query is evaluated in double precision,
         # as the same numbers in float64 are; NumPy would otherwise keep
@@ -1923,8 +1921,8 @@ class Parametric(
           2002, §10.3.1). An end of a ``Uniform``'s support is not one:
           its deviance is ``n / (n - 1)`` times a :math:`\\chi^2_2`, so a
           nominal 95%, 90% or 99% interval on ``a`` or ``b`` covers 85%,
-          74% or 96%. This is a property of the method; an exact
-          interval is planned (#1639).
+          74% or 96%. This is a property of the method; on complete
+          data ``"exact"`` holds its level (below).
         - ``"bootstrap"`` -- the case bootstrap, as for ``cb``: the
           percentile interval of the parameter over ``n_boot`` refits to
           resamples of the units, drawn with replacement (Efron 1981;
@@ -1949,7 +1947,8 @@ class Parametric(
           all fall inside the estimate's, the interval never holds the
           truth. This is a property of the method: use ``"lr"`` there,
           which covers about 85% at a nominal 95% (see the ``"lr"``
-          item); an exact interval is planned (#1639).
+          item), or ``"exact"`` on complete data. Either warns that it
+          is inconsistent there.
         - ``"pivotal"`` -- for a probability-plotting fit
           (``how="MPP"``) of the Weibull, LogNormal, LogLogistic,
           Normal, Logistic, Gumbel, GumbelLEV or Exponential: the Monte
@@ -1957,6 +1956,51 @@ class Parametric(
           samples of the same size and rank pattern by the same
           regression. Exact for complete and type II censored samples,
           up to Monte Carlo error; approximate with other censoring.
+        - ``"exact"`` -- a closed-form interval that holds its level at
+          every sample size, where the data give a pivot with a known law
+          (#1639). For an ``Exponential``, a ``Rayleigh`` and a
+          ``Weibull`` fitted with its shape fixed (``fixed={"beta":
+          b}``), with ``sf(x) = exp(-(x / theta)^k)`` (``k`` 1, 2 and
+          ``b``): :math:`2 \\sum x^k / \\theta^k \\sim \\chi^2_{2r}` over
+          every unit, for complete data and type II censored data (every
+          censored unit at the ``r``-th and last failure); Epstein and
+          Sobel (1953), Lawless (2003, §3.5), Meeker and Escobar (1998,
+          §7.6). Type I censored data (every censored unit at one time
+          after the last failure) have no exact interval, and other
+          censoring, truncation and weights none built: ``"exact"``
+          raises, naming ``"lr"`` (and, for type I,
+          ``test_planning.demonstrated_mtbf``). For a ``Poisson``,
+          complete counts only: Garwood's (1936) interval of the mean,
+          from the total count, which holds at least its level. For a
+          ``Uniform``, complete data: the order-statistic pivots of its
+          quantiles, Beta(1, ``n - 1``) at its ends (see ``Uniform``).
+          For a ``Normal``, complete data: Student's t for ``mu``,
+          chi-square on ``n - 1`` for ``sigma`` (from the sample standard
+          deviation), the noncentral t for a quantile (the one-sided
+          tolerance bound) and its inverse for ``sf`` and ``ff`` (Owen
+          1968; Meeker, Hahn and Escobar 2017, ch. 4); a ``LogNormal``
+          the same on ``log x``. Their mean is their median's interval,
+          but a LogNormal's mean, which has no closed-form exact interval
+          (Land 1971), refuses; ``mrl_cb``, ``rmst_cb``, ``cs_cb`` and
+          ``cb`` on ``hf`` and ``df`` refuse too. For a ``Weibull`` with
+          both parameters estimated and a ``Gumbel``, complete or type
+          II censored data: Lawless's conditional intervals (Lawless
+          1978; Lawless 2003, §5.1.2-5.2), exact given the ancillaries
+          ``(y_i - u_hat) / b_hat`` of the extreme value distribution
+          (of ``log x`` for the Weibull), each a one-dimensional
+          quadrature; on ``param_cb``, ``quantile_cb`` and ``cb`` on
+          ``sf``, ``ff`` and ``Hf``. Type I censored data refuse (the
+          conditional interval is approximate there). The data cannot
+          say how a test stopped: survivors censored at a time a unit
+          also failed (a type I test whose last failure was logged at
+          its end) are read as type II, for every exact interval here.
+          Each
+          one-parameter family is ordered in its parameter, so ``cb`` (but on
+          ``"df"``), ``quantile_cb``, ``mean_cb``, ``mrl_cb``,
+          ``rmst_cb`` and ``cs_cb`` take ``"exact"`` too: the function
+          at the ends of the parameter's interval. A maximum-likelihood
+          fit with no offset, limited failure population, zero inflation
+          or hazard ratio only.
 
         The probability ``p`` of a ``Bernoulli``,
         ``FixedEventProbability`` or ``Binomial`` fit is bounded from its
@@ -1991,9 +2035,9 @@ class Parametric(
         bound : str, optional
             ``"two-sided"`` (the default), ``"upper"`` or ``"lower"``.
         method : str, optional
-            ``"wald"`` (the default), ``"lr"``, ``"bootstrap"``, ``"bca"``
-            or ``"pivotal"``, as above; ``"exact"`` (the default),
-            ``"wald"`` or ``"lr"`` for the probability models.
+            ``"wald"`` (the default), ``"lr"``, ``"bootstrap"``, ``"bca"``,
+            ``"pivotal"`` or ``"exact"``, as above; ``"exact"`` (the
+            default), ``"wald"`` or ``"lr"`` for the probability models.
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
             or ``"bca"``. Defaults to 200.
@@ -2035,8 +2079,14 @@ class Parametric(
             return _pivotal.param_cb_pivotal(
                 self, name, alpha_ci, bound, n_sim, random_state
             )
+        if self._is_exact("param_cb", method, bootstrap=True):
+            check_option("bound", bound, BOUNDS)
+            from . import _exact
+
+            self._resolve_param_name(name)  # (an unknown name is refused)
+            return _exact.param_cb(self, name, alpha_ci, bound)
         self._refuse_weighted_method(method, bootstrap=True)
-        if self._is_lr(method, bootstrap=True):
+        if self._is_lr("param_cb", method, bootstrap=True):
             return self._param_cb_lr(name, alpha_ci, bound)
         kind = self._boot_kind(method)
         if kind:
@@ -2699,7 +2749,7 @@ class Parametric(
             return self._qf_checked(p)
         if isinstance(p, list):
             p = onp.array(p)
-        u = onp.asarray(p, dtype=float)
+        u = numeric_array(p, "p")
         scalar = u.ndim == 0
         u = onp.atleast_1d(u)
         formula = _unchecked_qf(self.dist)
@@ -3005,7 +3055,7 @@ class Parametric(
             ``'sf'`` (the default) bounds the conditional survival,
             ``'ff'`` the conditional failure probability ``1 - cs``,
             ``'Hf'`` the cumulative hazard over the window.
-        method : ('wald', 'lr'), str, optional
+        method : ('wald', 'lr', 'exact'), str, optional
             ``"wald"`` (default) is the delta method on the log of
             :math:`\Delta H`, from its gradient in the parameters (with a
             limited failure population's and zero inflation's) and their
@@ -3015,6 +3065,9 @@ class Parametric(
             :math:`\Delta H` over the parameters' likelihood region (an
             offset's included). There is no bootstrap of it: use
             ``method='lr'``, or ``bootstrap()`` and each refit's ``cs``.
+            ``"exact"``, for the families and data of
+            :meth:`param_cb`'s ``"exact"``: the conditional survival at
+            the ends of the parameter's exact interval.
 
         Returns
         -------
@@ -3047,7 +3100,7 @@ class Parametric(
         self._refuse_hr_bound("cs_cb", method)
         self._refuse_weighted_method(method)
         # (the name is checked whether or not any bound is searched for)
-        self._is_lr(method)
+        self._is_lr("cs_cb", method)
         xs, gs = np.broadcast_arrays(
             np.asarray(x, dtype=float), np.asarray(given, dtype=float)
         )
@@ -3058,6 +3111,18 @@ class Parametric(
                 "cs_cb: a window x must be at or above 0 (the time after "
                 f"given); got {xs[xs < 0].tolist()}."
             )
+        if self._is_exact("cs_cb", method):
+            from . import _exact
+
+            def window(m: Parametric) -> Any:
+                cs = np.asarray(m.cs(xs, gs), dtype=float).reshape(shape)
+                if on == "sf":
+                    return cs
+                return -np.expm1(np.log(cs)) if on == "ff" else -np.log(cs)
+
+            return _exact.bound(
+                self, window, alpha_ci, bound, "cs_cb", rising=on == "sf"
+            )[()]
         with np.errstate(all="ignore"):
             H_end = np.asarray(self.Hf(xs + gs), dtype=float).reshape(-1)
             H_start = np.asarray(self.Hf(gs), dtype=float).reshape(-1)
@@ -3072,7 +3137,7 @@ class Parametric(
             side = "upper" if bound == "lower" else "lower"
         if inside.any():
             xi, gi = xs[inside], gs[inside]
-            if self._is_lr(method):
+            if self._is_lr("cs_cb", method):
                 found = self._cs_cb_lr(xi, gi, alpha_ci, side)
             else:
                 found = self._cs_cb_wald(xi, gi, alpha_ci, side)
@@ -3724,7 +3789,7 @@ class Parametric(
             Defaults to two-sided.
         alpha_ci : scalar, optional
             The level of significance at which the bound will be computed.
-        method : ('wald', 'lr', 'bootstrap', 'bca', 'pivotal'), str, optional
+        method : str, optional
             ``"wald"`` (default) propagates the parameter covariance through
             the ``on`` function by the delta method. In a tail the data
             barely reach (left-truncated, or heavily censored) it can be
@@ -3796,6 +3861,10 @@ class Parametric(
             Modelling`, "Bounds for a probability-plotting fit").
             It bounds ``sf``, ``ff`` and ``Hf`` (one band, the inverse of
             ``quantile_cb``'s), not ``hf`` or ``df``.
+            ``"exact"``, for the families and data of
+            :meth:`param_cb`'s ``"exact"``: the function at the ends of
+            the parameter's exact interval, on ``sf``, ``ff``, ``Hf`` and
+            ``hf``, which are monotone in it; not on ``df``, which is not.
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
             or ``"bca"``. Defaults to 200.
@@ -3842,6 +3911,9 @@ class Parametric(
         if self.method != "MLE":
             raise self._no_bounds_error()
         self._refuse_probability_model("cb")
+        if self._is_exact("cb", method, bootstrap=True):
+            check_option("bound", bound, BOUNDS)
+            return self._cb_exact(t, on, alpha_ci, bound)
         # Checked up front, as param_cb does: an unrecognised value (say
         # 'both') used to fall through to the lower-bound branch and
         # return one bound as if it were what was asked for.
@@ -3851,7 +3923,7 @@ class Parametric(
             return np.empty((0, 2) if bound == "two-sided" else (0,))
 
         self._refuse_weighted_method(method, bootstrap=True)
-        if self._is_lr(method, bootstrap=True):
+        if self._is_lr("cb", method, bootstrap=True):
             return self._cb_lr(t, on, alpha_ci, bound)
         kind = self._boot_kind(method)
         if kind:
@@ -3922,7 +3994,7 @@ class Parametric(
         bound : ('two-sided', 'upper', 'lower'), str, optional
             Compute either the two-sided, upper or lower confidence bound(s).
             Defaults to two-sided.
-        method : ('wald', 'lr', 'bootstrap', 'bca', 'pivotal'), str, optional
+        method : str, optional
             ``"wald"`` (default) is the delta method on the log of the
             quantile above the support's start (``log t_p`` for a lifetime,
             ``log(t_p - gamma)`` with an offset; the quantile itself for a
@@ -3962,6 +4034,9 @@ class Parametric(
             regression; exact for complete and type II censored samples,
             up to Monte Carlo error (see :doc:`/Parametric SurPyval
             Modelling`, "Bounds for a probability-plotting fit").
+            ``"exact"``, for the families and data of
+            :meth:`param_cb`'s ``"exact"``: the quantile at the ends of
+            the parameter's exact interval.
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
             or ``"bca"``. Defaults to 200.
@@ -4046,10 +4121,14 @@ class Parametric(
         kind = self._boot_kind(method)
         if self.dist.discrete and not kind:
             self._refuse_weighted_method(method)
-            self._is_lr(method, bootstrap=True)  # checks the name
+            if self._is_exact("quantile_cb", method):
+                return self._quantile_cb_exact(probs, alpha_ci, bound)
+            self._is_lr("quantile_cb", method)  # checks the name
             return self._quantile_cb_discrete(probs, alpha_ci, bound, method)
         self._refuse_weighted_method(method, bootstrap=True)
-        if self._is_lr(method, bootstrap=True):
+        if self._is_exact("quantile_cb", method, bootstrap=True):
+            return self._quantile_cb_exact(probs, alpha_ci, bound)
+        if self._is_lr("quantile_cb", method, bootstrap=True):
             return self._lr_summary("qf", probs, alpha_ci, bound)
         if kind:
             from . import _bootstrap
@@ -4085,7 +4164,7 @@ class Parametric(
         bound : ('two-sided', 'upper', 'lower'), str, optional
             Compute either the two-sided, upper or lower confidence bound(s).
             Defaults to two-sided.
-        method : ('wald', 'lr'), str, optional
+        method : ('wald', 'lr', 'exact'), str, optional
             ``"wald"`` (default) is the delta method on the log of the mean
             above the support's start (on the mean itself for a
             distribution on the whole line); ``"lr"`` is the
@@ -4096,6 +4175,9 @@ class Parametric(
             ``inf``). There is no bootstrap of it: use ``method='lr'``,
             or ``bootstrap()`` and the percentiles of each refit's
             ``mean()``.
+            ``"exact"``, for the families and data of
+            :meth:`param_cb`'s ``"exact"``: the mean at the ends of the
+            parameter's exact interval.
             Where the mean has a pole in the parameters, the Wald upper
             bound is short: the estimate of the mean is skewed to the
             right, and a symmetric interval on its log does not follow it.
@@ -4136,14 +4218,18 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         self._check_summary_cb(alpha_ci, bound, "mean_cb")
         self._refuse_bootstrap_summary("mean_cb", method, "mean()")
+        if self._is_exact("mean_cb", method):
+            from . import _exact
+
+            return _exact.mean_cb(self, alpha_ci, bound)
         # (the name is checked before the infinite mean returns)
-        self._is_lr(method)
+        self._is_lr("mean_cb", method)
         if self.lfp_p < 1:
             # A fraction 1 - p never fails: E[T] is infinite (#404).
             inf = np.inf
             return np.array([inf, inf]) if bound == "two-sided" else inf
         self._refuse_weighted_method(method)
-        if self._is_lr(method):
+        if self._is_lr("mean_cb", method):
             out = self._lr_summary("mean", [None], alpha_ci, bound)
             return out[0]
         ctx = self._cb_context()
@@ -4254,7 +4340,7 @@ class Parametric(
         bound : ('two-sided', 'upper', 'lower'), str, optional
             Compute either the two-sided, upper or lower confidence bound(s).
             Defaults to two-sided.
-        method : ('wald', 'lr', 'bootstrap', 'bca'), str, optional
+        method : ('wald', 'lr', 'bootstrap', 'bca', 'exact'), str, optional
             ``"wald"`` (default) is the delta method on the log of the mean
             residual life, which is positive; ``"lr"`` is the
             likelihood-ratio bound, the extreme of ``mrl(x)`` over the
@@ -4263,6 +4349,9 @@ class Parametric(
             and BCa intervals of the refits' ``mrl(x)``, as for
             :meth:`cb`, which include an offset's uncertainty (the Wald
             bound holds it at its estimate, with a warning).
+            ``"exact"``, for the families and data of
+            :meth:`param_cb`'s ``"exact"``: ``mrl(x)`` at the ends of the
+            parameter's exact interval.
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
             or ``"bca"``. Defaults to 200.
@@ -4293,8 +4382,14 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         self._check_summary_cb(alpha_ci, bound, "mrl_cb")
         # (the name is checked whether or not any bound is finite)
-        self._is_lr(method, bootstrap=True)
+        self._is_lr("mrl_cb", method, bootstrap=True)
         t = np.atleast_1d(np.asarray(x, dtype=float))
+        if self._is_exact("mrl_cb", method, bootstrap=True):
+            from . import _exact
+
+            return _exact.bound(
+                self, lambda m: m.mrl(t), alpha_ci, bound, "mrl_cb"
+            )
         value = np.asarray(self.mrl(t), dtype=float)
         out = np.repeat(value[:, None], 2 if bound == "two-sided" else 1, 1)
         ok = np.isfinite(value)
@@ -4306,7 +4401,7 @@ class Parametric(
                 (_LN_TINY, _LN_MAX),
             )
             self._refuse_weighted_method(method, bootstrap=True)
-            if self._is_lr(method, bootstrap=True):
+            if self._is_lr("mrl_cb", method, bootstrap=True):
                 found = self._lr_summary(
                     "mrl", t[ok], alpha_ci, bound, scale=log_scale
                 )
@@ -4586,7 +4681,7 @@ class Parametric(
         bound : ('two-sided', 'upper', 'lower'), str, optional
             Compute either the two-sided, upper or lower confidence bound(s).
             Defaults to two-sided.
-        method : ('wald', 'lr', 'bootstrap', 'bca'), str, optional
+        method : ('wald', 'lr', 'bootstrap', 'bca', 'exact'), str, optional
             ``"wald"`` (default) is the delta method on the logit of
             ``rmst / tau``, which keeps the bounds in ``(0, tau)``;
             ``"lr"`` the likelihood-ratio bound, the extreme of the RMST
@@ -4597,6 +4692,9 @@ class Parametric(
             and BCa intervals of the refits' RMST, as for :meth:`cb`,
             which include an offset's uncertainty (the Wald bound holds
             it at its estimate, with a warning).
+            ``"exact"``, for the families and data of
+            :meth:`param_cb`'s ``"exact"``: the RMST at the ends of the
+            parameter's exact interval.
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
             or ``"bca"``. Defaults to 200.
@@ -4627,8 +4725,14 @@ class Parametric(
         if tau is None:
             tau = self._rmst_default_tau("rmst_cb")
         t = self._rmst_taus(tau, "rmst_cb")
+        if self._is_exact("rmst_cb", method, bootstrap=True):
+            from . import _exact
+
+            return _exact.bound(
+                self, lambda m: m._rmst_values(t), alpha_ci, bound, "rmst_cb"
+            )
         self._refuse_weighted_method(method, bootstrap=True)
-        if self._is_lr(method, bootstrap=True):
+        if self._is_lr("rmst_cb", method, bootstrap=True):
             out = onp.full((t.size, 2 if bound == "two-sided" else 1), 0.0)
             for i, tau_i in enumerate(t):
                 if onp.isnan(tau_i):
@@ -4858,29 +4962,69 @@ class Parametric(
         probability-plotting fit (``_pivotal``)."""
         return isinstance(method, str) and method.lower() == "pivotal"
 
-    @staticmethod
-    def _is_lr(method: str, bootstrap: bool = False) -> bool:
-        """Whether ``method`` asks for the likelihood-ratio bound;
-        ``"wald"`` (and, where the caller has it, ``"bootstrap"``) is not,
-        and anything else is refused."""
-        m = str(method or "wald").lower()
-        if m in ("lr", "likelihood", "likelihood-ratio", "profile"):
-            return True
-        if m in ("bootstrap", "bca") and bootstrap:
-            return False
-        if m != "wald":
-            check_option(
-                "method",
-                method,
-                (
-                    ("wald", "lr", "bootstrap", "bca")
-                    if bootstrap
-                    else ("wald", "lr")
-                ),
-                "Case does not matter, and 'likelihood', "
-                "'likelihood-ratio' and 'profile' also mean 'lr'.",
-            )
-        return False
+    def _is_lr(self, name: str, method: Any, bootstrap: bool = False) -> bool:
+        """Whether ``method`` asks the bound method ``name`` for the
+        likelihood-ratio bound; ``"wald"`` (and, where the caller has it,
+        ``"bootstrap"``, and where the family has it, ``"exact"``) is not,
+        and anything else is refused by
+        :func:`~surpyval.utils.validation.check_bound_method`."""
+        return self._bound_kind(name, method, bootstrap) == "lr"
+
+    def _is_exact(
+        self, name: str, method: Any, bootstrap: bool = False
+    ) -> bool:
+        """Whether ``method`` asks the bound method ``name`` for the
+        exact interval (:mod:`._exact`), checked as :meth:`_is_lr`."""
+        return self._bound_kind(name, method, bootstrap) == "exact"
+
+    def _bound_kind(
+        self, name: str, method: Any, bootstrap: bool = False
+    ) -> str:
+        """``method`` as :func:`check_bound_method` reads it, for the
+        bound method ``name``."""
+        from . import _exact
+
+        offered: tuple[str, ...] = ("wald", "lr")
+        if bootstrap:
+            offered += ("bootstrap", "bca")
+        if _exact.offers(self):
+            offered += ("exact",)
+        # (the alternative an 'exact' refusal names is one this fit has)
+        why = _exact.refusal(self)
+        exact: Any = why
+        if self.dist.name == "Uniform":
+            use = "method='lr' (a Uniform has no Wald bounds)"
+            exact = (why, use)
+        elif self.method == "MPP" and bootstrap:
+            use = "method='bootstrap' (a probability-plotting fit has no "
+            use += "Wald bounds)"
+            exact = (why, use)
+        elif self.dist.name in _exact.FAMILIES and (
+            self.data is None or self.method != "MLE"
+        ):
+            exact = (why, "a maximum-likelihood fit to the data, fit(x)")
+        return check_bound_method(
+            str(self.dist.name), name, method, offered, exact=exact
+        )
+
+    def _quantile_cb_exact(
+        self, probs: npt.NDArray, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """``quantile_cb(method="exact")``: the quantile at the ends of
+        the parameter's exact interval (:mod:`._exact`)."""
+        from . import _exact
+
+        return _exact.quantile_cb(self, probs, alpha_ci, bound)
+
+    def _cb_exact(
+        self, t: npt.NDArray, on: str, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """``cb(method="exact")`` (:mod:`._exact`)."""
+        from . import _exact
+
+        if on not in CB_ON and on not in ("F", "R"):
+            raise option_error("on", on, CB_ON)
+        return _exact.cb(self, t, on, alpha_ci, bound)
 
     def _warn_offset_wald(self, what: str) -> None:
         """Warn that an offset model's Wald bound holds the offset at its
@@ -4973,10 +5117,20 @@ class Parametric(
             # Not the bootstrap: every refit's ends are inside the
             # estimate's, so its percentile intervals on them stop at
             # the estimate and never hold the truth (#1585).
-            use = (
-                "method='lr' (the likelihood-ratio bound, on every "
-                "bound; on a Uniform it covers less than its level, "
-                "about 83 to 85% at a nominal 95%)"
+            return ValueError(
+                "A Uniform has no parameter covariance, and no Wald bound "
+                "(method='wald', the default): "
+                "it is a non-regular family, whose parameters are the ends "
+                "of its support, and its likelihood is largest at the "
+                "sample's extremes, where it has no derivative, so there is "
+                "no Fisher information to give a standard error (Cox and "
+                "Hinkley 1974, section 9.2). Use method='lr' (on every "
+                "bound; Wilks' limit fails at a support end, so it covers "
+                "less than its level, about 83 to 85% at a nominal 95%) or, "
+                "on complete data, "
+                "method='exact' (the order-statistic interval, which holds "
+                "its level; on param_cb, cb on sf, ff and Hf, quantile_cb "
+                "and mean_cb, with no parameter fixed)."
             )
         else:
             use = "method='lr' (the likelihood-ratio bound, on every bound)"
@@ -5134,7 +5288,7 @@ class Parametric(
         start = float(getattr(self.dist, "support", (0, np.inf))[0])
         start = 0.0 if not np.isfinite(start) else start
         self._refuse_weighted_method(method)
-        lr = self._is_lr(method)
+        lr = self._is_lr("quantile_cb", method)
         ctx = None if lr else self._cb_context()
 
         def band_ends(ks: npt.NDArray, end: str) -> npt.NDArray:

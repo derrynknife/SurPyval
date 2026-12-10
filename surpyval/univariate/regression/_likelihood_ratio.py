@@ -33,7 +33,12 @@ from surpyval._likelihood_ratio.search import (
     warn_unsettled,
 )
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
-from surpyval.utils.validation import BOUNDS, CB_ON, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    CB_ON,
+    check_bound_method,
+    check_option,
+)
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 if TYPE_CHECKING:
@@ -58,34 +63,13 @@ _LR_WALK_STEPS = 60
 LR_NAMES = ("lr", "likelihood", "likelihood-ratio", "profile")
 
 
-def is_lr(method: str | None) -> bool:
-    """Whether ``method`` asks for the likelihood-ratio bounds: ``"lr"``
-    or one of its aliases; ``"wald"`` is the other option (and ``None``,
-    the default, means it, #655), and anything else is refused."""
-    if method is None:
-        return False
-    m = str(method).lower()
-    if m in LR_NAMES:
-        return True
-    if m != "wald":
-        note = (
-            "Case does not matter, and 'likelihood', 'likelihood-ratio' "
-            "and 'profile' also mean 'lr'."
-        )
-        if m in ("bootstrap", "bca"):
-            from surpyval.utils.validation import BCA_OFFERED
-
-            where = (
-                f" (method='bca' is offered by {BCA_OFFERED})"
-                if m == "bca"
-                else ""
-            )
-            note = (
-                "This bound has no bootstrap: one is not built for "
-                f"it{where}. Use method='wald' (the default) or method='lr'."
-            )
-        check_option("method", method, ("wald", "lr"), note)
-    return False
+def is_lr(owner: Any, name: str, method: str | None) -> bool:
+    """Whether ``method`` asks ``owner``'s bound method ``name`` for the
+    likelihood-ratio bounds: ``"lr"`` or one of its aliases; ``"wald"`` is
+    the other option (and ``None``, the default, means it, #655), and
+    anything else is refused by
+    :func:`~surpyval.utils.validation.check_bound_method`."""
+    return check_bound_method(owner, name, method, ("wald", "lr")) == "lr"
 
 
 class RegionProblem(LikelihoodProblem):

@@ -19,6 +19,7 @@ import numpy.typing as npt
 from surpyval.multistate.transitions import TransitionMatrix
 from surpyval.univariate.competing_risks.labels import ordered_labels
 from surpyval.utils.data_formats import missing_events
+from surpyval.utils.shapes import numeric_array
 
 
 @dataclass
@@ -92,7 +93,7 @@ def _exit_times(
 ) -> tuple[npt.NDArray | None, npt.NDArray]:
     """``(xl, x)``: the exit times, and the left ends of interval-censored
     moves (``None`` where ``x`` is one column)."""
-    x = np.asarray(x, dtype=float)
+    x = numeric_array(x, "x")
     xl = None
     if x.ndim == 2 and x.shape[1] == 2 and intervals:
         xl, x = x[:, 0].copy(), x[:, 1].copy()
@@ -150,7 +151,7 @@ def _check_intervals(
     if np.any(xl > x):
         k = int(np.flatnonzero(xl > x)[0])
         raise ValueError(
-            f"Row {k} has xl = {xl[k]:g} above xr = {x[k]:g}: an "
+            f"Row {k} of 'x' has xl = {xl[k]:g} above xr = {x[k]:g}: an "
             "interval-censored move lies in (xl, xr], so xl <= xr."
         )
     wide = (xl < x) & censored
@@ -237,6 +238,12 @@ def check_spells(
         if np.any(~np.isfinite(n_arr)) or np.any(n_arr <= 0):
             raise ValueError(
                 "'n' (the counts) must be positive and finite numbers."
+            )
+        if np.any(n_arr != np.floor(n_arr)):
+            # (Conventions: a count, not a weight; 1.5 rows were fitted)
+            raise ValueError(
+                "'n' (the counts) must be whole numbers: a count is the "
+                "number of identical rows, not a weight."
             )
 
     same = np.array(

@@ -798,6 +798,18 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=20700,
         job_timeout=355,
     ),
+    # The panel multi-state model with a way back, in a design that fits
+    # a runner (#1599): 60 fits of 600 units, four at a time, each about
+    # 10 minutes and under 2 GB measured locally: about 2.5 hours. Not
+    # yet timed on a runner, so the limits are near GitHub's six hours.
+    Group(
+        "panel-multistate-cycles",
+        (_c("test_coverage_multistate_panel_cycles_identified.py"),),
+        workers="0",
+        pool="4",
+        test_timeout=20700,
+        job_timeout=355,
+    ),
     # The calibration-marked tests elsewhere in the suite, which no job
     # ran before: 13 tests, of which 12 passed in 100 minutes on one busy
     # local core (2 December 2026), the four-dimension joint fleet's still
@@ -850,14 +862,17 @@ def _file(test: str) -> str:
     return test.split("::")[0]
 
 
-#: Studies no hosted runner can run, so in no group: they are run by hand
+#: Studies no hosted runner can run, or a failed design kept as it was
+#: beside the one that replaced it, so in no group: they are run by hand
 #: (``python -m pytest --run-calibration <file>`` on a machine large
 #: enough) and are a known gap of the release run (DECISIONS.md, 7 Dec
-#: 2026). The panel multi-state model with a way back (bound 3): each of
-#: its 100 fits takes over 25 minutes and 5 to 7 GB, so two at once ran
-#: out of the runner's 16 GB (the weekly run of 5 December and the 0.32
-#: release run, twice) and one at a time would take about two days, past
-#: GitHub's six hours for a job.
+#: 2026). The panel multi-state model with a way back (bound 3), its
+#: first design (``N = 150``): it did not fit a runner (each fit took over
+#: 25 minutes and 5 to 7 GB then; 383 s and 2.6 GB on one thread on 9
+#: Dec 2026, DECISIONS.md) and it fails (ill -> dead not identified),
+#: so it is kept as it was and run by hand only (DECISIONS.md, 10 Dec
+#: 2026). The design that
+#: replaces it in the release run is the ``panel-multistate-cycles`` group.
 BY_HAND: tuple[str, ...] = (_c("test_coverage_multistate_panel_cycles.py"),)
 
 

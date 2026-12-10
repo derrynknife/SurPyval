@@ -69,14 +69,15 @@ def hazard_steps(
     the next float after the last time. A time strictly after the last
     baseline time therefore reads 0, where ``Hf`` is flat: the fit adds no
     hazard where it has no data (#1623). At the last time itself it is
-    still that time's increment. A nan baseline (a missing stratum) stays
-    nan.
+    still that time's increment, ``inf`` where the baseline survival falls
+    to 0 there. A nan baseline (a missing stratum) stays nan.
     """
     bx = onp.asarray(bx, dtype=float)
     h0 = onp.asarray(h0, dtype=float)
-    after = onp.nextafter(bx[-1:], onp.inf)
-    return onp.append(bx, after), onp.concatenate(
-        [h0, 0.0 * h0[..., -1:]], axis=-1
+    last = h0[..., -1:]
+    after = onp.where(onp.isnan(last), onp.nan, 0.0)
+    return onp.append(bx, onp.nextafter(bx[-1:], onp.inf)), onp.concatenate(
+        [h0, after], axis=-1
     )
 
 

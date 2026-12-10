@@ -2490,8 +2490,10 @@ corrected, and the coverage studies record them
   2 (Smith, 1985). A Uniform's end has a deviance of ``n / (n - 1)`` times a
   :math:`\chi^2_2`, so its likelihood-ratio bounds on ``a`` and ``b`` cover 85%
   at a nominal 95% (74% at 90%, 96% at 99%). Its bootstrap (percentile or
-  BCa) never holds an end (Bickel and Freedman, 1981): use ``method='lr'``, at the level
-  above. An exact interval is planned (#1639).
+  BCa) never holds an end, and undercovers even at the median, at any
+  sample size (Bickel and Freedman, 1981), and warns so: use
+  ``method='lr'``, at the level above; on complete data ``method='exact'``
+  (the order-statistic interval) holds its level.
 - *A Beta4's parameters.* Its ends are regular only for shapes above 2, and the
   Wald bounds on its four parameters covered 0.68 to 0.83 at shapes 2 and 3,
   n = 200, while those on its functions held (0.90 to 0.96). Use those.

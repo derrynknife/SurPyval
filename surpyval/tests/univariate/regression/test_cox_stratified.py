@@ -476,6 +476,47 @@ def test_285_stratified_random_draws_from_the_stratum():
     assert np.isnan(model.random(2, [[0.5]], stratum=np.nan)[0]).all()
 
 
+@pytest.mark.parametrize("name", ["c", "n", "tl"])
+def test_issue_1602_stratified_cox_refuses_a_short_array_naming_it(name):
+    # The per-stratum split indexed it with a mask of the rows: a bare
+    # IndexError.
+    import surpyval as sp
+
+    x = np.arange(1.0, 13.0)
+    Z = np.linspace(-1.0, 1.0, 12)[:, None] ** 2
+    strata = np.repeat(["a", "b"], 6)
+    short = {"c": np.zeros(11), "n": np.ones(11), "tl": np.zeros(11)}[name]
+    with pytest.raises(ValueError, match=f"'{name}' must be the same length"):
+        sp.CoxPH.fit(x, Z, strata=strata, **{name: short})
+
+
+def test_issue_1602_stratified_cox_takes_scalar_c_n_and_tl():
+    # A scalar n=1 or tl=0, valid for every fit, was the per-stratum
+    # boolean mask's bare IndexError with strata.
+    import warnings
+
+    import numpy as np
+
+    import surpyval as sp
+
+    rng = np.random.default_rng(1602)
+    x = rng.weibull(2.0, 40) * 10.0
+    Z = rng.normal(size=(40, 1))
+    c = (rng.random(40) < 0.2).astype(int)
+    s = np.repeat([0, 1], 20)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        base = sp.CoxPH.fit(x, Z, c, strata=s).params
+        for kwargs in (dict(n=1), dict(tl=0.0)):
+            np.testing.assert_array_equal(
+                sp.CoxPH.fit(x, Z, c, strata=s, **kwargs).params, base
+            )
+        np.testing.assert_array_equal(
+            sp.CoxPH.fit(x, Z, 0, strata=s).params,
+            sp.CoxPH.fit(x, Z, np.zeros(40, dtype=int), strata=s).params,
+        )
+
+
 def _one_stratum_without_events(seed=20261209):
     """60 units: rows 0-39 in stratum "A", rows 40-59 in "B", every unit
     of "B" censored."""

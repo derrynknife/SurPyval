@@ -763,7 +763,7 @@ class RestrictedMeanMixin:
         from ._inference import check_robust_request
 
         check_alpha_ci(alpha_ci)
-        method = bound_method(method, bca=True)
+        method = bound_method(self, "rmst_cb", method, bca=True)
         if method == "lr":
             raise ValueError(
                 "rmst_cb has no likelihood-ratio bound for a regression "
@@ -987,7 +987,7 @@ class RestrictedMeanMixin:
         from ._inference import check_robust_request
 
         check_alpha_ci(alpha_ci)
-        method = bound_method(method, bca=True)
+        method = bound_method(self, "mean_cb", method, bca=True)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         self._check_inference()
@@ -1372,7 +1372,7 @@ class ConditionalBoundsMixin:
         from ._inference import check_robust_request
 
         check_alpha_ci(alpha_ci)
-        method = bound_method(method, bca=True)
+        method = bound_method(self, "cs_cb", method, bca=True)
         check_option("on", on, ("sf", "ff", "Hf"))
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)

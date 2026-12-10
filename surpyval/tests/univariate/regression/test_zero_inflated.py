@@ -547,3 +547,15 @@ def test_refusals():
         "WeibullZeroInflated: zero-inflated regression fitter "
         "(Weibull latency)"
     )
+
+
+def test_issue_1602_a_time_below_zero_names_x():
+    import numpy as np
+    import pytest
+
+    import surpyval as sp
+
+    x = np.r_[-1.0, np.linspace(1.0, 9.0, 11)]
+    Z = np.linspace(-1.0, 1.0, 12)[:, None]
+    with pytest.raises(ValueError, match="of 'x' have a time below 0"):
+        sp.WeibullZeroInflated.fit(x, Z)

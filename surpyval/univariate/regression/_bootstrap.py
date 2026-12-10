@@ -46,37 +46,24 @@ from surpyval._bootstrap import (
     percentile_interval,
 )
 from surpyval.utils.no_maximum import quiet_maximum_warnings
-from surpyval.utils.validation import check_option
+from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
-from ._likelihood_ratio import LR_NAMES
 from ._prediction import times_at_hazard
 
 __all__ = ["REFIT_ERRORS", "check_n_boot"]
 
 
-def bound_method(method: str | None, bca: bool = False) -> str:
-    """The bound ``method`` asks for: ``"wald"``, ``"lr"`` (or one of
-    its aliases), ``"bootstrap"`` (the percentile interval), and
-    ``"bca"`` where the caller offers it (``bca=True``); anything else is
-    refused. Case does not matter, and ``None`` is the default,
-    ``"wald"``, as for the univariate models (#655)."""
-    if method is None:
-        return "wald"
-    m = str(method).lower()
-    if m in LR_NAMES:
-        return "lr"
+def bound_method(
+    owner: Any, name: str, method: str | None, bca: bool = False
+) -> str:
+    """The bound ``method`` asks ``owner``'s bound method ``name`` for:
+    ``"wald"`` (the default, ``None``, #655), ``"lr"`` (or one of its
+    aliases), ``"bootstrap"`` (the percentile interval), and ``"bca"``
+    where the caller offers it (``bca=True``), read and refused by
+    :func:`~surpyval.utils.validation.check_bound_method`."""
     offered = ("wald", "lr", "bootstrap") + (("bca",) if bca else ())
-    if m in offered:
-        return m
-    check_option(
-        "method",
-        method,
-        offered,
-        "Case does not matter, and 'likelihood', 'likelihood-ratio' and "
-        "'profile' also mean 'lr'.",
-    )
-    return m  # pragma: no cover (check_option raised)
+    return check_bound_method(owner, name, method, offered)
 
 
 @dataclass

@@ -303,8 +303,8 @@ def _zero_inflated_rows(
     if onp.any(negative):
         raise ValueError(
             "A zero-inflated regression is of lifetimes, which start at 0; "
-            "{} row(s) have a time below 0. Measure the times from when "
-            "each unit was put in service.".format(int(onp.sum(negative)))
+            "{} row(s) of 'x' have a time below 0. Measure the times from "
+            "when each unit was put in service.".format(int(onp.sum(negative)))
         )
     lo, hi = lo.copy(), hi.copy()
     from_zero = (c == 2) & (lo <= 0)

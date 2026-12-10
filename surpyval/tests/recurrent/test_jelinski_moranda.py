@@ -359,3 +359,15 @@ def test_data_refusals():
     with pytest.raises(ValueError, match="one value for each"):
         JelinskiMoranda.fit([1.0, 2.0, 5.0], c=[0, 1])
     assert repr(JelinskiMoranda) == "JelinskiMoranda: fault-count model fitter"
+
+
+def test_issue_1602_text_names_x_at_the_fit_and_in_a_query():
+    # numpy's bare "could not convert string to float: 'a'"
+    from surpyval.recurrent import JelinskiMoranda
+
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        JelinskiMoranda.fit(np.array(["a", 2.0, 3.0], dtype=object))
+    model = JelinskiMoranda.from_params([20, 0.01])
+    for name in ("cif", "iif"):
+        with pytest.raises(ValueError, match="'x' must be numbers"):
+            getattr(model, name)(np.array(["a"], dtype=object))

@@ -124,7 +124,7 @@ def test_multistart_keeps_a_start_that_hit_the_evaluation_cap():
 
 def test_renewal_rejects_unknown_kijima_type():
     x = np.array([1, 2, 3, 4, 4.5, 5, 5.5, 5.7, 6])
-    with pytest.raises(ValueError, match="'kijima_type' must be one of"):
+    with pytest.raises(ValueError, match="'kijima' must be one of"):
         GeneralizedRenewal.fit(x, kijima="iii")
 
 

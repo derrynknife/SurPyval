@@ -52,6 +52,7 @@ from surpyval.utils.no_maximum import (
     warn_unverified,
 )
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -596,7 +597,7 @@ class LittlewoodVerrallModel(SerialisableMixin):
         >>> model.next_failure_sf([0.0, 26.0, 260.0]).round(4)
         array([1.    , 0.2963, 0.0046])
         """
-        values = np.asarray(x, dtype=float)
+        values = numeric_array(x, "x")
         if np.any(values < 0):
             raise ValueError(
                 "x is time ahead of now, so it cannot be negative; got "
@@ -862,6 +863,10 @@ class LittlewoodVerrallModel(SerialisableMixin):
             ),
             bca=(
                 f"method='bca' is offered by {BCA_OFFERED}",
+                "method='wald', or method='lr' for alpha (its default)",
+            ),
+            exact=(
+                "no closed-form (exact) interval is built for it",
                 "method='wald', or method='lr' for alpha (its default)",
             ),
         )

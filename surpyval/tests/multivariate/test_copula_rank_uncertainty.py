@@ -287,8 +287,14 @@ def test_bootstrap_needs_data(fits):
     for bad in (1, 0, 2.5, True):
         with pytest.raises(ValueError, match="'n_boot'"):
             model.param_cb("theta", method="bootstrap", n_boot=bad)
-    with pytest.raises(ValueError, match="'method'"):
-        model.covariance(method="wald")
+    # "wald" names the default, the covariance of the fit; the other kinds
+    # are refused by name, saying why and what to use.
+    np.testing.assert_array_equal(
+        model.covariance(method="Wald"), model.covariance()
+    )
+    for kind in ("lr", "exact"):
+        with pytest.raises(ValueError, match=r"\.covariance has no"):
+            model.covariance(method=kind)
 
 
 # -- the case bootstrap ---------------------------------------------------

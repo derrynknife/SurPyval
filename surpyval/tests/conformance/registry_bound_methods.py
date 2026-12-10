@@ -3,8 +3,8 @@ sweeps (see ``registry.py`` and ``test_options.py``, property
 ``cb_method``).
 
 Every bound method takes ``method=``, and each of ``"wald"``, ``"lr"``,
-``"bootstrap"`` and ``"bca"`` (the BCa bootstrap interval) is offered or
-refused by name. A kind a case's
+``"bootstrap"``, ``"exact"`` and ``"bca"`` (the BCa bootstrap interval) is
+offered or refused by name. A kind a case's
 ``Bound``s sweep is offered. A kind listed here is offered too, but not
 swept on that case: the sweep runs on a representative of the family
 (the registry's choice, for cost). Every other kind must be refused.
