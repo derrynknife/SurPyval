@@ -502,6 +502,8 @@ def test_issue_1628_hf_is_zero_after_a_last_failure():
 
 
 def test_issue_1628_hf_is_zero_after_a_last_censoring():
+    # A guard, not the regression test: with a censored last time the
+    # last jump is 0, so hf was already 0 after it before #1628.
     x, Z = _issue_1628_data()
     c = (x > 12).astype(int)
     with warnings.catch_warnings():
