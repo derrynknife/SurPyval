@@ -240,42 +240,33 @@ def check_reference(
 # The same posterior in another unit (the always-reweighted families)
 # ---------------------------------------------------------------------------
 #: The tolerance of a credible interval's end between the same fit in
-#: two units, for the families whose draws are always reweighted: such
-#: an end is a weighted quantile of the draws, and the smoothing of the
-#: importance weights gives the largest ones their values by rank, so
-#: two draws with nearly tied ratios can swap weights when the peak
-#: search stops 1e-7 away. (The rule of 7 Dec 2026, DECISIONS.md: 1e-5
-#: on what is not a weighted quantile, 1e-4 on what is, and the
-#: mechanism asserted by :func:`same_reweighting`.)
+#: two units, for the families whose draws are always reweighted: 1e-5,
+#: as everything else compared. Restored 9 Dec 2026 (the maintainer's
+#: decision, DECISIONS.md); the failing case xfails with its numbers.
+#: The history: 1e-5 was the rule written before the first run; on 7 Dec
+#: 2026 it was restated as 1e-4 after one end (a weighted quantile of
+#: the draws, whose smoothed weights are set by rank) was 3.85e-5 off,
+#: and that restatement is withdrawn.
 ENDS = 1e-5
 
 
 def same_reweighting(got: Any, ref: Any) -> None:
     """The reweighting itself is the same in both fits: the same number
     of draws outside the model (where the family counts them), the same
-    weights once sorted (two nearly tied draws may have swapped theirs)
-    and the same Pareto k.
+    weights once sorted (two nearly tied draws may have swapped theirs),
+    each to 1e-5 of itself, and the same Pareto k to 1e-5.
 
-    The sorted, normalised weights are compared by their total
-    variation, ``0.5 * sum|a - b| <= 1e-6``: the measure a summary
-    sees, since no weighted mean of a quantity bounded in [0, 1] can
-    differ by more than it between the two sets of weights.
-
-    This measure was restated twice after results (the coordinating
-    session's decisions, 7 Dec 2026; proposed, it awaits the
-    maintainer: ``DECISIONS.md``). As first written the comparison was
-    relative to each weight (``rtol=1e-5``), and it failed on 1 of 1,022
-    weights of the univariate Royston-Parmar fit at times multiplied by
-    0.001 (seed 470800): the smallest weight, 3.980439e-09 against
-    3.980719e-09, 7.0e-5 of itself and 2.8e-13 absolute, a draw far in
-    the normal's tail whose weight is 4e-6 of the mean weight and counts
-    for nothing. The second form, ``max|a - b| <= 1e-5 * mean(b)``,
-    failed for the same fit at times multiplied by 1000: 1.71e-5 of the
-    mean weight, at a weight 4.1 times the mean that differs by 4.2e-6
-    of itself. Over the 19 variants of these tests (Royston-Parmar
-    univariate, proportional hazards and odds, frailty; the unit of
-    time, a covariate's unit and origin) the worst total variation is
-    2.7e-7."""
+    Restored 9 Dec 2026 to the rule as first committed (the maintainer's
+    decision, ``DECISIONS.md``); the failing case xfails with its
+    numbers. The history: it failed on 1 of 1,022 weights of the
+    univariate Royston-Parmar fit at times multiplied by 0.001 (seed
+    470800): the smallest weight, 3.980439e-09 against 3.980719e-09,
+    7.0e-5 of itself and 2.8e-13 absolute, a draw whose weight is 4e-6
+    of the mean. On 7 Dec 2026 the measure was restated twice after
+    results, by the coordinating session: to 1e-5 of the mean weight
+    (which failed at times x 1000: 1.71e-5 of the mean), then to the
+    total variation of the sorted, normalised weights, 1e-6. Both
+    restatements are withdrawn."""
     assert got.diagnostics.get("outside_model") == ref.diagnostics.get(
         "outside_model"
     )

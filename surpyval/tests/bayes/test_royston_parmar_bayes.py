@@ -20,31 +20,36 @@ and sizes:
   always reweighted.
 - the unit of time (times 1e-3 and 1e3), the unit of a covariate (times
   1/731 and 731) and a covariate's origin (plus 50) are
-  reparameterisations: the survival function at the rescaled times and
-  covariates within 1e-5 of the reference fit's (relative), and the
-  normal the engine laid in its working coordinates (its mean within
-  1e-5 of a standard deviation, its covariance within 1e-5 of the
-  standard deviations' products); the ends of a credible interval,
-  which are weighted quantiles of the reweighted draws, within 1e-4;
+  reparameterisations: the survival function, the quantiles and the
+  ends of every credible interval at the rescaled times and covariates
+  within 1e-5 of the reference fit's (relative), and the normal the
+  engine laid in its working coordinates (its mean within 1e-5 of a
+  standard deviation, its covariance within 1e-5 of the standard
+  deviations' products); the reweighting the same
+  (``kit.same_reweighting``: the same number of draws outside the
+  model, each sorted weight to 1e-5 of itself, Pareto k to 1e-5);
   ``gamma_0`` moved by ``-gamma_1 log k``; over twelve small data sets
   the same fits are refused, and the same number of draws is outside
   the model, in every unit of time. (The origin of the clock is not
   one: the spline is in log time from 0.)
 
-  This rule was changed after its first run (7 Dec 2026) and awaits the
-  maintainer: it first held the interval ends to 1e-5 too, and one end
-  of six (the upper 97.5% point of ``sf`` at the median time, hazard
-  scale, seed 470801) was 3.85e-5 from the reference's, the five
-  rescaled fits agreeing with each other to 1e-7. The cause is the
-  smoothing of the importance weights, which gives the largest ones
-  their values by rank: two draws with nearly tied ratios swap ranks
-  when the peak search stops 1e-7 away, and with them weights that
-  differ by 0.4%. So that the looser tolerance cannot hide a real
-  dependence on a unit, the mechanism is asserted too
-  (``kit.same_reweighting``): the sorted weights agree to 1e-5 of the
-  mean weight and Pareto k to 1e-5. (That measure was itself set after
-  a first result, and is stated in full there.) Seeds and sizes are
-  unchanged. ``DECISIONS.md``, 7 Dec 2026.
+  Restored 9 Dec 2026 (the maintainer's decision, ``DECISIONS.md``);
+  the failing cases xfail with their numbers (``_RECORDED_ENDS``,
+  ``_RECORDED_WEIGHTS``). The history: the interval ends were first
+  held to 1e-5 (a rule written before the first run but never
+  committed), and in the regression on the hazard scale (seed 470801)
+  the upper 97.5% point of ``sf`` at the median time at ``z = 0`` is
+  3.85e-5 from the reference's in each of the five rescaled fits, which
+  agree with each other to 1e-7. The cause is the smoothing of the
+  importance weights, which gives the largest ones their values by
+  rank: two draws with nearly tied ratios swap ranks when the peak
+  search stops 1e-7 away. The weights were first compared each to 1e-5
+  of itself, and in the univariate fit at times x 0.001 (seed 470800)
+  one of 1,022, the smallest (4e-9, 4e-6 of the mean), is 7.0e-5 of
+  itself away. On 7 Dec 2026 the coordinating session restated these
+  rules after those results (1e-4 on interval ends; the weights to 1e-5
+  of the mean weight, then by their total variation to 1e-6); the
+  restatements are withdrawn. Seeds and sizes were never changed.
 - no draw outside the model counts: every posterior point is a survival
   curve, every end of a 95% interval of ``sf`` at the data's covariates
   is inside [0, 1], and each draw's cumulative hazard rises with time; a
@@ -863,3 +868,36 @@ def test_refusals_say_what_to_do(univariate, regressions):
         fitter.fit_bayes(x[:1], schedule)
     with pytest.raises(ValueError, match="normal.*not available"):
         sp.RoystonParmarRegression(scale="normal")
+
+
+def test_a_recorded_comparison_is_excused_alone():
+    """``kit.Recorded`` itself (no fit): a recorded comparison that fails
+    makes the case an expected failure with the measured value; one that
+    passes fails the case (the record is out of date); a comparison not
+    recorded fails as usual, recorded or not beside it; and the other
+    comparisons of a case with a recorded one still run."""
+
+    def fails():
+        assert 3.85e-5 <= 1e-5, "3.85e-5 against 1e-5"
+
+    def passes():
+        assert True
+
+    rec = Recorded({"end": "the reason."})
+    rec.check("end", fails)
+    ran = []
+    rec.check("other", lambda: ran.append(1))
+    assert ran == [1]
+    with pytest.raises(pytest.xfail.Exception, match="the reason.*3.85e-5"):
+        rec.finish()
+    rec = Recorded({"end": "the reason."})
+    rec.check("end", passes)
+    with pytest.raises(AssertionError, match="now passes.*end"):
+        rec.finish()
+    rec = Recorded({"end": "the reason."})
+    with pytest.raises(AssertionError, match="3.85e-5"):
+        rec.check("other", fails)
+    rec = Recorded()
+    with pytest.raises(AssertionError, match="3.85e-5"):
+        rec.check("end", fails)
+    rec.finish()

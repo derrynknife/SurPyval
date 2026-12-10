@@ -6,19 +6,25 @@ mixture-cure regression's own tests are in
 The rules were fixed before the first run, with the seeds (470700 on)
 and sizes:
 
-- with flat priors and 600 units, each posterior median within 0.1
-  posterior standard deviations of the maximum-likelihood estimate and
-  each posterior standard deviation within 10% of the estimate's
-  standard error; a promotion-time ``theta`` keeps its proper default
-  (a flat one is refused), whose pull is allowed for: within 0.25
-  standard deviations. (This rule was changed after its first run, 7
-  Dec 2026, and awaits the maintainer: it first left a zero-inflated
-  model's ``f0`` at its default, Uniform(0, 1), allowing 0.25 for
-  ``f0`` alone, and ``f0``'s coefficient missed 0.1 by 0.006. ``f0`` is
-  now given a flat prior too, as the test's name says; the default's
-  pull is asserted as what it is in
-  ``test_the_default_on_f0_moves_it_and_its_coefficient``. Seeds and
-  sizes are unchanged. ``DECISIONS.md``, 7 Dec 2026.)
+- with flat priors on every coefficient and 600 units, each posterior
+  median within 0.1 posterior standard deviations of the
+  maximum-likelihood estimate and each posterior standard deviation
+  within 10% of the estimate's standard error; a zero-inflation
+  probability ``f0`` and a promotion-time ``theta`` keep their proper
+  defaults (a flat one is refused for ``theta``), whose pull is allowed
+  for: within 0.25 standard deviations.
+
+  Restored 9 Dec 2026 (the maintainer's decision, ``DECISIONS.md``);
+  the failing case xfails with its numbers (``_RECORDED_MEDIANS``). The
+  history: in the zero-inflated case (seed 470712) ``f0``'s coefficient
+  is 0.106 sd from the estimate against 0.1, pulled by the default on
+  ``f0`` (+0.13 sd) through their correlation (-0.81). On 7 Dec 2026
+  the coordinating session restated the rule after that result, giving
+  ``f0`` a flat prior too; that restatement is withdrawn. The default's
+  pull is also asserted, as measured then, in
+  ``test_the_default_on_f0_moves_it_and_its_coefficient`` (added with
+  the restatement; whether it stays is with the maintainer). Seeds and
+  sizes were never changed.
 - on small data with at most three free parameters, against the grid
   engine (the exact posterior to its own integration error): the
   reweighted Laplace fit's 2.5%, 50% and 97.5% points of every free
@@ -51,6 +57,7 @@ from surpyval.bayes.regression import (
     BayesianRegression,
     BayesianZeroInflated,
 )
+from surpyval.tests.bayes.kit import Recorded
 
 
 def quietly(fit, *args, **kwargs):
@@ -159,6 +166,24 @@ def fitted():
 # -- the posterior against the maximum-likelihood fit -------------------------
 
 
+# The comparison that fails the restored rule (the maintainer's decision
+# of 9 Dec 2026, DECISIONS.md): a strict expected failure of its case
+# alone, with its numbers.
+_RECORDED_MEDIANS = {
+    "ZeroInflated(Weibull)": {
+        "f0_coef_0's median": (
+            "Each median within 0.1 posterior standard deviations of the "
+            "maximum-likelihood estimate, f0 within 0.25 (the rule as "
+            "first committed; 600 units, seed 470712): f0_coef_0's median "
+            "is 0.106 sd from the estimate (0.0228 against 0.1 x 0.2143). "
+            "The default Uniform(0, 1) on f0 pulls f0 (+0.13 sd, inside "
+            "its 0.25) and, through their correlation of -0.81 in the "
+            "likelihood, the coefficient with it."
+        )
+    }
+}
+
+
 @pytest.mark.parametrize("name", list(CASES))
 def test_flat_priors_and_plenty_of_data_match_the_mle(name):
     make, data, cls, incidence = CASES[name]
@@ -175,12 +200,19 @@ def test_flat_priors_and_plenty_of_data_match_the_mle(name):
     assert type(model) is cls
     assert sorted(model.default_priors) == ([incidence] if incidence else [])
     post = model.posterior
+    rec = Recorded(_RECORDED_MEDIANS.get(name))
     for nm, estimate in zip(model.parameter_names, model.mle.params):
         lo, med, hi = post.quantile(nm, [stats.norm.cdf(-1), 0.5, 0.8413])
         sd = float(hi - lo) / 2
         near = 0.25 if nm == incidence else 0.1
-        assert abs(float(med) - float(estimate)) <= near * sd, nm
+        off = abs(float(med) - float(estimate)) / sd
+
+        def median_near(off=off, near=near, nm=nm):
+            assert off <= near, f"{nm}: {off:.4f} sd against {near}"
+
+        rec.check(f"{nm}'s median", median_near)
         assert abs(sd / _se(model.mle, nm) - 1) < 0.1, nm
+    rec.finish()
 
 
 def test_the_default_on_f0_moves_it_and_its_coefficient():

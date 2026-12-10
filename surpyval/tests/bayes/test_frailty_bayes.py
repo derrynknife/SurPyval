@@ -16,36 +16,32 @@ another seed was seen first, and agreed to 2% of the interval's width):
   10% of the estimate's standard error;
 - on small data with two free parameters (an exponential baseline, no
   covariate), against the grid engine (the exact posterior to its own
-  integration error), with a frailty the data show: the 2.5%, 50% and
-  97.5% points of every parameter within 0.1 of the grid's 95%
-  interval's width. On data simulated with no frailty (the
-  maximum-likelihood ``theta`` is 0.043): the fit is refused, naming
-  what works, or is within 0.1 of the grid's width, and the grid's exact
-  posterior has the shoulder towards ``theta = 0`` that the refusal
-  describes, a skew on the log scale: ``log(q50 / q2.5) >
-  log(q97.5 / q50)`` of ``theta``.
+  integration error), with a frailty the data show and without: the
+  2.5%, 50% and 97.5% points of every parameter within 0.1 of the
+  grid's 95% interval's width.
 
-  The no-frailty half of this rule was restated after results, twice
-  (the coordinating session's decisions, 7 Dec 2026; proposed, they
-  await the maintainer: ``DECISIONS.md``). As first written it asked for
-  0.1 of the grid's width with and without frailty alike. On the
-  no-frailty data (seed 470920) there is nothing to compare: the fit is
-  refused, Pareto k 0.71 against the limit of 0.7, with the refusal
-  designed for exactly this. (A probe at another seed, 21, had given k
-  0.67 and a fit within 1.4% of the grid's width, which is why the first
-  rule did not allow for the refusal.) The shoulder was then asserted as
-  "the 2.5% point of ``theta`` below a hundredth of its 97.5% point", a
-  number without a basis, and that failed: the grid gives 0.00535 and
-  0.3247, a ratio of 0.0165. The skew on the log scale has no number to
-  set: 2.81 against 1.30 here. The seed and the sizes are unchanged;
+  Restored 9 Dec 2026 (the maintainer's decision, ``DECISIONS.md``);
+  the failing case xfails with its numbers (``_RECORDED_GRID``). The
+  history: on the data simulated with no frailty (seed 470920, the
+  maximum-likelihood ``theta`` 0.043) there is nothing to compare: the
+  fit is refused, Pareto k 0.71 against the limit of 0.7, with the
+  refusal designed for such data. (A probe at another seed, 21, had
+  given k 0.67 and a fit within 1.4% of the grid's width, which is why
+  the rule did not allow for the refusal.) On 7 Dec 2026 the
+  no-frailty half was restated twice after that result, by the
+  coordinating session: first to "refused, naming what works, or within
+  0.1, and the grid's 2.5% point of ``theta`` below a hundredth of its
+  97.5% point" (which failed: 0.00535 and 0.3247, a ratio of 0.0165),
+  then to a skew on the log scale, ``log(q50 / q2.5) > log(q97.5 /
+  q50)`` (2.81 against 1.30). Both restatements are withdrawn. The seed
+  and the sizes were never changed;
 - the unit of time (times 1e-3 and 1e3), the unit of a covariate (times
   1/731 and 731) and a covariate's origin (plus 50) are
-  reparameterisations: ``sf`` and the engine's working normal within
-  1e-5, the ends of credible intervals (weighted quantiles of the
-  reweighted draws) within 1e-4, the reweighting itself the same (the
-  rule of the Royston-Parmar tests, ``DECISIONS.md``, 7 Dec 2026). The
-  origin of the clock is not one: the baselines start at time 0 and
-  the fit takes no entry times;
+  reparameterisations: ``sf``, the engine's working normal and the ends
+  of credible intervals within 1e-5, the reweighting itself the same
+  (the rules of the Royston-Parmar tests, restored 9 Dec 2026: see
+  there). The origin of the clock is not one: the baselines start at
+  time 0 and the fit takes no entry times;
 - ``theta`` at or near 0: over twelve small data sets simulated with no
   frailty, a fit is refused or made in the same way in three units of
   time; a refusal names the fit without frailty and an informative
@@ -66,6 +62,7 @@ import surpyval as sp
 from surpyval.bayes.frailty import BayesianFrailty
 from surpyval.tests.bayes.kit import (
     ENDS,
+    Recorded,
     same_reweighting,
     same_working_normal,
 )
@@ -131,6 +128,26 @@ def test_flat_priors_and_plenty_of_data_match_the_mle():
 # -- the exact posterior on small data (the grid) -----------------------------
 
 
+# The case that fails the restored rule (the maintainer's decision of
+# 9 Dec 2026, DECISIONS.md): a strict expected failure, with its
+# numbers. If the fit is made, its comparison with the grid is checked
+# as for any other case, and the record is out of date.
+_RECORDED_GRID = {
+    0.0: {
+        "the Laplace fit": (
+            "The Laplace fit's 2.5%, 50% and 97.5% points within 0.1 of "
+            "the grid's 95% width (the rule as first committed; an "
+            "exponential baseline, 25 groups of 4 simulated with no "
+            "frailty, seed 470920; the maximum-likelihood theta 0.043): "
+            "the fit is refused, Pareto k 0.71 against 0.7, so there is "
+            "nothing to compare. The rule asks for a comparison where "
+            "the fit is designed to refuse (data with little or no "
+            "frailty)."
+        )
+    }
+}
+
+
 @pytest.mark.parametrize("theta", [0.7, 0.0])
 def test_small_data_against_the_grid(theta):
     rng = np.random.default_rng(470920 + int(10 * theta))
@@ -141,8 +158,20 @@ def test_small_data_against_the_grid(theta):
     x, c = np.minimum(life, 60.0), (life > 60.0).astype(int)
     fitter = sp.ExponentialFrailty
     exact = quietly(fitter.fit_bayes, x, c=c, groups=g, method="grid")
-    got = quietly(fitter.fit_bayes, x, c=c, groups=g)
     assert exact.method == "grid"
+    rec = Recorded(_RECORDED_GRID.get(theta))
+    made = {}
+
+    def laplace_fit():
+        try:
+            made["got"] = quietly(fitter.fit_bayes, x, c=c, groups=g)
+        except ValueError as err:
+            raise AssertionError(f"refused: {err}") from None
+
+    rec.check("the Laplace fit", laplace_fit)
+    if "got" not in made:
+        rec.finish()
+    got = made["got"]
     q = [0.025, 0.5, 0.975]
     assert got.method == "laplace"
     assert got.diagnostics["importance"]
@@ -153,6 +182,7 @@ def test_small_data_against_the_grid(theta):
         assert np.all(np.abs(have - want) <= 0.1 * width), (name, have, want)
     t = np.array([5.0, 20.0, 50.0])
     np.testing.assert_allclose(got.sf(t), exact.sf(t), atol=0.01)
+    rec.finish()
 
 
 # -- units and origins --------------------------------------------------------
