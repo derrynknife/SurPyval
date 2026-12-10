@@ -5,6 +5,18 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``method='lr'`` on ``cb``, ``quantile_cb`` and ``median_cb`` of the
+  non-parametric estimates: the empirical-likelihood interval (#1638).
+  Thomas and Grunkemeier's for the Kaplan-Meier (R's
+  ``km.ci(method="grunkemeier")``), Pan and Zhou's Poisson empirical
+  likelihood of the cumulative hazard for the Nelson-Aalen (emplik's
+  ``emplikH1.test``) and, on its tie ladder, the Fleming-Harrington;
+  Banerjee and Wellner's likelihood ratio interval for a Turnbull
+  estimate of current-status data, against their tabled quantiles of
+  its limit ``D`` (other levels refused). Turnbull with other
+  interval-censored data refuses, naming ``bootstrap_cb``, and the docs
+  now say the bootstrap is inconsistent for that estimator. A weighted
+  estimate refuses ``'lr'``; ``mean_cb`` and ``rmst`` still refuse it.
 - ``BuckleyJamesModel.param_cb(method="wald")``: Wald bounds on the
   coefficients from Buckley and James's (1979) standard errors, R
   ``rms::bj``'s ``var`` (the least-squares variance of the uncensored
