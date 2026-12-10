@@ -5815,10 +5815,21 @@ def _bounds(case):
             Bound("cb", on=("ff",), label="cb[ff]"),
         )
         + _BIVARIATE_NP_BOOT,
-        # The Prentice-Cai and Lin-Ying estimates: the bootstrap only
-        # (their Wald bound is refused, naming it)
-        "Dabrowska[prentice-cai]": _BIVARIATE_NP_BOOT,
-        "Dabrowska[lin-ying]": _BIVARIATE_NP_BOOT,
+        # The Prentice-Cai and Lin-Ying estimates: the bootstrap (their
+        # default) and the Wald bound from their influence functions
+        **{
+            name: (
+                Bound("cb", on=("sf",), kwargs={"method": "wald"}),
+                Bound(
+                    "cb",
+                    on=("ff",),
+                    kwargs={"method": "wald"},
+                    label="cb[ff]",
+                ),
+            )
+            + _BIVARIATE_NP_BOOT
+            for name in ("Dabrowska[prentice-cai]", "Dabrowska[lin-ying]")
+        },
         "BayesianRegression": _BAYES_REGRESSION_BOUNDS,
         "BayesianCox": _BAYES_COX_BOUNDS,
         "BayesianMixtureCure": _BAYES_REGRESSION_BOUNDS,

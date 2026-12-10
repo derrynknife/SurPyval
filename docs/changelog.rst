@@ -51,6 +51,13 @@ v0.33 (unreleased)
   unit's influence is checked against the derivative of the estimate in
   its case weight. They refused, naming the bootstrap; a penalised fit
   still does.
+- ``Dabrowska.fit(..., estimator="prentice-cai")`` and
+  ``estimator="lin-ying"``: ``cb(method="wald")``, ``standard_errors``
+  and ``influence``, from each estimator's influence function (Prentice
+  and Cai 1992; Lin and Ying 1993) on the logit scale, as Dabrowska's.
+  The influence is the exact derivative of the estimate in each row's
+  weight (Prentice and Cai's by differentiating its recursion). They
+  refused, naming the bootstrap, which stays their default.
 - ``fit_bayes`` and ``fit_bayes_from_df`` on the parametric
   proportional odds and additive hazards regressions (``WeibullPO``,
   ``ExponentialAH`` and the other baselines), on the Laplace engine, as
@@ -512,6 +519,12 @@ v0.33 (unreleased)
   route's all-cause ``hf`` as the jump of the causes' summed cumulative
   hazards), the same to rounding, and no longer ``nan`` for a row whose
   risk is so high that its survival underflows to 0.
+- The Wald ``cb`` of ``Dabrowska`` (and now of the Prentice-Cai and
+  Lin-Ying estimates) at a point whose estimate is outside [0, 1] (the
+  joint distribution function, or Prentice and Cai's survival, can be
+  slightly negative in a small or heavily censored sample) is ``nan``,
+  with a warning that counts the points and names the bootstrap. It was
+  the bare estimate, a zero-width interval, without a word.
 - The Royston-Parmar regression's baseline (``RoystonParmarPH``, the
   hazard scale) gave ``log F = -inf`` where its cumulative hazard is
   too small for a double (``exp`` of less than -745); it is the log
