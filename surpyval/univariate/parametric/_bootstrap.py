@@ -346,10 +346,28 @@ def _jackknife(model: Any) -> list:
     return fits
 
 
+#: What a bootstrap of a Uniform fit warns (the maintainer, 10 Dec 2026).
+UNIFORM_WARNING = (
+    "The case bootstrap is inconsistent at a Uniform's ends (Bickel and "
+    "Freedman, 1981): the estimates of a and b are the sample's minimum "
+    "and maximum, a resample repeats each in about 63% of draws, so the "
+    "refits never spread past them, and even the bounds of central "
+    "quantities (the median, the restricted mean) cover less than their "
+    "level at any sample size. Use method='exact' (complete data, fitted "
+    "by maximum likelihood) or method='lr'."
+)
+
+
 def _warn(model: Any, fits: Refits, public: bool = False) -> None:
     """One warning about the refits: that the model itself has no finite
     maximum, so its refits gather about a meaningless estimate, or what
-    happened to them (:meth:`Refits.warn`)."""
+    happened to them (:meth:`Refits.warn`); and, for a Uniform, that the
+    case bootstrap is inconsistent at its ends (:data:`UNIFORM_WARNING`).
+    """
+    if model.dist.name == "Uniform":
+        warnings.warn(
+            UNIFORM_WARNING, UserWarning, stacklevel=caller_stacklevel()
+        )
     if model.maximum == "no finite maximum":
         warnings.warn(
             "This model's likelihood has no finite maximum (as its fit "

@@ -777,43 +777,58 @@ SHORTFALL: dict = {
         (("df@0.5", 0.95, 0.906),),
     ),
     ("Uniform", "complete", "bootstrap"): (
-        "property of the method (#1585): "
-        "every refit's ends are inside the estimate's, so the "
-        "percentile intervals on a and b never hold the truth (covered "
-        "0.000), and 32 of the 42 cells are outside tolerance; the ten "
-        "inside are at the median, the 50% quantile and the restricted mean",
+        "property of the method (#1585; the maintainer's decision of 10 Dec "
+        "2026, DECISIONS.md): the case bootstrap is inconsistent at a "
+        "Uniform's ends (Bickel and Freedman 1981): a resample repeats the "
+        "sample's maximum (minimum) in about 63% of draws, so the refits "
+        "never spread past the estimate's ends. The percentile intervals on "
+        "a and b never hold the truth (0.000), and all 42 cells are outside "
+        "tolerance, the central ones too (the median's 0.767 / 0.843, the "
+        "restricted mean's 0.773 / 0.837), at any sample size. Kept, with "
+        "a warning on every call (which _replicate ignores, as every "
+        "warning); method='exact' and method='lr' are the Uniform's bounds",
         (
             ("param:a", 0.9, 0.0),
             ("param:b", 0.9, 0.0),
-            ("sf@0.1", 0.9, 0.33),
-            ("sf@0.9", 0.9, 0.36),
-            ("ff@0.1", 0.9, 0.33),
-            ("ff@0.9", 0.9, 0.36),
-            ("Hf@0.1", 0.9, 0.33),
-            ("Hf@0.9", 0.9, 0.36),
-            ("hf@0.1", 0.9, 0.0),
+            ("sf@0.1", 0.9, 0.2967),
+            ("sf@0.5", 0.9, 0.7667),
+            ("sf@0.9", 0.9, 0.3233),
+            ("ff@0.1", 0.9, 0.2967),
+            ("ff@0.5", 0.9, 0.7667),
+            ("ff@0.9", 0.9, 0.3233),
+            ("Hf@0.1", 0.9, 0.2967),
+            ("Hf@0.5", 0.9, 0.7667),
+            ("Hf@0.9", 0.9, 0.3233),
+            ("hf@0.1", 0.9, 0.01),
             ("hf@0.5", 0.9, 0.0),
             ("hf@0.9", 0.9, 0.0),
-            ("df@0.1", 0.9, 0.0),
+            ("df@0.1", 0.9, 0.01),
             ("df@0.5", 0.9, 0.0),
             ("df@0.9", 0.9, 0.0033),
-            ("quantile@0.1", 0.9, 0.33),
+            ("quantile@0.1", 0.9, 0.2967),
+            ("quantile@0.5", 0.9, 0.7667),
+            ("rmst", 0.9, 0.7733),
             ("mrl", 0.9, 0.0),
             ("param:a", 0.95, 0.0),
             ("param:b", 0.95, 0.0),
-            ("sf@0.1", 0.95, 0.3533),
-            ("sf@0.9", 0.95, 0.4),
-            ("ff@0.1", 0.95, 0.3533),
-            ("ff@0.9", 0.95, 0.4),
-            ("Hf@0.1", 0.95, 0.3533),
-            ("Hf@0.9", 0.95, 0.4),
-            ("hf@0.1", 0.95, 0.0),
+            ("sf@0.1", 0.95, 0.3167),
+            ("sf@0.5", 0.95, 0.8433),
+            ("sf@0.9", 0.95, 0.3733),
+            ("ff@0.1", 0.95, 0.3167),
+            ("ff@0.5", 0.95, 0.8433),
+            ("ff@0.9", 0.95, 0.3733),
+            ("Hf@0.1", 0.95, 0.3167),
+            ("Hf@0.5", 0.95, 0.8433),
+            ("Hf@0.9", 0.95, 0.3733),
+            ("hf@0.1", 0.95, 0.0167),
             ("hf@0.5", 0.95, 0.0),
             ("hf@0.9", 0.95, 0.0),
-            ("df@0.1", 0.95, 0.0),
+            ("df@0.1", 0.95, 0.0167),
             ("df@0.5", 0.95, 0.0),
-            ("df@0.9", 0.95, 0.0067),
-            ("quantile@0.1", 0.95, 0.3533),
+            ("df@0.9", 0.95, 0.0133),
+            ("quantile@0.1", 0.95, 0.3167),
+            ("quantile@0.5", 0.95, 0.8433),
+            ("rmst", 0.95, 0.8367),
             ("mrl", 0.95, 0.0),
         ),
     ),

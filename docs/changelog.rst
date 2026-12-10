@@ -370,6 +370,11 @@ v0.33 (unreleased)
 - ``method="bca"``: the BCa interval (Efron 1987) of the same refits,
   its acceleration from the jackknife on the same units, on every bound
   above. Any other bound refuses it, saying where it is offered.
+- A ``Uniform`` fit's bootstrap bounds (``method="bootstrap"`` or
+  ``"bca"``) warn that the case bootstrap is inconsistent at its ends
+  (Bickel and Freedman, 1981): even the median's bounds cover less than
+  their level at any sample size (0.77 at 90% with 100 units). Use
+  ``method="exact"`` or ``method="lr"``.
 - ``ParametricPanelMultiState.fit`` and
   ``ParametricPanelMultiStateRegression.fit`` (and their
   ``fit_from_df``), on either clock, warn when a transition has fewer

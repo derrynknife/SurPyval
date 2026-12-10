@@ -393,6 +393,46 @@ def test_no_covariance_refusal_says_which_bounds_to_use():
     assert "method='lr'" not in str(refusal.value)
 
 
+@pytest.mark.parametrize("method", ["bootstrap", "bca"])
+def test_1630_a_uniform_bootstrap_warns_it_is_inconsistent(method):
+    """Both bootstraps of a Uniform fit are kept, by their textbook
+    definition, and each warns that the case bootstrap is inconsistent
+    at the Uniform's ends, why, and what to use (the maintainer, 10 Dec
+    2026; principles 2 and 22), once a call, on every bound."""
+    x = np.random.default_rng(3).uniform(2.0, 15.0, 60)
+    m = surv.Uniform.fit(x)
+    more = {"method": method, "n_boot": 50, "random_state": 1}
+    for call in (
+        lambda: m.param_cb("b", **more),
+        lambda: m.cb([5.0, 8.0], **more),
+        lambda: m.quantile_cb([0.5], **more),
+        lambda: m.mrl_cb(5.0, **more),
+        lambda: m.rmst_cb(10.0, **more),
+    ):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            bounds = call()
+        said = [
+            str(w.message) for w in caught if "inconsistent" in str(w.message)
+        ]
+        assert len(said) == 1, said
+        assert "Bickel and Freedman" in said[0] and "63%" in said[0]
+        assert "method='exact'" in said[0] and "method='lr'" in said[0]
+        assert all(w.filename == __file__ for w in caught), [
+            w.filename for w in caught
+        ]
+        assert np.all(np.isfinite(bounds))
+    # What it names answers.
+    assert np.all(np.isfinite(m.param_cb("b", method="exact")))
+    assert np.all(np.isfinite(m.param_cb("b", method="lr")))
+    # Another family's bootstrap does not say it.
+    w = surv.Weibull.fit(np.random.default_rng(3).weibull(2.0, 60) * 10)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        w.param_cb("beta", **more)
+    assert not [c for c in caught if "inconsistent" in str(c.message)]
+
+
 def test_1630_a_discrete_fit_is_bootstrapped_by_case():
     """The case bootstrap needs nothing continuous: a discrete fit's
     quantile_cb, cb and param_cb take it (they were refused)."""
