@@ -326,6 +326,16 @@ v0.33 (unreleased)
   linear-algebra or runtime error is left out and counted where some of
   these stopped the call (the non-parametric bands, interval competing
   risks, Dabrowska, Buckley-James, panel counts).
+- ``cb`` of a ``CoxPH`` full-likelihood fit (``CoxNPMLEModel``) refuses
+  ``method="wald"`` and ``method="lr"`` through the common bound check,
+  saying why: with interval- or left-censored rows the NPMLE baseline
+  converges at the rate n^(1/3) and is not asymptotically normal at a
+  point (Huang 1996; Zeng, Mao and Lin 2016 give a variance for the
+  coefficients only), and the likelihood-ratio limit there is not
+  chi-square (Banerjee 2007); for a right-truncated fit of exact and
+  right-censored rows a Wald variance exists but is not built yet
+  (#1650). The refusals name the bootstrap, ``param_cb`` and a
+  parametric fit.
 - ``CoxPH.fit`` (and the other stratified Cox fits: ``fit_from_df``,
   the Firth, penalised and time-interaction fits, ``fit_tvc``, which
   counts a subject's episodes as one unit, and ``CoxPH.fit_bayes``)

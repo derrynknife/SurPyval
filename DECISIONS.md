@@ -49,6 +49,12 @@ Design decisions made while working on the open issues, with the reason for each
 | The statistic is evaluated without cancellation near the estimate (`log(1 + u) - u` by its `atanh` series where `|u| <= 1/4`) and the multiplier searched from its pole where the bound is near it; roots by Brent's method to the float's precision, no tolerance on the statistic and no cap on iterations short of that. The critical value is `chi2.isf(alpha_ci, 1)` (not `ppf(1 - alpha_ci)`, which loses a small `alpha_ci`); where even the largest float multiplier does not reach it the bound is at its limit (`sf` 1). | Claude (proposed) | Correct answers first: the plain difference lost every digit as `alpha_ci` neared 1 (the conformance check that the interval closes onto the estimate found it). | done |
 | Calibration: four cells in `test_coverage_nonparametric.py`, fixed before their first run: `cb(method='lr')` of the three estimators on the pointwise design (n = 100, quartiles, 2000 replicates, seed 210), two-sided and lower at 95%; and the current-status Turnbull bound on Banerjee and Wellner's (2005) simulation 1 (n = 100, 1000 replicates, seed 211). First run (10 Dec 2026), all within tolerance (+/- 0.0246): Kaplan-Meier 0.9435 to 0.9565 (mean 0.9509 over six cells), Nelson-Aalen 0.9415 to 0.9585 (mean 0.9487), Fleming-Harrington mean 0.9487 (lowest seen 0.9415), current-status Turnbull 0.9550 (Banerjee and Wellner reported 0.940 on this design). | Claude (proposed) | The issue's "EL cells in nonparametric". | done |
 
+### No Wald bound on the CoxNPMLE curves (10 Dec 2026, #1641 part d)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `CoxNPMLEModel.cb(method="wald")` stays refused, now through `check_bound_method`, with the reason: with interval- or left-censored rows the NPMLE baseline converges at n^(1/3) and is not asymptotically normal at a point (Huang 1996, current status), and Zeng, Mao and Lin (2016) give a variance (by profile likelihood, Murphy and van der Vaart 2000) for the coefficients only. A right-truncated fit of exact and right-censored rows also comes here; for it a Wald variance of the baseline exists (Keiding and Gill 1990) and is not built: a gap, said in the refusal, filed as #1650. It names the bootstrap, `param_cb(method="wald")` and a parametric PH fit. `method="lr"` is refused too, for now: its pointwise limit is not chi-square (Banerjee 2007), left for after the shared LR engine (#1629). | maintainer (via the coordinator, 10 Dec 2026) | "Feasible means a definition exists": the literature gives no root-n variance for the NPMLE baseline. | gap (LR) |
+
 ### Six coverage shortfalls are properties of the textbook methods (10 Dec 2026)
 
 | Decision | By | Reason | Status |
@@ -3389,7 +3395,6 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | `constrain` also takes `(N, K, k)`: a mixture's components' raw outputs, each parameter `(N, K)`. | proposed | The mixture's parameters come from one layer, reshaped. A four-axis input is still refused. | done |
 | The page "Torch with SurPyval" shows its code with output pasted from one run (torch 2.15, CPU) and says so; the docs build does not run it. | maintainer | The docs build has no torch. | done |
 
-
 ### Software reliability growth models (20 Nov 2026)
 
 | Decision | By | Reason | Status |
@@ -3578,7 +3583,6 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Validation: (1) each unit's influence against the derivative of `log Lambda(t \| z0)` in its case weight (fits with `w_i = 1 +- 1e-6`, the censoring Kaplan-Meier weighted too): exact without censoring (to 1e-5, every unit, three times); with 42% censoring, the standard errors 0.158314, 0.131100, 0.146696 against the numerical 0.158310, 0.131093, 0.146697 (within 5e-5; the censoring term linearises a Kaplan-Meier by its Nelson-Aalen increments, O(1/n) apart); the coefficients' robust standard errors equal `crr`'s (0.18585, 0.08009). (2) Interval widths within 10% of the case bootstrap's (400 refits). (3) Coverage study `test_fine_gray_cif_wald_coverage` (n = 150, 400 replicates, seed 342 fixed before the run): 0.945, 0.955, 0.945 at t = 0.25, 0.75, 1.5 (target 0.95, tolerance 0.043). | proposed | The estimator's own empirical influence function, the bootstrap, and coverage. | done |
 | The bootstrap coverage study written on 21 Nov (`test_fine_gray_cif_bootstrap_coverage`, n = 150, 200 replicates, 99 refits, seed 341) was run on 25 Nov: 0.930, 0.925, 0.920 at the three times (target 0.95, tolerance 0.056): passes, all three cells below nominal by 2 to 3 points, as a percentile bootstrap at 99 refits tends to be. | proposed | Recorded as run, unchanged. | done |
 | Not built: the Wald bound of a stratified or clustered fit (each stratum's influence with its own `G`; clusters summing influences). | proposed | The same pieces per stratum; a follow-up. | gap |
-
 
 ### Reliability growth planning (25 Nov 2026)
 
