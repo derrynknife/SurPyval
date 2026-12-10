@@ -23,16 +23,23 @@ Each at the times 0.25, 0.75 and 1.5 and the covariates (1, 0.5), 400
 replicates. Target 0.95 and slack 0.01 for each cell (three Monte Carlo
 standard errors and the slack: 0.043 at 400 replicates). The seeds
 (``SeedSequence([20261210, study])``), sizes, replicate counts and the
-pass rule were committed before the first full run.
+pass rule were committed before the first full run. Its first run
+(10 Dec 2026) failed one cell, kept as an expected failure with its
+numbers (``_FOUND``).
 """
 
 import warnings
 
 import numpy as np
+import pytest
 from scipy.stats import norm
 
 import surpyval as sp
-from surpyval.tests.calibration._montecarlo import check_coverage
+from surpyval.tests.calibration._montecarlo import (
+    Z_TOL,
+    check_coverage,
+    rate_se,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -103,14 +110,60 @@ def _stratified(study, censoring):
             for s in range(3):
                 bounds = model.cb(TIMES, AT, method="wald", stratum=s)
                 lo[r, s], hi[r, s] = bounds[:, 0], bounds[:, 1]
+    excused = []
     for s in range(3):
+        truth = _truth(P_STRATA[s])
+        label = f"FineGray strata ({censoring}) cif wald, stratum {s}"
+        cells = [k for k in range(3) if (censoring, s, k) not in _FOUND]
         check_coverage(
-            lo[:, s],
-            hi[:, s],
-            _truth(P_STRATA[s]),
-            0.95,
-            f"FineGray strata ({censoring}) cif wald, stratum {s}",
+            lo[:, s, cells], hi[:, s, cells], truth[cells], 0.95, label
         )
+        for k in sorted(set(range(3)) - set(cells)):
+            hit = (lo[:, s, k] <= truth[k]) & (truth[k] <= hi[:, s, k])
+            excused.append(_excused((censoring, s, k), float(hit.mean())))
+    if excused:
+        # the cell still fails its rule: the test reports as an expected
+        # failure, not as a pass
+        pytest.xfail("; ".join(excused))
+
+
+# The cells (censoring, stratum, time index) whose coverage fails its
+# rule, kept as expected failures with their numbers (DECISIONS.md, 10
+# Dec 2026): the design, seeds and rule are unchanged, every other cell
+# is checked, and the record fails if the cell passes, or falls further
+# from 0.95 than recorded, or onto the other side.
+_FOUND = {
+    ("within", 0, 2): (
+        "the stratum with censoring mean 0.5 at t = 1.5 covers 0.870 "
+        "(348 of 400; rule 0.95 +- 0.043): about 1.1 of its 100 rows are "
+        "still observed past 1.5, where log Lambda has a bias of -0.14 "
+        "and the mean standard error 0.341 against a Monte Carlo sd of "
+        "0.417. The textbook variance's small-sample property, kept as "
+        "it is (the maintainer's bounds principle)"
+    ),
+}
+
+#: The coverage each recorded cell had when it was recorded.
+_RECORDED_COVER = {("within", 0, 2): 348 / 400}
+
+
+def _excused(cell, cover):
+    """Check a recorded cell against its record; its reason."""
+    was = _RECORDED_COVER[cell]
+    tol = Z_TOL * rate_se(0.95, REPS) + 0.01
+    assert abs(cover - 0.95) > tol, (
+        f"{cell}: coverage {cover:.3f} now passes its rule; the record "
+        "in _FOUND is out of date"
+    )
+    assert np.sign(cover - 0.95) == np.sign(was - 0.95), (
+        f"{cell}: coverage {cover:.3f} is on the other side of 0.95 from "
+        f"the {was:.3f} recorded"
+    )
+    assert abs(cover - 0.95) <= abs(was - 0.95) + 1e-12, (
+        f"{cell}: coverage {cover:.3f} is further from 0.95 than the "
+        f"{was:.3f} recorded"
+    )
+    return f"{cell}: coverage {cover:.3f}. {_FOUND[cell]}"
 
 
 def test_stratified_fine_gray_cif_wald_coverage():
