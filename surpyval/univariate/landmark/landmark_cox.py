@@ -72,6 +72,34 @@ def _refuse_unknown(unknown: dict, qualname: str, weights: str = "w") -> None:
         )
 
 
+def _warn_landmarks_without_events(s: npt.NDArray, st: dict) -> None:
+    """Warn, once for the fit, of the landmarks in whose window no unit
+    failed, when each landmark has a baseline of its own
+    (``baseline="stratified"``): naming each landmark with its number of
+    units, saying what its baseline reads and what to do."""
+    from surpyval.utils.warnings import caller_stacklevel
+
+    c = np.asarray(st["c"])
+    n = np.asarray(st["n"], dtype=float)
+    lm = np.asarray(st["lm"])
+    empty = [
+        f"{float(v):g} ({float(n[lm == k].sum()):g} units)"
+        for k, v in enumerate(s)
+        if not np.any((lm == k) & (c == 0) & (n > 0))
+    ]
+    if not empty:
+        return
+    warnings.warn(
+        f"No events within the window of {len(empty)} of {len(s)} "
+        f"landmarks: {', '.join(empty)}. With baseline='stratified' such "
+        "a landmark's baseline survival is undefined: it reads 1, with "
+        "bounds [1, 1], only because none of its units failed in its "
+        "window. Use baseline='pooled', or drop the landmark from 'at'.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 class LandmarkCox(SerialisableMixin):
     r"""
     Landmark Cox models and the dynamic predictions they give
@@ -307,6 +335,11 @@ class LandmarkCox(SerialisableMixin):
         tie_method: str,
     ) -> LandmarkCox:
         from surpyval import CoxPH
+        from surpyval.univariate.regression.proportional_hazards import (
+            cox_ph,
+        )
+
+        strata_set_internally = cox_ph.strata_set_internally
 
         check_option("baseline", baseline, _BASELINES)
         check_option("tie_method", tie_method, _TIES)
@@ -401,6 +434,8 @@ class LandmarkCox(SerialisableMixin):
         X = model._design(st["Z"], st["L"])
         model.parameter_names = model._design_names()
         strata = st["lm"] if baseline == "stratified" else None
+        if strata is not None:
+            _warn_landmarks_without_events(s, st)
         fit_args = dict(
             x=st["x"],
             c=st["c"],
@@ -409,8 +444,12 @@ class LandmarkCox(SerialisableMixin):
             tie_method=tie_method,
             strata=strata,
         )
-        with ignoring_warnings(message=".*cannot be estimated"):
-            # Aliased columns are said in the covariates' terms below
+        with (
+            ignoring_warnings(message=".*cannot be estimated"),
+            strata_set_internally(),
+        ):
+            # Aliased columns are said in the covariates' terms below; a
+            # landmark without events was said above, in its terms
             cox = CoxPH.fit(Z=X, **fit_args)
         kept = np.flatnonzero(~np.isnan(np.asarray(cox.params, float)))
         if kept.size < X.shape[1]:
@@ -422,7 +461,7 @@ class LandmarkCox(SerialisableMixin):
                     "None of the coefficients can be estimated: the "
                     "covariates do not vary within the risk sets."
                 )
-            with ignoring_warnings():
+            with ignoring_warnings(), strata_set_internally():
                 cox = CoxPH.fit(Z=X[:, kept], **fit_args)
         model.cox = cox
         model._kept = kept
