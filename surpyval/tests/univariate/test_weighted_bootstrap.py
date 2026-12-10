@@ -3,6 +3,8 @@
 fitter's bounds for finiteness and the weight scale, and the calibration
 study their coverage."""
 
+import functools
+
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
@@ -98,7 +100,7 @@ def _grouped(data):
     return rows[:, 0], rows[:, 1].astype(int), counts, rows[:, 2]
 
 
-def test_grouped_rows_are_resampled_unit_by_unit(data):
+def test_grouped_rows_are_resampled_unit_by_unit(data, monkeypatch):
     """Drawing the units with replacement draws each row a multinomial
     number of times; the refits get the rows with those counts, each with
     its weight, summing to the units."""
@@ -113,6 +115,24 @@ def test_grouped_rows_are_resampled_unit_by_unit(data):
     assert np.all(counts.sum(axis=1) == n.sum())
     # each row is drawn n_i / N of the time: its mean count is its n
     assert_allclose(counts.mean(axis=0), model.data["n"], rtol=0.1, atol=0.5)
+    # and each refit gets the drawn rows, each with its own weight (scaled
+    # to sum to the units, as the fit uses them)
+    seen = []
+    fit = model.dist.fit
+
+    @functools.wraps(fit)
+    def recorded(*args, **kwargs):
+        seen.append(kwargs)
+        return fit(*args, **kwargs)
+
+    monkeypatch.setattr(model.dist, "fit", recorded)
+    quietly(model.param_cb, "beta", **BOOT)
+    n_data, w_data = np.asarray(model.data["n"]), np.asarray(model.data["w"])
+    scaled = w_data * n_data.sum() / np.sum(n_data * w_data)
+    assert seen
+    for kwargs in seen:
+        assert kwargs["w"].size == kwargs["n"].size
+        assert np.all(np.isclose(kwargs["w"][:, None], scaled).any(axis=1))
 
 
 def test_grouped_and_expanded_bounds_agree_in_distribution(data):

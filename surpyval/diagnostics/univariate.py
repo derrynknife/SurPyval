@@ -265,8 +265,9 @@ def _simulable(model: Any) -> bool:
 
 def _design(model: Any) -> Any:
     """What a resample keeps of the data: each unit's truncation window
-    and censoring, with the censoring distribution of the bootstrap
-    bounds (``ResampleDesign``; a row with ``n = k`` is ``k`` units)."""
+    and censoring, with the censoring distribution of Davison & Hinkley's
+    conditional parametric resampling (``ResampleDesign``; a row with
+    ``n = k`` is ``k`` units)."""
     from surpyval.univariate.regression._bootstrap import ResampleDesign
 
     data = model.data

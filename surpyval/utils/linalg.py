@@ -525,9 +525,13 @@ def bootstrap_quantile(
     draws = np.asarray(draws, dtype=float)
     p = np.asarray(p, dtype=float)
     big = np.finfo(float).max
-    out = quantile(
-        np.clip(draws, -big, big), p, axis=0, method=BOOTSTRAP_QUANTILE_METHOD
-    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        out = quantile(
+            np.clip(draws, -big, big),
+            p,
+            axis=0,
+            method=BOOTSTRAP_QUANTILE_METHOD,
+        )
     # Where the level touches a refit at a limit, read in step with the
     # sorted draws: an indicator that sorts as they do (1 at +inf, 0 at
     # -inf), read at the same level, is off 0 (or 1) only there.

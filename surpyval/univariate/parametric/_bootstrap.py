@@ -50,6 +50,7 @@ from surpyval._bootstrap import (
     check_n_boot,
     jackknife_acceleration,
     jackknife_draws,
+    jackknife_fits,
     percentile_interval,
 )
 from surpyval.utils.no_maximum import (
@@ -103,22 +104,27 @@ EDGE_DEVIANCE = 1e-3
 
 def _log_likelihood(m: Any, rows: dict) -> float:
     """The log-likelihood of the data ``rows`` (``x`` as ``(n, 2)``
-    intervals, ``c``, ``n``, ``t``, and ``w`` if weighted) under ``m``:
-    each row its density (exact), survival (right-censored), failure
-    probability (left-censored) or the probability of its interval, in
-    its truncation window, times its count and weight; the density of a
-    failure at 0 under a zero-inflated model is its mass there, as the
+    intervals, ``c``, ``n``, ``t``, and ``w``) under ``m``: each row the
+    probability of what was seen within its truncation window ``(tl,
+    tr]``, over that of the window -- the density at an exact time, ``F(tr)
+    - F(x)`` right censored, ``F(x) - F(tl)`` left censored, ``F(xr) -
+    F(xl)`` for an interval -- times its count and weight; the density of
+    a failure at 0 under a zero-inflated model is its mass there, as the
     fit takes it."""
     xl, xr = rows["x"][:, 0], rows["x"][:, 1]
     c, t = rows["c"], rows["t"]
     with np.errstate(all="ignore"):
-        ll = np.select(
-            [c == 0, c == 1, c == -1],
-            [np.log(m.df(xl)), np.log(m.sf(xl)), np.log(m.ff(xr))],
-            np.log(m.ff(xr) - m.ff(xl)),
-        )
         lo = np.where(np.isfinite(t[:, 0]), m.ff(np.nan_to_num(t[:, 0])), 0.0)
         hi = np.where(np.isfinite(t[:, 1]), m.ff(np.nan_to_num(t[:, 1])), 1.0)
+        ll = np.select(
+            [c == 0, c == 1, c == -1],
+            [
+                np.log(m.df(xl)),
+                np.log(hi - m.ff(xl)),
+                np.log(m.ff(xr) - lo),
+            ],
+            np.log(m.ff(xr) - m.ff(xl)),
+        )
         ll = ll - np.log(hi - lo)
         return float(np.sum(rows["n"] * rows["w"] * ll))
 
@@ -321,6 +327,25 @@ def refits(
     return out
 
 
+def _jackknife(model: Any) -> list:
+    """The jackknife refits of ``model`` (:func:`jackknife_fits`), kept on
+    the model, beside its bootstrap refits, while its parameters are as
+    they are."""
+    point = _point(model)
+    kept = getattr(model, "_bootstrap_refits", None)
+    if (
+        kept is not None
+        and "jackknife" in kept
+        and kept["jackknife"][0] == point
+    ):
+        return kept["jackknife"][1]
+    fits = jackknife_fits(resampling(model))
+    if getattr(model, "_bootstrap_refits", None) is None:
+        model._bootstrap_refits = {}
+    model._bootstrap_refits["jackknife"] = (point, fits)
+    return fits
+
+
 def _warn(model: Any, fits: Refits, public: bool = False) -> None:
     """One warning about the refits: that the model itself has no finite
     maximum, so its refits gather about a meaningless estimate, or what
@@ -376,7 +401,9 @@ def _bounds(
     if kind == "bootstrap":
         return percentile_interval(draws, alpha_ci, bound, est)
     jack, weights = jackknife_draws(
-        resampling(model), lambda f: np.ravel(value(f.model))
+        resampling(model),
+        lambda f: np.ravel(value(f.model)),
+        _jackknife(model),
     )
     a = jackknife_acceleration(jack, weights)
     return bca_interval(draws, est, a.reshape(est.shape), alpha_ci, bound)
@@ -509,12 +536,13 @@ def param_cb_bootstrap(
     fits = refits(model, n_boot, random_state)
     _warn(model, fits)
     est = np.array([_at_edges(model, _rows(model))[idx]])
-    draws = fits.values.reshape(len(fits.fits), -1)[:, idx][:, None]
+    draws = fits.values.reshape(len(fits.fits), len(_point(model)))
+    draws = draws[:, idx][:, None]
     if kind == "bootstrap":
         cb = percentile_interval(draws, alpha_ci, bound, est)
     else:
         jack, weights = jackknife_draws(
-            resampling(model), lambda f: [f.point[idx]]
+            resampling(model), lambda f: [f.point[idx]], _jackknife(model)
         )
         a = jackknife_acceleration(jack, weights)
         cb = bca_interval(draws, est, a, alpha_ci, bound)

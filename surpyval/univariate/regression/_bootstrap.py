@@ -42,6 +42,7 @@ from surpyval._bootstrap import (
     check_n_boot,
     jackknife_acceleration,
     jackknife_draws,
+    jackknife_fits,
     percentile_interval,
 )
 from surpyval.utils.no_maximum import quiet_maximum_warnings
@@ -247,11 +248,11 @@ class ResampleDesign:
         c = np.asarray(data.c)
         if np.any((c != 0) & (c != 1)):
             raise ValueError(
-                "Bootstrap bounds resample exact and right-censored data "
-                "(truncated or not); this model was fitted to left- or "
-                "interval-censored data, whose inspection times a resample "
-                "would need and the data do not record. Use method='wald' "
-                "or method='lr'."
+                "A resample simulated from the model takes exact and "
+                "right-censored data (truncated or not); this model was "
+                "fitted to left- or interval-censored data, whose "
+                "inspection times a simulated resample would need and the "
+                "data do not record."
             )
         # (the counts are whole numbers: the data handler requires it)
         units = np.repeat(np.arange(len(c)), np.asarray(data.n, dtype=int))
@@ -337,6 +338,24 @@ def _times_at(
     return times_at_hazard(model, params, rows, H_target)
 
 
+def _jackknife(model: Any) -> list:
+    """The jackknife refits of ``model`` (:func:`jackknife_fits`), kept on
+    the model beside its bootstrap refits while its parameters and data
+    are as they are."""
+    from ._inference import _same_point
+
+    point = model._covariance_point(model._eval_params(), model.center)
+    kept = model._bootstrap_refits
+    if kept is not None and "jackknife" in kept:
+        if _same_point(kept["jackknife"][0], point):
+            return kept["jackknife"][1]
+    fits = jackknife_fits(resampling(model))
+    if model._bootstrap_refits is None:
+        model._bootstrap_refits = {}
+    model._bootstrap_refits["jackknife"] = (point, fits)
+    return fits
+
+
 # -- the bounds --------------------------------------------------------------
 
 
@@ -370,7 +389,9 @@ def function_bounds(
     side = side if flip else bound
     if kind == "bca":
         jack, weights = jackknife_draws(
-            resampling(model), lambda f: np.ravel(value(f.params, f.center))
+            resampling(model),
+            lambda f: np.ravel(value(f.params, f.center)),
+            _jackknife(model),
         )
         a = jackknife_acceleration(jack, weights).reshape(shape)
         cb = bca_interval(draws, est, a, alpha_ci, side)

@@ -77,6 +77,7 @@ CALIBRATION = "surpyval/tests/calibration"
 SHARED: tuple[str, ...] = (
     "surpyval/__init__.py",
     "surpyval/_autograd_special.py",
+    "surpyval/_bootstrap.py",
     "surpyval/_parameter_bounds.py",
     "surpyval/distribution.py",
     "surpyval/serialisation.py",

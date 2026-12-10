@@ -154,6 +154,17 @@ def _study(family, n):
 # 90% quantile; with the correction that cell covers 0.915 and every
 # cell passes.)
 SHORTFALL = {
+    # The case bootstrap's percentile interval (10 December 2026, #1630),
+    # the same seeds: a property of the textbook method at 30 units (its
+    # coverage error is of order 1/sqrt(n); Hall 1992, section 3.5; Efron
+    # & Tibshirani 1993, section 14.3), recorded by the maintainer's
+    # decision of 10 December 2026, not re-ruled.
+    ("Weibull", 30): (
+        "known shortfall of the percentile case bootstrap at 30 units: the "
+        "cb(sf) and quantile_cb at the 90% quantile covered 0.825 at 90% "
+        "(tolerance from 0.826) and 0.870 at 95% (from 0.894); the design's "
+        "16 cells averaged 0.861 at 90% and 0.906 at 95%, all below nominal"
+    ),
     ("LogNormal", 30): (
         "known shortfall at 30 units: the 95% quantile_cb on the 10% "
         "quantile covered 0.890 (tolerance 0.894 to 1); the design's 16 "

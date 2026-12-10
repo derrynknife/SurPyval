@@ -672,7 +672,7 @@ class MixtureCureModel(DistributionalRegressionModel):
     ) -> npt.NDArray:
         from surpyval.univariate.regression._bootstrap import bound_method
 
-        self._refuse_wald(bound_method(method))
+        self._refuse_wald(bound_method(method, bca=True))
         return super().param_cb(
             name,
             alpha_ci=alpha_ci,

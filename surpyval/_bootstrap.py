@@ -318,6 +318,28 @@ def bootstrap_draws(
     )
 
 
+def _warn_one_sided(draws: npt.NDArray, estimate: npt.ArrayLike) -> None:
+    """Warn, with the count, of the columns where every refit is strictly
+    on one side of the estimate: no bootstrap interval of them holds it
+    (the percentile bootstrap of an extreme order statistic is
+    inconsistent: Bickel & Freedman 1981, section 6)."""
+    est = np.broadcast_to(np.asarray(estimate, dtype=float), draws.shape[1:])
+    with np.errstate(invalid="ignore"):
+        sided = np.all(draws > est, axis=0) | np.all(draws < est, axis=0)
+    count = int(np.sum(sided))
+    if count:
+        warnings.warn(
+            f"In {count} of {est.size} values, every one of the "
+            f"{draws.shape[0]} bootstrap refits is strictly on one side of "
+            "the estimate, so the bootstrap interval does not hold it: the "
+            "bootstrap of this estimate is not reliable there (an estimate "
+            "at the edge of the data, such as an extreme order statistic). "
+            "Use method='lr', or an exact bound where the model has one.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+
 def percentile_interval(
     draws: npt.ArrayLike,
     alpha_ci: float,
@@ -364,34 +386,62 @@ def percentile_interval(
         ) + ((2,) if bound == "two-sided" else ())
         return np.full(shape, np.nan)
     if estimate is not None:
-        est = np.broadcast_to(
-            np.asarray(estimate, dtype=float), draws.shape[1:]
-        )
-        above = np.all(draws > est, axis=0)
-        below = np.all(draws < est, axis=0)
-        sided = int(np.sum(above | below))
-        if sided:
-            warnings.warn(
-                f"In {sided} of {est.size} values, every one of the "
-                f"{draws.shape[0]} bootstrap refits is strictly on one side "
-                "of the estimate, so the percentile interval does not hold "
-                "it: the bootstrap of this estimate is not reliable there "
-                "(an estimate at the edge of the data, such as an extreme "
-                "order statistic). Use method='lr', or an exact bound where "
-                "the model has one.",
-                UserWarning,
-                stacklevel=caller_stacklevel(),
-            )
+        _warn_one_sided(draws, estimate)
     return np.asarray(percentile_bounds(draws, alpha_ci, bound))
 
 
-def jackknife_draws(rs: Resampling, g: Callable[[Any], Any]) -> tuple:
-    """``g`` of the model refitted with one unit left out, for each unit
-    the bootstrap draws: ``(values, weights)``, one row per distinct
+def jackknife_fits(rs: Resampling) -> list:
+    """The model refitted with one unit left out, for each unit the
+    bootstrap draws: ``[(fit, weight), ...]``, one per distinct
     leave-one-out refit. Without ``units``, each row of count ``n`` stands
     for its ``n`` units, whose removals are the same refit (weight ``n``);
     with ``units``, each subject or cluster is left out once (weight 1).
-    A refit that raises (one of ``rs.errors``) is left out.
+    A refit that raises (one of ``rs.errors``) is left out, and the count
+    said in one warning."""
+    counts = rs.counts
+    leave: list = []
+    if rs.units is None:
+        for i in np.flatnonzero(counts):
+            n = counts.copy()
+            n[i] -= 1
+            drawn = np.repeat(np.arange(n.size), n)
+            leave.append((Resample(n, drawn), float(counts[i])))
+    else:
+        codes = rs.units
+        k = int(codes.max()) + 1
+        for j in range(k):
+            others = np.setdiff1d(np.arange(k), [j])
+            leave.append((Resample(counts * (codes != j), others), 1.0))
+    out = []
+    for resample, weight in leave:
+        try:
+            with ignoring_warnings(), np.errstate(all="ignore"):
+                out.append((rs.refit(resample), weight))
+        except rs.errors:
+            continue
+    failed = len(leave) - len(out)
+    if failed:
+        warnings.warn(
+            BootstrapRefitWarning(
+                f"{failed} of the {len(leave)} jackknife refits (one unit "
+                f"left out) failed and {'was' if failed == 1 else 'were'} "
+                "left out of the BCa acceleration, which is from the other "
+                f"{len(out)}. Treat the BCa bounds as rough, or use "
+                "method='bootstrap', which needs no jackknife.",
+                n_boot=len(leave),
+                failed=failed,
+            ),
+            stacklevel=caller_stacklevel(),
+        )
+    return out
+
+
+def jackknife_draws(
+    rs: Resampling, g: Callable[[Any], Any], fits: list | None = None
+) -> tuple:
+    """``g`` of the model refitted with one unit left out, for each unit
+    the bootstrap draws (:func:`jackknife_fits`, or ``fits`` already
+    drawn): ``(values, weights)``, one row per leave-one-out refit.
 
     Examples
     --------
@@ -403,29 +453,13 @@ def jackknife_draws(rs: Resampling, g: Callable[[Any], Any]) -> tuple:
     >>> values.round(4), weights
     (array([3.3333, 3.    , 1.6667]), array([1., 2., 1.]))
     """
-    counts = rs.counts
-    leave: list = []
-    if rs.units is None:
-        for i in np.flatnonzero(counts):
-            n = counts.copy()
-            n[i] -= 1
-            drawn = np.repeat(np.arange(n.size), n)
-            leave.append((Resample(n, drawn), float(counts[i])))
-    else:
-        codes = rs.units
-        for k in range(int(codes.max()) + 1):
-            kept = codes != k
-            others = np.setdiff1d(np.arange(int(codes.max()) + 1), [k])
-            leave.append((Resample(counts * kept, others), 1.0))
+    if fits is None:
+        fits = jackknife_fits(rs)
     values, weights = [], []
-    for resample, weight in leave:
-        try:
-            with ignoring_warnings(), np.errstate(all="ignore"):
-                value = g(rs.refit(resample))
-        except rs.errors:
-            continue
-        values.append(np.asarray(value, dtype=float))
-        weights.append(weight)
+    with ignoring_warnings(), np.errstate(all="ignore"):
+        for fit, weight in fits:
+            values.append(np.asarray(g(fit), dtype=float))
+            weights.append(weight)
     return np.array(values, dtype=float), np.array(weights, dtype=float)
 
 
@@ -503,6 +537,7 @@ def bca_interval(
     draws = draws.reshape(n, -1)
     m = draws.shape[1]
     est = est.reshape(-1)
+    _warn_one_sided(draws, est)
     a = np.broadcast_to(np.asarray(a, dtype=float), (m,))
     tails = {
         "two-sided": [alpha_ci / 2.0, 1.0 - alpha_ci / 2.0],

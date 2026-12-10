@@ -75,10 +75,14 @@ def is_lr(method: str | None) -> bool:
         if m in ("bootstrap", "bca"):
             from surpyval.utils.validation import BCA_OFFERED
 
+            where = (
+                f" (method='bca' is offered by {BCA_OFFERED})"
+                if m == "bca"
+                else ""
+            )
             note = (
-                "This bound has no bootstrap: one is not built for it "
-                f"(method='bca' is offered by {BCA_OFFERED}). "
-                "Use method='wald' (the default) or method='lr'."
+                "This bound has no bootstrap: one is not built for "
+                f"it{where}. Use method='wald' (the default) or method='lr'."
             )
         check_option("method", method, ("wald", "lr"), note)
     return False

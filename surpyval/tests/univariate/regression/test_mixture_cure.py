@@ -505,7 +505,7 @@ def test_tests_bootstrap_and_the_rest_of_the_family():
     held = sp.WeibullMixtureCure.fit(x, Z, c=c, covariates={"alpha": [0, 1]})
     assert part["df"] == 2
     assert_allclose(part["log_likelihood_null"], -held.neg_ll(), rtol=1e-8)
-    # the parametric bootstrap draws cured units as never failing
+    # the case bootstrap resamples the censored (possibly cured) units
     row = [1.0, 0.0]
     wald = model.cb([50.0, 400.0], row)
     boot = model.cb(

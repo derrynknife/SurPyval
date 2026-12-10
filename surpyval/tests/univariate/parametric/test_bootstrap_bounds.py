@@ -1,5 +1,5 @@
-"""Parametric bootstrap bounds for univariate models, and the warning on
-an offset model's Wald bounds (#645)."""
+"""Bootstrap bounds for univariate models (the case bootstrap, #1630), and
+the warning on an offset model's Wald bounds (#645)."""
 
 import pickle
 import warnings
@@ -426,3 +426,20 @@ def test_no_covariance_refusal_of_a_weighted_fit_names_what_it_takes():
     with pytest.raises(ValueError) as refusal:
         d.cb([5])
     assert "method=" not in str(refusal.value)
+
+
+def test_1630_no_usable_refit_gives_nan_with_a_warning(monkeypatch):
+    # (a reshape error when every refit failed)
+    import functools
+
+    m = W.fit(W.random(30, 10, 3, random_state=5))
+    fit = m.dist.fit
+
+    @functools.wraps(fit)
+    def fails(*args, **kwargs):
+        raise ValueError("the refit fails")
+
+    monkeypatch.setattr(m.dist, "fit", fails)
+    with pytest.warns(UserWarning, match="Only 0 bootstrap refits"):
+        out = m.param_cb("beta", method="bootstrap", n_boot=5, random_state=0)
+    assert out.shape == (2,) and np.all(np.isnan(out))
