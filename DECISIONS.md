@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-10
 
+### Buckley-James's own variance as its Wald bound (10 Dec 2026, #1641 part a)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `BuckleyJamesModel.param_cb(method="wald")` is `coef +/- z se` with Buckley and James's (1979) variance as they defined it, R `rms::bj`'s `var`: `sigma^2 [sum_u w (Z - Zbar_u)(Z - Zbar_u)']^-1`, the sums over the uncensored rows, `sigma^2` their residuals' variance on `n_u - p - 1` degrees of freedom. Checked against `rms` 6.7.1 on the Rossi data at R's coefficients (1e-12). Counts are frequency weights, as in the fit. The bootstrap stays the default. Where the variance does not exist (`n_u <= p + 1`, or the uncensored rows' covariates not of full rank) the call refuses, naming the bootstrap; an aliased coefficient's bound is `nan`. `summary()` keeps `se(coef)` `nan`. | proposed | The maintainer's rule: every bound by its textbook definition, calibrated or not. Lai and Ying (1991) showed this variance is inconsistent, which the docstring and the docs say; its coverage is reported, not fixed. A default and a summary column carry a number a user reads without asking, so they stay with the bootstrap. | done |
+
 ### Correct answers first, speed-ups second (10 Dec 2026)
 
 | Decision | By | Reason | Status |

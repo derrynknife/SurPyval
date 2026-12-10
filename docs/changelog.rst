@@ -5,6 +5,14 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``BuckleyJamesModel.param_cb(method="wald")``: Wald bounds on the
+  coefficients from Buckley and James's (1979) standard errors, R
+  ``rms::bj``'s ``var`` (the least-squares variance of the uncensored
+  rows), checked against ``rms`` to 1e-12. Lai and Ying (1991) showed
+  that this variance is not consistent, so the bootstrap stays the
+  default; it refused ``"wald"`` before. Where the variance does not
+  exist (too few uncensored rows, or a covariate with no spread among
+  them) it refuses, naming the bootstrap.
 - ``fit_bayes`` and ``fit_bayes_from_df`` on the parametric
   proportional odds and additive hazards regressions (``WeibullPO``,
   ``ExponentialAH`` and the other baselines), on the Laplace engine, as
