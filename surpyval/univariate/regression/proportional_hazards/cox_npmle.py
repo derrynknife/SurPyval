@@ -1405,16 +1405,18 @@ class CoxNPMLEModel(
         current-status data the plain bootstrap of it is known not to be
         consistent (Sen, Banerjee and Woodroofe 2010).
 
-        ``method="wald"`` is refused: Zeng, Mao and Lin (2016), whose
-        method this fit follows, give a variance for the coefficients
-        only, and with interval- or left-censored rows the NPMLE baseline
+        ``method="wald"`` is refused. With interval- or left-censored
+        rows there is no Wald variance of the curve: the NPMLE baseline
         converges at the rate n^(1/3) and is not asymptotically normal at
-        a point (Huang 1996), so there is no Wald variance of the curve.
-        ``method="lr"`` is refused too: at a point its limit is not
-        chi-square for such data (Banerjee 2007), and it is not built.
-        The refusals name the bootstrap, ``param_cb`` for the
-        coefficients, and a parametric fit (``WeibullPH``) for Wald
-        bounds on the curves.
+        a point (Huang 1996, for current-status data), and Zeng, Mao and
+        Lin (2016) give a variance for the coefficients only. With exact
+        and right-censored rows under right truncation one exists
+        (Keiding and Gill 1990) but is not built. ``method="lr"`` is
+        refused too: it is not built, and with interval- or left-censored
+        rows its limit at a point is not chi-square (Banerjee 2007). The
+        refusals name the bootstrap and ``param_cb`` for the
+        coefficients; the Wald one also a parametric fit (``WeibullPH``)
+        for Wald bounds on the curves.
 
         Examples
         --------
@@ -1435,19 +1437,19 @@ class CoxNPMLEModel(
             method,
             ("bootstrap",),
             wald=(
-                "the method this fit follows (Zeng, Mao and Lin 2016) "
-                "gives a variance for the coefficients only; with "
-                "interval- or left-censored rows the NPMLE baseline "
-                "converges at the rate n^(1/3), not root-n, and is not "
-                "asymptotically normal at a point (Huang 1996)",
+                "with interval- or left-censored rows there is none, as "
+                "the NPMLE baseline converges at the rate n^(1/3) and is "
+                "not asymptotically normal at a point (Huang 1996; Zeng, "
+                "Mao and Lin 2016 give a variance for the coefficients "
+                "only); with exact and right-censored rows under right "
+                "truncation one exists but is not built",
                 "method='bootstrap' (the default); param_cb(method='wald') "
                 "for the coefficients, or a parametric fit (e.g. WeibullPH) "
                 "for Wald bounds on the curves",
             ),
             lr=(
-                "the likelihood-ratio bound on the curve is not built: at "
-                "a point its limit is not chi-square for such data "
-                "(Banerjee 2007)",
+                "it is not built, and with interval- or left-censored rows "
+                "its limit at a point is not chi-square (Banerjee 2007)",
                 "method='bootstrap' (the default), or param_cb(method='lr') "
                 "for the coefficients",
             ),
