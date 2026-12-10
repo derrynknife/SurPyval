@@ -1554,9 +1554,14 @@ censoring, to 1e-4 with it), and in a simulation study (n = 150, 400 data
 sets) the 95% bound covered the true incidence 94.5% to 95.5% of the time.
 With delayed entry (``tl``) the estimated entry distribution is one more
 route (`Delayed entry in the Fine-Gray model`_).
-It is built for a model without strata or clusters; there it refuses and
-names the bootstrap. There is no likelihood-ratio bound: ``method="lr"``
-refuses and says to use the bootstrap.
+A stratified fit (``strata=``, either ``strata_censoring``) has it too, on
+the stratum's incidence (``stratum=``): the stratum's own baseline, risk
+sets and censoring weights, the coefficients' influence from every
+stratum (Zhou, Latouche, Rocha and Fine 2011); so has a clustered fit,
+whose units' influence is summed within each cluster (Zhou, Fine, Latouche
+and Labopin 2012). A penalised fit refuses it and names the bootstrap.
+There is no likelihood-ratio bound: ``method="lr"`` refuses and says to
+use the bootstrap.
 
 The Wald bounds at the same times:
 

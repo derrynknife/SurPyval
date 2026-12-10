@@ -5800,10 +5800,9 @@ def _bounds(case):
             ),
         ),
         # Fine-Gray's cumulative incidence: the case bootstrap
-        # (percentiles), and on an unstratified, unclustered fit the
-        # delta method on log Lambda(t | Z); the likelihood-ratio bound
-        # refuses, saying why (and the Wald bound on the stratified and
-        # clustered fits).
+        # (percentiles), and on the FineGray cases below the delta
+        # method on log Lambda(t | Z); the likelihood-ratio bound
+        # refuses, saying why.
         "FineGrayModel": (
             Bound(
                 "cb",
@@ -5826,6 +5825,25 @@ def _bounds(case):
                 label="cb[wald]",
             ),
         ),
+        # ... stratified and clustered, the same two (Zhou et al. 2011,
+        # 2012) ...
+        **{
+            name: (
+                Bound(
+                    "cb",
+                    on=("cif", "sf"),
+                    kwargs={"n_boot": 40, "random_state": 0},
+                    wald=False,
+                ),
+                Bound(
+                    "cb",
+                    on=("cif", "sf"),
+                    kwargs={"method": "wald"},
+                    label="cb[wald]",
+                ),
+            )
+            for name in ("FineGray[strata]", "FineGray[cluster]")
+        },
         # ... and with delayed entry, the same two (the Wald bound with
         # the term for the estimated entry distribution).
         "FineGray[tl]": (
