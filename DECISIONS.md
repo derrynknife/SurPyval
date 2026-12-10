@@ -13,6 +13,23 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-10
+
+### Correct answers first, speed-ups second (10 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A computation is first made correct, by the textbook method, with each value carrying only its own rounding. A speed-up comes afterwards, as separate work, and only by a method that gives the same answers (a better algorithm, or the same one compiled). No cap, clip, tolerance or fast path that changes an answer is taken for speed. | maintainer | "My principle here is to do correct answers first. Speed ups second." (on RePyability #670/#673's renewal counts, where an FFT convolution was traded for precision). It holds for both packages. | done |
+
+## 2026-12-09
+
+### `qf_tvc`'s stopping rule and its accuracy claim (9 Dec 2026, #1509)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The bracketed solver behind `qf_tvc` (`_tvc_inverse.bracketed_root`, both the in-panel solve and the repeated-`Hf_tvc` one) has no tolerance on `H`. It uses Brent's tolerance, `tol = 2 eps \|x\| + tiny` at the end `x` with the smaller residual (the absolute term as the repo's `brentq(xtol=1e-300)` elsewhere): each step stays at least `tol` inside the bracket (Dekker's minimum step), a row stops when its residual is 0 or its ends are within `2 tol`, and the answer is the end with the smaller residual. Before, it stopped at `\|H - target\| <= 4e-10 target`, which is what missed the documented `1e-10` (the quadrature itself was within 1e-15 of the reference). Without the minimum step, a regula falsi point landing on the root rounds onto the end and the solver bisects some 20 times; a tolerance from the bracket's far end instead of the best end collapsed lower-tail answers (`p < 1e-15` from 0) to 0, which the independent review found and a test now checks. scipy's vectorised `elementwise.find_root` needs scipy 1.15; the floor is 1.13, so the Illinois solver stays. | Claude (proposed) | The textbook stopping rule, with no tolerance chosen against the reproducer. On the issue's 200 draws the answer's `H` is within 1.3e-15 of the reference from 0 and 8.5e-16 with `start=700`; down to `p = 1e-40` from 0; passes per call 6 (5 before), time per call unchanged. | done |
+| The documented accuracy is `Hf_tvc`'s own: the quadrature's, about `1e-10` relative to `H` from 0. Two limits no float answer beats are stated too: one ulp of `x` times the hazard there (a WeibullPH whose covariate steps from 0 to 20 at 700: 4e-9 to 1e-8 relative, as at the nearest floats either side), and, where `H` past `start` is a difference (a time-scaling family, or a baseline defined below 0), the rounding of `H(start)` (LogNormalAFT from 55, `p = 1e-6`: 2.9e-10 of the target, with `eps H(55)` 1.5e-10 of it). | Claude (proposed) | What is true. | done |
+
 ## 2026-12-07
 
 ### Fine-Gray regression with delayed entry (7 Dec 2026)
