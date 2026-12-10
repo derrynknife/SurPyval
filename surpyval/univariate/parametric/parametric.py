@@ -1983,7 +1983,11 @@ class Parametric(
           (of ``log x`` for the Weibull), each a one-dimensional
           quadrature; on ``param_cb``, ``quantile_cb`` and ``cb`` on
           ``sf``, ``ff`` and ``Hf``. Type I censored data refuse (the
-          conditional interval is approximate there). Each
+          conditional interval is approximate there). The data cannot
+          say how a test stopped: survivors censored at a time a unit
+          also failed (a type I test whose last failure was logged at
+          its end) are read as type II, for every exact interval here.
+          Each
           one-parameter family is ordered in its parameter, so ``cb`` (but on
           ``"df"``), ``quantile_cb``, ``mean_cb``, ``mrl_cb``,
           ``rmst_cb`` and ``cs_cb`` take ``"exact"`` too: the function

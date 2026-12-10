@@ -39,6 +39,31 @@ is ``nan``, counts as a miss. The rule is the calibration studies' own
 standard errors and a slack of 0.01 of its level, +/- 0.0307 at 95%.
 Garwood's intervals cover at least their level, and at these means
 within the tolerance above it.
+
+Results (the first run, 10 December 2026, these seeds)
+------------------------------------------------------
+13 studies, 52 cells, every one inside its tolerance; no fit or bound
+raised. Coverage at 95%, by study (the cells in the order above):
+
+- Exponential, complete 0.958 (each of the three two-sided cells, one
+  event, as each is a monotone map of the rate's interval) and 0.954
+  (lower); type II 0.945 and 0.951.
+- Rayleigh 0.957 and 0.960. Weibull with its shape fixed, type II 0.949
+  and 0.959.
+- Poisson (Garwood) 0.950. HPP, time terminated (Garwood) 0.966;
+  failure terminated 0.946.
+- Uniform: a 0.958, b 0.954, the 10% quantile 0.956, sf at the median
+  0.960, the lower bound of the 10% quantile 0.955.
+- Normal: mu 0.945, sigma 0.947, 0.936, 0.945, 0.944. LogNormal: 0.958,
+  0.948, 0.953, 0.958, 0.959.
+- Lawless's, Weibull complete: alpha 0.944, beta 0.958, 0.951, 0.946,
+  0.956; type II: 0.954, 0.964, 0.963, 0.963, 0.973. Gumbel complete:
+  0.957, 0.953, 0.957, 0.960, 0.951.
+
+Lowest, the Normal's 10% quantile, 0.936 (1.0 point and 1.9 standard
+errors below); highest, the Weibull type II's lower B10 bound, 0.973 (2.3
+points and 3.3 standard errors above, inside the slack). On four cores
+the run took 11.4 minutes, the three Lawless studies about seven each.
 """
 
 import numpy as np

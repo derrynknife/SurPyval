@@ -96,83 +96,80 @@ class Conditional:
         )
         return float(out)
 
-    def cdf_scale(self, z: float) -> float:
-        """``P(Z2 <= z | a)``."""
-        if z <= 0:
-            return 0.0
-        v = np.log(z)
-        if v <= self.limits[0]:
-            return 0.0
-        if v >= self.limits[1]:
-            return 1.0
-        lower = self._integral_to(v)
-        return lower / self.total
-
-    def _integral_to(self, v: float) -> float:
+    def tail_scale(self, z: float, upper: bool = False) -> float:
+        """``P(Z2 <= z | a)``, or ``P(Z2 > z | a)`` (``upper``), each
+        integrated over its own range (not as one minus the other)."""
         from scipy.integrate import quad
 
+        v = np.log(z) if z > 0 else -np.inf
+        v = min(max(v, self.limits[0]), self.limits[1])
+        ends = (v, self.limits[1]) if upper else (self.limits[0], v)
         out, _ = quad(
             lambda u: np.exp(self._log_weight(u) - self.peak),
-            self.limits[0],
-            v,
+            *ends,
             limit=200,
             epsabs=0.0,
             epsrel=1e-10,
         )
-        return float(out)
+        return float(out) / self.total
 
-    def cdf_quantile(self, z: float, w: float) -> float:
-        """``P(Z_p <= z | a)`` for the quantile with ``w_p = w``."""
-        from scipy.special import gammainc
+    def tail_quantile(self, z: float, w: float, upper: bool = False) -> float:
+        """``P(Z_p <= z | a)``, or ``P(Z_p > z | a)`` (``upper``), for the
+        quantile with ``w_p = w``."""
+        from scipy.special import gammainc, gammaincc
+
+        gamma = gammaincc if upper else gammainc
 
         def inner(v: float) -> float:
-            z2 = np.exp(v)
-            log_x = self.log_s(z2) + z * z2 + w
-            return float(gammainc(self.r, np.exp(min(log_x, 700.0))))
+            log_x = self.log_s(np.exp(v)) + z * np.exp(v) + w
+            return float(gamma(self.r, np.exp(min(log_x, 700.0))))
 
         return self._integral(inner) / self.total
 
-    def scale_quantile(self, prob: float) -> float:
-        """The ``prob`` quantile of ``Z2``."""
+    def scale_quantile(self, tail: float, upper: bool = False) -> float:
+        """The ``z`` with ``tail`` of ``Z2``'s law below it (above it,
+        ``upper``)."""
         from scipy.optimize import brentq
 
         lo, hi = np.exp(self.limits[0]), np.exp(self.limits[1])
         return brentq(
-            lambda z: self.cdf_scale(z) - prob, lo, hi, xtol=1e-300, rtol=_EPS
-        )
-
-    def pivot_quantile(self, prob: float, w: float) -> float:
-        """The ``prob`` quantile of ``Z_p`` (``w_p = w``), which falls as
-        ``z`` rises."""
-        from scipy.optimize import brentq
-
-        width = 1.0 + abs(w)
-        while not (
-            self.cdf_quantile(-width, w) < prob < self.cdf_quantile(width, w)
-        ):
-            width *= 2.0
-        return brentq(
-            lambda z: self.cdf_quantile(z, w) - prob,
-            -width,
-            width,
-            xtol=1e-12,
+            lambda z: self.tail_scale(z, upper) - tail,
+            lo,
+            hi,
+            xtol=1e-300,
             rtol=_EPS,
         )
 
-    def w_at(self, z0: float, prob: float) -> float:
-        """The ``w`` at which ``P(Z_p <= z0 | a) = prob`` (it rises with
-        ``w``)."""
-        from scipy.optimize import brentq
-
-        width = 1.0 + abs(z0)
-        while not (
-            self.cdf_quantile(z0, -width) < prob < self.cdf_quantile(z0, width)
-        ):
-            width *= 2.0
-        return brentq(
-            lambda w: self.cdf_quantile(z0, w) - prob,
-            -width,
-            width,
-            xtol=1e-12,
-            rtol=_EPS,
+    def pivot_quantile(
+        self, tail: float, w: float, upper: bool = False
+    ) -> float:
+        """The ``z`` with ``tail`` of ``Z_p``'s law (``w_p = w``) below it
+        (above it, ``upper``)."""
+        return _root(
+            lambda z: self.tail_quantile(z, w, upper) - tail, 1.0 + abs(w)
         )
+
+    def w_at(self, z0: float, tail: float, upper: bool = False) -> float:
+        """The ``w`` at which ``P(Z_p <= z0 | a)`` (``P(Z_p > z0 | a)``,
+        ``upper``) is ``tail``."""
+        return _root(
+            lambda w: self.tail_quantile(z0, w, upper) - tail, 1.0 + abs(z0)
+        )
+
+
+def _root(f: Any, width: float) -> float:
+    """The root of a monotone ``f``, bracketed by doubling ``[-width,
+    width]`` (at most 64 times)."""
+    from scipy.optimize import brentq
+
+    for _ in range(64):
+        low, high = f(-width), f(width)
+        if np.sign(low) * np.sign(high) < 0:
+            return brentq(f, -width, width, xtol=1e-12, rtol=_EPS)
+        width *= 2.0
+    raise ValueError(
+        "method='exact': the conditional interval's tail probability is not "
+        "reached within the quadrature's precision (alpha_ci too small for "
+        "a numerical integral to resolve). Use a larger alpha_ci, or "
+        "method='lr'."
+    )

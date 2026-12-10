@@ -86,7 +86,8 @@ def refusal(model: Any) -> str | None:
     one = name == "Weibull" and model.param_map["beta"] in fixed
     if one:
         fixed = fixed - {model.param_map["beta"]}
-    if fixed and (name in TWO_PARAMETER or name == "Gumbel" or not one):
+    two = name in TWO_PARAMETER or name == "Gumbel"
+    if fixed and (two or (name == "Weibull" and not one)):
         return (
             "a parameter was fixed at fit time, and no closed-form (exact) "
             "interval is built with one fixed"
@@ -575,10 +576,17 @@ def cb(model: Any, t: Any, on: str, alpha_ci: float, side: str) -> Any:
             "a family of two parameters",
         )
     if _is_lawless(model):
-        ff_ends: Any = _lawless_ff
-    elif model.dist.name in TWO_PARAMETER:
-        ff_ends = _ff_ends
-    else:
+
+        def from_w(a: float) -> tuple:
+            low, high = _lawless_log_Hf(model, t, a, "cb")
+            if on == "Hf":
+                return np.exp(low), np.exp(high)
+            if on == "sf":
+                return np.exp(-np.exp(high)), np.exp(-np.exp(low))
+            return -np.expm1(-np.exp(low)), -np.expm1(-np.exp(high))
+
+        return _sides(from_w, alpha_ci, side)
+    if model.dist.name not in TWO_PARAMETER:
         return bound(
             model,
             lambda m: getattr(m, on)(t),
@@ -589,7 +597,7 @@ def cb(model: Any, t: Any, on: str, alpha_ci: float, side: str) -> Any:
         )
 
     def ends_of(a: float) -> tuple:
-        low, high = ff_ends(model, t, a, "cb")
+        low, high = _ff_ends(model, t, a, "cb")
         if on == "ff":
             return low, high
         if on == "sf":
@@ -647,7 +655,7 @@ def _lawless_y(model: Any, ys: Any, alpha: float, what: str) -> tuple:
     lower, upper = np.full(ws.shape, np.nan), np.full(ws.shape, np.nan)
     for j, w in enumerate(ws.flat):
         if np.isfinite(w):
-            lower.flat[j] = u_hat - b_hat * law.pivot_quantile(1 - alpha, w)
+            lower.flat[j] = u_hat - b_hat * law.pivot_quantile(alpha, w, True)
             upper.flat[j] = u_hat - b_hat * law.pivot_quantile(alpha, w)
         elif not np.isnan(w):
             lower.flat[j] = upper.flat[j] = w
@@ -657,35 +665,34 @@ def _lawless_y(model: Any, ys: Any, alpha: float, what: str) -> tuple:
 
 
 def _lawless_param(model: Any, name: str, alpha: float) -> tuple:
-    law, u_hat, b_hat = _lawless(model, "param_cb")
     if name in ("alpha", "mu"):
         low, high = _lawless_y(model, 0.0, alpha, "param_cb")
         return float(low[0]), float(high[0])
+    law, u_hat, b_hat = _lawless(model, "param_cb")
     # Z2 = b_hat / b: beta = Z2 / b_hat rises with Z2, sigma falls
-    low, high = law.scale_quantile(alpha), law.scale_quantile(1 - alpha)
+    low, high = law.scale_quantile(alpha), law.scale_quantile(alpha, True)
     if name == "beta":
         return low / b_hat, high / b_hat
     return b_hat / high, b_hat / low
 
 
-def _lawless_ff(model: Any, t: Any, alpha: float, what: str) -> tuple:
-    """The one-sided ``1 - alpha`` bounds of ``ff(t)``: the quantile
-    bounds inverted, at the ``w`` where the pivot's distribution at
-    ``(u_hat - y) / b_hat`` is ``alpha`` (lower) or ``1 - alpha``."""
+def _lawless_log_Hf(model: Any, t: Any, alpha: float, what: str) -> tuple:
+    """The one-sided ``1 - alpha`` bounds of ``log Hf(t)`` (``w``, from
+    which ``sf``, ``ff`` and ``Hf`` are formed, so none loses its digits
+    where another rounds): the quantile bounds inverted, at the ``w``
+    where the pivot's lower tail at ``(u_hat - y) / b_hat`` is ``alpha``
+    (the lower bound) or its upper tail is (the upper)."""
     law, u_hat, b_hat = _lawless(model, what)
     t = np.atleast_1d(np.asarray(t, dtype=float))
     lower, upper = np.full(t.shape, np.nan), np.full(t.shape, np.nan)
     for j, tj in enumerate(t.flat):
         if np.isnan(tj):
             continue
-        if model.dist.name == "Weibull" and tj <= 0:
-            lower.flat[j] = upper.flat[j] = 0.0
-            continue
-        if np.isinf(tj):
-            lower.flat[j] = upper.flat[j] = float(tj > 0)
+        if (model.dist.name == "Weibull" and tj <= 0) or np.isinf(tj):
+            lower.flat[j] = upper.flat[j] = np.inf if tj > 0 else -np.inf
             continue
         y = np.log(tj) if model.dist.name == "Weibull" else tj
         z0 = (u_hat - y) / b_hat
-        lower.flat[j] = -np.expm1(-np.exp(law.w_at(z0, alpha)))
-        upper.flat[j] = -np.expm1(-np.exp(law.w_at(z0, 1 - alpha)))
+        lower.flat[j] = law.w_at(z0, alpha)
+        upper.flat[j] = law.w_at(z0, alpha, True)
     return lower, upper

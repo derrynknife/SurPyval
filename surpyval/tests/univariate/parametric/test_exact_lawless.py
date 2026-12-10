@@ -43,7 +43,10 @@ def test_one_dimensional_law_is_the_joint_density_integrated(censored):
     total = integrate.dblquad(g, 1e-9, top, *lim, epsabs=0, epsrel=1e-10)[0]
     for z in (0.6, 1.0, 1.4):
         part = integrate.dblquad(g, 1e-9, z, *lim, epsabs=0, epsrel=1e-10)[0]
-        np.testing.assert_allclose(law.cdf_scale(z), part / total, rtol=1e-6)
+        np.testing.assert_allclose(law.tail_scale(z), part / total, rtol=1e-6)
+        np.testing.assert_allclose(
+            law.tail_scale(z, upper=True), 1 - part / total, rtol=1e-6
+        )
     for z, w in ((-0.3, 0.0), (0.4, -2.25)):
         # P(Z1 - w / Z2 <= z): z1 below z + w / z2
         part = integrate.dblquad(
@@ -56,7 +59,7 @@ def test_one_dimensional_law_is_the_joint_density_integrated(censored):
             epsrel=1e-10,
         )[0]
         np.testing.assert_allclose(
-            law.cdf_quantile(z, w), part / total, rtol=1e-6
+            law.tail_quantile(z, w), part / total, rtol=1e-6
         )
 
 
@@ -143,3 +146,23 @@ def test_refusals():
     fixed = sp.Weibull.fit(X, fixed={"alpha": 9.0})
     with pytest.raises(ValueError, match="built with one fixed"):
         fixed.param_cb("beta", method="exact")
+
+
+def test_far_tail_and_small_levels():
+    model = sp.Weibull.fit(X)
+    # Hf and sf are formed from log Hf, not from ff after it rounds to 1
+    Hf = model.cb(60.0, on="Hf", method="exact")
+    sf = model.cb(60.0, on="sf", method="exact")
+    assert np.all(np.isfinite(Hf)) and np.all(sf > 0)
+    np.testing.assert_allclose(sf, np.exp(-Hf[::-1]))
+    # each tail is integrated on its own: a small level is resolved
+    for alpha_ci in (1e-6, 1e-12):
+        low, high = model.param_cb("beta", alpha_ci=alpha_ci, method="exact")
+        wider = model.param_cb("beta", alpha_ci=10 * alpha_ci, method="exact")
+        assert low < wider[0] < wider[1] < high
+
+
+def test_a_fixed_scale_of_a_one_parameter_family_is_known():
+    model = sp.Exponential.fit(X, fixed={"failure_rate": 0.1})
+    with pytest.raises(ValueError, match="so it is known"):
+        model.param_cb("failure_rate", method="exact")
