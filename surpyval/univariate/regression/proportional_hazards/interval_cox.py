@@ -64,12 +64,19 @@ censored data in R", Journal of Statistical Software 81(12).
 from __future__ import annotations
 
 from copy import copy
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+)
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
@@ -95,14 +102,14 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds, wald_bound_on_support
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
     maximum_entry,
     restored_maximum,
-    warn_bootstrap_refits,
     warn_no_maximum,
     warn_unverified,
 )
-from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -118,7 +125,7 @@ from surpyval.utils.validation import (
 )
 
 from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
-from .._bootstrap import bound_method, check_n_boot
+from .._bootstrap import bound_method
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
 from .._prediction import (
@@ -141,6 +148,10 @@ from ..regression_data import (
     check_finite_event_times,
     restore_covariate_meta,
     serialise_covariate_meta,
+)
+from ..semi_parametric_regression_model import (
+    SemiParametricRegressionModel,
+    hazard_steps,
 )
 from ._interval_npmle import ICLikelihood, find_atoms, maximise, profile
 
@@ -524,27 +535,29 @@ class IntervalCoxPHModel(
     def _parts(
         self, x: npt.ArrayLike, Z: npt.ArrayLike | pd.DataFrame, grid: bool
     ) -> tuple:
-        """``(H, H_prev, log_r)``: the baseline cumulative hazard at the
-        last time at or before ``x`` and at the one before, and the log
+        """``(H, H_before, dH, log_r)``: the baseline cumulative hazard at
+        ``x``; at the last baseline time at or before ``x``, the baseline
+        cumulative hazard just before it and its jump there (0 strictly
+        after the last time, where ``Hf`` is flat, #1623); and the log
         hazard ratio; paired, or on the grid."""
         x = np.atleast_1d(np.asarray(x, dtype=float))
         H0 = np.asarray(self.H0, dtype=float)
-        idx = np.searchsorted(self.x, x, side="right") - 1
-        top = self.x.size - 1
-        H = np.where(idx < 0, 0.0, H0[np.clip(idx, 0, top)])
-        Hp = np.where(idx < 1, 0.0, H0[np.clip(idx - 1, 0, top)])
-        missing = np.isnan(x)
-        H = np.where(missing, np.nan, H)
-        Hp = np.where(missing, np.nan, Hp)
+        jumps = np.diff(H0, prepend=0.0)
+        before = np.append(0.0, H0)
+        bx, jumps = hazard_steps(self.x, jumps)
+        step = SemiParametricRegressionModel._baseline_step
+        H = step(self.x, H0, x)
+        Hb = step(bx, before, x)
+        dH = step(bx, jumps, x)
         if grid:
             rows = covariate_rows(
                 self._prepare_Z(Z), np.asarray(self.beta).shape[0]
             )
             log_r = self._log_risk(rows)[:, None]
-            return H[None, :], Hp[None, :], log_r
+            return H[None, :], Hb[None, :], dH[None, :], log_r
         log_r = self._log_phi(Z)
         check_paired_rows(x.size, np.size(log_r))
-        return H, Hp, log_r
+        return H, Hb, dH, log_r
 
     @keeps_query_shape
     def Hf(
@@ -563,7 +576,7 @@ class IntervalCoxPHModel(
         ``grid=True`` every time is evaluated for every row of ``Z``,
         giving shape ``(len(Z),) + x.shape``.
         """
-        H, _, log_r = self._parts(x, Z, grid)
+        H, _, _, log_r = self._parts(x, Z, grid)
         return self._times_risk(H, log_r)
 
     @keeps_query_shape
@@ -589,7 +602,7 @@ class IntervalCoxPHModel(
         array([[0.603, 0.027, 0.   ],
                [0.874, 0.384, 0.   ]])
         """
-        H, _, log_r = self._parts(x, Z, grid)
+        H, _, _, log_r = self._parts(x, Z, grid)
         with np.errstate(invalid="ignore"):
             return np.exp(-self._times_risk(H, log_r))
 
@@ -603,7 +616,7 @@ class IntervalCoxPHModel(
     ) -> npt.NDArray:
         """Failure probability ``1 - sf`` at ``x`` for covariates ``Z``;
         arguments as for :meth:`Hf`."""
-        H, _, log_r = self._parts(x, Z, grid)
+        H, _, _, log_r = self._parts(x, Z, grid)
         with np.errstate(invalid="ignore"):
             return -np.expm1(-self._times_risk(H, log_r))
 
@@ -617,13 +630,13 @@ class IntervalCoxPHModel(
     ) -> npt.NDArray:
         """
         The jump of the cumulative hazard :meth:`Hf` at the last baseline
-        time at or before ``x`` (0 before the first time): a step size,
-        not a hazard rate, as ``CoxPH``'s ``hf`` is. Arguments as for
-        :meth:`Hf`.
+        time at or before ``x`` (0 before the first time, and strictly
+        after the last, where ``Hf`` is flat): a step size, not a hazard
+        rate, as ``CoxPH``'s ``hf`` is. It is ``inf`` at a last time where
+        the baseline survival falls to 0. Arguments as for :meth:`Hf`.
         """
-        H, Hp, log_r = self._parts(x, Z, grid)
-        with np.errstate(invalid="ignore"):
-            return self._times_risk(H, log_r) - self._times_risk(Hp, log_r)
+        _, _, dH, log_r = self._parts(x, Z, grid)
+        return self._times_risk(dH, log_r)
 
     @keeps_query_shape
     def df(
@@ -634,16 +647,16 @@ class IntervalCoxPHModel(
         grid: bool = False,
     ) -> npt.NDArray:
         """
-        The probability mass at the last baseline time at or before ``x``,
-        ``ff`` there less ``ff`` at the time before: the baseline is a
-        step function, so this is a jump, not a density. Arguments as for
-        :meth:`Hf`.
+        The probability mass at the last baseline time at or before ``x``
+        (0 strictly after the last time): the survival just before that
+        time times the probability of failing there, ``exp(-H_before) (1 -
+        exp(-dH))``. The baseline is a step function, so this is a jump,
+        not a density. Arguments as for :meth:`Hf`.
         """
-        H, Hp, log_r = self._parts(x, Z, grid)
-        with np.errstate(invalid="ignore"):
-            return np.exp(-self._times_risk(Hp, log_r)) - np.exp(
-                -self._times_risk(H, log_r)
-            )
+        _, Hb, dH, log_r = self._parts(x, Z, grid)
+        return np.exp(-self._times_risk(Hb, log_r)) * -np.expm1(
+            -self._times_risk(dH, log_r)
+        )
 
     @keeps_query_shape
     def qf(
@@ -822,39 +835,27 @@ class IntervalCoxPHModel(
                 "whole numbers; use method='profile' for fractional "
                 "counts."
             )
-        rng = as_generator(random_state)
-        units = int(np.round(counts.sum()))
-        prob = counts / counts.sum()
         p = np.asarray(self.beta).size
-        out = np.full((n_boot, p), np.nan)
-        failed = no_max = unverified = 0
-        for b in range(n_boot):
-            draw = rng.multinomial(units, prob)
-            sample = data.subset(draw)
-            try:
-                with np.errstate(all="ignore"):
-                    fit = _Fit(sample, np.arange(p), 1e-10)
-                aliased, scale = _aliased(sample)
-                if aliased.size:
-                    failed += 1
-                    continue
-                state = _check_maximum(fit, scale, np.arange(p), warn=False)
-            except (ValueError, np.linalg.LinAlgError, ArithmeticError):
-                failed += 1
-                continue
+
+        def refit(resample: Resample) -> SimpleNamespace:
+            sample = data.subset(resample.counts)
+            fit = _Fit(sample, np.arange(p), 1e-10)
+            aliased, scale = _aliased(sample)
+            if aliased.size:
+                raise ValueError("a coefficient is aliased in the resample")
+            state = _check_maximum(fit, scale, np.arange(p), warn=False)
             if state == "no finite maximum":
-                no_max += 1
-                continue
-            if state == "unverified":
-                unverified += 1
-            out[b] = fit.solution.beta
-        warn_bootstrap_refits(
-            n_boot,
-            no_estimate=no_max,
-            unverified=unverified,
-            failed=failed,
-            advice="treat the bootstrap as rough, or use method='profile'",
+                raise NoFiniteMaximumError("the refit ran off")
+            return SimpleNamespace(beta=fit.solution.beta, maximum=state)
+
+        rs = Resampling(np.round(counts), refit, multinomial=True)
+        fits = bootstrap_draws(rs, lambda f: f.beta, n_boot, random_state)
+        fits.warn(
+            advice="treat the bootstrap as rough, or use method='profile'"
         )
+        out = np.full((n_boot, p), np.nan)
+        if fits.index.size:
+            out[fits.index] = fits.values
         if key is not None:
             self._boot = (key, out)
         return out
@@ -1322,6 +1323,14 @@ def _baseline(
 # ---------------------------------------------------------------------------
 # The fitter
 # ---------------------------------------------------------------------------
+@refuses_fit_bayes(
+    "IntervalCoxPH",
+    NO_FINITE_BASELINE,
+    "Use WeibullPH.fit_bayes (or another baseline's, or "
+    "RoystonParmarPH.fit_bayes, a spline baseline): they take "
+    "interval-censored times, and their coefficients are log hazard "
+    "ratios as these are.",
+)
 class IntervalCoxPH_(FitterRepr):
     """
     The semi-parametric proportional hazards (Cox) model for

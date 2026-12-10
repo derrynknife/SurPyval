@@ -393,10 +393,7 @@ class MixtureCureFitter(DistributionalFitter):
         >>> model.default_priors["lfp_p"]
         'Uniform(0, 1)'
         """
-        from surpyval.bayes.regression import fit as _fit
-
-        return _fit(
-            self,
+        return super().fit_bayes(
             x,
             Z,
             c,
@@ -433,29 +430,19 @@ class MixtureCureFitter(DistributionalFitter):
         ``n_col``, ``tl_col``, ``tr_col``, ``xl_col``, ``xr_col``); a
         coefficient is then named by its parameter and its covariate's
         column."""
-        from surpyval.bayes.regression import fit_from_df as _fit_from_df
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        return _fit_from_df(
-            self,
-            _as_pandas(df),
-            priors=priors,
-            importance=importance,
-            method=method,
+        return super().fit_bayes_from_df(
+            df,
             x_col=x_col,
             Z_cols=Z_cols,
             c_col=c_col,
             n_col=n_col,
-            **{
-                k: v
-                for k, v in (
-                    ("xl_col", xl_col),
-                    ("xr_col", xr_col),
-                    ("tl_col", tl_col),
-                    ("tr_col", tr_col),
-                )
-                if v is not None
-            },
+            xl_col=xl_col,
+            xr_col=xr_col,
+            tl_col=tl_col,
+            tr_col=tr_col,
+            priors=priors,
+            importance=importance,
+            method=method,
             **columns,
         )
 

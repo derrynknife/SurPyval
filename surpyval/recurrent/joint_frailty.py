@@ -69,6 +69,7 @@ from surpyval.univariate.regression._aliasing import (
 )
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
@@ -79,7 +80,7 @@ from surpyval.utils.recurrent_data import (
     notes_text,
 )
 from surpyval.utils.rng import as_generator
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     check_bound_method,
@@ -446,7 +447,7 @@ def _checked_rows(
     x: Any, i: Any, c: Any, terminal: Any
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
     """``x``, ``i`` and ``c`` as arrays, checked."""
-    x = np.asarray(x, dtype=float).reshape(-1)
+    x = numeric_array(x, "x").reshape(-1)
     n = x.size
     if n == 0:
         raise ValueError(
@@ -1005,6 +1006,19 @@ def _boundary_p(statistic: float) -> float:
 
 
 @singleton_fitter
+@refuses_fit_bayes(
+    "JointFrailty",
+    (
+        "its likelihood integrates every unit's random effects (by "
+        "quadrature or Laplace's approximation), and a normal approximation "
+        "of the posterior of the variance components on top of that is not "
+        "one the Bayesian engines check"
+    ),
+    "Use fit and its bounds. The Bayesian fits of its two halves "
+    "are WeibullFrailty.fit_bayes (a shared frailty on the terminal "
+    "event alone) and the recurrent models' own "
+    "(CrowAMSAA.fit_bayes, ProportionalIntensityNHPP.fit_bayes).",
+)
 class JointFrailty(FitterRepr):
     """
     The joint frailty model of recurrent events and a terminal event

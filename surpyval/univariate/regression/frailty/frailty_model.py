@@ -54,6 +54,7 @@ from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
     keeps_query_shape,
+    numeric_array,
 )
 from surpyval.utils.validation import (
     BOUNDS,
@@ -264,7 +265,7 @@ class _SharedFrailty(
         self, x: Any, Z: Any = None, group: Any = None, frailty: Any = None
     ) -> np.ndarray:
         """Cumulative hazard (marginal, or conditional on a frailty)."""
-        x = np.asarray(x, dtype=float)
+        x = numeric_array(x, "x")
         eta = self._eta(Z)
         self._paired(x, eta)
         s = eta * self._H0(x)
@@ -287,7 +288,7 @@ class _SharedFrailty(
         self, x: Any, Z: Any = None, group: Any = None, frailty: Any = None
     ) -> np.ndarray:
         """Hazard function (marginal by default)."""
-        x = np.asarray(x, dtype=float)
+        x = numeric_array(x, "x")
         eta = self._eta(Z)
         self._paired(x, eta)
         H0 = self._H0(x)

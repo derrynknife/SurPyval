@@ -7,6 +7,7 @@ from typing import Any
 import numpy as onp
 import numpy.typing as npt
 
+from surpyval._bootstrap import check_n_boot
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.distribution import MultivariateDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
@@ -14,7 +15,6 @@ from surpyval.univariate.information_criteria import (
     corrected_aic,
     ic_sample_size,
 )
-from surpyval.univariate.regression._bootstrap import check_n_boot
 from surpyval.utils.linalg import (
     percentile_bounds,
     sf_link_bound,

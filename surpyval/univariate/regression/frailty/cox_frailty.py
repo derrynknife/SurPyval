@@ -59,12 +59,14 @@ from surpyval.utils.covariates import (
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
 )
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
@@ -86,7 +88,10 @@ from ..regression_data import (
     restore_covariate_meta,
     serialise_covariate_meta,
 )
-from ..semi_parametric_regression_model import SemiParametricRegressionModel
+from ..semi_parametric_regression_model import (
+    SemiParametricRegressionModel,
+    hazard_steps,
+)
 from .families import LAPLACE_FAMILIES, check_family
 from .frailty_fitter import _log_rising_ratio, grouped_data
 from .frailty_model import _SharedFrailty
@@ -668,6 +673,13 @@ class _CoxFrailtyEM:
         return float(theta**2 / curvature)
 
 
+@refuses_fit_bayes(
+    "CoxFrailty",
+    NO_FINITE_BASELINE,
+    "Use WeibullFrailty.fit_bayes (or Frailty(dist, "
+    "family=...).fit_bayes), the same shared frailty on a "
+    "parametric baseline.",
+)
 class CoxFrailtyFitter(FitterRepr):
     """
     The shared gamma frailty model with a Cox (unspecified) baseline: the
@@ -1202,8 +1214,9 @@ class CoxFrailtyModel(_SharedFrailty):
 
     def _h0(self, x: np.ndarray) -> np.ndarray:
         x = np.asarray(x, dtype=float)
+        # The increments hf reads: 0 strictly after the last time (#1623).
         return SemiParametricRegressionModel._baseline_step(
-            self.x, self.h0, x
+            *hazard_steps(self.x, self.h0), x
         ).reshape(x.shape)
 
     def _baseline_names(self) -> "list[str]":
@@ -1227,8 +1240,9 @@ class CoxFrailtyModel(_SharedFrailty):
         """The hazard's jump at the latest baseline time at or before
         ``x``: the increase of :meth:`Hf` there (marginal by default, or
         given ``group=`` or ``frailty=``). With a step baseline there is
-        no hazard rate; as ``CoxPH``'s ``hf``, this is a step size."""
-        x = np.asarray(x, dtype=float)
+        no hazard rate; as ``CoxPH``'s ``hf``, this is a step size, and 0
+        strictly after the last baseline time, where ``Hf`` is flat."""
+        x = numeric_array(x, "x")
         eta = self._eta(Z)
         self._paired(x, eta)
         u = self._resolve_frailty(group, frailty)

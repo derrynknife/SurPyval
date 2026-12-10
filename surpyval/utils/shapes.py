@@ -31,8 +31,43 @@ import numpy.typing as npt
 F = TypeVar("F", bound=Callable[..., Any])
 
 
+def numeric_array(x: Any, name: str = "x") -> npt.NDArray:
+    """``x`` (a query, or an array of data) as a float array. One that is
+    not numbers is refused naming the argument, ``name`` (principle 2); it
+    was numpy's bare "could not convert string to float: 'a'".
+
+    Examples
+    --------
+    >>> from surpyval.utils.shapes import numeric_array
+    >>> numeric_array(["1", 2.5])
+    array([1. , 2.5])
+    >>> numeric_array(["a", 2.5], "p")
+    Traceback (most recent call last):
+    ...
+    ValueError: 'p' must be numbers (or strings of numbers); got ['a', 2.5].
+    >>> numeric_array([[1, 2], [3]], "x")
+    Traceback (most recent call last):
+    ...
+    ValueError: 'x' must be a regular array, every row the same length; got [[1, 2], [3]].
+    """  # noqa: E501
+    try:
+        return np.asarray(x, dtype=float)
+    except (TypeError, ValueError) as error:
+        shown = repr(x.tolist() if isinstance(x, np.ndarray) else x)
+        if len(shown) > 60:
+            shown = shown[:57] + "..."
+        if "inhomogeneous" in str(error):
+            raise ValueError(
+                f"'{name}' must be a regular array, every row the same "
+                f"length; got {shown}."
+            ) from None
+        raise ValueError(
+            f"'{name}' must be numbers (or strings of numbers); got {shown}."
+        ) from None
+
+
 def flatten_query(
-    x: npt.ArrayLike, point_ndim: int = 0
+    x: npt.ArrayLike, point_ndim: int = 0, name: str = "x"
 ) -> "tuple[npt.NDArray, Callable[..., Any]]":
     """
     The query as a flat array of points, and a function giving a result
@@ -47,6 +82,9 @@ def flatten_query(
         default) for times or probabilities, 1 for a copula, whose
         points are ``(x1, x2)`` pairs, so an ``(m, 2)`` query is ``m``
         points and a ``(2,)`` query is one.
+    name : str, optional
+        The name of the query argument, for the refusal of a query that
+        is not numbers.
 
     Returns
     -------
@@ -82,8 +120,8 @@ def flatten_query(
     # A duration would be read in its storage ticks (#480)
     from surpyval.utils import refuse_time_values
 
-    refuse_time_values(x, "x")
-    arr = np.asarray(x, dtype=float)
+    refuse_time_values(x, name)
+    arr = numeric_array(x, name)
     if point_ndim:
         shape = arr.shape[: arr.ndim - point_ndim]
         flat = arr.reshape((-1,) + arr.shape[arr.ndim - point_ndim :])
@@ -172,7 +210,7 @@ def keeps_query_shape(
                     f"{method.__name__}([[{point}]]), not "
                     f"{method.__name__}({point})."
                 )
-            flat, restore = flatten_query(x, point_ndim)
+            flat, restore = flatten_query(x, point_ndim, name)
             if kwargs.get("grid"):
                 # A row-by-time grid: the points are on the last axis.
                 return restore(method(self, flat, *args, **kwargs), axis=-1)

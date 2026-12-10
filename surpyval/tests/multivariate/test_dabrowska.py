@@ -350,3 +350,23 @@ def test_a_series_with_no_failures_leaves_the_other_margin():
         3,
         2,
     )
+
+
+def test_issue_1602_an_infinite_exact_time_is_refused_naming_x():
+    # It was fitted, as an event at infinity.
+    from surpyval.multivariate import Dabrowska
+
+    x = np.array([[1.0, 2.0], [2.0, 1.0], [3.0, 4.0], [np.inf, 3.0]])
+    with pytest.raises(ValueError, match="Series 0.*finite in 'x'"):
+        Dabrowska.fit(x)
+    # censored there, it is a lifetime that never ended while watched
+    c = np.array([[0, 0], [0, 0], [0, 0], [1, 0]])
+    assert Dabrowska.fit(np.where(np.isinf(x), 5.0, x), c=c) is not None
+
+
+def test_issue_1602_points_of_the_wrong_width_name_x():
+    from surpyval.multivariate import Dabrowska
+
+    x = np.array([[1.0, 2.0], [2.0, 1.0], [3.0, 4.0], [4.0, 3.0]])
+    with pytest.raises(ValueError, match="points 'x' must have two"):
+        Dabrowska.fit(x).sf(np.ones((3, 3)))

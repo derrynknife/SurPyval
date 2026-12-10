@@ -552,7 +552,8 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
             return self.kijima_i
         if kijima_type == "ii":
             return self.kijima_ii
-        raise option_error("kijima_type", kijima_type, ("i", "ii"))
+        # (the fit's argument is ``kijima``)
+        raise option_error("kijima", kijima_type, ("i", "ii"))
 
     @staticmethod
     def _build_sampler(model: Any, n: int, state: Any = None) -> Callable:

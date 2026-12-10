@@ -265,3 +265,17 @@ def test_log_of_an_event_at_zero_is_refused_naming_a_fix():
     # Shifted, it fits
     model = CoxPH.fit(x, Z, c=c, time_interaction={0: lambda t: np.log(t + 1)})
     assert np.all(np.isfinite(model.params))
+
+
+def test_issue_1623_hf_is_zero_after_the_last_time():
+    rng = np.random.default_rng(0)
+    Z = rng.normal(size=(50, 1))
+    x = rng.weibull(1.5, 50) * 10 * np.exp(-0.5 * Z[:, 0])
+    m = CoxPH.fit(x, Z, time_interaction={0: "log"})
+    last = x.max()
+    assert m.hf(last, [1.0]) > 0
+    np.testing.assert_array_equal(m.hf([last + 1, 100.0], [1.0]), 0.0)
+    np.testing.assert_array_equal(
+        m.hf([last + 1, 100.0], [[0.0], [1.0]], grid=True), 0.0
+    )
+    assert np.isnan(m.hf(np.nan, [1.0]))

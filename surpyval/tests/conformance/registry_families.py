@@ -99,6 +99,11 @@ PROPERTIES: dict[str, str] = {
     ),
     "missing_covariate": "a NaN covariate gives NaN for its row only",
     "missing_fit": "a missing time raises; a missing covariate is dropped",
+    # test_invalid_input.py, for every case.
+    "invalid_input": (
+        "an invalid input, at the fit or of the fitted model, raises a "
+        "ValueError that names the argument (principle 2)"
+    ),
     "random_sf": (
         "random(size, Z) draws from the model: the empirical survival of "
         "20,000 draws at one covariate row is within the 0.1% "
@@ -408,6 +413,23 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
         "the exact posterior take the place of a verified maximum"
     ),
     "surpyval.bayes.regression.BayesianMixtureCure": (
+        "a posterior, not a maximum: the Laplace engine's checks against "
+        "the exact posterior take the place of a verified maximum"
+    ),
+    "surpyval.bayes.BayesianCox": (
+        "a posterior, not a maximum: the grid's check of its own accuracy "
+        "(or the Laplace engine's checks against the exact posterior) "
+        "takes the place of a verified maximum"
+    ),
+    "surpyval.bayes.regression.BayesianZeroInflated": (
+        "a posterior, not a maximum: the Laplace engine's checks against "
+        "the exact posterior take the place of a verified maximum"
+    ),
+    "surpyval.bayes.spline.BayesianRoystonParmar": (
+        "a posterior, not a maximum: the Laplace engine's checks against "
+        "the exact posterior take the place of a verified maximum"
+    ),
+    "surpyval.bayes.frailty.BayesianFrailty": (
         "a posterior, not a maximum: the Laplace engine's checks against "
         "the exact posterior take the place of a verified maximum"
     ),
@@ -827,7 +849,13 @@ UNI_FUNCTIONS = ("sf", "ff", "df", "hf", "Hf")
 def _fit(fitter, **fixed):
     # An entry of the data dict overrides a fixed option, so the option
     # sweeps can refit with another value (``{**data, "how": "MPS"}``).
-    return lambda d: fitter.fit(**{**fixed, **d})
+    def fit(d):
+        return fitter.fit(**{**fixed, **d})
+
+    # (the fitter whose ``fit`` takes the whole fixture, for the
+    # invalid-input property, which reads its signature and support)
+    fit.fitter = fitter
+    return fit
 
 
 def _parametric_paths(fitter, **fixed):
