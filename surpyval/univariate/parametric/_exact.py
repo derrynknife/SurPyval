@@ -242,3 +242,179 @@ PARAM_RISING = {
 
 #: Whether each function of ``cb`` rises with the lifetimes' size.
 ON_RISING = {"sf": True, "ff": False, "Hf": False, "hf": False}
+
+
+# -- the two-parameter families: Uniform, Normal, LogNormal (#1639 b) --------
+
+#: The families of two parameters with exact intervals on complete data.
+TWO_PARAMETER = ("Uniform", "Normal", "LogNormal")
+
+
+def _complete(model: Any, what: str) -> np.ndarray:
+    """The values of complete data, each repeated by its count (at least
+    two distinct); else a refusal."""
+    x, c, n = _rows(model, what)
+    if (c != 0).any():
+        raise _refuse(
+            what,
+            "its exact interval is for complete data, and some rows are "
+            "censored",
+        )
+    values = np.repeat(x, n.astype(int))
+    if np.unique(values).size < 2:
+        raise _refuse(what, "it needs at least two distinct values")
+    return values
+
+
+def _uniform_quantile(model: Any, p: Any, alpha: float, what: str) -> tuple:
+    """The one-sided ``1 - alpha`` bounds of a Uniform's ``qf(p)``.
+
+    The spacings of a uniform sample of ``m`` are exchangeable, Dirichlet
+    (1, ..., 1) (David and Nagaraja 2003, section 6.4), so with
+    ``R = X(m) - X(1)``,
+
+    .. math:: \\frac{q_p - p X_{(m)} - (1 - p) X_{(1)}}{R}
+              = \\frac{p E_1 - (1 - p) E_2}{G},
+
+    ``E_1``, ``E_2`` standard exponential and ``G`` Gamma(``m - 1``), all
+    independent: a pivot, whose distribution function is
+    ``1 - p (1 + y / p)^-(m - 1)`` above 0 and ``(1 - p)(1 - y / (1 -
+    p))^-(m - 1)`` below. At ``p = 0`` and 1 it is the end's pivot,
+    ``(X(1) - a) / R = V / (1 - V)`` with ``V`` Beta(1, ``m - 1``)
+    (Lehmann and Romano 2005, section 3.5)."""
+    x = _complete(model, what)
+    p = np.asarray(p, dtype=float)
+    q = 1.0 - p
+    k = 1.0 / (x.size - 1)
+    lo, hi = float(x.min()), float(x.max())
+
+    def y(pi: float) -> Any:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            above = p * ((p / (1.0 - pi)) ** k - 1.0)
+            below = -q * ((q / pi) ** k - 1.0)
+        return np.where(pi >= q, above, below)
+
+    centre = p * hi + q * lo
+    return centre + (hi - lo) * y(alpha), centre + (hi - lo) * y(1 - alpha)
+
+
+def _normal_sample(model: Any, what: str) -> tuple:
+    """``(mean, s, m)`` of the data (of their logs for a LogNormal), ``s``
+    on ``m - 1`` degrees of freedom."""
+    x = _complete(model, what)
+    if model.dist.name == "LogNormal":
+        x = np.log(x)
+    return float(x.mean()), float(x.std(ddof=1)), x.size
+
+
+def _normal_quantile(model: Any, p: Any, alpha: float, what: str) -> tuple:
+    """The one-sided ``1 - alpha`` bounds of a (Log)Normal's ``qf(p)``:
+    ``sqrt(m) (xbar - x_p) / s`` is noncentral t on ``m - 1`` degrees of
+    freedom with noncentrality ``-z_p sqrt(m)`` (Owen 1968; Meeker, Hahn
+    and Escobar 2017, section 4.4); at ``p = 0.5`` it is Student's t."""
+    from scipy.stats import nct, norm
+
+    mean, s, m = _normal_sample(model, what)
+    delta = -norm.ppf(np.asarray(p, dtype=float)) * np.sqrt(m)
+    lower = mean - s * nct.ppf(1 - alpha, m - 1, delta) / np.sqrt(m)
+    upper = mean - s * nct.ppf(alpha, m - 1, delta) / np.sqrt(m)
+    if model.dist.name == "LogNormal":
+        return np.exp(lower), np.exp(upper)
+    return lower, upper
+
+
+def _quantile_ends(model: Any, p: Any, alpha: float, what: str) -> tuple:
+    if model.dist.name == "Uniform":
+        return _uniform_quantile(model, p, alpha, what)
+    return _normal_quantile(model, p, alpha, what)
+
+
+def _ff_ends(model: Any, x: Any, alpha: float, what: str) -> tuple:
+    """The one-sided ``1 - alpha`` bounds of ``ff(x)``: the inverses of
+    the quantile bounds, which rise with ``p`` (``F(x) >= p_L`` exactly
+    when the upper bound of the quantile at ``F(x)`` is at or above
+    ``x``). For the (Log)Normal it is the noncentrality at which the
+    observed ``sqrt(m) (xbar - x) / s`` is at its ``1 - alpha`` or
+    ``alpha`` noncentral t quantile (Owen 1968)."""
+    from scipy.optimize import brentq
+    from scipy.stats import nct, norm
+
+    x = np.atleast_1d(np.asarray(x, dtype=float))
+    lower, upper = np.full(x.shape, np.nan), np.full(x.shape, np.nan)
+    if model.dist.name == "Uniform":
+
+        def end(i: int, xi: float) -> float:
+            # the p at which the bound i (0 lower, 1 upper) of qf is xi
+            def gap(p: float) -> float:
+                return float(_uniform_quantile(model, p, alpha, what)[i]) - xi
+
+            if gap(0.0) >= 0:
+                return 0.0
+            if gap(1.0) <= 0:
+                return 1.0
+            return brentq(gap, 0.0, 1.0, xtol=1e-15, rtol=4e-16)
+
+        for j, xi in enumerate(x):
+            if np.isfinite(xi):
+                lower[j], upper[j] = end(1, xi), end(0, xi)
+        return lower, upper
+    mean, s, m = _normal_sample(model, what)
+    if model.dist.name == "LogNormal":
+        with np.errstate(divide="ignore", invalid="ignore"):
+            x = np.where(x > 0, np.log(np.where(x > 0, x, 1.0)), -np.inf)
+
+    def delta_at(t0: float, prob: float) -> float:
+        # nct.cdf(t0, m - 1, delta) falls from 1 to 0 as delta rises
+        def gap(d: float) -> float:
+            return float(nct.cdf(t0, m - 1, d)) - prob
+
+        width = 1.0 + abs(t0)
+        while gap(t0 - width) < 0 or gap(t0 + width) > 0:
+            width *= 2.0
+        return brentq(gap, t0 - width, t0 + width, xtol=1e-12, rtol=4e-16)
+
+    for j, xj in enumerate(x):
+        if xj == -np.inf:
+            lower[j], upper[j] = 0.0, 0.0
+        elif xj == np.inf:
+            lower[j], upper[j] = 1.0, 1.0
+        elif np.isfinite(xj):
+            t0 = np.sqrt(m) * (mean - xj) / s
+            lower[j] = norm.cdf(-delta_at(t0, alpha) / np.sqrt(m))
+            upper[j] = norm.cdf(-delta_at(t0, 1 - alpha) / np.sqrt(m))
+    return lower, upper
+
+
+def _sigma_ends(model: Any, alpha: float, what: str) -> tuple:
+    """``(m - 1) s^2 / sigma^2`` is chi-square on ``m - 1``."""
+    from scipy.stats import chi2
+
+    _, s, m = _normal_sample(model, what)
+    return (
+        s * np.sqrt((m - 1) / chi2.ppf(1 - alpha, m - 1)),
+        s * np.sqrt((m - 1) / chi2.ppf(alpha, m - 1)),
+    )
+
+
+def _sides(ends: Any, alpha_ci: float, bound: str) -> np.ndarray:
+    """``ends(alpha) -> (lower, upper)`` as a bound method returns it."""
+    from surpyval.utils.linalg import bound_signs
+
+    alpha, _ = bound_signs(alpha_ci, bound)
+    with np.errstate(all="ignore"):
+        lower, upper = (np.asarray(e, dtype=float) for e in ends(alpha))
+    if bound == "lower":
+        return lower
+    if bound == "upper":
+        return upper
+    return np.stack([lower, upper], axis=-1)
+
+
+def two_parameter_refusal(model: Any, what: str, why: str) -> ValueError:
+    use = "method='lr'"
+    if model.dist.name != "Uniform":
+        use += " or method='wald'"
+    return ValueError(
+        f"{model.dist.name}.{what}(method='exact') has no exact bound: "
+        f"{why}. Use {use}."
+    )
