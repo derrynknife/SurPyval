@@ -171,10 +171,7 @@ def check_bias(
     reports, same shape) the reported error is checked against the actual
     spread as well: ``rms(se) / sd`` must be within ``Z_TOL / sqrt(2 reps)``
     (the Monte Carlo error of an estimated sd, to first order) plus
-    ``se_slack`` of 1. Both are taken over the same replicates: one with a
-    finite estimate and a non-finite standard error (a fit that could not
-    report its error) is left out of that parameter's ratio, sd and rms
-    alike, and counted in the printout (#1599).
+    ``se_slack`` of 1.
     """
     est = np.atleast_2d(np.asarray(estimates, dtype=float))
     if est.shape[0] == 1:
@@ -201,18 +198,12 @@ def check_bias(
         if se.shape[0] == 1:
             se = se.T
         se = se[ok]
+        ratio = np.sqrt(np.nanmean(se**2, axis=0)) / sd
+        tol_se = Z_TOL / math.sqrt(2.0 * reps) + se_slack
         for k in range(est.shape[1]):
-            has = np.isfinite(se[:, k])
-            used = int(has.sum())
-            ratio = math.sqrt(float(np.mean(se[has, k] ** 2))) / float(
-                est[has, k].std(ddof=1)
-            )
-            tol_se = Z_TOL / math.sqrt(2.0 * used) + se_slack
-            line = _report(f"{label} se / sd [{k}]", ratio, 1.0, tol_se)
-            if used < reps:
-                line += f" ({reps - used} of {reps} with no standard error)"
+            line = _report(f"{label} se / sd [{k}]", ratio[k], 1.0, tol_se)
             print(line)
-            if abs(ratio - 1.0) > tol_se:
+            if abs(ratio[k] - 1.0) > tol_se:
                 bad.append(line)
     assert not bad, "\n".join(bad)
 
