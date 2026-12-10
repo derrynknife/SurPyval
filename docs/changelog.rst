@@ -331,14 +331,13 @@ v0.33 (unreleased)
   documented as properties of the method, with the coverage measured
   and what to use instead (#1584 to #1589). The ``Uniform``'s
   likelihood-ratio bounds on its ends cover 85% at a nominal 95% (an
-  end's deviance is a chi-square with 2 degrees of freedom), and its
+  end's deviance is ``n / (n - 1)`` times a chi-square(2)), and its
   percentile bootstrap never holds an end; an exact interval is planned
   (#1639). The Wald bounds fall short in a tail the data barely reach
   (``quantile_cb``, ``cb``), where the function is stationary in the
   parameters (``cb`` on ``df``), for a mean with a pole (``mean_cb``),
   and on a ``Beta4``'s parameters, whose ends are regular only for a
-  shape above 2. See "Where a textbook bound falls short" in
-  :doc:`/Parametric SurPyval Modelling`.
+  shape above 2. See :ref:`textbook-shortfalls`.
 
 v0.32 (6 December 2026)
 -----------------------

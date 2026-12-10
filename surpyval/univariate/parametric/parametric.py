@@ -1938,11 +1938,12 @@ class Parametric(
           MOM fit is refitted the same way (they were refitted by
           maximum likelihood before). The percentile bootstrap
           (bias-corrected or not) of an extreme order statistic is
-          inconsistent (Bickel and Freedman,
-          1981, §6), so on a ``Uniform``'s ends, whose refits all fall
-          inside the estimate's, the interval never holds the truth. This
-          is a property of the method: use ``"lr"`` there (its level is
-          above); an exact interval is planned (#1639).
+          inconsistent (Bickel and Freedman, 1981, §6), so on a
+          ``Uniform``'s ends, whose refits all fall inside the
+          estimate's, the interval never holds the truth. This is a
+          property of the method: use ``"lr"`` there, which covers about
+          85% at a nominal 95% (see the ``"lr"`` item); an exact
+          interval is planned (#1639).
         - ``"pivotal"`` -- for a probability-plotting fit
           (``how="MPP"``) of the Weibull, LogNormal, LogLogistic,
           Normal, Logistic, Gumbel, GumbelLEV or Exponential: the Monte
@@ -3708,13 +3709,9 @@ class Parametric(
             covers 0.91 at the median, 0.99 at the mean and 0.88 at the
             70% quantile, and those of the Rayleigh and Geometric at the
             median 0.89 to 0.92. The stretch of ``x`` it affects narrows
-            as ``1 / sqrt(n)``. Use ``method="lr"`` there; it held at the
-            Exponential's median.
-            In a tail the data barely reach (left-truncated, or heavily
-            censored), the Wald bound on ``df`` can be short on one side,
-            as ``quantile_cb``'s is (a Gamma's ``df`` at its 10% quantile
-            on left-truncated data, n = 100: 0.916 at 95%); use
-            ``method="lr"`` there (0.980).
+            as ``1 / sqrt(n)``. At the exact stationary point the bound
+            can over-cover instead (0.99 above). Use ``method="lr"``
+            there; it held at the Exponential's median.
         bound : ('two-sided', 'upper', 'lower'), str, optional
             Compute either the two-sided, upper or lower confidence bound(s).
             Defaults to two-sided.
@@ -3722,7 +3719,12 @@ class Parametric(
             The level of significance at which the bound will be computed.
         method : ('wald', 'lr', 'bootstrap', 'pivotal'), str, optional
             ``"wald"`` (default) propagates the parameter covariance through
-            the ``on`` function by the delta method. For an offset model
+            the ``on`` function by the delta method. In a tail the data
+            barely reach (left-truncated, or heavily censored) it can be
+            short on one side, as ``quantile_cb``'s is: a Gamma's ``df`` at
+            its 10% quantile on left-truncated data, n = 100, covered 0.916
+            at 95% (0.923 in a separate run of 300, where ``method="lr"``
+            covered 0.980). Use ``method="lr"`` there. For an offset model
             the covariance leaves the offset out (it is a threshold, whose
             likelihood is not regular), so the Wald bounds hold it at its
             estimate and are too narrow near it, with a warning saying so;
@@ -3923,15 +3925,16 @@ class Parametric(
             estimate, with a warning; ``"bootstrap"`` (the parametric
             bootstrap, as for ``cb``) includes its uncertainty (#645).
             In a tail the data barely reach (left-truncated, or heavily
-            censored) the Wald bound is short, on one side: the lower tail
-            is then an extrapolation from the shape, whose estimate is
+            censored) the Wald bound is short, on one side: the tail is
+            then an extrapolation from the shape, whose estimate is
             skewed, and the first-order delta method gives a symmetric
             interval on the log scale that cannot follow the skew. This is
             a property of the method. A Gamma (shape 3) on left-truncated,
             30% right-censored data with n = 100: the 95% Wald bound on the
             10% quantile covered 0.905, every miss with the truth below it
-            (0.946 at n = 400), against 0.953 for ``method="lr"``. Use
-            ``method="lr"`` there.
+            (0.946 at n = 400); in a separate run of 300 the Wald bound
+            covered 0.903 and ``method="lr"`` 0.953. Use ``method="lr"``
+            there.
             ``"pivotal"`` is for a probability-plotting fit (``how="MPP"``) of
             the Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel,
             GumbelLEV or Exponential, and only for it: the Monte Carlo
@@ -4085,7 +4088,8 @@ class Parametric(
             ``(a + b - 1) / (a - 1)``, is infinite at ``a = 1``; at
             ``a = 2``, ``b = 3`` on 30% right-censored data (n = 200) the
             95% Wald bound covered 0.893, every miss with the mean above
-            it, against 0.970 for ``method="lr"``. Use ``method="lr"`` for
+            it; in a separate run of 300 the Wald bound covered 0.927 and
+            ``method="lr"`` 0.970. Use ``method="lr"`` for
             a heavy-tailed fit whose mean exists on only part of the
             parameter space.
 

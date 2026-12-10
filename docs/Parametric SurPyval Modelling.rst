@@ -2456,6 +2456,8 @@ explained in :doc:`Parametric Estimation`.
     for _lo, _hi in [wald_cb, lr_cb]:
         assert _hi - _b > _b - _lo, (_lo, _hi)
 
+.. _textbook-shortfalls:
+
 Where a textbook bound falls short
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2469,9 +2471,10 @@ corrected, and the coverage studies record them
   (left-truncated or heavily censored), the estimate there is an extrapolation
   from a skewed shape estimate, and the bound is short on one side. A Gamma
   (shape 3) on left-truncated, 30% right-censored data, n = 100: the Wald
-  ``quantile_cb(0.1)`` covered 0.905 and ``cb`` on ``df`` there 0.916; the
-  likelihood-ratio bounds covered 0.953 and 0.980. The Wald bound reaches its
-  level by n = 400. Use ``method='lr'`` for a tail.
+  ``quantile_cb(0.1)`` covered 0.905 and ``cb`` on ``df`` there 0.916; in a
+  separate run of 300 the Wald bounds covered 0.903 and 0.923 and the
+  likelihood-ratio bounds 0.953 and 0.980. The Wald bound reaches its level by
+  n = 400. Use ``method='lr'`` for a tail.
 - *A function stationary in the parameters.* Where the gradient of the function
   is 0 the delta method's standard error is 0 (Casella and Berger, 2002,
   Thm 5.5.26). An Exponential's density at its mean is one such point. Near it,
@@ -2479,16 +2482,19 @@ corrected, and the coverage studies record them
   Geometric's 0.89 to 0.92), and the likelihood-ratio bound held. Use
   ``method='lr'``.
 - *A mean with a pole.* A BetaGeometric's mean is infinite at ``a = 1``; its
-  Wald ``mean_cb`` covered 0.893, every miss with the mean above the bound,
-  against 0.970 for ``method='lr'``.
+  Wald ``mean_cb`` covered 0.893, every miss with the mean above the bound; in
+  a separate run of 300 the Wald bound covered 0.927 and ``method='lr'`` 0.970.
+  Use ``method='lr'``.
 - *An end of the support.* Wilks' :math:`\chi^2_1` limit needs a regular
   parameter, and an end of the support is regular only where its shape is above
   2 (Smith, 1985). A Uniform's end has a deviance of ``n / (n - 1)`` times a
   :math:`\chi^2_2`, so its likelihood-ratio bounds on ``a`` and ``b`` cover 85%
   at a nominal 95% (74% at 90%, 96% at 99%). Its percentile bootstrap never
-  holds an end (Bickel and Freedman, 1981): use ``method='lr'``. An exact
-  interval is planned (#1639). A Beta4's Wald bounds on its four parameters
-  covered 0.68 to 0.83 at shapes 2 and 3, while those on its functions held.
+  holds an end (Bickel and Freedman, 1981): use ``method='lr'``, at the level
+  above. An exact interval is planned (#1639).
+- *A Beta4's parameters.* Its ends are regular only for shapes above 2, and the
+  Wald bounds on its four parameters covered 0.68 to 0.83 at shapes 2 and 3,
+  n = 200, while those on its functions held (0.90 to 0.96). Use those.
 
 Bounds for a probability-plotting fit
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

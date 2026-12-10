@@ -43,14 +43,19 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
          :math:`\chi^2_1` quantile: 85%, 74% and 96% in the limit
          (simulated at n = 100: 0.851 at 95%). The :math:`\chi^2_2`
          quantile (5.99 at 95%) would cover 95% on an end, but that does
-         not carry over to ``sf``, the quantiles or the mean, whose 95%
-         bounds covered 0.53 to 0.84.
+         not carry over to the bounds on functions of both ends (``sf``,
+         ``hf``, ``df``, the quantiles, the mean), whose 95% bounds
+         covered 0.53 (``df``) to 0.84.
        - ``method="bootstrap"``: the percentile bootstrap of an extreme
          order statistic is inconsistent (Bickel and Freedman, 1981, §6;
          Efron and Tibshirani, 1993, §7.4). Every refit's ends are inside
          the estimate's, so its interval on ``a`` or ``b`` never holds
-         the truth (simulated coverage 0.000). Use ``method="lr"``, at
-         the level above.
+         the truth (simulated coverage 0.000). Its bounds on anything
+         that depends on one end miss too (``sf`` at the 10% and 90%
+         quantiles and ``quantile_cb(0.1)`` 0.35 to 0.40; ``hf``, ``df``
+         and ``mrl`` 0.000 to 0.007); only those at the median and the
+         restricted mean held. Use ``method="lr"``, which covers about 85% at a
+         nominal 95% (above).
 
        An exact interval, from the order statistics, is planned (#1639).
 

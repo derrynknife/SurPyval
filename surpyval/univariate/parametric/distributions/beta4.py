@@ -82,8 +82,10 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
 
        The Wald bounds on the parameters need more. An end of the support
        is a regular parameter only where its shape is above 2 (Smith,
-       1985): at 2 or less the end's estimate is not normal in the limit,
-       and the Wald interval from the observed information is not its
+       1985). At 2 the information on the end is infinite and its
+       estimate converges faster than ``1 / sqrt(n)`` (still normal, at
+       the rate ``sqrt(n log n)``); below 2 it is not normal. Either way
+       the Wald interval from the observed information is not its
        interval. With four parameters the first-order approximation is
        also slow to arrive, as a wider support with larger shapes fits
        nearly as well. Both are properties of the method. At alpha = 2
@@ -92,7 +94,8 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
        0.74, every miss on the side of a narrower support with smaller
        shapes, which leaves the fitted curve in place. The Wald bounds on
        its functions (``cb``, ``quantile_cb``, ``mean_cb``) covered 0.90
-       to 0.96.
+       to 0.96: use those. Its likelihood-ratio bounds on the parameters
+       were not studied.
     """
 
     # The Parameters entries the method docstrings below repeat. Edit them
