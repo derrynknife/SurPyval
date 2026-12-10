@@ -44,6 +44,12 @@ import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+)
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -65,38 +71,40 @@ from surpyval.utils.covariates import (
 )
 from surpyval.utils.linalg import percentile_bounds, wald_bound_on_support
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
     maximum_entry,
     restored_maximum,
-    warn_bootstrap_refits,
     warn_no_maximum,
     warn_unverified,
 )
-from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
     keeps_query_shape,
+    numeric_array,
 )
 from surpyval.utils.validation import (
     BOUNDS,
-    canonical_bound_method,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     no_covariance_error,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from .._aliasing import aliased_columns, constant_columns, warn_aliased
-from .._bootstrap import bound_method, check_n_boot
+from .._bootstrap import bound_method
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
 from .._prediction import paired_probabilities, step_quantiles, unique_rows
 from .._summary import coefficient_names, coefficient_repr, coefficient_table
 from ..life_at import draws_by_quantile
 from ..regression_data import (
     LinearPredictorMixin,
+    check_covariate_width,
     restore_covariate_meta,
     serialise_covariate_meta,
 )
+from ..semi_parametric_regression_model import hazard_steps
 from . import _cs_npmle as engine
 
 if TYPE_CHECKING:
@@ -112,6 +120,11 @@ PROFILE_STEP = 1.0
 PROFILE_TOL = 1e-9
 COVARIANCE_METHODS = ("profile", "bootstrap")
 MASKED = ("refuse", "include")
+#: What each value of ``masked`` does, for its refusal.
+MASKED_NOTE = (
+    "'refuse' (the default) refuses a failure with no cause; 'include' "
+    "counts it as a failure from some cause in its window."
+)
 #: What ``estimator`` says for each of ``CoxPH``'s routes (as
 #: ``CompetingRisks`` says "Aalen-Johansen" or "NPMLE").
 NPMLE = "NPMLE"
@@ -247,18 +260,12 @@ def parse(
     from surpyval.univariate.competing_risks.labels import ordered_labels
     from surpyval.utils.data_formats import missing_events
 
-    if masked not in MASKED:
-        raise ValueError(
-            f"masked must be one of {list(MASKED)}; got {masked!r}. "
-            "'refuse' (the default) refuses a failure with no cause; "
-            "'include' counts it as a failure from some cause in its "
-            "window."
-        )
+    check_option("masked", masked, MASKED, MASKED_NOTE)
     x = two_columns(x)
     if c is not None and x is not None and np.ndim(x) == 2:
         # A right-censored row may be written [xl, inf] and a left-censored
         # one [-inf, xr]: read as the time alone, as the handler wants it.
-        x = np.array(x, dtype=float)
+        x = numeric_array(x, "x").copy()
         flags = np.asarray(c)
         if flags.shape == (x.shape[0],):
             x[flags == 1, 1] = x[flags == 1, 0]
@@ -839,6 +846,14 @@ class CoxNPMLEModel(
         )
         return mass, S, H
 
+    def _covariate_rows(self, Z: Any) -> npt.NDArray:
+        """``Z`` as rows of the model's covariates; a ``Z`` of another
+        width is refused (numpy's broadcast error otherwise)."""
+        p = np.shape(self.betas)[1]
+        prepared = self._prepare_Z(Z)
+        check_covariate_width(prepared, coefficient_names(self, p))
+        return covariate_rows(prepared, p)
+
     def _evaluate(
         self,
         what: str,
@@ -848,11 +863,10 @@ class CoxNPMLEModel(
         grid: bool,
     ) -> npt.NDArray:
         x_arr = np.atleast_1d(np.asarray(x, dtype=float)).ravel()
-        p = np.shape(self.betas)[1]
         if grid:
-            rows = covariate_rows(self._prepare_Z(Z), p)
+            rows = self._covariate_rows(Z)
         else:
-            rows = covariate_rows(self._prepare_Z(Z), p)
+            rows = self._covariate_rows(Z)
             if rows.shape[0] not in (1, x_arr.size):
                 check_paired_rows(x_arr.size, rows.shape[0])
         uniq, which = unique_rows(rows)
@@ -890,10 +904,18 @@ class CoxNPMLEModel(
                 "ff": 1.0 - S_tab,
                 "Hf": _neglog(S_tab),
             }[what if what in ("sf", "ff", "Hf") else "sf"]
-            if what in ("hf", "df"):
-                base = S_tab if what == "df" else _neglog(S_tab)
-                prev = np.concatenate([base[:, :1], base[:, :-1]], axis=1)
-                vals = prev - base if what == "df" else base - prev
+            if what == "df":
+                prev = np.concatenate([S_tab[:, :1], S_tab[:, :-1]], axis=1)
+                vals = prev - S_tab
+            elif what == "hf":
+                # The jumps of the causes' summed cumulative hazards, which
+                # stay finite where S has underflowed to 0 (a difference of
+                # -log S is inf - inf there). S is 0 after the last atom,
+                # as atom_masses has it, so the sum is inf there.
+                H_all = H.sum(axis=1)
+                H_all[:, -1] = np.inf
+                jumps = np.diff(H_all[:, order], prepend=0.0)
+                vals = np.concatenate([np.zeros_like(jumps[:, :1]), jumps], 1)
         else:
             Hk = tab
             if what in ("sf", "ff", "df"):
@@ -911,6 +933,15 @@ class CoxNPMLEModel(
                     )
             else:
                 vals = Hk
+        if what in ("hf", "df"):
+            # A zero step just after the last finite atom end: 0 strictly
+            # after the last observed time, where Hf is flat (#1623,
+            # #1626). An atom ending at inf keeps its jump at x = inf.
+            ends = right[order]
+            nf = int(np.isfinite(ends).sum())
+            bx, steps = hazard_steps(ends[:nf], vals[:, 1 : nf + 1])
+            vals = np.concatenate([vals[:, :1], steps, vals[:, nf + 1 :]], 1)
+            idx = np.searchsorted(np.append(bx, ends[nf:]), x_arr, "right")
         if grid:
             out = vals[which][:, idx]
             bad = np.isnan(x_arr) | (x_arr > self.tau)
@@ -993,8 +1024,10 @@ class CoxNPMLEModel(
         grid: bool = False,
     ) -> npt.NDArray:
         """The jump of :meth:`Hf` at the last time at or before ``x``: a
-        step size, not a rate, as ``CoxPH``'s ``hf``. Arguments as for
-        :meth:`sf`."""
+        step size, not a rate, as ``CoxPH``'s ``hf``. It is 0 strictly
+        after the last observed time (the last finite atom end), where
+        ``Hf`` is flat; at ``x = inf`` it is the jump of an atom ending
+        there, as ``Hf(inf)`` is. Arguments as for :meth:`sf`."""
         return self._evaluate("hf", x, Z, event, grid)
 
     @keeps_query_shape
@@ -1007,7 +1040,8 @@ class CoxNPMLEModel(
         grid: bool = False,
     ) -> npt.NDArray:
         """The drop of :meth:`sf` at the last time at or before ``x``: a
-        probability mass, not a density. Arguments as for :meth:`sf`."""
+        probability mass, not a density, 0 strictly after the last
+        observed time as :meth:`hf`. Arguments as for :meth:`sf`."""
         return self._evaluate("df", x, Z, event, grid)
 
     @keeps_query_shape
@@ -1065,7 +1099,7 @@ class CoxNPMLEModel(
         >>> model.qf(0.5, [[0], [1]])
         array([5., 5.])
         """
-        rows = covariate_rows(self._prepare_Z(Z), np.shape(self.betas)[1])
+        rows = self._covariate_rows(Z)
         u, rows, shape = paired_probabilities(p, rows, grid)
         uniq, which = unique_rows(rows)
         times = self.x
@@ -1094,7 +1128,7 @@ class CoxNPMLEModel(
         >>> draws
         array([5., 2., 5., 2.])
         """
-        rows = covariate_rows(self._prepare_Z(Z), np.shape(self.betas)[1])
+        rows = self._covariate_rows(Z)
         return draws_by_quantile(self, size, rows, random_state)
 
     def phi(self, Z: Any, event: Any = None) -> npt.NDArray:
@@ -1245,38 +1279,24 @@ class CoxNPMLEModel(
                 "The bootstrap resamples units, so the counts 'n' must be "
                 "whole numbers; use method='profile' for fractional counts."
             )
-        rng = as_generator(random_state)
-        units = int(np.round(counts.sum()))
-        prob = counts / counts.sum()
-        P = self.params.size
-        out = np.full((n_boot, P), np.nan)
-        models: list = []
-        failed = no_max = unverified = 0
-        for b in range(n_boot):
-            sample = rows.subset(rng.multinomial(units, prob))
-            try:
-                with ignoring_warnings():
-                    with np.errstate(all="ignore"):
-                        refit = _refit(self, sample)
-            except (ValueError, np.linalg.LinAlgError, ArithmeticError):
-                failed += 1
-                models.append(None)
-                continue
-            if refit.maximum == "no finite maximum":
-                no_max += 1
-                models.append(None)
-                continue
-            if refit.maximum == "unverified":
-                unverified += 1
-            out[b] = refit.params
-            models.append(refit)
-        warn_bootstrap_refits(
-            n_boot,
-            no_estimate=no_max,
-            unverified=unverified,
-            failed=failed,
-            advice="treat the bootstrap as rough, or use method='profile'",
+
+        def refit(resample: Resample) -> CoxNPMLEModel:
+            fit = _refit(self, rows.subset(resample.counts))
+            if fit.maximum == "no finite maximum":
+                raise NoFiniteMaximumError("the refit ran off")
+            return fit
+
+        rs = Resampling(np.round(counts), refit, multinomial=True)
+        fits = bootstrap_draws(rs, lambda m: m.params, n_boot, random_state)
+        fits.warn(
+            advice="treat the bootstrap as rough, or use method='profile'"
         )
+        out = np.full((n_boot, self.params.size), np.nan)
+        if fits.index.size:
+            out[fits.index] = fits.values
+        models: list = [None] * n_boot
+        for b, m in zip(fits.index, fits.fits):
+            models[b] = m
         res = (out, models)
         if key is not None:
             self._boot[key] = res
@@ -1319,7 +1339,7 @@ class CoxNPMLEModel(
                 )
             )
         check_option("bound", bound, BOUNDS)
-        method = bound_method(method)
+        method = bound_method(self, "param_cb", method)
         if method == "lr":
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         idx = names.index(name)
@@ -1405,6 +1425,20 @@ class CoxNPMLEModel(
         current-status data the plain bootstrap of it is known not to be
         consistent (Sen, Banerjee and Woodroofe 2010).
 
+        ``method="wald"`` is refused. With interval- or left-censored
+        rows there is no Wald variance of the curve: the NPMLE baseline
+        converges at the rate n^(1/3) and is not asymptotically normal at
+        a point (Huang 1996, for current-status data), and Zeng, Mao and
+        Lin (2016) give a variance for the coefficients only. With exact
+        and right-censored rows under right truncation one exists
+        (Keiding and Gill 1990) but is not built yet (#1650).
+        ``method="lr"`` is refused too: it is not built, and with
+        interval- or left-censored rows its limit at a point is not
+        chi-square (Banerjee 2007). The
+        refusals name the bootstrap and ``param_cb`` for the
+        coefficients; the Wald one also a parametric fit (``WeibullPH``)
+        for Wald bounds on the curves.
+
         Examples
         --------
         >>> from surpyval import CoxPH
@@ -1418,16 +1452,29 @@ class CoxNPMLEModel(
         check_option("on", on, _CB_ON)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        asked = method  # (shown as given in a refusal)
-        method = canonical_bound_method(method, ("bootstrap",))
-        if method != "bootstrap":
-            raise ValueError(
-                f"cb of a CoxPH full-likelihood fit has method='bootstrap' "
-                f"only (got {asked!r}): the NPMLE baselines have no "
-                "Wald variance. Bound the coefficients with param_cb "
-                "(method='wald', 'lr' or 'bootstrap'), or fit a parametric "
-                "model (e.g. WeibullPH) for Wald bounds on the curves."
-            )
+        check_bound_method(
+            self,
+            "cb",
+            method,
+            ("bootstrap",),
+            wald=(
+                "with interval- or left-censored rows there is none, as "
+                "the NPMLE baseline converges at the rate n^(1/3) and is "
+                "not asymptotically normal at a point (Huang 1996; Zeng, "
+                "Mao and Lin 2016 give a variance for the coefficients "
+                "only); with exact and right-censored rows under right "
+                "truncation one exists but is not built yet (#1650)",
+                "method='bootstrap' (the default); param_cb(method='wald') "
+                "for the coefficients, or a parametric fit (e.g. WeibullPH) "
+                "for Wald bounds on the curves",
+            ),
+            lr=(
+                "it is not built, and with interval- or left-censored rows "
+                "its limit at a point is not chi-square (Banerjee 2007)",
+                "method='bootstrap' (the default), or param_cb(method='lr') "
+                "for the coefficients",
+            ),
+        )
         on = {"R": "sf", "F": "ff"}.get(on, on)
         if on == "cif":
             if event is None and not self.single:

@@ -1549,7 +1549,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
                 )
             )
         idx = names.index(name)
-        if not is_lr(method):
+        if not is_lr(self, "param_cb", method):
             self._check_inference()
             if not self._estimated()[idx]:
                 return np.array(

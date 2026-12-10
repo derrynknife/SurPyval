@@ -191,7 +191,7 @@ result.p_value, result.direction, result.trend
 crow.trend_test()                # the same test on a fitted model
 
 # instantaneous MTBF (1 / iif) and its 80% lower bound (delta method);
-# method="crow" gives Crow's exact bound on the demonstrated MTBF
+# method="exact" gives Crow's exact bound on the demonstrated MTBF
 crow.mtbf(40.0), crow.mtbf_cb(40.0, alpha_ci=0.2, bound="lower")
 ```
 
@@ -201,7 +201,7 @@ or `"decreasing"` only when `p_value < alpha_ci`, otherwise `"none"`;
 standalone tests take each system's start as `tl=`, and a fitted model's
 `trend_test()` uses the `tl` it was fitted with. `iif_cb` / `mtbf_cb` bound the
 intensity and the instantaneous MTBF (`mtbf_cb` flips the sides for you);
-`method="crow"` needs a time-terminated test (all systems watched from 0 to the
+`method="exact"` needs a time-terminated test (all systems watched from 0 to the
 same T) or one failure-terminated system, at x = T.
 
 Renewal / imperfect-repair models: `GeneralizedRenewal`,
@@ -406,6 +406,10 @@ b.param_cri("beta"); b.cri(5); b.quantile_cri(0.1)   # on="sf" by default for cr
 br = sp.WeibullPH.fit_bayes(x, Z, c, priors={"coef_0": sp.Normal.from_params([0.5, 0.2])})
 # Laplace engine; unnamed coefs: Normal(0, 2.5/sd), stated; importance=True reweights
 br.param_cri("coef_0"); br.sf(5, [[1.0]]); br.quantile_cri(0.1, [[1.0]])
+# Cox: piecewise-constant baseline (gamma priors on its heights, integrated out);
+# defaults reproduce the Breslow partial likelihood; held after the last time, as CoxPH.fit
+bc = sp.CoxPH.fit_bayes(x, Z, c, priors={"coef_0": sp.Normal.from_params([0.5, 0.2])})
+bc.hazard_ratios(); bc.cri(5, [[1.0]]); bc.baseline()   # strata=, tl=, breakpoints=, baseline_prior=
 b.loo(); b.waic()   # compare Bayesian fits: sp.bayes.compare({"a": b, ...}), not aic
 
 # Distributional regression: covariates on every parameter (shape too)

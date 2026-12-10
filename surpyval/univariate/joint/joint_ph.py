@@ -24,8 +24,10 @@ from surpyval.univariate.regression._aliasing import (
 )
 from surpyval.utils.covariates import finite_covariate_mask
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import warn_unverified
 from surpyval.utils.readings_entry import markers_by_row, takes_joint_readings
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import normalise_unit, takes_unit
 from surpyval.utils.validation import check_option
@@ -225,6 +227,18 @@ def _check_power(fitter: Any, mu: npt.NDArray, found_by: str) -> None:
         )
 
 
+@refuses_fit_bayes(
+    "A joint model",
+    (
+        "its likelihood integrates every unit's random effects (by "
+        "quadrature or Laplace's approximation), and a normal approximation "
+        "of the posterior of the variance components on top of that is not "
+        "one the Bayesian engines check"
+    ),
+    "Use fit and its bounds. A Bayesian fit of the lifetime alone, "
+    "with covariates fixed for each unit, is WeibullPH.fit_bayes "
+    "(or WeibullAFT.fit_bayes).",
+)
 class JointPHFitter(FitterRepr):
     """
     The joint model of a marker -- a measurement read repeatedly on each
@@ -1344,6 +1358,21 @@ def JointPH(
 # -- the data ----------------------------------------------------------------
 
 
+def _record_words(message: str, outcome: str) -> str:
+    """Which of the fit's arguments the words of an item record's
+    refusal (``ItemLifetime``'s field names) are, for those it uses."""
+    words = (
+        (outcome, f"its {outcome} age is 'x' with its flag 'c'"),
+        ("left_truncation", "its left_truncation is 'tl'"),
+        ("right_truncation", "its right_truncation is 'tr'"),
+        ("marker", "its marker readings are 'markers'"),
+    )
+    said = [text for word, text in words if word in message]
+    if not said and "outcome" in message:
+        said = [f"its {outcome} age is 'x' with its flag 'c'"]
+    return "; ".join(said) if said else "the arguments are 'x' and 'c'"
+
+
 def _records(
     x: Any,
     c: Any,
@@ -1359,7 +1388,7 @@ def _records(
     names; what the fit cannot take is refused."""
     from surpyval.utils.item_lifetime import ItemLifetime
 
-    x = np.asarray(x, dtype=float)
+    x = numeric_array(x, "x")
     if x.ndim not in (1, 2) or (x.ndim == 2 and x.shape[1] != 2):
         raise ValueError(
             "'x' is each item's age at failure or censoring, or a [lower, "
@@ -1405,6 +1434,12 @@ def _records(
     n = np.ones(rows) if n is None else np.asarray(n, dtype=float)
     if n.shape != (rows,) or not (np.isfinite(n).all() and (n > 0).all()):
         raise ValueError(f"'n' must hold one count above 0 per item ({rows}).")
+    if np.any(n != np.floor(n)):
+        # (Conventions: a count, not a weight; 1.5 items were fitted)
+        raise ValueError(
+            "'n' must hold whole numbers: a count is the number of "
+            "identical items, not a weight."
+        )
     if t is not None:
         t = np.asarray(t, dtype=float)
         if t.shape != (rows, 2):
@@ -1456,8 +1491,8 @@ def _records(
             value = float(x[k])
         else:
             value = float(x[k, 1] if flag == -1 else x[k, 0])
-        records.append(
-            ItemLifetime(
+        try:
+            record = ItemLifetime(
                 k,
                 **{outcome[flag]: value},
                 left_truncation=(float(tl[k]) if np.isfinite(tl[k]) else None),
@@ -1467,7 +1502,16 @@ def _records(
                 covariates=None if Z is None else Z[k],
                 markers=markers[k] or None,
             )
-        )
+        except ValueError as error:
+            # The record's refusal is in its own words: say which of the
+            # fit's arguments the words it uses are (principle 2), and
+            # only those, so that the refusal names the argument at fault.
+            raise ValueError(
+                f"{error} (Item {k} is row {k} of the data: "
+                + _record_words(str(error), outcome[flag])
+                + ".)"
+            ) from None
+        records.append(record)
         counts.append(n[k])
     if not records:
         raise ValueError("No items are left to fit.")
@@ -1713,11 +1757,19 @@ def _arrays(
     checks of what the model needs."""
     T, d, U, L, Rt = _lifetimes(records)
     point = ~np.isfinite(U)
-    if np.any(L < 0) or np.any(T[point] <= 0) or np.any(U[~point] <= 0):
+    at_or_below = int(np.sum(T[point] <= 0) + np.sum(U[~point] <= 0))
+    if at_or_below:
         raise ValueError(
             "The joint model's ages start at 0 (a Weibull baseline): every "
-            "item fails or is censored after 0 and comes under observation "
-            "at 0 or later (left_truncation)."
+            "item fails or is censored after 0, so 'x' must be above 0; "
+            f"{at_or_below} item(s) are at or below 0."
+        )
+    if np.any(L < 0):
+        raise ValueError(
+            "The joint model's ages start at 0 (a Weibull baseline): every "
+            "item comes under observation at 0 or later, so 'tl' "
+            f"(left_truncation) must be 0 or more; {int(np.sum(L < 0))} "
+            "item(s) are below 0."
         )
     Z = (
         np.array([r.covariates for r in records], dtype=float).reshape(-1, p)
@@ -1766,11 +1818,19 @@ def _marker_arrays(
     on enough items to see how they differ."""
     T, d, U, L, Rt = _lifetimes(records)
     point = ~np.isfinite(U)
-    if np.any(L < 0) or np.any(T[point] <= 0) or np.any(U[~point] <= 0):
+    at_or_below = int(np.sum(T[point] <= 0) + np.sum(U[~point] <= 0))
+    if at_or_below:
         raise ValueError(
             "The joint model's ages start at 0 (a Weibull baseline): every "
-            "item fails or is censored after 0 and comes under observation "
-            "at 0 or later (left_truncation)."
+            "item fails or is censored after 0, so 'x' must be above 0; "
+            f"{at_or_below} item(s) are at or below 0."
+        )
+    if np.any(L < 0):
+        raise ValueError(
+            "The joint model's ages start at 0 (a Weibull baseline): every "
+            "item comes under observation at 0 or later, so 'tl' "
+            f"(left_truncation) must be 0 or more; {int(np.sum(L < 0))} "
+            "item(s) are below 0."
         )
     Z = (
         np.array([r.covariates for r in records], dtype=float).reshape(-1, p)

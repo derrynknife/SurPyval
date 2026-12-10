@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import Any
 
 import autograd.numpy as np
+import numpy as onp
 import numpy.typing as npt
 
 from surpyval.univariate.parametric.parametric import uniform_draws
@@ -24,9 +25,38 @@ from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     reject_structural_params,
 )
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.units import takes_unit
 
 from ..parametric import Parametric
+
+
+def _outcome_counts(n: Any, x: Any) -> Any:
+    """The count of each outcome: whole numbers of 0 or more, one per
+    outcome, not all 0 (an outcome seen no times is a count: ``fit([1,
+    0], n=[0, 20])`` is no ones in 20). A negative or fractional count was
+    summed into ``p`` as it was, and counts of 0 alone gave ``p = nan``."""
+    n_arr = onp.atleast_1d(numeric_array(n, "n"))
+    if n_arr.ndim == 2 and n_arr.shape[1] == 1:
+        # A column of counts, as every other fit takes it (#485).
+        n_arr = n_arr[:, 0]
+    if n_arr.shape != (x.shape[0],):
+        raise ValueError(
+            f"'n' must be one count per row of 'x': got shape "
+            f"{n_arr.shape} for {x.shape[0]} rows."
+        )
+    whole = onp.isfinite(n_arr) & (n_arr == onp.floor(n_arr)) & (n_arr >= 0)
+    if not whole.all():
+        raise ValueError(
+            "'n', the count of each outcome, must be whole numbers of 0 or "
+            f"more; got {n_arr[~whole][:5].tolist()}."
+        )
+    if n_arr.sum() == 0:
+        raise ValueError(
+            "'n' counts no outcome at all: at least one observation is "
+            "needed."
+        )
+    return n_arr.astype(int)
 
 
 class SingleProbabilityMixin:
@@ -86,7 +116,10 @@ class SingleProbabilityMixin:
         x : array like
             The 0/1 outcomes; any other value raises a ``ValueError``.
         n : array like, optional
-            The count of each outcome in ``x``. Defaults to one each.
+            The count of each outcome in ``x``, whole numbers. Defaults
+            to one each. A count of 0 is an outcome seen no times
+            (``fit([1, 0], n=[0, 20])`` is no ones in 20); counts that
+            are all 0 are refused.
 
         Returns
         -------
@@ -103,14 +136,17 @@ class SingleProbabilityMixin:
             model's uncertainty is that of ``p``.
         """
         x_arr = np.atleast_1d(x)
+        if x_arr.shape[0] == 0:
+            # As every fit says it (it gave p = nan with numpy's warning)
+            raise ValueError(
+                "'x' is empty: at least one observation is needed"
+            )
         # Each observation must be a 0 or a 1 — elementwise, for any length
         # (the previous check broadcast x against the literal [0, 1], so any
         # input of length != 2 crashed and [1, 1] was rejected, #257).
         if not np.isin(x_arr, (0, 1)).all():
             raise ValueError("'x' must be either 0 or 1")
-        n_arr = np.ones_like(x_arr) if n is None else np.atleast_1d(n)
-        if n_arr.shape[0] != x_arr.shape[0]:
-            raise ValueError("'n' must be the same length as 'x'")
+        n_arr = np.ones_like(x_arr) if n is None else _outcome_counts(n, x_arr)
 
         model = Parametric(self, "MLE", None, False, False, False)
         # The proportion is the exact maximum
@@ -267,8 +303,9 @@ def attach_probability_covariance(model: Parametric, index: int) -> None:
     model._covariance = cov
 
 
-#: The ways ``param_cb`` bounds a probability from its counts; the first
-#: is the default.
+#: The ways ``param_cb`` bounds a probability from its counts; the first,
+#: ``"exact"`` (Clopper-Pearson), is the default, and the bound kind
+#: ``"exact"`` of :func:`~surpyval.utils.validation.check_bound_method`.
 PROBABILITY_CB_METHODS = ("exact", "wald", "lr", "jeffreys")
 
 

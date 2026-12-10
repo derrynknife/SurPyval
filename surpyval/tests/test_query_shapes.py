@@ -316,3 +316,21 @@ def test_copula_points_keep_their_shape():
     gaussian = fitted(CASE_BY_NAME["GaussianCopula"])
     # sf of an empty (0, 2) query raised in scipy.
     assert gaussian.sf(np.empty((0, 2))).shape == (0,)
+
+
+def test_issue_1602_a_query_that_is_not_numbers_names_its_argument():
+    # numpy's "could not convert string to float: 'a'" named nothing; the
+    # refusal names the method's own first argument.
+    import surpyval as sp
+    from surpyval.utils.shapes import flatten_query, numeric_array
+
+    bad = np.array(["a", "b"], dtype=object)
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        flatten_query(bad)
+    with pytest.raises(ValueError, match="'p' must be numbers"):
+        numeric_array(bad, "p")
+    np.testing.assert_array_equal(numeric_array(["1", 2.5]), [1.0, 2.5])
+    km = sp.KaplanMeier.fit([1.0, 2.0, 3.0])
+    for name in ("sf", "ff", "Hf"):
+        with pytest.raises(ValueError, match="'x' must be numbers"):
+            getattr(km, name)(bad)

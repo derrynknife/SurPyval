@@ -48,7 +48,10 @@ from surpyval.utils.validation import check_alpha_ci
 
 from .._aliasing import covariate_columns, fit_columns
 from ..regression_data import check_covariate_width, prepare_Z
-from ..semi_parametric_regression_model import SemiParametricRegressionModel
+from ..semi_parametric_regression_model import (
+    SemiParametricRegressionModel,
+    hazard_steps,
+)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -278,8 +281,18 @@ def fit_time_interaction(
     labels = None
     if strata is not None:
         positions: list = []
+        # (a stratum with no event is said once, by fit_tvc's fit of
+        # the split rows, which counts each unit once)
         stratum_labels, validated = _stratified_rows(
-            x, Z, c, n, tl, tie_method, strata, rows=positions
+            x,
+            Z,
+            c,
+            n,
+            tl,
+            tie_method,
+            strata,
+            rows=positions,
+            warn_empty=False,
         )
         from .cox_ph import _stratified_fit_data
 
@@ -552,6 +565,8 @@ class TimeVaryingCoefficientModel(SemiParametricRegressionModel):
         """``hf`` (``cumulative=False``) or ``Hf``: the baseline jumps
         each multiplied by ``exp(beta(u)'Z)`` at its time ``u``."""
         bx, bh0, _ = self._baseline_arrays(stratum)
+        if not cumulative:
+            bx, bh0 = hazard_steps(bx, bh0)
         xq = np.atleast_1d(np.asarray(x, dtype=float))
         rows = covariate_rows(self._prepare_Z(Z), self._n_base)
         if not grid:
@@ -585,7 +600,8 @@ class TimeVaryingCoefficientModel(SemiParametricRegressionModel):
     ) -> npt.NDArray:
         """The hazard step at ``x`` for covariates ``Z``: the baseline
         increment at the latest baseline time ``u`` at or before ``x``,
-        times :math:`e^{\\beta(u)' Z}`. Arguments as for
+        times :math:`e^{\\beta(u)' Z}`, and 0 strictly after the last
+        baseline time, where ``Hf`` is flat (#1623). Arguments as for
         :meth:`SemiParametricRegressionModel.hf`."""
         return self._steps(False, x, Z, stratum, grid)
 

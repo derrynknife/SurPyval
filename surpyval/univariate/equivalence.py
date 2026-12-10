@@ -351,7 +351,7 @@ class SecondaryClock:
         the main clock, saying what is off."""
         if len(self) != size:
             raise ValueError(
-                f"{main} has {size} rows but {self._label()} has "
+                f"{main} has {size} rows but {self._label()}, x2, has "
                 f"{len(self)} readings: give one reading per row of {main}, "
                 "taken at the same moment."
             )
@@ -489,6 +489,14 @@ class _Data:
             raise ValueError(
                 "n, the count of each row, must be positive; got "
                 f"{n[~np.isfinite(n) | (n <= 0)][:5].tolist()}."
+            )
+        if (n != np.floor(n)).any():
+            # (Conventions: a count, not a weight. A fractional count
+            # ended "could not be fitted to the combined ages at any k".)
+            raise ValueError(
+                "n, the count of each row, must be whole numbers (a count "
+                "is the number of identical rows, not a weight); got "
+                f"{n[n != np.floor(n)][:5].tolist()}."
             )
         if (xw[:, 0] > xw[:, 1]).any():
             rows = np.flatnonzero(xw[:, 0] > xw[:, 1])[:5].tolist()

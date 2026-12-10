@@ -29,6 +29,45 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
     ``fit`` estimates the parameters from data (which may be censored
     and truncated); ``from_params`` builds the model from known values.
 
+    .. note::
+       The ends of the support are not regular parameters, so two of the
+       textbook bounds do not hold their level here. Both are properties
+       of the methods, documented and not corrected.
+
+       - ``method="lr"`` is the textbook profile interval, the deviance
+         against the :math:`\chi^2_1` critical value. Wilks' theorem
+         needs a regular likelihood (Casella and Berger, 2002, §10.3.1;
+         Smith, 1985), and an end's deviance is exactly ``n / (n - 1)``
+         times a :math:`\chi^2_2`. So a nominal 95%, 90% and 99% bound on
+         ``a`` or ``b`` covers ``1 - exp(-q / 2)``, with ``q`` the
+         :math:`\chi^2_1` quantile: 85%, 74% and 96% in the limit
+         (simulated at n = 100: 0.851 at 95%). The :math:`\chi^2_2`
+         quantile (5.99 at 95%) would cover 95% on an end, but that does
+         not carry over to the bounds on functions of both ends (``sf``,
+         ``hf``, ``df``, the quantiles, the mean), whose 95% bounds
+         covered 0.53 (``df``) to 0.84.
+       - ``method="bootstrap"``: the percentile bootstrap of an extreme
+         order statistic is inconsistent (Bickel and Freedman, 1981, §6;
+         Efron and Tibshirani, 1993, §7.4). Every refit's ends are inside
+         the estimate's, so its interval on ``a`` or ``b`` never holds
+         the truth (simulated coverage 0.000). Its bounds on anything
+         that depends on one end miss too (``sf`` at the 10% and 90%
+         quantiles and ``quantile_cb(0.1)`` 0.35 to 0.40; ``hf``, ``df``
+         and ``mrl`` 0.000 to 0.007); only those at the median and the
+         restricted mean held. Use ``method="lr"``, which covers about 85% at a
+         nominal 95% (above).
+
+       ``method="exact"``, on complete data, is the exact interval from the
+       order statistics, which holds its level at every sample size: on
+       ``param_cb``, ``cb`` (``sf``, ``ff``, ``Hf``), ``quantile_cb`` and
+       ``mean_cb``. The spacings of a uniform sample are Dirichlet, so
+       ``(q_p - p X(n) - (1 - p) X(1)) / R`` is a pivot with a closed-form
+       distribution for every ``p``, at ``p = 0`` and 1 the ends' Beta(1,
+       ``n - 1``) pivots (Lehmann and Romano 2005, §3.5; David and
+       Nagaraja 2003, §6.4); the bounds on ``sf`` and ``ff`` invert the
+       quantiles'. A Uniform has no Wald bound: it is not regular, and has
+       no Fisher information at its ends (Cox and Hinkley 1974, §9.2).
+
     Examples
     --------
     >>> from surpyval import Uniform

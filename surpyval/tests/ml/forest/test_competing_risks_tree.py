@@ -423,3 +423,15 @@ def test_leaf_class():
     tree = SurvivalTree.fit(x, Z, e=e, max_depth=0)
     assert isinstance(tree._root, CompetingRisksLeaf)
     assert isinstance(tree._root.model, ParametricCompetingRisks)
+
+
+def test_issue_1602_short_causes_are_refused_as_e():
+    # "'c' must be the same length as 'x'": c, derived from e, was never
+    # given.
+    from surpyval.ml import SurvivalTree
+
+    x = np.arange(1.0, 13.0)
+    Z = np.linspace(-1.0, 1.0, 12)[:, None]
+    e = np.array(["a", "b", None] * 4, dtype=object)
+    with pytest.raises(ValueError, match="'e' must be the same length"):
+        SurvivalTree.fit(x, Z, e=e[:-1], kind="non-parametric")

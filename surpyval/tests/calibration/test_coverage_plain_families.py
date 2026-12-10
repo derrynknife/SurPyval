@@ -165,6 +165,9 @@ make the cell informative, which is the maintainer's to choose.
   (0.000; 32 of its 42 cells outside; #1585).
 
 Each is a strict expected failure in ``SHORTFALL``, with its numbers.
+Those of #1584 to #1589 are labelled a property of the method: each is
+the textbook method's own behaviour, documented where the bound is
+(#1642) and not corrected (``DECISIONS.md``, 10 Dec 2026).
 
 The probability models
 ----------------------
@@ -590,7 +593,8 @@ def _save(cells, name):
 # reason), which has no such floor.
 SHORTFALL: dict = {
     ("Beta4", "complete", "wald"): (
-        "#1589: the Wald bounds on the parameters covered 0.827 (alpha), "
+        "property of the method (#1589): "
+        "the Wald bounds on the parameters covered 0.827 (alpha), "
         "0.790 (beta), 0.680 (a) and 0.740 (b), every miss on the side of a"
         " narrower support and smaller shapes; alpha = 2 is on the edge of "
         "where an end of the support is a regular parameter, but that is "
@@ -605,7 +609,8 @@ SHORTFALL: dict = {
         ),
     ),
     ("BetaGeometric", "right", "wald"): (
-        "#1588: the Wald mean_cb on right-censored data covered 0.893, "
+        "property of the method (#1588): "
+        "the Wald mean_cb on right-censored data covered 0.893, "
         "every miss with the mean above the bound (0.107): the mean, (a + b"
         " - 1) / (a - 1), has a pole at a = 1 that a symmetric interval on "
         "its log does not follow; the likelihood-ratio bound covers 0.970 "
@@ -613,7 +618,8 @@ SHORTFALL: dict = {
         (("mean", 0.95, 0.8933),),
     ),
     ("Exponential", "interval", "wald"): (
-        "#1587: the Wald bound on df is the delta method on its log, whose "
+        "property of the method (#1587): "
+        "the Wald bound on df is the delta method on its log, whose "
         "width goes to 0 where df is stationary in the parameter, as it "
         "nearly is at the median of a one-parameter family; df at the "
         "median covered 0.909 (0.085 with the truth below the bound, 0.006 "
@@ -621,7 +627,8 @@ SHORTFALL: dict = {
         (("df@0.5", 0.95, 0.909),),
     ),
     ("Exponential", "right", "wald"): (
-        "#1587: the Wald bound on df is the delta method on its log, whose "
+        "property of the method (#1587): "
+        "the Wald bound on df is the delta method on its log, whose "
         "width goes to 0 where df is stationary in the parameter, as it "
         "nearly is at the median of a one-parameter family; df at the "
         "median covered 0.908 (0.088 with the truth below the bound, 0.004 "
@@ -629,7 +636,8 @@ SHORTFALL: dict = {
         (("df@0.5", 0.95, 0.908),),
     ),
     ("Exponential", "truncated", "wald"): (
-        "#1587: the Wald bound on df is the delta method on its log, whose "
+        "property of the method (#1587): "
+        "the Wald bound on df is the delta method on its log, whose "
         "width goes to 0 where df is stationary in the parameter, as it "
         "nearly is at the median of a one-parameter family; df at the "
         "median covered 0.911 (0.08 with the truth below the bound, 0.009 "
@@ -637,7 +645,8 @@ SHORTFALL: dict = {
         (("df@0.5", 0.95, 0.911),),
     ),
     ("Gamma", "truncated", "wald"): (
-        "#1586: on left-truncated data the Wald bounds on the lower tail "
+        "property of the method (#1586): "
+        "on left-truncated data the Wald bounds on the lower tail "
         "miss on one side at n = 100: quantile_cb(0.1) covered 0.905 (0.095"
         " with the truth below the bound, none above) and df at the 10% "
         "quantile 0.916 (0.067, 0.017); the likelihood-ratio bounds on the "
@@ -649,7 +658,8 @@ SHORTFALL: dict = {
         ),
     ),
     ("Geometric", "complete", "wald"): (
-        "#1587: the Wald bound on df is the delta method on its log "
+        "property of the method (#1587): "
+        "the Wald bound on df is the delta method on its log "
         "(logit), whose width goes to 0 where df is stationary in the "
         "parameter, as it nearly is at the median of a one-parameter "
         "family; df at the median covered 0.904 (0.093 with the truth below"
@@ -657,7 +667,8 @@ SHORTFALL: dict = {
         (("df@0.5", 0.95, 0.904),),
     ),
     ("Geometric", "right", "wald"): (
-        "#1587: the Wald bound on df is the delta method on its log "
+        "property of the method (#1587): "
+        "the Wald bound on df is the delta method on its log "
         "(logit), whose width goes to 0 where df is stationary in the "
         "parameter, as it nearly is at the median of a one-parameter "
         "family; df at the median covered 0.89 (0.107 with the truth below "
@@ -705,7 +716,8 @@ SHORTFALL: dict = {
         (("df@0.5", 0.95, 1.0),),
     ),
     ("Rayleigh", "complete", "wald"): (
-        "#1587: the Wald bound on df is the delta method on its log, whose "
+        "property of the method (#1587): "
+        "the Wald bound on df is the delta method on its log, whose "
         "width goes to 0 where df is stationary in the parameter, as it "
         "nearly is at the median of a one-parameter family; df at the "
         "median covered 0.918 (0.079 with the truth below the bound, 0.003 "
@@ -713,7 +725,8 @@ SHORTFALL: dict = {
         (("df@0.5", 0.95, 0.918),),
     ),
     ("Rayleigh", "right", "wald"): (
-        "#1587: the Wald bound on df is the delta method on its log, whose "
+        "property of the method (#1587): "
+        "the Wald bound on df is the delta method on its log, whose "
         "width goes to 0 where df is stationary in the parameter, as it "
         "nearly is at the median of a one-parameter family; df at the "
         "median covered 0.906 (0.091 with the truth below the bound, 0.003 "
@@ -721,7 +734,8 @@ SHORTFALL: dict = {
         (("df@0.5", 0.95, 0.906),),
     ),
     ("Uniform", "complete", "bootstrap"): (
-        "#1585: every refit's ends are inside the estimate's, so the "
+        "property of the method (#1585): "
+        "every refit's ends are inside the estimate's, so the "
         "percentile intervals on a and b never hold the truth (covered "
         "0.000), and 32 of the 42 cells are outside tolerance; the ten "
         "inside are at the median, the 50% quantile and the restricted mean",
@@ -761,7 +775,8 @@ SHORTFALL: dict = {
         ),
     ),
     ("Uniform", "complete", "lr"): (
-        "#1584: the likelihood-ratio bounds use the chi-square(1) critical "
+        "property of the method (#1584): "
+        "the likelihood-ratio bounds use the chi-square(1) critical "
         "value, but an end of the support's deviance is chi-square(2): the "
         "bounds on a and b covered 0.830 and 0.837 (1 - exp(-3.84 / 2) = "
         "0.853 in the limit), and the 21 cells 0.533 to 0.837",

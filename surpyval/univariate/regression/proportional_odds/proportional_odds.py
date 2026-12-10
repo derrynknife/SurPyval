@@ -98,6 +98,7 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import wald_bound_on_support
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
@@ -147,6 +148,10 @@ from ..regression_data import (
     restore_covariate_meta,
     semi_parametric_inputs,
     serialise_covariate_meta,
+)
+from ..semi_parametric_regression_model import (
+    SemiParametricRegressionModel,
+    hazard_steps,
 )
 
 if TYPE_CHECKING:
@@ -664,23 +669,23 @@ class ProportionalOddsModel(
         self, x: npt.ArrayLike, Z: npt.ArrayLike | pd.DataFrame, grid: bool
     ) -> tuple:
         """``(log g, log G, log G_prev, eta)`` broadcast for the query:
-        the log jump at the last baseline time at or before ``x``, the
-        log baseline odds there and at the time before, and the log
+        the log jump at the last baseline time at or before ``x`` (-inf
+        strictly after the last), the log baseline odds at ``x`` and just
+        before that jump, and the log
         failure odds multiplier ``eta = -beta'(Z - center)``; paired
         (row ``i`` with ``x[i]``, or one of them single), or on the grid
         ``(len(Z), len(x))``. A missing time gives nan."""
         x = np.atleast_1d(np.asarray(x, dtype=float))
-        idx = np.searchsorted(self.x, x, side="right") - 1
-        top = self.x.size - 1
+        G0 = np.asarray(self.G0, dtype=float)
+        # The jumps, with a zero jump just after the last time: 0 strictly
+        # after it, where Hf is flat (#1623, #1628); and the odds just
+        # before each jump.
+        bx, g = hazard_steps(self.x, self.g0)
+        step = SemiParametricRegressionModel._baseline_step
         with np.errstate(divide="ignore"):
-            log_g = np.log(self.g0)
-            log_G = np.log(self.G0)
-        before = idx < 0
-        lg = np.where(before, -np.inf, log_g[np.clip(idx, 0, top)])
-        lG = np.where(before, -np.inf, log_G[np.clip(idx, 0, top)])
-        lGp = np.where(idx < 1, -np.inf, log_G[np.clip(idx - 1, 0, top)])
-        missing = np.isnan(x)
-        lg, lG, lGp = (np.where(missing, np.nan, v) for v in (lg, lG, lGp))
+            lg = np.log(step(bx, g, x))
+            lG = np.log(step(self.x, G0, x))
+            lGp = np.log(step(bx, np.append(0.0, G0), x))
         if grid:
             rows = covariate_rows(
                 self._prepare_Z(Z), np.asarray(self.beta).shape[0]
@@ -763,9 +768,10 @@ class ProportionalOddsModel(
     ) -> npt.NDArray:
         """
         The jump of the cumulative hazard :meth:`Hf` at the last baseline
-        time at or before ``x`` (0 at a time with no event, and before the
-        first time): a step size, not a hazard rate, as ``CoxPH``'s
-        ``hf`` is. Arguments as for :meth:`Hf`.
+        time at or before ``x`` (0 at a time with no event, before the
+        first time, and strictly after the last, where ``Hf`` is flat): a
+        step size, not a hazard rate, as ``CoxPH``'s ``hf`` is. Arguments
+        as for :meth:`Hf`.
         """
         lg, _, lGp, eta = self._parts(x, Z, grid)
         # log(1 + g e / (1 + G_prev e)), e = exp(eta), on the log scale.
@@ -783,9 +789,9 @@ class ProportionalOddsModel(
         """
         The probability mass at the last baseline time at or before ``x``,
         ``ff`` there less ``ff`` at the time before (0 at a time with no
-        event, and before the first time): the baseline is a step
-        function, so this is a jump, not a density. Arguments as for
-        :meth:`Hf`.
+        event, before the first time, and strictly after the last): the
+        baseline is a step function, so this is a jump, not a density.
+        Arguments as for :meth:`Hf`.
         """
         lg, lG, lGp, eta = self._parts(x, Z, grid)
         # g e / ((1 + G e)(1 + G_prev e)), e = exp(eta), on the log scale.
@@ -1109,7 +1115,7 @@ class ProportionalOddsModel(
 
         # No bound of either kind on a penalised estimate.
         self._refuse_if_penalised()
-        lr = is_lr(method)
+        lr = is_lr(self, "param_cb", method)
         names = self.parameter_names
         if name not in names:
             raise ValueError(
@@ -1360,6 +1366,13 @@ class ProportionalOddsModel(
         return out
 
 
+@refuses_fit_bayes(
+    "ProportionalOdds",
+    NO_FINITE_BASELINE,
+    "Use WeibullPO.fit_bayes (or another baseline's, or "
+    "RoystonParmarPO.fit_bayes, a spline baseline), whose "
+    "coefficients are log odds ratios as these are.",
+)
 class ProportionalOdds_(FitterRepr):
     """
     The semi-parametric proportional odds model: the covariates multiply

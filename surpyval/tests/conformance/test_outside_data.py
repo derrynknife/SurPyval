@@ -11,7 +11,10 @@ convention, documented and the same for all of the model's functions:
   ``STARTS_AT_ZERO``);
 - after the last time it either holds its value at the last time (the
   single-event estimates, ``"hold"``) or is NaN (the recurrent mean
-  cumulative functions, ``"nan"``; see "Recurrent Event Analysis").
+  cumulative functions, ``"nan"``; see "Recurrent Event Analysis");
+- a step-baseline Cox model's ``hf`` (``HF_ZERO_AFTER``), the baseline's
+  increment, is 0 strictly after the last time, where ``Hf`` is flat
+  (#1623).
 
 ``RULES`` gives each data-bounded case its convention. A case that behaves
 as data-bounded -- its curve changes within the data but is exactly flat,
@@ -50,14 +53,22 @@ RULES = {
     "Turnbull": "hold",
     "CoxPH": "hold",
     "CoxPH[strata]": "hold",
+    "CoxPH[bayes]": "hold",
     # The full-likelihood route (NPMLE baselines), held after its last
     # innermost interval as CompetingRisks[interval] is.
     "CoxPH[interval, causes]": "hold",
+    # Its NPMLE baseline without causes, whose survival is all but 0
+    # after its last time (below test_data_bounded_cases_are_listed's
+    # 1e-12, so not found by it).
+    "CoxPH[interval]": "hold",
     "CoxFrailty": "hold",
     # The same Breslow-type baseline under the other frailty families
     "CoxFrailty[inverse_gaussian]": "hold",
     "CoxFrailty[positive_stable]": "hold",
     "CoxMixedEffects": "hold",
+    # The NPMLE baseline of interval data, which falls to 0 at the last
+    # time when the data end with a failure (sf 0, Hf inf, held).
+    "IntervalCoxPH": "hold",
     "AdditiveHazards": "hold",
     "AalenAdditive": "hold",
     "CoxAalen": "hold",
@@ -101,6 +112,25 @@ NOT_DATA_BOUNDED = {
     "plateau, 1 - lfp_p(z), to the last bit there and beyond; within the "
     "data (20, 30, 40) it still moves",
 }
+# The step-baseline models (Cox, and the semi-parametric proportional
+# odds), whose hf is the baseline's jump: 0 strictly after the last time,
+# where Hf is flat (the fit adds no hazard where it has no data, #1623,
+# #1628), whatever the last observation was.
+HF_ZERO_AFTER = frozenset(
+    {
+        "CoxPH",
+        "CoxPH[strata]",
+        "CoxFrailty",
+        "CoxFrailty[inverse_gaussian]",
+        "CoxFrailty[positive_stable]",
+        "CoxMixedEffects",
+        "CompetingRisksProportionalHazards[Cox]",
+        "IntervalCoxPH",
+        "CoxPH[interval]",
+        "CoxPH[interval, causes]",
+        "ProportionalOdds",
+    }
+)
 START = {"sf": 1.0, "ff": 0.0, "Hf": 0.0, "cif": 0.0, "mcf": 0.0}
 # Estimates whose hazard acts from time 0, not only at the event times: an
 # additive hazards model's covariate effect is a constant added hazard, so
@@ -114,11 +144,14 @@ _SEMI += "estimates only"
 WITHOUT_SET_SUPPORT = {
     "CoxPH": _SEMI,
     "CoxPH[strata]": _SEMI,
+    "CoxPH[bayes]": _SEMI,
     "CoxPH[interval, causes]": _SEMI,
+    "CoxPH[interval]": _SEMI,
     "CoxFrailty": _SEMI,
     "CoxFrailty[inverse_gaussian]": _SEMI,
     "CoxFrailty[positive_stable]": _SEMI,
     "CoxMixedEffects": _SEMI,
+    "IntervalCoxPH": _SEMI,
     "AdditiveHazards": _SEMI,
     "AalenAdditive": "non-parametric regression: the explicit support is "
     "for the univariate non-parametric estimates only",
@@ -199,6 +232,12 @@ def test_outside_the_data(case):
             assert np.all(v[1:] == v[0]), f"{label} after the data: {v}"
         else:
             assert np.all(np.isnan(v[1:])), f"{label} after the data: {v}"
+    if case.name in HF_ZERO_AFTER:
+        for event in (None, *(case.events or ())):
+            h = _values(case, model, "hf", after, event)
+            label = "hf" if event is None else f"hf[{event}]"
+            assert not np.isnan(h[0]), f"{label} at the last time: {h[0]}"
+            assert np.all(h[1:] == 0), f"{label} after the data: {h}"
 
 
 def _looks_data_bounded(case):
@@ -246,6 +285,11 @@ def test_data_bounded_cases_are_listed():
         "these behave as data-bounded estimates: give each its rule in "
         f"RULES: {unlisted}"
     )
+
+
+def test_hf_zero_after_entries_are_held():
+    stale = HF_ZERO_AFTER - {k for k, v in RULES.items() if v == "hold"}
+    assert not stale, f"not held cases in RULES (remove them): {stale}"
 
 
 def test_not_data_bounded_entries_are_cases():

@@ -309,6 +309,17 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             "with one is model.sf(t) ** hr, and data with a known hazard "
             "ratio are fitted by a parametric model, Dist.fit(..., hr=hr).",
         )
+        # The Turnbull options are checked by every estimator: an unknown
+        # value was ignored by the ones that do not use them (principle
+        # 2). Imported here as this module is imported by the package
+        # __init__ before ``turnbull`` is.
+        from surpyval.univariate.nonparametric.turnbull import (
+            check_turnbull_algorithm,
+            check_turnbull_estimator,
+        )
+
+        check_turnbull_estimator(turnbull_estimator)
+        check_turnbull_algorithm(turnbull_algorithm)
         if w is not None and self.how == "Turnbull":
             return self._fit_weighted_turnbull(
                 x,
@@ -329,17 +340,6 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             return self._fit_weighted(
                 x, c, n, t, xl, xr, tl, tr, w, set_lower_limit
             )
-        if self.how == "Turnbull":
-            # Imported here as this module is imported by the package
-            # __init__ before ``turnbull`` is.
-            from surpyval.univariate.nonparametric.turnbull import (
-                check_turnbull_algorithm,
-                check_turnbull_estimator,
-            )
-
-            check_turnbull_estimator(turnbull_estimator)
-            check_turnbull_algorithm(turnbull_algorithm)
-
         x, c, n, t = xcnt_handler(
             x=x, c=c, n=n, t=t, tl=tl, tr=tr, xl=xl, xr=xr
         )
@@ -351,9 +351,9 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         exact_x = x[c == 0] if x.ndim == 1 else x[c == 0].ravel()
         if not np.isfinite(exact_x).all():
             raise ValueError(
-                "Exactly observed values (c=0) must be finite; an item that "
-                "had not failed by the end of observation is right censored "
-                "(c=1)."
+                "Exactly observed values (c=0) must be finite in 'x'; an item "
+                "that had not failed by the end of observation is right "
+                "censored (c=1)."
             )
 
         data: dict[str, Any] = {}
@@ -481,9 +481,9 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         exact_x = x[c == 0] if x.ndim == 1 else x[c == 0].ravel()
         if not np.isfinite(exact_x).all():
             raise ValueError(
-                "Exactly observed values (c=0) must be finite; an item that "
-                "had not failed by the end of observation is right censored "
-                "(c=1)."
+                "Exactly observed values (c=0) must be finite in 'x'; an item "
+                "that had not failed by the end of observation is right "
+                "censored (c=1)."
             )
         unsupported = []
         if (c == -1).any():
@@ -571,9 +571,9 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         exact_x = x[c == 0] if x.ndim == 1 else x[c == 0].ravel()
         if not np.isfinite(exact_x).all():
             raise ValueError(
-                "Exactly observed values (c=0) must be finite; an item that "
-                "had not failed by the end of observation is right censored "
-                "(c=1)."
+                "Exactly observed values (c=0) must be finite in 'x'; an item "
+                "that had not failed by the end of observation is right "
+                "censored (c=1)."
             )
         warn_if_few_effective(n, data.w)
         turnbull_algorithm = resolve_turnbull_algorithm(turnbull_algorithm, t)

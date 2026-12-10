@@ -1,0 +1,384 @@
+"""The case bootstrap: the units drawn with replacement, the model refitted
+to each resample, and the percentile interval of what the refits give.
+
+The method is Efron's (1979, "Bootstrap methods: another look at the
+jackknife", Annals of Statistics 7), applied to censored data by drawing
+whole observations, each with its time, censoring and covariates (Efron
+1981, "Censored data and the bootstrap", JASA 76; Efron & Tibshirani 1993,
+*An Introduction to the Bootstrap*, ch. 13; Davison & Hinkley 1997,
+*Bootstrap Methods and their Application*, section 3.5 and ch. 7). A
+unit is what was sampled: a row (a row of count ``n`` is ``n`` units)
+for one time per unit; a subject or a cluster, with every row it has,
+for recurrent, multi-state and clustered data. Left- or interval-censored
+and truncated rows are drawn as they are.
+
+The interval is the percentile interval (Efron & Tibshirani 1993, ch.
+13; Davison & Hinkley 1997, section 5.2), each level read at the
+``(n + 1) p``-th smallest refit
+(:data:`surpyval.utils.linalg.BOOTSTRAP_QUANTILE_METHOD`).
+
+Edges, each by the textbook definition:
+
+- a refit whose likelihood has no finite maximum is kept at the estimate
+  it ran to (its limit), as it is a draw of the estimator;
+- a refit that raises is left out, and the count said in one warning;
+- fewer than 2 usable refits give ``nan``, with a warning;
+- a degenerate resample (one unit drawn every time, say) goes to the
+  fitter like any data, which decides;
+- a bootstrap distribution with no spread gives a point interval;
+- where every refit is strictly on one side of the estimate the interval
+  cannot hold the estimate, and a warning says so, with the count (the
+  percentile bootstrap of an extreme order statistic is inconsistent:
+  Bickel & Freedman 1981, section 6; #1585).
+
+:func:`bootstrap_draws` runs the loop; each model says what a resample is
+and how to refit it with a :class:`Resampling`.
+"""
+
+from __future__ import annotations
+
+import warnings
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval.utils.linalg import percentile_bounds
+from surpyval.utils.no_maximum import (
+    FAILED_SHARE,
+    BootstrapRefitWarning,
+    NoFiniteMaximumError,
+    warn_bootstrap_refits,
+)
+from surpyval.utils.rng import as_generator
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+
+#: What a refit that raises is left out for (any other error propagates).
+REFIT_ERRORS: tuple[type[BaseException], ...] = (
+    ValueError,
+    RuntimeError,
+    ArithmeticError,
+    np.linalg.LinAlgError,
+)
+
+
+def check_n_boot(n_boot: Any) -> int:
+    """``n_boot`` as an int, or a ``ValueError`` naming it.
+
+    At least 2: one refit has no spread.
+
+    Examples
+    --------
+    >>> from surpyval._bootstrap import check_n_boot
+    >>> check_n_boot(200)
+    200
+    """
+    if (
+        isinstance(n_boot, bool)
+        or not isinstance(n_boot, (int, np.integer))
+        or n_boot < 2
+    ):
+        raise ValueError(
+            "'n_boot' must be a positive integer of at least 2 (the number "
+            "of bootstrap refits; 1000 or more is usual, and a few hundred "
+            "give rough bounds); got {!r}".format(n_boot)
+        )
+    return int(n_boot)
+
+
+@dataclass(frozen=True)
+class Resample:
+    """One resample of the units.
+
+    ``counts`` is how many times each row of the data is in it. ``drawn``
+    is the draw itself: the row of each drawn unit, in the order drawn (in
+    row order for a ``multinomial`` draw), or, with ``units``, the code of
+    each drawn subject or cluster in the order drawn."""
+
+    counts: npt.NDArray
+    drawn: npt.NDArray
+
+
+class Resampling:
+    """What a case bootstrap draws from, and how it refits.
+
+    Parameters
+    ----------
+    counts : array_like
+        Each row's count ``n``, whole numbers.
+    refit : callable
+        ``refit(resample)``: the model refitted to one :class:`Resample`.
+        It raises (one of ``errors``) where the resample cannot be fitted;
+        that refit is left out and counted. A fit that reports
+        ``maximum == "no finite maximum"`` or ``"unverified"`` is kept
+        and counted.
+    units : array_like, optional
+        Each row's unit, coded ``0`` to ``K - 1``: a subject or cluster,
+        drawn with every row it has (each row keeping its count). By
+        default each of a row's ``n`` is a unit.
+    multinomial : bool, optional
+        Draw the rows' counts at once, as one multinomial of the ``N``
+        units over the rows (probability ``n_i / N`` each), instead of
+        the units one by one. The resample is the same in distribution;
+        the stream of random numbers is not.
+    errors : tuple of exception types, optional
+        What a failed refit raises.
+    """
+
+    def __init__(
+        self,
+        counts: npt.ArrayLike,
+        refit: Callable[[Resample], Any],
+        units: npt.ArrayLike | None = None,
+        multinomial: bool = False,
+        errors: tuple[type[BaseException], ...] = REFIT_ERRORS,
+    ) -> None:
+        n = np.asarray(counts)
+        if n.ndim != 1 or n.size == 0:
+            raise ValueError(
+                "A bootstrap needs at least one row of data to resample."
+            )
+        if not np.all(np.isfinite(n)) or np.any(n != np.round(n)):
+            raise ValueError(
+                "The bootstrap resamples whole units, so the counts 'n' "
+                "must be whole numbers; got fractional counts. Pass "
+                "sampling weights as 'w', or use bounds that need no "
+                "refits (method='wald' or method='lr')."
+            )
+        self.counts: npt.NDArray = n.astype(np.int64)
+        self.refit = refit
+        self.units: npt.NDArray | None = (
+            None if units is None else np.asarray(units, dtype=np.int64)
+        )
+        self.multinomial = multinomial
+        self.errors = errors
+        self._ends = np.cumsum(self.counts)
+
+    def draw(self, rng: np.random.Generator) -> Resample:
+        """One resample: the units drawn with replacement."""
+        counts = self.counts
+        if self.units is not None:
+            codes = self.units
+            k = int(codes.max()) + 1
+            drawn = rng.integers(0, k, size=k)
+            times = np.bincount(drawn, minlength=k)
+            return Resample(counts * times[codes], drawn)
+        total = int(self._ends[-1])
+        if self.multinomial:
+            n = rng.multinomial(total, counts / total)
+            return Resample(n, np.repeat(np.arange(counts.size), n))
+        rows = np.searchsorted(
+            self._ends, rng.integers(0, total, size=total), side="right"
+        )
+        return Resample(np.bincount(rows, minlength=counts.size), rows)
+
+
+@dataclass
+class Refits:
+    """The refits of one bootstrap: what each kept refit gave, and how
+    many of the ``n_boot`` were kept short of a verified maximum or left
+    out."""
+
+    n_boot: int
+    #: ``g`` of each kept refit, one row each (empty without ``g``).
+    values: npt.NDArray
+    #: Each kept refit, as ``refit`` returned it.
+    fits: list
+    #: Which of the ``n_boot`` resamples each kept refit is of.
+    index: npt.NDArray
+    #: Kept refits whose likelihood had no finite maximum (at the limit
+    #: they ran to), or whose maximum was not verified.
+    no_maximum: int = 0
+    unverified: int = 0
+    #: Resamples left out: their likelihood has no maximum at all
+    #: (``NoFiniteMaximumError``), or the refit raised for another reason.
+    no_estimate: int = 0
+    failed: int = 0
+
+    def warn(
+        self,
+        advice: str = "treat the bounds as rough, or use bounds that need "
+        "no refits",
+        what: str = "bounds",
+        likelihood: bool = True,
+    ) -> None:
+        """The one warning about these refits, where one is due: every
+        refit left out is said, with the count. For a maximum-likelihood
+        model, refits with no finite maximum, and more than
+        ``FAILED_SHARE`` at an unverified one, are said too
+        (:func:`surpyval.utils.no_maximum.warn_bootstrap_refits`);
+        ``likelihood=False`` for an estimator with none, whose
+        ``unverified`` refits are those that did not converge."""
+        bad = self.no_maximum + self.no_estimate + self.unverified
+        bad += self.failed
+        if likelihood and (
+            self.no_maximum
+            or self.no_estimate
+            or bad > FAILED_SHARE * self.n_boot
+        ):
+            warn_bootstrap_refits(
+                self.n_boot,
+                no_maximum=self.no_maximum,
+                no_estimate=self.no_estimate,
+                unverified=self.unverified,
+                failed=self.failed,
+                advice=advice,
+                what=what,
+            )
+            return
+        left_out = self.failed + self.no_estimate
+        unsettled = 0 if likelihood else self.unverified
+        if not (left_out or unsettled):
+            return
+        parts = []
+        if left_out:
+            parts.append(
+                f"{left_out} of the {self.n_boot} bootstrap refits failed "
+                f"and {'was' if left_out == 1 else 'were'} left out, so the "
+                f"{what} are from the other {self.n_boot - left_out}"
+            )
+        if unsettled:
+            parts.append(
+                f"{unsettled} of the {self.n_boot} bootstrap refits did not "
+                "converge and are kept at their last estimate"
+            )
+        warnings.warn(
+            BootstrapRefitWarning(
+                "; ".join(parts) + f". The data barely determine the "
+                f"estimate: {advice}.",
+                n_boot=self.n_boot,
+                no_estimate=self.no_estimate,
+                unverified=self.unverified,
+                failed=self.failed,
+            ),
+            stacklevel=caller_stacklevel(),
+        )
+
+
+def bootstrap_draws(
+    rs: Resampling,
+    g: Callable[[Any], Any] | None,
+    n_boot: Any,
+    random_state: Any,
+) -> Refits:
+    """``g`` of the model refitted to each of ``n_boot`` resamples of its
+    units (see the module docstring); with ``g=None``, the refits alone.
+
+    The refits' own warnings are held back: the caller says what happened
+    to them once (:meth:`Refits.warn`).
+
+    Examples
+    --------
+    The bootstrap of the mean of three values, by the units drawn one by
+    one:
+
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import Resampling, bootstrap_draws
+    >>> x = np.array([1.0, 2.0, 6.0])
+    >>> rs = Resampling([1, 1, 1], lambda r: x[r.drawn])
+    >>> fits = bootstrap_draws(rs, np.mean, 4, random_state=1)
+    >>> fits.values.shape, fits.failed
+    ((4,), 0)
+    """
+    n_boot = check_n_boot(n_boot)
+    rng = as_generator(random_state)
+    values, fits, index = [], [], []
+    no_maximum = unverified = no_estimate = failed = 0
+    for b in range(n_boot):
+        resample = rs.draw(rng)
+        try:
+            with ignoring_warnings(), np.errstate(all="ignore"):
+                fit = rs.refit(resample)
+                value = None if g is None else g(fit)
+        except NoFiniteMaximumError:
+            no_estimate += 1
+            continue
+        except rs.errors:
+            failed += 1
+            continue
+        state = getattr(fit, "maximum", None)
+        no_maximum += state == "no finite maximum"
+        unverified += state == "unverified"
+        if g is not None:
+            values.append(np.asarray(value, dtype=float))
+        fits.append(fit)
+        index.append(b)
+    return Refits(
+        n_boot,
+        np.array(values, dtype=float),
+        fits,
+        np.asarray(index, dtype=int),
+        int(no_maximum),
+        int(unverified),
+        no_estimate,
+        failed,
+    )
+
+
+def percentile_interval(
+    draws: npt.ArrayLike,
+    alpha_ci: float,
+    bound: str = "two-sided",
+    estimate: npt.ArrayLike | None = None,
+) -> npt.NDArray:
+    """The percentile bootstrap interval of ``draws`` (one refit a row):
+    the ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels for a two-sided
+    bound (stacked on a last axis of 2), ``alpha_ci`` for ``"lower"`` and
+    ``1 - alpha_ci`` for ``"upper"``, each the ``(n + 1) p``-th smallest
+    refit (Davison & Hinkley 1997, section 5.2.2).
+
+    Fewer than 2 refits give ``nan``, with a warning. Given the
+    ``estimate`` (one per column), a warning counts the columns where
+    every refit is strictly on one side of it, so that the interval
+    cannot hold it.
+
+    Examples
+    --------
+    Every resample of three values, each mean once per way of drawing it:
+    the 27 draws of the bootstrap of a mean, enumerated.
+
+    >>> import itertools
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import percentile_interval
+    >>> x = [1.0, 2.0, 6.0]
+    >>> means = [np.mean(d) for d in itertools.product(x, repeat=3)]
+    >>> percentile_interval(means, 0.5)
+    array([1.66666667, 4.33333333])
+    """
+    draws = np.asarray(draws, dtype=float)
+    if draws.shape[0] < 2:
+        warnings.warn(
+            f"Only {draws.shape[0]} bootstrap refit"
+            f"{'' if draws.shape[0] == 1 else 's'} could be used, and a "
+            "percentile interval needs at least 2, so the bounds are nan. "
+            "Use more data, a larger n_boot, or bounds that need no "
+            "refits.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        shape = (
+            draws.shape[1:] if estimate is None else np.shape(estimate)
+        ) + ((2,) if bound == "two-sided" else ())
+        return np.full(shape, np.nan)
+    if estimate is not None:
+        est = np.broadcast_to(
+            np.asarray(estimate, dtype=float), draws.shape[1:]
+        )
+        above = np.all(draws > est, axis=0)
+        below = np.all(draws < est, axis=0)
+        sided = int(np.sum(above | below))
+        if sided:
+            warnings.warn(
+                f"In {sided} of {est.size} values, every one of the "
+                f"{draws.shape[0]} bootstrap refits is strictly on one side "
+                "of the estimate, so the percentile interval does not hold "
+                "it: the bootstrap of this estimate is not reliable there "
+                "(an estimate at the edge of the data, such as an extreme "
+                "order statistic). Use method='lr', or an exact bound where "
+                "the model has one.",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
+    return np.asarray(percentile_bounds(draws, alpha_ci, bound))

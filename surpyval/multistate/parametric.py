@@ -317,9 +317,9 @@ def _with_truncation(data: SpellData, tr: Any, reached: Any) -> SpellData:
         )
     if not data.ids_given:
         raise ValueError(
-            "Right truncation is of units (seen only if they reached a "
-            "state by a cut-off), so 'i' (the unit of each row) is "
-            "needed."
+            "Right truncation ('tr') is of units (seen only if they "
+            "reached a state by a cut-off), so 'i' (the unit of each row) "
+            "is needed."
         )
     return replace(data, tr=tau, reached=tm.index(reached))
 
