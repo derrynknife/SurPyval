@@ -44,6 +44,12 @@ import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+)
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -65,13 +71,12 @@ from surpyval.utils.covariates import (
 )
 from surpyval.utils.linalg import percentile_bounds, wald_bound_on_support
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
     maximum_entry,
     restored_maximum,
-    warn_bootstrap_refits,
     warn_no_maximum,
     warn_unverified,
 )
-from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -87,7 +92,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from .._aliasing import aliased_columns, constant_columns, warn_aliased
-from .._bootstrap import bound_method, check_n_boot
+from .._bootstrap import bound_method
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
 from .._prediction import paired_probabilities, step_quantiles, unique_rows
 from .._summary import coefficient_names, coefficient_repr, coefficient_table
@@ -1245,38 +1250,23 @@ class CoxNPMLEModel(
                 "The bootstrap resamples units, so the counts 'n' must be "
                 "whole numbers; use method='profile' for fractional counts."
             )
-        rng = as_generator(random_state)
-        units = int(np.round(counts.sum()))
-        prob = counts / counts.sum()
-        P = self.params.size
-        out = np.full((n_boot, P), np.nan)
-        models: list = []
-        failed = no_max = unverified = 0
-        for b in range(n_boot):
-            sample = rows.subset(rng.multinomial(units, prob))
-            try:
-                with ignoring_warnings():
-                    with np.errstate(all="ignore"):
-                        refit = _refit(self, sample)
-            except (ValueError, np.linalg.LinAlgError, ArithmeticError):
-                failed += 1
-                models.append(None)
-                continue
-            if refit.maximum == "no finite maximum":
-                no_max += 1
-                models.append(None)
-                continue
-            if refit.maximum == "unverified":
-                unverified += 1
-            out[b] = refit.params
-            models.append(refit)
-        warn_bootstrap_refits(
-            n_boot,
-            no_estimate=no_max,
-            unverified=unverified,
-            failed=failed,
-            advice="treat the bootstrap as rough, or use method='profile'",
+
+        def refit(resample: Resample) -> CoxNPMLEModel:
+            fit = _refit(self, rows.subset(resample.counts))
+            if fit.maximum == "no finite maximum":
+                raise NoFiniteMaximumError("the refit ran off")
+            return fit
+
+        rs = Resampling(np.round(counts), refit, multinomial=True)
+        fits = bootstrap_draws(rs, lambda m: m.params, n_boot, random_state)
+        fits.warn(
+            advice="treat the bootstrap as rough, or use method='profile'"
         )
+        out = np.full((n_boot, self.params.size), np.nan)
+        out[fits.index] = fits.values
+        models: list = [None] * n_boot
+        for b, m in zip(fits.index, fits.fits):
+            models[b] = m
         res = (out, models)
         if key is not None:
             self._boot[key] = res

@@ -231,7 +231,9 @@ def test_bootstrap_counts_refits_that_did_not_settle(monkeypatch):
 
     monkeypatch.setattr(ra, "_fit_gamma", unsettled)
     with pytest.warns(
-        UserWarning, match=r"Of 5 bootstrap refits, 0 could not .* 5 did not"
+        UserWarning,
+        match=r"5 of the 5 bootstrap refits did not reach .* 5 at an "
+        r"unverified maximum, kept",
     ):
         model.param_cb(method="bootstrap", n_boot=5, random_state=1)
 

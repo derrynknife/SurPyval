@@ -1326,28 +1326,18 @@ class MultiStateProportionalHazards(SerialisableMixin):
         warning."""
         from dataclasses import replace
 
-        from surpyval.univariate.regression._bootstrap import (
-            check_n_boot,
-            resampled_counts,
-        )
-        from surpyval.utils.no_maximum import warn_bootstrap_refits
-        from surpyval.utils.rng import as_generator
-        from surpyval.utils.warnings import ignoring_warnings
+        from surpyval._bootstrap import Resampling, bootstrap_draws
 
-        n_boot = check_n_boot(n_boot)
-        rng = as_generator(random_state)
         d = self._data
-        counts = np.asarray(d.n, dtype=int)
-        cluster = d.cluster if d.ids_given else None
         # the start of the prediction is the model's, not a resample's
         start = self._start(s)
         if from_state is None:
             p0 = self._p0(start, None)
-        draws, failed = [], 0
-        for _ in range(n_boot):
-            n_new = resampled_counts(counts, cluster, rng)
+
+        def refit(resample: Any) -> Any:
+            n_new = resample.counts
             keep = n_new > 0
-            resample = replace(
+            data = replace(
                 d,
                 x=d.x[keep],
                 tl=d.tl[keep],
@@ -1356,36 +1346,37 @@ class MultiStateProportionalHazards(SerialisableMixin):
                 n=n_new[keep].astype(d.n.dtype),
                 cluster=d.cluster[keep],
             )
-            try:
-                with ignoring_warnings():
-                    refit = self._fit(
-                        resample,
-                        self._Z[keep],
-                        self.covariate_names,
-                        self.shared,
-                        self.tie_method,
-                        self.shared_groups,
-                        self.baseline_groups,
-                        self.clock,
-                    )
-                    refit.start = self.start
-                    if from_state is None:
-                        refit._cache[("p0", start)] = p0
-                    value = refit.occupancy(x, Z, state, start, from_state)
-            except (ValueError, ArithmeticError, np.linalg.LinAlgError):
-                failed += 1
-                continue
-            draws.append(np.asarray(value, dtype=float).ravel())
-        if failed:
-            warn_bootstrap_refits(
-                n_boot,
-                failed=failed,
-                advice="the bounds are from the refits that succeeded; "
-                "treat them as rough, or use more data",
+            fit = self._fit(
+                data,
+                self._Z[keep],
+                self.covariate_names,
+                self.shared,
+                self.tie_method,
+                self.shared_groups,
+                self.baseline_groups,
+                self.clock,
             )
-        if not draws:
+            fit.start = self.start
+            if from_state is None:
+                fit._cache[("p0", start)] = p0
+            return fit
+
+        def occupancy(fit: Any) -> npt.NDArray:
+            return np.ravel(fit.occupancy(x, Z, state, start, from_state))
+
+        rs = Resampling(
+            np.asarray(d.n, dtype=int),
+            refit,
+            units=d.cluster if d.ids_given else None,
+        )
+        fits = bootstrap_draws(rs, occupancy, n_boot, random_state)
+        fits.warn(
+            advice="the bounds are from the refits that succeeded; treat "
+            "them as rough, or use more data"
+        )
+        if not fits.values.size:
             return np.full((1, x.size), np.nan)
-        return np.vstack(draws)
+        return fits.values
 
     # -- serialisation ------------------------------------------------------
 

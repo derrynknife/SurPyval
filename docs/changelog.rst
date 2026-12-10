@@ -150,6 +150,20 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- The case bootstraps (the units drawn with replacement and the model
+  refitted) share one engine, ``surpyval._bootstrap``: Fine-Gray, the
+  multi-state Cox model, the interval-censored Cox models and competing
+  risks, discrete-time regression, Dabrowska, the copulas, the
+  non-parametric ``bootstrap_cb``, Buckley-James, rank AFT, quantile
+  regression, the degradation and destructive degradation bounds and the
+  panel-count models (#1630). The same seed gives the same bounds as
+  before. What changes: ``n_boot`` must be at least 2 everywhere
+  (``KaplanMeier``-family ``bootstrap_cb`` and ``Dabrowska.cb`` took 1,
+  which has no spread); a refit's own warnings are held back and its
+  failures said in the one bootstrap warning, with counts (discrete-time
+  regression, rank AFT and degradation reworded to it); and a refit that
+  raises an arithmetic, linear-algebra or runtime error is left out and
+  counted where some of these stopped the call.
 - ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``
   on the reset clock are several times faster and lighter, with the same
   results to rounding: a hazard is worked out once at each distinct time

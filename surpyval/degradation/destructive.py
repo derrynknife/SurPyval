@@ -49,6 +49,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import minimize
 
+from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -80,9 +81,8 @@ from surpyval.utils.validation import (
     check_option,
     warn_outside_unit_interval,
 )
-from surpyval.utils.warnings import ignoring_warnings
 
-from ._maximum import RefitTally, verified_search
+from ._maximum import verified_search
 from ._measurements import validate_xy
 
 
@@ -550,7 +550,6 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         x = np.atleast_1d(np.asarray(x, dtype=float))
-        rng = as_generator(random_state)
         if self.data is None:
             raise ValueError(
                 "Bootstrap bounds need the fit data, which this model "
@@ -561,10 +560,11 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         xd, yd, cd = self.data["x"], self.data["y"], self.data["c"]
         n = xd.shape[0]
 
-        def refit(idx: npt.NDArray) -> DestructiveDegradationModel:
+        def refit(resample: Resample) -> DestructiveDegradationModel:
+            idx = resample.drawn
             # Each refit's own warnings (a run-off sigma, say) are counted
-            # by the tally and said once, not once per refit.
-            with ignoring_warnings(), quiet_maximum_warnings():
+            # here and said once, not once per refit.
+            with quiet_maximum_warnings():
                 return DestructiveDegradation.fit(
                     xd[idx],
                     yd[idx],
@@ -575,22 +575,18 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
                     direction=self.direction,
                 )
 
-        draws = []
-        tally = RefitTally()
-        for _ in range(n_boot):
-            m = tally.refit(refit, rng.integers(0, n, size=n))
-            if m is None:
-                continue
-            tally.keep(m.maximum)
-            draws.append(getattr(m, on)(x))
-        if not draws:
+        rs = Resampling(np.ones(n), refit, errors=(Exception,))
+        fits = bootstrap_draws(
+            rs, lambda m: getattr(m, on)(x), n_boot, random_state
+        )
+        draws = fits.values
+        if not len(draws):
             raise RuntimeError("every bootstrap resample failed to fit")
-        tally.warn(
-            n_boot,
+        fits.warn(
             advice="treat the bounds as rough; more specimens, or more of "
             "them failing within the test, would settle them",
         )
-        return percentile_bounds(np.vstack(draws), alpha_ci, bound)
+        return percentile_bounds(draws, alpha_ci, bound)
 
     # -- serialisation ----------------------------------------------------
 

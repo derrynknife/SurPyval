@@ -52,6 +52,12 @@ from surpyval.utils.warnings import caller_stacklevel
 if TYPE_CHECKING:
     import pandas as pd
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+)
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -62,7 +68,6 @@ from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import bootstrap_quantile
 from surpyval.utils.removed_names import RemovedName
-from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -79,7 +84,6 @@ from .._aliasing import (
     dataframe_covariates,
     warn_aliased,
 )
-from .._bootstrap import check_n_boot
 from .._prediction import STEP_QF_TOL, paired_probabilities
 from .._summary import coefficient_names, coefficient_table
 from ..regression_data import (
@@ -489,24 +493,26 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         kept = np.flatnonzero(~np.isin(np.arange(p), self.aliased))
         grid = _grid(self.step)
         grid = grid[grid <= upto + _TAU_TOL]
-        units = np.repeat(np.arange(Y.size), np.round(n).astype(int))
-        rng = as_generator(random_state)
-        out: list[_Process | None] = []
-        for _ in range(n_boot):
-            idx = units[rng.integers(0, units.size, size=units.size)]
+
+        def refit(resample: Resample) -> _Process:
+            idx = resample.drawn
             Yb, db, Zb, nb = _merged_rows(
                 Y[idx], delta[idx], Z[idx][:, kept], np.ones(idx.size)
             )
             if not np.any(db == 1) or _aliased(Zb, nb).size:
-                out.append(None)
-                continue
+                raise ValueError("the resample cannot determine the fit")
             taus, a, b = fit_process(Yb, db, Zb, nb, grid, self.method)
             if taus.size == 0:
-                out.append(None)
-                continue
+                raise ValueError("the resample reaches no level")
             coefs = np.zeros((taus.size, p))
             coefs[:, kept] = b
-            out.append(_Process(taus, a, coefs))
+            return _Process(taus, a, coefs)
+
+        rs = Resampling(np.round(n), refit)
+        fits = bootstrap_draws(rs, None, n_boot, random_state)
+        out: list[_Process | None] = [None] * n_boot
+        for k, fit in zip(fits.index, fits.fits):
+            out[k] = fit
         if key is not None:
             self._boot = (key, upto, out)
         return out

@@ -270,6 +270,9 @@ class _Curve:
         self.d = design
         self.link = link
         self.bs = np.asarray(bs, dtype=float)
+        #: What the fit reached (a bootstrap refit may have no finite
+        #: maximum).
+        self.maximum = "verified"
 
     def rows(self, k: npt.NDArray, zs: npt.NDArray) -> npt.NDArray:
         """The design rows at counts ``k`` with scaled covariates ``zs``."""
@@ -1189,19 +1192,14 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
     def _boot(self, value: Any, n_boot: int, random_state: Any) -> Any:
         """``value(curve)`` for each of ``n_boot`` case-bootstrap refits,
         stacked."""
-        from surpyval.utils.rng import as_generator
+        from surpyval._bootstrap import (
+            Resample,
+            Resampling,
+            bootstrap_draws,
+        )
 
-        if not (isinstance(n_boot, (int, np.integer)) and n_boot >= 2):
-            raise ValueError(
-                f"n_boot must be a whole number of at least 2, got {n_boot!r}."
-            )
-        rng = as_generator(random_state)
-        total = int(self.n.sum())
-        prob = self.n / self.n.sum()
-        out = []
-        open_ = 0
-        for _ in range(int(n_boot)):
-            counts = rng.multinomial(total, prob).astype(float)
+        def refit(resample: Resample) -> _Curve:
+            counts = resample.counts.astype(float)
             use = counts > 0
             design, bs, ok = _solve(
                 self.x[use],
@@ -1214,19 +1212,20 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
                 self._kept,
                 strict=False,
             )
-            open_ += not ok
-            out.append(value(_Curve(design, self.link, bs)))
-        if open_:
-            warnings.warn(
-                f"{open_} of {n_boot} bootstrap refits had no finite "
-                "maximum (a covariate level, or the whole resample, left "
-                "with no failures); they are kept with their hazards at "
-                "those limits, so a bound may be 0 or 1. With so few "
-                "failures, method='lr' is the bound to use.",
-                UserWarning,
-                stacklevel=caller_stacklevel(),
-            )
-        return np.vstack(out)
+            curve = _Curve(design, self.link, bs)
+            # (a covariate level, or the whole resample, left with no
+            # failures: the hazards at those limits, so a bound may be 0
+            # or 1)
+            curve.maximum = "verified" if ok else "no finite maximum"
+            return curve
+
+        rs = Resampling(self.n, refit, multinomial=True)
+        fits = bootstrap_draws(rs, value, n_boot, random_state)
+        fits.warn(
+            advice="a bound may be 0 or 1; with so few failures, "
+            "method='lr' is the bound to use"
+        )
+        return fits.values
 
     def param_cb(
         self,

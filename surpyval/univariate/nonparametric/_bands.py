@@ -18,6 +18,12 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+)
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
@@ -707,19 +713,7 @@ class BandsMixin:
         from .nonparametric import _check_bound
 
         _check_bound(bound)
-        # Checked up front: n_boot = 0 used to fail as an IndexError from
-        # the empty quantile, and a fractional one as a TypeError from
-        # range().
-        if isinstance(n_boot, bool) or not isinstance(
-            n_boot, (int, np.integer)
-        ):
-            raise ValueError(
-                f"'n_boot' must be a positive integer; got {n_boot!r}"
-            )
-        if n_boot < 1:
-            raise ValueError(
-                f"'n_boot' must be a positive integer; got {n_boot}"
-            )
+        n_boot = check_n_boot(n_boot)
         # Imported here as the package imports this module on init.
         from surpyval.univariate import nonparametric as nonp
         from surpyval.utils import xcnt_to_xrd
@@ -740,49 +734,46 @@ class BandsMixin:
             tb_kwargs["algorithm"] = self.data.get("algorithm", "EM")
 
         rng = as_generator(random_state)
-        N = int(n_data.sum())
-        probs = n_data / n_data.sum()
         if weighted:
             # The weighted case bootstrap: the units (a row with n = k is
             # k units) drawn i.i.d. with replacement by position, each
             # with its weight, so a seed gives the same resamples, and the
             # same bounds, at any scale of the weights.
             w_data = np.asarray(self.data["w"], dtype=float)
-            unit_rows = np.repeat(
-                np.arange(len(n_data)), np.asarray(n_data, dtype=int)
+
+        def refit(resample: Resample) -> tuple:
+            n_b = resample.counts
+            keep = n_b > 0
+            if self.model == "Turnbull":
+                kwargs = dict(tb_kwargs)
+                if weighted:
+                    kwargs["w"] = w_data[keep]
+                fitted = nonp._turnbull(
+                    x_data[keep],
+                    c_data[keep],
+                    n_b[keep],
+                    t_data[keep],
+                    **kwargs,
+                )
+                return fitted["x"], fitted["R"]
+            x_b, r_b, d_b = xcnt_to_xrd(
+                x_data[keep], c_data[keep], n_b[keep], t_data[keep]
             )
+            return x_b, nonp._FIT_FUNCS[self.model](r_b, d_b)
+
+        rs = Resampling(n_data, refit, multinomial=not weighted)
 
         def resampled(x: npt.ArrayLike) -> npt.NDArray:
             x_eval = np.atleast_1d(x).astype(float)
-            with np.errstate(all="ignore"):
-                R_boot = np.empty((n_boot, x_eval.size))
-                for b in range(n_boot):
-                    if weighted:
-                        drawn = unit_rows[rng.integers(0, N, size=N)]
-                        n_b = np.bincount(drawn, minlength=len(n_data))
-                        tb_kwargs["w"] = w_data[n_b > 0]
-                    else:
-                        n_b = rng.multinomial(N, probs)
-                    keep = n_b > 0
-                    if self.model == "Turnbull":
-                        fitted = nonp._turnbull(
-                            x_data[keep],
-                            c_data[keep],
-                            n_b[keep],
-                            t_data[keep],
-                            **tb_kwargs,
-                        )
-                        x_b, R_b = fitted["x"], fitted["R"]
-                    else:
-                        x_b, r_b, d_b = xcnt_to_xrd(
-                            x_data[keep], c_data[keep], n_b[keep], t_data[keep]
-                        )
-                        R_b = nonp._FIT_FUNCS[self.model](r_b, d_b)
-                    idx = np.searchsorted(x_b, x_eval, side="right") - 1
-                    R_boot[b, :] = np.where(
-                        idx < 0, 1.0, R_b[np.clip(idx, 0, len(x_b) - 1)]
-                    )
 
+            def at_x(fit: tuple) -> npt.NDArray:
+                x_b, R_b = fit
+                idx = np.searchsorted(x_b, x_eval, side="right") - 1
+                return np.where(
+                    idx < 0, 1.0, R_b[np.clip(idx, 0, len(x_b) - 1)]
+                )
+
+            R_boot = bootstrap_draws(rs, at_x, n_boot, rng).values
             return percentile_bounds(R_boot, alpha_ci, bound)
 
         # NaN outside the data or, with a support set, 1 before the first

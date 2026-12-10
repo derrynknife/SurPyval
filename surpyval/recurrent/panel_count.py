@@ -26,12 +26,14 @@ it either.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 from scipy.optimize import isotonic_regression, minimize
 
+from surpyval._bootstrap import Resampling, bootstrap_draws
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -52,7 +54,6 @@ from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.no_maximum import quiet_maximum_warnings, warn_no_maximum
 from surpyval.utils.recurrent_utils import item_label
-from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
@@ -174,10 +175,19 @@ class _Panel:
     def n_units(self) -> int:
         return len(self.ids)
 
-    def resample(self, rng: np.random.Generator) -> _Panel:
-        """The panel of ``n_units`` units drawn with replacement."""
+    def resampling(self, refit: Callable[[_Panel], Any]) -> Resampling:
+        """The case bootstrap of the panel: its units drawn with
+        replacement, each with all its rows, and ``refit`` given the
+        resampled panel."""
+        return Resampling(
+            np.ones(self.unit.size),
+            lambda resample: refit(self.resampled(resample.drawn)),
+            units=self.unit,
+        )
+
+    def resampled(self, pick: npt.NDArray) -> _Panel:
+        """The panel of the units ``pick`` (with repeats)."""
         m = self.n_units
-        pick = rng.integers(0, m, m)
         counts = np.bincount(self.unit, minlength=m)
         starts = np.r_[0, np.cumsum(counts)[:-1]]
         rows = np.concatenate(
@@ -1334,14 +1344,20 @@ class PanelCountMCF(SerialisableMixin):
         key = (int(n_boot), _seed_key(random_state))
         if key[1] is not None and key in self._boot:
             return self._boot[key]
-        rng = as_generator(random_state)
-        draws = np.empty((n_boot, self.x.size))
-        for b in range(n_boot):
-            panel = self._panel.resample(rng)
+
+        def refit(panel: _Panel) -> npt.NDArray:
             lam, _ = _nonparametric_mean(
                 panel, self.how, (self.x, self.mcf_hat), _BOOT_TOL
             )
-            draws[b] = _step_lookup(panel.grid, lam, self.x, "step")
+            return _step_lookup(panel.grid, lam, self.x, "step")
+
+        fits = bootstrap_draws(
+            self._panel.resampling(refit), None, n_boot, random_state
+        )
+        fits.warn()
+        draws = np.full((n_boot, self.x.size), np.nan)
+        if fits.fits:
+            draws[fits.index] = fits.fits
         if key[1] is not None:
             self._boot[key] = draws
         return draws
@@ -1770,13 +1786,9 @@ class PanelCountRegression(SerialisableMixin):
         key = (int(n_boot), _seed_key(random_state))
         if key[1] is not None and key in self._boot:
             return self._boot[key]
-        rng = as_generator(random_state)
-        betas = np.full((n_boot, self.n_covariates), np.nan)
-        base = np.empty((n_boot, self.x.size))
         kept = self._kept
-        failed = 0
-        for b in range(n_boot):
-            panel = self._panel.resample(rng)
+
+        def refit(panel: _Panel) -> tuple:
             assert panel.Z is not None
             centred = panel.Z - panel.Z.mean(axis=0)
             if (
@@ -1784,9 +1796,10 @@ class PanelCountRegression(SerialisableMixin):
                 or np.any(np.all(centred == 0, axis=0))
                 or np.linalg.matrix_rank(centred) < panel.Z.shape[1]
             ):
-                betas[b], base[b] = np.nan, np.nan
-                failed += 1
-                continue
+                raise ValueError(
+                    "a covariate took one value, or no events were "
+                    "counted, in the resample"
+                )
             beta, lam0, _ = _regression_fit(
                 panel,
                 self.how,
@@ -1794,8 +1807,17 @@ class PanelCountRegression(SerialisableMixin):
                 (self.x, self.baseline_hat),
                 _BOOT_TOL,
             )
+            return beta, _step_lookup(panel.grid, lam0, self.x, "step")
+
+        fits = bootstrap_draws(
+            self._panel.resampling(refit), None, n_boot, random_state
+        )
+        betas = np.full((n_boot, self.n_covariates), np.nan)
+        base = np.full((n_boot, self.x.size), np.nan)
+        for b, (beta, lam) in zip(fits.index, fits.fits):
             betas[b, kept] = beta
-            base[b] = _step_lookup(panel.grid, lam0, self.x, "step")
+            base[b] = lam
+        failed = fits.failed + fits.no_estimate
         if failed:
             warnings.warn(
                 "{} of {} resamples could not be fitted (a covariate took "
