@@ -1411,9 +1411,10 @@ class CoxNPMLEModel(
         a point (Huang 1996, for current-status data), and Zeng, Mao and
         Lin (2016) give a variance for the coefficients only. With exact
         and right-censored rows under right truncation one exists
-        (Keiding and Gill 1990) but is not built. ``method="lr"`` is
-        refused too: it is not built, and with interval- or left-censored
-        rows its limit at a point is not chi-square (Banerjee 2007). The
+        (Keiding and Gill 1990) but is not built yet (#1650).
+        ``method="lr"`` is refused too: it is not built, and with
+        interval- or left-censored rows its limit at a point is not
+        chi-square (Banerjee 2007). The
         refusals name the bootstrap and ``param_cb`` for the
         coefficients; the Wald one also a parametric fit (``WeibullPH``)
         for Wald bounds on the curves.
@@ -1442,7 +1443,7 @@ class CoxNPMLEModel(
                 "not asymptotically normal at a point (Huang 1996; Zeng, "
                 "Mao and Lin 2016 give a variance for the coefficients "
                 "only); with exact and right-censored rows under right "
-                "truncation one exists but is not built",
+                "truncation one exists but is not built yet (#1650)",
                 "method='bootstrap' (the default); param_cb(method='wald') "
                 "for the coefficients, or a parametric fit (e.g. WeibullPH) "
                 "for Wald bounds on the curves",

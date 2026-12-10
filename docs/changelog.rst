@@ -303,7 +303,7 @@ v0.33 (unreleased)
   point (Huang 1996; Zeng, Mao and Lin 2016 give a variance for the
   coefficients only), and the likelihood-ratio limit there is not
   chi-square (Banerjee 2007); for a right-truncated fit of exact and
-  right-censored rows a Wald variance exists but is not built. The
+  right-censored rows a Wald variance exists but is not built yet (#1650). The
   refusals name the bootstrap, ``param_cb`` and a parametric fit.
 
 - ``CoxPH.fit`` (and the other stratified Cox fits: ``fit_from_df``,
