@@ -298,11 +298,18 @@ def test_hpp_cause_of_a_cause_specific_nhpp():
     e = ["a", "b", "a", "b", "a", None, "b", "a", "b", "a", None]
     model = CauseSpecificNHPP.fit(x, i=i, c=c, e=e, dist=HPP)
     # cause a: 5 events in 2 x 60 hours
+    rate = np.ravel(sp.poisson_rate_bounds(5, 120.0))
     np.testing.assert_allclose(
-        model.iif_cb(60.0, "a", method="exact"),
-        np.ravel(sp.poisson_rate_bounds(5, 120.0)),
+        model.iif_cb(60.0, "a", method="exact"), rate, rtol=1e-12
+    )
+    np.testing.assert_allclose(
+        model.cif_cb([10.0, 60.0], "a", method="exact"),
+        np.outer([10.0, 60.0], rate),
         rtol=1e-12,
     )
+    crow = CauseSpecificNHPP.fit(x, i=i, c=c, e=e)
+    with pytest.raises(ValueError, match="HPP cause.*method='wald'"):
+        crow.cif_cb(60.0, "a", method="exact")
 
 
 def test_other_recurrence_models_refuse_exact_on_param_cb():
