@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-10
 
+### Conformance cases for the Gumbel's and an HPP cause's exact bounds (10 Dec 2026, #1672, #1670)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A `Gumbel[complete]` case (`uni_exact_data`) sweeps Lawless's exact bounds (`param_cb`, `quantile_cb`, `cb` on `sf`, `ff`, `Hf`; marked slow, a quadrature each), and a `CauseSpecificNHPP[HPP]` case (every cause an HPP, the time-terminated `recurrent_data`) sweeps each cause's exact `cif_cb`, `iif_cb` and `mtbf_cb` besides the Wald bounds. No `Gumbel[type II]` case: on such a fixture (`uni_exact_data` stopped at its 10th failure) the rescale identity of `sf` to 1e-13 (`test_rescale_time.py`, which takes no registry exemption) failed at `sf` = 1.3e-145, a relative 2.8e-14 over: `exp(-e^z)` amplifies the rounding of `z` by `z e^z` there, a limit of that check, not of the exact bounds. Lawless's type II path is checked in `test_exact_lawless.py` (against the two-dimensional integral) and the coverage study. | proposed | The issue's "add a Gumbel[type II] case if not covered", weighed against a fixture that trips an unrelated property; the finding is reported for its own issue rather than the check loosened here. | done |
+
 ### Lawless's conditional intervals of the Weibull and Gumbel, and the exact bounds' coverage (10 Dec 2026, #1639 part c)
 
 | Decision | By | Reason | Status |
