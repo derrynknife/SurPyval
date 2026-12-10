@@ -56,11 +56,18 @@ RULES = {
     # The full-likelihood route (NPMLE baselines), held after its last
     # innermost interval as CompetingRisks[interval] is.
     "CoxPH[interval, causes]": "hold",
+    # Its NPMLE baseline without causes, whose survival is all but 0
+    # after its last time (below test_data_bounded_cases_are_listed's
+    # 1e-12, so not found by it).
+    "CoxPH[interval]": "hold",
     "CoxFrailty": "hold",
     # The same Breslow-type baseline under the other frailty families
     "CoxFrailty[inverse_gaussian]": "hold",
     "CoxFrailty[positive_stable]": "hold",
     "CoxMixedEffects": "hold",
+    # The NPMLE baseline of interval data, which falls to 0 at the last
+    # time when the data end with a failure (sf 0, Hf inf, held).
+    "IntervalCoxPH": "hold",
     "AdditiveHazards": "hold",
     "AalenAdditive": "hold",
     "CoxAalen": "hold",
@@ -116,6 +123,9 @@ HF_ZERO_AFTER = frozenset(
         "CoxFrailty[positive_stable]",
         "CoxMixedEffects",
         "CompetingRisksProportionalHazards[Cox]",
+        "IntervalCoxPH",
+        "CoxPH[interval]",
+        "CoxPH[interval, causes]",
     }
 )
 START = {"sf": 1.0, "ff": 0.0, "Hf": 0.0, "cif": 0.0, "mcf": 0.0}
@@ -132,10 +142,12 @@ WITHOUT_SET_SUPPORT = {
     "CoxPH": _SEMI,
     "CoxPH[strata]": _SEMI,
     "CoxPH[interval, causes]": _SEMI,
+    "CoxPH[interval]": _SEMI,
     "CoxFrailty": _SEMI,
     "CoxFrailty[inverse_gaussian]": _SEMI,
     "CoxFrailty[positive_stable]": _SEMI,
     "CoxMixedEffects": _SEMI,
+    "IntervalCoxPH": _SEMI,
     "AdditiveHazards": _SEMI,
     "AalenAdditive": "non-parametric regression: the explicit support is "
     "for the univariate non-parametric estimates only",

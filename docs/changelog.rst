@@ -211,6 +211,15 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``IntervalCoxPH``'s ``hf`` and ``df``, and those of ``CoxPH.fit`` on
+  interval data (the NPMLE route, with or without causes ``e``, per cause
+  too), are 0 strictly after the last observed time, where ``Hf`` is
+  flat, as a Cox fit's ``hf`` (#1623). They held the last jump for
+  ever: ``inf`` where the data end with a failure (the baseline survival
+  falls to 0 there, so ``hf`` is ``inf`` at that time), the last finite
+  jump where they end censored. ``CoxNPMLE``'s ``hf`` at ``x = inf`` is
+  still the jump of an atom ending there, as its ``Hf(inf)`` is ``inf``
+  (#1626).
 - ``qf_tvc`` along a ``CovariatePath`` stopped its root-finder once the
   cumulative hazard was within ``4e-10`` of the target, relatively, so
   answers missed the documented ``1e-10`` by up to four times (#1509).
