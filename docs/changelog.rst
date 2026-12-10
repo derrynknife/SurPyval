@@ -211,6 +211,17 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``qf_tvc`` along a ``CovariatePath`` stopped its root-finder once the
+  cumulative hazard was within ``4e-10`` of the target, relatively, so
+  answers missed the documented ``1e-10`` by up to four times (#1509).
+  Each age is now solved in ``x`` to a few ulps (a bracketed root with
+  Brent's tolerance, and no tolerance on ``H``), and the cumulative
+  hazard there meets the target to ``Hf_tvc``'s own accuracy (about
+  ``1e-15`` on the issue's ramp, from 0 and with ``start=``), down to
+  ``p = 1e-40``. The docstring now also states the two limits no float
+  answer can beat: one ulp of ``x`` times the hazard there, and, where
+  ``H`` past ``start`` is a difference, the rounding of ``H(start)``.
+  The time per call is unchanged.
 - ``EquivalenceModel.param_cb(name, method="profile")`` (and
   ``"likelihood"``, ``"likelihood-ratio"``, ``"LR"``) gave the Wald
   bound: the value was compared with ``"lr"`` before it was read. It
