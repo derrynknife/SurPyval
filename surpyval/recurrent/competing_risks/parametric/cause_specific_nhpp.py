@@ -907,12 +907,15 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : ('wald', 'exact'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the
+            delta-method (normal-approximation) interval described above.
+            ``'exact'``, for an ``HPP`` cause, is ``x`` times the exact
+            (Garwood or chi-square) interval of its rate, as the cause's
+            own model's ``cif_cb``; it needs the data. ``'lr'`` (a
+            likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused,
+            with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -932,8 +935,18 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         >>> model.models["a"].cif_cb(60.0).round(3)
         array([1.041, 6.006])
         """
-        check_bound_method(self, "cif_cb", method)
         self._check_cause(event)
+        hpp = self.models[event].dist.name == "Homogeneous Poisson Process"
+        method = check_bound_method(
+            self,
+            "cif_cb",
+            method,
+            ("wald", "exact") if hpp else ("wald",),
+            exact="an exact cif_cb is built for an HPP cause (its rate's "
+            "interval times x)",
+        )
+        if method == "exact":
+            return self.models[event].cif_cb(x, alpha_ci, bound, "exact")
         if self._has_likelihood(event):
             return self.models[event].cif_cb(x, alpha_ci, bound)
         check_alpha_ci(alpha_ci)
