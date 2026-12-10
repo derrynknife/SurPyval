@@ -1212,6 +1212,33 @@ def test_options_refused_with_what_to_use(option, match):
         sp.CoxPH.fit_bayes(d["x"], d["Z"], d["c"], **option)
 
 
+@pytest.mark.parametrize("value", ["efron", "breslow", "exact", None])
+def test_tie_method_is_refused_by_name_with_efron_deferred(value):
+    """The textbook fit first (the maintainer, 10 Dec 2026): Breslow's
+    ties, as the gamma process's marginal gives them; tie_method, of any
+    value, is refused by name in both entry points, saying that Efron's
+    are not yet offered and pointing to CoxPH.fit(tie_method="efron")."""
+    import pandas as pd
+
+    d = tied_data()
+    df = pd.DataFrame(
+        {"x": d["x"], "c": d["c"], "z0": d["Z"][:, 0], "z1": d["Z"][:, 1]}
+    )
+    for call in (
+        lambda: sp.CoxPH.fit_bayes(d["x"], d["Z"], d["c"], tie_method=value),
+        lambda: sp.CoxPH.fit_bayes_from_df(
+            df, x_col="x", Z_cols=["z0", "z1"], c_col="c", tie_method=value
+        ),
+    ):
+        with pytest.raises(ValueError) as caught:
+            call()
+        said = str(caught.value)
+        assert "does not take tie_method" in said
+        assert "Efron's ties are not yet offered for fit_bayes" in said
+        assert "Breslow's" in said
+        assert 'CoxPH.fit(..., tie_method="efron")' in said
+
+
 def test_data_refused_with_what_to_use():
     d = tied_data()
     x, Z, c = d["x"], d["Z"], d["c"]

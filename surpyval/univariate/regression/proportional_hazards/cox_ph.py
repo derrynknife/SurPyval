@@ -954,7 +954,10 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         itself takes Efron's ties by default, so with tied times its
         default estimate is not this posterior's peak: compare with
         ``tie_method="breslow"`` (the summary's comparison column is
-        that fit). See :mod:`surpyval.bayes.cox`.
+        that fit). This is the textbook construction (Kalbfleisch 1978;
+        Ibrahim, Chen and Sinha 2001, chapter 3), whose marginal gives
+        Breslow's ties; Efron's are not yet offered here, and
+        ``tie_method`` is refused. See :mod:`surpyval.bayes.cox`.
 
         Where the partial likelihood has no maximum in a coefficient (a
         covariate orders the failures completely), its posterior rests

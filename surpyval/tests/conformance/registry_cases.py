@@ -4125,7 +4125,8 @@ def _bayes_regression():
             fit=_bayes_cox_fit,
             functions=("sf", "ff", "Hf"),
             # (every time within the grid: the fixture's largest time is
-            # 16.977, after which every function is nan; and none where
+            # 16.977, after which every function holds its value there,
+            # tested in test_outside_data.py; and none where
             # survival is all but 0, 0.002 at 15 for the last row, where
             # its posterior is so skewed that its mean, the predictive,
             # is above its 90% point)
@@ -4134,11 +4135,14 @@ def _bayes_regression():
             rtol=1e-6,
             coefficients=_beta,
             exclude={
-                "random_sf": "a life past the grid's last cut is drawn as "
-                "inf, where ff is nan (the fit says nothing there) and the "
-                "distance from ff is not defined; the draws are checked "
-                "against sf within the grid, with the same band, in "
-                "tests/bayes/test_cox_bayes.py",
+                "random_sf": "the test evaluates ff at each of its 20,000 "
+                "draws, and the predictive ff is a closed form averaged "
+                "over every point of the grid engine's lattice (33,862 on "
+                "this fixture) at each time: about 1 MB a time, some 19 "
+                "GB here; 20,000 draws are checked against ff at every "
+                "draw, with the same band, on a fit whose lattice has "
+                "7,631 points (test_quantiles_invert_the_predictive in "
+                "tests/bayes/test_cox_bayes.py)",
                 "convergence": "not an optimiser: the grid checks its own "
                 "accuracy and refuses when it cannot reach it, and the "
                 "Laplace engine checks its normal against the exact "

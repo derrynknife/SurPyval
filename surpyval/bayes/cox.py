@@ -9,7 +9,8 @@ The hazard of a unit with covariates ``z`` is ``lambda_j exp(beta'z)``
 while ``t`` is in interval ``j`` of a grid of cut points (a grid for each
 stratum), and the heights have independent gamma priors, ``lambda_j ~
 Gamma(a_j, b_j)``: Kalbfleisch's (1978) gamma process for the baseline's
-cumulative hazard, on a grid. The coefficients have the priors every
+cumulative hazard, on a grid, the textbook Bayesian Cox model (Ibrahim,
+Chen and Sinha 2001, chapter 3). The coefficients have the priors every
 regression's have (``Normal(0, 2.5 / sd)`` for one given none).
 
 How it is computed
@@ -46,6 +47,11 @@ The defaults, and Cox's model as their limit
   priors, and the posterior mean of the baseline's cumulative hazard
   given ``beta`` is Breslow's estimate. Nothing depends on the unit of
   time or on a covariate's origin.
+- **Ties** are Breslow's, as the marginal likelihood gives them: the
+  textbook construction. Efron's are not yet offered (an extension for
+  a later version); ``tie_method`` is refused, naming
+  ``CoxPH.fit(..., tie_method="efron")`` for the maximum-likelihood
+  fit.
 
 ``breakpoints=`` gives another grid (the model is then a
 piecewise-exponential one, with the time at risk counted exactly), and
@@ -70,6 +76,15 @@ the last cut is ``nan``, and a life drawn past it ``inf``. To model the
 baseline further, give ``breakpoints`` that go further with a
 ``baseline_prior``; the baseline there is then that prior's, held after
 the last of those cuts.
+
+References
+----------
+- Kalbfleisch, J. D. (1978). Non-parametric Bayesian analysis of
+  survival time data. Journal of the Royal Statistical Society, Series
+  B, 40(2), 214-221.
+- Ibrahim, J. G., Chen, M.-H. and Sinha, D. (2001). Bayesian Survival
+  Analysis. Springer. Chapter 3, semiparametric models: the
+  piecewise-constant hazard and the gamma process.
 """
 
 from __future__ import annotations
@@ -127,9 +142,10 @@ _REFUSED = {
     "init": _NOT_HERE["init"],
     "fixed": "fixed (hold a coefficient with its prior: "
     "priors={'coef_0': surpyval.prior.fixed(value)})",
-    "tie_method": "a tie method (tied failures in an interval are counted "
-    "in its gamma posterior, which is Breslow's handling in the limit; "
-    "fit(..., tie_method=) has the others)",
+    "tie_method": "Efron's ties are not yet offered for fit_bayes, which "
+    "takes Breslow's: what the gamma process's marginal likelihood gives "
+    "on the default grid (Kalbfleisch 1978). For Efron's ties in the "
+    'maximum-likelihood fit, use CoxPH.fit(..., tie_method="efron")',
     "center": "centring (the fit is centred on the covariates' means "
     "inside, and every prediction is at the covariates asked for; "
     "baseline(Z=...) gives the baseline at any covariates)",
@@ -1238,7 +1254,8 @@ def fit_from_df(
         "masked": "masked",
     }
     for k, name in refused.items():
-        if columns.get(k) is not None:
+        # (tie_method of any value: Efron's ties are not yet offered)
+        if columns.get(k) is not None or (k == "tie_method" and k in columns):
             refuse_options("fit_bayes_from_df", {name: 1})
         columns.pop(k, None)
     if columns.get("xl_col") is not None or columns.get("xr_col") is not None:

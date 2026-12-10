@@ -564,7 +564,13 @@ maximum partial likelihood fit gives 0.71.
 That fit is the one with Breslow's ties. ``CoxPH.fit`` takes Efron's by
 default, so where times are tied its default estimate is not this
 posterior's peak; compare with ``tie_method="breslow"``, as below and as
-the summary's last column does.
+the summary's last column does. This is the textbook Bayesian Cox model
+(Kalbfleisch 1978, "Non-parametric Bayesian analysis of survival time
+data", JRSS B 40; Ibrahim, Chen and Sinha 2001, *Bayesian Survival
+Analysis*, chapter 3), whose marginal likelihood gives Breslow's ties.
+Efron's are not yet offered for ``fit_bayes``: ``tie_method`` is refused,
+naming ``CoxPH.fit(..., tie_method="efron")`` for the maximum-likelihood
+fit.
 
 .. jupyter-execute::
 
