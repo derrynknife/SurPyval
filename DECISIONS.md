@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-10
 
+### The semi-parametric proportional odds `hf` after the data (10 Dec 2026, #1628)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `ProportionalOdds`'s `hf` and `df` are 0 strictly after the last baseline time, where `Hf` is flat; at and before it they are the documented jump of `Hf` and the mass there, as before. They read the baseline odds' jumps through the #1623 helper `hazard_steps` (a zero jump at the next float after the last time), with the odds just before each jump. The maintainer's answer to "does the #1623 ruling apply to proportional odds?" was "yes" (relayed by the coordinating session, 10 Dec 2026). `ProportionalOdds` joins `test_outside_data`'s `HF_ZERO_AFTER`. | maintainer | The #1623 ruling (the fit adds no hazard where it has no data), applied to the other step-baseline regression. | done |
+
 ### `"exact"`, the fourth kind of bound (10 Dec 2026, #1631)
 
 | Decision | By | Reason | Status |
