@@ -4310,7 +4310,7 @@ class Parametric(
                 found = self._lr_summary(
                     "mrl", t[ok], alpha_ci, bound, scale=log_scale
                 )
-            elif self._boot_kind(method):
+            elif kind := self._boot_kind(method):
                 from . import _bootstrap
 
                 found = _bootstrap.mrl_cb_bootstrap(
@@ -4320,7 +4320,7 @@ class Parametric(
                     bound,
                     n_boot,
                     random_state,
-                    self._boot_kind(method),
+                    kind,
                 )
             else:
                 self._warn_offset_wald("mrl_cb")
@@ -4642,7 +4642,7 @@ class Parametric(
                         scale=self._rmst_scale(float(tau_i)),
                     )
                     out[i] = onp.ravel(found)
-        elif self._boot_kind(method):
+        elif kind := self._boot_kind(method):
             from . import _bootstrap
 
             out = _bootstrap.rmst_cb_bootstrap(
@@ -4652,7 +4652,7 @@ class Parametric(
                 bound,
                 n_boot,
                 random_state,
-                self._boot_kind(method),
+                kind,
             )
             out = onp.reshape(out, (t.size, -1))
         else:
