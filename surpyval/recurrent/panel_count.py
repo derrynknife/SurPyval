@@ -1354,7 +1354,7 @@ class PanelCountMCF(SerialisableMixin):
         fits = bootstrap_draws(
             self._panel.resampling(refit), None, n_boot, random_state
         )
-        fits.warn()
+        fits.warn(likelihood=False, advice="treat the bounds as rough")
         draws = np.full((n_boot, self.x.size), np.nan)
         if fits.fits:
             draws[fits.index] = fits.fits
@@ -1817,16 +1817,11 @@ class PanelCountRegression(SerialisableMixin):
         for b, (beta, lam) in zip(fits.index, fits.fits):
             betas[b, kept] = beta
             base[b] = lam
-        failed = fits.failed + fits.no_estimate
-        if failed:
-            warnings.warn(
-                "{} of {} resamples could not be fitted (a covariate took "
-                "one value, or no events were counted, in the resample) and "
-                "are left out of the bounds; with so few units the "
-                "bootstrap bounds are rough.".format(failed, n_boot),
-                UserWarning,
-                stacklevel=caller_stacklevel(),
-            )
+        fits.warn(
+            likelihood=False,
+            advice="a covariate took one value, or no events were counted, "
+            "in a resample; with so few units the bounds are rough",
+        )
         out = (betas, base)
         if key[1] is not None:
             self._boot[key] = out

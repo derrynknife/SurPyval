@@ -773,7 +773,9 @@ class BandsMixin:
                     idx < 0, 1.0, R_b[np.clip(idx, 0, len(x_b) - 1)]
                 )
 
-            R_boot = bootstrap_draws(rs, at_x, n_boot, rng).values
+            fits = bootstrap_draws(rs, at_x, n_boot, rng)
+            fits.warn(likelihood=False, advice="treat the bounds as rough")
+            R_boot = fits.values
             return percentile_bounds(R_boot, alpha_ci, bound)
 
         # NaN outside the data or, with a support set, 1 before the first

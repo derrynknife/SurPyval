@@ -479,7 +479,7 @@ class BuckleyJamesModel(ResidualAFTModel):
 
         rs = Resampling(w, refit)
         fits = bootstrap_draws(rs, lambda beta: beta, n_boot, random_state)
-        fits.warn()
+        fits.warn(likelihood=False, advice="treat the bounds as rough")
         return fits.values
 
     def __repr__(self) -> str:

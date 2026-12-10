@@ -1263,7 +1263,8 @@ class CoxNPMLEModel(
             advice="treat the bootstrap as rough, or use method='profile'"
         )
         out = np.full((n_boot, self.params.size), np.nan)
-        out[fits.index] = fits.values
+        if fits.index.size:
+            out[fits.index] = fits.values
         models: list = [None] * n_boot
         for b, m in zip(fits.index, fits.fits):
             models[b] = m

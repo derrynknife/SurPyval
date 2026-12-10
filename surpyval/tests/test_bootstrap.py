@@ -219,3 +219,77 @@ def test_percentile_interval_sides():
     assert_allclose(two, [5.0, 95.0])
     assert_allclose(percentile_interval(draws, 0.05, "lower"), 5.0)
     assert_allclose(percentile_interval(draws, 0.05, "upper"), 95.0)
+
+
+def test_one_refit_left_out_is_said_with_the_count():
+    # Below FAILED_SHARE of the refits, a refit that raises is still
+    # said: every refit left out narrows the bounds.
+    calls = iter(range(200))
+
+    def refit(resample):
+        if next(calls) == 0:
+            raise np.linalg.LinAlgError("singular")
+        return _Fit(1.0)
+
+    fits = bootstrap_draws(
+        Resampling([1, 1, 1], refit), lambda f: f.value, 200, random_state=0
+    )
+    with pytest.warns(BootstrapRefitWarning, match="1 of the 200 bootstrap"):
+        fits.warn(advice="use more data")
+    with pytest.warns(BootstrapRefitWarning, match="the other 199"):
+        fits.warn(likelihood=False, advice="use more data")
+
+
+def test_an_estimator_with_no_likelihood_is_not_said_to_have_one():
+    calls = iter(range(10))
+
+    def refit(resample):
+        b = next(calls)
+        if b < 2:
+            raise ValueError("no event in the resample")
+        return _Fit(1.0, "unverified" if b == 2 else "verified")
+
+    fits = bootstrap_draws(
+        Resampling([1, 1, 1], refit), lambda f: f.value, 10, random_state=0
+    )
+    with pytest.warns(BootstrapRefitWarning) as caught:
+        fits.warn(likelihood=False, advice="raise n_boot")
+    said = str(caught[0].message)
+    assert "likelihood" not in said
+    assert "2 of the 10 bootstrap refits failed" in said
+    assert "1 of the 10 bootstrap refits did not converge" in said
+
+
+def test_no_usable_refit_gives_nan_of_the_estimate_shape():
+    with pytest.warns(UserWarning, match="Only 0"):
+        out = percentile_interval(np.empty((0,)), 0.1, estimate=[1.0, 2.0])
+    assert out.shape == (2, 2) and np.all(np.isnan(out))
+
+
+@pytest.mark.parametrize("which", ["CoxPH", "IntervalCoxPH"])
+def test_every_refit_failing_gives_nan_coefficients(which, monkeypatch):
+    # (a crash, "shape mismatch", when the engine first came in)
+    import surpyval as sp
+    from surpyval.univariate.regression.proportional_hazards import (
+        cox_npmle,
+        interval_cox,
+    )
+
+    x = [[1, 3], [2, 5], [4, 8], [1, 2], [3, 6], [5, 9], [2, 4], [6, 10]]
+    Z = [0, 0, 0, 0, 1, 1, 1, 1]
+    c = [2] * 8
+
+    def fails(*args, **kwargs):
+        raise ValueError("the refit fails")
+
+    if which == "CoxPH":
+        model = sp.CoxPH.fit(x, Z, c=c)
+        monkeypatch.setattr(cox_npmle, "_refit", fails)
+        with pytest.warns(BootstrapRefitWarning):
+            out = model._bootstrap(5, 1)[0]
+    else:
+        model = sp.IntervalCoxPH.fit(x, Z, c=c)
+        monkeypatch.setattr(interval_cox, "_Fit", fails)
+        with pytest.warns(BootstrapRefitWarning):
+            out = model._bootstrap(5, 1)
+    assert out.shape == (5, 1) and np.all(np.isnan(out))

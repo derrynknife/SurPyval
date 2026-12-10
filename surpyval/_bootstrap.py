@@ -47,6 +47,8 @@ import numpy.typing as npt
 
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.no_maximum import (
+    FAILED_SHARE,
+    BootstrapRefitWarning,
     NoFiniteMaximumError,
     warn_bootstrap_refits,
 )
@@ -140,8 +142,10 @@ class Resampling:
             )
         if not np.all(np.isfinite(n)) or np.any(n != np.round(n)):
             raise ValueError(
-                "The bootstrap resamples units, so the counts 'n' must be "
-                "whole numbers; got fractional counts."
+                "The bootstrap resamples whole units, so the counts 'n' "
+                "must be whole numbers; got fractional counts. Pass "
+                "sampling weights as 'w', or use bounds that need no "
+                "refits (method='wald' or method='lr')."
             )
         self.counts: npt.NDArray = n.astype(np.int64)
         self.refit = refit
@@ -198,17 +202,58 @@ class Refits:
         advice: str = "treat the bounds as rough, or use bounds that need "
         "no refits",
         what: str = "bounds",
+        likelihood: bool = True,
     ) -> None:
-        """The one warning about these refits, where one is due
-        (:func:`surpyval.utils.no_maximum.warn_bootstrap_refits`)."""
-        warn_bootstrap_refits(
-            self.n_boot,
-            no_maximum=self.no_maximum,
-            no_estimate=self.no_estimate,
-            unverified=self.unverified,
-            failed=self.failed,
-            advice=advice,
-            what=what,
+        """The one warning about these refits, where one is due: every
+        refit left out is said, with the count. For a maximum-likelihood
+        model, refits with no finite maximum, and more than
+        ``FAILED_SHARE`` at an unverified one, are said too
+        (:func:`surpyval.utils.no_maximum.warn_bootstrap_refits`);
+        ``likelihood=False`` for an estimator with none, whose
+        ``unverified`` refits are those that did not converge."""
+        bad = self.no_maximum + self.no_estimate + self.unverified
+        bad += self.failed
+        if likelihood and (
+            self.no_maximum
+            or self.no_estimate
+            or bad > FAILED_SHARE * self.n_boot
+        ):
+            warn_bootstrap_refits(
+                self.n_boot,
+                no_maximum=self.no_maximum,
+                no_estimate=self.no_estimate,
+                unverified=self.unverified,
+                failed=self.failed,
+                advice=advice,
+                what=what,
+            )
+            return
+        left_out = self.failed + self.no_estimate
+        unsettled = 0 if likelihood else self.unverified
+        if not (left_out or unsettled):
+            return
+        parts = []
+        if left_out:
+            parts.append(
+                f"{left_out} of the {self.n_boot} bootstrap refits failed "
+                f"and {'was' if left_out == 1 else 'were'} left out, so the "
+                f"{what} are from the other {self.n_boot - left_out}"
+            )
+        if unsettled:
+            parts.append(
+                f"{unsettled} of the {self.n_boot} bootstrap refits did not "
+                "converge and are kept at their last estimate"
+            )
+        warnings.warn(
+            BootstrapRefitWarning(
+                "; ".join(parts) + f". The data barely determine the "
+                f"estimate: {advice}.",
+                n_boot=self.n_boot,
+                no_estimate=self.no_estimate,
+                unverified=self.unverified,
+                failed=self.failed,
+            ),
+            stacklevel=caller_stacklevel(),
         )
 
 
@@ -313,7 +358,9 @@ def percentile_interval(
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
-        shape = draws.shape[1:] + ((2,) if bound == "two-sided" else ())
+        shape = (
+            draws.shape[1:] if estimate is None else np.shape(estimate)
+        ) + ((2,) if bound == "two-sided" else ())
         return np.full(shape, np.nan)
     if estimate is not None:
         est = np.broadcast_to(

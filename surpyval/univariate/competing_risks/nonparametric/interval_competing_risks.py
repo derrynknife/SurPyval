@@ -449,7 +449,7 @@ class _IntervalCompetingRisks(CompetingRisks):
         fits = bootstrap_draws(
             rs, lambda res: res.p[finite][order], n_boot, random_state
         )
-        fits.warn()
+        fits.warn(likelihood=False, advice="treat the bounds as rough")
         out = fits.values
         if key is not None:
             self._boot[key] = out

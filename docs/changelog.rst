@@ -158,12 +158,17 @@ v0.33 (unreleased)
   regression, the degradation and destructive degradation bounds and the
   panel-count models (#1630). The same seed gives the same bounds as
   before. What changes: ``n_boot`` must be at least 2 everywhere
-  (``KaplanMeier``-family ``bootstrap_cb`` and ``Dabrowska.cb`` took 1,
-  which has no spread); a refit's own warnings are held back and its
-  failures said in the one bootstrap warning, with counts (discrete-time
-  regression, rank AFT and degradation reworded to it); and a refit that
-  raises an arithmetic, linear-algebra or runtime error is left out and
-  counted where some of these stopped the call.
+  (the non-parametric ``bootstrap_cb``, ``Dabrowska.cb``, Buckley-James,
+  rank AFT and destructive degradation took 1, which has no spread, and
+  ``Dabrowska`` a float such as ``100.0``); a refit's own warnings are
+  held back and what happened to the refits is said in one warning, with
+  counts, every refit left out included (some went unsaid below 2% of the
+  refits), worded without a likelihood for the estimators that have none
+  (discrete-time regression, rank AFT, panel-count regression and
+  degradation reworded to it); and a refit that raises an arithmetic,
+  linear-algebra or runtime error is left out and counted where some of
+  these stopped the call (the non-parametric bands, interval competing
+  risks, Dabrowska, Buckley-James, panel counts).
 - ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``
   on the reset clock are several times faster and lighter, with the same
   results to rounding: a hazard is worked out once at each distinct time

@@ -847,7 +847,8 @@ class IntervalCoxPHModel(
             advice="treat the bootstrap as rough, or use method='profile'"
         )
         out = np.full((n_boot, p), np.nan)
-        out[fits.index] = fits.values
+        if fits.index.size:
+            out[fits.index] = fits.values
         if key is not None:
             self._boot = (key, out)
         return out

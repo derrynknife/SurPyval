@@ -132,7 +132,6 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds
-from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -901,7 +900,7 @@ class RankAFTModel(ResidualAFTModel):
         def refit(resample: Resample) -> SimpleNamespace:
             idx = resample.drawn
             if not np.any(delta[idx] == 1):
-                raise NoFiniteMaximumError("no event in the resample")
+                raise ValueError("no event in the resample")
             g, _, _, _, settled = _fit_gamma(
                 Y[idx],
                 delta[idx],
@@ -920,7 +919,9 @@ class RankAFTModel(ResidualAFTModel):
 
         rs = Resampling(w, refit)
         fits = bootstrap_draws(rs, lambda f: f.beta, n_boot, random_state)
-        fits.warn(advice="raise n_boot, or use method='wald'")
+        fits.warn(
+            likelihood=False, advice="raise n_boot, or use method='wald'"
+        )
         return fits.values
 
     def __repr__(self) -> str:

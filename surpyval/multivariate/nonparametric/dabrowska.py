@@ -650,7 +650,7 @@ class BivariateNonParametric(SerialisableMixin):
 
         rs = Resampling(self.n, refit, multinomial=True)
         fits = bootstrap_draws(rs, stat, n_boot, random_state)
-        fits.warn()
+        fits.warn(likelihood=False, advice="treat the bounds as rough")
         return fits.values
 
     # ------------------------------------------------------------------
