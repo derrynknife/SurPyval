@@ -187,10 +187,11 @@ SHORTFALL = {
         "16 cells averaged 0.861 at 90% and 0.906 at 95%, all below nominal"
     ),
     ("LogNormal", 30): (
-        "known shortfall at 30 units: the 95% quantile_cb on the 10% "
-        "quantile covered 0.890 (tolerance 0.894 to 1); the design's 16 "
-        "cells averaged 0.877 at 90% and 0.924 at 95%, 15 of them below "
-        "nominal"
+        "known shortfall of the percentile case bootstrap at 30 units: the "
+        "cb(sf) and quantile_cb at the 10% quantile covered 0.770 at 90% "
+        "(tolerance from 0.826) and 0.860 at 95% (from 0.894), and sigma's "
+        "param_cb 0.890 at 95%; the design's 16 cells averaged 0.832 at 90% "
+        "and 0.906 at 95%, all below nominal"
     ),
 }
 
