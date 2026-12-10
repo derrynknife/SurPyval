@@ -51,6 +51,7 @@ FAMILIES: dict[str, Any] = {
     "Uniform": "two",
     "Normal": "two",
     "LogNormal": "two",
+    "Gumbel": "lawless",
 }
 
 #: The use an exact refusal of the data names.
@@ -81,15 +82,12 @@ def refusal(model: Any) -> str | None:
             "(exact) interval is built with one"
         )
     fixed = model._user_fixed_idx()
-    if name == "Weibull":
-        if model.param_map["beta"] not in fixed:
-            return (
-                "with its shape estimated, no closed-form (exact) interval "
-                "is built for it (with the shape fixed, fit(x, "
-                "fixed={'beta': ...}), it has one)"
-            )
+    # (a Weibull with its shape fixed is a one-parameter family)
+    one = name == "Weibull" and model.param_map["beta"] in fixed
+    if one:
         fixed = fixed - {model.param_map["beta"]}
-    if fixed and name in TWO_PARAMETER:
+    two = name in TWO_PARAMETER or name == "Gumbel"
+    if fixed and (two or (name == "Weibull" and not one)):
         return (
             "a parameter was fixed at fit time, and no closed-form (exact) "
             "interval is built with one fixed"
@@ -241,7 +239,7 @@ def bound(
     upper]`` on a last axis; a one-sided bound has the value's shape."""
     from surpyval.utils.linalg import bound_signs
 
-    if model.dist.name in TWO_PARAMETER:
+    if model.dist.name in TWO_PARAMETER or _is_lawless(model):
         raise two_parameter_refusal(
             model,
             what,
@@ -479,6 +477,10 @@ def two_parameter_refusal(model: Any, what: str, why: str) -> ValueError:
 
 def param_cb(model: Any, name: str, alpha_ci: float, side: str) -> Any:
     """``param_cb(method="exact")``; ``side`` is its ``bound``."""
+    if _is_lawless(model):
+        return np.atleast_1d(
+            _sides(lambda a: _lawless_param(model, name, a), alpha_ci, side)
+        )
     if model.dist.name not in TWO_PARAMETER:
         idx = model.dist.param_map[name]
         return np.atleast_1d(
@@ -517,6 +519,11 @@ def param_cb(model: Any, name: str, alpha_ci: float, side: str) -> Any:
 
 def quantile_cb(model: Any, probs: Any, alpha_ci: float, side: str) -> Any:
     """``quantile_cb(method="exact")``."""
+    if _is_lawless(model):
+        w = np.log(-np.log1p(-np.asarray(probs, dtype=float)))
+        return _sides(
+            lambda a: _lawless_y(model, w, a, "quantile_cb"), alpha_ci, side
+        )
     if model.dist.name not in TWO_PARAMETER:
         return bound(
             model, lambda m: m.qf(probs), alpha_ci, side, "quantile_cb"
@@ -531,6 +538,12 @@ def quantile_cb(model: Any, probs: Any, alpha_ci: float, side: str) -> Any:
 def mean_cb(model: Any, alpha_ci: float, side: str) -> Any:
     """``mean_cb(method="exact")``: a Uniform's and a Normal's mean is
     their median."""
+    if _is_lawless(model):
+        raise two_parameter_refusal(
+            model,
+            "mean_cb",
+            "no closed-form (exact) interval is built for the mean",
+        )
     if model.dist.name == "LogNormal":
         raise two_parameter_refusal(
             model,
@@ -555,13 +568,24 @@ def cb(model: Any, t: Any, on: str, alpha_ci: float, side: str) -> Any:
             "is not monotone in the parameter, so the ends of the "
             "parameter's exact interval do not bound it. Use method='lr'."
         )
-    if on == "hf" and model.dist.name in TWO_PARAMETER:
+    if on == "hf" and (model.dist.name in TWO_PARAMETER or _is_lawless(model)):
         raise two_parameter_refusal(
             model,
             "cb(on='hf')",
             "no closed-form (exact) interval is built for the hazard of "
             "a family of two parameters",
         )
+    if _is_lawless(model):
+
+        def from_w(a: float) -> tuple:
+            low, high = _lawless_log_Hf(model, t, a, "cb")
+            if on == "Hf":
+                return np.exp(low), np.exp(high)
+            if on == "sf":
+                return np.exp(-np.exp(high)), np.exp(-np.exp(low))
+            return -np.expm1(-np.exp(low)), -np.expm1(-np.exp(high))
+
+        return _sides(from_w, alpha_ci, side)
     if model.dist.name not in TWO_PARAMETER:
         return bound(
             model,
@@ -581,3 +605,94 @@ def cb(model: Any, t: Any, on: str, alpha_ci: float, side: str) -> Any:
         return -np.log1p(-low), -np.log1p(-high)
 
     return _sides(ends_of, alpha_ci, side)
+
+
+# -- Lawless's conditional intervals: Weibull and Gumbel (#1639 c) -----------
+
+
+def _is_lawless(model: Any) -> bool:
+    """A Gumbel, or a Weibull with its shape estimated."""
+    if model.dist.name == "Gumbel":
+        return True
+    return model.dist.name == "Weibull" and not model._user_fixed_idx()
+
+
+def _lawless(model: Any, what: str) -> tuple:
+    """``(law, u_hat, b_hat)``: the conditional law of the pivots given
+    the ancillaries (:class:`._lawless.Conditional`) and the estimates of
+    the extreme value location and scale (of ``log x`` for a Weibull),
+    for complete or type II censored data; else a refusal."""
+    from ._lawless import Conditional
+
+    what = f"{model.dist.name}.{what}"
+    x, c, n = _rows(model, what)
+    failed = c == 0
+    stops = np.unique(x[~failed])
+    if stops.size and not (stops.size == 1 and stops[0] == x[failed].max()):
+        raise _refuse(
+            what,
+            "Lawless's conditional interval is exact for complete or type "
+            "II censored data (every censored unit at the last failure), "
+            "and these are censored at other times (with type I censoring "
+            "it is approximate, Lawless 2003, section 5.2.3, and not built)",
+        )
+    if model.dist.name == "Weibull":
+        y = np.log(x)
+        u_hat = float(np.log(model.params[model.param_map["alpha"]]))
+        b_hat = 1.0 / float(model.params[model.param_map["beta"]])
+    else:
+        y = x
+        u_hat = float(model.params[model.param_map["mu"]])
+        b_hat = float(model.params[model.param_map["sigma"]])
+    return Conditional((y - u_hat) / b_hat, n, failed), u_hat, b_hat
+
+
+def _lawless_y(model: Any, ys: Any, alpha: float, what: str) -> tuple:
+    """The one-sided ``1 - alpha`` bounds of the quantiles with ``w_p =
+    ys`` (on the log scale for a Weibull)."""
+    law, u_hat, b_hat = _lawless(model, what)
+    ws = np.atleast_1d(np.asarray(ys, dtype=float))
+    lower, upper = np.full(ws.shape, np.nan), np.full(ws.shape, np.nan)
+    for j, w in enumerate(ws.flat):
+        if np.isfinite(w):
+            lower.flat[j] = u_hat - b_hat * law.pivot_quantile(alpha, w, True)
+            upper.flat[j] = u_hat - b_hat * law.pivot_quantile(alpha, w)
+        elif not np.isnan(w):
+            lower.flat[j] = upper.flat[j] = w
+    if model.dist.name == "Weibull":
+        return np.exp(lower), np.exp(upper)
+    return lower, upper
+
+
+def _lawless_param(model: Any, name: str, alpha: float) -> tuple:
+    if name in ("alpha", "mu"):
+        low, high = _lawless_y(model, 0.0, alpha, "param_cb")
+        return float(low[0]), float(high[0])
+    law, u_hat, b_hat = _lawless(model, "param_cb")
+    # Z2 = b_hat / b: beta = Z2 / b_hat rises with Z2, sigma falls
+    low, high = law.scale_quantile(alpha), law.scale_quantile(alpha, True)
+    if name == "beta":
+        return low / b_hat, high / b_hat
+    return b_hat / high, b_hat / low
+
+
+def _lawless_log_Hf(model: Any, t: Any, alpha: float, what: str) -> tuple:
+    """The one-sided ``1 - alpha`` bounds of ``log Hf(t)`` (``w``, from
+    which ``sf``, ``ff`` and ``Hf`` are formed, so none loses its digits
+    where another rounds): the quantile bounds inverted, at the ``w``
+    where the pivot's lower tail at ``(u_hat - y) / b_hat`` is ``alpha``
+    (the lower bound) or its upper tail is (the upper)."""
+    law, u_hat, b_hat = _lawless(model, what)
+    t = np.atleast_1d(np.asarray(t, dtype=float))
+    lower, upper = np.full(t.shape, np.nan), np.full(t.shape, np.nan)
+    for j, tj in enumerate(t.flat):
+        if np.isnan(tj):
+            continue
+        if (model.dist.name == "Weibull" and tj <= 0) or np.isinf(tj):
+            lower.flat[j] = upper.flat[j] = np.inf if tj > 0 else -np.inf
+            continue
+        y = np.log(tj) if model.dist.name == "Weibull" else tj
+        z0 = (u_hat - y) / b_hat
+        lower.flat[j] = law.w_at(z0, alpha)
+        upper.flat[j] = law.w_at(z0, alpha, True)
+    return lower, upper

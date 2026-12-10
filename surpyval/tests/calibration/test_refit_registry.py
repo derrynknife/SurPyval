@@ -1822,7 +1822,7 @@ _ML = (
 )
 EXCLUDED: dict[str, str] = {
     **dict.fromkeys(
-        ("Exponential[complete]", "LogNormal[complete]"),
+        ("Exponential[complete]", "LogNormal[complete]", "Weibull[complete]"),
         "the same model and fit as the case of the family's name, planned "
         "there; this case's complete data are for the sweeps of its exact "
         "bounds (#1639)",

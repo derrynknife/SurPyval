@@ -145,9 +145,14 @@ def test_weibull_with_its_shape_fixed():
     )
 
 
-def test_weibull_with_its_shape_estimated_refuses():
-    with pytest.raises(ValueError, match=r"shape estimated.*method="):
-        sp.Weibull.fit(X).param_cb("alpha", method="exact")
+def test_weibull_with_its_shape_estimated_is_lawless_and_alpha_fixed_refuses():
+    # (Lawless's conditional interval: test_exact_lawless.py)
+    free = sp.Weibull.fit(X).param_cb("beta", method="exact")
+    assert np.all(np.isfinite(free)) and free[0] < free[1]
+    with pytest.raises(ValueError, match=r"built with one fixed.*Use"):
+        sp.Weibull.fit(X, fixed={"alpha": 9.0}).param_cb(
+            "beta", method="exact"
+        )
 
 
 def test_type_i_data_refuse_saying_no_exact_interval_exists():

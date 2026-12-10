@@ -1975,7 +1975,19 @@ class Parametric(
           the same on ``log x``. Their mean is their median's interval,
           but a LogNormal's mean, which has no closed-form exact interval
           (Land 1971), refuses; ``mrl_cb``, ``rmst_cb``, ``cs_cb`` and
-          ``cb`` on ``hf`` and ``df`` refuse too. Each
+          ``cb`` on ``hf`` and ``df`` refuse too. For a ``Weibull`` with
+          both parameters estimated and a ``Gumbel``, complete or type
+          II censored data: Lawless's conditional intervals (Lawless
+          1978; Lawless 2003, §5.1.2-5.2), exact given the ancillaries
+          ``(y_i - u_hat) / b_hat`` of the extreme value distribution
+          (of ``log x`` for the Weibull), each a one-dimensional
+          quadrature; on ``param_cb``, ``quantile_cb`` and ``cb`` on
+          ``sf``, ``ff`` and ``Hf``. Type I censored data refuse (the
+          conditional interval is approximate there). The data cannot
+          say how a test stopped: survivors censored at a time a unit
+          also failed (a type I test whose last failure was logged at
+          its end) are read as type II, for every exact interval here.
+          Each
           one-parameter family is ordered in its parameter, so ``cb`` (but on
           ``"df"``), ``quantile_cb``, ``mean_cb``, ``mrl_cb``,
           ``rmst_cb`` and ``cs_cb`` take ``"exact"`` too: the function
