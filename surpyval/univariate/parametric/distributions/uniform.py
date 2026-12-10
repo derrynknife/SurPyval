@@ -29,6 +29,31 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
     ``fit`` estimates the parameters from data (which may be censored
     and truncated); ``from_params`` builds the model from known values.
 
+    .. note::
+       The ends of the support are not regular parameters, so two of the
+       textbook bounds do not hold their level here. Both are properties
+       of the methods, documented and not corrected.
+
+       - ``method="lr"`` is the textbook profile interval, the deviance
+         against the :math:`\chi^2_1` critical value. Wilks' theorem
+         needs a regular likelihood (Casella and Berger, 2002, §10.3.1;
+         Smith, 1985), and an end's deviance is exactly ``n / (n - 1)``
+         times a :math:`\chi^2_2`. So a nominal 95%, 90% and 99% bound on
+         ``a`` or ``b`` covers ``1 - exp(-q / 2)``, with ``q`` the
+         :math:`\chi^2_1` quantile: 85%, 74% and 96% in the limit
+         (simulated at n = 100: 0.851 at 95%). The :math:`\chi^2_2`
+         quantile (5.99 at 95%) would cover 95% on an end, but that does
+         not carry over to ``sf``, the quantiles or the mean, whose 95%
+         bounds covered 0.53 to 0.84.
+       - ``method="bootstrap"``: the percentile bootstrap of an extreme
+         order statistic is inconsistent (Bickel and Freedman, 1981, §6;
+         Efron and Tibshirani, 1993, §7.4). Every refit's ends are inside
+         the estimate's, so its interval on ``a`` or ``b`` never holds
+         the truth (simulated coverage 0.000). Use ``method="lr"``, at
+         the level above.
+
+       An exact interval, from the order statistics, is planned (#1639).
+
     Examples
     --------
     >>> from surpyval import Uniform

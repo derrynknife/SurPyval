@@ -1914,7 +1914,13 @@ class Parametric(
           every point with a shape below 1, so a side of another
           parameter towards values that have such points (a Gamma
           ``alpha`` below 1; either side of its ``beta``) is the edge of
-          that parameter's space.
+          that parameter's space. The :math:`\\chi^2_1` value is Wilks'
+          limit, which needs a regular parameter (Casella and Berger,
+          2002, §10.3.1). An end of a ``Uniform``'s support is not one:
+          its deviance is ``n / (n - 1)`` times a :math:`\\chi^2_2`, so a
+          nominal 95%, 90% or 99% interval on ``a`` or ``b`` covers 85%,
+          74% or 96%. This is a property of the method; an exact
+          interval is planned (#1639).
         - ``"bootstrap"`` -- the parametric bootstrap, as for ``cb``: the
           bias-corrected percentile interval of the parameter over
           ``n_boot`` refits to data simulated from the model. It is the
@@ -1930,7 +1936,13 @@ class Parametric(
           jackknife (the model refitted without each unit in turn).
           The refits are by the model's own method: an MPP, MPS, MSE or
           MOM fit is refitted the same way (they were refitted by
-          maximum likelihood before).
+          maximum likelihood before). The percentile bootstrap
+          (bias-corrected or not) of an extreme order statistic is
+          inconsistent (Bickel and Freedman,
+          1981, §6), so on a ``Uniform``'s ends, whose refits all fall
+          inside the estimate's, the interval never holds the truth. This
+          is a property of the method: use ``"lr"`` there (its level is
+          above); an exact interval is planned (#1639).
         - ``"pivotal"`` -- for a probability-plotting fit
           (``how="MPP"``) of the Weibull, LogNormal, LogLogistic,
           Normal, Logistic, Gumbel, GumbelLEV or Exponential: the Monte
@@ -3685,6 +3697,24 @@ class Parametric(
             excludes 0; with fewer failures than that it can turn back in a
             tail, and the likelihood-ratio band (``method="lr"``), which is
             always monotone, is the one to use.
+            The Wald bound is the first-order delta method, whose standard
+            error is the function's gradient in the parameters times
+            theirs. Where the function is stationary in the parameters the
+            gradient is 0 and so is the width (Casella and Berger, 2002,
+            Thm 5.5.26), while the estimate's error, now second order, is
+            not. This is a property of the method, and it shows in ``df``:
+            an Exponential's ``log df`` has derivative ``1 - lambda x`` in
+            ``log lambda``, 0 at the mean. Its 95% Wald bound (n = 100)
+            covers 0.91 at the median, 0.99 at the mean and 0.88 at the
+            70% quantile, and those of the Rayleigh and Geometric at the
+            median 0.89 to 0.92. The stretch of ``x`` it affects narrows
+            as ``1 / sqrt(n)``. Use ``method="lr"`` there; it held at the
+            Exponential's median.
+            In a tail the data barely reach (left-truncated, or heavily
+            censored), the Wald bound on ``df`` can be short on one side,
+            as ``quantile_cb``'s is (a Gamma's ``df`` at its 10% quantile
+            on left-truncated data, n = 100: 0.916 at 95%); use
+            ``method="lr"`` there (0.980).
         bound : ('two-sided', 'upper', 'lower'), str, optional
             Compute either the two-sided, upper or lower confidence bound(s).
             Defaults to two-sided.
@@ -3892,6 +3922,16 @@ class Parametric(
             For an offset model the Wald bound holds the offset at its
             estimate, with a warning; ``"bootstrap"`` (the parametric
             bootstrap, as for ``cb``) includes its uncertainty (#645).
+            In a tail the data barely reach (left-truncated, or heavily
+            censored) the Wald bound is short, on one side: the lower tail
+            is then an extrapolation from the shape, whose estimate is
+            skewed, and the first-order delta method gives a symmetric
+            interval on the log scale that cannot follow the skew. This is
+            a property of the method. A Gamma (shape 3) on left-truncated,
+            30% right-censored data with n = 100: the 95% Wald bound on the
+            10% quantile covered 0.905, every miss with the truth below it
+            (0.946 at n = 400), against 0.953 for ``method="lr"``. Use
+            ``method="lr"`` there.
             ``"pivotal"`` is for a probability-plotting fit (``how="MPP"``) of
             the Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel,
             GumbelLEV or Exponential, and only for it: the Monte Carlo
@@ -4038,6 +4078,16 @@ class Parametric(
             ``inf``). There is no bootstrap of it: use ``method='lr'``,
             or ``bootstrap()`` and the percentiles of each refit's
             ``mean()``.
+            Where the mean has a pole in the parameters, the Wald upper
+            bound is short: the estimate of the mean is skewed to the
+            right, and a symmetric interval on its log does not follow it.
+            This is a property of the method. A BetaGeometric's mean,
+            ``(a + b - 1) / (a - 1)``, is infinite at ``a = 1``; at
+            ``a = 2``, ``b = 3`` on 30% right-censored data (n = 200) the
+            95% Wald bound covered 0.893, every miss with the mean above
+            it, against 0.970 for ``method="lr"``. Use ``method="lr"`` for
+            a heavy-tailed fit whose mean exists on only part of the
+            parameter space.
 
         Returns
         -------
