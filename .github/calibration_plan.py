@@ -788,6 +788,29 @@ _NAMED: tuple[Group, ...] = (
         ),
         modules=SWEEP_MODULES,
     ),
+    # The simultaneous bands of the non-parametric estimates (#1640), out
+    # of "rest" since the equal precision value's precision fix: the
+    # two-sided equal precision coverage 55 minutes, the one-sided
+    # Hall-Wellner coverage 6, the critical-value cells 13 s to 2 minutes
+    # each (10 Dec 2026, on four workers of a shared four-core machine,
+    # not a runner). The one-sided equal precision coverage is BY_HAND.
+    Group(
+        "nonparametric-bands",
+        (
+            _c("test_coverage_nonparametric.py::test_band_coverage"),
+            _c("test_coverage_nonparametric.py::test_band_critical_value"),
+            _c(
+                "test_coverage_nonparametric.py::"
+                "test_one_sided_band_critical_value"
+            ),
+            _c(
+                "test_coverage_nonparametric.py::"
+                "test_one_sided_band_coverage[hall-wellner]"
+            ),
+        ),
+        test_timeout=6600,
+        job_timeout=120,
+    ),
     # The practitioner scenario cards: not studies, seconds in all; in
     # every selection.
     Group("scenarios", ("surpyval/tests/scenarios",), always=True),
@@ -814,7 +837,17 @@ def _file(test: str) -> str:
 #: out of the runner's 16 GB (the weekly run of 5 December and the 0.32
 #: release run, twice) and one at a time would take about two days, past
 #: GitHub's six hours for a job.
-BY_HAND: tuple[str, ...] = (_c("test_coverage_multistate_panel_cycles.py"),)
+#: The coverage of the one-sided equal precision band (#1640): each of its
+#: 500 samples finds its own range's critical value, 135 to 255 s each
+#: (8 to 11 evaluations of the one-sided probability at 7 to 11 s and 19
+#: to 21 of the two-sided at 3 to 7 s, for the bracket; 10 Dec 2026), so
+#: about 20 to 35 hours, past GitHub's six hours for a job. Back in a group
+#: when the speed-up of #1677 lands. A node id here is deselected from its
+#: file's group.
+BY_HAND: tuple[str, ...] = (
+    _c("test_coverage_multistate_panel_cycles.py"),
+    _c("test_coverage_nonparametric.py::test_one_sided_band_coverage[nair]"),
+)
 
 
 #: Every study not named above (14 minutes on the 0.31 release run), with
@@ -825,6 +858,7 @@ REST = Group(
         _c("test_coverage_regression.py"),
         _c("test_coverage_parametric.py"),
         _c("test_coverage_degradation.py"),
+        _c("test_coverage_nonparametric.py"),
         *(
             f
             for f in study_files()
@@ -917,14 +951,21 @@ def code_of(group: Group, test: str, root: Path = ROOT) -> tuple[str, ...]:
 
 
 def _deselected(group: Group, test: str) -> list[str]:
-    """The node ids of a file entry that other groups run."""
+    """The node ids of a file entry that other groups, or no group
+    (``BY_HAND``), run."""
     if "::" in test:
         return []
     return [
         other_test
-        for other in GROUPS
-        if other is not group
-        for other_test in other.tests
+        for other_test in (
+            *(
+                t
+                for other in GROUPS
+                if other is not group
+                for t in other.tests
+            ),
+            *BY_HAND,
+        )
         if "::" in other_test and _file(other_test) == test
     ]
 
