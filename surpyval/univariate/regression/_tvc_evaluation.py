@@ -1864,15 +1864,13 @@ class TVCEvaluationMixin:
             path = step_path(path)
         scale, _, _ = self._qf_tvc_horizon(path, max(origin, path.start, 0.0))
         steps = scale * 2.0 ** np.arange(-60.0, 201.0)
-        grid = origin + steps
+        grid = np.array([origin])
         if g is None and real_line:
             # Back to where the path starts (to -inf, where it does).
             below = origin - steps[::-1]
             below = below[below > path.start]
             first = [path.start] if path.start > -np.inf else []
-            grid = np.concatenate([first, below, [origin], grid])
-        else:
-            grid = np.concatenate([[origin], grid])
+            grid = np.concatenate([first, below, grid])
         state: dict[str, Any] = {"falls": 0, "accuracy": None}
 
         def H_at(x: npt.NDArray) -> npt.NDArray:
@@ -1882,7 +1880,16 @@ class TVCEvaluationMixin:
                 state["accuracy"] = accuracy
             return H
 
+        # The bracket doubles outward until it holds the largest target
+        # (bracket expansion): the path is integrated no further than the
+        # answer needs, not to 2^200 time scales, where a periodic path
+        # has more panels than memory holds (#1627).
         H_grid = H_at(grid)
+        for t in origin + steps:
+            if np.max(np.nan_to_num(H_grid, nan=-np.inf)) >= np.max(target):
+                break
+            grid = np.append(grid, t)
+            H_grid = np.append(H_grid, H_at(np.array([t])))
         out = np.full(target.shape, np.inf)
         if np.isnan(H_grid).all():
             out[:] = np.nan

@@ -241,3 +241,46 @@ def test_hf_tvc_start_needs_path_only_from_start_for_ph():
     H = m.Hf_tvc([20.0], late, start=6.0)
     assert np.isfinite(H).all() and H[0] > 0
     assert m.qf_tvc(0.5, late, start=6.0) > 6.0
+
+
+PERIODIC = CovariatePath.from_points([0, 5, 10], [0.0, 1.0, 0.0], period=10)
+
+
+def _H_by_quad(m, path, t):
+    """The cumulative hazard along ``path`` to ``t`` by scipy's quad,
+    split at the path's breakpoints: the model's hazard at the path's
+    value at each time."""
+    from scipy.integrate import quad
+
+    def h(s):
+        return float(m.hf(np.array([s]), path(np.array([s]))[0])[0])
+
+    edges = np.concatenate([[0.0], path.breakpoints(t), [t]])
+    return sum(
+        quad(h, a, b, epsabs=0, epsrel=1e-12, limit=200)[0]
+        for a, b in zip(edges[:-1], edges[1:])
+    )
+
+
+@pytest.mark.parametrize("name", ["WeibullAH", "ExponentialAH", "WeibullPH"])
+def test_issue_1627_qf_tvc_along_a_periodic_path(name):
+    # Additive hazards along a periodic path raised numpy's "Maximum
+    # allowed size exceeded": the quantile's bracket integrated the path
+    # to 2^200 time scales, every period's breakpoints included.
+    m = _fit(name)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        q = m.qf_tvc(P, PERIODIC)
+    target = -np.log1p(-P)
+    H = np.array([_H_by_quad(m, PERIODIC, t) for t in q])
+    np.testing.assert_allclose(H, target, rtol=1e-8, atol=0)
+    np.testing.assert_allclose(m.sf_tvc(q, PERIODIC), 1 - P, rtol=1e-8)
+
+
+def test_issue_1627_a_far_time_on_a_periodic_path_is_refused_by_name():
+    # Its breakpoints are counted before they are built: the refusal says
+    # how many panels it would take and what to do, in place of numpy's
+    # "Maximum allowed size exceeded".
+    m = _fit("WeibullAH")
+    with pytest.raises(ValueError, match="quadrature panels.*repeats every"):
+        m.sf_tvc([1e20], PERIODIC)

@@ -21,6 +21,13 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | A computation is first made correct, by the textbook method, with each value carrying only its own rounding. A speed-up comes afterwards, as separate work, and only by a method that gives the same answers (a better algorithm, or the same one compiled). No cap, clip, tolerance or fast path that changes an answer is taken for speed. | maintainer | "My principle here is to do correct answers first. Speed ups second." (on RePyability #670/#673's renewal counts, where an FFT convolution was traded for precision). It holds for both packages. | done |
 
+### Quantiles along a periodic path (10 Dec 2026, #1627)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `qf_tvc`'s search by repeated `Hf_tvc` calls (additive hazards, real-line baselines, a time-scaling family on a periodic path) brackets the quantile by doubling outward from the origin, one doubling at a time from `2^-60` of the model's time scale, until `H` reaches the largest target, then solves as before. It no longer evaluates `H` on the whole fixed grid to `2^200` time scales at once. Brackets, and so answers, are those of the full grid, to the quadrature's accuracy (the first grid age at which the running maximum of `H` reaches the target is the same); a target never reached is still `inf` once the grid is spent. The negative-hazard and accuracy warnings count only the ages searched. | proposed | Bracket expansion is the textbook start of a bracketed root search, and integrating a path further than the answer needs was the cause: a periodic path has two panels a period, more than memory over `2^200` time scales. Correct answers first: the answers are unchanged where they were found, checked against scipy's `quad` split at the breakpoints to `1e-8`. One doubling a step, not blocks: blocks of 20 overshot the answer by up to `2^19` and hit the panel cap. Timings, three quantiles of a 200-unit fit: a smooth callable path 0.07 s against 2.0 s before, a ramp 0.08 s against 0.02 s. | done |
+| `path_mesh` counts a path's breakpoints (`_n_breakpoints`) and refuses with its panel-cap message before building them, as well as after adding the geometric edges. | proposed | Principle 2: the cap's refusal says what to do; building the breakpoints first made numpy fail before it was reached. A query at `t = inf` still raises `OverflowError` on every path, periodic or not; that is left to its own issue. | done |
+
 ## 2026-12-09
 
 ### The step-baseline Cox `hf` after the data (9 Dec 2026)

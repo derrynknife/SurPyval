@@ -211,6 +211,18 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``qf_tvc`` of an additive hazards model (``WeibullAH``,
+  ``ExponentialAH`` and the others) along a periodic ``CovariatePath``
+  raised numpy's "Maximum allowed size exceeded". It searched for the
+  quantile on a fixed grid of ages reaching 2^200 of the model's time
+  scale, and a periodic path's breakpoints over that span are more than
+  memory holds. The search now doubles its bracket outward only until it
+  holds the probability asked for, so a quantile is found wherever the
+  path can be integrated, and elsewhere it is the same as before, to the quadrature's accuracy. A
+  time too far along a periodic path for ``sf_tvc``, ``Hf_tvc`` or
+  ``cb_tvc`` is refused, saying how many quadrature panels it would take
+  and what to do, in place of numpy's error: its breakpoints are counted
+  before they are built (#1627).
 - ``qf_tvc`` along a ``CovariatePath`` stopped its root-finder once the
   cumulative hazard was within ``4e-10`` of the target, relatively, so
   answers missed the documented ``1e-10`` by up to four times (#1509).
