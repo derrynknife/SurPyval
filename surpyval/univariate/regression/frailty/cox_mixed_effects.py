@@ -52,6 +52,7 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import standard_errors_of
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
@@ -378,6 +379,14 @@ def _as_terms(groups: Any, random_effects: Any) -> "list[RandomEffect]":
 # -- the fitter -----------------------------------------------------------
 
 
+@refuses_fit_bayes(
+    "CoxMixedEffects",
+    NO_FINITE_BASELINE,
+    "For one shared random intercept use WeibullFrailty.fit_bayes "
+    "(or Frailty(dist, family='lognormal').fit_bayes), the same "
+    "frailty on a parametric baseline; for random slopes or nested "
+    "effects use fit and its bounds.",
+)
 class CoxMixedEffectsFitter(FitterRepr):
     """
     The mixed-effects Cox model (R's ``coxme``): a Cox model whose

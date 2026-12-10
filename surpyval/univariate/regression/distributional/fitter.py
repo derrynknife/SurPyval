@@ -1045,6 +1045,207 @@ class DistributionalFitter(
             **kwargs,
         )
 
+    #: What ``fit_bayes`` hands to ``fit`` beside the data and ``fixed``.
+    _bayes_fit_options = ("covariates", "links")
+
+    def fit_bayes(
+        self,
+        x: npt.ArrayLike,
+        Z: npt.ArrayLike,
+        c: npt.ArrayLike | None = None,
+        n: npt.ArrayLike | None = None,
+        t: npt.ArrayLike | None = None,
+        *,
+        priors: Any = None,
+        fixed: dict[str, float] | None = None,
+        tl: npt.ArrayLike | None = None,
+        tr: npt.ArrayLike | None = None,
+        importance: bool = False,
+        method: str = "auto",
+        **options: Any,
+    ) -> Any:
+        """
+        Fit the regression by Bayes' rule: priors on the distribution's
+        parameters at the reference row and on every coefficient, times
+        the likelihood ``fit`` uses, approximated by a normal at the
+        posterior's peak (the Laplace engine, checked against the exact
+        posterior by importance sampling; ``importance=True`` reweights
+        its draws towards it). For the exact posterior, sample it with
+        PyMC through ``surpyval.pymc``.
+
+        The priors SurPyval chooses for parameters given none, each
+        listed on the result (``default_priors``) and in its summary:
+
+        - a coefficient on a log, logit, probit or complementary log-log
+          link: ``Normal(0, 2.5 / sd)``, ``sd`` its covariate's standard
+          deviation in the data (a change of 2.5 on the link's scale for
+          one standard deviation of the covariate), the same whatever
+          the covariate's unit and the unit of time;
+        - a coefficient on the identity link of a parameter that is a
+          time (the location ``mu`` of a Normal, Gumbel, GumbelLEV or
+          Logistic): ``Normal(0, 2.5 s / sd)``, ``s`` the standard
+          deviation of the data's times, so that it means the same in
+          hours as in days; of a Gompertz's ``shape`` (one over a time),
+          ``Normal(0, 2.5 / (s sd))``; of any other parameter (a
+          location of log time, a shape with no unit), ``Normal(0, 2.5 /
+          sd)``;
+        - the distribution's own parameters at the reference row: flat
+          on their unconstrained scales (the log of a positive
+          parameter), allowed where the data determine them;
+        - a zero-inflated model's ``f0`` (the probability of a failure
+          at time 0 at the reference row): uniform on (0, 1);
+        - a promotion-time cure model's ``theta`` (the ceiling of the
+          cumulative hazard at the reference row): Exponential with rate
+          1, under which the cure fraction ``exp(-theta)`` is uniform on
+          (0, 1). It cannot be flat on its log scale
+          (``prior.flat()``, refused): the model holds the model with no
+          cure as ``theta`` goes to infinity, where the likelihood tends
+          to a positive constant, so such a posterior has no finite
+          mass.
+
+        Every parameter is searched and drawn on its unconstrained scale
+        and every link keeps its parameter in range, so no draw is
+        outside the model and a credible interval of a probability stays
+        inside (0, 1). Where the posterior is far from normal (a
+        probability next to 0 or 1, a cure fraction that short follow-up
+        hardly fixes, few failures for the number of coefficients) the
+        approximation's own check says so: with a Pareto k above 0.7 the
+        fit refuses, saying what to do; between 0.5 and 0.7 it is
+        returned flagged "poor", which ``importance=True`` corrects. A
+        cure model warns where follow-up was not shown to be long
+        enough to identify the cure fraction (Maller and Zhou's check).
+
+        Parameters
+        ----------
+        x, Z, c, n, t, tl, tr, fixed
+            The data and fixed parameters, as for ``fit``.
+        priors : dict, joint prior or list, optional
+            A prior for each parameter it names: the distribution's
+            (``alpha``, ``beta`` for a Weibull) and the coefficients by
+            name (``alpha_coef_0``, ``beta_coef_0``).
+        importance : bool, optional
+            Reweight the normal's draws towards the exact posterior.
+        method : {'auto', 'laplace', 'grid'}, optional
+            ``'auto'`` is the Laplace approximation.
+        covariates, links : dict, optional
+            Each parameter's columns of ``Z`` and its link, as for
+            ``fit``.
+
+        Returns
+        -------
+        surpyval.bayes.BayesianRegression
+            ``params`` (posterior medians), ``param_cri``, the
+            predictive ``sf``/``ff``/``hf``/``Hf``/``qf`` and ``cri`` at
+            covariates, ``quantile_cri``, ``compare``, ``summary``,
+            ``waic``, ``loo``, ``diagnose`` and ``to_dict``. A
+            zero-inflated fit's
+            (:class:`~surpyval.bayes.regression.BayesianZeroInflated`)
+            adds ``doa_probability`` and ``doa_cri``; a cure fit's
+            (:class:`~surpyval.bayes.regression.BayesianMixtureCure`)
+            ``cure_probability`` and ``cure_cri``.
+
+        Not taken, each refused with what to use: weights ``w``, a
+        penalty, ``init``, ``center`` and time-varying covariates.
+
+        Examples
+        --------
+        A Weibull whose scale and shape both move with a covariate:
+
+        >>> import numpy as np
+        >>> import surpyval as sp
+        >>> rng = np.random.default_rng(1)
+        >>> Z = rng.normal(size=(150, 1))
+        >>> x = sp.Weibull.random(150, 50.0, 2.0, random_state=2)
+        >>> x = x * np.exp(-0.3 * Z[:, 0])
+        >>> model = sp.Distributional(sp.Weibull).fit_bayes(x, Z)
+        >>> model.parameter_names
+        ['alpha', 'beta', 'alpha_coef_0', 'beta_coef_0']
+        >>> sorted(model.default_priors)
+        ['alpha_coef_0', 'beta_coef_0']
+        >>> lo, hi = model.cri(40.0, [[0.0]])
+        >>> bool(0 < lo < model.sf(40.0, [[0.0]]) < hi < 1)
+        True
+        """
+        from surpyval.bayes.regression import fit as _fit
+
+        return _fit(
+            self,
+            x,
+            Z,
+            c,
+            n,
+            t,
+            priors=priors,
+            fixed=fixed,
+            tl=tl,
+            tr=tr,
+            importance=importance,
+            method=method,
+            **options,
+        )
+
+    def fit_bayes_from_df(
+        self,
+        df: Any,
+        x_col: str | None = None,
+        Z_cols: str | list[str] | None = None,
+        c_col: str | None = None,
+        n_col: str | None = None,
+        xl_col: str | None = None,
+        xr_col: str | None = None,
+        tl_col: str | None = None,
+        tr_col: str | None = None,
+        *,
+        priors: Any = None,
+        importance: bool = False,
+        method: str = "auto",
+        **columns: Any,
+    ) -> Any:
+        """:meth:`fit_bayes` on the columns of a DataFrame, named as
+        ``fit_from_df`` names them (``x_col``, ``Z_cols``, ``c_col``,
+        ``n_col``, ``tl_col``, ``tr_col``, ``xl_col``, ``xr_col``); a
+        coefficient is then named by its parameter and its covariate's
+        column.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import pandas as pd
+        >>> import surpyval as sp
+        >>> rng = np.random.default_rng(1)
+        >>> df = pd.DataFrame({"load": rng.normal(size=150)})
+        >>> df["hours"] = sp.Weibull.random(150, 50.0, 2.0, random_state=2)
+        >>> model = sp.Distributional(sp.Weibull).fit_bayes_from_df(
+        ...     df, x_col="hours", Z_cols=["load"])
+        >>> model.parameter_names
+        ['alpha', 'beta', 'alpha_load', 'beta_load']
+        """
+        from surpyval.bayes.regression import fit_from_df as _fit_from_df
+        from surpyval.utils.dataframe import as_pandas as _as_pandas
+
+        return _fit_from_df(
+            self,
+            _as_pandas(df),
+            priors=priors,
+            importance=importance,
+            method=method,
+            x_col=x_col,
+            Z_cols=Z_cols,
+            c_col=c_col,
+            n_col=n_col,
+            **{
+                k: v
+                for k, v in (
+                    ("xl_col", xl_col),
+                    ("xr_col", xr_col),
+                    ("tl_col", tl_col),
+                    ("tr_col", tr_col),
+                )
+                if v is not None
+            },
+            **columns,
+        )
+
     def _union_formula(
         self, df: Any, formulas: Mapping[str, str]
     ) -> tuple[str, dict[str, list[str]]]:
