@@ -1821,13 +1821,16 @@ _ML = (
     "recover"
 )
 EXCLUDED: dict[str, str] = {
+    "CauseSpecificNHPP[HPP]": "each cause's fit is the HPP's, planned at "
+    "'HPP', and the cause-by-cause structure is planned at "
+    "'CauseSpecificNHPP'; this case is for the sweeps of an HPP cause's "
+    "exact bounds (#1670)",
     **dict.fromkeys(
         (
             "Exponential[complete]",
             "LogNormal[complete]",
             "Weibull[complete]",
             "Gumbel[complete]",
-            "CauseSpecificNHPP[HPP]",
         ),
         "the same model and fit as the case of the family's name, planned "
         "there; this case's complete data are for the sweeps of its exact "

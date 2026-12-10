@@ -222,8 +222,9 @@ def _univariate():
     # (exact) intervals (#1672). (No type II case: on such a fixture the
     # rescale identity of sf, to 1e-13, fails far in the Gumbel's upper
     # tail, where exp(-e^z) amplifies the rounding of z by z e^z: a limit
-    # of that check, not of the exact bounds. Lawless's type II path is
-    # checked in test_exact_lawless.py and test_coverage_exact.py.)
+    # of that check, not of the exact bounds. The shared type II path is
+    # checked by Conditional's test against the two-dimensional integral,
+    # test_exact_lawless.py, and the Weibull type II coverage study.)
     out.append(
         continuous(
             "Gumbel",
