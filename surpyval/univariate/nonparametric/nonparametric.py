@@ -18,7 +18,6 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import axis_label
 from surpyval.utils.validation import (
     BOUNDS,
-    NO_LIKELIHOOD,
     canonical_bound_method,
     check_alpha_ci,
     check_bound_method,
@@ -62,6 +61,34 @@ POINTWISE_BOUND_TYPES = (
 )
 # The types whose bounds are always within [0, 1].
 _UNIT_BOUND_TYPES = ("log-log", "log", "logit", "arcsine", "rothman")
+
+# The estimates with an empirical-likelihood ``cb`` (``method='lr'``);
+# Turnbull's, for current-status data, is decided by its data.
+_EL_MODELS = ("Kaplan-Meier", "Nelson-Aalen", "Fleming-Harrington")
+
+# Why a bound with no empirical-likelihood form refuses ``method='lr'``.
+_EL_NOT_BUILT = (
+    "its empirical-likelihood bound is not built (cb, quantile_cb and "
+    "median_cb have one)"
+)
+
+
+def _current_status(data: dict) -> bool:
+    """Whether a Turnbull estimate's data are current-status data: every
+    row left (``c=-1``) or right (``c=1``) censored at one inspection
+    time, with no truncation."""
+    x = np.asarray(data["x"])
+    c = np.asarray(data["c"])
+    t = data.get("t")
+    truncated = t is not None and bool(
+        np.any(np.isfinite(np.asarray(t, dtype=float)))
+    )
+    return (
+        x.ndim == 1
+        and c.size > 0
+        and bool(np.all((c == -1) | (c == 1)))
+        and not truncated
+    )
 
 
 def pointwise_survival_bounds(
@@ -298,15 +325,75 @@ class NonParametric(
         its own words."""
         if canonical_bound_method(method, ("wald",)) != "wald":
             self._refuse_weighted_without_variance(name)
-        check_bound_method(self, name, method, lr=NO_LIKELIHOOD)
+        check_bound_method(self, name, method, lr=_EL_NOT_BUILT)
 
-    def _check_cb_method(self, method: Any, on: str) -> None:
-        """The ``method`` check of ``cb``. The bootstrap of the estimate
-        is ``bootstrap_cb``, which a refusal names only where it would
-        answer: for the survival function, of a model that carries its
-        data and (unless a Turnbull estimate) no weights."""
+    def _lr_unavailable(self) -> tuple[str, str] | None:
+        """Why this estimate has no empirical-likelihood (``method='lr'``)
+        bound, and what to use instead; None where it has one: a
+        Kaplan-Meier, Nelson-Aalen or Fleming-Harrington estimate with its
+        counts, or a Turnbull estimate of current-status data."""
+        if self.weighted:
+            return (
+                "the empirical likelihood counts units, and a weighted "
+                "estimate's has not been defined",
+                "method='wald' (the default), whose variance is the robust "
+                "one",
+            )
+        if self.model == "Turnbull":
+            data = getattr(self, "data", None)
+            if data is None or "x" not in data:
+                return (
+                    "the likelihood ratio of a current-status Turnbull "
+                    "estimate is computed from its data, which this model "
+                    "does not carry",
+                    "method='wald' (the default)",
+                )
+            if not _current_status(data):
+                return (
+                    "the likelihood-ratio bound of a Turnbull estimate is "
+                    "Banerjee and Wellner's, for current-status data (every "
+                    "row left or right censored, no truncation); for other "
+                    "interval-censored data its limit is not known. The "
+                    "bootstrap is offered, though it is known to be "
+                    "inconsistent for this estimator",
+                    "bootstrap_cb(x)",
+                )
+            return None
+        if (
+            getattr(self, "r", None) is None
+            or getattr(self, "d", None) is None
+        ):
+            return (
+                "the empirical likelihood needs the numbers at risk and of "
+                "events, which this model does not have (fit_from_ecdf)",
+                "method='wald' (the default)",
+            )
+        if self.model not in _EL_MODELS:
+            return (
+                f"no empirical likelihood is defined for {self.model}",
+                "method='wald' (the default)",
+            )
+        return None
+
+    def _check_lr_method(self, name: str, method: Any) -> str:
+        """The ``method`` check of a bound that is Wald or empirical
+        likelihood (``cb``'s own is ``_check_cb_method``): returns
+        ``'wald'`` or ``'lr'``."""
+        if canonical_bound_method(method, ("wald", "lr")) == "wald":
+            return "wald"
+        self._refuse_weighted_without_variance(name)
+        why = self._lr_unavailable()
+        offered = ("wald",) if why else ("wald", "lr")
+        return check_bound_method(self, name, method, offered, lr=why)
+
+    def _check_cb_method(self, method: Any, on: str) -> str:
+        """The ``method`` check of ``cb``: returns ``'wald'`` or ``'lr'``.
+        The bootstrap of the estimate is ``bootstrap_cb``, which a refusal
+        names only where it would answer: for the survival function, of a
+        model that carries its data and (unless a Turnbull estimate) no
+        weights."""
         if canonical_bound_method(method, ("wald",)) == "wald":
-            return
+            return "wald"
         bootstrap: str | tuple[str, str]
         if self._weighted_without_variance():
             self._refuse_weighted_without_variance("cb")
@@ -328,9 +415,51 @@ class NonParametric(
                 "the bootstrap of the estimate is a method of its own",
                 "bootstrap_cb(x)",
             )
-        check_bound_method(
-            self, "cb", method, lr=NO_LIKELIHOOD, bootstrap=bootstrap
+        why = self._lr_unavailable()
+        offered = ("wald",) if why else ("wald", "lr")
+        return check_bound_method(
+            self, "cb", method, offered, lr=why, bootstrap=bootstrap
         )
+
+    def _lr_survival_bounds(self, bound: str, alpha_ci: float) -> npt.NDArray:
+        """The empirical-likelihood bounds of the survival function at
+        ``self.x``, as ``_R_cb`` lays out Wald's: ``[upper, lower]`` rows
+        when two-sided, one row for one side.
+
+        A one-sided bound at ``alpha_ci`` is the end of the two-sided
+        interval at ``2 alpha_ci`` (the signed root of the statistic at
+        the normal quantile, for the chi-squared limits): past 0.5 it is on
+        the other side of the estimate."""
+        from scipy.stats import chi2, norm
+
+        from . import _empirical_likelihood as el
+
+        two = bound == "two-sided"
+        if self.model == "Turnbull":
+            level = 1.0 - alpha_ci if two else 1.0 - 2.0 * alpha_ci
+            q = el.d_quantile(level)
+            data = self.data
+            delta = (np.asarray(data["c"]) == -1).astype(float)
+            f_low, f_up = el.current_status_bounds(
+                np.ravel(data["x"]), delta, data["n"], self.x, q
+            )
+            lower, upper = 1.0 - f_up, 1.0 - f_low
+        else:
+            q = chi2.ppf(1.0 - alpha_ci, 1) if two else norm.ppf(alpha_ci) ** 2
+            r, d = np.asarray(self.r, float), np.asarray(self.d, float)
+            if self.model == "Kaplan-Meier":
+                lower, upper = el.km_bounds(r, d, q)
+            else:
+                h_low, h_up = el.cumulative_hazard_bounds(
+                    r, d, q, ladder=self.model == "Fleming-Harrington"
+                )
+                lower, upper = np.exp(-h_up), np.exp(-h_low)
+        if two:
+            return np.vstack([upper, lower])
+        # One side: the lower end below 0.5, the upper end past it.
+        if bound == "lower":
+            return lower if alpha_ci < 0.5 else upper
+        return upper if alpha_ci < 0.5 else lower
 
     def _data_repr(self) -> str:
         """The data the estimate was fitted to, in one line, for the
@@ -945,14 +1074,47 @@ class NonParametric(
             supported, which is what the asymptotic theory of the estimator
             justifies. For small-sample or Turnbull bounds use
             ``bootstrap_cb``; for a simultaneous band use ``band``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the normal-approximation interval on the scale ``bound_type`` gives
+        method : ('wald', 'lr'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the
+            normal-approximation interval on the scale ``bound_type`` gives
             (``method`` is the kind of bound, ``bound_type`` the scale of this
-            one). ``'lr'`` (the estimate is non-parametric, with no likelihood
-            to profile) and ``'bootstrap'`` (the bootstrap of the estimate is a
-            method of its own; use ``bootstrap_cb(x)``) are refused, with a
-            ``ValueError`` that says what to use instead.
+            one). ``'lr'`` is the empirical-likelihood (likelihood-ratio)
+            interval, the values whose likelihood ratio statistic is within
+            the critical value; ``bound_type`` does not apply to it (the
+            interval is the same on every scale):
+
+            - Kaplan-Meier: Thomas and Grunkemeier's (1975) interval (Owen
+              2001, Section 6.2), the likelihood of the hazard jumps
+              maximised subject to :math:`\prod_{t_j \le t} (1 - h_j) =
+              s`, against :math:`\chi^2_1`; km.ci's
+              ``method="grunkemeier"``. With no censoring it is the binomial
+              likelihood ratio interval of the proportion surviving.
+            - Nelson-Aalen: Pan and Zhou's (2002) Poisson empirical
+              likelihood of the cumulative hazard, :math:`\sum_{t_j \le t}
+              h_j = H`, against :math:`\chi^2_1`; emplik's
+              ``emplikH1.test`` where no two events are tied.
+            - Fleming-Harrington: the same on its tie ladder (``d`` tied
+              events with ``r`` at risk as ``d`` steps with ``r``, ``r - 1``,
+              ... at risk).
+            - Turnbull, for current-status data alone (every row left or
+              right censored, no truncation): Banerjee and Wellner's (2001)
+              likelihood ratio interval of :math:`F(t)`, against the
+              quantiles of their limit :math:`D`, tabled at the levels 0.25,
+              0.5, 0.75, 0.8, 0.85, 0.9, 0.95 and 0.99 only (another level is
+              refused). For other interval-censored data it is refused,
+              naming ``bootstrap_cb``; the bootstrap is known to be
+              inconsistent for this estimator (as for the cube-root
+              estimators generally; Sen, Banerjee and Woodroofe 2010), so
+              its bounds are a guide only.
+
+            Before the first event both bounds are 1 (on ``sf``); where the
+            Kaplan-Meier estimate is 0 the lower bound is 0. A one-sided
+            bound is the end of the two-sided interval at ``2 alpha_ci``. A
+            weighted estimate refuses ``'lr'`` (its empirical likelihood is
+            not defined), naming ``'wald'``. ``'bootstrap'`` is refused (the
+            bootstrap of the estimate is a method of its own; use
+            ``bootstrap_cb(x)``), with a ``ValueError`` that says what to use
+            instead.
 
         Returns
         -------
@@ -1026,6 +1188,24 @@ class NonParametric(
         cumulative probability of survival in life table analysis",
         *Journal of Chronic Diseases*, 31(8), 557-560.
 
+        Thomas, D. R. and Grunkemeier, G. L. (1975), "Confidence interval
+        estimation of survival probabilities for censored data", *Journal
+        of the American Statistical Association*, 70(352), 865-871.
+
+        Owen, A. B. (2001), *Empirical Likelihood*, Chapman & Hall/CRC,
+        Chapter 6.
+
+        Pan, X.-R. and Zhou, M. (2002), "Empirical likelihood ratio in
+        terms of cumulative hazard function for censored data", *Journal
+        of Multivariate Analysis*, 80(1), 166-188.
+
+        Banerjee, M. and Wellner, J. A. (2001), "Likelihood ratio tests for
+        monotone functions", *The Annals of Statistics*, 29(6), 1699-1731.
+
+        Sen, B., Banerjee, M. and Woodroofe, M. (2010), "Inconsistency of
+        bootstrap: the Grenander estimator", *The Annals of Statistics*,
+        38(4), 1953-1977.
+
         http://reliawiki.org/index.php/Non-Parametric_Life_Data_Analysis
 
         """
@@ -1044,13 +1224,13 @@ class NonParametric(
         )
         _check_bound(bound)
         _check_interp(interp)
-        self._check_cb_method(method, on)
+        method = self._check_cb_method(method, on)
         # Bounded here too so that 'ff' and 'Hf' start at
         # 0.0, not at -log(1) = -0.0.
         return self._bounds_within_support(
             x,
             lambda q: self._cb(
-                q, on, bound, interp, alpha_ci, bound_type, dist
+                q, on, bound, interp, alpha_ci, bound_type, dist, method
             ),
             1.0 if on in ("sf", "R") else 0.0,
             interp,
@@ -1066,6 +1246,7 @@ class NonParametric(
         alpha_ci: float,
         bound_type: str,
         dist: str,
+        method: str = "wald",
     ) -> npt.NDArray:
         # ``cb`` without the bounds (see ``set_support``).
         with np.errstate(all="ignore"):
@@ -1083,6 +1264,7 @@ class NonParametric(
                 alpha_ci=alpha_ci,
                 bound_type=bound_type,
                 dist=dist,
+                method=method,
             )
 
             if (on == "ff") or (on == "F"):
@@ -1128,6 +1310,7 @@ class NonParametric(
         alpha_ci: float = 0.05,
         bound_type: str = "log-log",
         dist: str = "z",
+        method: str = "wald",
     ) -> npt.NDArray:
         """The bounds of the survival function, ``[upper, lower]`` when
         two-sided (as ``cb`` reverses them), within the support."""
@@ -1136,7 +1319,9 @@ class NonParametric(
         _check_interp(interp)
         return self._bounds_within_support(
             x,
-            lambda q: self._R_cb(q, bound, interp, alpha_ci, bound_type, dist),
+            lambda q: self._R_cb(
+                q, bound, interp, alpha_ci, bound_type, dist, method
+            ),
             1.0,
             interp,
             "cb",
@@ -1150,11 +1335,13 @@ class NonParametric(
         alpha_ci: float,
         bound_type: str,
         dist: str,
+        method: str = "wald",
     ) -> npt.NDArray:
         # ``R_cb`` without the bounds (see ``set_support``).
         from scipy.stats import norm
 
         self._refuse_weighted_without_variance("cb")
+        lr = method == "lr"
 
         check_option("bound_type", bound_type, POINTWISE_BOUND_TYPES)
         if bound_type == "peto" and self.weighted:
@@ -1176,7 +1363,7 @@ class NonParametric(
             "Turnbull confidence bounds use `bootstrap_cb`, and for a "
             "simultaneous band use `band`.",
         )
-        if getattr(self, "greenwood", None) is None:
+        if not lr and getattr(self, "greenwood", None) is None:
             raise ValueError(
                 "Model has no variance estimate so confidence bounds "
                 + "cannot be computed. This occurs for models created "
@@ -1197,13 +1384,18 @@ class NonParametric(
                 stat = norm.ppf((1 - confidence) / 2, 0, 1)
                 stat = np.array([-1, 1]).reshape(2, 1) * stat
 
-            R_out = pointwise_survival_bounds(
-                self.R,
-                self.greenwood,
-                getattr(self, "r", None),
-                stat,
-                bound_type,
-            )
+            if lr:
+                # bound_type is the scale of a Wald interval; the
+                # likelihood ratio interval is the same on every scale.
+                R_out = self._lr_survival_bounds(bound, alpha_ci)
+            else:
+                R_out = pointwise_survival_bounds(
+                    self.R,
+                    self.greenwood,
+                    getattr(self, "r", None),
+                    stat,
+                    bound_type,
+                )
 
             # Allows for confidence bound to be estimated up to the last value.
             # only used in event that there is no right censoring. When *no*
@@ -1238,7 +1430,7 @@ class NonParametric(
                     R_out = np.where(idx < 0, 1, R_out)
 
             else:
-                unit = bound_type in _UNIT_BOUND_TYPES
+                unit = lr or bound_type in _UNIT_BOUND_TYPES
                 if bound == "two-sided":
                     R_out = np.vstack(
                         [
@@ -1436,13 +1628,18 @@ class NonParametric(
             The two-sided interval (default), or one one-sided bound at
             ``alpha_ci``: the end of the two-sided interval at
             ``2 alpha_ci``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the Brookmeyer-Crowley interval described above, from the pointwise
-            normal-approximation bounds on the survival function. ``'lr'`` (the
-            estimate is non-parametric, with no likelihood to profile) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : ('wald', 'lr'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the
+            Brookmeyer-Crowley interval described above, from the pointwise
+            normal-approximation bounds on the survival function. ``'lr'``
+            inverts the pointwise empirical-likelihood bounds of
+            ``cb(..., method='lr')`` the same way: the times whose
+            likelihood ratio interval of the survival function contains
+            ``1 - p`` (for a current-status Turnbull estimate, Banerjee and
+            Wellner's 2005 interval of the quantile). ``bound_type`` does
+            not apply to it. ``'bootstrap'`` (a bootstrap is not built for
+            it) is refused, with a ``ValueError`` that says what to use
+            instead.
 
         Returns
         -------
@@ -1469,7 +1666,7 @@ class NonParametric(
         Brookmeyer, R. and Crowley, J. (1982), "A confidence interval for
         the median survival time", Biometrics 38, 29-41.
         """
-        self._check_wald_method("quantile_cb", method)
+        method = self._check_lr_method("quantile_cb", method)
         bound_type = self._scale_name("quantile_cb", bound_type)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
@@ -1488,6 +1685,7 @@ class NonParametric(
             alpha_ci=alpha_ci if bound == "two-sided" else 2 * alpha_ci,
             bound_type=bound_type,
             dist=dist,
+            method=method,
         )
         lower_sf, upper_sf = bounds[:, 0], bounds[:, 1]
 
@@ -1541,12 +1739,12 @@ class NonParametric(
             The scale of the pointwise survival bounds, any of
             :meth:`cb`'s; the default ``'log-log'`` is R's
             ``conf.type = "log-log"``, ``'log'`` R's default.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the Brookmeyer-Crowley interval of :meth:`quantile_cb`. ``'lr'``
-            (the estimate is non-parametric, with no likelihood to profile) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : ('wald', 'lr'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the
+            Brookmeyer-Crowley interval of :meth:`quantile_cb`; ``'lr'`` its
+            empirical-likelihood form (see :meth:`quantile_cb`).
+            ``'bootstrap'`` (a bootstrap is not built for it) is refused,
+            with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1580,9 +1778,13 @@ class NonParametric(
         Brookmeyer, R. and Crowley, J. (1982), "A confidence interval for
         the median survival time", Biometrics 38, 29-41.
         """
-        self._check_wald_method("median_cb", method)
+        method = self._check_lr_method("median_cb", method)
         out = self.quantile_cb(
-            0.5, alpha_ci=alpha_ci, bound_type=bound_type, bound=bound
+            0.5,
+            alpha_ci=alpha_ci,
+            bound_type=bound_type,
+            bound=bound,
+            method=method,
         )
         out = np.asarray(out, dtype=float)
         return out if bound == "two-sided" else float(np.ravel(out)[0])
@@ -1758,9 +1960,10 @@ class NonParametric(
         method : ('wald',), str, optional
             The kind of bound. ``'wald'`` (the default, and the one offered) is
             the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (the estimate is non-parametric, with no likelihood to
-            profile) and ``'bootstrap'`` (a bootstrap is not built for it) are
-            refused, with a ``ValueError`` that says what to use instead.
+            ``'lr'`` (the empirical-likelihood bound of the mean, Owen 2001,
+            Chapter 6, is not built) and ``'bootstrap'`` (a bootstrap is not
+            built for it) are refused, with a ``ValueError`` that says what to
+            use instead.
 
         Returns
         -------
@@ -1874,9 +2077,10 @@ class NonParametric(
         method : ('wald',), str, optional
             The kind of bound. ``'wald'`` (the default, and the one offered) is
             the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (the estimate is non-parametric, with no likelihood to
-            profile) and ``'bootstrap'`` (a bootstrap is not built for it) are
-            refused, with a ``ValueError`` that says what to use instead.
+            ``'lr'`` (the empirical-likelihood bound of the mean, Owen 2001,
+            Chapter 6, is not built) and ``'bootstrap'`` (a bootstrap is not
+            built for it) are refused, with a ``ValueError`` that says what to
+            use instead.
 
         Returns
         -------
