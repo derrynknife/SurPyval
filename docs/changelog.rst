@@ -159,15 +159,16 @@ v0.33 (unreleased)
   probes, then a search of the region's extreme), which could stop short
   of the first crossing. Their bounds move to the first crossing, and
   can take longer. The edges are the same for every model. Where the
-  deviance stays below the critical value up to the edge of the space,
-  the bound is that edge (0, 1, ``inf``). Where no crossing is found
-  short of the edge (the deviance levels off below the critical value,
-  or is still below it after the walk's last step), the bound is the
-  edge with a warning naming the deviance reached. Those regression
-  sides used to return ``nan``, and the plain parametric ones (a
-  NegativeBinomial's ``r``, an ExpoWeibull's ``beta``) were silent.
-  Where the profile cannot be solved, the bound is ``nan`` with a
-  warning (#1629).
+  deviance stays below the critical value up to the edge of the space
+  (or levels off below it on the way), the bound is that edge (0, 1,
+  ``inf``). Where it is still below the critical value after the
+  search's last step, the crossing beyond is solved where the deviance
+  at the edge is above it. Where that cannot be solved, the bound is the
+  edge with a warning naming the deviance reached. Those sides returned
+  ``nan`` before. Where the profile cannot be solved, the bound is
+  ``nan`` with a warning. A ``JointFrailty`` interval on ``alpha`` whose
+  profile levels off below the critical value is the whole line without
+  the warning it gave (#1629).
 
 - ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``
   on the reset clock are several times faster and lighter, with the same

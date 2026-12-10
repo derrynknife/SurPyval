@@ -590,30 +590,13 @@ def test_601_unsettled_bound_warns_once_at_the_caller(monkeypatch):
 def test_lr_bounds_raise_no_raw_warnings(family, name, alpha, request):
     # The NegativeBinomial's r bounds leaked 7000 numpy warnings ("divide
     # by zero encountered in log1p"), the ExpoWeibull's mu bounds 60
-    # (principle 22). The one warning of SurPyval's own an open side
-    # gives is exempt, and only it: the NegativeBinomial's r has no upper
-    # end, its deviance levelling off at the Poisson's below the critical
-    # value. That warning follows #1629's specified edge rule (an open
-    # side says so, with the deviance reached), not a result.
+    # (principle 22).
     model = request.getfixturevalue(family)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model.param_cb(name, alpha_ci=alpha, method="lr")
         model.cb([4.0, 8.0], on="hf", alpha_ci=alpha, method="lr")
-    open_side = (
-        "The likelihood-ratio interval on 'r' has no upper end short of "
-        "the edge of the parameter's space"
-    )
-    rest = [
-        str(w.message)
-        for w in caught
-        if not (
-            w.category is RuntimeWarning
-            and family == "nb"
-            and str(w.message).startswith(open_side)
-        )
-    ]
-    assert rest == []
+    assert [str(w.message) for w in caught] == []
 
 
 # ---------------------------------------------------------------------------
@@ -628,8 +611,7 @@ def test_walk_reads_a_converging_profile_as_unbounded():
     def deviance(w):
         return 2.345 * (1 - np.exp(-w))
 
-    # ("open": it levels off short of the end, which it does not solve)
-    assert _walk(deviance, CRIT_95) == ("open", 709.78)
+    assert _walk(deviance, CRIT_95) == ("edge", 709.78)
     status, w = _walk(deviance, CRIT_80)
     assert status == "root"
     assert deviance(w) == pytest.approx(CRIT_80, abs=1e-8)
@@ -669,7 +651,7 @@ def test_walk_into_noise_on_a_converged_profile_is_the_edge():
     # could not solve it, and a crossing of 1.64 was found in the noise,
     # wherever the platform put it (2e11, 7e11, 1.6e12 or infinity).
     deviance = _noisy_beyond(lambda w: 0.854 * (1 - np.exp(-w)), 9.0)
-    assert _walk(deviance, CRIT_80) == ("open", 709.78)
+    assert _walk(deviance, CRIT_80) == ("edge", 709.78)
     # Below the limit, the crossing is in the smooth part and found
     status, w = _walk(deviance, 0.5)
     assert status == "root"
@@ -685,44 +667,40 @@ def test_walk_into_noise_on_a_rising_profile_is_unresolved():
     assert np.isfinite(w)
 
 
-def _walk_per_step(deviance, crit, end=np.finfo(float).max):
-    return search._lr_walk(
-        deviance, 0.0, 1.5, 1.0, crit, end, per_step=True, max_steps=60
-    )
+def _walk_far(deviance, crit, end=np.finfo(float).max):
+    return search._lr_walk(deviance, 0.0, 1.5, 1.0, crit, end, max_steps=60)
 
 
-def test_walk_per_step_reads_a_plateau_as_open():
+def test_walk_reads_a_plateau_as_the_edge():
     # A joint frailty model's alpha: the deviance rises to 2.96 and stays
-    # there to 1e-10 (noise of either sign), out to 1e10 and beyond. The
-    # interval is open at 95% and at 99% however far the coordinate goes
-    # (here, to the largest double, where a linear reach never passes).
+    # there to 1e-10 (noise of either sign), out to 1e10 and beyond. It
+    # levels off (its rise per step stops growing, and a line at the last
+    # rate stays below crit to the end): the bound is the edge.
     def deviance(w):
         return 2.962 * (1 - np.exp(-((w / 8.0) ** 2))) + 1e-10 * np.sin(w)
 
     for crit in (CRIT_95, CRIT_99):
-        status, w = _walk_per_step(deviance, crit)
-        assert status == "open"
+        status, w = _walk_far(deviance, crit)
+        assert status == "edge"
         assert w == np.finfo(float).max
 
 
-def test_walk_per_step_goes_on_past_a_shoulder():
+def test_walk_goes_on_past_a_shoulder():
     # That model's terminal shape: the deviance rises ever more slowly to
-    # about 5.1, then turns up (6.64 at 21.2, 13.7 at 30). A rise that is
-    # slowing but not yet flat is not a plateau: the walk goes on and
-    # finds the crossing.
+    # about 5.1, then turns up (6.64 at 21.2, 13.7 at 30): the walk goes
+    # on and finds the crossing.
     def deviance(w):
         return 5.1 * (1 - np.exp(-w / 2.0)) + max(w - 15.0, 0.0) ** 2 / 20.0
 
-    status, w = _walk_per_step(deviance, CRIT_99, end=709.78)
+    status, w = _walk_far(deviance, CRIT_99, end=709.78)
     assert status == "root"
     assert deviance(w) == pytest.approx(CRIT_99, abs=1e-8)
 
 
-def test_walk_per_step_is_bounded():
+def test_walk_stops_after_its_steps():
     # Rising as log(w) without a limit, slower than the steps grow: it
-    # stops after its steps, still below crit at the last point walked
-    # (the side is then open, with a warning naming the deviance there).
-    status, w = _walk_per_step(lambda w: 0.01 * np.log1p(w), CRIT_95)
+    # stops after its steps, at the last point walked, still below crit.
+    status, w = _walk_far(lambda w: 0.01 * np.log1p(w), CRIT_95)
     assert status == "steps" and np.isfinite(w)
 
 

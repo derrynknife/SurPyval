@@ -202,28 +202,63 @@ def test_1573_no_warning_where_the_limit_settles_the_side(monkeypatch):
     assert f"at t = {still}" in messages[0]
 
 
-@pytest.mark.parametrize(
-    "case, name, reached",
-    [
-        # r runs to the Poisson, whose deviance is 2.345
-        ("NegativeBinomial", "r", "it is 2.345 at r = "),
-        ("ExpoWeibull", "beta", "it is 0.4795 at beta = "),
-    ],
-)
-def test_an_open_side_warns_with_the_deviance_reached(case, name, reached):
-    # No crossing short of the edge, and the deviance not solved there:
-    # the bound is the edge (inf), with the deviance the walk reached.
-    model = fresh_conformance_fit(case)
+def test_a_crossing_beyond_the_walks_steps_is_solved():
+    # A deviance rising as 0.01 log(1 + b^2) is still below crit after
+    # the walk's steps, and crosses it at b = +-sqrt(expm1(crit / 0.01)),
+    # 2.6e83, which is a double: the bound is that crossing, not the edge.
+    def neg_ll(theta):
+        return float(0.005 * np.log1p(theta[0] ** 2))
+
+    region = LikelihoodRegion(
+        neg_ll, [0.0], ["b"], [(None, None)], set(), np.array([[100.0]])
+    )
+    crit = chi2.ppf(0.95, 1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = profile_bounds(region, "b", 0.05, "two-sided")
+    edge = np.sqrt(np.expm1(crit / 0.01))
+    np.testing.assert_allclose(got, [-edge, edge], rtol=1e-6)
+
+
+def test_a_side_not_solvable_at_the_edge_is_open_with_a_warning():
+    # The same deviance, but a likelihood that cannot be evaluated beyond
+    # |b| = 1e20: still below crit after the walk's last step, and not
+    # solved at the edge. The bound is open (the edge), with a warning
+    # naming the deviance reached and where.
+    def neg_ll(theta):
+        if abs(theta[0]) > 1e20:
+            return np.nan
+        return float(0.005 * np.log1p(theta[0] ** 2))
+
+    region = LikelihoodRegion(
+        neg_ll, [0.0], ["b"], [(None, None)], set(), np.array([[100.0]])
+    )
     with pytest.warns(RuntimeWarning) as caught:
-        got = model.param_cb(name, alpha_ci=0.05, method="lr")
-    assert got[1] == np.inf
-    messages = [str(w.message) for w in caught]
-    assert any(
-        f"interval on '{name}' has no upper end short of the edge" in m
-        and reached in m
-        and "critical value 3.841" in m
-        for m in messages
-    ), messages
+        got = profile_bounds(region, "b", 0.05, "upper")
+    assert got.tolist() == [np.inf]
+    (message,) = [str(w.message) for w in caught]
+    assert message.startswith(
+        "The likelihood-ratio interval on 'b' has no upper end short of the "
+        "edge of the parameter's space: its profile deviance is still below "
+        "the critical value 2.706 after the walk's last step ("
+    )
+    assert "could not be solved at the edge" in message
+
+
+def test_a_level_profile_is_the_edge_silently():
+    # A deviance levelling off at 1.17 (below crit) as |b| grows: the
+    # walk's levelling off shows it stays below crit to the edge, and the
+    # bound is the edge, with no warning.
+    def neg_ll(theta):
+        return float(0.5853 * (1 - np.exp(-theta[0] ** 2)))
+
+    region = LikelihoodRegion(
+        neg_ll, [0.0], ["b"], [(None, None)], set(), np.array([[1.0]])
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = profile_bounds(region, "b", 0.05, "two-sided")
+    assert got.tolist() == [-np.inf, np.inf]
 
 
 def test_an_edge_solved_below_crit_is_silent():

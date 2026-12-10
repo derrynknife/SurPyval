@@ -609,23 +609,21 @@ def test_flat_profile_gives_open_ends(flat_alpha):
     # and the interpreter (-1.6e31 and 9.3e6 at 95%; -4e12 or 1.6e31 at
     # 99% on x86-64 Linux, the 99% interval not containing the 95% one),
     # after a minute or more each. Where the critical value is above the
-    # plateau both ends are open, with a warning saying so; where it is
+    # plateau both ends are open; where it is
     # below it (a one-sided 95% bound: 2.71) the profile crosses it.
     import time
 
     start = time.perf_counter()
+    # (Since #1629 the plateau is the walk's levelling off, which shows
+    # the deviance stays below the critical value to the edge: the edge
+    # of the space, without a warning, as for every model.)
     for alpha_ci in (0.01, 0.05):
-        with pytest.warns(RuntimeWarning) as rec:
-            got = flat_alpha.param_cb("alpha", alpha_ci=alpha_ci, method="lr")
-        messages = [str(w.message) for w in rec]
-        assert any("has no lower end" in m for m in messages)
-        assert any("has no upper end" in m for m in messages)
+        got = flat_alpha.param_cb("alpha", alpha_ci=alpha_ci, method="lr")
         assert got[0] == -np.inf and got[1] == np.inf
     for bound, want in (("lower", -np.inf), ("upper", np.inf)):
-        with pytest.warns(RuntimeWarning, match="has no"):
-            got = flat_alpha.param_cb(
-                "alpha", alpha_ci=0.01, bound=bound, method="lr"
-            )
+        got = flat_alpha.param_cb(
+            "alpha", alpha_ci=0.01, bound=bound, method="lr"
+        )
         assert got.tolist() == [want]
     # The runtime is bounded: the probes find the profile below the
     # critical value at a few Wald half-widths and the walks stop on its

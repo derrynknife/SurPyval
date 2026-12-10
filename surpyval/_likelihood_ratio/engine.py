@@ -35,9 +35,11 @@ from surpyval._likelihood_ratio.search import (
     _LR_MEMO_SIZE,
     _LR_NOISE,
     _LR_RESOLVED,
+    _LR_UNREACHABLE,
     LikelihoodProblem,
     LimitFit,
     _lr_follow_valley,
+    _lr_steady,
     _lr_walk,
     _LRCoord,
     _LRPath,
@@ -828,13 +830,14 @@ class LikelihoodRatioSearches:
         and the first crossing is solved by ``brentq`` (``_lr_walk``). The
         interval is thus the piece of the likelihood-ratio confidence set
         that contains the estimate. Where the deviance stays below ``c`` to
-        the edge of the parameter's space, the bound is that edge (0, 1 or
-        ``inf``): no value up to it is excluded. Where no crossing is found
-        short of it (the deviance levels off below ``c``, or is still
-        below it after the walk's last step) the bound is open, the edge,
-        with a warning naming the deviance reached; where the profile
-        cannot be solved, ``nan`` with a warning
-        (``_lr_side_warnings``). A data-derived limit (a Uniform's ``a``
+        the edge of the parameter's space (solved there, or levelling off
+        below it on the way), the bound is that edge (0, 1 or ``inf``): no
+        value up to it is excluded. Where it is still below ``c`` after
+        the walk's last step, the deviance at the edge decides: at ``c``
+        or above, the crossing between them is solved; not solved there,
+        the bound is open (the edge), with a warning naming the deviance
+        reached. Where the profile cannot be solved, ``nan`` with a
+        warning (``_lr_side_warnings``). A data-derived limit (a Uniform's ``a``
         at the smallest observation) reached first is the bound. The
         regression, frailty and other likelihoods given as a function walk
         the same side (``profile_bounds``).
@@ -884,9 +887,10 @@ class LikelihoodRatioSearches:
         """The warning for side ``direction`` of the interval on parameter
         ``idx`` (named ``name``) at ``crit``, whose value is ``value``
         (``_lr_param_side``): none for a crossing or for the edge of the
-        space where the deviance there is within ``crit``; for an open
-        side (no crossing within the space), what the deviance reached;
-        for ``nan``, why the bound could not be found."""
+        space where the deviance stays within ``crit`` to it; for an open
+        side (still below ``crit`` after the walk's last step, and not
+        solved at the edge), what the deviance reached; for ``nan``, why
+        the bound could not be found."""
         side = "upper" if direction > 0 else "lower"
         key = self._lr_key(idx, crit, direction)
         opened = self.__dict__.get("_lr_open", {}).get(key)
@@ -895,12 +899,12 @@ class LikelihoodRatioSearches:
             warnings.warn(
                 f"The likelihood-ratio interval on '{name}' has no {side} "
                 "end short of the edge of the parameter's space: its "
-                "profile deviance does not reach the critical value "
-                f"{crit:.4g} (it is {reached:.4g} at {name} = {where:.6g}, "
-                "the farthest point solved, and levels off there or "
-                f"rises no further), so the edge, {value}, is returned for "
-                "it. The data rule out no value on that side at this "
-                "level; a larger alpha_ci gives a smaller critical value.",
+                "profile deviance is still below the critical value "
+                f"{crit:.4g} after the walk's last step ({reached:.4g} at "
+                f"{name} = {where:.6g}), and could not be solved at the "
+                f"edge, so the edge, {value}, is returned for it. The "
+                "bound is beyond the points solved; method='wald' gives a "
+                "finite bound in its place.",
                 RuntimeWarning,
                 stacklevel=caller_stacklevel(),
             )
@@ -1070,21 +1074,53 @@ class LikelihoodRatioSearches:
             # family at the edge of this parameter's space, and that limit
             # is inside the region: no value out to the edge is excluded.
             value = float(coord.edge(direction))
-        elif status in ("open", "steps"):
-            # No crossing found: the deviance levels off below crit short
-            # of the edge, or is still below it after the walk's last
-            # step. The bound is the edge. Where the deviance at the end
-            # of the coordinate (the edge, or the last double short of
-            # it) is below crit too, that is the definition's own edge;
-            # otherwise the bound is open, with a warning naming the
-            # deviance reached (``_lr_side_warnings``).
+        elif status == "steps":
+            # Still below crit after the walk's last step: the deviance at
+            # the edge (the end of the coordinate) decides, an infinite one
+            # counting as above crit, as in the walk. At crit or above
+            # there, the crossing between the last point walked and the
+            # edge is solved, and checked as the walk checks its roots
+            # (``_lr_steady``); below it, the bound is the edge. Otherwise
+            # (not solved there, or a crossing in noise) the bound is open,
+            # the edge, with a warning naming the deviance reached
+            # (``_lr_side_warnings``).
             value = float(coord.edge(direction))
-            far = (float(coord.from_u(reached[0])), reached[1])
-            # (solved apart from the walk's path, whose points seed the
-            # band's searches)
-            at_end = self._profile_neg_ll(idx, coord.from_u(w_end))
-            if not 2.0 * (at_end - nll_hat) < crit:
-                self.__dict__.setdefault("_lr_open", {})[key] = far
+
+            def above(v: float) -> float:
+                d = deviance(v)
+                return (_LR_UNREACHABLE if d == np.inf else d) - crit
+
+            settled = above(w_end) < 0
+            if not settled:
+                # (solved in the log of the distance out from the last
+                # point walked, which the bracket may span hundreds of
+                # orders of magnitude of)
+                def out(t: float) -> float:
+                    return float(w) + direction * float(np.exp(t))
+
+                far = float(np.log(abs(w_end - w)))
+                near = far - 2.0 * _LN_MAX
+                while near < far and above(out(near)) >= 0:
+                    near = 0.5 * (near + far)
+                root = np.nan
+                if near < far:
+                    try:
+                        t = brentq(
+                            lambda t: above(out(t)), near, far, xtol=1e-12
+                        )
+                        root = out(float(t))
+                    except (ValueError, RuntimeError):
+                        pass
+                if np.isfinite(root):
+                    a, b = sorted((float(w), float(w_end)))
+                    slope = abs(above(b) - above(a)) / (b - a)
+                    if _lr_steady(above, root, 0.0, slope):
+                        value, settled = coord.from_u(root), True
+            if not settled:
+                self.__dict__.setdefault("_lr_open", {})[key] = (
+                    float(coord.from_u(reached[0])),
+                    reached[1],
+                )
         else:
             value = np.nan
             if status == "unresolved":

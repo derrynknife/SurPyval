@@ -298,11 +298,11 @@ def _lr_converged(ws: list[float], ds: list[float], crit: float) -> bool:
 def _lr_in_noise(
     ws: list[float], ds: list[float], crit: float, end: float, back: float
 ) -> tuple[str, float]:
-    """A walk that has run into noise: ``("open", end)`` where its points
+    """A walk that has run into noise: ``("edge", end)`` where its points
     before it show the profile converging below ``crit``
     (``_lr_converged``), else ``("unresolved", back)``."""
     if _lr_converged(ws, ds, crit):
-        return "open", float(end)
+        return "edge", float(end)
     return "unresolved", float(back)
 
 
@@ -337,21 +337,6 @@ def _lr_levels_off(
     return bool(slowing and reach < crit)
 
 
-def _lr_plateau(
-    ws: list[float], ds: list[float], step: float, end: float, crit: float
-) -> bool:
-    """Whether a walk's deviance ``ds`` (at ``ws``) is on a plateau below
-    ``crit``: risen by at most ``_LR_NOISE`` in each of its last three
-    steps, and rising by as much in each step still left to ``end`` (each
-    1.6 times the one before, ``step`` the next one's length) would leave
-    it below ``crit`` (``_lr_walk``'s ``per_step``)."""
-    with np.errstate(all="ignore"):
-        rise = np.diff(ds[-4:])
-        left = np.ceil(np.log1p(0.6 * abs(end - ws[-1]) / step) / np.log(1.6))
-        reach = ds[-1] + max(rise[-1], 0.0) * left + _LR_NOISE
-    return bool(np.all(rise <= _LR_NOISE) and reach < crit)
-
-
 def _lr_walk(
     deviance: Callable[[float], float],
     w_hat: float,
@@ -361,7 +346,6 @@ def _lr_walk(
     end: float,
     stop: float | None = None,
     d_hat: float = 0.0,
-    per_step: bool = False,
     max_steps: int = 80,
 ) -> tuple[str, float]:
     """Walk out from ``w_hat`` to where ``deviance`` first reaches ``crit``.
@@ -374,11 +358,10 @@ def _lr_walk(
     Returns ``("root", w)``; ``("stop", stop)`` when the walk reaches
     ``stop`` (a data-derived limit, beyond which the likelihood is 0)
     below ``crit``; ``("edge", end)`` when the deviance stays below
-    ``crit`` to ``end`` (the end of the coordinate, where it is solved);
-    ``("open", end)`` when it levels off below ``crit`` short of ``end``;
-    ``("steps", w)`` when it is still below ``crit`` after ``max_steps``
-    steps, ``w`` the last point walked; and ``("fail", nan)`` where the
-    deviance is not finite. ``d_hat`` is the deviance at ``w_hat``: 0 at
+    ``crit`` to ``end`` (the end of the coordinate) or levels off below
+    it; ``("steps", w)`` when it is still below ``crit`` after
+    ``max_steps`` steps, ``w`` the last point walked; and ``("fail",
+    nan)`` where the deviance is not finite. ``d_hat`` is the deviance at ``w_hat``: 0 at
     the estimate. ``("unresolved", w)`` is a crossing or a levelling off
     in noise (see *Resolution*), ``w`` the farthest point walked before
     it.
@@ -404,17 +387,10 @@ def _lr_walk(
     second, lower mode of the likelihood further out); the bound is then
     the edge, wider than it need be, never narrower.
 
-    With ``per_step`` the deviance also levels off on a plateau: where it
-    has risen by at most ``_LR_NOISE`` in each of the last three steps
-    (each 1.6 times the one before), and rising by that much in each of
-    the steps still left to ``end`` would leave it below ``crit``. A
-    profile whose likelihood tends to that of a limiting model (a joint
-    frailty model's ``alpha``, its deviance level at 2.96 to 1e-10 from
-    ``alpha`` = 20 out to 1e10 either way) passes; one that is still
-    rising, however slowly, is walked on (that model's terminal shape,
-    whose deviance rises by 0.01 to 0.05 a step to 5.10 at 15, then
-    turns up through 6.63 at 21.2). The walk stops after ``max_steps``
-    steps (``"steps"``).
+    The walk stops after ``max_steps`` steps (``"steps"``): a deviance
+    still below ``crit`` there, rising however slowly (a joint frailty
+    model's ``alpha``, level at 2.96 from 20 out to 1e10), is solved at
+    the edge by the side search (``_lr_param_side``).
 
     *Resolution.* A root is checked: the deviance a hair either side of
     it (``_LR_HAIR``) must be within ``_LR_RESOLVED`` of ``crit``, beyond
@@ -431,8 +407,8 @@ def _lr_walk(
     each step's rise at most ``_LR_CONVERGING`` (0.5) of the one before
     (the steps growing by 1.6), and the rise still to come (at most the
     geometric series of the steps to come) leaves the deviance below
-    ``crit``, the profile has converged to a limit below it, and the walk
-    is ``"open"``. A deviance converging as a power of the parameter passes;
+    ``crit``, the profile has converged to a limit below it, and the bound
+    is the edge. A deviance converging as a power of the parameter passes;
     one rising as ``log(w)``, without a limit, has rises that shrink by a
     factor near 1 and does not. Otherwise the walk returns
     ``"unresolved"``, and the bound is reported as not found.
@@ -452,16 +428,14 @@ def _lr_walk(
         return (_LR_UNREACHABLE if d == np.inf else d) - crit
 
     def levels_off() -> bool:
-        return _lr_levels_off(ws, ds, end, crit) or (
-            per_step and len(ds) >= 4 and _lr_plateau(ws, ds, step, end, crit)
-        )
+        return _lr_levels_off(ws, ds, end, crit)
 
     def edge_or_unresolved() -> tuple[str, float]:
         # Levelling off is read from the last points: they must be ones
         # the searches solved, not noise that happens to level off.
         slope = abs(ds[-1] - ds[-2]) / abs(ws[-1] - ws[-2])
         if _lr_steady(dev_at, ws[-1], ds[-1], slope):
-            return "open", float(end)
+            return "edge", float(end)
         return _lr_in_noise(ws, ds, crit, end, ws[-2])
 
     for _ in range(max_steps):
@@ -2169,7 +2143,7 @@ class _PsiBoundSearch:
         )
         if status == "root":
             return w
-        if status in ("edge", "open"):
+        if status == "edge":
             return np.inf if direction > 0 else -np.inf
         if direction * (far_psi - self.psi_hat) > 0:
             # The walk failed: the most extreme point of the region found,

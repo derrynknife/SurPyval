@@ -20,11 +20,13 @@ parameters, it is the extreme of the function over the region
 
 At the edges:
 
-* The deviance below ``c`` up to the boundary of the space: the bound is
-  that boundary (0, 1, ``inf``).
-* No crossing within the space (the deviance levels off below ``c``, or
-  is still below it after the walk's last step): the bound is open (the
-  edge of the space), with a warning naming the deviance reached.
+* The deviance below ``c`` up to the boundary of the space (solved at
+  the boundary, or levelling off below ``c`` on the way, ``_lr_walk``):
+  the bound is that boundary (0, 1, ``inf``).
+* No crossing within the walk's steps and the deviance not solvable at
+  the boundary: the bound is open (the boundary), with a warning naming
+  the deviance reached. (At ``c`` or above at the boundary, the crossing
+  between the last step and it is solved.)
 * A numerical failure: ``nan``, with a warning saying so.
 """
 
