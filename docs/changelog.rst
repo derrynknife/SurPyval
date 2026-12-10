@@ -370,6 +370,19 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``IntervalCoxPH``'s ``hf`` and ``df``, and those of ``CoxPH.fit`` on
+  interval data (the NPMLE route, with or without causes ``e``, per cause
+  too), are 0 strictly after the last observed time, where ``Hf`` is
+  flat, as a Cox fit's ``hf`` (#1623). They held the last jump for
+  ever: ``inf`` where the data end with a failure (the baseline survival
+  falls to 0 there, so ``hf`` is ``inf`` at that time), the last finite
+  jump where they end censored. ``CoxNPMLE``'s ``hf`` at ``x = inf`` is
+  still the jump of an atom ending there, as its ``Hf(inf)`` is ``inf``
+  (#1626). Inside the data their ``hf`` and ``df`` are now formed without
+  cancellation (``IntervalCoxPH``'s as the jump times the risk, the NPMLE
+  route's all-cause ``hf`` as the jump of the causes' summed cumulative
+  hazards), the same to rounding, and no longer ``nan`` for a row whose
+  risk is so high that its survival underflows to 0.
 - The Royston-Parmar regression's baseline (``RoystonParmarPH``, the
   hazard scale) gave ``log F = -inf`` where its cumulative hazard is
   too small for a double (``exp`` of less than -745); it is the log

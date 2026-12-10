@@ -97,6 +97,7 @@ from ..regression_data import (
     restore_covariate_meta,
     serialise_covariate_meta,
 )
+from ..semi_parametric_regression_model import hazard_steps
 from . import _cs_npmle as engine
 
 if TYPE_CHECKING:
@@ -890,10 +891,18 @@ class CoxNPMLEModel(
                 "ff": 1.0 - S_tab,
                 "Hf": _neglog(S_tab),
             }[what if what in ("sf", "ff", "Hf") else "sf"]
-            if what in ("hf", "df"):
-                base = S_tab if what == "df" else _neglog(S_tab)
-                prev = np.concatenate([base[:, :1], base[:, :-1]], axis=1)
-                vals = prev - base if what == "df" else base - prev
+            if what == "df":
+                prev = np.concatenate([S_tab[:, :1], S_tab[:, :-1]], axis=1)
+                vals = prev - S_tab
+            elif what == "hf":
+                # The jumps of the causes' summed cumulative hazards, which
+                # stay finite where S has underflowed to 0 (a difference of
+                # -log S is inf - inf there). S is 0 after the last atom,
+                # as atom_masses has it, so the sum is inf there.
+                H_all = H.sum(axis=1)
+                H_all[:, -1] = np.inf
+                jumps = np.diff(H_all[:, order], prepend=0.0)
+                vals = np.concatenate([np.zeros_like(jumps[:, :1]), jumps], 1)
         else:
             Hk = tab
             if what in ("sf", "ff", "df"):
@@ -911,6 +920,15 @@ class CoxNPMLEModel(
                     )
             else:
                 vals = Hk
+        if what in ("hf", "df"):
+            # A zero step just after the last finite atom end: 0 strictly
+            # after the last observed time, where Hf is flat (#1623,
+            # #1626). An atom ending at inf keeps its jump at x = inf.
+            ends = right[order]
+            nf = int(np.isfinite(ends).sum())
+            bx, steps = hazard_steps(ends[:nf], vals[:, 1 : nf + 1])
+            vals = np.concatenate([vals[:, :1], steps, vals[:, nf + 1 :]], 1)
+            idx = np.searchsorted(np.append(bx, ends[nf:]), x_arr, "right")
         if grid:
             out = vals[which][:, idx]
             bad = np.isnan(x_arr) | (x_arr > self.tau)
@@ -993,8 +1011,10 @@ class CoxNPMLEModel(
         grid: bool = False,
     ) -> npt.NDArray:
         """The jump of :meth:`Hf` at the last time at or before ``x``: a
-        step size, not a rate, as ``CoxPH``'s ``hf``. Arguments as for
-        :meth:`sf`."""
+        step size, not a rate, as ``CoxPH``'s ``hf``. It is 0 strictly
+        after the last observed time (the last finite atom end), where
+        ``Hf`` is flat; at ``x = inf`` it is the jump of an atom ending
+        there, as ``Hf(inf)`` is. Arguments as for :meth:`sf`."""
         return self._evaluate("hf", x, Z, event, grid)
 
     @keeps_query_shape
@@ -1007,7 +1027,8 @@ class CoxNPMLEModel(
         grid: bool = False,
     ) -> npt.NDArray:
         """The drop of :meth:`sf` at the last time at or before ``x``: a
-        probability mass, not a density. Arguments as for :meth:`sf`."""
+        probability mass, not a density, 0 strictly after the last
+        observed time as :meth:`hf`. Arguments as for :meth:`sf`."""
         return self._evaluate("df", x, Z, event, grid)
 
     @keeps_query_shape
