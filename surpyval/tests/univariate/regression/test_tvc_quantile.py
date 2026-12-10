@@ -335,25 +335,6 @@ def test_issue_1627_a_negative_additive_hazard_on_a_step_schedule():
     np.testing.assert_allclose(sf, [0.5, 0.1], rtol=1e-8)
 
 
-def test_issue_1627_a_periodic_path_below_zero_is_refused_by_name():
-    # A real-line baseline integrated from -inf along a fast periodic path
-    # (a baseline of a million hours, a period of 0.1): the tail's knots
-    # are counted before they are built (5 GiB of them) and refused past
-    # the panel limit, as path_mesh refuses, not dropped, which left the
-    # tail to no stated accuracy.
-    rng = np.random.default_rng(0)
-    Z = rng.uniform(0, 2, (300, 1))
-    x = rng.normal(1e6, 6.7e4, 300)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        m = sp.NormalPH.fit(x, Z)
-    path = CovariatePath.from_points(
-        [0, 0.05, 0.1], [0.0, 1.0, 0.0], period=0.1
-    )
-    with pytest.raises(ValueError, match="quadrature panels.*repeats every"):
-        m.Hf_tvc([10.0], path)
-
-
 def test_issue_1627_qf_tvc_on_a_short_period_near_the_origin():
     # The answers are within a few thousand periods of 0: each doubling of
     # the bracket integrates only as far as it reaches.

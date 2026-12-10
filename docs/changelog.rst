@@ -509,10 +509,7 @@ v0.33 (unreleased)
   no longer given. A time too far along a periodic path for ``sf_tvc``,
   ``Hf_tvc``, ``cb_tvc`` or ``qf_tvc`` is refused, saying how many
   quadrature panels it would take and what to do, in place of numpy's
-  error. So is a real-line baseline's integral from ``-inf`` along a
-  periodic path with more knots than that, where it ran out of memory
-  (5 GiB for a period of 0.1 on a baseline of a million hours). Both
-  count the breakpoints before building them (#1627).
+  error: its breakpoints are counted before they are built (#1627).
 - ``IntervalCoxPH``'s ``hf`` and ``df``, and those of ``CoxPH.fit`` on
   interval data (the NPMLE route, with or without causes ``e``, per cause
   too), are 0 strictly after the last observed time, where ``Hf`` is

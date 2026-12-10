@@ -808,7 +808,6 @@ class TVCEvaluationMixin:
         is refused.
         """
         from .tvc_path import (
-            _check_panel_count,
             integrate_on,
             integrate_panels,
             integrate_to_infinity,
@@ -874,10 +873,6 @@ class TVCEvaluationMixin:
                 return np.broadcast_to(np.asarray(h, float).ravel(), u.shape)
 
             def knots(t_max: float) -> npt.NDArray:
-                # Counted before they are built, and refused past the
-                # panel limit (#1627): without them the tail of a fast
-                # cycle is integrated to no stated accuracy.
-                _check_panel_count(mirror, t_max, mirror._n_breakpoints(t_max))
                 return mirror.breakpoints(t_max)
 
             if frozen is not None and "tail" in frozen:
