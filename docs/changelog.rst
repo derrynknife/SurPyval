@@ -489,6 +489,28 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``qf_tvc`` of an additive hazards model (``WeibullAH``,
+  ``ExponentialAH`` and the others), or of a real-line baseline asked
+  from ``-inf`` or from a negative ``start`` (``NormalPH``,
+  ``GumbelAFT``, ``LogisticPO`` and the others), along a periodic
+  ``CovariatePath`` raised an error: numpy's "Maximum allowed size
+  exceeded", or the panel limit's refusal. It searched for the quantile
+  on a fixed grid of ages reaching 2^200 of the model's time scale either
+  side of the origin, and a periodic path's breakpoints over that span
+  are more than memory holds. The search now doubles its bracket outward
+  only until it holds the probabilities asked for, so the quantile is
+  found; elsewhere it is the same as before, to the quadrature's
+  accuracy. Along a ``CovariatePath``, an additive hazard that goes
+  negative stops the search there (``inf`` or ``nan``, with the warning,
+  as before), as ``H`` is ``nan`` from then on. The negative-hazard
+  warning is given once for the covariate row asked about ("1 of the 1
+  queried points"), where it counted every age searched, and like the
+  "missed its accuracy target" warning it now comes only from the ages
+  searched: a fall, or a missed accuracy, past every quantile asked for
+  no longer warns, as the quantiles do not depend on it. A time too far along a periodic path for ``sf_tvc``,
+  ``Hf_tvc``, ``cb_tvc`` or ``qf_tvc`` is refused, saying how many
+  quadrature panels it would take and what to do, in place of numpy's
+  error: its breakpoints are counted before they are built (#1627).
 - ``IntervalCoxPH``'s ``hf`` and ``df``, and those of ``CoxPH.fit`` on
   interval data (the NPMLE route, with or without causes ``e``, per cause
   too), are 0 strictly after the last observed time, where ``Hf`` is
