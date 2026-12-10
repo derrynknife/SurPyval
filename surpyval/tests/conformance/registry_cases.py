@@ -218,6 +218,22 @@ def _univariate():
             },
         )
     )
+    # Complete data, on which the LogNormal has its exact (t, chi-square
+    # and noncentral t) intervals (#1639).
+    out.append(
+        continuous(
+            "LogNormal",
+            case_name="LogNormal[complete]",
+            fitters=(),
+            data=uni_exact_data,
+            exclude={
+                "convergence[initial guess]": "on complete data the "
+                "LogNormal's MLE is in closed form (the mean and standard "
+                "deviation of log x): no search, so no initial guess to "
+                "leave"
+            },
+        )
+    )
     # On uni_data its maximum is at the edge P = 0 (the generalised
     # gamma); four parameters and the incomplete beta make each refit
     # about 0.5 s
@@ -5233,7 +5249,11 @@ def _parametric_bounds(case):
 
 
 #: The univariate cases whose data have an exact interval (#1639).
-_EXACT_CASES = {"Exponential[complete]"}
+_EXACT_CASES = {"Exponential[complete]", "Uniform", "LogNormal[complete]"}
+
+#: The two-parameter families, whose exact bounds are on the parameters,
+#: the quantiles and sf / ff / Hf (and the mean, but a LogNormal's).
+_EXACT_TWO = {"Uniform": True, "LogNormal[complete]": False}
 
 
 def _exact_bounds(case):
@@ -5243,6 +5263,26 @@ def _exact_bounds(case):
     -> 1 (the chi-square median is not the estimate), and ``df``, not
     monotone in the parameter, has none."""
     exact = {"kwargs": {"method": "exact"}, "wald": False}
+    if case.name in _EXACT_TWO:
+        on = tuple(f for f in ("sf", "ff", "Hf") if f in case.functions)
+        out = [
+            Bound("cb", on=on, label="cb[exact]", **exact),
+            Bound("param_cb", kind="param", label="param_cb[exact]", **exact),
+            Bound(
+                "quantile_cb", point="qf", label="quantile_cb[exact]", **exact
+            ),
+        ]
+        if _EXACT_TWO[case.name]:
+            out.append(
+                Bound(
+                    "mean_cb",
+                    kind="summary",
+                    query=((),),
+                    label="mean_cb[exact]",
+                    **exact,
+                )
+            )
+        return out
     on = tuple(f for f in ("sf", "ff", "Hf", "hf") if f in case.functions)
     return [
         Bound("cb", on=on, label="cb[exact]", **exact),

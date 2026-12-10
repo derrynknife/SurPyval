@@ -2053,17 +2053,8 @@ class Parametric(
             check_option("bound", bound, BOUNDS)
             from . import _exact
 
-            is_core, idx = self._resolve_param_name(name)
-            return onp.atleast_1d(
-                _exact.bound(
-                    self,
-                    lambda m: m.params[idx],
-                    alpha_ci,
-                    bound,
-                    "param_cb",
-                    _exact.PARAM_RISING[self.dist.parameter_names[idx]],
-                )
-            )
+            self._resolve_param_name(name)  # (an unknown name is refused)
+            return _exact.param_cb(self, name, alpha_ci, bound)
         self._refuse_weighted_method(method, bootstrap=True)
         if self._is_lr("param_cb", method, bootstrap=True):
             return self._param_cb_lr(name, alpha_ci, bound)
@@ -4191,9 +4182,7 @@ class Parametric(
         if self._is_exact("mean_cb", method):
             from . import _exact
 
-            return _exact.bound(
-                self, lambda m: m.mean(), alpha_ci, bound, "mean_cb"
-            )
+            return _exact.mean_cb(self, alpha_ci, bound)
         # (the name is checked before the infinite mean returns)
         self._is_lr("mean_cb", method)
         if self.lfp_p < 1:
@@ -4957,34 +4946,17 @@ class Parametric(
         the parameter's exact interval (:mod:`._exact`)."""
         from . import _exact
 
-        return _exact.bound(
-            self, lambda m: m.qf(probs), alpha_ci, bound, "quantile_cb"
-        )
+        return _exact.quantile_cb(self, probs, alpha_ci, bound)
 
     def _cb_exact(
         self, t: npt.NDArray, on: str, alpha_ci: float, bound: str
     ) -> npt.NDArray:
-        """``cb(method="exact")``: the function at the ends of the
-        parameter's exact interval (:mod:`._exact`)."""
+        """``cb(method="exact")`` (:mod:`._exact`)."""
         from . import _exact
 
-        on = {"F": "ff", "R": "sf"}.get(on, on)
-        if on == "df":
-            raise ValueError(
-                "cb(on='df', method='exact'): the density is not monotone "
-                "in the parameter, so the ends of the parameter's exact "
-                "interval do not bound it. Use method='lr'."
-            )
-        if on not in _exact.ON_RISING:
+        if on not in CB_ON and on not in ("F", "R"):
             raise option_error("on", on, CB_ON)
-        return _exact.bound(
-            self,
-            lambda m: getattr(m, on)(t),
-            alpha_ci,
-            bound,
-            "cb",
-            _exact.ON_RISING[on],
-        )
+        return _exact.cb(self, t, on, alpha_ci, bound)
 
     def _warn_offset_wald(self, what: str) -> None:
         """Warn that an offset model's Wald bound holds the offset at its
@@ -5077,10 +5049,17 @@ class Parametric(
             # Not the bootstrap: every refit's ends are inside the
             # estimate's, so its percentile intervals on them stop at
             # the estimate and never hold the truth (#1585).
-            use = (
-                "method='lr' (the likelihood-ratio bound, on every "
-                "bound; on a Uniform it covers less than its level, "
-                "about 83 to 85% at a nominal 95%)"
+            return ValueError(
+                "A Uniform has no Wald bound (method='wald', the default): "
+                "it is a non-regular family, whose parameters are the ends "
+                "of its support, and its likelihood is largest at the "
+                "sample's extremes, where it has no derivative, so there is "
+                "no Fisher information to give a standard error (Cox and "
+                "Hinkley 1974, section 9.2). Use method='lr' (on every "
+                "bound; Wilks' limit fails at a support end, so it covers "
+                "about 83 to 85% at a nominal 95%) or, on complete data, "
+                "method='exact' (the order-statistic interval, which holds "
+                "its level; on param_cb, cb, quantile_cb and mean_cb)."
             )
         else:
             use = "method='lr' (the likelihood-ratio bound, on every bound)"

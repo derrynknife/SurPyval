@@ -48,6 +48,9 @@ FAMILIES: dict[str, Any] = {
     "Rayleigh": 2.0,
     "Weibull": None,
     "Poisson": "poisson",
+    "Uniform": "two",
+    "Normal": "two",
+    "LogNormal": "two",
 }
 
 #: The use an exact refusal of the data names.
@@ -233,6 +236,13 @@ def bound(
     upper]`` on a last axis; a one-sided bound has the value's shape."""
     from surpyval.utils.linalg import bound_signs
 
+    if model.dist.name in TWO_PARAMETER:
+        raise two_parameter_refusal(
+            model,
+            what,
+            "it is a function of both parameters with no pivot of its "
+            "own, and no closed-form (exact) interval is built for it",
+        )
     alpha, _ = bound_signs(alpha_ci, bound)
     small, large = ends(model, alpha, what)
     low_m, high_m = (small, large) if rising else (large, small)
@@ -268,6 +278,7 @@ TWO_PARAMETER = ("Uniform", "Normal", "LogNormal")
 def _complete(model: Any, what: str) -> np.ndarray:
     """The values of complete data, each repeated by its count (at least
     two distinct); else a refusal."""
+    what = f"{model.dist.name}.{what}"
     x, c, n = _rows(model, what)
     if (c != 0).any():
         raise _refuse(
@@ -367,7 +378,9 @@ def _ff_ends(model: Any, x: Any, alpha: float, what: str) -> tuple:
                 return 0.0
             if gap(1.0) <= 0:
                 return 1.0
-            return brentq(gap, 0.0, 1.0, xtol=1e-15, rtol=4e-16)
+            return brentq(
+                gap, 0.0, 1.0, xtol=1e-15, rtol=4 * np.finfo(float).eps
+            )
 
         for j, xi in enumerate(x):
             if np.isfinite(xi):
@@ -386,7 +399,13 @@ def _ff_ends(model: Any, x: Any, alpha: float, what: str) -> tuple:
         width = 1.0 + abs(t0)
         while gap(t0 - width) < 0 or gap(t0 + width) > 0:
             width *= 2.0
-        return brentq(gap, t0 - width, t0 + width, xtol=1e-12, rtol=4e-16)
+        return brentq(
+            gap,
+            t0 - width,
+            t0 + width,
+            xtol=1e-12,
+            rtol=4 * np.finfo(float).eps,
+        )
 
     for j, xj in enumerate(x):
         if xj == -np.inf:
@@ -430,6 +449,112 @@ def two_parameter_refusal(model: Any, what: str, why: str) -> ValueError:
     if model.dist.name != "Uniform":
         use += " or method='wald'"
     return ValueError(
-        f"{model.dist.name}.{what}(method='exact') has no exact bound: "
+        f"{model.dist.name}.{what}, method='exact', has no exact bound: "
         f"{why}. Use {use}."
     )
+
+
+def param_cb(model: Any, name: str, alpha_ci: float, side: str) -> Any:
+    """``param_cb(method="exact")``; ``side`` is its ``bound``."""
+    if model.dist.name not in TWO_PARAMETER:
+        idx = model.dist.param_map[name]
+        return np.atleast_1d(
+            bound(
+                model,
+                lambda m: m.params[idx],
+                alpha_ci,
+                side,
+                "param_cb",
+                PARAM_RISING[name],
+            )
+        )
+    ends_of: Any
+    if name == "sigma":
+
+        def ends_of(a: float) -> tuple:
+            return _sigma_ends(model, a, "param_cb")
+
+    elif model.dist.name == "Uniform":
+        p = 0.0 if name == "a" else 1.0
+
+        def ends_of(a: float) -> tuple:
+            return _uniform_quantile(model, p, a, "param_cb")
+
+    else:
+        # mu: the median (Student's t), on the log scale for a LogNormal
+
+        def ends_of(a: float) -> tuple:
+            low, high = _normal_quantile(model, 0.5, a, "param_cb")
+            if model.dist.name == "LogNormal":
+                return np.log(low), np.log(high)
+            return low, high
+
+    return np.atleast_1d(_sides(ends_of, alpha_ci, side))
+
+
+def quantile_cb(model: Any, probs: Any, alpha_ci: float, side: str) -> Any:
+    """``quantile_cb(method="exact")``."""
+    if model.dist.name not in TWO_PARAMETER:
+        return bound(
+            model, lambda m: m.qf(probs), alpha_ci, side, "quantile_cb"
+        )
+    return _sides(
+        lambda a: _quantile_ends(model, probs, a, "quantile_cb"),
+        alpha_ci,
+        side,
+    )
+
+
+def mean_cb(model: Any, alpha_ci: float, side: str) -> Any:
+    """``mean_cb(method="exact")``: a Uniform's and a Normal's mean is
+    their median."""
+    if model.dist.name == "LogNormal":
+        raise two_parameter_refusal(
+            model,
+            "mean_cb",
+            "no closed-form exact interval exists for the mean "
+            "exp(mu + sigma^2 / 2): Land's (1971) exact interval inverts a "
+            "conditional test numerically, and is not built",
+        )
+    if model.dist.name not in TWO_PARAMETER:
+        return bound(model, lambda m: m.mean(), alpha_ci, side, "mean_cb")
+    return quantile_cb(model, 0.5, alpha_ci, side)
+
+
+def cb(model: Any, t: Any, on: str, alpha_ci: float, side: str) -> Any:
+    """``cb(method="exact")``: the function at the ends of the
+    parameter's exact interval, or, for two parameters, ``ff`` from the
+    inverted quantile bounds and ``sf`` and ``Hf`` from it."""
+    on = {"F": "ff", "R": "sf"}.get(on, on)
+    if on == "df":
+        raise ValueError(
+            f"{model.dist.name}.cb(on='df', method='exact'): the density "
+            "is not monotone in the parameter, so the ends of the "
+            "parameter's exact interval do not bound it. Use method='lr'."
+        )
+    if on == "hf" and model.dist.name in TWO_PARAMETER:
+        raise two_parameter_refusal(
+            model,
+            "cb(on='hf')",
+            "no closed-form (exact) interval is built for the hazard of "
+            "a family of two parameters",
+        )
+    if model.dist.name not in TWO_PARAMETER:
+        return bound(
+            model,
+            lambda m: getattr(m, on)(t),
+            alpha_ci,
+            side,
+            "cb",
+            ON_RISING[on],
+        )
+
+    def ends_of(a: float) -> tuple:
+        low, high = _ff_ends(model, t, a, "cb")
+        if on == "ff":
+            return low, high
+        if on == "sf":
+            return 1 - high, 1 - low
+        return -np.log1p(-low), -np.log1p(-high)
+
+    return _sides(ends_of, alpha_ci, side)
