@@ -347,6 +347,27 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``ParametricPanelMultiState.fit`` and
+  ``ParametricPanelMultiStateRegression.fit`` (and their
+  ``fit_from_df``), on either clock, warn when a transition has fewer
+  than 15 observed moves (a unit seen in its first state at one visit
+  and in its second at the next), naming each such transition with its
+  count. In simulation the 95% Wald bounds on such a transition's
+  parameters covered as little as 0.74 of the time (0.74 to 0.91 by
+  bin), against 0.92 to 0.96 in every bin from 15 moves up
+  (``scripts/studies/panel_multistate_wald_moves.py``). The
+  model has no likelihood-ratio or bootstrap bound yet, so the warning
+  says to refit to resampled units, or to add units or follow-up.
+- On the reset clock with a way back, the check after the fit of what
+  ``max_moves`` leaves out (``truncation_errors``) works out each hazard
+  as it is asked for, instead of recording every request first: the
+  same values, bit for bit, and the peak of a fit's memory at 500 units
+  down from 4.8 GB to 1.5 GB.
+- ``hf`` and ``df`` of the semi-parametric ``ProportionalOdds`` fit are 0
+  strictly after the last baseline time, where ``Hf`` is flat, as a Cox
+  fit's ``hf`` (#1623). They held the last jump for ever after the data
+  when the last observation was a failure. At the last time they are
+  still that time's jump (#1628).
 - The conventions (:doc:`Conventions`, :doc:`Data Model`) say where a
   count ``n`` of 0 is allowed: where a fitter documents it, as the count
   of an outcome seen no times (``Bernoulli``, ``FixedEventProbability``,
@@ -524,6 +545,28 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``qf_tvc`` of an additive hazards model (``WeibullAH``,
+  ``ExponentialAH`` and the others), or of a real-line baseline asked
+  from ``-inf`` or from a negative ``start`` (``NormalPH``,
+  ``GumbelAFT``, ``LogisticPO`` and the others), along a periodic
+  ``CovariatePath`` raised an error: numpy's "Maximum allowed size
+  exceeded", or the panel limit's refusal. It searched for the quantile
+  on a fixed grid of ages reaching 2^200 of the model's time scale either
+  side of the origin, and a periodic path's breakpoints over that span
+  are more than memory holds. The search now doubles its bracket outward
+  only until it holds the probabilities asked for, so the quantile is
+  found; elsewhere it is the same as before, to the quadrature's
+  accuracy. Along a ``CovariatePath``, an additive hazard that goes
+  negative stops the search there (``inf`` or ``nan``, with the warning,
+  as before), as ``H`` is ``nan`` from then on. The negative-hazard
+  warning is given once for the covariate row asked about ("1 of the 1
+  queried points"), where it counted every age searched, and like the
+  "missed its accuracy target" warning it now comes only from the ages
+  searched: a fall, or a missed accuracy, past every quantile asked for
+  no longer warns, as the quantiles do not depend on it. A time too far along a periodic path for ``sf_tvc``,
+  ``Hf_tvc``, ``cb_tvc`` or ``qf_tvc`` is refused, saying how many
+  quadrature panels it would take and what to do, in place of numpy's
+  error: its breakpoints are counted before they are built (#1627).
 - ``IntervalCoxPH``'s ``hf`` and ``df``, and those of ``CoxPH.fit`` on
   interval data (the NPMLE route, with or without causes ``e``, per cause
   too), are 0 strictly after the last observed time, where ``Hf`` is
@@ -679,6 +722,17 @@ v0.33 (unreleased)
   parameters (``cb`` on ``df``), for a mean with a pole (``mean_cb``),
   and on a ``Beta4``'s parameters, whose ends are regular only for a
   shape above 2. See :ref:`textbook-shortfalls`.
+
+**Maintenance.**
+
+- A calibration study of the panel multi-state model with a way back
+  that fits a hosted runner and is in the release run again
+  (``test_coverage_multistate_panel_cycles_identified.py``, #1599): 600
+  units, so that every transition is identified (ill to dead about 24
+  observed moves a replicate), 60 replicates, checks on the log scale of
+  the parameters. The first study (``N = 150``) stays out of the release
+  run, run by hand, and is recorded as failed: ill to dead had 2 to 13
+  observed moves a replicate and is not identified there.
 
 v0.32 (6 December 2026)
 -----------------------
