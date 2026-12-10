@@ -5,6 +5,20 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``band`` of the non-parametric estimates takes ``bound='lower'`` or
+  ``'upper'``, the one-sided Hall-Wellner and equal precision bands
+  (Hall and Wellner, 1980), with the one-sided supremum's critical value
+  computed exactly (Hall-Wellner in closed form up to one integral,
+  ``1 - exp(-2 c^2)`` over the whole range; equal precision on a grid
+  checked against Slepian's level-zero result); ``on='ff'`` and
+  ``on='Hf'``, the band of the failure probability or of the cumulative
+  hazard, the survival band mapped through the function (on a
+  Nelson-Aalen model the 'log-log' and 'arcsine' bands on 'Hf' are Bie,
+  Borgan and Liestøl's, 1987; 'plain' on 'Hf' is refused, naming them);
+  and ``method='equal-precision'``, another name for ``'nair'``. The
+  docs cite Klein and Moeschberger's Table C.3 for the equal precision
+  band's default range. The bootstrap band waits for the bootstrap
+  engine (#1640).
 - ``fit_bayes`` and ``fit_bayes_from_df`` on the parametric
   proportional odds and additive hazards regressions (``WeibullPO``,
   ``ExponentialAH`` and the other baselines), on the Laplace engine, as

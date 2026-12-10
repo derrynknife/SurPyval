@@ -22,6 +22,7 @@ from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
+    BOUNDS,
     NO_LIKELIHOOD,
     alpha_ci_error,
     check_alpha_ci,
@@ -33,11 +34,16 @@ from ._scales import survival_bound
 
 # The equal precision band's default range of a = N sigma^2 / (1 + N
 # sigma^2) (#390): its standardized boundary is unbounded as a nears 0 or
-# 1, and there the estimate rests on a few failures or a few at risk. Over
-# the first to the last event it covered 0.87-0.93 for 0.95; over this
-# range 0.94-0.96 (n = 40 to 400). Klein and Moeschberger tabulate it for
-# a_L from 0.02 and a_U to 0.98.
+# 1, and there the estimate rests on a few failures or a few at risk.
+# Klein and Moeschberger's Table C.3 gives its critical values for a_L
+# from 0.02 to a_U at 0.98, and its theory is for a range strictly inside
+# (0, 1); this range lies inside theirs. (Over the first to the last event
+# it covered 0.87-0.93 for 0.95 in simulation, over this range 0.94-0.96,
+# n = 40 to 400.)
 _EP_RANGE = (0.1, 0.9)
+
+# The functions a band is on ('R' and 'F' the aliases of 'sf' and 'ff').
+_BAND_ON = ("sf", "ff", "Hf", "R", "F")
 
 
 # Keyed on exactly what the value depends on, so a model's repeated
@@ -201,6 +207,142 @@ def _critical_value(
     return float(brentq(lambda c: inside(c) - target, lo, hi, xtol=1e-8))
 
 
+def _hall_wellner_stays_below(c: float, t_l: float, t_u: float) -> float:
+    r"""P(B(a) <= c for every a in [a_l, a_u]) for a Brownian bridge B,
+    in closed form up to one integral.
+
+    With t = a / (1 - a), B(a) = W(t) / (1 + t), so the event is that the
+    Brownian motion W stays below the line c (1 + t) on [t_l, t_u]. From
+    W(t_l) = x, a gap g = c (1 + t_l) - x below the line, the chance of
+    staying below a line of slope c for a time T is the Bachelier-Levy
+    formula, Phi((g + c T) / sqrt(T)) - e^{-2 c g} Phi((c T - g) /
+    sqrt(T)) (1 - e^{-2 c g} as T -> infinity, for c > 0); it is
+    integrated over W(t_l) ~ N(0, t_l). Over the whole of [0, 1] it is
+    1 - e^{-2 c^2}.
+    """
+    from scipy.integrate import quad
+    from scipy.stats import norm
+
+    T = t_u - t_l
+
+    def stays(gap: float) -> float:
+        if gap <= 0:
+            return 0.0
+        if np.isinf(T):
+            return float(-np.expm1(-2 * c * gap)) if c > 0 else 0.0
+        rt = np.sqrt(T)
+        # The second term in logs: e^{-2 c g} overflows for c < 0.
+        crossed = np.exp(-2 * c * gap + norm.logcdf((c * T - gap) / rt))
+        return float(norm.cdf((gap + c * T) / rt) - crossed)
+
+    if t_l == 0:
+        # W(0) = 0: the bridge starts at 0.
+        return stays(c)
+    s = np.sqrt(t_l)
+    top = c * (1 + t_l) / s
+    return float(
+        quad(
+            lambda z: norm.pdf(z) * stays(c * (1 + t_l) - s * z),
+            -np.inf,
+            top,
+            epsabs=1e-14,
+            epsrel=1e-12,
+            limit=200,
+        )[0]
+    )
+
+
+def _equal_precision_stays_below(c: float, t_l: float, t_u: float) -> float:
+    r"""P(B(a) / sqrt(a (1 - a)) <= c for every a in [a_l, a_u]).
+
+    With t = a / (1 - a) the standardized bridge is Y = W(t) / sqrt(t),
+    in log time s = log(t / t_l) a stationary Ornstein-Uhlenbeck process
+    (Y(s + h) given Y(s) = y is N(y e^{-h/2}, 1 - e^{-h})), which has no
+    closed form for staying below a level. Its density on a grid
+    [min(c, 0) - 8.5, c] (below which a standard normal has 1e-17) is
+    propagated over steps of q = t'/t <= 1.02, each weighted by the
+    chance that the Brownian motion between two grid points does not
+    touch the boundary c sqrt(t) taken as its chord (within 2e-5 of it),
+    1 - exp(-2 sqrt(q) (c - y)(c - y') / (q - 1)), as the two-sided
+    band's search does. The trapezoid rule's error is in h^2 in the grid
+    spacing h, so the two spacings 0.01 and 0.005 are combined by
+    Richardson extrapolation, (4 I(h / 2) - I(h)) / 3. At c = 0 it
+    reproduces Slepian's (1962) arcsin(sqrt(t_l / t_u)) / pi to about
+    1e-10.
+    """
+    from scipy.stats import norm
+
+    n = int(np.ceil(np.log(t_u / t_l) / np.log(1.02))) if t_u > t_l else 0
+    q = (t_u / t_l) ** (1.0 / n) if n else 1.0
+
+    def on_grid(h: float) -> float:
+        lo = min(c, 0.0) - 8.5
+        y = np.linspace(lo, c, int(np.ceil((c - lo) / h)) + 1)
+        w = np.full(y.size, y[1] - y[0])
+        w[[0, -1]] *= 0.5
+        g = norm.pdf(y)
+        if n:
+            s = np.sqrt((q - 1.0) / q)
+            K = norm.pdf((y[None, :] - y[:, None] / np.sqrt(q)) / s) / s
+            K *= -np.expm1(
+                -2.0 * np.sqrt(q) / (q - 1.0) * np.outer(c - y, c - y)
+            )
+            K *= w[:, None]
+            for _ in range(n):
+                g = g @ K
+        return float(g @ w)
+
+    return (4.0 * on_grid(0.005) - on_grid(0.01)) / 3.0
+
+
+@functools.lru_cache(maxsize=256)
+def _one_sided_critical_value(
+    a_l: float, a_u: float, alpha_ci: float, standardized: bool
+) -> float:
+    """The one-sided band's critical value: the ``c`` with
+    P(sup B(a) <= c) = 1 - alpha_ci over [a_l, a_u], B a Brownian bridge,
+    or B(a) / sqrt(a (1 - a)) for the equal precision band (the sup
+    without the absolute value; B and -B have the same law, so it serves
+    the lower and the upper band)."""
+    from scipy.stats import norm
+
+    a_u = min(float(a_u), 1.0 - 1e-12) if standardized else float(a_u)
+    a_l = min(max(float(a_l), 0.0), a_u)
+    t_l = a_l / (1 - a_l)
+    t_u = np.inf if a_u >= 1 else a_u / (1 - a_u)
+    if standardized and t_l <= 0:
+        raise ValueError(
+            "The equal precision band needs a range [a_l, a_u] with a_l > 0"
+        )
+    target = 1.0 - alpha_ci
+    z = norm.ppf(target)
+    # The supremum is at least B at any one a, so c is at least that
+    # value's quantile; a single point (a_l == a_u) attains it.
+    a_mid = min(max(0.5, a_l), a_u)
+    lo = z if standardized else z * np.sqrt(a_mid * (1.0 - a_mid))
+    if not t_u > t_l:
+        return float(lo)
+    if standardized:
+
+        def inside(c: float) -> float:
+            return _equal_precision_stays_below(c, t_l, t_u)
+
+        hi = lo + 1.0
+        while inside(hi) < target:
+            lo, hi = hi, hi + 1.0
+    else:
+
+        def inside(c: float) -> float:
+            return _hall_wellner_stays_below(c, t_l, t_u)
+
+        # Over the whole of [0, 1], P(sup B <= c) = 1 - e^{-2 c^2}, and
+        # the supremum over [a_l, a_u] is no larger.
+        hi = np.sqrt(np.log(1.0 / alpha_ci) / 2.0)
+        if inside(hi) <= target:
+            return float(hi)
+    return float(brentq(lambda c: inside(c) - target, lo, hi, xtol=1e-10))
+
+
 class BandsMixin:
     """The confidence bands and bootstrap bounds of a
     :class:`NonParametric` estimate, which inherits this mixin."""
@@ -246,6 +388,7 @@ class BandsMixin:
         a_u: float,
         alpha_ci: float,
         standardized: bool,
+        two_sided: bool = True,
     ) -> float:
         r"""
         Critical value of the supremum of :math:`|B(a)|`, a Brownian bridge
@@ -274,12 +417,26 @@ class BandsMixin:
         by root finding. It reproduces the Kolmogorov quantiles over the
         whole range to about 1e-8.
 
+        With ``two_sided=False`` it is the critical value of the one-sided
+        band (Hall and Wellner, 1980): the supremum of :math:`B(a)`, or of
+        :math:`B(a)/\sqrt{a(1 - a)}`, without the absolute value, which
+        serves the lower and the upper band alike as :math:`B` and
+        :math:`-B` have the same law. For Hall-Wellner it is in closed form
+        up to one integral (``_hall_wellner_stays_below``), :math:`1 -
+        e^{-2c^2}` over the whole range; for the equal precision band the
+        density is propagated on a grid as above
+        (``_equal_precision_stays_below``).
+
         The value depends on nothing else, and is kept for the last 256
-        ``(a_l, a_u, alpha_ci, standardized)`` asked for: a model's
-        further bands at the same level reuse it (#590).
+        ``(a_l, a_u, alpha_ci, standardized, two_sided)`` asked for: a
+        model's further bands at the same level reuse it (#590).
         """
         if not 0 < 1 - alpha_ci < 1:
             raise alpha_ci_error(alpha_ci)
+        if not two_sided:
+            return _one_sided_critical_value(
+                float(a_l), float(a_u), float(alpha_ci), bool(standardized)
+            )
         return _critical_value(
             float(a_l), float(a_u), float(alpha_ci), bool(standardized)
         )
@@ -292,9 +449,12 @@ class BandsMixin:
         bound_type: str = "arcsine",
         alpha_ci: float = 0.05,
         x_range: tuple[float, float] | None = None,
+        on: str = "sf",
+        bound: str = "two-sided",
     ) -> npt.NDArray:
         r"""
-        Simultaneous confidence band of the survival function.
+        Simultaneous confidence band of the survival function, or of the
+        failure probability or the cumulative hazard.
 
         The pointwise bounds from ``cb()`` cover the true value of the
         survival function at each single time with probability
@@ -312,10 +472,25 @@ class BandsMixin:
         - "hall-wellner": width proportional to
           :math:`(1 + n\sigma^2(t))/\sqrt{n}`; tends to be relatively
           wider in the middle of the curve.
-        - "nair" (equal precision): width proportional to the pointwise
-          standard error, i.e. the band is the pointwise interval
-          scaled by a larger critical value, so its width follows the
-          pointwise bounds everywhere.
+        - "nair", or "equal-precision" (the same band): width
+          proportional to the pointwise standard error, i.e. the band is
+          the pointwise interval scaled by a larger critical value, so its
+          width follows the pointwise bounds everywhere.
+
+        ``bound='lower'`` or ``'upper'`` gives a one-sided band (Hall and
+        Wellner, 1980): with probability 1 - alpha_ci the whole curve lies
+        above the lower band (or below the upper one). Its critical value
+        is that of the one-sided supremum, smaller than the two-sided
+        one's, so it is not an end of the two-sided band.
+
+        ``on='ff'`` or ``'Hf'`` gives the band of the failure probability
+        :math:`1 - S` or of the cumulative hazard :math:`-\log S`, the
+        band of the survival function mapped through the function, which
+        keeps its simultaneous coverage. On a Nelson-Aalen model the
+        'log-log' and 'arcsine' bands on 'Hf' are Bie, Borgan and
+        Liestøl's (1987) log and arcsine-transformed bands of the
+        cumulative hazard (Klein and Moeschberger, Section 4.4, Practical
+        Note 1); their untransformed band is not offered.
 
         Critical values are those of the limiting Brownian bridge
         process over the range the band covers, computed numerically
@@ -333,12 +508,14 @@ class BandsMixin:
         boundary grows without limit as :math:`a` approaches 0 or 1, and
         near either end of the data the estimate rests on a handful of
         failures, or of items at risk, whose error is far from normal; by
-        default it covers the times with :math:`0.1 \le a \le 0.9`
-        (inside the range of Klein and Moeschberger's tables, from 0.02
-        to 0.98). Outside the band's range NaN is returned, whether or
-        not the model has bounds (``set_support``). The asymptotic theory
-        for these bands is for right censored data; for Turnbull models
-        with interval censoring prefer ``bootstrap_cb()``.
+        default it covers the times with :math:`0.1 \le a \le 0.9`, inside
+        the range of Klein and Moeschberger's Table C.3 of its critical
+        values (:math:`a_L` from 0.02, :math:`a_U` to 0.98; their Table
+        C.4 is the Hall-Wellner band's). Outside the band's range NaN is
+        returned, whether or not the model has bounds (``set_support``).
+        The asymptotic theory for these bands is for right censored data;
+        for Turnbull models with interval censoring prefer
+        ``bootstrap_cb()``.
 
         The band is applied on the arcsine-square-root scale by default
         (Klein and Moeschberger's transformed bands; Borgan and Liestøl,
@@ -357,8 +534,9 @@ class BandsMixin:
         x : array like or scalar, optional
             The values at which the band will be evaluated. Defaults to
             the observed values.
-        method : ('hall-wellner', 'nair'), str, optional
-            The type of band. Defaults to 'hall-wellner'.
+        method : ('hall-wellner', 'nair', 'equal-precision'), str, optional
+            The type of band; 'equal-precision' is another name for
+            'nair'. Defaults to 'hall-wellner'.
         bound_type : ('arcsine', 'log-log', 'plain'), str, optional
             The scale the band is applied on: 'arcsine' the
             arcsine-square-root of the survival function, 'log-log' its
@@ -375,18 +553,29 @@ class BandsMixin:
             event for the Hall-Wellner band, and to the times with
             :math:`0.1 \le a \le 0.9` (see above) for the equal precision
             band.
+        on : ('sf', 'ff', 'Hf'), str, optional
+            The function the band is on ('R' and 'F' are aliases of 'sf'
+            and 'ff'). 'Hf' does not take ``bound_type='plain'``. Defaults
+            to 'sf'.
+        bound : ('two-sided', 'lower', 'upper'), str, optional
+            The two-sided band, or a one-sided band. Defaults to
+            'two-sided'.
 
         Returns
         -------
 
         band : numpy array
             Array of shape (len(x), 2) with the ``[lower, upper]`` band
-            values for the survival function at each x, NaN outside the
-            band's range.
+            values for the ``on`` function at each x, or of shape
+            (len(x),) for a one-sided band, NaN outside the band's range.
 
         Raises
         ------
 
+        ValueError
+            If ``on`` is not one of the values above, or is 'Hf' with
+            ``bound_type='plain'``, or ``bound`` is not one of the values
+            above.
         ValueError
             If no value in the band's range has a positive, finite
             variance with an estimate strictly between 0 and 1 (e.g. no
@@ -405,9 +594,19 @@ class BandsMixin:
         >>> model.cb([4, 6]).round(4)
         array([[0.1802, 0.8441],
                [0.063 , 0.7242]])
+        >>> model.band([4, 6], bound="lower").round(4)
+        array([0.156 , 0.0171])
+        >>> model.band([4, 6], on="Hf", bound_type="log-log").round(4)
+        array([[0.1075, 2.7014],
+               [0.1911, 4.6669]])
 
         References
         ----------
+
+        Bie, O., Borgan, Ø. and Liestøl, K. (1987), "Confidence intervals
+        and confidence bands for the cumulative hazard rate function and
+        their small sample properties", Scandinavian Journal of Statistics
+        14, 221-233.
 
         Borgan, Ø. and Liestøl, K. (1990), "A note on confidence intervals
         and bands for the survival function based on transformations",
@@ -421,7 +620,10 @@ class BandsMixin:
         265-275.
 
         Klein, J. P. and Moeschberger, M. L. (2003), "Survival
-        Analysis", 2nd ed., Section 4.4.
+        Analysis", 2nd ed., Section 4.4 and Tables C.3 and C.4.
+
+        Slepian, D. (1962), "The one-sided barrier problem for Gaussian
+        noise", Bell System Technical Journal 41, 463-501.
         """
         if getattr(self, "weighted", False):
             from surpyval.utils.weights import refuse_weighted
@@ -440,7 +642,7 @@ class BandsMixin:
             self,
             "band",
             method,
-            ("hall-wellner", "nair"),
+            ("hall-wellner", "nair", "equal-precision"),
             wald=(
                 _band + "method is the kind of band ('hall-wellner' or "
                 "'nair'), each a normal-approximation band",
@@ -450,8 +652,28 @@ class BandsMixin:
             lr=NO_LIKELIHOOD,
             bootstrap=_band + "bootstrap is not built",
         )
+        if method == "equal-precision":
+            method = "nair"
         bound_type = self._scale_name("band", bound_type)
         check_option("bound_type", bound_type, ("arcsine", "log-log", "plain"))
+        check_option(
+            "on",
+            on,
+            _BAND_ON,
+            "A band is not available on the density or the hazard rate "
+            "('df', 'hf').",
+        )
+        check_option("bound", bound, BOUNDS)
+        if on == "Hf" and bound_type == "plain":
+            raise ValueError(
+                "bound_type='plain' is not offered with on='Hf': the band "
+                "on Hf is -log of the band on sf, and -log of the plain "
+                "band is not the linear band of H (Klein and Moeschberger "
+                "(4.3.4)), which is not built (Bie, Borgan and Liestol, "
+                "1987, found it poor in small samples). Use "
+                "bound_type='arcsine' (the default) or 'log-log', their "
+                "arcsine and log-transformed bands of H."
+            )
         if getattr(self, "greenwood", None) is None:
             raise ValueError(
                 "Model has no variance estimate so confidence bands "
@@ -503,7 +725,11 @@ class BandsMixin:
             a_u = a[valid].max()
 
             crit = self._band_critical_value(
-                a_l, a_u, alpha_ci, standardized=(method == "nair")
+                a_l,
+                a_u,
+                alpha_ci,
+                standardized=(method == "nair"),
+                two_sided=(bound == "two-sided"),
             )
 
             if method == "nair":
@@ -547,6 +773,21 @@ class BandsMixin:
                 outside |= (x < t_l) | (x > t_u)
             out[outside] = np.nan
 
+            # A band on S is a band on any monotone function of it, with
+            # the same coverage: F = 1 - S, and H = -log S (Bie, Borgan
+            # and Liestol, 1987: the log(-log) band of S is their
+            # log-transformed band of H, the arcsine band their arcsine
+            # one). Both decrease in S, so the ends swap.
+            if on in ("ff", "F"):
+                out = 1.0 - out[:, ::-1]
+            elif on == "Hf":
+                # 0.0 - log: -log(1) is -0.0 (#746).
+                out = 0.0 - np.log(out[:, ::-1])
+
+        if bound == "lower":
+            return out[:, 0]
+        if bound == "upper":
+            return out[:, 1]
         return out
 
     @staticmethod

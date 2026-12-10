@@ -475,3 +475,372 @@ def test_590_band_search_evaluates_each_value_once(monkeypatch, standardized):
     assert np.isfinite(crit)
     assert len(calls) > 3
     assert len(set(calls)) == len(calls)
+
+
+# ---------------------------------------------------------------------------
+# #1640: the one-sided bands, the bands on ff and Hf, and 'equal-precision'.
+# ---------------------------------------------------------------------------
+
+# Klein and Moeschberger (2003), Appendix C, as printed: Table C.3, the
+# equal precision band's c_alpha(a_L, a_U), and Table C.4, the
+# Hall-Wellner band's k_alpha(a_L, a_U); alpha 0.10, 0.05, 0.01.
+KM_TABLE_C3 = {
+    (0.1, 0.6): (2.5965, 2.8826, 3.4418),
+    (0.1, 0.9): (2.7844, 3.0542, 3.5881),
+    (0.2, 0.8): (2.6186, 2.9029, 3.4593),
+    (0.02, 0.98): (2.9919, 3.2428, 3.7481),
+}
+KM_TABLE_C4 = {
+    (0.1, 0.6): (1.1812, 1.3211, 1.5996),
+    (0.1, 0.9): (1.2238, 1.3581, 1.6276),
+    (0.2, 0.8): (1.2192, 1.3554, 1.6268),
+    (0.0, 1.0): (1.2239, 1.3581, 1.6276),
+}
+KM_ALPHAS = (0.10, 0.05, 0.01)
+
+
+@pytest.mark.parametrize("a_range", list(KM_TABLE_C4))
+def test_hall_wellner_critical_values_are_klein_and_moeschberger_c4(a_range):
+    for alpha, k in zip(KM_ALPHAS, KM_TABLE_C4[a_range]):
+        cv = NonParametric._band_critical_value(*a_range, alpha, False)
+        assert cv == pytest.approx(k, abs=1e-4)
+
+
+@pytest.mark.parametrize("a_range", list(KM_TABLE_C3))
+def test_equal_precision_critical_values_against_klein_and_moeschberger_c3(
+    a_range,
+):
+    # The computed values are within 0.4% of Table C.3, not to its four
+    # decimals: (0.02, 0.98) at 0.10 is 2.9801 against the table's 2.9919,
+    # and at 0.05 3.2355 against 3.2428. The table is taken as the one in
+    # error: a second, independent computation (the standardized bridge as
+    # an Ornstein-Uhlenbeck process in log t, on a grid with Richardson
+    # extrapolation) gives 3.23543 and puts P(inside) at the table's
+    # 3.2428 at 0.95105; the exact Monte Carlo of the calibration study's
+    # design (10^6 paths, se 0.0002) gives 0.9503 at 3.2355 and 0.9509 at
+    # 3.2428; and the Hall-Wellner values, by the same code, are Table C.4
+    # to its four decimals (the test above).
+    for alpha, c in zip(KM_ALPHAS, KM_TABLE_C3[a_range]):
+        cv = NonParametric._band_critical_value(*a_range, alpha, True)
+        assert cv == pytest.approx(c, rel=4e-3)
+
+
+@pytest.mark.parametrize("alpha", [0.01, 0.05, 0.2, 0.7])
+def test_one_sided_hall_wellner_over_the_whole_range_is_closed_form(alpha):
+    # P(sup B <= c) = 1 - exp(-2 c^2) over [0, 1].
+    cv = NonParametric._band_critical_value(0.0, 1.0, alpha, False, False)
+    assert cv == pytest.approx(np.sqrt(np.log(1 / alpha) / 2), rel=1e-10)
+
+
+@pytest.mark.parametrize("a_range", [(0.1, 0.9), (0.3, 0.31), (0.02, 0.98)])
+def test_one_sided_equal_precision_at_level_zero_is_slepian(a_range):
+    # The standardized bridge is a stationary Ornstein-Uhlenbeck process
+    # in log t, t = a / (1 - a), whose chance of staying below 0 is
+    # arcsin(sqrt(t_L / t_U)) / pi (Slepian, 1962): at that level the
+    # critical value is 0.
+    t_l, t_u = (a / (1 - a) for a in a_range)
+    p = np.arcsin(np.sqrt(t_l / t_u)) / np.pi
+    cv = NonParametric._band_critical_value(*a_range, 1 - p, True, False)
+    # (P to about 3e-10, so c to 1e-7 where P's slope is smallest.)
+    assert cv == pytest.approx(0.0, abs=1e-7)
+
+
+def test_one_sided_critical_values_at_a_single_point():
+    z = norm.ppf(0.95)
+    hw = NonParametric._band_critical_value(0.3, 0.3, 0.05, False, False)
+    assert hw == pytest.approx(z * np.sqrt(0.3 * 0.7), rel=1e-12)
+    ep = NonParametric._band_critical_value(0.3, 0.3, 0.05, True, False)
+    assert ep == pytest.approx(z, rel=1e-12)
+
+
+@pytest.mark.parametrize("standardized", [False, True])
+@pytest.mark.parametrize("a_range", [(0.1, 0.6), (0.1, 0.9), (0.2, 0.8)])
+def test_one_sided_critical_value_is_between_two_sided_ones(
+    a_range, standardized
+):
+    # P(sup |B| > c) is at most 2 P(sup B > c) and at least P(sup B > c),
+    # so c_1(alpha) lies between c_2(2 alpha) and c_2(alpha); the gap to
+    # c_2(2 alpha) is the chance of crossing both sides, which is tiny at
+    # these levels. Checked against Table C.4 too (k_.10, four decimals).
+    one = NonParametric._band_critical_value(
+        *a_range, 0.05, standardized, False
+    )
+    two_10 = NonParametric._band_critical_value(*a_range, 0.1, standardized)
+    two_05 = NonParametric._band_critical_value(*a_range, 0.05, standardized)
+    assert two_10 - 1e-7 <= one < two_05
+    assert one == pytest.approx(two_10, rel=5e-4)
+    if not standardized:
+        assert one == pytest.approx(KM_TABLE_C4[a_range][0], abs=1e-4)
+
+
+def _klein_moeschberger_all_group():
+    # Klein and Moeschberger's Example 4.2: the disease-free survival of
+    # the 38 ALL patients (their Table 4.3). The censored times are those
+    # of the bmt data; at the times below only their places between the
+    # events matter, which Table 4.3's risk sets fix.
+    events = [1, 55, 74, 86, 104, 107, 109, 110, 122, 122, 129, 172, 192]
+    events += [194, 230, 276, 332, 383, 418, 466, 487, 526, 609, 662]
+    censored = [226, 530, 996, 1111, 1167, 1182, 1199, 1330, 1377, 1433]
+    censored += [1462, 1496, 1602, 2081]
+    x = np.r_[events, censored]
+    c = np.r_[np.zeros(len(events)), np.ones(len(censored))]
+    return sp.KaplanMeier.fit(x, c=c)
+
+
+KM_TIMES = [100, 104, 107, 109, 110, 122, 129, 172, 192, 194, 230, 276]
+KM_TIMES += [332, 383, 418, 466, 487, 526, 600]
+# Their Table 4.5 (equal precision, c_.05(0.1, 0.6) = 2.8826) and Table 4.6
+# (Hall-Wellner, k_.05(0.1, 0.6) = 1.3211): the linear, log-transformed and
+# arcsine-transformed 95% bands over 100 <= t <= 600, as printed (the
+# linear upper end cut at 1).
+KM_TABLE_4_5 = {
+    "plain": [
+        (0.7511, 1.0000),
+        (0.7104, 1.0000),
+        (0.6715, 1.0000),
+        (0.6345, 0.9971),
+        (0.5990, 0.9800),
+        (0.5310, 0.9426),
+        (0.4983, 0.9227),
+        (0.4669, 0.9015),
+        (0.4359, 0.8799),
+        (0.4059, 0.8573),
+        (0.3749, 0.8333),
+        (0.3447, 0.8087),
+        (0.3151, 0.7833),
+        (0.2862, 0.7572),
+        (0.2582, 0.7304),
+        (0.2310, 0.7026),
+        (0.2045, 0.6743),
+        (0.1787, 0.6451),
+        (0.1787, 0.6451),
+    ],
+    "log-log": [
+        (0.6246, 0.9740),
+        (0.5992, 0.9619),
+        (0.5719, 0.9485),
+        (0.5452, 0.9339),
+        (0.5188, 0.9184),
+        (0.4666, 0.8848),
+        (0.4410, 0.8670),
+        (0.4162, 0.8485),
+        (0.3917, 0.8294),
+        (0.3678, 0.8097),
+        (0.3431, 0.7886),
+        (0.3187, 0.7672),
+        (0.2951, 0.7451),
+        (0.2719, 0.7224),
+        (0.2496, 0.6993),
+        (0.2280, 0.6753),
+        (0.2069, 0.6510),
+        (0.1865, 0.6259),
+        (0.1865, 0.6259),
+    ],
+    "arcsine": [
+        (0.7139, 0.9907),
+        (0.6766, 0.9812),
+        (0.6408, 0.9698),
+        (0.6071, 0.9567),
+        (0.5748, 0.9421),
+        (0.5130, 0.9098),
+        (0.4834, 0.8924),
+        (0.4549, 0.8739),
+        (0.4270, 0.8549),
+        (0.3999, 0.8350),
+        (0.3720, 0.8137),
+        (0.3448, 0.7920),
+        (0.3183, 0.7694),
+        (0.2925, 0.7462),
+        (0.2675, 0.7223),
+        (0.2433, 0.6976),
+        (0.2198, 0.6723),
+        (0.1970, 0.6462),
+        (0.1970, 0.6462),
+    ],
+}
+KM_TABLE_4_6 = {
+    "plain": [
+        (0.6804, 1.0000),
+        (0.6541, 1.0000),
+        (0.6277, 1.0000),
+        (0.6015, 1.0000),
+        (0.5752, 1.0000),
+        (0.5225, 0.9511),
+        (0.4961, 0.9249),
+        (0.4699, 0.8985),
+        (0.4435, 0.8723),
+        (0.4172, 0.8460),
+        (0.3894, 0.8188),
+        (0.3616, 0.7918),
+        (0.3337, 0.7647),
+        (0.3057, 0.7377),
+        (0.2779, 0.7107),
+        (0.2500, 0.6836),
+        (0.2221, 0.6567),
+        (0.1942, 0.6296),
+        (0.1942, 0.6296),
+    ],
+    "log-log": [
+        (0.3837, 0.9872),
+        (0.4445, 0.9757),
+        (0.4696, 0.9617),
+        (0.4771, 0.9455),
+        (0.4747, 0.9278),
+        (0.4532, 0.8888),
+        (0.4377, 0.8682),
+        (0.4205, 0.8468),
+        (0.4018, 0.8251),
+        (0.3822, 0.8029),
+        (0.3606, 0.7796),
+        (0.3383, 0.7561),
+        (0.3156, 0.7324),
+        (0.2925, 0.7087),
+        (0.2694, 0.6849),
+        (0.2462, 0.6609),
+        (0.2230, 0.6372),
+        (0.2000, 0.6133),
+        (0.2000, 0.6133),
+    ],
+    "arcsine": [
+        (0.6050, 1.0000),
+        (0.5966, 0.9971),
+        (0.5824, 0.9869),
+        (0.5652, 0.9723),
+        (0.5459, 0.9550),
+        (0.5034, 0.9152),
+        (0.4810, 0.8939),
+        (0.4582, 0.8718),
+        (0.4349, 0.8492),
+        (0.4114, 0.8262),
+        (0.3864, 0.8021),
+        (0.3612, 0.7779),
+        (0.3359, 0.7535),
+        (0.3104, 0.7290),
+        (0.2851, 0.7046),
+        (0.2599, 0.6799),
+        (0.2347, 0.6555),
+        (0.2097, 0.6310),
+        (0.2097, 0.6310),
+    ],
+}
+
+
+@pytest.mark.parametrize("bound_type", ["plain", "log-log", "arcsine"])
+@pytest.mark.parametrize(
+    "method, crit, table",
+    [("nair", 2.8826, KM_TABLE_4_5), ("hall-wellner", 1.3211, KM_TABLE_4_6)],
+)
+def test_band_reproduces_klein_and_moeschberger_example_4_2(
+    monkeypatch, method, crit, table, bound_type
+):
+    # Their bands use the critical value of (a_L, a_U) rounded to the
+    # table's (0.1, 0.6); ours is of the range's own (0.105, 0.594). With
+    # theirs, the bands are theirs to the rounding of the printed sigma^2
+    # (about 3e-4).
+    model = _klein_moeschberger_all_group()
+    asked = []
+
+    def theirs(a_l, a_u, alpha_ci, standardized, two_sided=True):
+        asked.append((a_l, a_u, alpha_ci, standardized, two_sided))
+        return crit
+
+    monkeypatch.setattr(
+        NonParametric, "_band_critical_value", staticmethod(theirs)
+    )
+    band = model.band(
+        KM_TIMES, method=method, bound_type=bound_type, x_range=(100, 600)
+    )
+    a_l, a_u, alpha_ci, standardized, two_sided = asked[0]
+    assert (round(a_l, 1), round(a_u, 1)) == (0.1, 0.6)
+    assert (alpha_ci, standardized, two_sided) == (0.05, method == "nair", 1)
+    np.testing.assert_allclose(
+        np.minimum(band, 1.0), table[bound_type], atol=4e-4
+    )
+
+
+def test_band_of_klein_and_moeschberger_example_4_2_by_its_own_range():
+    # Unpatched, the band takes the critical value of its own range,
+    # (0.105, 0.594), inside the table's (0.1, 0.6): a smaller value, so a
+    # band inside theirs.
+    model = _klein_moeschberger_all_group()
+    for method, table in (
+        ("hall-wellner", KM_TABLE_4_6),
+        ("nair", KM_TABLE_4_5),
+    ):
+        band = model.band(KM_TIMES, method=method, x_range=(100, 600))
+        want = np.asarray(table["arcsine"])
+        assert np.all(band[:, 0] >= want[:, 0] - 4e-4)
+        assert np.all(band[:, 1] <= want[:, 1] + 4e-4)
+
+
+@pytest.mark.parametrize("method", ["hall-wellner", "nair"])
+@pytest.mark.parametrize("bound_type", ["arcsine", "log-log", "plain"])
+def test_one_sided_band_is_the_two_sided_band_with_the_one_sided_value(
+    method, bound_type
+):
+    model = _klein_moeschberger_all_group()
+    kw = dict(method=method, bound_type=bound_type, x_range=(100, 600))
+    lower = model.band(KM_TIMES, bound="lower", **kw)
+    upper = model.band(KM_TIMES, bound="upper", **kw)
+    two = model.band(KM_TIMES, **kw)
+    two_10 = model.band(KM_TIMES, alpha_ci=0.1, **kw)
+    assert lower.shape == upper.shape == (len(KM_TIMES),)
+    # Inside the two-sided band at 0.05, and outside it at 0.10 (or on
+    # it: the two values differ by the chance of crossing both sides).
+    assert np.all(lower >= two[:, 0]) and np.all(upper <= two[:, 1])
+    assert np.all(lower <= two_10[:, 0] + 1e-6)
+    assert np.all(upper >= two_10[:, 1] - 1e-6)
+
+
+@pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
+@pytest.mark.parametrize("bound_type", ["arcsine", "log-log"])
+def test_band_on_ff_and_Hf_is_the_sf_band_mapped(bound, bound_type):
+    model = _klein_moeschberger_all_group()
+    sf = model.band(KM_TIMES, bound_type=bound_type)
+    other = {"lower": "upper", "upper": "lower"}.get(bound, bound)
+    sf_side = model.band(KM_TIMES, bound_type=bound_type, bound=other)
+    for on, g in (("ff", lambda s: 1 - s), ("Hf", lambda s: -np.log(s))):
+        got = model.band(KM_TIMES, bound_type=bound_type, on=on, bound=bound)
+        want = g(sf[:, ::-1]) if bound == "two-sided" else g(sf_side)
+        np.testing.assert_allclose(got, want, rtol=1e-14)
+    np.testing.assert_array_equal(
+        model.band(KM_TIMES, on="F", bound=bound),
+        model.band(KM_TIMES, on="ff", bound=bound),
+    )
+
+
+def test_log_log_band_on_Hf_is_bie_borgan_and_liestol_log_band():
+    # On a Nelson-Aalen model the band of H on the log scale, H exp(+-
+    # c sigma_H / H) (Klein and Moeschberger (4.3.5) with c for z), is the
+    # log(-log) band of S mapped by -log.
+    model = sp.NelsonAalen.fit(
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], c=[0, 1, 0, 0, 1, 0, 0, 1, 0, 0]
+    )
+    band = model.band(method="nair", bound_type="log-log", on="Hf")
+    valid = np.isfinite(band[:, 0])
+    H = -np.log(model.R[valid])
+    a = model.greenwood * 10 / (1 + model.greenwood * 10)
+    crit = NonParametric._band_critical_value(
+        a[valid].min(), a[valid].max(), 0.05, True
+    )
+    phi = np.exp(crit * np.sqrt(model.greenwood[valid]) / H)
+    np.testing.assert_allclose(band[valid], np.c_[H / phi, H * phi])
+
+
+def test_band_on_Hf_refuses_the_plain_scale_naming_the_others():
+    model = _klein_moeschberger_all_group()
+    with pytest.raises(ValueError, match="bound_type='arcsine'.*'log-log'"):
+        model.band(on="Hf", bound_type="plain")
+    with pytest.raises(ValueError, match="'on'"):
+        model.band(on="hf")
+    with pytest.raises(ValueError, match="'bound'"):
+        model.band(bound="both")
+
+
+def test_equal_precision_is_nair():
+    model = _klein_moeschberger_all_group()
+    for bound in ("two-sided", "lower"):
+        np.testing.assert_array_equal(
+            model.band(KM_TIMES, method="equal-precision", bound=bound),
+            model.band(KM_TIMES, method="nair", bound=bound),
+        )

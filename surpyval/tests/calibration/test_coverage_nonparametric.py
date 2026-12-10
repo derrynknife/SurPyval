@@ -16,10 +16,17 @@ Four studies:
   the last event and on the log(-log) scale, the defaults until v0.22, the
   equal precision band covered about 0.89, at n = 100 and at n = 400,
   most of its misses at the first few event times (#390).
+- **One-sided bands** (#1640): the lower Hall-Wellner and equal precision
+  bands with their defaults, 500 samples each on the same design as the
+  two-sided bands (seeds 211 and 212): the whole true survival curve, over
+  the band's range, must lie above it. (A band on ``ff`` or ``Hf`` is the
+  band on ``sf`` mapped by a monotone function, so it covers exactly when
+  the band on ``sf`` does: no study of its own.)
 - **Band critical values**, checked against an independent Monte Carlo of
-  the limiting Brownian bridge. This is the check that sees a critical
-  value 1.5% low (coverage 94.4% for 95%), which no finite-sample coverage
-  study of practical size can: it needs a Monte Carlo error of about 0.1%.
+  the limiting Brownian bridge, two-sided and (#1640, seed 210)
+  one-sided. This is the check that sees a critical value 1.5% low
+  (coverage 94.4% for 95%), which no finite-sample coverage study of
+  practical size can: it needs a Monte Carlo error of about 0.1%.
   The Monte Carlo here is exact up to the grid's linear boundary, not a
   grid approximation of the supremum: between grid points the bridge is a
   Brownian bridge between the two values it takes there, whose probability
@@ -144,7 +151,7 @@ def test_pointwise_coverage_by_type(bound_type):
     check_coverage(lo1, np.inf, truth, 0.95, label + ", 'lower'")
 
 
-def _band_covers(model, method):
+def _band_covers(model, method, bound="two-sided"):
     """Whether the true sf lies inside the band wherever it is defined.
 
     The band is a step function, constant on ``[x_j, x_{j+1})``. The true
@@ -154,7 +161,11 @@ def _band_covers(model, method):
     the lower edge.
     """
     xs = model.x
-    band = model.band(method=method)
+    if bound == "lower":
+        lower = model.band(method=method, bound="lower")
+        band = np.c_[lower, np.where(np.isnan(lower), np.nan, np.inf)]
+    else:
+        band = model.band(method=method)
     valid = np.flatnonzero(np.isfinite(band[:, 0]))
     ends = np.append(xs[1:], xs[-1])
     lo, hi = band[valid, 0], band[valid, 1]
@@ -182,14 +193,39 @@ def test_band_coverage(method):
     )
 
 
-def _inside_probability(c, a_l, a_u, standardized, n_paths, rng):
+@pytest.mark.parametrize("method", ["hall-wellner", "nair"])
+def test_one_sided_band_coverage(method):
+    # #1640: the design fixed before its first run; 500 samples, seeds 211
+    # (Hall-Wellner) and 212 (equal precision), slack 0.015 as above.
+    rng = np.random.default_rng(212 if method == "nair" else 211)
+    reps = 500
+    hits = np.empty(reps, dtype=bool)
+    for r in range(reps):
+        x, c = _sample(rng)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sp.KaplanMeier.fit(x, c=c)
+            hits[r] = _band_covers(model, method, bound="lower")
+    check_rate(
+        hits.sum(),
+        reps,
+        0.95,
+        f"KaplanMeier band({method}, bound='lower') coverage",
+        slack=0.015,
+    )
+
+
+def _inside_probability(
+    c, a_l, a_u, standardized, n_paths, rng, two_sided=True
+):
     """P(|B(a)| <= b(a) for all a in [a_l, a_u]) for a Brownian bridge B,
     with b = c (Hall-Wellner) or c sqrt(a (1 - a)) (equal precision).
 
     Each path is simulated exactly at the grid points; its contribution is
     the probability that the bridge between consecutive points stays inside
     the (linearly interpolated) boundary, ``(1 - e^{-2(b0 - x)(b1 - y)/h})``
-    for the upper edge times the same for the lower edge.
+    for the upper edge times the same for the lower edge (the upper edge
+    alone, and no ``|.|``, for ``two_sided=False``).
     """
     if standardized:
         # Uniform in log-odds: the boundary bends most near a_l.
@@ -206,7 +242,7 @@ def _inside_probability(c, a_l, a_u, standardized, n_paths, rng):
     for start in range(0, n_paths, chunk):
         m = min(chunk, n_paths - start)
         x = rng.normal(0.0, np.sqrt(grid[0] * (1.0 - grid[0])), m)
-        w = (np.abs(x) <= bound[0]).astype(float)
+        w = ((np.abs(x) if two_sided else x) <= bound[0]).astype(float)
         for k in range(1, grid.size):
             a0, a1 = grid[k - 1], grid[k]
             h = a1 - a0
@@ -214,10 +250,14 @@ def _inside_probability(c, a_l, a_u, standardized, n_paths, rng):
             sd = np.sqrt(h * (1.0 - a1) / (1.0 - a0))
             y = mean + sd * rng.standard_normal(m)
             b0, b1 = bound[k - 1], bound[k]
-            inside = np.abs(y) <= b1
+            inside = (np.abs(y) if two_sided else y) <= b1
             with np.errstate(over="ignore", invalid="ignore"):
                 up = -np.expm1(-2.0 * (b0 - x) * (b1 - y) / h)
-                dn = -np.expm1(-2.0 * (b0 + x) * (b1 + y) / h)
+                dn = (
+                    -np.expm1(-2.0 * (b0 + x) * (b1 + y) / h)
+                    if two_sided
+                    else 1.0
+                )
             w *= np.where(inside, up * dn, 0.0)
             x = y
         out += w.sum()
@@ -250,6 +290,38 @@ def test_band_critical_value(a_l, a_u, standardized):
     # The design sees the old error: a value 1.5% low is outside tolerance.
     p_low = _inside_probability(
         0.985 * crit, a_l, a_u, standardized, n_paths, rng
+    )
+    print(f"  at 0.985 x critical value: P(inside) {p_low:.5f}")
+    assert p_low < 0.95 - tol
+
+
+@pytest.mark.parametrize(
+    "a_l, a_u, standardized",
+    [(0.05, 0.6, False), (0.05, 0.6, True), (0.2, 0.9, True)],
+)
+def test_one_sided_band_critical_value(a_l, a_u, standardized):
+    # #1640: the one-sided critical values by the same Monte Carlo, the
+    # design of the two-sided check above (200,000 paths, its tolerance,
+    # and the check that a value 1.5% low is seen), seed 210.
+    rng = np.random.default_rng(210)
+    crit = NonParametric._band_critical_value(
+        a_l, a_u, 0.05, standardized, two_sided=False
+    )
+    n_paths = 200_000
+    p = _inside_probability(
+        crit, a_l, a_u, standardized, n_paths, rng, two_sided=False
+    )
+    tol = Z_TOL * rate_se(0.95, n_paths) + 0.0005
+    line = (
+        "one-sided critical value {:.5f} on [{}, {}] ({}): P(inside) "
+        "{:.5f}".format(
+            crit, a_l, a_u, "nair" if standardized else "hall-wellner", p
+        )
+    )
+    print(line + f" (target 0.95, tolerance +/- {tol:.5f})")
+    assert abs(p - 0.95) <= tol, line
+    p_low = _inside_probability(
+        0.985 * crit, a_l, a_u, standardized, n_paths, rng, two_sided=False
     )
     print(f"  at 0.985 x critical value: P(inside) {p_low:.5f}")
     assert p_low < 0.95 - tol
