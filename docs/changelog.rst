@@ -219,7 +219,11 @@ v0.33 (unreleased)
   falls to 0 there, so ``hf`` is ``inf`` at that time), the last finite
   jump where they end censored. ``CoxNPMLE``'s ``hf`` at ``x = inf`` is
   still the jump of an atom ending there, as its ``Hf(inf)`` is ``inf``
-  (#1626).
+  (#1626). Inside the data their ``hf`` and ``df`` are now formed without
+  cancellation (``IntervalCoxPH``'s as the jump times the risk, the NPMLE
+  route's all-cause ``hf`` as the jump of the causes' summed cumulative
+  hazards), the same to rounding, and no longer ``nan`` for a row whose
+  risk is so high that its survival underflows to 0.
 - ``qf_tvc`` along a ``CovariatePath`` stopped its root-finder once the
   cumulative hazard was within ``4e-10`` of the target, relatively, so
   answers missed the documented ``1e-10`` by up to four times (#1509).

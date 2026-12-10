@@ -229,9 +229,11 @@ def test_outside_the_data(case):
         else:
             assert np.all(np.isnan(v[1:])), f"{label} after the data: {v}"
     if case.name in HF_ZERO_AFTER:
-        h = _values(case, model, "hf", after, None)
-        assert not np.isnan(h[0]), f"hf at the last time: {h[0]}"
-        assert np.all(h[1:] == 0), f"hf after the data: {h}"
+        for event in (None, *(case.events or ())):
+            h = _values(case, model, "hf", after, event)
+            label = "hf" if event is None else f"hf[{event}]"
+            assert not np.isnan(h[0]), f"{label} at the last time: {h[0]}"
+            assert np.all(h[1:] == 0), f"{label} after the data: {h}"
 
 
 def _looks_data_bounded(case):

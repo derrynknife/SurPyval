@@ -891,10 +891,18 @@ class CoxNPMLEModel(
                 "ff": 1.0 - S_tab,
                 "Hf": _neglog(S_tab),
             }[what if what in ("sf", "ff", "Hf") else "sf"]
-            if what in ("hf", "df"):
-                base = S_tab if what == "df" else _neglog(S_tab)
-                prev = np.concatenate([base[:, :1], base[:, :-1]], axis=1)
-                vals = prev - base if what == "df" else base - prev
+            if what == "df":
+                prev = np.concatenate([S_tab[:, :1], S_tab[:, :-1]], axis=1)
+                vals = prev - S_tab
+            elif what == "hf":
+                # The jumps of the causes' summed cumulative hazards, which
+                # stay finite where S has underflowed to 0 (a difference of
+                # -log S is inf - inf there). S is 0 after the last atom,
+                # as atom_masses has it, so the sum is inf there.
+                H_all = H.sum(axis=1)
+                H_all[:, -1] = np.inf
+                jumps = np.diff(H_all[:, order], prepend=0.0)
+                vals = np.concatenate([np.zeros_like(jumps[:, :1]), jumps], 1)
         else:
             Hk = tab
             if what in ("sf", "ff", "df"):

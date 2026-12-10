@@ -554,3 +554,15 @@ def test_issue_1626_hf_is_zero_after_a_last_censoring(event):
         assert m.Hf(np.inf, [0.0]) == np.inf
         assert m.hf(np.inf, [0.0]) == np.inf
     assert np.isnan(m.hf(np.nan, [0.0], event))
+
+
+def test_issue_1626_hf_of_a_high_risk_row_is_finite_and_zero_after():
+    # A row whose survival underflows to 0 before the last atom: hf was a
+    # difference of -log S, inf - inf (nan), there and after the data.
+    m = _issue_1626_fit()
+    z = [600.0 / float(m.betas[0][0])]  # a risk of e^600, finite
+    ends = np.sort(m.right)
+    assert m.sf(ends[-2], z) == 0.0
+    h = m.hf(ends[-3:], z)
+    assert not np.isnan(h).any()
+    np.testing.assert_array_equal(m.hf([ends[-1] + 1, 100.0], z), 0.0)
