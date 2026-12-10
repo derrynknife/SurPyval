@@ -267,8 +267,9 @@ def attach_probability_covariance(model: Parametric, index: int) -> None:
     model._covariance = cov
 
 
-#: The ways ``param_cb`` bounds a probability from its counts; the first
-#: is the default.
+#: The ways ``param_cb`` bounds a probability from its counts; the first,
+#: ``"exact"`` (Clopper-Pearson), is the default, and the bound kind
+#: ``"exact"`` of :func:`~surpyval.utils.validation.check_bound_method`.
 PROBABILITY_CB_METHODS = ("exact", "wald", "lr", "jeffreys")
 
 

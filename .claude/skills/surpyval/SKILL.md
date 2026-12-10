@@ -191,7 +191,7 @@ result.p_value, result.direction, result.trend
 crow.trend_test()                # the same test on a fitted model
 
 # instantaneous MTBF (1 / iif) and its 80% lower bound (delta method);
-# method="crow" gives Crow's exact bound on the demonstrated MTBF
+# method="exact" gives Crow's exact bound on the demonstrated MTBF
 crow.mtbf(40.0), crow.mtbf_cb(40.0, alpha_ci=0.2, bound="lower")
 ```
 
@@ -201,7 +201,7 @@ or `"decreasing"` only when `p_value < alpha_ci`, otherwise `"none"`;
 standalone tests take each system's start as `tl=`, and a fitted model's
 `trend_test()` uses the `tl` it was fitted with. `iif_cb` / `mtbf_cb` bound the
 intensity and the instantaneous MTBF (`mtbf_cb` flips the sides for you);
-`method="crow"` needs a time-terminated test (all systems watched from 0 to the
+`method="exact"` needs a time-terminated test (all systems watched from 0 to the
 same T) or one failure-terminated system, at x = T.
 
 Renewal / imperfect-repair models: `GeneralizedRenewal`,

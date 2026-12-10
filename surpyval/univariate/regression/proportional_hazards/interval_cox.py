@@ -1025,7 +1025,7 @@ class IntervalCoxPHModel(
                 )
             )
         check_option("bound", bound, BOUNDS)
-        method = bound_method(method)
+        method = bound_method(self, "param_cb", method)
         if method == "lr":
             return profile_interval(self._lr_region(), name, alpha_ci, bound)
         idx = names.index(name)

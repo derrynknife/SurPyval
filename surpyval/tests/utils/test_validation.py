@@ -515,15 +515,45 @@ def test_check_bound_method_takes_a_reason_and_an_alternative():
     )
 
 
-@pytest.mark.parametrize("value", ["exact", "", 1, ["wald"]])
+@pytest.mark.parametrize("value", ["no-such", "crow", "", 1, ["wald"]])
 def test_check_bound_method_refuses_any_other_value(value):
-    # Not a kind of bound: the three kinds, and those this method offers.
+    # Not a kind of bound: the four kinds, and those this method offers.
     message = _refusal("M", "cb", value, ("wald", "lr"), bootstrap="y")
     assert message == (
         f"'method' must be one of 'wald' or 'lr'; got {value!r}. A bound "
-        "is 'wald', 'lr' or 'bootstrap' (None is the default, and case "
-        "does not matter); M.cb offers 'wald' and 'lr'."
+        "is 'wald', 'lr', 'bootstrap' or 'exact' (None is the default, and "
+        "case does not matter); M.cb offers 'wald' and 'lr'."
     )
+
+
+def test_check_bound_method_exact_is_a_kind():
+    # 'exact' (a closed-form interval) is the fourth kind: refused by
+    # name where it is not offered, with the reason given or the default
+    # one, and read by the one rule where it is.
+    assert _refusal("M", "cb", "exact") == (
+        "'method' must be 'wald'; got 'exact'. M.cb has no exact bound: no "
+        "closed-form (exact) interval is built for it. Use method='wald' "
+        "(the default)."
+    )
+    message = _refusal(
+        "M", "cb", "Exact", exact=("it is a count", "method='jeffreys'")
+    )
+    assert message.endswith(
+        "M.cb has no exact bound: it is a count. Use method='jeffreys'."
+    )
+    offered = ("exact", "wald", "lr", "jeffreys")
+    for given in (None, "exact", "EXACT", "Exact"):
+        assert check_bound_method("M", "cb", given, offered) == "exact"
+
+
+def test_check_bound_method_reads_an_offered_alias_of_lr():
+    # A method that spells the likelihood ratio its own way takes 'lr'
+    # and the other aliases as that spelling.
+    offered = ("likelihood-ratio",)
+    for given in (None, "lr", "LR", "profile", "likelihood-ratio"):
+        assert check_bound_method("M", "", given, offered) == (
+            "likelihood-ratio"
+        )
 
 
 def test_check_bound_method_every_refusal_names_method_and_what_to_use():

@@ -501,8 +501,8 @@ class CopulaModel(
         margins : bool, optional
             Include the margins' parameters. Default ``False``.
         method : str, optional
-            ``None`` (the default), the covariance of the fit as above, or
-            ``"bootstrap"``.
+            ``"wald"`` (the default, ``None``), the covariance of the fit
+            as above, or ``"bootstrap"``.
         n_boot : int, optional
             The number of bootstrap resamples. Default 200.
         random_state : int or numpy Generator, optional
@@ -523,13 +523,14 @@ class CopulaModel(
         >>> model.covariance(margins=True).shape
         (5, 5)
         """
-        if method is not None:
-            check_option(
-                "method",
-                method,
-                ("bootstrap",),
-                "Leave it out (None) for the covariance of the fit itself.",
-            )
+        method = check_bound_method(
+            self,
+            "covariance",
+            method,
+            ("wald", "bootstrap"),
+            lr="a likelihood-ratio search gives an interval, not a covariance",
+            exact="no closed-form (exact) covariance exists for a copula fit",
+        )
         n_cop = len(self.parameter_names)
         if method == "bootstrap":
             cov = self._refits(n_boot, random_state).covariance()
@@ -781,6 +782,11 @@ class CopulaModel(
             _CB_METHODS,
             lr=(
                 ("a likelihood-ratio search is not built for it", _BOOT)
+                if stepped
+                else None
+            ),
+            exact=(
+                ("no closed-form (exact) interval is built for it", _BOOT)
                 if stepped
                 else None
             ),

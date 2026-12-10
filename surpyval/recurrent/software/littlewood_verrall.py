@@ -855,6 +855,10 @@ class LittlewoodVerrallModel(SerialisableMixin):
                 "a bootstrap is not built for it",
                 "method='wald', or method='lr' for alpha (its default)",
             ),
+            exact=(
+                "no closed-form (exact) interval is built for it",
+                "method='wald', or method='lr' for alpha (its default)",
+            ),
         )
         if chosen == "lr":
             if name != "alpha":

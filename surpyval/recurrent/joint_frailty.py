@@ -2431,7 +2431,7 @@ class JointFrailtyModel(
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = check_bound_method(self, "param_cb", method, ("wald", "lr"))
-        if not is_lr(method):
+        if not is_lr(self, "param_cb", method):
             names = self.parameter_names
             if name not in names:
                 raise ValueError(

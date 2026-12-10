@@ -63,10 +63,9 @@ from surpyval.utils.no_maximum import (
     warn_bootstrap_refits,
 )
 from surpyval.utils.rng import as_generator
-from surpyval.utils.validation import check_option
+from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
-from ._likelihood_ratio import LR_NAMES
 from ._prediction import times_at_hazard
 
 #: What a refit that raises is counted as failing with.
@@ -78,26 +77,12 @@ REFIT_ERRORS = (
 )
 
 
-def bound_method(method: str | None) -> str:
-    """The bound ``method`` asks for: ``"wald"``, ``"lr"`` (or one of
-    its aliases) or ``"bootstrap"``; anything else is refused. Case does
-    not matter, and ``None`` is the default, ``"wald"``, as for the
-    univariate models (#655)."""
-    if method is None:
-        return "wald"
-    m = str(method).lower()
-    if m in LR_NAMES:
-        return "lr"
-    if m in ("wald", "bootstrap"):
-        return m
-    check_option(
-        "method",
-        method,
-        ("wald", "lr", "bootstrap"),
-        "Case does not matter, and 'likelihood', 'likelihood-ratio' and "
-        "'profile' also mean 'lr'.",
-    )
-    return m  # pragma: no cover (check_option raised)
+def bound_method(owner: Any, name: str, method: str | None) -> str:
+    """The bound ``method`` asks ``owner``'s bound method ``name`` for:
+    ``"wald"`` (the default, ``None``, #655), ``"lr"`` (or one of its
+    aliases) or ``"bootstrap"``, read and refused by
+    :func:`~surpyval.utils.validation.check_bound_method`."""
+    return check_bound_method(owner, name, method, ("wald", "lr", "bootstrap"))
 
 
 def check_n_boot(n_boot: Any) -> int:

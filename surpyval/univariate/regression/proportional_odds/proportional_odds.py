@@ -1109,7 +1109,7 @@ class ProportionalOddsModel(
 
         # No bound of either kind on a penalised estimate.
         self._refuse_if_penalised()
-        lr = is_lr(method)
+        lr = is_lr(self, "param_cb", method)
         names = self.parameter_names
         if name not in names:
             raise ValueError(

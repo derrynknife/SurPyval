@@ -198,6 +198,34 @@ v0.33 (unreleased)
 - Gray's test (``gray_test``) still refuses delayed entry; its message
   now names ``FineGray.fit(..., tl=)`` with the groups as covariates,
   beside the cause-specific log-rank test.
+- ``method="exact"`` is a kind of bound beside ``"wald"``, ``"lr"`` and
+  ``"bootstrap"``: a closed-form interval that holds its level without a
+  large-sample approximation. The probability models' Clopper-Pearson
+  bounds (``param_cb``) and the growth models' Crow bounds (``mtbf_cb``
+  and ``iif_cb`` of ``CrowAMSAA`` and ``CauseSpecificNHPP``) are it;
+  every other bound method refuses it by name, saying why and what to
+  use. The parametric models' ``param_cb``, ``cb``, ``cs_cb``,
+  ``quantile_cb``, ``mean_cb``, ``mrl_cb`` and ``rmst_cb``, the
+  regressions' bounds, ``CopulaModel.covariance`` and
+  ``intervention_test`` now read and refuse ``method`` by the one rule
+  of the other bound methods: any case, ``None`` the default, the
+  refusal naming the model, the method, why and what to use (before, an
+  unknown ``method`` there got only the list of values).
+  ``CopulaModel.covariance`` takes ``method="wald"`` for its default, and
+  ``intervention_test``'s ``method`` takes any case and ``"lr"`` for
+  ``"likelihood-ratio"``. An empty string or ``False`` as ``method`` on
+  the parametric models' bounds, read as ``"wald"`` before, is now
+  refused as any other value that is not a kind. ``method="crow"`` on a
+  growth model other than ``CrowAMSAA`` is refused as an unknown value
+  (it was refused as Crow's bound on the wrong model). No bound's
+  numbers change.
+
+**Deprecated.**
+
+- ``method="crow"`` on ``mtbf_cb`` and ``iif_cb`` (``CrowAMSAA`` and the
+  other growth models, ``CauseSpecificNHPP``) warns with a
+  ``FutureWarning`` and is removed in v0.34: use ``method="exact"`` (the
+  same bound, Crow's).
 
 **Fixed.**
 
