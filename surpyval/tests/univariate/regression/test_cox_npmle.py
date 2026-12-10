@@ -502,3 +502,15 @@ def test_bounds():
     assert band.shape == (2, 2)
     assert np.all(band[:, 0] <= point + 1e-12)
     assert np.all(point <= band[:, 1] + 1e-12)
+
+
+def test_curve_bounds_other_than_the_bootstrap_are_refused_with_the_reason():
+    # No Wald variance of the NPMLE baseline exists in the literature this
+    # fit follows (#1641 part d): the refusal says why and what to use
+    x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5], [7, 7], [1, 4]]
+    c = [2, 2, 2, 2, 2, 0, 1, 2]
+    model = sp.CoxPH.fit(x, [0, 0, 0, 0, 1, 1, 1, 1], c=c)
+    with pytest.raises(ValueError, match=r"Huang 1996.*param_cb"):
+        model.cb(4, [0], method="wald")
+    with pytest.raises(ValueError, match=r"Banerjee 2007.*bootstrap"):
+        model.cb(4, [0], method="lr")

@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-10
 
+### No Wald bound on the CoxNPMLE curves (10 Dec 2026, #1641 part d)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `CoxNPMLEModel.cb(method="wald")` stays refused, now through `check_bound_method`, with the reason: Zeng, Mao and Lin (2016), whose method the fit follows, give a variance (by profile likelihood, Murphy and van der Vaart 2000) for the coefficients only, and with interval- or left-censored rows the NPMLE baseline converges at n^(1/3) and is not asymptotically normal at a point (Huang 1996). It names the bootstrap, `param_cb(method="wald")` and a parametric PH fit. `method="lr"` is refused too, for now: its pointwise limit is not chi-square (Banerjee 2007), left for after the shared LR engine (#1629). | maintainer (via the coordinator, 10 Dec 2026) | "Feasible means a definition exists": the literature gives no root-n variance for the NPMLE baseline. | gap (LR) |
+
 ### Six coverage shortfalls are properties of the textbook methods (10 Dec 2026)
 
 | Decision | By | Reason | Status |

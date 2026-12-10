@@ -276,6 +276,15 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``cb`` of a ``CoxPH`` full-likelihood fit (``CoxNPMLEModel``) refuses
+  ``method="wald"`` and ``method="lr"`` through the common bound check,
+  saying why: Zeng, Mao and Lin (2016) give a variance for the
+  coefficients only, and with interval- or left-censored rows the NPMLE
+  baseline converges at the rate n^(1/3) and is not asymptotically normal
+  at a point (Huang 1996); the likelihood-ratio limit there is not
+  chi-square (Banerjee 2007). The refusals name the bootstrap,
+  ``param_cb`` and a parametric fit.
+
 - ``CoxPH.fit`` (and the other stratified Cox fits: ``fit_from_df``,
   the Firth, penalised and time-interaction fits, ``fit_tvc``, which
   counts a subject's episodes as one unit, and ``CoxPH.fit_bayes``)

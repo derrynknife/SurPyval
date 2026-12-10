@@ -79,8 +79,8 @@ from surpyval.utils.shapes import (
 )
 from surpyval.utils.validation import (
     BOUNDS,
-    canonical_bound_method,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     no_covariance_error,
 )
@@ -1405,6 +1405,17 @@ class CoxNPMLEModel(
         current-status data the plain bootstrap of it is known not to be
         consistent (Sen, Banerjee and Woodroofe 2010).
 
+        ``method="wald"`` is refused: Zeng, Mao and Lin (2016), whose
+        method this fit follows, give a variance for the coefficients
+        only, and with interval- or left-censored rows the NPMLE baseline
+        converges at the rate n^(1/3) and is not asymptotically normal at
+        a point (Huang 1996), so there is no Wald variance of the curve.
+        ``method="lr"`` is refused too: at a point its limit is not
+        chi-square for such data (Banerjee 2007), and it is not built.
+        The refusals name the bootstrap, ``param_cb`` for the
+        coefficients, and a parametric fit (``WeibullPH``) for Wald
+        bounds on the curves.
+
         Examples
         --------
         >>> from surpyval import CoxPH
@@ -1418,16 +1429,29 @@ class CoxNPMLEModel(
         check_option("on", on, _CB_ON)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        asked = method  # (shown as given in a refusal)
-        method = canonical_bound_method(method, ("bootstrap",))
-        if method != "bootstrap":
-            raise ValueError(
-                f"cb of a CoxPH full-likelihood fit has method='bootstrap' "
-                f"only (got {asked!r}): the NPMLE baselines have no "
-                "Wald variance. Bound the coefficients with param_cb "
-                "(method='wald', 'lr' or 'bootstrap'), or fit a parametric "
-                "model (e.g. WeibullPH) for Wald bounds on the curves."
-            )
+        check_bound_method(
+            self,
+            "cb",
+            method,
+            ("bootstrap",),
+            wald=(
+                "the method this fit follows (Zeng, Mao and Lin 2016) "
+                "gives a variance for the coefficients only; with "
+                "interval- or left-censored rows the NPMLE baseline "
+                "converges at the rate n^(1/3), not root-n, and is not "
+                "asymptotically normal at a point (Huang 1996)",
+                "method='bootstrap' (the default); param_cb(method='wald') "
+                "for the coefficients, or a parametric fit (e.g. WeibullPH) "
+                "for Wald bounds on the curves",
+            ),
+            lr=(
+                "the likelihood-ratio bound on the curve is not built: at "
+                "a point its limit is not chi-square for such data "
+                "(Banerjee 2007)",
+                "method='bootstrap' (the default), or param_cb(method='lr') "
+                "for the coefficients",
+            ),
+        )
         on = {"R": "sf", "F": "ff"}.get(on, on)
         if on == "cif":
             if event is None and not self.single:
