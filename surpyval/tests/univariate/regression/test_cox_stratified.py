@@ -12,6 +12,8 @@ pin the three properties that make it correct:
   per-stratum ordinary Cox log-likelihoods.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -515,6 +517,91 @@ def test_issue_1602_stratified_cox_takes_scalar_c_n_and_tl():
         )
 
 
+def _one_stratum_without_events(seed=20261209):
+    """60 units: rows 0-39 in stratum "A", rows 40-59 in "B", every unit
+    of "B" censored."""
+    rng = np.random.default_rng(seed)
+    Z = rng.normal(size=(60, 1))
+    x = rng.weibull(1.5, 60) * 10.0 * np.exp(-0.5 * Z[:, 0])
+    c = np.zeros(60, dtype=int)
+    c[40:] = 1
+    strata = np.array(["A"] * 40 + ["B"] * 20)
+    return x, Z, c, strata
+
+
+def test_a_stratum_without_events_warns_and_still_fits():
+    """The maintainer's decision of 9 Dec 2026: the fit goes on (survival
+    1, bounds [1, 1] in the stratum) and warns once, naming the stratum
+    with its number of units, what its reading means and what to do."""
+    x, Z, c, strata = _one_stratum_without_events()
+    with pytest.warns(UserWarning, match="No events in ") as caught:
+        model = CoxPH.fit(x, Z, c, strata=strata)
+    mine = [str(w.message) for w in caught if "No events in" in str(w.message)]
+    assert len(mine) == 1, mine
+    said = mine[0]
+    assert said.startswith("No events in 1 of 2 strata: 'B' (20 units).")
+    assert "'A'" not in said
+    assert "baseline survival is undefined" in said
+    assert "with bounds [1, 1]" in said
+    assert "Merge the stratum with another" in said
+    assert "strata=None" in said
+    # points at the caller, not at the package
+    assert [
+        w.filename for w in caught if "No events in" in str(w.message)
+    ] == [__file__]
+    # the fit is unchanged: survival 1 and bounds [1, 1] in the stratum
+    assert np.all(model.sf([1.0, 5.0, 10.0], [[0.0]], stratum="B") == 1.0)
+    assert np.all(model.cb(5.0, [[0.0]], stratum="B") == 1.0)
+    assert model.sf(5.0, [[0.0]], stratum="A") < 1.0
+
+
+def test_every_stratum_without_events_is_named_in_one_warning():
+    x, Z, c, strata = _one_stratum_without_events()
+    strata = strata.copy()
+    strata[50:] = "C"
+    n = np.ones(60)
+    n[50] = 3.0
+    with pytest.warns(UserWarning, match="No events in ") as caught:
+        CoxPH.fit(x, Z, c, n, strata=strata)
+    mine = [str(w.message) for w in caught if "No events in" in str(w.message)]
+    assert len(mine) == 1, mine
+    assert mine[0].startswith(
+        "No events in 2 of 3 strata: 'B' (10 units), 'C' (12 units)."
+    )
+    assert "Merge the strata with another" in mine[0]
+
+
+def test_strata_with_events_do_not_warn():
+    x, Z, c, strata = _one_stratum_without_events()
+    c = c.copy()
+    c[45] = 0
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        CoxPH.fit(x, Z, c, strata=strata)
+    assert not [w for w in caught if "No events in" in str(w.message)]
+
+
+def test_a_stratum_without_events_counts_units_not_episodes():
+    """Fits that split units into episodes (time_interaction, fit_tvc)
+    warn once, counting each unit once."""
+    x, Z, c, strata = _one_stratum_without_events()
+    with pytest.warns(UserWarning, match="No events in ") as caught:
+        CoxPH.fit(x, Z, c, strata=strata, time_interaction={0: "log"})
+    mine = [str(w.message) for w in caught if "No events in" in str(w.message)]
+    assert len(mine) == 1 and "'B' (20 units)" in mine[0], mine
+    # each unit as two episodes, split at half its time
+    i = np.r_[np.arange(60), np.arange(60)]
+    xl = np.r_[np.zeros(60), x / 2]
+    xr = np.r_[x / 2, x]
+    c_ep = np.r_[np.ones(60, dtype=int), c]
+    with pytest.warns(UserWarning, match="No events in ") as caught:
+        CoxPH.fit_tvc(
+            i, xl, xr, c_ep, np.r_[Z, Z], strata=np.r_[strata, strata]
+        )
+    mine = [str(w.message) for w in caught if "No events in" in str(w.message)]
+    assert len(mine) == 1 and "'B' (20 units)" in mine[0], mine
+
+
 def test_issue_1623_hf_is_zero_after_each_strata_last_time():
     # Each stratum's own last time: the earlier-ending stratum's hf is 0
     # after its last time though the other stratum's data go on.
@@ -533,3 +620,54 @@ def test_issue_1623_hf_is_zero_after_each_strata_last_time():
     # The rule is the stratum's: stratum a ends inside stratum b's data.
     assert x[s == "a"].max() < x[s == "b"].max()
     assert np.isnan(m.hf(1e3, [0.0], stratum=np.nan))
+
+
+def test_every_stratified_route_warns_once_with_the_count():
+    """fit_from_df, the penalised and Firth fits and fit_tvc_penalised
+    warn as fit does, once; a 2-D column of counts fits as before."""
+    import pandas as pd
+
+    x, Z, c, strata = _one_stratum_without_events()
+    df = pd.DataFrame({"x": x, "z": Z[:, 0], "c": c, "g": strata})
+    i = np.r_[np.arange(60), np.arange(60)]
+    routes = {
+        "fit_from_df": lambda: CoxPH.fit_from_df(
+            df, x_col="x", Z_cols=["z"], c_col="c", strata_col="g"
+        ),
+        "penalizer": lambda: CoxPH.fit(x, Z, c, strata=strata, penalizer=0.1),
+        "firth": lambda: CoxPH.fit(x, Z, c, strata=strata, firth=True),
+        "fit_tvc penalised": lambda: CoxPH.fit_tvc(
+            i,
+            np.r_[np.zeros(60), x / 2],
+            np.r_[x / 2, x],
+            np.r_[np.ones(60, dtype=int), c],
+            np.r_[Z, Z],
+            strata=np.r_[strata, strata],
+            penalizer=0.1,
+        ),
+        "2-D n": lambda: CoxPH.fit(x, Z, c, np.ones((60, 1)), strata=strata),
+    }
+    for name, route in routes.items():
+        with pytest.warns(UserWarning, match="No events in ") as caught:
+            route()
+        mine = [
+            str(w.message) for w in caught if "No events in" in str(w.message)
+        ]
+        assert len(mine) == 1, (name, mine)
+        assert "'B' (20 units)" in mine[0], (name, mine)
+
+
+def test_fits_that_form_their_own_strata_do_not_give_this_warning():
+    """A Prentice-Williams-Peterson fit's strata are event numbers, whose
+    last often holds only the censored tail; its user gave no strata, so
+    the warning's advice (strata=None) does not apply and it is not
+    given."""
+    x = [5, 9, 12, 3, 6, 8, 12, 7, 12, 2, 4, 9, 12, 6, 10, 12, 12]
+    i = [1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 4, 4, 5, 5, 5, 6]
+    c = [0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 1]
+    Z = np.array([0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = sp.PrenticeWilliamsPeterson.fit(x, Z, i=i, c=c)
+    assert len(model.strata) > 3  # the last stratum holds no event
+    assert not [w for w in caught if "No events in" in str(w.message)]

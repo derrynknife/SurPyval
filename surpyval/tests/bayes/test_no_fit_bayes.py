@@ -81,9 +81,18 @@ def test_the_class_refuses_as_its_instances_do():
     assert sp.IntervalCoxPH.fit_bayes.__doc__.startswith("Refuses: ")
 
 
-def test_cox_keeps_its_own_refusal():
-    with pytest.raises(ValueError, match="CoxPH has no fit_bayes"):
-        sp.CoxPH.fit_bayes([1.0], [[0.0]])
+def test_cox_has_a_bayesian_fit_now():
+    """CoxPH.fit_bayes is built (#1609): it fits, and refuses what it
+    does not take with the reason, not as a family with no fit_bayes."""
+    import numpy as np
+
+    rng = np.random.default_rng(3)
+    Z = rng.normal(size=(40, 1))
+    x = rng.exponential(10.0 * np.exp(-0.5 * Z[:, 0]))
+    model = sp.CoxPH.fit_bayes(x, Z)
+    assert type(model).__name__ == "BayesianCox"
+    with pytest.raises(ValueError, match="does not take tie_method"):
+        sp.CoxPH.fit_bayes(x, Z, tie_method="efron")
 
 
 def _resolves(dotted):
