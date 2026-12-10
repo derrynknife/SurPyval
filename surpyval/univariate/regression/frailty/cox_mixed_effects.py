@@ -1632,7 +1632,8 @@ class CoxMixedEffectsModel(
         stratum: Any = None,
     ) -> np.ndarray:
         """The hazard's jump at the latest baseline time at or before
-        ``x`` (a step baseline has no hazard rate, as ``CoxPH``'s)."""
+        ``x`` (a step baseline has no hazard rate, as ``CoxPH``'s), 0
+        strictly after the last baseline time, where ``Hf`` is flat."""
         x, eta, var, H0, h0 = self._H_parts(x, Z, group, marginal, stratum)
         s1 = np.asarray(eta * H0, dtype=float)
         s0 = np.asarray(eta * (H0 - h0), dtype=float)

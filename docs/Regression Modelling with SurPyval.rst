@@ -669,7 +669,8 @@ The step-function shape is the signature of the non-parametric baseline —
 the model makes no smoothness assumptions about :math:`h_0(x)`. Keep the
 evaluation times inside the observed range: the baseline is only estimated
 there, and a Cox model's ``hf`` returns the size of the baseline *step* at the
-latest observed time, not a smooth hazard rate.
+latest observed time, not a smooth hazard rate, and 0 after the last
+observed time, where the cumulative hazard is flat.
 
 Confidence bounds on a predicted curve
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

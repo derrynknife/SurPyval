@@ -11,7 +11,10 @@ convention, documented and the same for all of the model's functions:
   ``STARTS_AT_ZERO``);
 - after the last time it either holds its value at the last time (the
   single-event estimates, ``"hold"``) or is NaN (the recurrent mean
-  cumulative functions, ``"nan"``; see "Recurrent Event Analysis").
+  cumulative functions, ``"nan"``; see "Recurrent Event Analysis");
+- a step-baseline Cox model's ``hf`` (``HF_ZERO_AFTER``), the baseline's
+  increment, is 0 strictly after the last time, where ``Hf`` is flat
+  (#1623).
 
 ``RULES`` gives each data-bounded case its convention. A case that behaves
 as data-bounded -- its curve changes within the data but is exactly flat,
@@ -112,6 +115,7 @@ HF_ZERO_AFTER = frozenset(
         "CoxFrailty[inverse_gaussian]",
         "CoxFrailty[positive_stable]",
         "CoxMixedEffects",
+        "CompetingRisksProportionalHazards[Cox]",
     }
 )
 START = {"sf": 1.0, "ff": 0.0, "Hf": 0.0, "cif": 0.0, "mcf": 0.0}

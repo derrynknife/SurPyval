@@ -150,8 +150,8 @@ v0.33 (unreleased)
 
 **Changed.**
 
-- ``hf`` of a Cox fit (``CoxPH.fit`` and every semi-parametric Cox model,
-  strata and time-varying coefficients included) is 0 strictly after the
+- ``hf`` of a Cox fit (``CoxPH.fit`` and its routes, strata and
+  time-varying coefficients included) is 0 strictly after the
   last baseline time, each stratum's own, where ``Hf`` is flat: the fit
   adds no hazard where it has no data. It used to hold the last
   increment for ever when the last observation was a failure (and give

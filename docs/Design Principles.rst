@@ -156,7 +156,9 @@ Outputs
     covariate effect acts from time 0), and after the last time either
     holds its last value
     (the single-event estimates) or is ``nan`` (the recurrent mean
-    cumulative functions), the same for all of a model's functions.
+    cumulative functions), the same for all of a model's functions. A
+    step-baseline Cox model's ``hf``, the baseline's increment, is 0
+    strictly after the last time, where ``Hf`` is flat (#1623).
     ``set_support(lower, upper)`` gives a non-parametric estimate an explicit
     support: its start value from ``lower`` to the first time, its last
     value held up to ``upper``, and ``nan`` outside, for every function,

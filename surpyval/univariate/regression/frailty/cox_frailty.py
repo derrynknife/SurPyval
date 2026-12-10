@@ -1231,7 +1231,8 @@ class CoxFrailtyModel(_SharedFrailty):
         """The hazard's jump at the latest baseline time at or before
         ``x``: the increase of :meth:`Hf` there (marginal by default, or
         given ``group=`` or ``frailty=``). With a step baseline there is
-        no hazard rate; as ``CoxPH``'s ``hf``, this is a step size."""
+        no hazard rate; as ``CoxPH``'s ``hf``, this is a step size, and 0
+        strictly after the last baseline time, where ``Hf`` is flat."""
         x = np.asarray(x, dtype=float)
         eta = self._eta(Z)
         self._paired(x, eta)
