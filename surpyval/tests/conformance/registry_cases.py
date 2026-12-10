@@ -218,6 +218,21 @@ def _univariate():
             },
         )
     )
+    # Complete data, on which the Gumbel has Lawless's conditional
+    # (exact) intervals (#1672). (No type II case: on such a fixture the
+    # rescale identity of sf, to 1e-13, fails far in the Gumbel's upper
+    # tail, where exp(-e^z) amplifies the rounding of z by z e^z: a limit
+    # of that check, not of the exact bounds. The shared type II path is
+    # checked by Conditional's test against the two-dimensional integral,
+    # test_exact_lawless.py, and the Weibull type II coverage study.)
+    out.append(
+        continuous(
+            "Gumbel",
+            case_name="Gumbel[complete]",
+            fitters=(),
+            data=uni_exact_data,
+        )
+    )
     # Complete data, on which the Weibull has Lawless's conditional
     # (exact) intervals (#1639).
     out.append(
@@ -2068,6 +2083,23 @@ def _recurrent():
             interface=COUNTING_CAUSES,
             data=functools.partial(recurrent_data, False, True),
             fit=_fit(rc.CauseSpecificNHPP),
+            functions=(),
+            event_functions=("cif", "iif"),
+            events=("a", "b"),
+            x=X_REC,
+            rows=("x", "i", "c", "n", "e"),
+        )
+    )
+    # Every cause an HPP: the exact (Garwood) bounds of each cause's
+    # cif, iif and mtbf (#1670); recurrent_data is time terminated.
+    out.append(
+        Case(
+            name="CauseSpecificNHPP[HPP]",
+            fitters=(),
+            model_class="surpyval.recurrent.CauseSpecificNHPP",
+            interface=COUNTING_CAUSES,
+            data=functools.partial(recurrent_data, False, True),
+            fit=_fit(rc.CauseSpecificNHPP, dist=rc.HPP),
             functions=(),
             event_functions=("cif", "iif"),
             events=("a", "b"),
@@ -4775,6 +4807,9 @@ def _df_paths():
     paths["ARI"] = _col_df(rc.ARI, m=1)
     paths["CauseSpecificMCF"] = _col_df(rc.CauseSpecificMCF)
     paths["CauseSpecificNHPP"] = _col_df(rc.CauseSpecificNHPP)
+    paths["CauseSpecificNHPP[HPP]"] = _col_df(
+        rc.CauseSpecificNHPP, dist=rc.HPP
+    )
     paths["CrowAMSAA[bayes]"] = _bayes_col_df(
         rc.CrowAMSAA, ("x", "i", "c", "n")
     )
@@ -5264,6 +5299,7 @@ _EXACT_CASES = {
     "Uniform",
     "LogNormal[complete]",
     "Weibull[complete]",
+    "Gumbel[complete]",
 }
 
 #: The two-parameter families, whose exact bounds are on the parameters,
@@ -5272,6 +5308,7 @@ _EXACT_TWO = {
     "Uniform": True,
     "LogNormal[complete]": False,
     "Weibull[complete]": False,
+    "Gumbel[complete]": False,
 }
 
 
@@ -5282,7 +5319,10 @@ def _exact_bounds(case):
     -> 1 (the chi-square median is not the estimate), and ``df``, not
     monotone in the parameter, has none."""
     exact = {"kwargs": {"method": "exact"}, "wald": False}
-    if case.name == "Weibull[complete]":
+    if case.name in (
+        "Weibull[complete]",
+        "Gumbel[complete]",
+    ):
         # Lawless's: a one-dimensional quadrature per bound, 0.1 s
         exact["slow"] = True
     if case.name in _EXACT_TWO:
@@ -6242,6 +6282,19 @@ def _bounds(case):
             Bound("iif_cb", point="iif", per_cause=True),
             Bound("mtbf_cb", point="mtbf", per_cause=True),
             *(replace(b, per_cause=True) for b in _CROW_EXACT),
+            Bound("total_cif_cb", point="total_cif"),
+            Bound("total_iif_cb", point="total_iif"),
+            Bound("total_mtbf_cb", point="total_mtbf"),
+        ),
+        "CauseSpecificNHPP[HPP]": (
+            Bound("cif_cb", point="cif", per_cause=True),
+            Bound("iif_cb", point="iif", per_cause=True),
+            Bound("mtbf_cb", point="mtbf", per_cause=True),
+            *(
+                replace(b, per_cause=True)
+                for b in _HPP_EXACT
+                if b.method != "param_cb"
+            ),
             Bound("total_cif_cb", point="total_cif"),
             Bound("total_iif_cb", point="total_iif"),
             Bound("total_mtbf_cb", point="total_mtbf"),
