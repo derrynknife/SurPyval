@@ -28,7 +28,6 @@ from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
-    NO_LIKELIHOOD,
     alpha_ci_error,
     check_alpha_ci,
     check_bound_method,
@@ -225,6 +224,8 @@ class BandsMixin:
 
         def _scale_name(self, method: str, bound_type: Any) -> Any: ...
 
+        def _lr_unavailable(self) -> tuple[str, str] | None: ...
+
         def _bounds_within_support(
             self,
             x: npt.ArrayLike,
@@ -233,6 +234,18 @@ class BandsMixin:
             interp: str = "step",
             method: str = "cb",
         ) -> npt.NDArray: ...
+
+    def _bootstrap_lr_reason(self) -> str:
+        """Why ``bootstrap_cb`` refuses ``method='lr'``: it is the
+        bootstrap, and the likelihood-ratio bound, where there is one, is
+        ``cb``'s."""
+        why = self._lr_unavailable()
+        if why is not None:
+            return why[0]
+        return (
+            "bootstrap_cb is the bootstrap; the likelihood-ratio bound is "
+            "cb's, with its method set to 'lr'"
+        )
 
     def _band_sample_size(self) -> float:
         """The sample size N of ``band``: the number of items fitted,
@@ -453,7 +466,8 @@ class BandsMixin:
                 "method='hall-wellner' (the default), or cb(x) for the "
                 "pointwise bounds",
             ),
-            lr=NO_LIKELIHOOD,
+            lr=_band + "empirical-likelihood band (Hollander, McKeague and "
+            "Yang 1997) is not built",
             bootstrap=_band + "bootstrap is not built",
         )
         bound_type = self._scale_name("band", bound_type)
@@ -707,7 +721,7 @@ class BandsMixin:
             method,
             ("bootstrap",),
             wald=wald,
-            lr=NO_LIKELIHOOD,
+            lr=self._bootstrap_lr_reason(),
         )
         # Imported here as nonparametric.py imports this module.
         from .nonparametric import _check_bound

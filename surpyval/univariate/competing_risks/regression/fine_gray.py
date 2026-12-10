@@ -166,6 +166,7 @@ from surpyval.utils.ipcw import (
     step_left_limit,
 )
 from surpyval.utils.linalg import safe_inv, standard_errors_of
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     combined_maximum,
     maximum_entry,
@@ -3103,6 +3104,18 @@ def _warn_few_events_per_coefficient(model: FineGrayModel) -> None:
     )
 
 
+@refuses_fit_bayes(
+    "FineGray",
+    (
+        "it solves a weighted estimating equation for the subdistribution "
+        "hazard of one cause (with a baseline that is a step at every "
+        "failure), not the likelihood of a model of the data, so there is "
+        "nothing for a prior to multiply"
+    ),
+    "Use ParametricCompetingRisksRegression.fit_bayes, each cause's "
+    "hazard a parametric regression, with credible intervals on its "
+    "predictions at covariates.",
+)
 class FineGray_(FitterRepr):
     """
     The Fine-Gray subdistribution-hazards regression for one cause of a

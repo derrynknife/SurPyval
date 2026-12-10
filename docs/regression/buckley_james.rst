@@ -19,8 +19,12 @@ coefficients, so the two steps alternate until they stop moving.
 The appeal is that it makes no parametric assumption about the baseline
 -- it is the AFT counterpart of what Cox regression is for proportional
 hazards. The cost is that the iteration is not guaranteed to converge,
-and standard errors come from resampling rather than a likelihood
-(``param_cb``). Only observed and right-censored data are supported.
+and there is no likelihood: ``param_cb``'s bounds are the percentile
+bootstrap by default. ``param_cb(method="wald")`` gives Wald bounds from
+Buckley and James's own (1979) variance, the least-squares variance of the
+uncensored rows (R ``rms::bj``'s), which Lai and Ying (1991) showed is not
+consistent; its coverage is not assured. Only observed and right-censored
+data are supported.
 
 The fitted ``beta`` uses the package's AFT sign convention: a positive
 coefficient *shortens* life, so it is the negative of the slope of the

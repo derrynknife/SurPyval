@@ -24,6 +24,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -35,6 +36,12 @@ _CLOCKS = ("forward", "reset")
 _CB_METHODS = ("wald", "bootstrap")
 
 
+@refuses_fit_bayes(
+    "MultiStateProportionalHazards",
+    NO_FINITE_BASELINE,
+    "Use ParametricMultiStateRegression.fit_bayes, each transition "
+    "a parametric regression.",
+)
 class MultiStateProportionalHazards(SerialisableMixin):
     r"""
     Multi-state proportional-hazards regression: a Cox model for each

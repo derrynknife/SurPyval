@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
+from scipy.stats import norm
 
 from surpyval.utils.validation import check_bound_method
 
@@ -52,7 +53,8 @@ from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.linalg import percentile_bounds
+from surpyval.utils.linalg import bound_signs, percentile_bounds
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -129,6 +131,49 @@ def aliased_design_columns(Z: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
     Zc = Z - (w[:, None] * Z).sum(axis=0) / w.sum()
     gram = (w[:, None] * Zc).T @ Zc
     return aliased_columns(gram, Z.shape[0], constant_columns(Z))
+
+
+def bj_covariance(
+    Y: npt.NDArray,
+    delta: npt.NDArray,
+    Z: npt.NDArray,
+    w: npt.NDArray,
+    gamma: npt.NDArray,
+) -> npt.NDArray | None:
+    """Buckley and James's (1979) covariance of the slope ``gamma``:
+    least squares on the observed (``delta == 1``) rows alone,
+
+    .. math::
+        \\hat\\sigma^2 \\Big[\\sum_{u} w_i (Z_i - \\bar Z_u)
+        (Z_i - \\bar Z_u)'\\Big]^{-1}, \\qquad
+        \\hat\\sigma^2 = \\frac{\\sum_u w_i (e_i - \\bar e_u)^2}
+        {n_u - p - 1},
+
+    the sums over the observed rows, ``e = Y - gamma'Z`` the residuals,
+    the bars their (weighted) means, ``n_u`` the number observed and
+    ``p`` the number of slopes. It is R ``rms::bj``'s ``var`` (the
+    slopes' block). Lai and Ying (1991) showed that it is not a
+    consistent estimate of the estimator's variance: it is offered as
+    the method defined, and its coverage is what it is.
+
+    Returns ``None`` where it does not exist: fewer than ``p + 2``
+    observed, or the observed rows' covariates not of full rank.
+    """
+    u = (delta == 1) & (w > 0)
+    wu = w[u]
+    nu = float(wu.sum())
+    p = Z.shape[1]
+    if nu - p - 1 <= 0:
+        return None
+    e = Y[u] - Z[u] @ gamma
+    sigma2 = float(wu @ (e - wu @ e / nu) ** 2) / (nu - p - 1)
+    Zc = Z[u] - (wu @ Z[u]) / nu
+    A = (wu[:, None] * Zc).T @ Zc
+    # Full rank judged as the fit judges aliasing: each column scaled by
+    # its spread, so that its units do not matter
+    if aliased_columns(A, int(u.sum()), constant_columns(Z[u])).size:
+        return None
+    return sigma2 * np.linalg.inv(A)
 
 
 def _fit_beta(
@@ -324,9 +369,10 @@ class BuckleyJamesModel(ResidualAFTModel):
         The coefficient table (#662), in the layout of ``CoxPH``'s
         :meth:`summary`: each coefficient (in the accelerated-failure
         convention, as ``WeibullAFT``'s) and ``exp(coef)``, the factor by
-        which a unit of the covariate shortens the life. Buckley-James has
-        no closed-form standard error, so ``se(coef)``, ``z`` and ``p``
-        are ``nan``; with ``n_boot`` the intervals are the percentile
+        which a unit of the covariate shortens the life. Buckley and
+        James's own standard error is not consistent (Lai and Ying 1991;
+        it is ``param_cb(method="wald")``), so ``se(coef)``, ``z`` and
+        ``p`` are ``nan``; with ``n_boot`` the intervals are the percentile
         bootstrap intervals of :meth:`param_cb` (``n_boot`` refits,
         seeded by ``random_state``), else ``nan``.
 
@@ -386,15 +432,26 @@ class BuckleyJamesModel(ResidualAFTModel):
         method: str = "bootstrap",
     ) -> npt.NDArray:
         """
-        Percentile bootstrap confidence bounds on the coefficients.
+        Confidence bounds on the coefficients: the percentile bootstrap
+        (the default) or Buckley and James's Wald bound.
 
-        Buckley-James has no simple closed-form standard error, so the
-        uncertainty is found by resampling the observations with
-        replacement, refitting, and taking percentiles of the refitted
+        ``method="bootstrap"`` resamples the observations with
+        replacement, refits, and takes percentiles of the refitted
         coefficients. Counts ``n`` are frequency weights, so the
         observations resampled are the rows expanded by their counts: the
         bounds are those of the data written out one row per observation.
         (This was ``bootstrap_ci`` until v0.30.)
+
+        ``method="wald"`` is ``coef +/- z se`` with the standard errors of
+        Buckley and James (1979), as R's ``rms::bj`` reports them: the
+        least-squares variance of the observed rows alone (see
+        :func:`bj_covariance`). Lai and Ying (1991) showed that this
+        variance is not consistent for the estimator's, so these bounds
+        need not reach their stated coverage; the bootstrap is the
+        default for that reason. Where it does not exist (fewer than two
+        more observed rows than coefficients, or covariates that are
+        constant or collinear among the observed rows) the call refuses,
+        naming the bootstrap.
 
         Parameters
         ----------
@@ -411,12 +468,11 @@ class BuckleyJamesModel(ResidualAFTModel):
         random_state : None, int or numpy.random.Generator, optional
             The seed of the resampling. ``None`` (the default) draws from
             numpy's global generator, so ``np.random.seed`` reproduces it.
-        method : ('bootstrap',), str, optional
-            The kind of bound. ``'bootstrap'`` (the default, and the one
-            offered) is the percentile bootstrap described above. ``'wald'`` (a
-            variance of the estimate is not built for it) and ``'lr'`` (the
-            estimator has no likelihood to profile) are refused, with a
-            ``ValueError`` that says what to use instead.
+        method : ('bootstrap', 'wald'), str, optional
+            The kind of bound, both described above; ``'bootstrap'`` is
+            the default. ``'lr'`` (the estimator has no likelihood to
+            profile) is refused, with a ``ValueError`` that says what to
+            use instead.
 
         Returns
         -------
@@ -425,11 +481,11 @@ class BuckleyJamesModel(ResidualAFTModel):
             upper]`` bounds (``(n_coef,)`` one-sided); for one, its
             ``[lower, upper]`` (or the one bound).
         """
-        check_bound_method(
+        method = check_bound_method(
             self,
             "param_cb",
             method,
-            ("bootstrap",),
+            ("bootstrap", "wald"),
             lr="the estimator has no likelihood to profile",
         )
         check_alpha_ci(alpha_ci)
@@ -440,9 +496,38 @@ class BuckleyJamesModel(ResidualAFTModel):
                 f"Unknown coefficient {name!r}; this model's coefficients "
                 f"are {names}."
             )
-        boot = self._bootstrap_draws(n_boot, random_state)
-        out = np.asarray(percentile_bounds(boot, alpha_ci, bound))
+        if method == "wald":
+            out = self._wald_bounds(alpha_ci, bound)
+        else:
+            boot = self._bootstrap_draws(n_boot, random_state)
+            out = np.asarray(percentile_bounds(boot, alpha_ci, bound))
         return out if name is None else out[names.index(name)]
+
+    def _wald_bounds(self, alpha_ci: float, bound: str) -> npt.NDArray:
+        """``param_cb(method="wald")``: ``coef +/- z se``, with Buckley
+        and James's standard errors (:func:`bj_covariance`)."""
+        if self._data is None:
+            raise ValueError(
+                "param_cb(method='wald') needs the fit data, which this "
+                "model does not carry: refit the model."
+            )
+        Y, delta, Z, w = self._data
+        kept = np.flatnonzero(~np.isnan(self.beta))
+        cov = bj_covariance(Y, delta, Z[:, kept], w, -self.beta[kept])
+        if cov is None:
+            raise ValueError(
+                "BuckleyJamesModel.param_cb has no Wald bound for this fit: "
+                "Buckley and James's variance needs at least two more "
+                "observed (uncensored) rows than coefficients, and "
+                "covariates that are neither constant nor collinear among "
+                "the observed rows. Use "
+                "method='bootstrap' (the default)."
+            )
+        se = np.full(self.beta.shape, np.nan)
+        se[kept] = np.sqrt(np.diag(cov))
+        alpha, signs = bound_signs(alpha_ci, bound)
+        out = self.beta[:, None] + signs * norm.ppf(1 - alpha) * se[:, None]
+        return out if bound == "two-sided" else out[:, 0]
 
     #: Removed in v0.31 (deprecated in v0.30).
     bootstrap_ci = RemovedName(
@@ -506,6 +591,17 @@ class BuckleyJamesModel(ResidualAFTModel):
         return "\n".join(lines)
 
 
+@refuses_fit_bayes(
+    "BuckleyJames",
+    (
+        "it leaves the distribution of the errors unspecified (it is a "
+        "least-squares estimating equation, not the likelihood of a model "
+        "of the data), so there is nothing for a prior to multiply"
+    ),
+    "Use WeibullAFT.fit_bayes or LogNormalAFT.fit_bayes, the "
+    "accelerated failure time model with a parametric error "
+    "distribution, whose coefficients mean what these do.",
+)
 class BuckleyJames_(FitterRepr):
     """
     The Buckley-James semi-parametric accelerated failure time estimator:

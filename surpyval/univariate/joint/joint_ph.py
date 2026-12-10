@@ -24,6 +24,7 @@ from surpyval.univariate.regression._aliasing import (
 )
 from surpyval.utils.covariates import finite_covariate_mask
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import warn_unverified
 from surpyval.utils.readings_entry import markers_by_row, takes_joint_readings
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -225,6 +226,18 @@ def _check_power(fitter: Any, mu: npt.NDArray, found_by: str) -> None:
         )
 
 
+@refuses_fit_bayes(
+    "A joint model",
+    (
+        "its likelihood integrates every unit's random effects (by "
+        "quadrature or Laplace's approximation), and a normal approximation "
+        "of the posterior of the variance components on top of that is not "
+        "one the Bayesian engines check"
+    ),
+    "Use fit and its bounds. A Bayesian fit of the lifetime alone, "
+    "with covariates fixed for each unit, is WeibullPH.fit_bayes "
+    "(or WeibullAFT.fit_bayes).",
+)
 class JointPHFitter(FitterRepr):
     """
     The joint model of a marker -- a measurement read repeatedly on each

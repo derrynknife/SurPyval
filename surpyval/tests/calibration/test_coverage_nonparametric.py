@@ -28,6 +28,15 @@ Four studies:
   of doing so at the grid points. (The old simulated critical value did the
   latter, and so missed the excursions between grid points.)
 
+- **Empirical likelihood** (#1638): ``cb(method='lr')`` of Kaplan-Meier,
+  Nelson-Aalen and Fleming-Harrington on the pointwise design above (its
+  own seed), two-sided and lower at 95%; and Turnbull's for current-status
+  data (Banerjee and Wellner 2001, against their tabled quantile of
+  ``D``), on Banerjee and Wellner's (2005) first simulation: event and
+  inspection times both Exponential(1), ``t0 = log 2`` (``F(t0) = 0.5``),
+  n = 100, two-sided at 95%, 1000 replicates. Fixed before the first
+  run; reported as they come.
+
 Slack: 0.01 for the pointwise bounds and 0.015 for the bands, whose
 approximation is asymptotic in the whole curve rather than at one time;
 0.0005 for the critical values, whose only approximation is the linear
@@ -55,11 +64,14 @@ MODULES = (
     "surpyval/diagnostics/",
     "surpyval/univariate/competing_risks/",
     "surpyval/univariate/nonparametric/_bands.py",
+    "surpyval/univariate/nonparametric/_empirical_likelihood.py",
+    "surpyval/univariate/nonparametric/_turnbull_npmle.py",
     "surpyval/univariate/nonparametric/fleming_harrington.py",
     "surpyval/univariate/nonparametric/kaplan_meier.py",
     "surpyval/univariate/nonparametric/nelson_aalen.py",
     "surpyval/univariate/nonparametric/nonparametric.py",
     "surpyval/univariate/nonparametric/nonparametric_fitter.py",
+    "surpyval/univariate/nonparametric/turnbull.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
 )
 
@@ -93,6 +105,51 @@ def test_pointwise_coverage(name):
         lo1[r] = model.cb(t_eval, on="sf", bound="lower")
     check_coverage(lo, hi, truth, 0.95, name + " cb(sf)")
     check_coverage(lo1, np.inf, truth, 0.95, name + " cb(sf, 'lower')")
+
+
+@pytest.mark.parametrize(
+    "name", ["KaplanMeier", "NelsonAalen", "FlemingHarrington"]
+)
+def test_pointwise_coverage_empirical_likelihood(name):
+    # The empirical-likelihood interval (method='lr', #1638) on the design
+    # of test_pointwise_coverage, with a seed of its own.
+    fitter = getattr(sp, name)
+    rng = np.random.default_rng(210)
+    t_eval = TRUE.qf(np.array([0.25, 0.5, 0.75]))
+    truth = TRUE.sf(t_eval)
+    reps = 2000
+    lo, hi = np.empty((reps, 3)), np.empty((reps, 3))
+    lo1 = np.empty((reps, 3))
+    for r in range(reps):
+        x, c = _sample(rng)
+        model = fitter.fit(x, c=c)
+        b = model.cb(t_eval, on="sf", method="lr")
+        lo[r], hi[r] = b[:, 0], b[:, 1]
+        lo1[r] = model.cb(t_eval, on="sf", bound="lower", method="lr")
+    check_coverage(lo, hi, truth, 0.95, name + " cb(sf, method='lr')")
+    check_coverage(
+        lo1, np.inf, truth, 0.95, name + " cb(sf, 'lower', method='lr')"
+    )
+
+
+def test_current_status_coverage_empirical_likelihood():
+    # Banerjee and Wellner's (2005) simulation 1: F and G Exponential(1),
+    # t0 = log 2, n = 100 (their likelihood ratio interval covered 0.940
+    # in 1000 replicates). The bound of F(t0) is that of sf(t0) mapped.
+    rng = np.random.default_rng(211)
+    t0, n, reps = np.log(2.0), 100, 1000
+    lo, hi = np.empty(reps), np.empty(reps)
+    for r in range(reps):
+        inspect = rng.exponential(1.0, n)
+        failed = rng.exponential(1.0, n) <= inspect
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sp.Turnbull.fit(inspect, c=np.where(failed, -1, 1))
+        b = model.cb([t0], on="sf", method="lr")[0]
+        lo[r], hi[r] = b
+    check_coverage(
+        lo, hi, 0.5, 0.95, "Turnbull current status cb(method='lr')"
+    )
 
 
 @pytest.mark.parametrize(
