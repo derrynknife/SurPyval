@@ -89,6 +89,11 @@ def refusal(model: Any) -> str | None:
                 "fixed={'beta': ...}), it has one)"
             )
         fixed = fixed - {model.param_map["beta"]}
+    if fixed and name in TWO_PARAMETER:
+        return (
+            "a parameter was fixed at fit time, and no closed-form (exact) "
+            "interval is built with one fixed"
+        )
     if fixed:
         return (
             "its parameter was fixed at fit time, so it is known and has "
@@ -379,32 +384,50 @@ def _ff_ends(model: Any, x: Any, alpha: float, what: str) -> tuple:
             if gap(1.0) <= 0:
                 return 1.0
             return brentq(
-                gap, 0.0, 1.0, xtol=1e-15, rtol=4 * np.finfo(float).eps
+                gap, 0.0, 1.0, xtol=1e-300, rtol=4 * np.finfo(float).eps
             )
 
         for j, xi in enumerate(x):
-            if np.isfinite(xi):
+            if np.isinf(xi):
+                lower[j] = upper[j] = float(xi > 0)
+            elif np.isfinite(xi):
                 lower[j], upper[j] = end(1, xi), end(0, xi)
         return lower, upper
     mean, s, m = _normal_sample(model, what)
     if model.dist.name == "LogNormal":
         with np.errstate(divide="ignore", invalid="ignore"):
-            x = np.where(x > 0, np.log(np.where(x > 0, x, 1.0)), -np.inf)
+            x = np.where(x <= 0, -np.inf, np.log(np.where(x > 0, x, np.nan)))
 
     def delta_at(t0: float, prob: float) -> float:
         # nct.cdf(t0, m - 1, delta) falls from 1 to 0 as delta rises
         def gap(d: float) -> float:
             return float(nct.cdf(t0, m - 1, d)) - prob
 
-        width = 1.0 + abs(t0)
-        while gap(t0 - width) < 0 or gap(t0 + width) > 0:
-            width *= 2.0
-        return brentq(
-            gap,
-            t0 - width,
-            t0 + width,
-            xtol=1e-12,
-            rtol=4 * np.finfo(float).eps,
+        # The bracket starts at the normal approximation of the
+        # noncentral t (mean delta, variance 1 + delta^2 / 2(m - 1)):
+        # scipy's nct.cdf is nan far from the root.
+        sd = np.sqrt(1.0 + t0**2 / (2.0 * (m - 1)))
+        start, step = t0 - norm.ppf(prob) * sd, 0.25 * sd
+        low, high = start - step, start + step
+        for _ in range(64):
+            if gap(low) >= 0 and gap(high) <= 0:
+                try:
+                    return brentq(
+                        gap,
+                        low,
+                        high,
+                        xtol=1e-12,
+                        rtol=4 * np.finfo(float).eps,
+                    )
+                except ValueError:  # (a nan inside the bracket)
+                    break
+            step *= 2.0
+            low, high = start - step, start + step
+        raise ValueError(
+            f"{model.dist.name}.cb(method='exact') could not bound F at a "
+            f"time whose statistic is {t0:g}: the noncentral t "
+            "distribution function is not finite there (scipy). Use "
+            "method='lr'."
         )
 
     for j, xj in enumerate(x):
