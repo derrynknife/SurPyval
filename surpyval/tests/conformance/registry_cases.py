@@ -84,6 +84,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     exact_event_data,
     frailty_recurrent_data,
     genf_data,
+    grouped_reg_data,
     growth_data,
     joint_causes_data,
     joint_data,
@@ -3886,8 +3887,275 @@ def _bayes_cure_df(d):
     )
 
 
+#: A Bayesian Cox fit's credible intervals: of the predictive functions
+#: it has (no density or hazard: with a height for every interval they
+#: are the grid's, not the data's), of a quantile and of a coefficient.
+_BAYES_COX_BOUNDS = (
+    Bound("cri", on=("sf", "ff", "Hf"), wald=False),
+    Bound("quantile_cri", point="qf", wald=False),
+    Bound("param_cri", kind="param", wald=False),
+)
+
+
+def _bayes_cox_fit(d):
+    """A Bayesian Cox fit with its defaults (two coefficients: the grid
+    engine)."""
+    return sp.CoxPH.fit_bayes(d["x"], d["Z"], d.get("c"), d.get("n"))
+
+
+def _bayes_cox_df(d):
+    cols = [f"z{k}" for k in range(d["Z"].shape[1])]
+    df = pd.DataFrame(d["Z"], columns=cols)
+    df["x"], df["c"], df["n"] = d["x"], d["c"], d["n"]
+    return sp.CoxPH.fit_bayes_from_df(
+        df, x_col="x", Z_cols=cols, c_col="c", n_col="n"
+    )
+
+
+def _bayes_distributional_fit(d, fitter):
+    """A Bayesian fit of a regression with covariates on every parameter
+    (the Laplace engine), with the default priors."""
+    return fitter.fit_bayes(d["x"], d["Z"], d.get("c"), d.get("n"))
+
+
+def _bayes_distributional_df(d, fitter):
+    cols = [f"z{k}" for k in range(d["Z"].shape[1])]
+    df = pd.DataFrame(d["Z"], columns=cols)
+    df["x"], df["c"], df["n"] = d["x"], d["c"], d["n"]
+    return fitter.fit_bayes_from_df(
+        df, x_col="x", Z_cols=cols, c_col="c", n_col="n"
+    )
+
+
+#: What a Bayesian regression's case leaves out, with the reason.
+_BAYES_REGRESSION_EXCLUDE = {
+    "convergence": "not an optimiser: the Laplace engine "
+    "refuses where the posterior has no peak, and checks its "
+    "normal against the exact posterior "
+    "(tests/bayes/test_laplace.py)",
+    **{
+        key: "a column the data do not determine is refused, "
+        "naming its coefficient and saying to leave the column "
+        "out (a posterior along it would be its prior's), "
+        "not aliased"
+        for key in ("aliasing", "aliasing_constant")
+    },
+}
+
+
+def _bayes_distributional():
+    """The regressions with covariates on every parameter that the
+    Laplace engine carries beside the mixture-cure regression, each on
+    its maximum-likelihood case's fixture."""
+    out = []
+    for name, fitter, data, result, coefficients in (
+        (
+            "WeibullDistributional",
+            sp.WeibullDistributional,
+            reg_data,
+            "surpyval.bayes.BayesianRegression",
+            _distributional_coefficients,
+        ),
+        (
+            "WeibullZeroInflated",
+            sp.WeibullZeroInflated,
+            zi_reg_data,
+            "surpyval.bayes.regression.BayesianZeroInflated",
+            _cure_coefficients,
+        ),
+        (
+            "WeibullPromotionTimeCure",
+            sp.WeibullPromotionTimeCure,
+            cure_data,
+            "surpyval.bayes.regression.BayesianMixtureCure",
+            _cure_coefficients,
+        ),
+    ):
+        out.append(
+            regression(
+                f"{name}[bayes]",
+                fitter,
+                data=data,
+                fitters=(result,),
+                model_class=result,
+                fit=functools.partial(
+                    _bayes_distributional_fit, fitter=fitter
+                ),
+                paths={
+                    "fit_from_df": functools.partial(
+                        _bayes_distributional_df, fitter=fitter
+                    )
+                },
+                rtol=1e-6,
+                slow=REFIT_PROPERTIES,
+                coefficients=coefficients,
+                intercept=True,
+                exclude=dict(_BAYES_REGRESSION_EXCLUDE),
+            )
+        )
+    return out
+
+
+#: The spline regression of the Bayesian case: two degrees of freedom
+#: (one internal knot) on the regression fixture's 40 rows.
+_BAYES_SPLINE = sp.RoystonParmarRegression(df=2)
+
+
+def _bayes_spline_fit(d):
+    """A Bayesian Royston-Parmar fit without covariates (the Laplace
+    engine, its draws reweighted): two degrees of freedom."""
+    return sp.RoystonParmar.fit_bayes(d["x"], d.get("c"), d.get("n"), df=2)
+
+
+def _bayes_spline_df(d):
+    df = pd.DataFrame({"x": d["x"], "c": d["c"], "n": d["n"]})
+    return sp.RoystonParmar.fit_bayes_from_df(
+        df, x_col="x", c_col="c", n_col="n", df=2
+    )
+
+
+def _bayes_spline_data(d):
+    return sp.RoystonParmar.fit_bayes(
+        sp.SurpyvalData(x=d["x"], c=d.get("c"), n=d.get("n")), df=2
+    )
+
+
+def _bayes_spline():
+    """The Royston-Parmar model's Bayesian fits: without covariates, and
+    the proportional hazards regression."""
+    return [
+        Case(
+            name="RoystonParmar[bayes]",
+            fitters=("surpyval.bayes.spline.BayesianRoystonParmar",),
+            model_class="surpyval.bayes.spline.BayesianRoystonParmar",
+            interface=UNIVARIATE,
+            data=uni_data,
+            fit=_bayes_spline_fit,
+            paths={
+                "fit_from_df": _bayes_spline_df,
+                "fit_bayes(data)": _bayes_spline_data,
+            },
+            functions=UNI_FUNCTIONS + ("qf",),
+            x=X_UNI,
+            draw=lambda m, s: m.random(15, random_state=s),
+            explicit_seed=True,
+            rtol=1e-6,
+            exclude={
+                "convergence": _BAYES_REGRESSION_EXCLUDE["convergence"],
+            },
+        ),
+        regression(
+            "RoystonParmarPH[bayes]",
+            _BAYES_SPLINE,
+            fitters=("surpyval.bayes.BayesianRegression",),
+            model_class="surpyval.bayes.BayesianRegression",
+            fit=functools.partial(
+                _bayes_distributional_fit, fitter=_BAYES_SPLINE
+            ),
+            paths={
+                "fit_from_df": functools.partial(
+                    _bayes_distributional_df, fitter=_BAYES_SPLINE
+                )
+            },
+            rtol=1e-6,
+            slow=REFIT_PROPERTIES,
+            intercept=True,
+            exclude=dict(_BAYES_REGRESSION_EXCLUDE),
+        ),
+    ]
+
+
+def _bayes_frailty_fit(d):
+    """A Bayesian Weibull shared-frailty regression (the Laplace engine,
+    its draws reweighted), with the default priors."""
+    return sp.WeibullFrailty.fit_bayes(
+        d["x"], d["Z"], d.get("c"), d.get("n"), groups=d["groups"]
+    )
+
+
+def _bayes_frailty_df(d):
+    df = pd.DataFrame(d["Z"], columns=["z0", "z1"])
+    df["x"], df["c"], df["n"] = d["x"], d["c"], d["n"]
+    df["g"] = d["groups"]
+    return sp.WeibullFrailty.fit_bayes_from_df(
+        df, x_col="x", group_col="g", Z_cols=["z0", "z1"], c_col="c", n_col="n"
+    )
+
+
+def _bayes_frailty():
+    """The parametric shared-frailty regression's Bayesian fit, on the
+    maximum-likelihood case's grouped fixture."""
+    return [
+        regression(
+            "WeibullFrailty[bayes]",
+            sp.WeibullFrailty,
+            data=grouped_reg_data,
+            fitters=("surpyval.bayes.frailty.BayesianFrailty",),
+            model_class="surpyval.bayes.frailty.BayesianFrailty",
+            rows=("x", "Z", "c", "n", "groups"),
+            labels=("groups",),
+            fit=_bayes_frailty_fit,
+            paths={"fit_from_df": _bayes_frailty_df},
+            rtol=1e-6,
+            slow=REFIT_PROPERTIES,
+            coefficients=lambda m: np.asarray(m.params, dtype=float)[
+                m.k_dist : -1
+            ],
+            intercept=True,
+            draw=None,
+            exclude={
+                **_BAYES_REGRESSION_EXCLUDE,
+                "random_sf": "a Bayesian frailty fit draws no lives (the "
+                "maximum-likelihood frailty model has no random either)",
+            },
+        )
+    ]
+
+
 def _bayes_regression():
     return [
+        *_bayes_distributional(),
+        *_bayes_spline(),
+        *_bayes_frailty(),
+        regression(
+            "CoxPH[bayes]",
+            sp.CoxPH,
+            fitters=("surpyval.bayes.BayesianCox",),
+            model_class="surpyval.bayes.BayesianCox",
+            fit=_bayes_cox_fit,
+            functions=("sf", "ff", "Hf"),
+            # (every time within the grid: the fixture's largest time is
+            # 16.977, after which every function holds its value there,
+            # tested in test_outside_data.py; and none where
+            # survival is all but 0, 0.002 at 15 for the last row, where
+            # its posterior is so skewed that its mean, the predictive,
+            # is above its 90% point)
+            x=np.array([0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 11.0]),
+            paths={"fit_from_df": _bayes_cox_df},
+            rtol=1e-6,
+            coefficients=_beta,
+            exclude={
+                "random_sf": "the test evaluates ff at each of its 20,000 "
+                "draws, and the predictive ff is a closed form averaged "
+                "over every point of the grid engine's lattice (33,862 on "
+                "this fixture) at each time: about 1 MB a time, some 19 "
+                "GB here; 20,000 draws are checked against ff at every "
+                "draw, with the same band, on a fit whose lattice has "
+                "7,631 points (test_quantiles_invert_the_predictive in "
+                "tests/bayes/test_cox_bayes.py)",
+                "convergence": "not an optimiser: the grid checks its own "
+                "accuracy and refuses when it cannot reach it, and the "
+                "Laplace engine checks its normal against the exact "
+                "posterior (tests/bayes/test_cox_bayes.py)",
+                **{
+                    key: "a column the data do not determine is refused, "
+                    "naming its coefficient and saying to leave the column "
+                    "out (a posterior along it would be its prior's), "
+                    "not aliased"
+                    for key in ("aliasing", "aliasing_constant")
+                },
+            },
+        ),
         regression(
             "WeibullMixtureCure[bayes]",
             sp.WeibullMixtureCure,
@@ -5055,6 +5323,41 @@ def _nonparametric_bounds(case):
     out.append(
         Bound("rmst", kind="summary", sides=False, query=((6.0,), (12.0,)))
     )
+    if case.name != "Turnbull":
+        # The empirical-likelihood bounds (#1638). Turnbull's is for
+        # current-status data alone, and this fixture is not that: it
+        # refuses, naming bootstrap_cb.
+        for interp in ("step", "linear"):
+            out.append(
+                Bound(
+                    "cb",
+                    on=_ON_SURVIVAL,
+                    kwargs={"method": "lr", "interp": interp},
+                    nan_ok=True,
+                    label=f"cb[lr,{interp}]",
+                )
+            )
+        out.append(
+            Bound(
+                "quantile_cb",
+                point="qf",
+                kwargs={"method": "lr"},
+                sides=False,
+                nan_ok=True,
+                label="quantile_cb[lr]",
+            )
+        )
+        out.append(
+            Bound(
+                "median_cb",
+                kind="summary",
+                query=((),),
+                kwargs={"method": "lr"},
+                wald=False,
+                nan_ok=True,
+                label="median_cb[lr]",
+            )
+        )
     return tuple(out)
 
 
@@ -5283,6 +5586,22 @@ _REMAINING_FAULTS = dict.fromkeys(
     (Bound("remaining_faults_cb", point="remaining_faults"),),
 )
 
+# Crow's exact bounds on the demonstrated MTBF (and the intensity): at
+# the end of the test only, t = 60 for every item of ``recurrent_data``
+# (a time-terminated test). They do not close onto the estimate as
+# alpha_ci -> 1.
+_CROW_EXACT = tuple(
+    Bound(
+        name,
+        point=point,
+        kwargs={"method": "exact"},
+        query=(60.0,),
+        wald=False,
+        label=f"{name}[exact]",
+    )
+    for name, point in (("mtbf_cb", "mtbf"), ("iif_cb", "iif"))
+)
+
 
 # Jelinski-Moranda: likelihood-ratio sets (of a whole number, for N);
 # Wald and bootstrap bounds are refused with the reason.
@@ -5411,12 +5730,27 @@ def _bounds(case):
             Bound("cb", on=("ff",), label="cb[ff]"),
         )
         + _BIVARIATE_NP_BOOT,
-        # The Prentice-Cai and Lin-Ying estimates: the bootstrap only
-        # (their Wald bound is refused, naming it)
-        "Dabrowska[prentice-cai]": _BIVARIATE_NP_BOOT,
-        "Dabrowska[lin-ying]": _BIVARIATE_NP_BOOT,
+        # The Prentice-Cai and Lin-Ying estimates: the bootstrap (their
+        # default) and the Wald bound from their influence functions
+        **{
+            name: (
+                Bound("cb", on=("sf",), kwargs={"method": "wald"}),
+                Bound(
+                    "cb",
+                    on=("ff",),
+                    kwargs={"method": "wald"},
+                    label="cb[ff]",
+                ),
+            )
+            + _BIVARIATE_NP_BOOT
+            for name in ("Dabrowska[prentice-cai]", "Dabrowska[lin-ying]")
+        },
         "BayesianRegression": _BAYES_REGRESSION_BOUNDS,
+        "BayesianCox": _BAYES_COX_BOUNDS,
         "BayesianMixtureCure": _BAYES_REGRESSION_BOUNDS,
+        "BayesianZeroInflated": _BAYES_REGRESSION_BOUNDS,
+        "BayesianRoystonParmar": _BAYES_REGRESSION_BOUNDS,
+        "BayesianFrailty": _BAYES_REGRESSION_BOUNDS,
         "BayesianRecurrence": _BAYES_RECURRENCE_BOUNDS,
         "BayesianRenewal": _BAYES_RENEWAL_BOUNDS,
         "BayesianProportionalIntensity": _BAYES_PI_BOUNDS,
@@ -5493,10 +5827,9 @@ def _bounds(case):
             ),
         ),
         # Fine-Gray's cumulative incidence: the case bootstrap
-        # (percentiles), and on an unstratified, unclustered fit the
-        # delta method on log Lambda(t | Z); the likelihood-ratio bound
-        # refuses, saying why (and the Wald bound on the stratified and
-        # clustered fits).
+        # (percentiles), and on the FineGray cases below the delta
+        # method on log Lambda(t | Z); the likelihood-ratio bound
+        # refuses, saying why.
         "FineGrayModel": (
             Bound(
                 "cb",
@@ -5519,6 +5852,25 @@ def _bounds(case):
                 label="cb[wald]",
             ),
         ),
+        # ... stratified and clustered, the same two (Zhou et al. 2011,
+        # 2012) ...
+        **{
+            name: (
+                Bound(
+                    "cb",
+                    on=("cif", "sf"),
+                    kwargs={"n_boot": 40, "random_state": 0},
+                    wald=False,
+                ),
+                Bound(
+                    "cb",
+                    on=("cif", "sf"),
+                    kwargs={"method": "wald"},
+                    label="cb[wald]",
+                ),
+            )
+            for name in ("FineGray[strata]", "FineGray[cluster]")
+        },
         # ... and with delayed entry, the same two (the Wald bound with
         # the term for the estimated entry distribution).
         "FineGray[tl]": (
@@ -5742,6 +6094,7 @@ def _bounds(case):
             Bound("cif_cb", point="cif", per_cause=True),
             Bound("iif_cb", point="iif", per_cause=True),
             Bound("mtbf_cb", point="mtbf", per_cause=True),
+            *(replace(b, per_cause=True) for b in _CROW_EXACT),
             Bound("total_cif_cb", point="total_cif"),
             Bound("total_iif_cb", point="total_iif"),
             Bound("total_mtbf_cb", point="total_mtbf"),
@@ -5967,12 +6320,20 @@ def _bounds(case):
         # test_options.NOT_SWEPT)
         return (_PARAM_CB,)
     if cls == "BuckleyJamesModel":
+        # The percentile bootstrap (the default) and Buckley and James's
+        # (1979) Wald bound.
         return (
             Bound(
                 "param_cb",
                 kind="coef",
                 kwargs=_BOOT,
                 wald=False,
+            ),
+            Bound(
+                "param_cb",
+                kind="coef",
+                kwargs={"method": "wald"},
+                label="param_cb[wald]",
             ),
         )
 
@@ -5984,6 +6345,7 @@ def _bounds(case):
             _PARAM_CB,
             # (the faults left, for the processes with a finite number)
             *_REMAINING_FAULTS.get(case.name, ()),
+            *(_CROW_EXACT if case.name == "CrowAMSAA" else ()),
         )
     if cls == "ProportionalIntensityModel":
         return (

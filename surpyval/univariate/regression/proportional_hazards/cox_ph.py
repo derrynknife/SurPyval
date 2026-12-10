@@ -8,7 +8,9 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from copy import copy
 from typing import TYPE_CHECKING, Any
 
@@ -46,6 +48,7 @@ from surpyval.utils.no_maximum import warn_no_maximum, warn_unverified
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
+from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
 
 from .._aliasing import (
@@ -514,6 +517,113 @@ def _require_an_event(c: npt.NDArray, n: npt.NDArray) -> None:
         )
 
 
+#: How the warning of strata with no event begins (``fit_bayes``
+#: passes it on from the maximum-likelihood fit it starts from).
+EVENT_FREE_STRATA = "No events in "
+
+#: The subject of each row given to ``fit``, set while ``fit_tvc`` fits a
+#: subject's episodes as rows, so that a stratum's units are counted as
+#: its subjects, not its rows; ``None`` otherwise.
+ROW_SUBJECTS: ContextVar[npt.NDArray | None] = ContextVar(
+    "cox_row_subjects", default=None
+)
+
+
+#: Set while a fit that forms its own strata calls ``CoxPH.fit``
+#: (:func:`strata_set_internally`), whose user gave no ``strata``.
+INTERNAL_STRATA: ContextVar[bool] = ContextVar(
+    "cox_internal_strata", default=False
+)
+
+
+@contextmanager
+def strata_set_internally() -> Iterator[None]:
+    """While a fit that forms its own strata (a Prentice-Williams-Peterson
+    fit's event numbers, a landmark fit's landmarks) fits them with
+    ``CoxPH.fit``: no warning of a stratum without events, whose advice
+    (``strata=None``) its user cannot follow; such a fit says it in its
+    own terms where it matters."""
+    token = INTERNAL_STRATA.set(True)
+    try:
+        yield
+    finally:
+        INTERNAL_STRATA.reset(token)
+
+
+def warn_event_free_strata(strata: list) -> None:
+    """Warn, once for the fit, of every stratum in which no unit failed,
+    naming each with its number of units: ``strata`` holds ``(label,
+    has_event, units)`` for each of the fit's strata. The fit goes on:
+    such a stratum's baseline is 0, so its survival reads 1 with bounds
+    ``[1, 1]``, but only because none of its units failed; its baseline
+    survival is not defined by the data (principle 22: what happened,
+    with counts, and what to do).
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.univariate.regression.proportional_hazards import (
+    ...     cox_ph,
+    ... )
+    >>> warn_event_free_strata = cox_ph.warn_event_free_strata
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     warn_event_free_strata([("A", True, 2.0), ("B", False, 5.0)])
+    >>> print(caught[0].message)  # doctest: +NORMALIZE_WHITESPACE
+    No events in 1 of 2 strata: 'B' (5 units). A stratum's baseline
+    survival is undefined where none of its units failed: it reads 1,
+    with bounds [1, 1], only because there is no failure to estimate it
+    from. Merge the stratum with another, or drop the stratification
+    (strata=None, or no strata_col).
+    """
+    empty = []
+    for label, has_event, units in strata:
+        if has_event:
+            continue
+        label = label.item() if isinstance(label, np.generic) else label
+        word = "unit" if units == 1 else "units"
+        empty.append(f"{label!r} ({float(units):g} {word})")
+    if not empty or INTERNAL_STRATA.get():
+        return
+    them = "the stratum" if len(empty) == 1 else "the strata"
+    warnings.warn(
+        f"{EVENT_FREE_STRATA}{len(empty)} of {len(strata)} strata: "
+        f"{', '.join(empty)}. A stratum's baseline survival is undefined "
+        "where none of its units failed: it reads 1, with bounds [1, 1], "
+        "only because there is no failure to estimate it from. Merge "
+        f"{them} with another, or drop the stratification (strata=None, "
+        "or no strata_col).",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+@contextmanager
+def _subjects(ident: npt.ArrayLike) -> Iterator[None]:
+    """While a fit of episodes runs (``fit_tvc``), each row's subject
+    (:data:`ROW_SUBJECTS`)."""
+    token = ROW_SUBJECTS.set(np.asarray(ident))
+    try:
+        yield
+    finally:
+        ROW_SUBJECTS.reset(token)
+
+
+def _units(positions: npt.NDArray, counts: npt.NDArray) -> float:
+    """The units among the rows at ``positions`` of those given to
+    ``fit`` (``counts`` each given row's ``n``): their counts' sum, or,
+    while ``fit_tvc`` fits episodes (:data:`ROW_SUBJECTS`), the counts
+    of their distinct subjects."""
+    mine = counts[positions]
+    subjects = ROW_SUBJECTS.get()
+    if subjects is not None and len(subjects) == counts.size:
+        _, first = np.unique(
+            np.asarray(subjects)[positions], return_index=True
+        )
+        mine = mine[first]
+    return float(np.sum(mine))
+
+
 def _stratified_rows(
     x: npt.ArrayLike,
     Z: npt.ArrayLike,
@@ -523,19 +633,41 @@ def _stratified_rows(
     tie_method: str,
     strata: npt.ArrayLike,
     rows: list | None = None,
+    warn_empty: bool = True,
 ) -> tuple[npt.NDArray, list]:
     """The strata of a stratified Cox fit, ``labels``, and each stratum's
     validated rows, ``(label, x, c, n, tl, Z)``: rows with a missing
     covariate or stratum label dropped (with a warning), shared by
     :meth:`CoxPH_._fit_stratified` and the penalised fit. Given a list
     ``rows``, each stratum's positions among the rows given are appended
-    to it, in the order of ``validated``."""
+    to it, in the order of ``validated``. A stratum with no event warns
+    (:func:`warn_event_free_strata`) unless ``warn_empty`` is false."""
     labels_arr, missing = strata_labels(strata)
     if len(labels_arr) != len(np.atleast_1d(x)):
         raise ValueError("'strata' must have a label for each observation")
+    # A scalar c, n or tl (one value for every row, as the unstratified
+    # fit takes it) is spread over the rows before they are split: it was
+    # the boolean mask's bare IndexError.
+    c, n, tl = (
+        (
+            np.full(len(labels_arr), given)
+            if given is not None and np.ndim(given) == 0
+            else given
+        )
+        for given in (c, n, tl)
+    )
     # The per-observation arrays, subset together as rows are dropped,
     # with each row's position among those given.
     obs: list[Any] = [x, c, n, Z, tl, np.arange(len(labels_arr))]
+    for name, given in (("c", c), ("n", n), ("tl", tl)):
+        # Checked before the per-stratum split, as Z is below: a short
+        # array was the boolean mask's bare IndexError.
+        if (
+            given is not None
+            and np.ndim(given)
+            and len(given) != len(labels_arr)  # type: ignore[arg-type]
+        ):
+            raise ValueError(f"'{name}' must be the same length as 'x'")
     if Z is not None:
         # Checked before the per-stratum split, whose boolean mask
         # would otherwise raise a bare IndexError on a Z of the wrong
@@ -568,10 +700,27 @@ def _stratified_rows(
 
     labels = np.unique(labels_arr)
     validated = []
+    units = []
+    given = len(np.atleast_1d(x))
+    # each given row's count, for the units of a stratum without events
+    # (None where n's shape is wrong: validate_coxph refuses it below)
+    counts: npt.NDArray | None = np.ones(given)
+    if n is not None:
+        n_given = np.asarray(n, dtype=float)
+        counts = (
+            n_given.reshape(-1)
+            if n_given.size == given
+            else (
+                np.full(given, float(n_given.reshape(-1)[0]))
+                if n_given.size == 1
+                else None
+            )
+        )
     for s in labels:
         mask = labels_arr == s
         if rows is not None:
             rows.append(at_o[mask])
+        units.append(None if counts is None else _units(at_o[mask], counts))
         xs, cs, ns_, tls, Zs = validate_coxph(
             _sub(x_o, mask),
             _sub(c_o, mask),
@@ -588,6 +737,17 @@ def _stratified_rows(
         np.concatenate([v[2] for v in validated]),
         np.concatenate([v[3] for v in validated]),
     )
+    if warn_empty:
+        warn_event_free_strata(
+            [
+                (
+                    v[0],
+                    bool(np.any((v[2] == 0) & (v[3] > 0))),
+                    float(np.sum(v[3])) if u is None else u,
+                )
+                for v, u in zip(validated, units)
+            ]
+        )
     return labels, validated
 
 
@@ -814,18 +974,240 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
                     h0[t] = np.exp(-log_r[t]) * np.sum(1.0 / steps)
         return unique_x, r, d, h0
 
-    def fit_bayes(self, *args: Any, **kwargs: Any) -> Any:
-        """Refuses: a Bayesian fit needs a parametric baseline. Use a
-        parametric proportional hazards fitter (``WeibullPH.fit_bayes``,
-        ``ExponentialPH.fit_bayes``, ...), whose coefficients mean what
-        Cox's do."""
-        raise ValueError(
-            "CoxPH has no fit_bayes: its baseline hazard is semi-parametric "
-            "(a step at every failure), which the Bayesian regressions do "
-            "not cover. Use a parametric proportional hazards fitter, such "
-            "as WeibullPH.fit_bayes(x, Z, ...), whose coefficients are log "
-            "hazard ratios as Cox's are; or the accelerated failure time "
-            "and accelerated life fitters' fit_bayes."
+    def fit_bayes(
+        self,
+        x: npt.ArrayLike,
+        Z: npt.ArrayLike,
+        c: npt.ArrayLike | None = None,
+        n: npt.ArrayLike | None = None,
+        tl: npt.ArrayLike | None = None,
+        *,
+        strata: npt.ArrayLike | None = None,
+        priors: Any = None,
+        breakpoints: Any = None,
+        baseline_prior: Any = None,
+        baseline_strength: float = 1.0,
+        importance: bool = False,
+        method: str = "auto",
+        **options: Any,
+    ) -> Any:
+        """
+        Fit the Cox model by Bayes' rule: priors on the coefficients,
+        and a piecewise-constant baseline hazard whose heights have
+        gamma priors (Kalbfleisch's gamma process, on a grid).
+
+        Given the coefficients the heights' posterior is a gamma
+        distribution in closed form, so they are integrated out: the
+        coefficients' posterior is computed from their marginal
+        likelihood, exactly on a grid for one to three coefficients and
+        by a checked normal (Laplace) approximation beyond, and the
+        baseline is drawn exactly given the coefficients. With the
+        defaults (a cut at every distinct time in the data, and no prior
+        on the heights) the marginal likelihood is the partial
+        likelihood with Breslow's ties, so the fit is ``CoxPH.fit(...,
+        tie_method="breslow")`` with priors on the coefficients and
+        credible intervals in place of confidence bounds. ``CoxPH.fit``
+        itself takes Efron's ties by default, so with tied times its
+        default estimate is not this posterior's peak: compare with
+        ``tie_method="breslow"`` (the summary's comparison column is
+        that fit). This is the textbook construction (Kalbfleisch 1978;
+        Ibrahim, Chen and Sinha 2001, chapter 3), whose marginal gives
+        Breslow's ties; Efron's are not yet offered here, and
+        ``tie_method`` is refused. See :mod:`surpyval.bayes.cox`.
+
+        Where the partial likelihood has no maximum in a coefficient (a
+        covariate orders the failures completely), its posterior rests
+        on its prior, and the fit warns. With no prior on the heights,
+        an interval with no failure (before the first failure, or all
+        of a stratum with none) has height 0: survival 1 and a credible
+        interval of ``[1, 1]`` there are the limit's values, not
+        knowledge. A stratum with no failure warns, as ``fit`` does.
+
+        Parameters
+        ----------
+        x, Z, c, n, tl
+            The data, as for ``fit``: times, covariates, censoring
+            codes (0 observed, 1 right censored), counts and entry
+            times (left truncation). The times are positive.
+        strata : array like, optional
+            A stratum for each row: a baseline of its own for each,
+            with shared coefficients.
+        priors : dict, joint prior or list, optional
+            A prior for each coefficient it names (``coef_0``, or the
+            covariate's column for ``fit_bayes_from_df``), as for
+            ``WeibullPH.fit_bayes``: ``surpyval.Normal.from_params([0.5,
+            0.2])``, ``surpyval.prior.between(low, high)``,
+            ``surpyval.prior.fixed(value)``. A coefficient with none
+            gets ``Normal(0, 2.5 / sd)``, ``sd`` its covariate's
+            standard deviation in the data.
+        breakpoints : int or array like, optional
+            The grid of the baseline, in place of a cut at every
+            distinct time: the cuts between the intervals (increasing
+            positive times), or a number of intervals, cut at the
+            quantiles of the failure times. The grid starts at 0 and its
+            last cut is the largest time in the data, unless the cuts
+            given go further (which needs a ``baseline_prior``). The
+            model is then a piecewise-exponential one, not Cox's in the
+            limit.
+        baseline_prior : model, callable or dict, optional
+            **A guess of the baseline at covariates of 0, so the fit
+            then depends on where the covariates are measured from:**
+            adding a constant to a covariate changes the model (the
+            default, with no guess, does not depend on it). Measure
+            each covariate from a value for which the guess is meant
+            (an age from 25, not from birth). It is a guess ``H*`` of
+            the baseline's cumulative hazard, which the heights' priors
+            are centred on; it must rise over every interval of the
+            grid: a model with ``Hf`` (a distribution with its
+            parameters, ``surpyval.Weibull.from_params([50, 1.5])``, or
+            an earlier fit), a function of time, or a dict of these by
+            stratum. The cumulative hazard over an interval is then
+            ``Gamma(c dH*, c)``: mean ``dH*`` (the guess's increment
+            there) and variance ``dH* / c``. By default none: each
+            height is flat on its log (the limit of ``Gamma(eps,
+            eps)``), which is Cox's model.
+        baseline_strength : float, optional
+            ``c``: how many units at covariates of 0, followed over the
+            whole grid, the guess is worth. Default 1.
+        importance : bool, optional
+            Reweight the Laplace engine's draws towards the exact
+            posterior (where that engine is used). False by default.
+        method : {'auto', 'grid', 'laplace'}, optional
+            The engine for the coefficients. ``'auto'`` (the default)
+            is the grid for one to three coefficients and the Laplace
+            approximation beyond.
+
+        Returns
+        -------
+        surpyval.bayes.BayesianCox
+            ``params`` (the coefficients' posterior medians),
+            ``param_cri(name)``, ``hazard_ratios()``, ``sf`` / ``ff`` /
+            ``Hf`` / ``qf`` at covariates ``Z`` (posterior predictive),
+            ``cri`` and ``quantile_cri``, ``baseline()``,
+            ``draw_models()``, ``summary()`` and ``to_dict()``. After
+            the grid's last cut every function and credible interval
+            holds its value there, as this class's ``fit`` does.
+
+        Not taken, each refused with what to use: left- and
+        interval-censored rows (``IntervalCoxPH.fit``, or a parametric
+        fitter's ``fit_bayes``), weights ``w`` (``fit``), a penalty (a
+        prior), right truncation, causes ``e``, time-varying covariates
+        and time-varying coefficients.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import surpyval as sp
+        >>> rng = np.random.default_rng(3)
+        >>> Z = rng.normal(size=(60, 1))
+        >>> x = rng.exponential(10.0 * np.exp(-0.7 * Z[:, 0]))
+        >>> c = (x > 15).astype(int)
+        >>> x = np.minimum(x, 15)
+        >>> model = sp.CoxPH.fit_bayes(x, Z, c)
+        >>> type(model).__name__, model.method
+        ('BayesianCox', 'grid')
+        >>> cox = sp.CoxPH.fit(x, Z, c, tie_method="breslow")
+        >>> bool(abs(model.params[0] - cox.params[0]) < 0.05)
+        True
+        >>> model.param_cri("coef_0").shape
+        (2,)
+        """
+        from surpyval.bayes.cox import fit as _fit
+
+        return _fit(
+            self,
+            x,
+            Z,
+            c,
+            n,
+            tl,
+            strata=strata,
+            priors=priors,
+            breakpoints=breakpoints,
+            baseline_prior=baseline_prior,
+            baseline_strength=baseline_strength,
+            importance=importance,
+            method=method,
+            **options,
+        )
+
+    def fit_bayes_from_df(
+        self,
+        df: Any,
+        x_col: str | None = None,
+        Z_cols: str | list[str] | None = None,
+        c_col: str | None = None,
+        n_col: str | None = None,
+        formula: str | None = None,
+        strata_col: str | None = None,
+        tl_col: str | None = None,
+        *,
+        priors: Any = None,
+        breakpoints: Any = None,
+        baseline_prior: Any = None,
+        baseline_strength: float = 1.0,
+        importance: bool = False,
+        method: str = "auto",
+        **options: Any,
+    ) -> Any:
+        """
+        :meth:`fit_bayes` on the columns of a DataFrame, named as
+        :meth:`fit_from_df` names them; a coefficient's prior is given
+        by its column's name.
+
+        Parameters
+        ----------
+        df : pandas.DataFrame
+            The data.
+        x_col, Z_cols, c_col, n_col, formula, strata_col, tl_col
+            The columns, as for :meth:`fit_from_df`.
+        priors, breakpoints, baseline_prior, baseline_strength
+            As for :meth:`fit_bayes`.
+        importance, method
+            As for :meth:`fit_bayes`.
+
+        Returns
+        -------
+        surpyval.bayes.BayesianCox
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import pandas as pd
+        >>> import surpyval as sp
+        >>> rng = np.random.default_rng(3)
+        >>> df = pd.DataFrame({"load": rng.normal(size=60)})
+        >>> df["hours"] = rng.exponential(10.0 * np.exp(-0.7 * df["load"]))
+        >>> model = sp.CoxPH.fit_bayes_from_df(
+        ...     df, x_col="hours", Z_cols=["load"],
+        ...     priors={"load": sp.Normal.from_params([0.5, 0.5])})
+        >>> model.parameter_names
+        ['load']
+        >>> same = sp.CoxPH.fit_bayes(
+        ...     df["hours"].to_numpy(), df[["load"]].to_numpy(),
+        ...     priors={"coef_0": sp.Normal.from_params([0.5, 0.5])})
+        >>> bool(np.allclose(model.params, same.params))
+        True
+        """
+        from surpyval.bayes.cox import fit_from_df as _fit_from_df
+
+        return _fit_from_df(
+            self,
+            df,
+            priors=priors,
+            breakpoints=breakpoints,
+            baseline_prior=baseline_prior,
+            baseline_strength=baseline_strength,
+            importance=importance,
+            method=method,
+            x_col=x_col,
+            Z_cols=Z_cols,
+            c_col=c_col,
+            n_col=n_col,
+            formula=formula,
+            strata_col=strata_col,
+            tl_col=tl_col,
+            **options,
         )
 
     @dataframe_covariates
@@ -1012,7 +1394,11 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             (``hf``/``Hf``/``sf``/``ff``/``df``) then takes a ``stratum``
             argument to select that stratum's baseline. Observations with a
             missing label (``None``, ``NaN`` or pandas ``NA``) are dropped,
-            with a warning.
+            with a warning. A stratum in which no unit failed is fitted
+            (its survival reads 1, with bounds ``[1, 1]``) with one
+            warning naming every such stratum and its number of units:
+            its baseline survival is undefined. Merge it with another
+            stratum, or drop the stratification.
         center: bool, optional
             ``False`` (the default) reports the baseline (``h0``, ``H0``,
             each stratum's) at ``Z = 0``; ``True`` reports it at the
@@ -1113,8 +1499,12 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         >>> model.sf([20, 52], [1, 25, 3]).round(4)
         array([0.9326, 0.7963])
         """
-        from .cox_npmle import needs_full_likelihood
+        from .cox_npmle import MASKED, MASKED_NOTE, needs_full_likelihood
 
+        # Checked whichever likelihood the data take: an unknown value
+        # was ignored where the option was not used (principle 2).
+        check_option("masked", masked, MASKED, MASKED_NOTE)
+        self._resolve_func_generator(tie_method)
         if needs_full_likelihood(x, c, tr, masked):
             return self._fit_full_likelihood(
                 x,
@@ -1300,7 +1690,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
                 raise ValueError(
                     f"CoxPH takes {name!r} with exact and right-censored "
                     "data only (the partial likelihood); with left- or "
-                    "interval-censored rows or right truncation the fit is "
+                    "interval-censored rows or right truncation ('tr') the "
+                    "fit is "
                     f"by the full likelihood, which has no {name!r}: "
                     f"{instead}."
                 )
@@ -2135,17 +2526,18 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
                 cluster=ident,
             )
             return _as_tvc(model, ident, row_order)
-        model = self.fit(
-            x=x,
-            Z=Z_arr,
-            c=c,
-            n=n_arr,
-            tl=tl,
-            tie_method=tie_method,
-            tol=tol,
-            center=center,
-            strata=strata_arr,
-        )
+        with _subjects(ident):
+            model = self.fit(
+                x=x,
+                Z=Z_arr,
+                c=c,
+                n=n_arr,
+                tl=tl,
+                tie_method=tie_method,
+                tol=tol,
+                center=center,
+                strata=strata_arr,
+            )
         return _as_tvc(model, ident, row_order)
 
     def fit_tvc_from_df(
@@ -2347,23 +2739,24 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             i, xl, xr, c, Z, n, strata
         )
         w_rows = _row_weights(w, row_order)
-        model = fit_cox_penalised(
-            self,
-            x,
-            Z_arr,
-            c_,
-            n_arr,
-            tl,
-            penalizer,
-            l1_ratio,
-            standardise,
-            tie_method,
-            center,
-            tol,
-            strata=strata_arr,
-            w=w_rows,
-            units=_subject_covariates(x, tl, Z_arr, n_arr, ident, w_rows),
-        )
+        with _subjects(ident):
+            model = fit_cox_penalised(
+                self,
+                x,
+                Z_arr,
+                c_,
+                n_arr,
+                tl,
+                penalizer,
+                l1_ratio,
+                standardise,
+                tie_method,
+                center,
+                tol,
+                strata=strata_arr,
+                w=w_rows,
+                units=_subject_covariates(x, tl, Z_arr, n_arr, ident, w_rows),
+            )
         return _as_tvc(model, ident, row_order)
 
     fit_tvc_timeline_penalised = penalised_entry(

@@ -1477,7 +1477,7 @@ Reliability growth: the demonstrated MTBF
 In a test-fix-test growth programme the question at the end of the test is
 whether the *demonstrated* MTBF -- the instantaneous MTBF at the end of the
 test, :math:`T` -- has reached the requirement, at some confidence. For a
-Crow-AMSAA fit, ``mtbf_cb(T, method="crow")`` gives Crow's (1982) exact
+Crow-AMSAA fit, ``mtbf_cb(T, method="exact")`` gives Crow's (1982) exact
 bounds, the ones MIL-HDBK-189C tabulates: the estimate times coefficients
 that depend only on the number of failures. They apply to a time-terminated
 test (every system observed from 0 to the same :math:`T`) or a
@@ -1501,7 +1501,7 @@ any time. Here three prototypes are each tested to 2000 hours:
     print("beta              :", growth.params[1].round(3))
     print("demonstrated MTBF :", growth.mtbf(T).round(1))
     print("80% lower (Crow)  :", growth.mtbf_cb(T, alpha_ci=0.2, bound="lower",
-                                              method="crow").round(1))
+                                              method="exact").round(1))
     print("80% lower (Wald)  :", growth.mtbf_cb(T, alpha_ci=0.2,
                                               bound="lower").round(1))
 
@@ -1517,7 +1517,7 @@ approximate. The MTBF is that of one prototype.
 
     assert (np.asarray(c) == 0).sum() == 46
     assert round(float(growth.mtbf(T))) == 309
-    _crow = growth.mtbf_cb(T, alpha_ci=0.2, bound="lower", method="crow")
+    _crow = growth.mtbf_cb(T, alpha_ci=0.2, bound="lower", method="exact")
     _wald = growth.mtbf_cb(T, alpha_ci=0.2, bound="lower")
     assert round(float(_crow)) == 257 and abs(float(_wald) - 259.5) < 0.1, (_crow, _wald)
 
@@ -2571,7 +2571,7 @@ and their covariance and the end of observation, so the restored model gives
 the same bounds, the same ``growth()`` table and ``summary()``, and the same
 forecasts for the ages it is given. It keeps no data, so what needs the data
 is refused, as on a restored single-process model: a forecast with ``age``
-left out, Crow's exact bounds (``method="crow"``), ``plot`` and the
+left out, Crow's exact bounds (``method="exact"``), ``plot`` and the
 likelihood (``aic()``).
 
 .. jupyter-execute::
@@ -2625,7 +2625,7 @@ A saved Poisson-process fit keeps its parameter covariance as well, so the
 restored model gives the same standard errors, ``summary()`` and Wald bounds
 as the fit, as the cause-specific models do. It keeps no data: the
 likelihood (``aic()``), the diagnostics, ``plot`` and Crow's exact bounds
-(``method="crow"``) need a refit, and say so.
+(``method="exact"``) need a refit, and say so.
 
 .. jupyter-execute::
 

@@ -1623,15 +1623,22 @@ class TVCEvaluationMixin:
         the adaptive quadrature panels :meth:`Hf_tvc` uses, out to where the
         cumulative hazard passes the largest target; each value is then
         found inside its own panel, where the cumulative hazard is
-        monotone, without integrating from 0 again. The answer is good to
-        the quadrature's accuracy on ``H`` (a relative error of about
-        ``1e-10``), and one ``RuntimeWarning`` says if that is not reached.
-        Additive hazards, a time-scaling family on a repeating path, and a
-        baseline defined below 0 without a ``start`` at or after 0 are
-        solved by repeated calls to :meth:`Hf_tvc` instead (to the same
-        accuracy, more slowly); for additive hazards, whose hazard can be
-        negative, the answer is the first age at which the target is
-        reached.
+        monotone, without integrating from 0 again. Each age is solved in
+        ``x`` to a few ulps (a bracketed root with Brent's tolerance, and
+        no tolerance on ``H``), so the cumulative hazard there meets the
+        target to :meth:`Hf_tvc`'s own accuracy: the quadrature's, a
+        relative error of about ``1e-10`` of ``H`` from 0, and one
+        ``RuntimeWarning`` says if that is not reached. No float ``x``
+        does better than one ulp of ``x`` times the hazard there, which
+        can be the larger where the hazard is steep; and with ``start``,
+        where ``H`` past it is a difference (a time-scaling family, or a
+        baseline defined below 0), a target far below ``H(start)`` is met
+        to the rounding of ``H(start)``, not of the target. Additive
+        hazards, a time-scaling family on a repeating path, and a baseline
+        defined below 0 without a ``start`` at or after 0 are solved by
+        repeated calls to :meth:`Hf_tvc` instead (to the same accuracy,
+        more slowly); for additive hazards, whose hazard can be negative,
+        the answer is the first age at which the target is reached.
 
         Where the hazard along the path dies away, so the survival levels
         off above ``1 - p``, that fraction never fails and the answer is
@@ -1820,14 +1827,12 @@ class TVCEvaluationMixin:
         idx = np.arange(a.size)
         lo, hi = xs[idx, k - 1], xs[idx, k]
         x0 = inverse_cubic(xs, Hs_run, k, tgt)
-        ftol = 4.0 * rtol * np.maximum(tgt, np.finfo(float).tiny)
         x = bracketed_root(
             residual,
             lo,
             hi,
             Hs[idx, k - 1] - tgt,
             Hs[idx, k] - tgt,
-            ftol,
             x0=x0,
         )
         out[found] = x
@@ -1855,29 +1860,55 @@ class TVCEvaluationMixin:
         origin = 0.0 if g is None else g
         from .tvc_path import CovariatePath, step_path
 
-        if not isinstance(path, CovariatePath):
+        # Along a CovariatePath an additive model's negative-hazard flag
+        # accumulates from 0, so H is nan from its first fall on; a step
+        # schedule flags only within the segment the time falls in.
+        accumulates = isinstance(path, CovariatePath)
+        if not accumulates:
             path = step_path(path)
         scale, _, _ = self._qf_tvc_horizon(path, max(origin, path.start, 0.0))
         steps = scale * 2.0 ** np.arange(-60.0, 201.0)
-        grid = origin + steps
-        if g is None and real_line:
-            # Back to where the path starts (to -inf, where it does).
-            below = origin - steps[::-1]
-            below = below[below > path.start]
-            first = [path.start] if path.start > -np.inf else []
-            grid = np.concatenate([first, below, [origin], grid])
-        else:
-            grid = np.concatenate([[origin], grid])
-        state: dict[str, Any] = {"falls": 0, "accuracy": None}
+        state: dict[str, Any] = {"falls": False, "accuracy": None}
 
         def H_at(x: npt.NDArray) -> npt.NDArray:
             H, falls, accuracy, outside = self._hf_tvc_from(x, Z, xl, g)
-            state["falls"] += falls + int(outside)
+            # One covariate row is asked about: whether it falls at all.
+            state["falls"] |= bool(falls) or bool(outside)
             if accuracy is not None:
                 state["accuracy"] = accuracy
             return H
 
+        # The bracket doubles outward from the origin until it holds every
+        # target (bracket expansion), so the path is integrated no further
+        # than the answer needs, not to 2^200 time scales either way, where
+        # a periodic path has more panels than memory holds (#1627): up
+        # until H reaches the largest target, and, from -inf on a real
+        # line, down until it is below the smallest or the path starts.
+        grid = np.array([origin])
         H_grid = H_at(grid)
+
+        def reached(H: npt.NDArray) -> float:
+            return float(np.max(np.nan_to_num(H, nan=-np.inf)))
+
+        if g is None and real_line:
+            down = origin - steps
+            if path.start > -np.inf:
+                # Down to where the path starts, at the furthest.
+                down = np.append(down[down > path.start], path.start)
+            for t in down:
+                if reached(H_grid[:1]) < np.min(target):
+                    break
+                grid = np.insert(grid, 0, t)
+                H_grid = np.insert(H_grid, 0, H_at(np.array([t])))
+        for t in origin + steps:
+            if reached(H_grid) >= np.max(target):
+                break
+            grid = np.append(grid, t)
+            H_grid = np.append(H_grid, H_at(np.array([t])))
+            if accumulates and self._is_additive() and np.isnan(H_grid[-1]):
+                # An additive hazard has gone negative along the path: H
+                # is nan from there on, so no later age reaches a target.
+                break
         out = np.full(target.shape, np.inf)
         if np.isnan(H_grid).all():
             out[:] = np.nan
@@ -1905,21 +1936,15 @@ class TVCEvaluationMixin:
                 def residual(x: npt.NDArray, rows: npt.NDArray) -> npt.NDArray:
                     return H_at(x) - tgt[rows]
 
-                ftol = (
-                    4.0
-                    * self._tvc_rtol
-                    * np.maximum(tgt, np.finfo(float).tiny)
-                )
                 out[found] = bracketed_root(
                     residual,
                     a,
                     b,
                     H_grid[jf - 1] - tgt,
                     H_grid[jf] - tgt,
-                    ftol,
                 )
         if state["falls"]:
-            self._warn_negative_hazard(state["falls"], 1, stacklevel=6)
+            self._warn_negative_hazard(1, 1, stacklevel=6)
         self._warn_tvc(out, 0, state["accuracy"], stacklevel=6)
         return out
 
@@ -2053,7 +2078,7 @@ class TVCEvaluationMixin:
         from ._likelihood_ratio import cb_tvc_lr, lr_search
         from .tvc_path import CovariatePath
 
-        method = bound_method(method)
+        method = bound_method(self, "cb_tvc", method)
         lr = method == "lr"
         self._check_inference()
         check_option(

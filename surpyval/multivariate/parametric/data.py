@@ -31,6 +31,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.data_formats import refuse_time_values
+from surpyval.utils.shapes import numeric_array
 
 
 def check_axes(model: str, data: Any, n_axes: int, meaning: str) -> None:
@@ -320,7 +321,7 @@ class MultivariateSurpyvalData:
                 )
             x = np.column_stack(series)
         else:
-            x = np.asarray(x, dtype=float)
+            x = numeric_array(x, "x")
             if x.ndim == 1:
                 x = x.reshape(-1, 1)
         return x

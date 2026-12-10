@@ -669,7 +669,8 @@ The step-function shape is the signature of the non-parametric baseline —
 the model makes no smoothness assumptions about :math:`h_0(x)`. Keep the
 evaluation times inside the observed range: the baseline is only estimated
 there, and a Cox model's ``hf`` returns the size of the baseline *step* at the
-latest observed time, not a smooth hazard rate.
+latest observed time, not a smooth hazard rate, and 0 after the last
+observed time, where the cumulative hazard is flat.
 
 Confidence bounds on a predicted curve
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1559,13 +1560,22 @@ Only observed and right-censored data with positive times are accepted.
 
     assert model.converged and abs(model.beta[0] - 0.8) < 0.1, model.beta
 
-Buckley-James has no simple closed-form standard error, so uncertainty comes
-from a percentile bootstrap — resampling, refitting, and taking coefficient
-percentiles:
+The default bounds are a percentile bootstrap — resampling, refitting, and
+taking coefficient percentiles:
 
 .. jupyter-execute::
 
     model.param_cb(n_boot=200, random_state=1)
+
+``method="wald"`` gives the Wald bounds from Buckley and James's own (1979)
+standard errors, as R's ``rms::bj`` reports them: the least-squares variance
+of the uncensored rows. Lai and Ying (1991) showed that this variance is not
+a consistent estimate of the estimator's, so these bounds need not reach
+their stated coverage; that is why the bootstrap is the default.
+
+.. jupyter-execute::
+
+    model.param_cb(method="wald")
 
 Predictions use the fitted residual distribution directly,
 :math:`S(t \mid Z) = S_\varepsilon(\log t + \beta' Z)`, so the survival curves

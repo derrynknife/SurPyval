@@ -1,11 +1,46 @@
 Changelog
-=========
-
+==
 v0.33 (unreleased)
 ------------------
 
 **Added.**
 
+- ``method='lr'`` on ``cb``, ``quantile_cb`` and ``median_cb`` of the
+  non-parametric estimates: the empirical-likelihood interval (#1638).
+  Thomas and Grunkemeier's for the Kaplan-Meier (R's
+  ``km.ci(method="grunkemeier")``), Pan and Zhou's Poisson empirical
+  likelihood of the cumulative hazard for the Nelson-Aalen (emplik's
+  ``emplikH1.test``) and, on its tie ladder, the Fleming-Harrington;
+  Banerjee and Wellner's likelihood ratio interval for a Turnbull
+  estimate of current-status data, against their tabled quantiles of
+  its limit ``D`` (other levels refused). Turnbull with other
+  interval-censored data refuses, naming ``bootstrap_cb``, and the docs
+  now say the bootstrap is inconsistent for that estimator. A weighted
+  estimate refuses ``'lr'``; ``mean_cb`` and ``rmst`` still refuse it.
+- ``BuckleyJamesModel.param_cb(method="wald")``: Wald bounds on the
+  coefficients from Buckley and James's (1979) standard errors, R
+  ``rms::bj``'s ``var`` (the least-squares variance of the uncensored
+  rows), checked against ``rms`` to 1e-12. Lai and Ying (1991) showed
+  that this variance is not consistent, so the bootstrap stays the
+  default; it refused ``"wald"`` before. Where the variance does not
+  exist (too few uncensored rows, or covariates constant or collinear
+  among them) it refuses, naming the bootstrap.
+- ``FineGrayModel.cb(method="wald")`` on stratified and clustered fits
+  (``strata=``, either ``strata_censoring``, with or without delayed
+  entry, and ``cluster=``): the delta method on the stratum's
+  ``log Lambda(t | Z)``, the variance of Zhou, Latouche, Rocha and Fine
+  (2011) for strata and of Zhou, Fine, Latouche and Labopin (2012) for
+  clusters (the units' influence summed within each cluster). Each
+  unit's influence is checked against the derivative of the estimate in
+  its case weight. They refused, naming the bootstrap; a penalised fit
+  still does.
+- ``Dabrowska.fit(..., estimator="prentice-cai")`` and
+  ``estimator="lin-ying"``: ``cb(method="wald")``, ``standard_errors``
+  and ``influence``, from each estimator's influence function (Prentice
+  and Cai 1992; Lin and Ying 1993) on the logit scale, as Dabrowska's.
+  The influence is the exact derivative of the estimate in each row's
+  weight (Prentice and Cai's by differentiating its recursion). They
+  refused, naming the bootstrap, which stays their default.
 - ``fit_bayes`` and ``fit_bayes_from_df`` on the parametric
   proportional odds and additive hazards regressions (``WeibullPO``,
   ``ExponentialAH`` and the other baselines), on the Laplace engine, as
@@ -22,6 +57,67 @@ v0.33 (unreleased)
   counts. One whose maximum is on the edge of its support (the hazard 0
   at an observation) is refused, as no normal can be put there, naming
   a proportional hazards fit.
+- ``fit_bayes`` and ``fit_bayes_from_df`` on three more families, on
+  the Laplace engine, each with priors on every parameter, credible
+  intervals (``param_cri``, ``cri`` on the predictive functions at
+  covariates, ``quantile_cri``), ``loo`` and ``waic``, ``summary``,
+  ``to_dict`` and pickling:
+
+  - the regressions with covariates on every parameter:
+    ``Distributional(dist)``, ``ZeroInflated(dist)`` and
+    ``PromotionTimeCure(dist)``, by the path ``MixtureCure`` already
+    took. A coefficient with no prior gets ``Normal(0, 2.5 / sd)`` on
+    its link's scale; on the identity link of a parameter that is a
+    time, ``Normal(0, 2.5 s / sd)`` with ``s`` the spread of the data's
+    times, the same whatever the unit of time. A zero-inflated model's
+    ``f0`` is uniform on (0, 1) and a promotion-time model's ``theta``
+    Exponential with rate 1 (its cure fraction uniform) where given no
+    prior. The zero-inflated result
+    (``surpyval.bayes.regression.BayesianZeroInflated``) adds
+    ``doa_probability`` and ``doa_cri``, and the fit warns where a group
+    of ``f0``'s covariates has no failure at time 0 (or a covariate
+    separates those failures from the rest), since the posterior there
+    is the prior's, unless the ``f0`` coefficients are given priors or
+    are fixed;
+  - the Royston-Parmar spline models: ``RoystonParmar.fit_bayes``
+    (result ``surpyval.bayes.spline.BayesianRoystonParmar``) and
+    ``RoystonParmarPH`` / ``RoystonParmarPO.fit_bayes``, a flexible
+    baseline with a full posterior. The knots are fixed from the data as
+    ``fit`` fixes them. The posterior is on the splines that are
+    survival curves (those that never fall in log time): a normal's
+    draws outside that set get no weight and are left out
+    (``diagnostics["outside_model"]``), and a fit that cannot be
+    reweighted is refused, saying why (Pareto k, how many draws were
+    outside the model) and naming a smaller ``df`` where there is one.
+    A censored row cut by its own truncation bound is the interval
+    inside its window, as in ``fit``. A prior from an earlier Bayesian
+    fit (``prior.from_model``) on other knots is refused, naming
+    ``knots=``;
+  - the parametric shared-frailty regressions: ``WeibullFrailty`` and
+    every ``Frailty(dist, family=...)`` (gamma, log-normal, inverse
+    Gaussian, positive stable), the frailties integrated out as ``fit``
+    integrates them (result ``surpyval.bayes.frailty.BayesianFrailty``;
+    ``loo`` and ``waic`` leave out a group at a time, and their
+    printouts count groups). ``theta`` given
+    no prior is Exponential with rate 1 (uniform on (0, 1) for the
+    positive stable family), a flat prior on it is refused, and a fit
+    whose data show little or no frailty is refused, naming the fit
+    without frailty and an informative prior on ``theta``.
+
+  See "A flexible baseline", "Covariates on every parameter" and "A
+  shared frailty" in :doc:`Bayesian Fitting with SurPyval`, and its
+  table of every family.
+- A family the Bayesian engines do not carry refuses ``fit_bayes`` (and
+  ``fit_bayes_from_df``) by name, with a ``ValueError`` that says why
+  and names a Bayesian fit that exists for the same kind of data, or the
+  maximum-likelihood fit: the semi-parametric regressions other than
+  Cox (``IntervalCoxPH``, ``ProportionalOdds``, ``AdditiveHazards``,
+  ``AalenAdditive``, ``CoxAalen``, ``BuckleyJames``, ``RankAFT``,
+  ``QuantileRegression``, ``CoxFrailty``, ``CoxMixedEffects``, the
+  recurrent Cox models, and the Cox competing-risks and multi-state
+  regressions), ``FineGray``, the copulas and vines, the joint models,
+  ``DiscreteTimeRegression`` and the degradation path models. Asking
+  was an ``AttributeError``.
 - A semi-Markov Cox model: ``MultiStateProportionalHazards.fit(...,
   clock="reset")`` (and ``fit_from_df``) fits the Cox model of each
   transition on the time spent in its state, for a process that starts
@@ -148,8 +244,158 @@ v0.33 (unreleased)
   "Delayed entry in the Fine-Gray model" in
   :doc:`Competing Risks SurPyval Modelling`.
 
+- **Bayesian Cox regression:** ``CoxPH.fit_bayes`` **and**
+  ``CoxPH.fit_bayes_from_df``. The model is proportional hazards with a
+  piecewise-constant baseline hazard and independent gamma priors on
+  its heights (Kalbfleisch's gamma process, on a grid), and the
+  regressions' priors on the coefficients (``Normal(0, 2.5 / sd)`` for
+  one given none). Given the coefficients the heights' posterior is a
+  gamma distribution in closed form, so they are integrated out: the
+  coefficients' posterior is computed from their marginal likelihood by
+  the existing engines (exactly, on the grid, for one to three
+  coefficients; the Laplace approximation with its checks beyond), and
+  the baseline is drawn exactly given the coefficients. No sampler.
+
+  With the defaults -- a cut at every distinct time in the data, and no
+  prior on the heights (flat on the log of each, the limit of
+  ``Gamma(eps, eps)``) -- the marginal likelihood is Cox's partial
+  likelihood with Breslow's ties, so the fit is ``CoxPH.fit(...,
+  tie_method="breslow")`` with priors on the coefficients, and the
+  baseline's posterior mean given the coefficients is Breslow's
+  estimate. Nothing depends on the unit of time or on a covariate's
+  origin. ``breakpoints=`` gives a coarser grid (a piecewise-exponential
+  model), and ``baseline_prior=`` with ``baseline_strength=`` a gamma
+  process centred on a guess of the baseline's cumulative hazard (a
+  distribution, an earlier fit or a function of time).
+
+  It takes right censoring, delayed entry (``tl``), counts ``n`` and
+  ``strata``. The result, ``surpyval.bayes.BayesianCox``, has
+  ``params`` (the coefficients' posterior medians), ``param_cri``,
+  ``hazard_ratios()``, the posterior predictive ``sf``, ``ff``, ``Hf``,
+  ``qf`` and ``random`` at covariates, ``cri`` and ``quantile_cri``,
+  ``baseline()``, ``at_params()``, ``draw_models()``, ``function_cri``,
+  ``summary()``, ``compare()``, ``as_prior()`` and ``to_dict()``. After
+  the grid's last cut (the largest time in the data, by default) every
+  function, draw and credible interval holds its value there, as
+  ``CoxPH.fit``'s baseline holds its last step; a quantile not reached
+  by then is ``nan``. Refused, each naming what to use: left- and
+  interval-censored rows (``IntervalCoxPH.fit``, or a parametric
+  fitter's ``fit_bayes``), weights (``fit``), penalties (a prior),
+  right truncation, causes, time-varying covariates and coefficients,
+  the frequentist ``cb`` methods (``cri``), and ``waic()`` and
+  ``loo()`` (the marginal likelihood is not a sum over rows), and
+  ``hf`` and ``df`` (a height for every interval has no rate to
+  report). ``CoxPH.fit_bayes`` refused until now, naming
+  ``WeibullPH.fit_bayes``.
+
+  To know when reading its results: the fit corresponds to Breslow's
+  ties (``CoxPH.fit`` defaults to Efron's); with no prior on the
+  heights an interval with no failure has height 0, so survival is 1
+  with a credible interval of ``[1, 1]`` before the first failure and
+  in a stratum with none, as ``CoxPH.fit``'s are; where the partial
+  likelihood has no maximum the fit warns that the coefficient's
+  posterior rests on its prior; a ``baseline_prior`` is a guess at
+  covariates of 0, so the fit then depends on a covariate's origin; and
+  the credible intervals come from 4,096 seeded draws (an end's Monte
+  Carlo standard error is about 0.04 of a posterior standard
+  deviation), while ``sf`` and the baseline's mean are closed forms
+  given the coefficients.
+
+  Checked against ``CoxPH`` (the partial-likelihood limit, with ties,
+  delayed entry and strata), against the exact posterior by numerical
+  integration on a small data set, against the same model sampled in
+  PyMC, and by simulation-based calibration (four scenarios; one of its
+  16 coverage figures, 0.972, is outside the rule and is kept as an
+  expected failure of that one cell, with the numbers; see
+  ``DECISIONS.md``, 7 Dec 2026).
+  See "Cox regression" in :doc:`Bayesian Fitting with SurPyval`.
+
 **Changed.**
 
+- ``ParametricPanelMultiState.fit`` and
+  ``ParametricPanelMultiStateRegression.fit`` (and their
+  ``fit_from_df``), on either clock, warn when a transition has fewer
+  than 15 observed moves (a unit seen in its first state at one visit
+  and in its second at the next), naming each such transition with its
+  count. In simulation the 95% Wald bounds on such a transition's
+  parameters covered as little as 0.74 of the time (0.74 to 0.91 by
+  bin), against 0.92 to 0.96 in every bin from 15 moves up
+  (``scripts/studies/panel_multistate_wald_moves.py``). The
+  model has no likelihood-ratio or bootstrap bound yet, so the warning
+  says to refit to resampled units, or to add units or follow-up.
+- On the reset clock with a way back, the check after the fit of what
+  ``max_moves`` leaves out (``truncation_errors``) works out each hazard
+  as it is asked for, instead of recording every request first: the
+  same values, bit for bit, and the peak of a fit's memory at 500 units
+  down from 4.8 GB to 1.5 GB.
+- ``hf`` and ``df`` of the semi-parametric ``ProportionalOdds`` fit are 0
+  strictly after the last baseline time, where ``Hf`` is flat, as a Cox
+  fit's ``hf`` (#1623). They held the last jump for ever after the data
+  when the last observation was a failure. At the last time they are
+  still that time's jump (#1628).
+- The conventions (:doc:`Conventions`, :doc:`Data Model`) say where a
+  count ``n`` of 0 is allowed: where a fitter documents it, as the count
+  of an outcome seen no times (``Bernoulli``, ``FixedEventProbability``,
+  ``DiscreteTimeRegression``, the panel-count models, and a
+  recurrent-event fit's interval or left-censored count rows when the
+  units ``i`` are given), as those fits already took it. Elsewhere a count is a whole number of at least 1.
+- ``PanelCountMCF`` and ``PanelCountRegression`` refuse a fractional
+  count ``n`` (``n=[1.5, 2, 1, 1]``), naming ``n``: it is the number of
+  events found at an inspection, a count, not a weight. It was fitted by
+  the working Poisson likelihood. A count of 0 stays valid (#1614).
+
+- The case bootstraps (the units drawn with replacement and the model
+  refitted) share one engine, ``surpyval._bootstrap``: Fine-Gray, the
+  multi-state Cox model, the interval-censored Cox models and competing
+  risks, discrete-time regression, Dabrowska, the copulas, the
+  non-parametric ``bootstrap_cb``, Buckley-James, rank AFT, quantile
+  regression, the degradation and destructive degradation bounds and the
+  panel-count models (#1630). The same seed gives the same bounds as
+  before. What changes: ``n_boot`` must be at least 2 everywhere
+  (the non-parametric ``bootstrap_cb``, ``Dabrowska.cb``, Buckley-James,
+  rank AFT and destructive degradation took 1, which has no spread, and
+  ``Dabrowska`` a float such as ``100.0``); a refit's own warnings are
+  held back and what happened to the refits is said in one warning, with
+  counts, every refit left out included (some went unsaid below 2% of the
+  refits), worded without a likelihood for the estimators that have none
+  (discrete-time regression, rank AFT, panel-count regression and
+  degradation reworded to it); and a refit that raises an arithmetic,
+  linear-algebra or runtime error is left out and counted where some of
+  these stopped the call (the non-parametric bands, interval competing
+  risks, Dabrowska, Buckley-James, panel counts).
+- ``cb`` of a ``CoxPH`` full-likelihood fit (``CoxNPMLEModel``) refuses
+  ``method="wald"`` and ``method="lr"`` through the common bound check,
+  saying why: with interval- or left-censored rows the NPMLE baseline
+  converges at the rate n^(1/3) and is not asymptotically normal at a
+  point (Huang 1996; Zeng, Mao and Lin 2016 give a variance for the
+  coefficients only), and the likelihood-ratio limit there is not
+  chi-square (Banerjee 2007); for a right-truncated fit of exact and
+  right-censored rows a Wald variance exists but is not built yet
+  (#1650). The refusals name the bootstrap, ``param_cb`` and a
+  parametric fit.
+- ``CoxPH.fit`` (and the other stratified Cox fits: ``fit_from_df``,
+  the Firth, penalised and time-interaction fits, ``fit_tvc``, which
+  counts a subject's episodes as one unit, and ``CoxPH.fit_bayes``)
+  warns of a stratum in which no unit failed,
+  naming each such stratum with its number of units. The fit is as
+  before (survival 1 there, with bounds ``[1, 1]``), but that stratum's
+  baseline survival is undefined: merge it with another stratum or drop
+  the stratification. ``LandmarkCox.fit(baseline="stratified")`` warns
+  likewise of a landmark with no event in its window, naming the
+  landmark and advising ``baseline="pooled"``; a
+  ``PrenticeWilliamsPeterson`` fit, whose strata are event numbers, does
+  not warn.
+
+- ``hf`` of a Cox fit (``CoxPH.fit`` and its routes, strata and
+  time-varying coefficients included) is 0 strictly after the
+  last baseline time, each stratum's own, where ``Hf`` is flat: the fit
+  adds no hazard where it has no data. It used to hold the last
+  increment for ever when the last observation was a failure (and give
+  0 when it was a censoring). At the last time it is still that time's
+  increment. The same holds for the per-cause ``hf`` of
+  ``CompetingRisksProportionalHazards(model="Cox")`` and for
+  ``CoxFrailty`` and ``CoxMixedEffects``, and so for each one's ``df``
+  (#1623).
 - ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``
   on the reset clock are several times faster and lighter, with the same
   results to rounding: a hazard is worked out once at each distinct time
@@ -198,9 +444,132 @@ v0.33 (unreleased)
 - Gray's test (``gray_test``) still refuses delayed entry; its message
   now names ``FineGray.fit(..., tl=)`` with the groups as covariates,
   beside the cause-specific log-rank test.
+- ``method="exact"`` is a kind of bound beside ``"wald"``, ``"lr"`` and
+  ``"bootstrap"``: a closed-form interval that holds its level without a
+  large-sample approximation. The probability models' Clopper-Pearson
+  bounds (``param_cb``) and the growth models' Crow bounds (``mtbf_cb``
+  and ``iif_cb`` of ``CrowAMSAA`` and ``CauseSpecificNHPP``) are it;
+  every other bound method refuses it by name, saying why and what to
+  use. The parametric models' ``param_cb``, ``cb``, ``cs_cb``,
+  ``quantile_cb``, ``mean_cb``, ``mrl_cb`` and ``rmst_cb``, the
+  regressions' bounds, ``CopulaModel.covariance`` and
+  ``intervention_test`` now read and refuse ``method`` by the one rule
+  of the other bound methods: any case, ``None`` the default, the
+  refusal naming the model, the method, why and what to use (before, an
+  unknown ``method`` there got only the list of values).
+  ``CopulaModel.covariance`` takes ``method="wald"`` for its default, and
+  ``intervention_test``'s ``method`` takes any case and ``"lr"`` for
+  ``"likelihood-ratio"``. An empty string or ``False`` as ``method`` on
+  the parametric models' bounds, read as ``"wald"`` before, is now
+  refused as any other value that is not a kind. ``method="crow"`` on a
+  growth model other than ``CrowAMSAA`` is refused as an unknown value
+  (it was refused as Crow's bound on the wrong model). No bound's
+  numbers change.
+
+**Deprecated.**
+
+- ``method="crow"`` on ``mtbf_cb`` and ``iif_cb`` (``CrowAMSAA`` and the
+  other growth models, ``CauseSpecificNHPP``) warns with a
+  ``FutureWarning`` and is removed in v0.34: use ``method="exact"`` (the
+  same bound, Crow's).
+
+- Invalid input is refused by name for every model the conformance
+  suite registers (design principle 2): a ``ValueError`` whose message
+  names the argument at fault. The refusals that named none now do:
+
+  - the shared data checks: a count of 0 or less (``'n'``, with the
+    number of rows), a censoring code that does not exist (``'c'``,
+    with the codes found), a left truncation time at or after its row's
+    time (``'tl'`` and ``'x'``), a right truncation time before it
+    (``'tr'`` and ``'x'``), ``tl >= tr``, an interval with both ends
+    infinite, and an interval row not flagged ``c=2``;
+  - a time outside a distribution's support ("observed values ('x')
+    must lie ...") and an infinite exactly observed time ("must be
+    finite in 'x'");
+  - an unknown cause: ``Unknown cause 'c'; the causes are ['a', 'b'].
+    Give 'event' one of them.`` (``'cause'`` for the metrics, whose
+    argument it is);
+  - causes ``e`` shorter than ``x``, refused as ``'e'``: it was
+    ``'c' must be the same length as 'x'``, a flag derived from ``e``
+    and never given (``CompetingRisks``, ``FineGray``,
+    ``CompetingRisksProportionalHazards``,
+    ``ParametricCompetingRisks``, the competing-risks trees and
+    forest);
+  - a recurrent item whose rows give different ``tl`` or ``tr``, or
+    with events before its observation began (``'x'``, ``'tl'``);
+  - a joint model's item refusals, which were in the item record's
+    words (``left_truncation``, ``'observed' must be finite``): the fit
+    adds which of ``x``, ``c``, ``tl``, ``tr`` and ``markers`` each is;
+  - ``GeneralizedRenewal.fit(kijima=)`` (it named ``kijima_type``), a
+    second clock ``x2`` of another length, a panel model's
+    ``exact_entry`` naming no state, right truncation without units in
+    a parametric multi-state fit (``'tr'``), an interval the wrong way
+    round in one (``'x'``), a time below 0 in a zero-inflated
+    regression (``'x'``), a missing covariate in landmark data
+    (``'Z'``), and Dabrowska points of the wrong width (``'x'``).
 
 **Fixed.**
 
+- ``qf_tvc`` of an additive hazards model (``WeibullAH``,
+  ``ExponentialAH`` and the others), or of a real-line baseline asked
+  from ``-inf`` or from a negative ``start`` (``NormalPH``,
+  ``GumbelAFT``, ``LogisticPO`` and the others), along a periodic
+  ``CovariatePath`` raised an error: numpy's "Maximum allowed size
+  exceeded", or the panel limit's refusal. It searched for the quantile
+  on a fixed grid of ages reaching 2^200 of the model's time scale either
+  side of the origin, and a periodic path's breakpoints over that span
+  are more than memory holds. The search now doubles its bracket outward
+  only until it holds the probabilities asked for, so the quantile is
+  found; elsewhere it is the same as before, to the quadrature's
+  accuracy. Along a ``CovariatePath``, an additive hazard that goes
+  negative stops the search there (``inf`` or ``nan``, with the warning,
+  as before), as ``H`` is ``nan`` from then on. The negative-hazard
+  warning is given once for the covariate row asked about ("1 of the 1
+  queried points"), where it counted every age searched, and like the
+  "missed its accuracy target" warning it now comes only from the ages
+  searched: a fall, or a missed accuracy, past every quantile asked for
+  no longer warns, as the quantiles do not depend on it. A time too far along a periodic path for ``sf_tvc``,
+  ``Hf_tvc``, ``cb_tvc`` or ``qf_tvc`` is refused, saying how many
+  quadrature panels it would take and what to do, in place of numpy's
+  error: its breakpoints are counted before they are built (#1627).
+- ``IntervalCoxPH``'s ``hf`` and ``df``, and those of ``CoxPH.fit`` on
+  interval data (the NPMLE route, with or without causes ``e``, per cause
+  too), are 0 strictly after the last observed time, where ``Hf`` is
+  flat, as a Cox fit's ``hf`` (#1623). They held the last jump for
+  ever: ``inf`` where the data end with a failure (the baseline survival
+  falls to 0 there, so ``hf`` is ``inf`` at that time), the last finite
+  jump where they end censored. ``CoxNPMLE``'s ``hf`` at ``x = inf`` is
+  still the jump of an atom ending there, as its ``Hf(inf)`` is ``inf``
+  (#1626). Inside the data their ``hf`` and ``df`` are now formed without
+  cancellation (``IntervalCoxPH``'s as the jump times the risk, the NPMLE
+  route's all-cause ``hf`` as the jump of the causes' summed cumulative
+  hazards), the same to rounding, and no longer ``nan`` for a row whose
+  risk is so high that its survival underflows to 0.
+- The Wald ``cb`` of ``Dabrowska`` (and now of the Prentice-Cai and
+  Lin-Ying estimates) at a point whose estimate is outside [0, 1] (the
+  joint distribution function, or Prentice and Cai's survival, can be
+  slightly negative in a small or heavily censored sample) is ``nan``,
+  with a warning that counts the points and names the bootstrap. It was
+  the bare estimate, a zero-width interval, without a word.
+- The Royston-Parmar regression's baseline (``RoystonParmarPH``, the
+  hazard scale) gave ``log F = -inf`` where its cumulative hazard is
+  too small for a double (``exp`` of less than -745); it is the log
+  cumulative hazard there. A proportional hazards model built on it
+  then read a unit with a very large covariate effect as certain to
+  survive (a cumulative hazard of 0 where it is ``exp(eta + beta'z)``),
+  at parameters far from any fit: no fitted model, bound or prediction
+  changes, but a search over the parameters could run off to them.
+- ``qf_tvc`` along a ``CovariatePath`` stopped its root-finder once the
+  cumulative hazard was within ``4e-10`` of the target, relatively, so
+  answers missed the documented ``1e-10`` by up to four times (#1509).
+  Each age is now solved in ``x`` to a few ulps (a bracketed root with
+  Brent's tolerance, and no tolerance on ``H``), and the cumulative
+  hazard there meets the target to ``Hf_tvc``'s own accuracy (about
+  ``1e-15`` on the issue's ramp, from 0 and with ``start=``), down to
+  ``p = 1e-40``. The docstring now also states the two limits no float
+  answer can beat: one ulp of ``x`` times the hazard there, and, where
+  ``H`` past ``start`` is a difference, the rounding of ``H(start)``.
+  The time per call is unchanged.
 - ``EquivalenceModel.param_cb(name, method="profile")`` (and
   ``"likelihood"``, ``"likelihood-ratio"``, ``"LR"``) gave the Wald
   bound: the value was compared with ``"lr"`` before it was read. It
@@ -240,6 +609,100 @@ v0.33 (unreleased)
   limited-failure model and by ``cs_cb`` where no bound is searched
   for; each returned its bounds (infinite, or the estimate) without
   reading it.
+
+- Invalid input that raised another exception, or numpy's own message,
+  is a ``ValueError`` naming the argument:
+
+  - a query that is not numbers. Text in an object array was a
+    ``TypeError`` ("unsupported operand type(s) for -: 'str' and
+    'float'") from a parametric model's ``sf``, ``ff``, ``df``, ``hf``
+    and ``Hf``, and numpy's "could not convert string to float: 'a'"
+    from every other model function; it is ``'x' must be numbers (or
+    strings of numbers)`` (``'p'`` for ``qf``);
+  - times that are not numbers at a fit, numpy's "could not convert
+    string to float" from the copulas, the multi-state, panel and joint
+    models, the degradation fits (``x`` and ``y``), ``CoxPH`` and
+    ``CompetingRisks`` with interval rows, the panel-count models,
+    ``DiscreteTimeRegression``, ``JelinskiMoranda``,
+    ``LittlewoodVerrall`` and ``JointFrailty``; ``Binomial.fit`` raised
+    a ``TypeError``;
+  - covariates of the wrong width, or rows that pair with no time, in
+    the predictions of ``CoxPH`` fitted to interval rows,
+    ``CompetingRisksProportionalHazards`` and the proportional
+    intensity models (numpy's matmul and broadcast errors), and text
+    covariates in the proportional intensity models' predictions (a
+    ``TypeError``);
+  - ``CoxPH.fit(strata=)`` with ``c``, ``n`` or ``tl`` of the wrong
+    length (an ``IndexError``); a regression fit with covariates and no
+    rows, a ``RoystonParmar`` regression with ``Z`` of the wrong
+    length (numpy's "cannot reshape array"); ``c`` of the wrong length
+    in a recurrent fit with event types (numpy's broadcast error);
+  - an infinite exactly observed time: ``Beta4`` (an ``IndexError``),
+    ``Uniform`` ("fit produced non-finite parameters"),
+    ``RoystonParmar`` and its regressions ("failed to find a finite
+    likelihood", "``knots`` must be finite");
+  - a fractional count in the two-clock fits (``WeibullEquivalence``
+    and the rest), which ended "could not be fitted to the combined
+    ages at any k".
+
+- Invalid input that was fitted is refused:
+
+  - a fractional count ``n`` in the multi-state fits and the joint
+    models (1.5 rows were fitted; ``n`` is a count, not a weight);
+  - ``Bernoulli.fit`` and ``FixedEventProbability.fit`` with no
+    outcomes (``p`` was ``nan``) or a negative or fractional count (it
+    was summed into ``p``); a count of 0 for an outcome seen no times
+    is still taken;
+  - an infinite exactly observed time in ``Dabrowska.fit`` and in
+    ``landmark`` data (``LandmarkCox``);
+  - an option value no fit takes, where the data did not use the
+    option: ``turnbull_estimator`` and ``turnbull_algorithm`` on
+    ``KaplanMeier``, ``NelsonAalen`` and ``FlemingHarrington``;
+    ``turnbull_estimator`` on a probability-plot fit
+    (``how="MPP"``); ``CoxPH``'s ``masked`` (exact and right-censored
+    data) and ``tie_method`` (interval-censored data);
+    ``CompetingRisksProportionalHazards``' ``tie_method`` with
+    ``model="Fine-Gray"``; ``CompetingRisks``' ``how`` with windowed
+    rows; the independence copula's ``how``.
+
+- ``Binomial.fit`` with an infinite count no longer lets numpy's
+  "invalid value encountered in remainder" out before its refusal.
+- ``Bernoulli.fit`` and ``FixedEventProbability.fit`` with the counts
+  as a column (``n=[[2], [3]]``, as every other fit takes them) gave
+  ``p = 1``, the counts broadcast against the outcomes; they now give
+  the estimate of the same counts as a list (0.4 there).
+- A distribution's own functions (``Weibull.sf(x, alpha, beta)`` and the
+  rest) with strings of numbers in an object array raised a
+  ``TypeError`` ("unsupported operand type(s) for /"); they evaluate the
+  numbers, as the fitted model's functions do.
+- ``CoxPH.fit(..., strata=)`` with a scalar ``c``, ``n`` or ``tl``
+  (``n=1``, ``tl=0``) raised a bare ``IndexError``; a scalar is taken
+  for every row, as without strata.
+
+**Documentation.**
+
+- Six places where a textbook bound does not hold its level are
+  documented as properties of the method, with the coverage measured
+  and what to use instead (#1584 to #1589). The ``Uniform``'s
+  likelihood-ratio bounds on its ends cover 85% at a nominal 95% (an
+  end's deviance is ``n / (n - 1)`` times a chi-square(2)), and its
+  percentile bootstrap never holds an end; an exact interval is planned
+  (#1639). The Wald bounds fall short in a tail the data barely reach
+  (``quantile_cb``, ``cb``), where the function is stationary in the
+  parameters (``cb`` on ``df``), for a mean with a pole (``mean_cb``),
+  and on a ``Beta4``'s parameters, whose ends are regular only for a
+  shape above 2. See :ref:`textbook-shortfalls`.
+
+**Maintenance.**
+
+- A calibration study of the panel multi-state model with a way back
+  that fits a hosted runner and is in the release run again
+  (``test_coverage_multistate_panel_cycles_identified.py``, #1599): 600
+  units, so that every transition is identified (ill to dead about 24
+  observed moves a replicate), 60 replicates, checks on the log scale of
+  the parameters. The first study (``N = 150``) stays out of the release
+  run, run by hand, and is recorded as failed: ill to dead had 2 to 13
+  observed moves a replicate and is not identified there.
 
 v0.32 (6 December 2026)
 -----------------------
@@ -7037,14 +7500,11 @@ are all optional. What can look different:
   difference between a generalised renewal model's standard errors fitted
   in months and in another unit (the test data of the unit checks):
 
-  ======== ========== ==========
-  Unit     Before     After
-  ======== ========== ==========
-  hours    9.4e-8     2.1e-8
+  ======== ========== ===  Unit     Before     After
+  ======== ========== ===  hours    9.4e-8     2.1e-8
   seconds  3.9e-7     6.1e-8
   years    2.4e-7     6.3e-9
-  ======== ========== ==========
-
+  ======== ========== ===
   Against the closed-form Hessian of a power-law process, the standard
   errors are within 2e-9 from years to hours as before and within 4.4e-7
   in seconds (8.3e-9 before). Example: a generalised renewal model in
@@ -7571,10 +8031,8 @@ are all optional. What can look different:
   ``hf`` from the fit in the data's own units, in millionths / seconds /
   years / a million units (``!``: the fit warned):
 
-  =========================== =============================== =============================
-  Model                       Before                          After
-  =========================== =============================== =============================
-  ``WeibullJointPH``          2e-15 / 1! / 6e-15 / 1!         4e-15 / 7e-15 / 2e-15 / 1e-14
+  =========================== =============================== ======================  Model                       Before                          After
+  =========================== =============================== ======================  ``WeibullJointPH``          2e-15 / 1! / 6e-15 / 1!         4e-15 / 7e-15 / 2e-15 / 1e-14
   Joint, value and slope      2e-14 / 9! / 4e-15 / 0.2!       4e-14 / 5e-14 / 5e-14 / 5e-15
   ``LogNormalAH``             1 / 5e-08 / 8e-07 / 5e-08       8e-07 / 8e-07 / 7e-07 / 8e-07
   ``NormalAH``                0.6! / 2e-07 / 2e-07 / 5e-07!   3e-07 / 8e-06 / 1e-07 / 8e-06
@@ -7585,8 +8043,7 @@ are all optional. What can look different:
   ``NormalDistributional``    1e-05! / 2e-05 / 1e-05 / 3!     3e-06 / 5e-06 / 1e-05 / 2e-05
   ``HPP``                     1! / 3e-13 / 1! / 1e7!          9e-16 / 3e-16 / 3e-16 / 2e-15
   ``GammaProcess`` ``hf``     0.01 / 2e-05 / 0.01 / 2e-05     2e-05 / 2e-05 / 2e-05 / 2e-05
-  =========================== =============================== =============================
-
+  =========================== =============================== ======================
   In the data's own units the likelihood at the answer is unchanged to
   1e-12. The changed searches stop elsewhere along flat directions
   within their tolerance. Largest change in a parameter on the test
@@ -7627,14 +8084,11 @@ are all optional. What can look different:
   refits), the average coverage of each size's 16 bounds moved, at 90% /
   95%:
 
-  =========  ===============  ===============
-  Units      before           now
-  =========  ===============  ===============
-  30         0.868 / 0.918    0.880 / 0.930
+  =========  ===============  ========  Units      before           now
+  =========  ===============  ========  30         0.868 / 0.918    0.880 / 0.930
   100        0.879 / 0.934    0.891 / 0.947
   300        0.878 / 0.938    0.888 / 0.946
-  =========  ===============  ===============
-
+  =========  ===============  ========
   On 8,000 simulated data sets of 300 Weibull units (an independent
   implementation of the same bootstrap), the 90% / 95% intervals covered
   89.0% / 94.0% with the old rule and 90.0% / 95.0% with the new one. The
@@ -15994,16 +16448,13 @@ v0.19.0 (4 August 2026)
   Rescaling beats every one of them, and is faster than the tolerance it
   replaces:
 
-  ==============================================  ==========  ==========
-  scale-equivariance of ``se`` (8 distributions)  relative    rescaled
+  ==============================================  ==========  ===  scale-equivariance of ``se`` (8 distributions)  relative    rescaled
                                                   ``gtol``    problem
-  ==============================================  ==========  ==========
-  worst deviation                                 1.6e-3      2.0e-5
+  ==============================================  ==========  ===  worst deviation                                 1.6e-3      2.0e-5
   cases above 1e-5                                1 of 16     1 of 16
   Weibull n=1e5, 30% censored, scale 1            0.163s      0.153s
   Weibull n=1e5, 60% censored, scale 1e6          0.250s      0.119s
-  ==============================================  ==========  ==========
-
+  ==============================================  ==========  ===
   Rescaling the parameters alone reaches 2.8e-8 on the first row, better
   than the 2.0e-5 above, but is the version that leaves BFGS failing at
   large ``n``: those two censored fits take 0.370s and 0.590s under it.
@@ -16080,10 +16531,8 @@ v0.19.0 (4 August 2026)
 
   Wall clock, Efron ties, 40% censored, against ``lifelines``:
 
-  ===========  ======  =========  ========  ===========
-  n            p       before     after     lifelines
-  ===========  ======  =========  ========  ===========
-  500          2       0.038s     0.012s    0.060s
+  ===========  ======  =========  ========  ====  n            p       before     after     lifelines
+  ===========  ======  =========  ========  ====  500          2       0.038s     0.012s    0.060s
   2 000        2       0.146s     0.024s    0.146s
   10 000       2       0.890s     0.105s    0.619s
   50 000       2       5.71s      0.663s    3.13s
@@ -16091,8 +16540,7 @@ v0.19.0 (4 August 2026)
   50 000       5       7.57s      2.01s     3.18s
   2 000        10      0.378s     0.107s    0.164s
   50 000       10      15.39s     8.31s     4.03s
-  ===========  ======  =========  ========  ===========
-
+  ===========  ======  =========  ========  ====
   Heavily tied event times — dates, rounded durations — gain the most:
   n=20 000 with five covariates goes from 1.91s to 0.33s. Breslow, which
   shares ``_GroupBy`` and the einsum hoist, improves alongside it. The
@@ -16327,16 +16775,13 @@ v0.19.0 (4 August 2026)
   collapsed 360 CDF evaluations per likelihood call to one in the test
   case, and the likelihood is called hundreds of times per fit.
 
-  ==============================  ==========  =========
-  fit                             before      after
-  ==============================  ==========  =========
-  plain                           0.014s      0.015s
+  ==============================  ==========  ==  fit                             before      after
+  ==============================  ==========  ==  plain                           0.014s      0.015s
   left truncated                  1.398s      0.022s
   ``tl = 0`` (a no-op)            1.362s      0.041s
   right truncated                 1.344s      0.024s
   both bounds finite              0.019s      0.025s
-  ==============================  ==========  =========
-
+  ==============================  ==========  ==
   Fitted results are unchanged: all 330 reference fits across thirteen
   distributions and five methods are bit-identical, and BFGS now wins
   every truncated fit where Nelder-Mead used to.
@@ -16548,16 +16993,13 @@ v0.18.0 (2 August 2026)
   likelihood estimator attaining the maximum likelihood, which was not
   checkable before:
 
-  ===========  ==========
-  method       ``neg_ll``
-  ===========  ==========
-  MLE          1466.3254
+  ===========  ===  method       ``neg_ll``
+  ===========  ===  MLE          1466.3254
   MPS          1466.3865
   MOM          1466.3979
   MSE          1466.6759
   MPP          1470.7119
-  ===========  ==========
-
+  ===========  ===
 - **MSE and MPS fits try BFGS before Newton-CG, and are several times
   faster for it.** Both go through a shared fallback that reached for
   Newton-CG first, which needs a hessian. Building one is
@@ -16616,15 +17058,12 @@ v0.18.0 (2 August 2026)
   ordinal within its own item bounds the window, which is what stops one
   item's history leaking into the next.
 
-  =========================  ==========  ==========
-  fit                        before      after
-  =========================  ==========  ==========
-  35 items x 6 events        2.11 s      0.07 s
+  =========================  ==========  ===  fit                        before      after
+  =========================  ==========  ===  35 items x 6 events        2.11 s      0.07 s
   250 items x 8 events       19.02 s     0.12 s
   Cramer-von Mises, 10 boot  24.16 s     1.71 s
   1000 items x 10 events     ~80 s       0.53 s
-  =========================  ==========  ==========
-
+  =========================  ==========  ===
   Results are unchanged to floating point: over 312 captured values --
   the reduction helper across memory regimes, the objective on a fixed
   parameter grid, fitted parameters and the rescaled-increment

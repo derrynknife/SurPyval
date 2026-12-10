@@ -52,8 +52,29 @@ Inputs
    says how to fix it** -- never a ``TypeError``, an ``IndexError`` or a
    silently wrong answer.
 
-   *Partly checked* by ``properties/test_validation.py``, for the
-   univariate fitters.
+   *Checked* by ``conformance/test_invalid_input.py``, for every
+   registered model: its fixture is refitted with one argument made
+   invalid at a time (an array of the wrong length, an empty data set, a
+   censoring code that does not exist, a negative, zero or fractional
+   count, a time that is not a number, missing, infinite, below the
+   support or an interval the wrong way round, ``tl >= x``, ``tr < x``,
+   ``tl >= tr``, a covariate that is not finite where rows cannot be
+   dropped, a value no option takes), and its fitted model is called
+   with a level outside (0, 1) on each uncertainty method, a query that
+   is not numbers, covariate rows of the wrong shape and a cause it does
+   not have. Each must raise a ``ValueError`` whose message names the
+   argument. The inputs are derived from the registry, so a model is
+   covered by being registered; an input that is valid for a model is
+   listed with its reason (``EXEMPT``), and a refusal still missing is a
+   strict expected failure (``KNOWN``). A keyword argument a fit does
+   not have is Python's own ``TypeError`` naming it, which the check
+   accepts: what it fails is a fit that swallows the keyword.
+   ``properties/test_validation.py`` generates invalid data for the
+   univariate, Cox, competing-risks and recurrent fitters. Not checked:
+   the alternate ways of fitting (``fit_from_df``, a formula,
+   ``fit_tvc``), whose own tests refuse their inputs; that a message
+   says how to fix the input (it is read in review); and ``method=`` on
+   a bound method, which ``conformance/test_options.py`` checks.
 
 3. **Missing values.** ``nan`` in, ``nan`` out at prediction. At fit, a row
    with a missing value is dropped with one warning where rows are
@@ -156,7 +177,9 @@ Outputs
     covariate effect acts from time 0), and after the last time either
     holds its last value
     (the single-event estimates) or is ``nan`` (the recurrent mean
-    cumulative functions), the same for all of a model's functions.
+    cumulative functions), the same for all of a model's functions. A
+    step-baseline Cox model's ``hf``, the baseline's increment, is 0
+    strictly after the last time, where ``Hf`` is flat (#1623).
     ``set_support(lower, upper)`` gives a non-parametric estimate an explicit
     support: its start value from ``lower`` to the first time, its last
     value held up to ``upper``, and ``nan`` outside, for every function,

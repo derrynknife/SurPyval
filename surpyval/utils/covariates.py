@@ -57,6 +57,12 @@ def finite_covariate_mask(Z: npt.ArrayLike) -> npt.NDArray:
     Z_arr = np.asarray(Z, dtype=float)
     if Z_arr.ndim == 0:
         Z_arr = Z_arr.reshape(1, 1)
+    if Z_arr.shape[0] == 0:
+        # (numpy's "cannot reshape array of size 0" otherwise)
+        raise ValueError(
+            "The covariates 'Z' have no rows: at least one observation is "
+            "needed."
+        )
     finite = np.isfinite(Z_arr.reshape(Z_arr.shape[0], -1)).all(axis=1)
     dropped = int((~finite).sum())
     if dropped:

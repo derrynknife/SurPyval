@@ -234,3 +234,127 @@ def check_reference(
             problems.append(lines[-1])
     assert not problems, "; ".join(problems)
     return lines
+
+
+# ---------------------------------------------------------------------------
+# The same posterior in another unit (the always-reweighted families)
+# ---------------------------------------------------------------------------
+#: The tolerance of a credible interval's end between the same fit in
+#: two units, for the families whose draws are always reweighted: 1e-5,
+#: as everything else compared. Restored 9 Dec 2026 (the maintainer's
+#: decision, DECISIONS.md); the failing case xfails with its numbers.
+#: The history: 1e-5 was the rule written before the first run; on 7 Dec
+#: 2026 it was restated as 1e-4 after one end (a weighted quantile of
+#: the draws, whose smoothed weights are set by rank) was 3.85e-5 off,
+#: and that restatement is withdrawn.
+ENDS = 1e-5
+
+
+def same_reweighting(got: Any, ref: Any, rec: Any = None) -> None:
+    """The reweighting itself is the same in both fits: the same number
+    of draws outside the model (where the family counts them), the same
+    weights once sorted (two nearly tied draws may have swapped theirs),
+    each to 1e-5 of itself, and the same Pareto k to 1e-5.
+
+    Restored 9 Dec 2026 to the rule as first committed (the maintainer's
+    decision, ``DECISIONS.md``); the failing case xfails with its
+    numbers. The history: it failed on 1 of 1,022 weights of the
+    univariate Royston-Parmar fit at times multiplied by 0.001 (seed
+    470800): the smallest weight, 3.980439e-09 against 3.980719e-09,
+    7.0e-5 of itself and 2.8e-13 absolute, a draw whose weight is 4e-6
+    of the mean. On 7 Dec 2026 the measure was restated twice after
+    results, by the coordinating session: to 1e-5 of the mean weight
+    (which failed at times x 1000: 1.71e-5 of the mean), then to the
+    total variation of the sorted, normalised weights, 1e-6. Both
+    restatements are withdrawn."""
+    assert got.diagnostics.get("outside_model") == ref.diagnostics.get(
+        "outside_model"
+    )
+    a = np.sort(got.posterior.weights)
+    b = np.sort(ref.posterior.weights)
+    assert a.shape == b.shape
+
+    def sorted_weights() -> None:
+        np.testing.assert_allclose(a, b, rtol=1e-5)
+
+    if rec is None:
+        sorted_weights()
+    else:
+        # (only this comparison can be a recorded failure: ``Recorded``)
+        rec.check("the sorted weights", sorted_weights)
+    assert (
+        abs(
+            float(got.diagnostics["pareto_k"])
+            - float(ref.diagnostics["pareto_k"])
+        )
+        <= 1e-5
+    )
+
+
+def same_working_normal(
+    got: Any, ref: Any, scale: Any = None, shift: Any = None
+) -> None:
+    """The normal the engine laid in its working coordinates is the same
+    in both fits: the mean within 1e-5 of a standard deviation, the
+    covariance within 1e-5 of the standard deviations' products.
+    ``scale`` and ``shift`` carry each coordinate of ``got`` to
+    ``ref``'s unit (``ref = got * scale + shift``: a coefficient per
+    unit of a rescaled covariate, the log of a scale in another unit of
+    time)."""
+    a, b = got.diagnostics["working_normal"], ref.diagnostics["working_normal"]
+    d = len(b["mean"])
+    scale = np.ones(d) if scale is None else np.asarray(scale, dtype=float)
+    shift = np.zeros(d) if shift is None else np.asarray(shift, dtype=float)
+    mean = np.asarray(a["mean"]) * scale + shift
+    cov = np.asarray(a["cov"]) * np.outer(scale, scale)
+    sd = np.sqrt(np.diag(np.asarray(b["cov"])))
+    assert np.all(np.abs(mean - np.asarray(b["mean"])) <= 1e-5 * sd)
+    assert np.all(
+        np.abs(cov - np.asarray(b["cov"])) <= 1e-5 * np.outer(sd, sd)
+    )
+
+
+# ---------------------------------------------------------------------------
+# A recorded failure of one comparison (the maintainer's decision of
+# 9 Dec 2026: restored rules that fail are strict expected failures)
+# ---------------------------------------------------------------------------
+class Recorded:
+    """The comparisons of one test case recorded as failing their rule:
+    ``{label: reason}``. :meth:`check` runs a comparison; one whose
+    label is recorded and that fails is noted, not raised, so that the
+    rest of the case still runs and must pass. :meth:`finish` then
+    reports the case as an expected failure with the measured values,
+    and fails it where a recorded comparison passed (the record is out
+    of date). A comparison not recorded fails as usual."""
+
+    def __init__(self, recorded: dict | None = None) -> None:
+        self.recorded = dict(recorded or {})
+        self.seen: dict[str, str] = {}
+
+    def check(self, label: str, compare: Any) -> None:
+        if label not in self.recorded:
+            compare()
+            return
+        try:
+            compare()
+        except AssertionError as err:
+            said = " ".join(str(err).split())
+            self.seen[label] = said[:300]
+
+    def finish(self) -> None:
+        import pytest
+
+        stale = [k for k in self.recorded if k not in self.seen]
+        assert not stale, (
+            "recorded as failing its rule, but now passes (the record is "
+            "out of date): " + "; ".join(stale)
+        )
+        if self.seen:
+            said, reasons = [], []
+            for k in self.seen:
+                said.append(f"{k}: {self.seen[k]}")
+                if self.recorded[k] not in reasons:
+                    reasons.append(self.recorded[k])
+            pytest.xfail(
+                "Measured: " + "; ".join(said) + ". " + " ".join(reasons)
+            )

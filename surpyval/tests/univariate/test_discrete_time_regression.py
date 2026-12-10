@@ -288,7 +288,8 @@ def test_bootstrap_is_seeded_and_counts_open_refits():
     assert_allclose(a, b)
     said = [str(w.message) for w in caught]
     assert len(said) == 3 and len(set(said)) == 1
-    assert said[0].startswith("4 of 30 bootstrap refits had no finite")
+    assert said[0].startswith("4 of the 30 bootstrap refits did not reach")
+    assert "4 with no finite maximum, kept" in said[0]
     assert a[0] <= m.sf(3, Z[0]) <= a[1]
     assert pc[0] < m.beta[0] < pc[1]
     with pytest.raises(ValueError, match="n_boot"):
@@ -347,3 +348,12 @@ def test_fit_from_df_names_and_formula():
     )
     with pytest.raises(ValueError, match="c_col names the column"):
         DiscreteTimeRegression.fit_from_df(df, x_col="landings", c_col="cc")
+
+
+def test_issue_1602_text_counts_are_refused_naming_x():
+    import surpyval as sp
+
+    x = np.array(["a", 2.0, 4.0, 4.0, 1.0, 2.0], dtype=object)
+    Z = np.linspace(-1.0, 1.0, 6)[:, None]
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        sp.DiscreteTimeRegression.fit(x, Z)

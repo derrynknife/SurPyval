@@ -64,6 +64,7 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data, needs_data
 from surpyval.utils.units import axis_label, takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
+    FG_BASELINE_OPTIONS,
     NO_LIKELIHOOD,
     check_alpha_ci,
     check_bound_method,
@@ -1462,6 +1463,9 @@ class CompetingRisks(SerialisableMixin):
                 "marks a right-censored row)."
             )
         check_option("masked", masked, _ic_data.MASKED)
+        # Checked whichever estimate the data take: the NPMLE of windowed
+        # rows, which has no baseline option, ignored an unknown value.
+        check_option("how", how, FG_BASELINE_OPTIONS)
         if _ic_data.windowed_input(x, c, xl, xr, masked):
             rows = _ic_data.read_rows(
                 x, e, c, n, xl, xr, masked, "CompetingRisks"

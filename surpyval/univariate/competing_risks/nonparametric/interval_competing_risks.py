@@ -412,7 +412,11 @@ class _IntervalCompetingRisks(CompetingRisks):
     def _bootstrap(self, n_boot: int, random_state: Any) -> npt.NDArray:
         """``n_boot`` case-bootstrap refits' masses, one row each (cached
         for an integer seed)."""
-        from surpyval.utils.rng import as_generator
+        from surpyval._bootstrap import (
+            Resample,
+            Resampling,
+            bootstrap_draws,
+        )
 
         key = (
             (int(n_boot), int(random_state))
@@ -432,19 +436,21 @@ class _IntervalCompetingRisks(CompetingRisks):
                 self.n_event_types,
             )
             self._structure = s
-        rng = as_generator(random_state)
-        N = float(s.n.sum())
-        units = int(round(N))
-        share = s.n / N
         finite = s.cause >= 0
         order = np.lexsort((s.upper[finite], s.cause[finite]))
-        out = np.empty((n_boot, int(finite.sum())))
-        for b in range(n_boot):
-            counts = rng.multinomial(units, share).astype(float)
-            res = _ic_npmle.fit_masses(
-                s, n=counts, tol=self.tol, max_iter=self.max_iter
+
+        def refit(resample: Resample) -> Any:
+            n = resample.counts.astype(float)
+            return _ic_npmle.fit_masses(
+                s, n=n, tol=self.tol, max_iter=self.max_iter
             )
-            out[b] = res.p[finite][order]
+
+        rs = Resampling(s.n, refit, multinomial=True)
+        fits = bootstrap_draws(
+            rs, lambda res: res.p[finite][order], n_boot, random_state
+        )
+        fits.warn(likelihood=False, advice="treat the bounds as rough")
+        out = fits.values
         if key is not None:
             self._boot[key] = out
         return out

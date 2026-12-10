@@ -637,7 +637,7 @@ class InferenceMixin:
         from ._bootstrap import bound_method, param_cb_bootstrap
         from ._likelihood_ratio import param_cb_lr
 
-        method = bound_method(method)
+        method = bound_method(self, "param_cb", method)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         lr = method == "lr"
@@ -805,7 +805,7 @@ class InferenceMixin:
         from ._bootstrap import bound_method, cb_bootstrap
         from ._likelihood_ratio import cb_lr
 
-        method = bound_method(method)
+        method = bound_method(self, "cb", method)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         lr = method == "lr"
@@ -964,7 +964,7 @@ class InferenceMixin:
         check_alpha_ci(alpha_ci)
         from ._bootstrap import bound_method
 
-        method = bound_method(method)
+        method = bound_method(self, "quantile_cb", method)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         self._check_inference()

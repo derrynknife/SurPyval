@@ -448,9 +448,19 @@ def test_bounds_through_the_model_are_the_modes_own(three_modes):
         assert np.array_equal(model.mtbf(xt, cause), own.mtbf(xt))
         # Crow's exact bounds at the end of this time-terminated test
         assert np.array_equal(
-            model.mtbf_cb(_T, cause, method="crow"),
-            own.mtbf_cb(_T, method="crow"),
+            model.mtbf_cb(_T, cause, method="exact"),
+            own.mtbf_cb(_T, method="exact"),
         )
+        # ... and by their old name, deprecated (D3, 10 Dec 2026), with
+        # one warning naming this model's method
+        for name in ("mtbf_cb", "iif_cb"):
+            with pytest.warns(FutureWarning) as caught:
+                crow = getattr(model, name)(_T, cause, method="crow")
+            assert len(caught) == 1
+            assert f"CauseSpecificNHPP.{name}: method='crow'" in str(
+                caught[0].message
+            )
+            assert np.array_equal(crow, getattr(own, name)(_T, method="exact"))
     with pytest.raises(ValueError, match="Unknown cause 'x'"):
         model.cif_cb(xt, "x")
     with pytest.raises(ValueError, match="Unknown cause 'x'"):
