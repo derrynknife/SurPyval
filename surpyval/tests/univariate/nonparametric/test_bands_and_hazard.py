@@ -467,7 +467,20 @@ def test_590_band_search_evaluates_each_value_once(monkeypatch, standardized):
             calls.append((float(np.ravel(x)[-1]), float(scale)))
             return norm.pdf(x, scale=scale)
 
-    monkeypatch.setattr(scipy.stats, "norm", CountedNorm())
+    if not standardized:
+        monkeypatch.setattr(scipy.stats, "norm", CountedNorm())
+    else:
+        # The equal precision value's grid is its own function (#1640):
+        # count its calls, by c.
+        from surpyval.univariate.nonparametric import _bands
+
+        grid = _bands._equal_precision_stays_below
+
+        def counted(c, *args, **kwargs):
+            calls.append((float(c),))
+            return grid(c, *args, **kwargs)
+
+        monkeypatch.setattr(_bands, "_equal_precision_stays_below", counted)
     # A range no other test asks for, so nothing is cached yet
     crit = NonParametric._band_critical_value(
         0.1234, 0.8765, 0.05, standardized
@@ -511,18 +524,27 @@ def test_equal_precision_critical_values_against_klein_and_moeschberger_c3(
     a_range,
 ):
     # The computed values are within 0.4% of Table C.3, not to its four
-    # decimals: (0.02, 0.98) at 0.10 is 2.9801 against the table's 2.9919,
-    # and at 0.05 3.2355 against 3.2428. The table is taken as the one in
-    # error: a second, independent computation (the standardized bridge as
-    # an Ornstein-Uhlenbeck process in log t, on a grid with Richardson
-    # extrapolation) gives 3.23543 and puts P(inside) at the table's
-    # 3.2428 at 0.95105; the exact Monte Carlo of the calibration study's
-    # design (10^6 paths, se 0.0002) gives 0.9503 at 3.2355 and 0.9509 at
-    # 3.2428; and the Hall-Wellner values, by the same code, are Table C.4
-    # to its four decimals (the test above).
+    # decimals: (0.02, 0.98) at 0.10 is 2.98004 against the table's 2.9919,
+    # and at 0.05 3.23543 against 3.2428. The table is taken as the one in
+    # error: the grid of 64 and 128 steps, spacings 0.005 and 0.0025, each
+    # extrapolated, agrees with ours to 3e-9 in P(inside), which it puts
+    # at 0.95105 at the table's 3.2428; the exact Monte Carlo of the
+    # calibration study's design (10^6 paths, se 0.0002) gives 0.9503 at
+    # 3.2355 and 0.9509 at 3.2428; and Klein and Moeschberger's own
+    # Miller-Siegmund approximation (their Theoretical Note 2) gives a tail
+    # of 0.0500 at 3.2428, so the table looks to be that approximation.
     for alpha, c in zip(KM_ALPHAS, KM_TABLE_C3[a_range]):
         cv = NonParametric._band_critical_value(*a_range, alpha, True)
         assert cv == pytest.approx(c, rel=4e-3)
+
+
+def test_two_sided_equal_precision_value_over_a_short_range():
+    # #1640: the old grid in u = W / (c sqrt(t)) gave 1.8126581 here (3e-5
+    # high, its chord's and its grid's errors). An independent computation
+    # (a finer grid, 64 and 128 steps, spacings 0.005 and 0.0025, each
+    # extrapolated) puts P(inside) at 1.8126030 at 0.8999999941.
+    cv = NonParametric._band_critical_value(0.3, 0.31, 0.1, True)
+    assert cv == pytest.approx(1.8126030, abs=2e-7)
 
 
 @pytest.mark.parametrize("alpha", [0.01, 0.05, 0.2, 0.7])
@@ -868,3 +890,32 @@ def test_equal_precision_is_nair():
             model.band(KM_TIMES, method="equal-precision", bound=bound),
             model.band(KM_TIMES, method="nair", bound=bound),
         )
+
+
+@pytest.mark.parametrize(
+    "a_range, c, two_sided",
+    [
+        ((0.3, 0.31), 1.8126030, True),
+        ((0.3, 0.31), 1.8126030, False),
+        ((0.1, 0.6), 2.8872898, True),
+        ((0.1, 0.6), 2.6, False),
+    ],
+)
+def test_equal_precision_grid_settings_by_their_extrapolation_error(
+    monkeypatch, a_range, c, two_sided
+):
+    # The check behind the equal precision grid's settings (spacing at most
+    # 0.01 and a quarter of a step's sd, q at most 1.02, at least 8 steps):
+    # a grid four times finer in each (and 32 steps at least) moves
+    # P(inside) by under 1e-8 (3.3e-9 at most when they were chosen; with
+    # 2 and 4 steps it was 3e-8, with spacing 0.02 2.8e-8).
+    from surpyval.univariate.nonparametric import _bands
+
+    t_l, t_u = (a / (1 - a) for a in a_range)
+    p = _bands._equal_precision_stays_below(c, t_l, t_u, two_sided)
+    monkeypatch.setattr(_bands, "_EP_SPACING", 0.0025)
+    monkeypatch.setattr(_bands, "_EP_PER_SD", 0.0625)
+    monkeypatch.setattr(_bands, "_EP_STEP", 1.005)
+    monkeypatch.setattr(_bands, "_EP_MIN_STEPS", 32)
+    fine = _bands._equal_precision_stays_below(c, t_l, t_u, two_sided)
+    assert abs(p - fine) < 1e-8

@@ -115,25 +115,12 @@ def _critical_value(
         from scipy.stats import norm
 
         if standardized:
-            # u = W(t) / (c sqrt(t)) starts as N(0, 1 / c^2). On a
-            # geometric grid t_{k+1} = q t_k the step in these
-            # coordinates is the same at every k, so one kernel serves
-            # them all; with q <= 1.02 the chord replacing sqrt(t)
-            # within a step is within 2e-5 of it, and q - 1 <= c^2 / 10
-            # keeps the step variance, (q - 1) t, below b^2 / 10.
-            g = norm.pdf(u, scale=1.0 / c)
-            if t_u > t_l:
-                q_max = 1.0 + min(0.02, 0.1 * c**2)
-                n = int(np.ceil(np.log(t_u / t_l) / np.log(q_max)))
-                q = (t_u / t_l) ** (1.0 / n)
-                K = kernel(
-                    1.0 / np.sqrt(q),
-                    np.sqrt((q - 1.0) / q) / c,
-                    2.0 * c**2 * np.sqrt(q) / (q - 1.0),
-                )
-                for _ in range(n):
-                    g = g @ K
-            return float(g @ w)
+            # The standardized bridge as an Ornstein-Uhlenbeck process in
+            # log t, on a grid extrapolated in its spacing and its step
+            # (``_equal_precision_stays_below``). The grid in u = W(t) /
+            # (c sqrt(t)) used here before carried the chord's error and
+            # the grid's, about 3e-5 of c over some ranges.
+            return _equal_precision_stays_below(c, t_l, t_u, two_sided=True)
         # Hall-Wellner, u = W(t) / (c (1 + t)) = B(a) / c. Within
         # c^2 / 64 of either end of [0, 1] the bridge's standard
         # deviation is below c / 8, so the chance of it reaching c
@@ -265,11 +252,23 @@ def _hall_wellner_stays_below(c: float, t_l: float, t_u: float) -> float:
 _EP_CHORD = 1.002
 
 # The equal precision grid's largest spacing (the coarser of the two).
-_EP_SPACING = 0.02
+_EP_SPACING = 0.01
+
+# The equal precision grid's largest step, as the ratio t' / t (the
+# coarser of the two).
+_EP_STEP = 1.02
+# The grid's spacing as a part of a step's standard deviation, at most.
+_EP_PER_SD = 0.25
+# The fewest steps (the coarser of the two): with 2 and 4 the term after
+# the extrapolated one was about 3e-8 of P, with 8 and 16 below 3e-9.
+_EP_MIN_STEPS = 8
 
 
-def _equal_precision_stays_below(c: float, t_l: float, t_u: float) -> float:
-    r"""P(B(a) / sqrt(a (1 - a)) <= c for every a in [a_l, a_u]).
+def _equal_precision_stays_below(
+    c: float, t_l: float, t_u: float, two_sided: bool = False
+) -> float:
+    r"""P(B(a) / sqrt(a (1 - a)) <= c for every a in [a_l, a_u]), or with
+    ``two_sided`` P(\|B(a)\| / sqrt(a (1 - a)) <= c).
 
     With t = a / (1 - a) the standardized bridge is Y = W(t) / sqrt(t),
     in log time s = log(t / t_l) a stationary Ornstein-Uhlenbeck process
@@ -282,29 +281,45 @@ def _equal_precision_stays_below(c: float, t_l: float, t_u: float) -> float:
     (q - 1)), as the two-sided band's search does. Its two errors are in
     h^2, the grid spacing, and (q - 1)^2, the chord's, and each is
     removed by Richardson extrapolation: spacings h and h / 2 (h at most a
-    quarter of a step's standard deviation, and 0.02), steps n and 2 n
-    (q at most 1.04). At c = 0 it reproduces Slepian's (1962)
-    arcsin(sqrt(t_l / t_u)) / pi to about 1e-10, and a grid four times
-    finer, in h and in q, agrees to about 4e-8. A range shorter than the
+    quarter of a step's standard deviation, and 0.01), steps n and 2 n
+    (q at most 1.02, n at least 8). At c = 0 it reproduces Slepian's
+    (1962) arcsin(sqrt(t_l / t_u)) / pi to about 1e-10, and a grid four
+    times finer, in h and in q, agrees to about 3e-9. A range shorter than the
     grid can resolve (t_u / t_l at most 1.002) is one chord, in closed
     form (``_stays_below_line``).
+
+    Two-sided, the grid is [-c, c] and each step is weighted by the chance
+    of touching neither boundary, the product of the two (which neglects
+    touching both in one step: the steps keep q - 1 <= c^2 / 10, a step's
+    variance below a tenth of c^2, as the Hall-Wellner search does, and
+    the spacing at most c / 25). Over a range of one chord, where a path
+    has no time to reach -c from c (2 c at least ten of the range's
+    standard deviations), it is 1 - 2 (1 - the one-sided value).
     """
     from scipy.stats import norm
 
-    if t_u / t_l <= _EP_CHORD:
+    r = t_u / t_l
+    if r <= _EP_CHORD and (not two_sided or 2 * c >= 10 * np.sqrt(1 - 1 / r)):
         slope = c * (np.sqrt(t_u) - np.sqrt(t_l)) / (t_u - t_l)
-        return _stays_below_line(c * np.sqrt(t_l), slope, t_l, t_u - t_l)
-    n = int(np.ceil(np.log(t_u / t_l) / np.log(1.04)))
+        one = _stays_below_line(c * np.sqrt(t_l), slope, t_l, t_u - t_l)
+        return 2.0 * one - 1.0 if two_sided else one
+    q_max = 1.0 + min(_EP_STEP - 1.0, 0.1 * c**2) if two_sided else _EP_STEP
+    # At least 8 steps: below that the next term after the extrapolated
+    # one is about 1e-7 (3e-8 at 8 and 16).
+    n = max(_EP_MIN_STEPS, int(np.ceil(np.log(r) / np.log(q_max))))
 
     def on_grid(h: float, steps: int) -> float:
-        q = (t_u / t_l) ** (1.0 / steps)
-        lo = min(c, 0.0) - 8.5
+        q = r ** (1.0 / steps)
+        lo = -c if two_sided else min(c, 0.0) - 8.5
         y = np.linspace(lo, c, int(np.ceil((c - lo) / h)) + 1)
         w = np.full(y.size, y[1] - y[0])
         w[[0, -1]] *= 0.5
         s = np.sqrt((q - 1.0) / q)
         K = norm.pdf((y[None, :] - y[:, None] / np.sqrt(q)) / s) / s
-        K *= -np.expm1(-2.0 * np.sqrt(q) / (q - 1.0) * np.outer(c - y, c - y))
+        A = 2.0 * np.sqrt(q) / (q - 1.0)
+        K *= -np.expm1(-A * np.outer(c - y, c - y))
+        if two_sided:
+            K *= -np.expm1(-A * np.outer(c + y, c + y))
         K *= w[:, None]
         g = norm.pdf(y)
         for _ in range(steps):
@@ -312,8 +327,10 @@ def _equal_precision_stays_below(c: float, t_l: float, t_u: float) -> float:
         return float(g @ w)
 
     # The spacing from the smaller steps' standard deviation.
-    q2 = (t_u / t_l) ** (0.5 / n)
-    h = min(_EP_SPACING, 0.25 * np.sqrt((q2 - 1.0) / q2))
+    q2 = r ** (0.5 / n)
+    h = min(_EP_SPACING, _EP_PER_SD * np.sqrt((q2 - 1.0) / q2))
+    if two_sided:
+        h = min(h, c / 25.0)
 
     def in_h(steps: int) -> float:
         return (4.0 * on_grid(h / 2, steps) - on_grid(h, steps)) / 3.0
@@ -444,7 +461,12 @@ class BandsMixin:
         (exact for Hall-Wellner, whose boundary is linear in :math:`t`).
         The non-crossing probability is increasing in ``c``, which is found
         by root finding. It reproduces the Kolmogorov quantiles over the
-        whole range to about 1e-8.
+        whole range to about 1e-8. For the equal precision band the
+        density is that of :math:`W(t)/\sqrt{t}`, an Ornstein-Uhlenbeck
+        process in :math:`\log t`, on :math:`[-c, c]`, and the errors of
+        the boundary's chord and of the grid's spacing are removed by
+        Richardson extrapolation (``_equal_precision_stays_below``), to
+        about 1e-8 of :math:`c`.
 
         With ``two_sided=False`` it is the critical value of the one-sided
         band (Hall and Wellner, 1980): the supremum of :math:`B(a)`, or of

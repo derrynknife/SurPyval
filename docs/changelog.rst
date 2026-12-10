@@ -286,6 +286,13 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- The two-sided critical value of the equal precision band
+  (``band(method='nair')``) is computed to about 1e-8: its grid now
+  removes the error of the boundary's chord and of its spacing by
+  extrapolation, as the new one-sided value's does. The old values were
+  off by up to about 3e-5 relative (1.8126581 at a range of (0.3, 0.31)
+  and 90%, now 1.8126030), and equal precision bands change by as much.
+  The Hall-Wellner band is unchanged.
 - The Royston-Parmar regression's baseline (``RoystonParmarPH``, the
   hazard scale) gave ``log F = -inf`` where its cumulative hazard is
   too small for a double (``exp`` of less than -745); it is the log

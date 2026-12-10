@@ -1613,12 +1613,9 @@ def test_one_sided_band_lies_between_two_sided_bands(case, spec):
     # band at alpha lies inside the two-sided band at alpha and outside
     # (or on) the two-sided band at 2 alpha. Near the latter it differs
     # only by the chance of crossing both sides, which can be below the
-    # accuracy of the two-sided equal precision value: about 3e-5 relative
-    # over short ranges (DECISIONS.md, 10 Dec 2026; 3.2778883 at (0.133,
-    # 0.793), alpha 0.02, where an independent grid gives 3.2778540 and the
-    # one-sided value at 0.01 is 3.2778636). An end moves with c by its
-    # distance from the estimate over c, so the side at 2 alpha is checked
-    # to 1e-4 of that distance (and the side at alpha to 1e-6 of it).
+    # critical values' own accuracy (about 1e-8 of c). An end moves with c
+    # by its distance from the estimate over c: hence 1e-6 of that
+    # distance.
     for label, fname, event in _sweep(case, spec):
         p = estimate(case, spec, fname, event)
         for alpha in ALPHAS:
@@ -1631,9 +1628,8 @@ def test_one_sided_band_lies_between_two_sided_bands(case, spec):
                 with np.errstate(invalid="ignore"):
                     reach = np.nan_to_num(np.abs(one - p), posinf=0.0)
                     tol = _tol(spec, one) + 1e-6 * reach
-                    tol_2 = _tol(spec, one) + 1e-4 * reach
                     out = (one == w) | (sign * (one - w) >= -tol)
-                    inn = (one == n) | (sign * (n - one) >= -tol_2)
+                    inn = (one == n) | (sign * (n - one) >= -tol)
                 assert out[both].all(), (
                     f"{label} {side} at {alpha}: {one} outside the "
                     f"two-sided band {w}"
