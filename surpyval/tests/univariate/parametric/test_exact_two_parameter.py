@@ -3,7 +3,8 @@
 chi-square and the noncentral t for the (Log)Normal.
 
 References are closed forms from scipy's distributions (double precision
-on every platform) and the published one-sided normal tolerance factors.
+on every platform), the published one-sided normal tolerance factors, and
+for the upper tail an mpmath computation at 40 digits.
 """
 
 import numpy as np
@@ -205,3 +206,57 @@ def test_uniform_end_and_normal_quantile_cover_at_their_level():
         hits_q += n.quantile_cb(0.1, bound="lower", method="exact") <= q10
     assert abs(hits_b / 2000 - 0.9) <= 3 * np.sqrt(0.9 * 0.1 / 2000)
     assert abs(hits_q / 2000 - 0.95) <= 3 * np.sqrt(0.95 * 0.05 / 2000)
+
+
+def _mp_sf_bound(x, t, prob):
+    """The exact bound of sf(t) of a Normal fitted to ``x``, by mpmath
+    at 40 digits: the noncentrality delta at which the noncentral t
+    distribution function (its integral over the chi-square,
+    P(T <= t0) = E[Phi(t0 sqrt(U / nu) - delta)]) at the observed
+    t0 = sqrt(m) (xbar - t) / s is ``prob``, then sf = Phi(delta / sqrt(m))."""
+    import mpmath as mp
+
+    mp.mp.dps = 40
+    xs = [mp.mpf(float(v)) for v in x]
+    m = len(xs)
+    mean = mp.fsum(xs) / m
+    s = mp.sqrt(mp.fsum((v - mean) ** 2 for v in xs) / (m - 1))
+    nu = m - 1
+    t0 = mp.sqrt(m) * (mean - mp.mpf(t)) / s
+
+    def cdf(delta):
+        def f(u):
+            chi2 = u ** (nu / 2 - 1) * mp.e ** (-u / 2)
+            chi2 /= 2 ** (nu / 2) * mp.gamma(nu / 2)
+            return mp.ncdf(t0 * mp.sqrt(u / nu) - delta) * chi2
+
+        return mp.quad(f, [0, nu, 4 * nu, mp.inf])
+
+    # (the normal approximation, only as findroot's starting point)
+    delta0 = t0 - mp.mpf(stats.norm.ppf(float(prob))) * mp.sqrt(
+        1 + t0**2 / (2 * nu)
+    )
+    delta = mp.findroot(lambda d: cdf(d) - prob, delta0, tol=mp.mpf(10) ** -30)
+    return float(mp.ncdf(delta / mp.sqrt(m)))
+
+
+def test_sf_far_in_the_upper_tail_keeps_its_digits():
+    # 8 standard deviations above the mean, where ff rounds to 1 (#1671):
+    # sf's bounds are positive, finite and the mpmath reference's to
+    # 1e-10, and Hf's are finite.
+    x = stats.norm.ppf((np.arange(1, 21) - 0.5) / 20)
+    t = 8.0 * x.std(ddof=1)
+    model = sp.Normal.fit(x)
+    low, high = model.cb(t, on="sf", alpha_ci=0.1, method="exact")
+    assert 0 < low < high < 1e-6
+    # (sf's lower bound is at the noncentrality where the statistic's
+    # distribution function is 1 - alpha, its upper bound at alpha)
+    np.testing.assert_allclose(low, _mp_sf_bound(x, t, 0.95), rtol=1e-10)
+    np.testing.assert_allclose(high, _mp_sf_bound(x, t, 0.05), rtol=1e-10)
+    assert np.all(np.isfinite(model.cb(t, on="Hf", method="exact")))
+    logn = sp.LogNormal.fit(np.exp(x))
+    np.testing.assert_allclose(
+        logn.cb(np.exp(t), on="sf", alpha_ci=0.1, method="exact"),
+        [low, high],
+        rtol=1e-10,
+    )

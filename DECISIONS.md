@@ -21,6 +21,12 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | A `Gumbel[complete]` case (`uni_exact_data`) sweeps Lawless's exact bounds (`param_cb`, `quantile_cb`, `cb` on `sf`, `ff`, `Hf`; marked slow, a quadrature each), and a `CauseSpecificNHPP[HPP]` case (every cause an HPP, the time-terminated `recurrent_data`) sweeps each cause's exact `cif_cb`, `iif_cb` and `mtbf_cb` besides the Wald bounds. No `Gumbel[type II]` case: on such a fixture (`uni_exact_data` stopped at its 10th failure) the rescale identity of `sf` to 1e-13 (`test_rescale_time.py`, which takes no registry exemption) failed at `t = 25`, `sf` = 1.3e-145, by a relative 2.84e-13 (2.8 times the tolerance): `exp(-e^z)` amplifies the rounding of `z` by `z e^z` there (`z` = 5.81), a limit of that check, not of the exact bounds. The shared type II path (`_lawless`, the same for both families) is checked by `Conditional`'s test against the two-dimensional integral and by the Weibull type II coverage study; the Gumbel's own mapping by `Gumbel[complete]`. A type II case with its query capped below the far tail (at 17) would pass, but choosing the query to avoid the check is left to the maintainer. | proposed | The issue's "add a Gumbel[type II] case if not covered", weighed against a fixture that trips an unrelated property; the finding is reported for its own issue rather than the check loosened here. | done |
 
+### The (Log)Normal's exact sf and Hf in the upper tail (10 Dec 2026, #1671)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The exact bounds of a (Log)Normal's `F(x)` are carried as their normal scores (`-delta / sqrt(m)`, where `delta` puts the observed noncentral t statistic at its `alpha` or `1 - alpha` quantile), and `ff`, `sf` and `Hf` are formed from them by `norm.cdf`, `norm.sf` and `-norm.logsf`: each on its own side, so no bound is a difference of numbers near 1. Checked 8 standard deviations above the mean against mpmath at 40 digits (the noncentral t's distribution function as its integral over the chi-square), to 1e-10. The Uniform's are on a bounded support and keep `1 - F`. | proposed | Correct answers first: the same move as the Lawless intervals' (#1669), the issue's fix. | done |
+
 ### Lawless's conditional intervals of the Weibull and Gumbel, and the exact bounds' coverage (10 Dec 2026, #1639 part c)
 
 | Decision | By | Reason | Status |
