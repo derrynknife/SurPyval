@@ -203,6 +203,62 @@ def _univariate():
             fitters += (f"surpyval.{alias[name]}",)
         out.append(continuous(name, fitters=fitters))
     out.append(continuous("Uniform", data=uni_exact_data))
+    # Complete data, on which the Exponential has its exact (chi-square)
+    # interval (#1639); uni_data are progressively censored, and refuse it.
+    out.append(
+        continuous(
+            "Exponential",
+            case_name="Exponential[complete]",
+            fitters=(),
+            data=uni_exact_data,
+            exclude={
+                "convergence[initial guess]": "on complete data the "
+                "Exponential's MLE is in closed form (r / sum x): no "
+                "search, so no initial guess to leave"
+            },
+        )
+    )
+    # Complete data, on which the Gumbel has Lawless's conditional
+    # (exact) intervals (#1672). (No type II case: on such a fixture the
+    # rescale identity of sf, to 1e-13, fails far in the Gumbel's upper
+    # tail, where exp(-e^z) amplifies the rounding of z by z e^z: a limit
+    # of that check, not of the exact bounds. The shared type II path is
+    # checked by Conditional's test against the two-dimensional integral,
+    # test_exact_lawless.py, and the Weibull type II coverage study.)
+    out.append(
+        continuous(
+            "Gumbel",
+            case_name="Gumbel[complete]",
+            fitters=(),
+            data=uni_exact_data,
+        )
+    )
+    # Complete data, on which the Weibull has Lawless's conditional
+    # (exact) intervals (#1639).
+    out.append(
+        continuous(
+            "Weibull",
+            case_name="Weibull[complete]",
+            fitters=(),
+            data=uni_exact_data,
+        )
+    )
+    # Complete data, on which the LogNormal has its exact (t, chi-square
+    # and noncentral t) intervals (#1639).
+    out.append(
+        continuous(
+            "LogNormal",
+            case_name="LogNormal[complete]",
+            fitters=(),
+            data=uni_exact_data,
+            exclude={
+                "convergence[initial guess]": "on complete data the "
+                "LogNormal's MLE is in closed form (the mean and standard "
+                "deviation of log x): no search, so no initial guess to "
+                "leave"
+            },
+        )
+    )
     # On uni_data its maximum is at the edge P = 0 (the generalised
     # gamma); four parameters and the incomplete beta make each refit
     # about 0.5 s
@@ -2027,6 +2083,23 @@ def _recurrent():
             interface=COUNTING_CAUSES,
             data=functools.partial(recurrent_data, False, True),
             fit=_fit(rc.CauseSpecificNHPP),
+            functions=(),
+            event_functions=("cif", "iif"),
+            events=("a", "b"),
+            x=X_REC,
+            rows=("x", "i", "c", "n", "e"),
+        )
+    )
+    # Every cause an HPP: the exact (Garwood) bounds of each cause's
+    # cif, iif and mtbf (#1670); recurrent_data is time terminated.
+    out.append(
+        Case(
+            name="CauseSpecificNHPP[HPP]",
+            fitters=(),
+            model_class="surpyval.recurrent.CauseSpecificNHPP",
+            interface=COUNTING_CAUSES,
+            data=functools.partial(recurrent_data, False, True),
+            fit=_fit(rc.CauseSpecificNHPP, dist=rc.HPP),
             functions=(),
             event_functions=("cif", "iif"),
             events=("a", "b"),
@@ -4734,6 +4807,9 @@ def _df_paths():
     paths["ARI"] = _col_df(rc.ARI, m=1)
     paths["CauseSpecificMCF"] = _col_df(rc.CauseSpecificMCF)
     paths["CauseSpecificNHPP"] = _col_df(rc.CauseSpecificNHPP)
+    paths["CauseSpecificNHPP[HPP]"] = _col_df(
+        rc.CauseSpecificNHPP, dist=rc.HPP
+    )
     paths["CrowAMSAA[bayes]"] = _bayes_col_df(
         rc.CrowAMSAA, ("x", "i", "c", "n")
     )
@@ -5116,6 +5192,8 @@ def _parametric_bounds(case):
     # other four sweep in every run, and test_likelihood_ratio_edges.py
     # checks those two families' edges and valleys directly (#421). The
     # offset, limited-failure and zero-inflated fits sweep theirs too.
+    if case.name in _EXACT_CASES:
+        out += _exact_bounds(case)
     if case.name in _BOOT_X:
         out += _bootstrap_bounds(case, on)
     if case.name not in _LR_X:
@@ -5213,6 +5291,88 @@ def _parametric_bounds(case):
             )
         )
     return tuple(out)
+
+
+#: The univariate cases whose data have an exact interval (#1639).
+_EXACT_CASES = {
+    "Exponential[complete]",
+    "Uniform",
+    "LogNormal[complete]",
+    "Weibull[complete]",
+    "Gumbel[complete]",
+}
+
+#: The two-parameter families, whose exact bounds are on the parameters,
+#: the quantiles and sf / ff / Hf (and the mean, but a LogNormal's).
+_EXACT_TWO = {
+    "Uniform": True,
+    "LogNormal[complete]": False,
+    "Weibull[complete]": False,
+    "Gumbel[complete]": False,
+}
+
+
+def _exact_bounds(case):
+    """The exact bounds (``method="exact"``) of a one-parameter family
+    on complete data: each function at the ends of the parameter's
+    chi-square interval. They do not close onto the estimate as alpha_ci
+    -> 1 (the chi-square median is not the estimate), and ``df``, not
+    monotone in the parameter, has none."""
+    exact = {"kwargs": {"method": "exact"}, "wald": False}
+    if case.name in (
+        "Weibull[complete]",
+        "Gumbel[complete]",
+    ):
+        # Lawless's: a one-dimensional quadrature per bound, 0.1 s
+        exact["slow"] = True
+    if case.name in _EXACT_TWO:
+        on = tuple(f for f in ("sf", "ff", "Hf") if f in case.functions)
+        out = [
+            Bound("cb", on=on, label="cb[exact]", **exact),
+            Bound("param_cb", kind="param", label="param_cb[exact]", **exact),
+            Bound(
+                "quantile_cb", point="qf", label="quantile_cb[exact]", **exact
+            ),
+        ]
+        if _EXACT_TWO[case.name]:
+            out.append(
+                Bound(
+                    "mean_cb",
+                    kind="summary",
+                    query=((),),
+                    label="mean_cb[exact]",
+                    **exact,
+                )
+            )
+        return out
+    on = tuple(f for f in ("sf", "ff", "Hf", "hf") if f in case.functions)
+    return [
+        Bound("cb", on=on, label="cb[exact]", **exact),
+        Bound("param_cb", kind="param", label="param_cb[exact]", **exact),
+        Bound("quantile_cb", point="qf", label="quantile_cb[exact]", **exact),
+        Bound(
+            "mean_cb",
+            kind="summary",
+            query=((),),
+            label="mean_cb[exact]",
+            **exact,
+        ),
+        Bound("mrl_cb", point="mrl", label="mrl_cb[exact]", **exact),
+        Bound(
+            "rmst_cb",
+            kind="summary",
+            query=((_rmst_tau(case),),),
+            label="rmst_cb[exact]",
+            **exact,
+        ),
+        Bound(
+            "cs_cb",
+            kind="summary",
+            query=_window_query(case),
+            label="cs_cb[exact]",
+            **exact,
+        ),
+    ]
 
 
 def _window_query(case, Z=None):
@@ -5607,6 +5767,33 @@ _CROW_EXACT = tuple(
         label=f"{name}[exact]",
     )
     for name, point in (("mtbf_cb", "mtbf"), ("iif_cb", "iif"))
+)
+
+# An HPP's exact bounds (Garwood's: ``recurrent_data`` is a
+# time-terminated test) on its rate, at every query time. They do not
+# close onto the estimate as alpha_ci -> 1.
+_HPP_EXACT = (
+    *(
+        Bound(
+            name,
+            point=point,
+            kwargs={"method": "exact"},
+            wald=False,
+            label=f"{name}[exact]",
+        )
+        for name, point in (
+            ("cif_cb", "cif"),
+            ("iif_cb", "iif"),
+            ("mtbf_cb", "mtbf"),
+        )
+    ),
+    Bound(
+        "param_cb",
+        kind="param",
+        kwargs={"method": "exact"},
+        wald=False,
+        label="param_cb[exact]",
+    ),
 )
 
 
@@ -6106,6 +6293,19 @@ def _bounds(case):
             Bound("total_iif_cb", point="total_iif"),
             Bound("total_mtbf_cb", point="total_mtbf"),
         ),
+        "CauseSpecificNHPP[HPP]": (
+            Bound("cif_cb", point="cif", per_cause=True),
+            Bound("iif_cb", point="iif", per_cause=True),
+            Bound("mtbf_cb", point="mtbf", per_cause=True),
+            *(
+                replace(b, per_cause=True)
+                for b in _HPP_EXACT
+                if b.method != "param_cb"
+            ),
+            Bound("total_cif_cb", point="total_cif"),
+            Bound("total_iif_cb", point="total_iif"),
+            Bound("total_mtbf_cb", point="total_mtbf"),
+        ),
         # Each cause's own model's bounds at a covariate row, and the
         # totals over the causes (variances added, on the log scale).
         "CauseSpecificProportionalIntensity": (
@@ -6353,6 +6553,7 @@ def _bounds(case):
             # (the faults left, for the processes with a finite number)
             *_REMAINING_FAULTS.get(case.name, ()),
             *(_CROW_EXACT if case.name == "CrowAMSAA" else ()),
+            *(_HPP_EXACT if case.name == "HPP" else ()),
         )
     if cls == "ProportionalIntensityModel":
         return (

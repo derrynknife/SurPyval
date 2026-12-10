@@ -20,6 +20,41 @@ v0.33 (unreleased)
   docs cite Klein and Moeschberger's Table C.3 for the equal precision
   band's default range. The bootstrap band waits for the bootstrap
   engine (#1640).
+- ``method="exact"`` where the data give a pivot with a known law
+  (#1639, part 1). The ``Exponential``, the ``Rayleigh`` and a
+  ``Weibull`` fitted with its shape fixed (``fixed={"beta": b}``), on
+  complete or type II censored data: the chi-square interval on ``2r``
+  degrees of freedom (Epstein and Sobel 1953; Lawless 2003, §3.5). A
+  ``Poisson`` on complete counts: Garwood's interval. Each family is
+  ordered in its parameter, so ``param_cb``, ``cb`` (but on ``"df"``),
+  ``quantile_cb``, ``mean_cb``, ``mrl_cb``, ``rmst_cb`` and ``cs_cb``
+  all take it. Type I censored data refuse, saying no exact interval
+  exists and naming ``method="lr"`` and
+  ``test_planning.demonstrated_mtbf``; other censoring, truncation and
+  weights refuse, naming ``method="lr"`` (``"wald"`` for weights). An
+  ``HPP``'s ``param_cb``, ``iif_cb``, ``mtbf_cb`` and ``cif_cb`` (and
+  those three of an HPP cause of a ``CauseSpecificNHPP``):
+  Garwood's interval for a
+  time-terminated test, chi-square on ``2N`` for a failure-terminated
+  one; a mix of the two refuses.
+- ``method="exact"`` on a ``Weibull`` with both parameters estimated
+  and on a ``Gumbel``, complete or type II censored data (#1639, part 3):
+  Lawless's conditional intervals, exact given the ancillaries, by a
+  one-dimensional quadrature (about 0.1 s a bound); on ``param_cb``,
+  ``quantile_cb`` and ``cb`` on ``sf``, ``ff`` and ``Hf``. Type I and
+  other censoring refuse, as do the mean and the other functions.
+- ``method="exact"`` on the ``Uniform``, ``Normal`` and ``LogNormal``,
+  complete data (#1639, part 2). The Uniform: the order-statistic pivots
+  of its quantiles, Beta(1, n - 1) at its ends, on ``param_cb``, ``cb``
+  (``sf``, ``ff``, ``Hf``), ``quantile_cb`` and ``mean_cb``; it is the
+  textbook interval for an end, which the likelihood-ratio (85% at 95%,
+  #1584) and bootstrap (#1585) bounds are not. The (Log)Normal: Student's
+  t for ``mu``, chi-square for ``sigma``, the noncentral t for the
+  quantiles (the one-sided tolerance bounds) and, inverted, for ``sf``,
+  ``ff`` and ``Hf``; the mean of a Normal. A LogNormal's mean refuses (no
+  closed-form exact interval; Land 1971). The Uniform's refusal of a Wald
+  bound now gives the reason (not regular: no Fisher information at its
+  ends) and names ``'lr'`` and ``'exact'``.
 - ``method='lr'`` on ``cb``, ``quantile_cb`` and ``median_cb`` of the
   non-parametric estimates: the empirical-likelihood interval (#1638).
   Thomas and Grunkemeier's for the Kaplan-Meier (R's
@@ -327,6 +362,27 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``ParametricPanelMultiState.fit`` and
+  ``ParametricPanelMultiStateRegression.fit`` (and their
+  ``fit_from_df``), on either clock, warn when a transition has fewer
+  than 15 observed moves (a unit seen in its first state at one visit
+  and in its second at the next), naming each such transition with its
+  count. In simulation the 95% Wald bounds on such a transition's
+  parameters covered as little as 0.74 of the time (0.74 to 0.91 by
+  bin), against 0.92 to 0.96 in every bin from 15 moves up
+  (``scripts/studies/panel_multistate_wald_moves.py``). The
+  model has no likelihood-ratio or bootstrap bound yet, so the warning
+  says to refit to resampled units, or to add units or follow-up.
+- On the reset clock with a way back, the check after the fit of what
+  ``max_moves`` leaves out (``truncation_errors``) works out each hazard
+  as it is asked for, instead of recording every request first: the
+  same values, bit for bit, and the peak of a fit's memory at 500 units
+  down from 4.8 GB to 1.5 GB.
+- ``hf`` and ``df`` of the semi-parametric ``ProportionalOdds`` fit are 0
+  strictly after the last baseline time, where ``Hf`` is flat, as a Cox
+  fit's ``hf`` (#1623). They held the last jump for ever after the data
+  when the last observation was a failure. At the last time they are
+  still that time's jump (#1628).
 - The conventions (:doc:`Conventions`, :doc:`Data Model`) say where a
   count ``n`` of 0 is allowed: where a fitter documents it, as the count
   of an outcome seen no times (``Bernoulli``, ``FixedEventProbability``,
@@ -511,6 +567,33 @@ v0.33 (unreleased)
   off by up to about 3e-5 relative (1.8126581 at a range of (0.3, 0.31)
   and 90%, now 1.8126030), and equal precision bands change by as much.
   The Hall-Wellner band is unchanged.
+- The exact (``method="exact"``) bounds of a ``Normal`` or ``LogNormal``
+  on ``sf`` and ``Hf`` keep their digits far in the upper tail (#1671):
+  they are formed from the normal score of ``F``'s bound on the survival
+  side (``norm.sf``, ``norm.logsf``), not as ``1 - ff``, which rounded to
+  0 (``sf``) and ``inf`` (``Hf``) where ``ff`` rounds to 1.
+- ``qf_tvc`` of an additive hazards model (``WeibullAH``,
+  ``ExponentialAH`` and the others), or of a real-line baseline asked
+  from ``-inf`` or from a negative ``start`` (``NormalPH``,
+  ``GumbelAFT``, ``LogisticPO`` and the others), along a periodic
+  ``CovariatePath`` raised an error: numpy's "Maximum allowed size
+  exceeded", or the panel limit's refusal. It searched for the quantile
+  on a fixed grid of ages reaching 2^200 of the model's time scale either
+  side of the origin, and a periodic path's breakpoints over that span
+  are more than memory holds. The search now doubles its bracket outward
+  only until it holds the probabilities asked for, so the quantile is
+  found; elsewhere it is the same as before, to the quadrature's
+  accuracy. Along a ``CovariatePath``, an additive hazard that goes
+  negative stops the search there (``inf`` or ``nan``, with the warning,
+  as before), as ``H`` is ``nan`` from then on. The negative-hazard
+  warning is given once for the covariate row asked about ("1 of the 1
+  queried points"), where it counted every age searched, and like the
+  "missed its accuracy target" warning it now comes only from the ages
+  searched: a fall, or a missed accuracy, past every quantile asked for
+  no longer warns, as the quantiles do not depend on it. A time too far along a periodic path for ``sf_tvc``,
+  ``Hf_tvc``, ``cb_tvc`` or ``qf_tvc`` is refused, saying how many
+  quadrature panels it would take and what to do, in place of numpy's
+  error: its breakpoints are counted before they are built (#1627).
 - ``IntervalCoxPH``'s ``hf`` and ``df``, and those of ``CoxPH.fit`` on
   interval data (the NPMLE route, with or without causes ``e``, per cause
   too), are 0 strictly after the last observed time, where ``Hf`` is
@@ -562,6 +645,11 @@ v0.33 (unreleased)
   listed the codes in an order that could change from one run to the
   next when one was ``nan``; it lists them sorted, with one ``nan``
   last.
+- ``ParametricPanelMultiState`` (reset clock, with cycles): where a gap's
+  left-out chance cannot be computed (fitted hazards at an extreme), the
+  ``max_moves`` warning printed "the most, nan". It now names the
+  largest share it can compute, and says apart how many gaps it cannot
+  and to check that the fit reached its maximum (#1599).
 - ``RoystonParmar.fit_from_df(frame, x_col=..., df=2)`` sets the spline's
   degrees of freedom, as ``fit(x, df=2)`` does; it raised a
   ``TypeError``, because the DataFrame argument is also named ``df``.
@@ -679,6 +767,17 @@ v0.33 (unreleased)
   parameters (``cb`` on ``df``), for a mean with a pole (``mean_cb``),
   and on a ``Beta4``'s parameters, whose ends are regular only for a
   shape above 2. See :ref:`textbook-shortfalls`.
+
+**Maintenance.**
+
+- A calibration study of the panel multi-state model with a way back
+  that fits a hosted runner and is in the release run again
+  (``test_coverage_multistate_panel_cycles_identified.py``, #1599): 600
+  units, so that every transition is identified (ill to dead about 24
+  observed moves a replicate), 60 replicates, checks on the log scale of
+  the parameters. The first study (``N = 150``) stays out of the release
+  run, run by hand, and is recorded as failed: ill to dead had 2 to 13
+  observed moves a replicate and is not identified there.
 
 v0.32 (6 December 2026)
 -----------------------

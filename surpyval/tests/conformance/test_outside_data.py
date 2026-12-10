@@ -112,9 +112,10 @@ NOT_DATA_BOUNDED = {
     "plateau, 1 - lfp_p(z), to the last bit there and beyond; within the "
     "data (20, 30, 40) it still moves",
 }
-# The step-baseline Cox models, whose hf is the baseline increment: 0
-# strictly after the last time, where Hf is flat (the fit adds no hazard
-# where it has no data, #1623), whatever the last observation was.
+# The step-baseline models (Cox, and the semi-parametric proportional
+# odds), whose hf is the baseline's jump: 0 strictly after the last time,
+# where Hf is flat (the fit adds no hazard where it has no data, #1623,
+# #1628), whatever the last observation was.
 HF_ZERO_AFTER = frozenset(
     {
         "CoxPH",
@@ -127,6 +128,7 @@ HF_ZERO_AFTER = frozenset(
         "IntervalCoxPH",
         "CoxPH[interval]",
         "CoxPH[interval, causes]",
+        "ProportionalOdds",
     }
 )
 START = {"sf": 1.0, "ff": 0.0, "Hf": 0.0, "cif": 0.0, "mcf": 0.0}
