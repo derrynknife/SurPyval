@@ -49,6 +49,25 @@ the Laplace approximation beyond) and returns a
 .. autoclass:: surpyval.bayes.Target
    :members:
 
+Cox regression
+--------------
+
+``CoxPH.fit_bayes``: a piecewise-constant baseline hazard with gamma
+priors on its heights, which integrate out in closed form; see "Cox
+regression: a prior on a hazard ratio, no baseline family" in
+:doc:`Bayesian Fitting with SurPyval`, and :mod:`surpyval.bayes.cox` for
+the construction.
+
+.. automethod:: surpyval.univariate.regression.proportional_hazards.cox_ph.CoxPH_.fit_bayes
+
+.. automethod:: surpyval.univariate.regression.proportional_hazards.cox_ph.CoxPH_.fit_bayes_from_df
+
+.. autoclass:: surpyval.bayes.BayesianCox
+   :members:
+
+.. autoclass:: surpyval.bayes.cox.PiecewiseExponentialPH
+   :members:
+
 Mixture-cure regression
 -----------------------
 
