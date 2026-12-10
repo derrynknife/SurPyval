@@ -317,6 +317,28 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=3900,
         job_timeout=70,
     ),
+    # The BCa interval of the same refits (#1630): the bootstrap refits
+    # and the jackknife (n more refits a replicate).
+    Group(
+        "plain-bca-weibull",
+        tuple(
+            _c(f"test_coverage_bootstrap.py::test_bca_coverage[{c}]")
+            for c in ("Weibull-30", "Weibull-100", "Weibull-300")
+        ),
+        workers="3",
+        test_timeout=12600,
+        job_timeout=220,
+    ),
+    Group(
+        "plain-bca-lognormal",
+        tuple(
+            _c(f"test_coverage_bootstrap.py::test_bca_coverage[{c}]")
+            for c in ("LogNormal-30", "LogNormal-100", "LogNormal-300")
+        ),
+        workers="3",
+        test_timeout=7800,
+        job_timeout=140,
+    ),
     # 8 minutes.
     Group(
         "long-studies",

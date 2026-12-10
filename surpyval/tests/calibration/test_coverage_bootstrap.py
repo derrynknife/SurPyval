@@ -66,6 +66,16 @@ now passes every cell; LogNormal at 30 units still has one outside its
 tolerance (``SHORTFALL``). The
 likelihood-ratio bounds of the same families hold their level
 (``test_coverage_parametric``).
+
+The BCa study (``test_bca_coverage``, #1630): ``method="bca"``, the BCa
+interval (Efron 1987) of the same refits, its acceleration from the
+jackknife on the units (each row left out once). The same six designs,
+data seeds, bootstrap seeds (``1000 * seed + r``), replicates (200),
+``n_boot`` (200), levels (90% and 95%), bounds and rule as the
+percentile study above, so the two intervals are compared on the same
+data and the same refits. The design was fixed and committed before its
+first run (10 December 2026); its known shortfalls go in
+``BCA_SHORTFALL``, with their numbers, as they fall.
 """
 
 import warnings
@@ -112,7 +122,7 @@ def _sample(family, n, rng):
     return np.minimum(t, cens), (cens < t).astype(int)
 
 
-def _study(family, n):
+def _study(family, n, method="bootstrap"):
     dist, params, _ = FAMILIES[family]
     seed = SEEDS[(family, n)]
     rng = np.random.default_rng(seed)
@@ -128,7 +138,7 @@ def _study(family, n):
         x, c = _sample(family, n, rng)
         censored += c.mean() / REPS
         boot = {
-            "method": "bootstrap",
+            "method": method,
             "n_boot": N_BOOT,
             "random_state": 1000 * seed + r,
         }
@@ -174,31 +184,31 @@ SHORTFALL = {
 }
 
 
-@pytest.mark.parametrize(
-    "family, n",
-    [
+def _cases(shortfall):
+    return [
         pytest.param(
             family,
             n,
             marks=(
-                [pytest.mark.xfail(strict=True, reason=SHORTFALL[(family, n)])]
-                if (family, n) in SHORTFALL
+                [pytest.mark.xfail(strict=True, reason=shortfall[(family, n)])]
+                if (family, n) in shortfall
                 else []
             ),
         )
         for family, n in SEEDS
-    ],
-)
-def test_bootstrap_coverage(family, n):
+    ]
+
+
+def _check(family, n, method):
     dist, params, _ = FAMILIES[family]
     true = dist.from_params(params)
     q_true = true.qf(PROBS)
-    p_cb, s_cb, q_cb = _study(family, n)
+    p_cb, s_cb, q_cb = _study(family, n, method)
     # Every cell is checked (and printed) before any failure is raised,
     # so a run's log holds the whole table.
     failures = []
     for i, a in enumerate(LEVELS):
-        label = f"{family} n={n} bootstrap {1 - a:.0%}"
+        label = f"{family} n={n} {method} {1 - a:.0%}"
         for bounds, truth, what in [
             (p_cb[i], np.asarray(params), "param_cb"),
             (s_cb[i], true.sf(q_true), "cb(sf)"),
@@ -215,3 +225,22 @@ def test_bootstrap_coverage(family, n):
             except AssertionError as error:
                 failures.append(str(error))
     assert not failures, "\n".join(failures)
+
+
+@pytest.mark.parametrize("family, n", _cases(SHORTFALL))
+def test_bootstrap_coverage(family, n):
+    _check(family, n, "bootstrap")
+
+
+#: The BCa study's known shortfalls: none before its first run.
+BCA_SHORTFALL: dict = {}
+
+
+@pytest.mark.parametrize("family, n", _cases(BCA_SHORTFALL))
+def test_bca_coverage(family, n):
+    # method="bca" (#1630): the BCa interval of the same refits, its
+    # acceleration from the jackknife on the units. The same designs,
+    # data seeds and bootstrap seeds as test_bootstrap_coverage, so the
+    # two intervals are compared on the same data and the same refits;
+    # the same replicates, levels and rule. Fixed before its first run.
+    _check(family, n, "bca")
