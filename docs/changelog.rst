@@ -5,6 +5,15 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``FineGrayModel.cb(method="wald")`` on stratified and clustered fits
+  (``strata=``, either ``strata_censoring``, with or without delayed
+  entry, and ``cluster=``): the delta method on the stratum's
+  ``log Lambda(t | Z)``, the variance of Zhou, Latouche, Rocha and Fine
+  (2011) for strata and of Zhou, Fine, Latouche and Labopin (2012) for
+  clusters (the units' influence summed within each cluster). Each
+  unit's influence is checked against the derivative of the estimate in
+  its case weight. They refused, naming the bootstrap; a penalised fit
+  still does.
 - ``fit_bayes`` and ``fit_bayes_from_df`` on the parametric
   proportional odds and additive hazards regressions (``WeibullPO``,
   ``ExponentialAH`` and the other baselines), on the Laplace engine, as

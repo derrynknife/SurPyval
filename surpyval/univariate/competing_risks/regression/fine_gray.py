@@ -973,6 +973,35 @@ def _stratified_robust_covariance(
     rows are in their own order (``Z`` centred); each part's rows are
     positions among them.
     """
+    weights = np.ones(n.size) if w is None else w
+    resid = _stratified_score_residuals(
+        Z, beta, parts, n, w, is_event, is_censored, x, common_censoring
+    )
+    if cluster is None:
+        return sandwich(bread, resid, n, weights)
+    totals = np.zeros((int(cluster.max()) + 1, Z.shape[1]))
+    np.add.at(totals, cluster, (n * weights)[:, None] * resid)
+    out = bread @ (totals.T @ totals) @ bread
+    return 0.5 * (out + out.T)
+
+
+def _stratified_score_residuals(
+    Z: npt.NDArray,
+    beta: npt.NDArray,
+    parts: list,
+    n: npt.NDArray,
+    w: npt.NDArray | None,
+    is_event: npt.NDArray,
+    is_censored: npt.NDArray,
+    x: npt.NDArray,
+    common_censoring: bool = False,
+) -> npt.NDArray:
+    """Each unit's influence on the score of a fit with or without
+    strata, one row per row in the rows' own order: that of
+    :func:`_score_residuals` within its stratum (zero in a stratum
+    without events of the cause), the censoring term through the one
+    ``G`` of every row with ``common_censoring``. The meat of
+    :func:`_stratified_robust_covariance`, which says more."""
     resid = np.zeros(Z.shape)
     weights = np.ones(n.size) if w is None else w
     if not common_censoring:
@@ -1015,12 +1044,7 @@ def _stratified_robust_covariance(
                 is_censored[order],
                 x[order],
             )
-    if cluster is None:
-        return sandwich(bread, resid, n, weights)
-    totals = np.zeros((int(cluster.max()) + 1, Z.shape[1]))
-    np.add.at(totals, cluster, (n * weights)[:, None] * resid)
-    out = bread @ (totals.T @ totals) @ bread
-    return 0.5 * (out + out.T)
+    return resid
 
 
 def _robust_covariance(
@@ -1361,27 +1385,33 @@ def _cif_log_hazard_influence(
     beta: npt.NDArray,
     times: npt.NDArray,
     z0: npt.NDArray,
+    stratum: int | None = None,
+    common_censoring: bool = False,
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
     """
     Each unit's influence on the log of the cumulative subdistribution
-    hazard ``log Lambda(t | z0)`` at each time of ``times`` (no strata, no
-    clusters), for the Wald bound on the cumulative incidence: ``(log
-    Lambda, influence, units)``, the influence one row per data row and
-    one column per time, and ``units`` the rows' ``n w^2``, so that the
-    variance is ``sum_i units_i influence_it^2``.
+    hazard ``log Lambda(t | z0)`` at each time of ``times``, of the
+    stratum with code ``stratum`` for a stratified fit, for the Wald bound
+    on the cumulative incidence: ``(log Lambda, influence, units)``, the
+    influence one row per data row (in their own order) and one column
+    per time, and ``units`` the rows' ``n w^2``, so that the variance is
+    ``sum_i units_i influence_it^2`` (:func:`_wald_variance` sums a
+    clustered fit's within its clusters first).
 
     ``Lambda(t | z0) = Lambda0(t) exp(beta'(z0 - zbar))``, ``Lambda0`` the
-    Breslow baseline at the covariate means. A unit moves ``Lambda0(t)``
-    three ways, each linearised:
+    stratum's Breslow baseline at the covariate means. A unit moves
+    ``Lambda0(t)`` three ways, each linearised:
 
-    * directly, through its event and its place in the risk sets: the
-      jump ``delta_i / S0(x_i)`` (an event at or before ``t``) less its
-      share of the baseline's increments, ``exp(beta'Z_i) sum_{t_k <= t}
-      W_ik dLambda0_k / S0_k``;
-    * through ``beta``: ``-h(t)' psi_i``, ``h(t) = sum_{t_k <= t}
-      dLambda0_k Zbar_k`` (the baseline's derivative in ``beta``, with a
-      minus) and ``psi_i = bread r_i`` the unit's influence on ``beta``
-      (the robust covariance's, its censoring term included);
+    * directly, through its event and its place in the stratum's risk
+      sets (a unit of another stratum is in none): the jump ``delta_i /
+      S0(x_i)`` (an event at or before ``t``) less its share of the
+      baseline's increments, ``exp(beta'Z_i) sum_{t_k <= t} W_ik
+      dLambda0_k / S0_k``;
+    * through ``beta``, whatever its stratum: ``-h(t)' psi_i``, ``h(t) =
+      sum_{t_k <= t} dLambda0_k Zbar_k`` (the baseline's derivative in
+      ``beta``, with a minus) and ``psi_i = bread r_i`` the unit's
+      influence on ``beta`` (the robust covariance's, its censoring term
+      included; :func:`_stratified_score_residuals`);
     * through the estimated censoring distribution in the weights ``W``,
       ``G(t_k-) / G(x_j-)`` for a competing failure ``j`` before
       ``t_k``: the integral of ``q(u) / Y(u)`` against the unit's
@@ -1389,6 +1419,15 @@ def _cif_log_hazard_influence(
       the score), with ``q(u) = before(u) sum_{u <= t_k <= t} dLambda0_k
       G(t_k-) / S0_k`` and ``before(u)`` the risk set's competing
       failures before ``u``, ``sum_{x_j < u} exp(beta'Z_j) / G(x_j-)``.
+      ``G`` is the stratum's own, so only its units move it; with
+      ``common_censoring`` it is every row's, and every unit's censoring
+      martingale enters (``q`` still the stratum's).
+
+    With delayed entry the estimated entry distribution of the stratum
+    enters the same way (:func:`_entry_martingale`). This is the
+    stratified model's variance of Zhou, Latouche, Rocha and Fine (2011)
+    and, summed within clusters, the clustered model's of Zhou, Fine,
+    Latouche and Labopin (2012).
 
     The influence on the log of ``Lambda(t | z0)`` is that on
     ``Lambda0(t)`` over ``Lambda0(t)``, plus ``(z0 - zbar)' psi_i``.
@@ -1403,22 +1442,59 @@ def _cif_log_hazard_influence(
     w_arr = np.ones(counts.size) if w is None else np.asarray(w, float)
     is_event = np.asarray(fit_data["is_event"], dtype=bool)
     is_competing = np.asarray(fit_data["is_competing"], dtype=bool)
+    is_censored = c == 1
     omega = counts * w_arr
-    tl = fit_data.get("tl")
-    (part,) = _strata_parts(
-        x, c, omega, is_event, is_competing, None, False, tl
+    strata = fit_data.get("strata")
+    parts = _strata_parts(
+        x,
+        c,
+        omega,
+        is_event,
+        is_competing,
+        strata,
+        common_censoring,
+        fit_data.get("tl"),
     )
-    sets = part.sets
-    at = part.rows
     kept = np.flatnonzero(np.isfinite(beta))
     b = np.asarray(beta, dtype=float)[kept]
     zbar = (omega @ Z_raw) / omega.sum()
-    Z = (Z_raw - zbar)[at][:, kept]
+    Z_all = (Z_raw - zbar)[:, kept]
+    # Each unit's influence on beta, and the information, the bread
+    fitted = [part for part in parts if part.sets.times.size]
+    resid = _stratified_score_residuals(
+        Z_all,
+        b,
+        fitted,
+        counts,
+        None if w is None else w_arr,
+        is_event,
+        is_censored,
+        x,
+        common_censoring,
+    )
+    info = np.zeros((kept.size, kept.size))
+    for part in fitted:
+        at = part.rows
+        with np.errstate(over="ignore", under="ignore"):
+            risk, _, _, mean, _ = _event_residuals(
+                Z_all[at],
+                b,
+                part.sets,
+                counts[at],
+                None if w is None else w_arr[at],
+                is_event[at],
+                x[at],
+            )
+        info += _information(Z_all[at], risk, omega[at], part.sets, mean)
+    psi = resid @ safe_inv(info)
+    part = parts[0 if stratum is None else stratum]
+    sets = part.sets
+    at = part.rows
+    Z = Z_all[at]
     xs, om = x[at], omega[at]
-    event_s, cens_s = is_event[at], (c == 1)[at]
-    # The unit's influence on the score, and so on beta
+    event_s, cens_s = is_event[at], is_censored[at]
     with np.errstate(over="ignore", under="ignore"):
-        risk, _, dH, mean, resid = _event_residuals(
+        risk, _, dH, mean, _ = _event_residuals(
             Z,
             b,
             sets,
@@ -1427,35 +1503,21 @@ def _cif_log_hazard_influence(
             event_s,
             xs,
         )
-    resid = resid + _censoring_residuals(
-        Z, risk, sets, om, cens_s, xs, dH, mean
-    )
-    if sets.entry is not None:
-        resid = resid + _entry_residuals(Z, risk, sets, om, xs, dH, mean)
     # (``risk`` is exp(beta'Z) less its largest value, and the sums and
     # increments on its scale: the baseline is exp(shift) times dH's)
     shift = float(np.max(Z @ b)) if Z.size else 0.0
     S0 = _risk_set_sums(om * risk, sets)
-    # The information of the weighted partial likelihood, the bread
-    ZZ = np.stack(
-        [
-            _risk_set_sums((om * risk) * Z[:, a] * Z[:, b_], sets)
-            for a in range(Z.shape[1])
-            for b_ in range(Z.shape[1])
-        ],
-        axis=-1,
-    ).reshape(sets.times.size, Z.shape[1], Z.shape[1])
-    info = np.einsum(
-        "k,kab->ab",
-        sets.d,
-        ZZ / S0[:, None, None] - mean[:, :, None] * mean[:, None, :],
-    )
-    bread = safe_inv(info)
-    psi = resid @ bread
     zc0 = (np.asarray(z0, dtype=float) - zbar)[kept]
     events = np.flatnonzero(event_s)
     event_at = np.searchsorted(sets.times, xs[events])
-    cens_times = np.unique(xs[cens_s])
+    # The censoring martingales: of the stratum's rows (in its time
+    # order), or with one G of every row (in theirs)
+    if common_censoring:
+        order = np.argsort(x, kind="mergesort")
+        m_rows = (omega[order], is_censored[order], x[order], None)
+    else:
+        m_rows = (om, cens_s, xs, sets.entry)
+    cens_times = np.unique(m_rows[2][m_rows[1]])
     if cens_times.size:
         first = np.searchsorted(xs, cens_times, side="left")
         carried = sets.competing_over_G * om * risk
@@ -1470,7 +1532,7 @@ def _cif_log_hazard_influence(
         later_L = np.searchsorted(sets.times, entry_times, side="right")
     t_q = np.atleast_1d(np.asarray(times, dtype=float))
     log_H = np.full(t_q.size, -np.inf)
-    infl = np.zeros((xs.size, t_q.size))
+    infl = np.zeros((x.size, t_q.size))
     for j, t in enumerate(t_q):
         upto = sets.times <= t
         H0 = float(np.sum(dH[upto]))
@@ -1480,17 +1542,6 @@ def _cif_log_hazard_influence(
         L = -risk * _risk_set_weights(np.where(upto, dH / S0, 0.0), sets)
         jump = np.where(upto[event_at], 1.0 / S0[event_at], 0.0)
         L[events] += jump
-        # through beta
-        h = (np.where(upto, dH, 0.0)[:, None] * mean).sum(axis=0)
-        L -= psi @ h
-        # through the censoring distribution
-        if cens_times.size:
-            step = np.where(upto, dH * sets.G_t / S0, 0.0)
-            after = np.concatenate([_cumsum(step[::-1])[::-1], [0.0]])
-            q = (before * after[later])[:, None]
-            L += _censoring_martingale(
-                q, cens_times, om, cens_s, xs, sets.entry
-            )[:, 0]
         # through the entry distribution (delayed entry)
         if entry_times.size:
             assert sets.entry is not None
@@ -1498,12 +1549,66 @@ def _cif_log_hazard_influence(
             after = np.concatenate([_cumsum(step[::-1])[::-1], [0.0]])
             q = (before_L * after[later_L])[:, None]
             L += _entry_martingale(q, entry_times, om, xs, sets.entry)[:, 0]
+        full = np.zeros(x.size)
+        full[at] = L
+        # through the censoring distribution
+        if cens_times.size:
+            step = np.where(upto, dH * sets.G_t / S0, 0.0)
+            after = np.concatenate([_cumsum(step[::-1])[::-1], [0.0]])
+            q = (before * after[later])[:, None]
+            M = _censoring_martingale(q, cens_times, *m_rows)[:, 0]
+            full[order if common_censoring else at] += M
+        # through beta
+        h = (np.where(upto, dH, 0.0)[:, None] * mean).sum(axis=0)
+        full -= psi @ h
         log_H[j] = np.log(H0) - shift + float(zc0 @ b)
-        infl[:, j] = L / H0 + psi @ zc0
-    # back to the rows' own order
-    out = np.zeros_like(infl)
-    out[at] = infl
-    return log_H, out, counts * w_arr**2
+        infl[:, j] = full / H0 + psi @ zc0
+    return log_H, infl, counts * w_arr**2
+
+
+def _information(
+    Z: npt.NDArray,
+    risk: npt.NDArray,
+    omega: npt.NDArray,
+    sets: _RiskSets,
+    mean: npt.NDArray,
+) -> npt.NDArray:
+    """One stratum's information of the weighted partial likelihood, the
+    rows (``Z`` centred, ``risk`` and their ``n w``) in its time order
+    and ``mean`` the risk sets' mean covariate at each event time."""
+    S0 = _risk_set_sums(omega * risk, sets)
+    p = Z.shape[1]
+    ZZ = np.stack(
+        [
+            _risk_set_sums((omega * risk) * Z[:, a] * Z[:, b], sets)
+            for a in range(p)
+            for b in range(p)
+        ],
+        axis=-1,
+    ).reshape(sets.times.size, p, p)
+    return np.einsum(
+        "k,kab->ab",
+        sets.d,
+        ZZ / S0[:, None, None] - mean[:, :, None] * mean[:, None, :],
+    )
+
+
+def _wald_variance(
+    infl: npt.NDArray, units: npt.NDArray, fit_data: dict
+) -> npt.NDArray:
+    """The variance from :func:`_cif_log_hazard_influence`'s influence:
+    ``sum_i n_i w_i^2 infl_i^2``, or with clusters the sum over them of
+    the square of each cluster's total, ``sum_{i in k} n_i w_i infl_i``
+    (as the coefficients' clustered covariance takes it)."""
+    cluster = fit_data.get("cluster")
+    if cluster is None:
+        return units @ infl**2
+    counts = np.asarray(fit_data["n"], dtype=float)
+    w = fit_data["w"]
+    nw = counts if w is None else counts * np.asarray(w, dtype=float)
+    totals = np.zeros((int(np.max(cluster)) + 1, infl.shape[1]))
+    np.add.at(totals, cluster, nw[:, None] * infl)
+    return (totals**2).sum(axis=0)
 
 
 def _runoff_of_cause(
@@ -2728,10 +2833,15 @@ class FineGrayModel(
         on it (:func:`_cif_log_hazard_influence`): through their events
         and risk sets, through the coefficients (Fine and Gray's robust
         variance) and through the estimated censoring weights (and, with
-        delayed entry, the estimated entry distribution). It needs
-        the data rows, and is not built for a stratified, clustered or
-        penalised fit (it refuses, naming the bootstrap). ``method="lr"``
-        refuses: the baseline has no likelihood to profile.
+        delayed entry, the estimated entry distribution). A stratified
+        fit's is the stratum's baseline with its own risk sets and
+        censoring weights (Zhou, Latouche, Rocha and Fine 2011; with
+        ``strata_censoring="common"`` every unit moves the one censoring
+        distribution); a clustered fit's sums the units' influence within
+        each cluster before squaring (Zhou, Fine, Latouche and Labopin
+        2012). It needs the data rows, and is not built for a penalised
+        fit (it refuses, naming the bootstrap). ``method="lr"`` refuses:
+        the baseline has no likelihood to profile.
 
         Parameters
         ----------
@@ -2766,7 +2876,7 @@ class FineGrayModel(
         ------
         ValueError
             For ``method="lr"`` (saying why, and to use the bootstrap), a
-            Wald bound on a stratified, clustered or penalised fit, an
+            Wald bound on a penalised or restored fit, an
             option out of range, or a model that cannot be
             refitted: one restored with ``from_dict`` (it keeps no rows)
             or a penalised fit (refit and bound it yourself).
@@ -2835,10 +2945,6 @@ class FineGrayModel(
             why = "it was restored with from_dict, which keeps no data rows"
         elif self.penalty is not None:
             why = "it is penalised, and its penalty's influence is not built"
-        elif self.is_stratified:
-            why = "it is stratified (the influence is built for one stratum)"
-        elif self.n_clusters is not None:
-            why = "it is clustered (the influence is built for units)"
         if why is not None:
             raise ValueError(
                 f"FineGray has no Wald bound for this model: {why}. Use "
@@ -2847,6 +2953,14 @@ class FineGrayModel(
         self._baseline(stratum)  # refuses a stratum on a plain model
         fit_data = self._fit_data
         assert fit_data is not None
+        code = None
+        if self.is_stratified:
+            assert self.strata_labels is not None
+            code = next(
+                k
+                for k, label in enumerate(self.strata_labels)
+                if _same_label(label, stratum)
+            )
         x_arr = np.asarray(x, dtype=float)
         flat = np.atleast_1d(x_arr).ravel()
         rows = paired_covariate_rows(
@@ -2865,10 +2979,15 @@ class FineGrayModel(
             at = np.asarray(idx)
             with np.errstate(all="ignore"):
                 value, infl, units = _cif_log_hazard_influence(
-                    fit_data, self.beta, flat[at], rows[at[0]]
+                    fit_data,
+                    self.beta,
+                    flat[at],
+                    rows[at[0]],
+                    code,
+                    self.strata_censoring == "common",
                 )
             log_H[at] = value
-            se[at] = np.sqrt(units @ infl**2)
+            se[at] = np.sqrt(_wald_variance(infl, units, fit_data))
         # sf falls as the incidence rises: its one-sided bound is the
         # incidence's other side
         side = bound

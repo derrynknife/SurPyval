@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-10
 
+### Fine-Gray's Wald bound with strata and clusters (10 Dec 2026, #1641 part b)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `FineGrayModel.cb(method="wald")` takes stratified and clustered fits. A stratum's `log Lambda(t \| z0)` moves through its own units' events, risk sets and censoring (and entry) martingales, and through `beta` for every unit, `psi` from the stratified score residuals and the summed information (Zhou, Latouche, Rocha and Fine 2011). With `strata_censoring="common"` the censoring term is every unit's martingale of the one `G`, `q` the stratum's (as the coefficients' covariance takes `crrs`'s `ctype = 2`). A clustered fit's variance is `sum_k (sum_{i in k} n_i w_i infl_i)^2` (Zhou, Fine, Latouche and Labopin 2012), as its coefficients' covariance is `crrc`'s. A penalised fit still refuses, naming the bootstrap. | proposed | The maintainer's rule: every bound by its textbook definition. No R package reports the variance of a stratified or clustered Fine-Gray incidence (`cmprsk::predict.crr` and `crrSC` give none; `survival::finegray` with `coxph(cluster=)` holds the weights fixed), so the check is the one of 7 Dec: each unit's influence against the derivative of the estimate in its case weight, exact (5e-10) without censoring and O(1/n) apart with it (the censoring term linearises a Kaplan-Meier), for both kinds of strata, clusters, and strata with delayed entry. | done |
+
 ### Correct answers first, speed-ups second (10 Dec 2026)
 
 | Decision | By | Reason | Status |
