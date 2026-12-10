@@ -53,6 +53,7 @@ RULES = {
     "Turnbull": "hold",
     "CoxPH": "hold",
     "CoxPH[strata]": "hold",
+    "CoxPH[bayes]": "hold",
     # The full-likelihood route (NPMLE baselines), held after its last
     # innermost interval as CompetingRisks[interval] is.
     "CoxPH[interval, causes]": "hold",
@@ -141,6 +142,7 @@ _SEMI += "estimates only"
 WITHOUT_SET_SUPPORT = {
     "CoxPH": _SEMI,
     "CoxPH[strata]": _SEMI,
+    "CoxPH[bayes]": _SEMI,
     "CoxPH[interval, causes]": _SEMI,
     "CoxPH[interval]": _SEMI,
     "CoxFrailty": _SEMI,

@@ -690,6 +690,7 @@ def _build(name):
             priors={"beta": sp_prior.around(2, between=(1.5, 3))},
         ),
         "bayesian_regression": _bayesian_regression,
+        "bayesian_cox": _bayesian_cox,
         "bayesian_result": _bayesian_result,
         "bayesian_recurrence": lambda: CrowAMSAA.fit_bayes(
             np.array([10.0, 25.0, 45.0, 70.0, 100.0, 135.0, 175.0])
@@ -707,6 +708,13 @@ def _build(name):
         ),
         "bayesian_renewal": _bayesian_renewal,
         "bayesian_mixture_cure": _bayesian_mixture_cure,
+        "bayesian_zero_inflated": _bayesian_zero_inflated,
+        "bayesian_royston_parmar": lambda: (
+            surpyval.RoystonParmar.fit_bayes(
+                Weibull.random(60, 10.0, 2.0, random_state=1), df=2
+            )
+        ),
+        "bayesian_frailty": _bayesian_frailty,
         "bayesian_process": lambda: GammaProcess.fit_bayes(
             *_process_data(1, monotone=True), threshold=15.0
         ),
@@ -836,12 +844,16 @@ CASES = [
     "joint",
     "bayesian",
     "bayesian_regression",
+    "bayesian_cox",
     "bayesian_result",
     "bayesian_recurrence",
     "bayesian_proportional_intensity",
     "bayesian_cause_specific",
     "bayesian_renewal",
     "bayesian_mixture_cure",
+    "bayesian_zero_inflated",
+    "bayesian_royston_parmar",
+    "bayesian_frailty",
     "bayesian_process",
     "bayesian_competing_risks",
     "bayesian_multistate",
@@ -872,6 +884,25 @@ def _bayesian_mixture_cure():
     return surpyval.MixtureCure(Weibull).fit_bayes(x, Z, c)
 
 
+def _bayesian_zero_inflated():
+    """The Bayesian zero-inflated Weibull fit of 80 units with one binary
+    covariate, failures at time 0 in both groups."""
+    Z = np.tile([0.0, 1.0], 40)[:, None]
+    x = Weibull.random(80, 10.0, 1.5, random_state=2)
+    x[:6] = 0.0
+    return surpyval.ZeroInflated(Weibull).fit_bayes(x, Z)
+
+
+def _bayesian_frailty():
+    """The Bayesian gamma-frailty Weibull fit of 20 groups of 4 with one
+    binary covariate."""
+    rng = np.random.default_rng(1)
+    groups = np.repeat(np.arange(20), 4)
+    Z = rng.binomial(1, 0.5, size=(80, 1)).astype(float)
+    x = Weibull.random(80, 10.0, 2.0, random_state=3)
+    return surpyval.WeibullFrailty.fit_bayes(x, Z=Z, groups=groups)
+
+
 def _bayesian_result():
     """The shared Bayesian result, from a family's target (here the
     regression's, as ``fit_target``'s example)."""
@@ -894,6 +925,22 @@ def _bayesian_regression():
     Z = rng.normal(size=(30, 1))
     x = Weibull.random(30, 50.0, 2.0, random_state=2)
     return WeibullPH.fit_bayes(x, Z)
+
+
+def _bayesian_cox():
+    """A Bayesian Cox fit in two strata, with delayed entry and a prior
+    on the baseline (a gamma process centred on a Weibull)."""
+    rng = np.random.default_rng(1)
+    Z = rng.normal(size=(40, 1))
+    x = Weibull.random(40, 50.0, 2.0, random_state=2)
+    return surpyval.CoxPH.fit_bayes(
+        x,
+        Z,
+        (x > 70).astype(int),
+        tl=np.where(np.arange(40) % 4 == 0, 0.5 * x, 0.0),
+        strata=np.arange(40) % 2,
+        baseline_prior=Weibull.from_params([50.0, 2.0]),
+    )
 
 
 def _frailty_fleet():

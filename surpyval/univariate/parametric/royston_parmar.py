@@ -202,6 +202,13 @@ def _sf_at(
     return out
 
 
+#: The link scale's functions under the names other packages import
+#: (the Bayesian fits, :mod:`surpyval.bayes.spline`).
+scale_terms = _scale_terms
+sf_from_eta = _sf_from_eta
+eta_of_probability = _eta_of_probability
+
+
 def _lowest_slope(knots: np.ndarray, gamma: np.ndarray) -> tuple[float, float]:
     """The spline's lowest slope in log time over the whole line, and the
     log time where it is. Below the first knot the slope is ``gamma_1``,
@@ -897,6 +904,34 @@ class _SplineNegLL:
         return -ll
 
 
+def spline_objective(data: Any, knots: npt.NDArray, scale: str) -> Any:
+    """The negative log-likelihood of the spline coefficients for
+    ``data`` (a ``SurpyvalData``) on ``knots`` (log time) and ``scale``:
+    what :meth:`RoystonParmar_.fit` minimises, and what a Bayesian fit
+    multiplies its priors by."""
+    x_o, n_o = data.x_o, data.n_o.astype(float)
+    x_r, n_r = data.x_r, data.n_r.astype(float)
+    x_l, n_l = data.x_l, data.n_l.astype(float)
+    x_il, x_ir, n_i = data.x_il, data.x_ir, data.n_i.astype(float)
+    x_tl, x_tr, n_t = data.x_tl, data.x_tr, data.n_t.astype(float)
+    lx_o = np.log(x_o) if x_o.size else x_o
+    B_o = rcs_basis(lx_o, knots) if x_o.size else None
+    Bd_o = rcs_deriv(lx_o, knots) if x_o.size else None
+    B_r = rcs_basis(np.log(x_r), knots) if x_r.size else None
+    B_l = rcs_basis(np.log(x_l), knots) if x_l.size else None
+    B_il = rcs_basis(np.log(x_il), knots) if x_il.size else None
+    B_ir = rcs_basis(np.log(x_ir), knots) if x_ir.size else None
+    return _SplineNegLL(
+        scale,
+        knots,
+        (B_o, Bd_o, n_o, lx_o),
+        (B_r, n_r),
+        (B_l, n_l),
+        (B_il, B_ir, n_i),
+        (x_tl, x_tr, n_t),
+    )
+
+
 class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
     """Fitter for :class:`RoystonParmarModel`. Use the singleton
     :data:`RoystonParmar`.
@@ -996,10 +1031,9 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
 
         # Per-type times and weights.
         x_o, n_o = data.x_o, data.n_o.astype(float)
-        x_r, n_r = data.x_r, data.n_r.astype(float)
+        n_r = data.n_r.astype(float)
         x_l, n_l = data.x_l, data.n_l.astype(float)
         x_il, x_ir, n_i = data.x_il, data.x_ir, data.n_i.astype(float)
-        x_tl, x_tr, n_t = data.x_tl, data.x_tr, data.n_t.astype(float)
 
         # Right-censored-only data carries no finite MLE: at least one
         # observed event, left- or interval-censored row is needed to identify
@@ -1041,23 +1075,7 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
             )
         n_params = len(knots)  # [1, x] + (len(knots) - 2) internal terms
 
-        lx_o = np.log(x_o) if x_o.size else x_o
-        B_o = rcs_basis(lx_o, knots) if x_o.size else None
-        Bd_o = rcs_deriv(lx_o, knots) if x_o.size else None
-        B_r = rcs_basis(np.log(x_r), knots) if x_r.size else None
-        B_l = rcs_basis(np.log(x_l), knots) if x_l.size else None
-        B_il = rcs_basis(np.log(x_il), knots) if x_il.size else None
-        B_ir = rcs_basis(np.log(x_ir), knots) if x_ir.size else None
-
-        neg_ll = _SplineNegLL(
-            scale,
-            knots,
-            (B_o, Bd_o, n_o, lx_o),
-            (B_r, n_r),
-            (B_l, n_l),
-            (B_il, B_ir, n_i),
-            (x_tl, x_tr, n_t),
-        )
+        neg_ll = spline_objective(data, knots, scale)
 
         # Initialise from the Weibull/log-normal that the no-knot model is.
         init = np.zeros(n_params)
@@ -1128,6 +1146,183 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
         model.maximum = "verified" if verified else "unverified"
         model._objective = neg_ll
         return model
+
+    @takes_unit
+    @accepts_surpyval_data
+    def fit_bayes(
+        self,
+        x: Any = None,
+        c: Any = None,
+        n: Any = None,
+        t: Any = None,
+        xl: Any = None,
+        xr: Any = None,
+        tl: Any = None,
+        tr: Any = None,
+        df: int = 3,
+        scale: str = "hazard",
+        knots: Any = None,
+        *,
+        priors: Any = None,
+        importance: bool = False,
+        method: str = "auto",
+        **options: Any,
+    ) -> Any:
+        """
+        Fit the Royston-Parmar model by Bayes' rule: priors on the
+        spline coefficients times the likelihood ``fit`` uses, on the
+        knots ``fit`` places (fixed from the data, or given),
+        approximated by a normal at the posterior's peak (the Laplace
+        engine) whose draws are reweighted by the exact posterior.
+
+        In words: the baseline's shape is a smooth curve through a few
+        knots, and the posterior says how uncertain that curve is. Not
+        every set of coefficients is a survival curve: the spline must
+        not fall anywhere in log time, or the cumulative hazard would
+        decrease. The posterior is on the coefficients that are (it is
+        0 elsewhere), so a draw of the normal that is not a survival
+        curve gets no weight and is left out
+        (``diagnostics["outside_model"]`` counts them). Where the
+        posterior is cut off so close to its peak that the engine's
+        check does not allow the reweighting, the fit refuses and says
+        why (naming a smaller ``df`` where there is one).
+
+        A spline coefficient given no prior is flat (over the survival
+        curves). The coefficients have no unit: the same data in hours
+        and in days give the same posterior, ``gamma_0`` moved by
+        ``-gamma_1 log k`` for times multiplied by ``k``.
+
+        Parameters
+        ----------
+        x, c, n, t, xl, xr, tl, tr, df, scale, knots
+            The data and the spline, as for :meth:`fit`: every kind of
+            censoring and truncation.
+        priors : dict, joint prior or list, optional
+            A prior for each coefficient it names (``"gamma_1"``).
+        importance : bool, optional
+            The Laplace engine's draws are always reweighted for this
+            model (see above), whatever is passed.
+        method : {'auto', 'laplace', 'grid'}, optional
+            ``'auto'`` is the Laplace approximation; ``'grid'`` the
+            exact posterior for up to three coefficients (``df`` of 1
+            or 2).
+
+        Returns
+        -------
+        surpyval.bayes.spline.BayesianRoystonParmar
+            ``params`` (posterior medians), ``param_cri``, the
+            predictive ``sf``/``ff``/``df``/``hf``/``Hf``/``qf``, ``cri``
+            on each, ``quantile_cri``, ``random``, ``compare``,
+            ``summary``, ``waic``, ``loo``, ``diagnose`` and ``to_dict``.
+
+        Not taken, each refused with what to use: weights and
+        penalties.
+
+        Examples
+        --------
+        >>> import surpyval as sp
+        >>> x = sp.Weibull.random(80, 10.0, 2.0, random_state=1)
+        >>> model = sp.RoystonParmar.fit_bayes(x, df=2)
+        >>> type(model).__name__, model.method
+        ('BayesianRoystonParmar', 'laplace')
+        >>> lo, hi = model.cri(8.0, on="sf")
+        >>> bool(0 < lo < model.sf(8.0) < hi < 1)
+        True
+        >>> model.param_cri("gamma_1").shape
+        (2,)
+        """
+        from surpyval.bayes.spline import fit as _fit
+        from surpyval.utils.surpyval_data import SurpyvalData
+
+        for name in options:
+            if name in ("w", "w_col"):
+                raise ValueError(
+                    "RoystonParmar.fit_bayes does not take weights (w): "
+                    "the posterior of a weighted pseudo-likelihood is not "
+                    "a posterior. Use counts n for identical units."
+                )
+            if name in ("penalizer", "l1_ratio"):
+                raise ValueError(
+                    f"RoystonParmar.fit_bayes does not take {name}: a "
+                    "prior on a spline coefficient is the Bayesian "
+                    "penalty (priors={'gamma_2': "
+                    "surpyval.Normal.from_params([0, s])})."
+                )
+            raise ValueError(
+                f"RoystonParmar.fit_bayes does not take {name}. It takes "
+                "the data (x, c, n, t, xl, xr, tl, tr), df, scale, knots, "
+                "priors, method and importance."
+            )
+        check_option("scale", scale, SCALES)
+        data = SurpyvalData(
+            x=x,
+            c=c,
+            n=n,
+            t=t,
+            xl=xl,
+            xr=xr,
+            tl=tl,
+            tr=tr,
+            group_and_sort=True,
+        )
+        return _fit(
+            self,
+            data,
+            df=df,
+            scale=scale,
+            knots=knots,
+            priors=priors,
+            importance=importance,
+            method=method,
+        )
+
+    def fit_bayes_from_df(
+        self,
+        df: Any,
+        /,
+        x_col: "str | None" = None,
+        c_col: "str | None" = None,
+        n_col: "str | None" = None,
+        xl_col: "str | None" = None,
+        xr_col: "str | None" = None,
+        tl_col: Any = None,
+        tr_col: Any = None,
+        **fit_options: Any,
+    ) -> Any:
+        """
+        :meth:`fit_bayes` on the columns of a ``pandas.DataFrame``,
+        named as ``fit_from_df`` names them (``x_col``, ``c_col``,
+        ``n_col``, ``xl_col``, ``xr_col``, ``tl_col``, ``tr_col``);
+        every other option goes to :meth:`fit_bayes`. The frame is the
+        first argument, by position: ``df=`` is the spline's degrees of
+        freedom, as for :meth:`fit_bayes`.
+
+        Examples
+        --------
+        >>> import pandas as pd
+        >>> import surpyval as sp
+        >>> x = sp.Weibull.random(80, 10.0, 2.0, random_state=1)
+        >>> frame = pd.DataFrame({"hours": x})
+        >>> model = sp.RoystonParmar.fit_bayes_from_df(
+        ...     frame, x_col="hours", df=2)
+        >>> model.parameter_names
+        ['gamma_0', 'gamma_1', 'gamma_2']
+        """
+        from surpyval.bayes.fitting import columns_from_df
+        from surpyval.utils.dataframe import as_pandas
+
+        arrays = columns_from_df(
+            as_pandas(df),
+            fit_options,
+            x_col,
+            c_col,
+            n_col,
+            xl_col,
+            xr_col,
+            tl_col,
+            tr_col,
+        )
+        return self.fit_bayes(**arrays, **fit_options)
 
 
 RoystonParmar = RoystonParmar_()

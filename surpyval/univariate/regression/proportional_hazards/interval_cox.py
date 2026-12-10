@@ -95,6 +95,7 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds, wald_bound_on_support
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
@@ -1328,6 +1329,14 @@ def _baseline(
 # ---------------------------------------------------------------------------
 # The fitter
 # ---------------------------------------------------------------------------
+@refuses_fit_bayes(
+    "IntervalCoxPH",
+    NO_FINITE_BASELINE,
+    "Use WeibullPH.fit_bayes (or another baseline's, or "
+    "RoystonParmarPH.fit_bayes, a spline baseline): they take "
+    "interval-censored times, and their coefficients are log hazard "
+    "ratios as these are.",
+)
 class IntervalCoxPH_(FitterRepr):
     """
     The semi-parametric proportional hazards (Cox) model for
