@@ -418,16 +418,18 @@ def test_bootstrap_at_the_first_and_last_times():
 
 
 def test_bootstrap_default_and_smallest_B():
-    # B defaults to 200 (documented) and B = 1 is a positive integer.
-    # Kills nonparametric.py:1319 (B = 201) and :1410 ('B < 1' -> 'B <= 1',
-    # 'B < 2').
+    # B defaults to 200 (documented); B = 2 is the smallest, as for every
+    # bootstrap (one refit has no spread, #1630). Kills nonparametric.py:1319
+    # (B = 201) and the check of B ('B < 2' -> 'B <= 2', 'B < 1').
     model = _fit()
     assert_allclose(
         model.bootstrap_cb([3, 6], random_state=4),
         model.bootstrap_cb([3, 6], n_boot=200, random_state=4),
     )
-    one = model.bootstrap_cb([3, 6], n_boot=1, random_state=4)
-    assert_allclose(one[:, 0], one[:, 1])
+    two = model.bootstrap_cb([3, 6], n_boot=2, random_state=4)
+    assert two.shape == (2, 2)
+    with pytest.raises(ValueError, match="'n_boot'"):
+        model.bootstrap_cb([3, 6], n_boot=1, random_state=4)
 
 
 def test_turnbull_bootstrap_equals_kaplan_meier_on_right_censored_data():

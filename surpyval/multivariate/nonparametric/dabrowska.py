@@ -51,12 +51,12 @@ import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
+from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
 from surpyval.multivariate.nonparametric.lin_ying import (
     _LinYingGrid,
     check_common_censoring,
 )
 from surpyval.serialisation import SerialisableMixin
-from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
     NO_LIKELIHOOD,
@@ -644,18 +644,14 @@ class BivariateNonParametric(SerialisableMixin):
         self, grid: Any, stat: Any, n_boot: int, random_state: Any
     ) -> npt.NDArray:
         """``stat`` of the estimate over ``n_boot`` case resamples."""
-        if int(n_boot) < 1:
-            raise ValueError(
-                f"'n_boot' must be a positive whole number; got {n_boot}."
-            )
-        rng = as_generator(random_state)
-        total = int(np.sum(self.n))
-        prob = self.n / total
-        draws = []
-        for _ in range(int(n_boot)):
-            w = rng.multinomial(total, prob).astype(float)
-            draws.append(stat(grid.counts(w)))
-        return np.array(draws)
+
+        def refit(resample: Resample) -> Any:
+            return grid.counts(resample.counts.astype(float))
+
+        rs = Resampling(self.n, refit, multinomial=True)
+        fits = bootstrap_draws(rs, stat, n_boot, random_state)
+        fits.warn(likelihood=False, advice="treat the bounds as rough")
+        return fits.values
 
     # ------------------------------------------------------------------
     # Dependence
@@ -920,8 +916,8 @@ def _points(x: npt.ArrayLike) -> npt.NDArray:
         pts = pts.reshape(1, 2)
     if pts.ndim < 1 or pts.shape[-1] != 2:
         raise ValueError(
-            "The points must have two coordinates each, a row per point "
-            f"and a column per series: got shape {pts.shape}."
+            "The points 'x' must have two coordinates each, a row per "
+            f"point and a column per series: got shape {pts.shape}."
         )
     return pts
 
@@ -1192,6 +1188,18 @@ class Dabrowska:
                 "censoring: surpyval.multivariate.Clayton.fit(x, c=c, "
                 "xl=xl, xr=xr, margins=[surpyval.Weibull, "
                 "surpyval.Weibull]), or another family."
+            )
+        if ((data.c == 0) & ~np.isfinite(data.x)).any():
+            # (an infinite exact time was fitted as an event at infinity)
+            d = int(
+                np.flatnonzero(
+                    ((data.c == 0) & ~np.isfinite(data.x)).any(axis=0)
+                )[0]
+            )
+            raise ValueError(
+                f"Series {d}: exactly observed values (c=0) must be finite "
+                "in 'x'; a lifetime that had not ended by the end of "
+                "observation is right censored (c=1)."
             )
         if np.isfinite(data.t).any():
             raise ValueError(

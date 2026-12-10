@@ -46,6 +46,7 @@ from surpyval.utils.dataframe import (
     frame_columns,
     require_frame,
 )
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     combined_maximum,
     warn_no_maximum,
@@ -157,6 +158,18 @@ def _domain_checked(method: Callable[..., Any]) -> Callable[..., Any]:
     return checked
 
 
+@refuses_fit_bayes(
+    "A copula",
+    (
+        "no Bayesian target is written for a copula: its parameters are the "
+        "dependence's and every margin's, the margins are fitted first and "
+        "held by default (how='IFM', a two-stage pseudo-likelihood whose "
+        "posterior would leave their uncertainty out), and its censored "
+        "likelihood is not one the Bayesian engines have been checked on"
+    ),
+    "Use fit and its bounds; each margin alone has a Bayesian fit "
+    "(Weibull.fit_bayes).",
+)
 class Copula:
     """Bivariate copula family.
 

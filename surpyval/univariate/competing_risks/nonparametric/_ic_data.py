@@ -12,6 +12,7 @@ import numpy.typing as npt
 from surpyval.univariate.competing_risks.labels import ordered_labels
 from surpyval.utils import xcnt_handler
 from surpyval.utils.data_formats import missing_events
+from surpyval.utils.shapes import numeric_array
 
 #: The ``masked`` values: what to do with a failure whose cause was not
 #: recorded.
@@ -84,7 +85,7 @@ def read_rows(
         # With flags given, a right-censored row may be written [xl, inf]
         # and a left-censored one [-inf, xr]: read as the time alone, as
         # the handler wants it.
-        x = np.array(x, dtype=float)
+        x = numeric_array(x, "x").copy()
         flags = np.asarray(c)
         if flags.shape == (x.shape[0],):
             x[flags == 1, 1] = x[flags == 1, 0]

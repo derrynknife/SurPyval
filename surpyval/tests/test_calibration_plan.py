@@ -314,6 +314,25 @@ def test_a_change_to_a_model_re_runs_the_studies_of_it(plan):
     ]
 
 
+@pytest.mark.parametrize(
+    "shared",
+    [
+        "surpyval/bayes/regression.py",
+        "surpyval/bayes/result.py",
+        "surpyval/bayes/target.py",
+        "surpyval/bayes/engines/laplace.py",
+    ],
+)
+def test_a_change_to_the_bayesian_engine_re_runs_the_laplace_families(
+    plan, shared
+):
+    """The Laplace families' study fits through the shared Bayesian
+    engine, not only through the modules of its families."""
+    study = f"{plan.CALIBRATION}/test_coverage_laplace_families.py"
+    runs = _since(plan, [shared])
+    assert any(study in args.split() for args in runs.values())
+
+
 def test_a_change_to_a_study_re_runs_it_alone(plan):
     study = f"{plan.CALIBRATION}/test_coverage_copula.py"
     assert _since(plan, [study]) == {

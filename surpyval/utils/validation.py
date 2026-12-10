@@ -16,6 +16,7 @@ import numpy.typing as npt
 
 from surpyval.utils.covariates import finite_covariate_mask
 from surpyval.utils.data_formats import resolve_cr_censoring, xcnt_handler
+from surpyval.utils.shapes import numeric_array
 
 FG_BASELINE_OPTIONS = ["Nelson-Aalen", "Kaplan-Meier"]
 
@@ -97,9 +98,9 @@ def check_option(
 
 # The values every bound method's ``method=`` knows: a bound is a Wald
 # (delta-method or normal-approximation) interval, a likelihood-ratio
-# search or a bootstrap, and each method offers them or refuses them by
-# name (:func:`check_bound_method`).
-BOUND_METHODS = ("wald", "lr", "bootstrap")
+# search, a bootstrap or an exact (closed-form) interval, and each method
+# offers them or refuses them by name (:func:`check_bound_method`).
+BOUND_METHODS = ("wald", "lr", "bootstrap", "exact")
 #: The other names of ``"lr"``, as the parametric and regression models
 #: have always taken them.
 LR_ALIASES = ("likelihood", "likelihood-ratio", "profile")
@@ -107,12 +108,14 @@ _BOUND_METHOD_NAMES = {
     "wald": "Wald",
     "lr": "likelihood-ratio",
     "bootstrap": "bootstrap",
+    "exact": "exact",
 }
 # Why a bound is not there, where a method gives no reason of its own.
 _NOT_BUILT = {
     "wald": "a variance of the estimate is not built for it",
     "lr": "a likelihood-ratio search is not built for it",
     "bootstrap": "a bootstrap is not built for it",
+    "exact": "no closed-form (exact) interval is built for it",
 }
 #: Why an estimate with no parametric likelihood has no
 #: likelihood-ratio bound.
@@ -162,18 +165,24 @@ def canonical_bound_method(method: Any, offered: tuple[str, ...]) -> Any:
     'hall-wellner'
     >>> canonical_bound_method("LR", ("wald",))
     'lr'
+    >>> canonical_bound_method("lr", ("exact", "likelihood-ratio"))
+    'likelihood-ratio'
     """
     if method is None:
         return offered[0]
     if not isinstance(method, str):
         return method
-    asked = method.lower()
-    if asked in LR_ALIASES:
-        asked = "lr"
+    asked = _bound_kind(method)
     for name in offered:
-        if name.lower() == asked:
+        if _bound_kind(name) == asked:
             return name
     return asked
+
+
+def _bound_kind(name: str) -> str:
+    """``name`` in lower case, ``'lr'`` for its aliases."""
+    name = name.lower()
+    return "lr" if name in LR_ALIASES else name
 
 
 def check_bound_method(
@@ -185,20 +194,24 @@ def check_bound_method(
     wald: str | tuple[str, str] | None = None,
     lr: str | tuple[str, str] | None = None,
     bootstrap: str | tuple[str, str] | None = None,
+    exact: str | tuple[str, str] | None = None,
 ) -> str:
     """The check of a bound method's ``method``: is it one the method
     offers? Returns it as ``offered`` spells it.
 
     Every bound method takes ``method=``, and each of ``'wald'``,
-    ``'lr'`` and ``'bootstrap'`` (:data:`BOUND_METHODS`) either works or
-    is refused by name (principles 2 and 22). ``offered`` lists what the
-    method takes, the default first (its other values too, where it has
-    some: ``'crow'``, ``'pivotal'``). The value is read by one rule
+    ``'lr'``, ``'bootstrap'`` and ``'exact'`` (:data:`BOUND_METHODS`)
+    either works or is refused by name (principles 2 and 22). ``'exact'``
+    is a closed-form interval that holds its level without a large-sample
+    approximation: Clopper-Pearson's on a probability, Crow's on a
+    growth model's demonstrated MTBF. ``offered`` lists what the method
+    takes, the default first (its other values too, where it has some:
+    ``'pivotal'``, ``'jeffreys'``). The value is read by one rule
     everywhere (:func:`canonical_bound_method`): ``None`` is the
     default, case does not matter, and ``'likelihood'``,
     ``'likelihood-ratio'`` and ``'profile'`` mean ``'lr'``.
 
-    One of the three that is not offered is refused, naming the model
+    One of the four that is not offered is refused, naming the model
     and the method, why the bound is not there and what to use instead.
     The reason and the alternative are the keyword named after it: a
     clause (why), or a ``(why, use)`` pair where the alternative is not
@@ -236,7 +249,11 @@ def check_bound_method(
     >>> check("exact")
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'exact'. A bound is 'wald', 'lr' or 'bootstrap' (None is the default, and case does not matter); KaplanMeier.cb offers 'wald'.
+    ValueError: 'method' must be 'wald'; got 'exact'. KaplanMeier.cb has no exact bound: no closed-form (exact) interval is built for it. Use method='wald' (the default).
+    >>> check("no-such")
+    Traceback (most recent call last):
+    ...
+    ValueError: 'method' must be 'wald'; got 'no-such'. A bound is 'wald', 'lr', 'bootstrap' or 'exact' (None is the default, and case does not matter); KaplanMeier.cb offers 'wald'.
     """  # noqa: E501
     asked = canonical_bound_method(method, offered)
     if isinstance(asked, str) and asked in offered:
@@ -244,7 +261,12 @@ def check_bound_method(
     # (a name alone where the bound is not a model's method)
     what = f"{bound_owner(owner)}.{name}" if name else bound_owner(owner)
     if isinstance(asked, str) and asked in BOUND_METHODS:
-        given = {"wald": wald, "lr": lr, "bootstrap": bootstrap}[asked]
+        given = {
+            "wald": wald,
+            "lr": lr,
+            "bootstrap": bootstrap,
+            "exact": exact,
+        }[asked]
         why, use = _NOT_BUILT[asked], f"method={offered[0]!r} (the default)"
         if isinstance(given, str):
             why = given
@@ -379,18 +401,21 @@ def check_alpha_ci(alpha_ci: Any, note: str | None = None) -> None:
         )
 
 
-def unknown_cause_error(cause: Any, causes: Any) -> ValueError:
+def unknown_cause_error(
+    cause: Any, causes: Any, name: str = "event"
+) -> ValueError:
     """The one refusal of a cause (event type) a competing-risks model or
-    its data does not have.
+    its data does not have; ``name`` is the argument it was given as.
 
     Examples
     --------
     >>> from surpyval.utils.validation import unknown_cause_error
     >>> unknown_cause_error("c", ["a", "b"])
-    ValueError("Unknown cause 'c'; the causes are ['a', 'b']")
-    """
+    ValueError("Unknown cause 'c'; the causes are ['a', 'b']. Give 'event' one of them.")
+    """  # noqa: E501
     return ValueError(
-        f"Unknown cause {cause!r}; the causes are {list(causes)}"
+        f"Unknown cause {cause!r}; the causes are {list(causes)}. Give "
+        f"{name!r} one of them."
     )
 
 
@@ -531,8 +556,8 @@ def late_entry(x: Any, tl: Any) -> bool:
     """
     if tl is None:
         return False
-    x_arr = np.asarray(x, dtype=float)
-    tl_arr = np.asarray(tl, dtype=float)
+    x_arr = numeric_array(x, "x")
+    tl_arr = numeric_array(tl, "tl")
     return bool(x_arr.size and np.any(tl_arr >= np.nanmin(x_arr)))
 
 
@@ -815,7 +840,7 @@ def validate_cr_inputs(
     # so as to put it out of order of the event array, e.
     # A missing event (None / NaN) marks a censored observation; if c is not
     # given it is derived from the events.
-    e, c = resolve_cr_censoring(e, c)
+    e, c = resolve_cr_censoring(e, c, x)
     x, c, n, _ = xcnt_handler(x, c, n, group_and_sort=False)
 
     e = np.array(e)

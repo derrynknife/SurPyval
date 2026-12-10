@@ -98,6 +98,7 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import wald_bound_on_support
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
@@ -1109,7 +1110,7 @@ class ProportionalOddsModel(
 
         # No bound of either kind on a penalised estimate.
         self._refuse_if_penalised()
-        lr = is_lr(method)
+        lr = is_lr(self, "param_cb", method)
         names = self.parameter_names
         if name not in names:
             raise ValueError(
@@ -1360,6 +1361,13 @@ class ProportionalOddsModel(
         return out
 
 
+@refuses_fit_bayes(
+    "ProportionalOdds",
+    NO_FINITE_BASELINE,
+    "Use WeibullPO.fit_bayes (or another baseline's, or "
+    "RoystonParmarPO.fit_bayes, a spline baseline), whose "
+    "coefficients are log odds ratios as these are.",
+)
 class ProportionalOdds_(FitterRepr):
     """
     The semi-parametric proportional odds model: the covariates multiply

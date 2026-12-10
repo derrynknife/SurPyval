@@ -17,6 +17,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.autograd_gamma_compat import betainccln, betaincln
 from surpyval.utils.saddle_point import log_binomial_mass
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.units import takes_unit
 
 from ..parametric import Parametric
@@ -583,13 +584,20 @@ class Binomial_(DiscreteParametricFitter):
         array([0.0073, 0.0669])
         """
         x_arr = np.atleast_1d(np.asarray(x))
+        if x_arr.dtype.kind in "OUS":
+            # (text was a TypeError from the whole-number check)
+            x_arr = numeric_array(x_arr, "x")
         if x_arr.shape[0] == 0:
             # As every fit says it (it gave p = nan with numpy's warning)
             raise ValueError(
                 "'x' is empty: at least one observation is needed"
             )
 
-        if not np.equal(np.mod(x_arr, 1), 0).all():
+        # (an infinite count is not whole; numpy's "invalid value
+        # encountered in remainder" for it is not let out)
+        with np.errstate(invalid="ignore"):
+            whole = np.equal(np.mod(x_arr, 1), 0).all()
+        if not whole:
             raise ValueError("'x' must contain only integer counts")
 
         trials = _trials_per_row(n_trials, x_arr.shape[0])

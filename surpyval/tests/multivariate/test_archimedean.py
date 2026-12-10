@@ -236,3 +236,19 @@ def test_autograd_derivatives_broadcast(family, theta):
     np.testing.assert_allclose(family.pdf(0.3, vs, theta), per_point[2])
     grid = family.pdf(np.array([[0.3], [0.6]]), vs, theta)
     assert grid.shape == (2, 3)
+
+
+def test_issue_1602_independence_copula_checks_how():
+    # how is not used (there is no parameter), and an unknown value was
+    # ignored.
+    import numpy as np
+    import pytest
+
+    import surpyval as sp
+    from surpyval.multivariate import Independence
+
+    x = np.column_stack([np.arange(1.0, 9.0), np.arange(8.0, 0.0, -1.0)])
+    margins = [sp.Weibull, sp.Weibull]
+    with pytest.raises(ValueError, match="'how' must be one of"):
+        Independence.fit(x, margins=margins, how="nope")
+    assert Independence.fit(x, margins=margins, how="MLE") is not None

@@ -56,6 +56,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 from scipy.special import ndtr, ndtri
 
+from surpyval._bootstrap import REFIT_ERRORS, check_n_boot
 from surpyval.utils.linalg import bootstrap_position
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -63,59 +64,18 @@ from surpyval.utils.no_maximum import (
     warn_bootstrap_refits,
 )
 from surpyval.utils.rng import as_generator
-from surpyval.utils.validation import check_option
+from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
-from ._likelihood_ratio import LR_NAMES
 from ._prediction import times_at_hazard
 
-#: What a refit that raises is counted as failing with.
-REFIT_ERRORS = (
-    ValueError,
-    RuntimeError,
-    ArithmeticError,
-    np.linalg.LinAlgError,
-)
 
-
-def bound_method(method: str | None) -> str:
-    """The bound ``method`` asks for: ``"wald"``, ``"lr"`` (or one of
-    its aliases) or ``"bootstrap"``; anything else is refused. Case does
-    not matter, and ``None`` is the default, ``"wald"``, as for the
-    univariate models (#655)."""
-    if method is None:
-        return "wald"
-    m = str(method).lower()
-    if m in LR_NAMES:
-        return "lr"
-    if m in ("wald", "bootstrap"):
-        return m
-    check_option(
-        "method",
-        method,
-        ("wald", "lr", "bootstrap"),
-        "Case does not matter, and 'likelihood', 'likelihood-ratio' and "
-        "'profile' also mean 'lr'.",
-    )
-    return m  # pragma: no cover (check_option raised)
-
-
-def check_n_boot(n_boot: Any) -> int:
-    """``n_boot`` as an int, or a ``ValueError`` naming it.
-
-    At least 2: one refit has no spread, and its BCa bounds came back NaN
-    without a word (0.24 review)."""
-    if (
-        isinstance(n_boot, bool)
-        or not isinstance(n_boot, (int, np.integer))
-        or n_boot < 2
-    ):
-        raise ValueError(
-            "'n_boot' must be a positive integer of at least 2 (the number "
-            "of bootstrap refits; 1000 or more is usual, and a few hundred "
-            "give rough bounds); got {!r}".format(n_boot)
-        )
-    return int(n_boot)
+def bound_method(owner: Any, name: str, method: str | None) -> str:
+    """The bound ``method`` asks ``owner``'s bound method ``name`` for:
+    ``"wald"`` (the default, ``None``, #655), ``"lr"`` (or one of its
+    aliases) or ``"bootstrap"``, read and refused by
+    :func:`~surpyval.utils.validation.check_bound_method`."""
+    return check_bound_method(owner, name, method, ("wald", "lr", "bootstrap"))
 
 
 @dataclass
@@ -845,27 +805,3 @@ def bca_bounds(
         # A missing estimate (a nan time) gives nan.
         out.append(np.where(np.isnan(est), np.nan, v))
     return np.stack(out, axis=-1) if bound == "two-sided" else out[0]
-
-
-def resampled_counts(
-    counts: npt.NDArray, cluster: npt.NDArray | None, rng: Any
-) -> npt.NDArray:
-    """Each row's count in one case-bootstrap resample: the ``sum(counts)``
-    units drawn with replacement (a row counted ``n`` is ``n`` units), or,
-    with clusters, the clusters drawn with replacement, each bringing
-    all its rows. Shared by the Fine-Gray and multi-state Cox case
-    bootstraps."""
-    if cluster is None:
-        # Drawn by unit, so that a row counted n resamples as n rows do.
-        ends = np.cumsum(counts)
-        units = int(ends[-1])
-        drawn = np.searchsorted(
-            ends, rng.integers(0, units, size=units), side="right"
-        )
-        return np.bincount(drawn, minlength=counts.size)
-    codes = np.asarray(cluster, dtype=int)
-    clusters = int(codes.max()) + 1
-    times = np.bincount(
-        rng.integers(0, clusters, size=clusters), minlength=clusters
-    )
-    return counts * times[codes]

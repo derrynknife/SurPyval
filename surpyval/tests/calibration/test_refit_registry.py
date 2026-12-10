@@ -1949,6 +1949,10 @@ EXCLUDED: dict[str, str] = {
         "checked in tests/bayes/test_multistate_bayes.py and "
         "tests/bayes/test_regression_cr_ms_bayes.py",
     ),
+    "CoxPH[bayes]": "a posterior, not a point estimate to recover: its "
+    "calibration is the simulation-based calibration study "
+    "(calibration/test_sbc_cox_bayes.py), and the same model in PyMC is "
+    "compared in calibration/test_cox_bayes_pymc.py",
     "WeibullMixtureCure[bayes]": "a posterior, not a point estimate to "
     "recover: the coverage of its credible intervals on simulated data is "
     "the calibration study calibration/test_coverage_mixture_cure_bayes.py",
@@ -1961,6 +1965,44 @@ EXCLUDED: dict[str, str] = {
         "credible intervals is the calibration study "
         "calibration/test_coverage_laplace_regression.py",
     ),
+    **{
+        case: "a posterior, not a point estimate to recover: the fit is "
+        "compared with the grid engine's exact posterior on small data in "
+        f"tests/bayes/{where} and the coverage of its credible intervals "
+        "is the calibration study "
+        "calibration/test_coverage_laplace_families.py"
+        for case, where in (
+            (
+                "WeibullDistributional[bayes]",
+                "test_distributional_bayes.py::"
+                "test_small_data_against_the_grid",
+            ),
+            (
+                "WeibullZeroInflated[bayes]",
+                "test_distributional_bayes.py::"
+                "test_small_data_against_the_grid",
+            ),
+            (
+                "WeibullPromotionTimeCure[bayes]",
+                "test_distributional_bayes.py::"
+                "test_small_data_against_the_grid",
+            ),
+            (
+                "RoystonParmar[bayes]",
+                "test_royston_parmar_bayes.py::"
+                "test_small_data_against_the_grid",
+            ),
+            (
+                "RoystonParmarPH[bayes]",
+                "test_royston_parmar_bayes.py::"
+                "test_a_small_regression_against_the_grid",
+            ),
+            (
+                "WeibullFrailty[bayes]",
+                "test_frailty_bayes.py::test_small_data_against_the_grid",
+            ),
+        )
+    },
     "ParametricMultiState[truncated]": "a history of moves between "
     "states kept only where the unit reached a state by its cut-off, "
     "which a model draw does not give (no simulator of paths): recovery "

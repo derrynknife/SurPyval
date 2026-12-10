@@ -29,9 +29,9 @@ A case whose uncertainty methods are not all declared fails
 ``cb_declared``, so a new model's bounds join the sweep.
 
 Every bound method takes ``method=`` (``cb_method``): each of ``"wald"``,
-``"lr"`` and ``"bootstrap"`` is a ``Bound`` the case sweeps, a kind
-``registry_bound_methods.py`` declares as offered, or refused by a
-``ValueError`` that names ``method=``, says why and what to use instead
+``"lr"``, ``"bootstrap"`` and ``"exact"`` is a ``Bound`` the case sweeps,
+a kind ``registry_bound_methods.py`` declares as offered, or refused by
+a ``ValueError`` that names ``method=``, says why and what to use instead
 (and what it says to use must work) -- never a ``TypeError``, and never
 bounds of a kind that was not asked for. :data:`NO_METHOD` lists the
 exemptions.
@@ -85,10 +85,22 @@ _GROWTH_ANSWERS = (
 )
 
 NOT_SWEPT = {
+    "hazard_ratios": "a Bayesian Cox fit's hazard ratios: exp of each "
+    "coefficient's posterior median and of its param_cri (swept), checked "
+    "against them in tests/bayes/test_cox_bayes.py",
+    "baseline": "a Bayesian Cox fit's posterior of the baseline's "
+    "cumulative hazard at its own cuts (a table, not a function of the "
+    "case's times): checked against the exact posterior by numerical "
+    "integration in tests/bayes/test_cox_bayes.py",
     "cure_cri": "a Bayesian mixture-cure fit's credible interval of the "
     "cured fraction at one covariate row (the posterior's quantiles of "
     "MixtureCureModel.cure_probability, not a function of time); checked "
     "against the draws' own values in tests/bayes/test_mixture_cure_bayes.py",
+    "doa_cri": "a Bayesian zero-inflated fit's credible interval of the "
+    "probability of a failure at time 0 at one covariate row (the "
+    "posterior's quantiles of ZeroInflatedModel.doa_probability, not a "
+    "function of time); checked against the truth and the range in "
+    "tests/bayes/test_distributional_bayes.py",
     "next_failure_cri": "a Bayesian renewal fit's credible interval of "
     "each unit's next-failure survival function (a units-by-times "
     "matrix, from each unit's own history, not a function of the case's "
@@ -246,7 +258,11 @@ def _level(spec, alpha):
 
 def _parameters(model):
     """(names, estimates, supports) of the parameters ``param_cb`` takes."""
-    if type(model).__name__ in ("BayesianRegression", "BayesianMixtureCure"):
+    if type(model).__name__ in (
+        "BayesianRegression",
+        "BayesianMixtureCure",
+        "BayesianZeroInflated",
+    ):
         # the posterior medians of the distribution's parameters, then of
         # the coefficients
         names = list(model.parameter_names)
@@ -257,9 +273,11 @@ def _parameters(model):
         "BayesianRecurrence",
         "BayesianProportionalIntensity",
         "BayesianRenewal",
+        "BayesianCox",
     ):
         # the posterior medians of the process's parameters (then of the
-        # coefficients), each in its target's range
+        # coefficients; a Cox fit's coefficients), each in its target's
+        # range
         names = list(model.parameter_names)
         supports = [tuple(b) for b in model.target.bounds]
         return names, np.asarray(model.params, float), supports
@@ -590,10 +608,10 @@ def _finite_faults(model):
 
 # ---------------------------------------------------------------------------
 # method= on every bound method (#1602, property cb_method): each of
-# "wald", "lr" and "bootstrap" is offered or refused by name, by a
-# declaration and not by what a call happens to do
+# "wald", "lr", "bootstrap" and "exact" is offered or refused by name, by
+# a declaration and not by what a call happens to do
 # ---------------------------------------------------------------------------
-BOUND_METHODS = ("wald", "lr", "bootstrap")
+BOUND_METHODS = ("wald", "lr", "bootstrap", "exact")
 
 #: Uncertainty methods that take no ``method=``, and why (a name, or a
 #: pattern of names).
@@ -968,7 +986,8 @@ def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
 # method that takes method= and ignores it (the mutation: its
 # check_bound_method line replaced by ``pass``) must fail it.
 def _fake_bounds(kind):
-    return np.array([0.2, 0.8]) + {"wald": 0.0, "lr": 0.01}.get(kind, 0.02)
+    offsets = {"wald": 0.0, "lr": 0.01, "bootstrap": 0.02}
+    return np.array([0.2, 0.8]) + offsets.get(kind, 0.03)
 
 
 def test_cb_method_property_fails_a_method_that_ignores_method():
@@ -978,6 +997,7 @@ def test_cb_method_property_fails_a_method_that_ignores_method():
     problems = method_contract_problems(ignores, {"wald"}, ())
     assert any("method='lr' returned bounds" in p for p in problems)
     assert any("method='bootstrap' returned bounds" in p for p in problems)
+    assert any("method='exact' returned bounds" in p for p in problems)
     assert any("'no-such-method' returned bounds" in p for p in problems)
 
 
@@ -1054,7 +1074,9 @@ def test_cb_method_property_fails_a_refusal_naming_a_missing_method():
     def call(how):
         if how in (None, "wald"):
             return _fake_bounds("wald")
-        use = "bootstrap_cb(x)." if how == "bootstrap" else "from_draws(x)."
+        use = {"bootstrap": "bootstrap_cb(x).", "lr": "from_draws(x)."}.get(
+            how, "method='wald' (the default)."
+        )
         raise ValueError(
             f"'method' must be 'wald'; got {how!r}. Model.cb has no such "
             "bound: it is a method of its own. Use " + use
@@ -1077,6 +1099,7 @@ BOUND_METHOD_SPELLINGS = {
     "wald": ("WALD", "Wald"),
     "lr": ("LR", "likelihood", "likelihood-ratio", "profile", "Profile"),
     "bootstrap": ("BOOTSTRAP", "Bootstrap"),
+    "exact": ("EXACT", "Exact"),
 }
 
 
@@ -1474,8 +1497,22 @@ def _of_a_skewed_mean(case, spec):
     # against an 80% interval's upper end of 3.8e-6). Its ordering, levels
     # and transforms are checked by the other sweeps.
     # (a mixture-cure regression's Bayesian fit is one too)
+    # The zero-inflated, Royston-Parmar and frailty Bayesian fits are
+    # too: the maintainer's decision of 9 Dec 2026 (DECISIONS.md), a
+    # known property of a posterior mean against posterior quantiles.
+    # As found: WeibullZeroInflated[bayes], predictive sf 5.50e-5
+    # against a one-sided upper 80% bound of 2.65e-5;
+    # RoystonParmar[bayes], 0.99619 against a lower bound of 0.99655,
+    # before the first failure; WeibullFrailty[bayes], 0.00578 against
+    # 0.00501.
     return case.model_class.endswith(
-        ("BayesianRegression", "BayesianMixtureCure")
+        (
+            "BayesianRegression",
+            "BayesianMixtureCure",
+            "BayesianZeroInflated",
+            "BayesianRoystonParmar",
+            "BayesianFrailty",
+        )
     ) and (spec.method == "cri")
 
 
@@ -2312,6 +2349,18 @@ def test_option_convention(key):
             (
                 (o, m, [p for p in ps if p.name != "method"])
                 if any(p.name == "tie_method" for p in ps)
+                else (o, m, ps)
+            )
+            for o, m, ps in sigs
+        ]
+        # CoxPH.fit_bayes's (and fit_bayes_from_df's) "method" chooses
+        # the engine ("auto", "grid" or "laplace"), not the ties: the
+        # Bayesian Cox fit takes Breslow's ties only, as its docstring
+        # and the docs say, and refuses tie_method.
+        sigs = [
+            (
+                (o, m, [p for p in ps if p.name != "method"])
+                if m in ("fit_bayes", "fit_bayes_from_df")
                 else (o, m, ps)
             )
             for o, m, ps in sigs

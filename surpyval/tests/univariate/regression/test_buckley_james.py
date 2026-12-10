@@ -244,3 +244,122 @@ def test_760_the_fit_does_not_depend_on_the_row_order():
         a.param_cb(n_boot=20, random_state=1),
         b.param_cb(n_boot=20, random_state=1),
     )
+
+
+# Buckley and James's (1979) variance, from R 4.3.3, rms 6.7.1:
+# bj(Surv(week, arrest) ~ fin + age + prio, data = rossi), printed by
+# scripts/reference/reference_r_buckley_james.R. R's coefficients
+# (textbook sign, log T = gamma'Z + eps) and the slopes' block of `var`.
+_RMS_BJ_GAMMA = np.array(
+    [0.266328157686953948, 0.025344241919946980, -0.058774043790757936]
+)
+_RMS_BJ_VAR = np.array(
+    [
+        [0.02418624217610471083, 2.8799695227760654e-4, 3.0784702807382791e-4],
+        [2.8799695227764676e-4, 2.2977723315884769e-4, 4.8833124734776718e-5],
+        [3.0784702807383599e-4, 4.8833124734772043e-5, 4.6571511488600100e-4],
+    ]
+)
+
+
+def _rossi_bj():
+    from surpyval.datasets import load_rossi_static
+
+    df = load_rossi_static()
+    x, c = df["week"].values, 1 - df["arrest"].values
+    return BuckleyJames.fit(x, df[["fin", "age", "prio"]].values, c=c)
+
+
+def test_buckley_james_variance_is_rms_bj():
+    # At R's coefficients the variance is R's, to rounding.
+    from surpyval.univariate.regression.buckley_james.buckley_james import (
+        bj_covariance,
+    )
+
+    Y, delta, Z, w = _rossi_bj()._data
+    cov = bj_covariance(Y, delta, Z, w, _RMS_BJ_GAMMA)
+    np.testing.assert_allclose(cov, _RMS_BJ_VAR, rtol=1e-12)
+
+
+def test_buckley_james_wald_bound_is_coef_plus_or_minus_z_se():
+    from scipy.stats import norm
+
+    from surpyval.univariate.regression.buckley_james.buckley_james import (
+        bj_covariance,
+    )
+
+    model = _rossi_bj()
+    Y, delta, Z, w = model._data
+    se = np.sqrt(np.diag(bj_covariance(Y, delta, Z, w, -model.beta)))
+    # Within 1e-4 of R's at its own coefficients (which differ by 1e-4:
+    # R averages a cycle of period 3, SurPyval one of period 2)
+    np.testing.assert_allclose(se, np.sqrt(np.diag(_RMS_BJ_VAR)), rtol=1e-3)
+    z = norm.ppf(0.975)
+    two = model.param_cb(method="wald")
+    np.testing.assert_allclose(
+        two, model.beta[:, None] + np.array([-z, z]) * se[:, None]
+    )
+    # A one-sided bound at 0.025 is the end of the two-sided one at 0.05
+    lower = model.param_cb(
+        "coef_1", alpha_ci=0.025, method="wald", bound="lower"
+    )
+    np.testing.assert_allclose(lower, two[1, 0])
+    upper = model.param_cb(method="wald", alpha_ci=0.025, bound="upper")
+    np.testing.assert_allclose(upper, two[:, 1])
+
+
+def test_buckley_james_wald_bound_with_counts_is_the_expanded_data():
+    x, Z, c, _ = _aft_data(80, seed=3)
+    n = np.random.default_rng(3).integers(1, 4, x.size)
+    a = BuckleyJames.fit(x, Z, c=c, n=n)
+    b = BuckleyJames.fit(np.repeat(x, n), np.repeat(Z, n, 0), np.repeat(c, n))
+    np.testing.assert_allclose(a.beta, b.beta, rtol=1e-8)
+    np.testing.assert_allclose(
+        a.param_cb(method="wald"), b.param_cb(method="wald"), rtol=1e-8
+    )
+
+
+def test_buckley_james_wald_bound_of_an_aliased_column_is_nan():
+    x, Z, c, _ = _aft_data(60, seed=7)
+    Z3 = np.column_stack([Z, Z[:, 0] + Z[:, 1]])
+    with pytest.warns(UserWarning, match="alias"):
+        model = BuckleyJames.fit(x, Z3, c=c)
+    out = model.param_cb(method="wald")
+    assert np.isnan(out[2]).all() and np.isfinite(out[:2]).all()
+    np.testing.assert_allclose(
+        out[:2], BuckleyJames.fit(x, Z, c=c).param_cb(method="wald")
+    )
+
+
+# (data this small need not settle; the refusal is what is checked)
+@pytest.mark.filterwarnings("ignore:Buckley-James did not converge")
+def test_buckley_james_wald_bound_refuses_where_the_variance_does_not_exist():
+    # Two observed rows for one coefficient: no degrees of freedom
+    x = np.arange(1.0, 11.0)
+    Z = (np.arange(10.0) % 3)[:, None]
+    c = np.array([0, 0, 1, 1, 1, 1, 1, 1, 1, 1])
+    model = BuckleyJames.fit(x, Z, c=c)
+    with pytest.raises(ValueError, match="method='bootstrap'"):
+        model.param_cb(method="wald")
+    # A covariate that does not vary among the observed rows
+    c = np.array([0, 0, 0, 0, 1, 1, 1, 1, 1, 1])
+    Z1 = np.where(c == 0, 1.0, np.arange(10.0))[:, None]
+    with pytest.raises(ValueError, match="constant nor collinear"):
+        BuckleyJames.fit(x, Z1, c=c).param_cb(method="wald")
+    with pytest.raises(ValueError, match="no likelihood to profile"):
+        model.param_cb(method="lr")
+
+
+def test_buckley_james_wald_bound_does_not_depend_on_the_units():
+    # The variance's rank is judged with each column scaled, as the fit's
+    # aliasing is: an age in units of 1e-7 years is the same fit, and its
+    # bound the same bound in those units (the reviewer's case)
+    from surpyval.datasets import load_rossi_static
+
+    df = load_rossi_static()
+    x, c = df["week"].values, 1 - df["arrest"].values
+    Z = df[["fin", "age", "prio"]].values.astype(float)
+    a = BuckleyJames.fit(x, Z, c=c).param_cb(method="wald")
+    Z[:, 1] *= 1e7
+    b = BuckleyJames.fit(x, Z, c=c).param_cb(method="wald")
+    np.testing.assert_allclose(b[1] * 1e7, a[1], rtol=1e-6)

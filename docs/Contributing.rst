@@ -156,6 +156,15 @@ through each property that applies to it:
   ``warn_no_maximum`` where it is not a verified maximum, and pass this
   property (a family's likelihood goes in ``SEARCHES`` there; a fit that
   is not a likelihood maximisation is excluded with the reason);
+- that invalid input is refused with a ``ValueError`` naming the
+  argument (``test_invalid_input.py``, principle 2): the fixture refitted
+  with one argument made invalid at a time, and the fitted model called
+  with a bad level, query, covariate shape or cause. The inputs are
+  derived from the case (its fixture, its fitter's ``fit`` signature and
+  ``support``, its ``estimators`` and ``bounds``), so a new model needs
+  nothing but its registration; an input that is valid for it goes in
+  that module's ``EXEMPT`` with the reason, and a refusal it does not
+  make yet in ``KNOWN``;
 - that no raw numpy, scipy or autograd warning escapes the package, and
   each deliberate warning appears once (``test_warnings.py``);
 - that every model spells the model-comparison values alike
