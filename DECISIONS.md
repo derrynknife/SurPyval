@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-10
 
+### Wald bounds of the Prentice-Cai and Lin-Ying estimators (10 Dec 2026, #1641 part c)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `cb(method="wald")`, `standard_errors` and `influence` of `Dabrowska.fit(..., estimator="prentice-cai")` and `"lin-ying"`: the infinitesimal-jackknife variance `sum_i n_i IF_i^2`, as for Dabrowska's, on the logit scale. Prentice and Cai's `IF` is the derivative of their Volterra recursion in each row's weight, carried forward through the recursion with every count (`Y`, `a`, `b`, `c` and the margins) moved as the unit enters it; Lin and Ying's is their closed form, `S (1[X > (s, t)] / (N H) - 1 / N - dlog G(max(s, t)))`. Both checked against central differences of the estimate (1e-10). The bootstrap stays their default (a default the user reads without asking stays as it was). | proposed | The maintainer's rule: every bound by its textbook definition. Each paper's variance is the variance of its estimator's influence function, of which this is the plug-in. No R package reports either (`mhazard` gives Prentice and Cai's estimate without a variance). | done |
+
 ### Correct answers first, speed-ups second (10 Dec 2026)
 
 | Decision | By | Reason | Status |

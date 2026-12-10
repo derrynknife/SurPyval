@@ -5,6 +5,13 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``Dabrowska.fit(..., estimator="prentice-cai")`` and
+  ``estimator="lin-ying"``: ``cb(method="wald")``, ``standard_errors``
+  and ``influence``, from each estimator's influence function (Prentice
+  and Cai 1992; Lin and Ying 1993) on the logit scale, as Dabrowska's.
+  The influence is the exact derivative of the estimate in each row's
+  weight (Prentice and Cai's by differentiating its recursion). They
+  refused, naming the bootstrap, which stays their default.
 - ``fit_bayes`` and ``fit_bayes_from_df`` on the parametric
   proportional odds and additive hazards regressions (``WeibullPO``,
   ``ExponentialAH`` and the other baselines), on the Laplace engine, as
