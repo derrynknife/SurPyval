@@ -362,9 +362,12 @@ def _ff_ends(model: Any, x: Any, alpha: float, what: str) -> tuple:
     """The one-sided ``1 - alpha`` bounds of ``ff(x)``: the inverses of
     the quantile bounds, which rise with ``p`` (``F(x) >= p_L`` exactly
     when the upper bound of the quantile at ``F(x)`` is at or above
-    ``x``). For the (Log)Normal it is the noncentrality at which the
+    ``x``). For the (Log)Normal the bounds returned are of ``F``'s
+    normal score, ``norm.ppf(F(x))``, from the noncentrality at which the
     observed ``sqrt(m) (xbar - x) / s`` is at its ``1 - alpha`` or
-    ``alpha`` noncentral t quantile (Owen 1968)."""
+    ``alpha`` noncentral t quantile (Owen 1968), so that ``sf`` and
+    ``Hf`` are formed on the survival side and keep their digits in the
+    upper tail."""
     from scipy.optimize import brentq
     from scipy.stats import nct, norm
 
@@ -428,15 +431,15 @@ def _ff_ends(model: Any, x: Any, alpha: float, what: str) -> tuple:
             "method='lr'."
         )
 
+    # The bounds on z_F(x) = -delta / sqrt(m), F's normal score: F is
+    # norm.cdf of it, and sf norm.sf of it, each on its own side.
     for j, xj in enumerate(x):
-        if xj == -np.inf:
-            lower[j], upper[j] = 0.0, 0.0
-        elif xj == np.inf:
-            lower[j], upper[j] = 1.0, 1.0
+        if np.isinf(xj):
+            lower[j] = upper[j] = xj
         elif np.isfinite(xj):
             t0 = np.sqrt(m) * (mean - xj) / s
-            lower[j] = norm.cdf(-delta_at(t0, alpha) / np.sqrt(m))
-            upper[j] = norm.cdf(-delta_at(t0, 1 - alpha) / np.sqrt(m))
+            lower[j] = -delta_at(t0, alpha) / np.sqrt(m)
+            upper[j] = -delta_at(t0, 1 - alpha) / np.sqrt(m)
     return lower, upper
 
 
@@ -598,6 +601,15 @@ def cb(model: Any, t: Any, on: str, alpha_ci: float, side: str) -> Any:
 
     def ends_of(a: float) -> tuple:
         low, high = _ff_ends(model, t, a, "cb")
+        if model.dist.name != "Uniform":
+            # (normal scores: sf and Hf from the survival side)
+            from scipy.stats import norm
+
+            if on == "ff":
+                return norm.cdf(low), norm.cdf(high)
+            if on == "sf":
+                return norm.sf(high), norm.sf(low)
+            return -norm.logsf(low), -norm.logsf(high)
         if on == "ff":
             return low, high
         if on == "sf":

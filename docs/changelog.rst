@@ -545,6 +545,11 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- The exact (``method="exact"``) bounds of a ``Normal`` or ``LogNormal``
+  on ``sf`` and ``Hf`` keep their digits far in the upper tail (#1671):
+  they are formed from the normal score of ``F``'s bound on the survival
+  side (``norm.sf``, ``norm.logsf``), not as ``1 - ff``, which rounded to
+  0 (``sf``) and ``inf`` (``Hf``) where ``ff`` rounds to 1.
 - ``qf_tvc`` of an additive hazards model (``WeibullAH``,
   ``ExponentialAH`` and the others), or of a real-line baseline asked
   from ``-inf`` or from a negative ``start`` (``NormalPH``,
