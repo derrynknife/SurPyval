@@ -22,6 +22,18 @@ v0.33 (unreleased)
   Garwood's interval for a
   time-terminated test, chi-square on ``2N`` for a failure-terminated
   one; a mix of the two refuses.
+- ``method="exact"`` on the ``Uniform``, ``Normal`` and ``LogNormal``,
+  complete data (#1639, part 2). The Uniform: the order-statistic pivots
+  of its quantiles, Beta(1, n - 1) at its ends, on ``param_cb``, ``cb``
+  (``sf``, ``ff``, ``Hf``), ``quantile_cb`` and ``mean_cb``; it is the
+  textbook interval for an end, which the likelihood-ratio (85% at 95%,
+  #1584) and bootstrap (#1585) bounds are not. The (Log)Normal: Student's
+  t for ``mu``, chi-square for ``sigma``, the noncentral t for the
+  quantiles (the one-sided tolerance bounds) and, inverted, for ``sf``,
+  ``ff`` and ``Hf``; the mean of a Normal. A LogNormal's mean refuses (no
+  closed-form exact interval; Land 1971). The Uniform's refusal of a Wald
+  bound now gives the reason (not regular: no Fisher information at its
+  ends) and names ``'lr'`` and ``'exact'``.
 - ``method='lr'`` on ``cb``, ``quantile_cb`` and ``median_cb`` of the
   non-parametric estimates: the empirical-likelihood interval (#1638).
   Thomas and Grunkemeier's for the Kaplan-Meier (R's
