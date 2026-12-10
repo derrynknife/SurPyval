@@ -1860,29 +1860,55 @@ class TVCEvaluationMixin:
         origin = 0.0 if g is None else g
         from .tvc_path import CovariatePath, step_path
 
-        if not isinstance(path, CovariatePath):
+        # Along a CovariatePath an additive model's negative-hazard flag
+        # accumulates from 0, so H is nan from its first fall on; a step
+        # schedule flags only within the segment the time falls in.
+        accumulates = isinstance(path, CovariatePath)
+        if not accumulates:
             path = step_path(path)
         scale, _, _ = self._qf_tvc_horizon(path, max(origin, path.start, 0.0))
         steps = scale * 2.0 ** np.arange(-60.0, 201.0)
-        grid = origin + steps
-        if g is None and real_line:
-            # Back to where the path starts (to -inf, where it does).
-            below = origin - steps[::-1]
-            below = below[below > path.start]
-            first = [path.start] if path.start > -np.inf else []
-            grid = np.concatenate([first, below, [origin], grid])
-        else:
-            grid = np.concatenate([[origin], grid])
-        state: dict[str, Any] = {"falls": 0, "accuracy": None}
+        state: dict[str, Any] = {"falls": False, "accuracy": None}
 
         def H_at(x: npt.NDArray) -> npt.NDArray:
             H, falls, accuracy, outside = self._hf_tvc_from(x, Z, xl, g)
-            state["falls"] += falls + int(outside)
+            # One covariate row is asked about: whether it falls at all.
+            state["falls"] |= bool(falls) or bool(outside)
             if accuracy is not None:
                 state["accuracy"] = accuracy
             return H
 
+        # The bracket doubles outward from the origin until it holds every
+        # target (bracket expansion), so the path is integrated no further
+        # than the answer needs, not to 2^200 time scales either way, where
+        # a periodic path has more panels than memory holds (#1627): up
+        # until H reaches the largest target, and, from -inf on a real
+        # line, down until it is below the smallest or the path starts.
+        grid = np.array([origin])
         H_grid = H_at(grid)
+
+        def reached(H: npt.NDArray) -> float:
+            return float(np.max(np.nan_to_num(H, nan=-np.inf)))
+
+        if g is None and real_line:
+            down = origin - steps
+            if path.start > -np.inf:
+                # Down to where the path starts, at the furthest.
+                down = np.append(down[down > path.start], path.start)
+            for t in down:
+                if reached(H_grid[:1]) < np.min(target):
+                    break
+                grid = np.insert(grid, 0, t)
+                H_grid = np.insert(H_grid, 0, H_at(np.array([t])))
+        for t in origin + steps:
+            if reached(H_grid) >= np.max(target):
+                break
+            grid = np.append(grid, t)
+            H_grid = np.append(H_grid, H_at(np.array([t])))
+            if accumulates and self._is_additive() and np.isnan(H_grid[-1]):
+                # An additive hazard has gone negative along the path: H
+                # is nan from there on, so no later age reaches a target.
+                break
         out = np.full(target.shape, np.inf)
         if np.isnan(H_grid).all():
             out[:] = np.nan
@@ -1918,7 +1944,7 @@ class TVCEvaluationMixin:
                     H_grid[jf] - tgt,
                 )
         if state["falls"]:
-            self._warn_negative_hazard(state["falls"], 1, stacklevel=6)
+            self._warn_negative_hazard(1, 1, stacklevel=6)
         self._warn_tvc(out, 0, state["accuracy"], stacklevel=6)
         return out
 

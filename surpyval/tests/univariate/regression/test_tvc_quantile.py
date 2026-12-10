@@ -241,3 +241,106 @@ def test_hf_tvc_start_needs_path_only_from_start_for_ph():
     H = m.Hf_tvc([20.0], late, start=6.0)
     assert np.isfinite(H).all() and H[0] > 0
     assert m.qf_tvc(0.5, late, start=6.0) > 6.0
+
+
+PERIODIC = CovariatePath.from_points([0, 5, 10], [0.0, 1.0, 0.0], period=10)
+
+
+def _H_by_quad(m, path, t):
+    """The cumulative hazard along ``path`` to ``t`` by scipy's quad,
+    split at the path's breakpoints: the model's hazard at the path's
+    value at each time."""
+    from scipy.integrate import quad
+
+    def h(s):
+        return float(m.hf(np.array([s]), path(np.array([s]))[0])[0])
+
+    edges = np.concatenate([[0.0], path.breakpoints(t), [t]])
+    return sum(
+        quad(h, a, b, epsabs=0, epsrel=1e-12, limit=200)[0]
+        for a, b in zip(edges[:-1], edges[1:])
+    )
+
+
+@pytest.mark.parametrize("name", ["WeibullAH", "ExponentialAH", "WeibullPH"])
+def test_issue_1627_qf_tvc_along_a_periodic_path(name):
+    # Additive hazards along a periodic path raised numpy's "Maximum
+    # allowed size exceeded": the quantile's bracket integrated the path
+    # to 2^200 time scales, every period's breakpoints included.
+    m = _fit(name)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        q = m.qf_tvc(P, PERIODIC)
+    target = -np.log1p(-P)
+    H = np.array([_H_by_quad(m, PERIODIC, t) for t in q])
+    np.testing.assert_allclose(H, target, rtol=1e-8, atol=0)
+    np.testing.assert_allclose(m.sf_tvc(q, PERIODIC), 1 - P, rtol=1e-8)
+
+
+def test_issue_1627_a_far_time_on_a_periodic_path_is_refused_by_name():
+    # Its breakpoints are counted before they are built: the refusal says
+    # how many panels it would take and what to do, in place of numpy's
+    # "Maximum allowed size exceeded".
+    m = _fit("WeibullAH")
+    with pytest.raises(ValueError, match="quadrature panels.*repeats every"):
+        m.sf_tvc([1e20], PERIODIC)
+
+
+@pytest.mark.parametrize("name", ["NormalPH", "GumbelAFT", "LogisticPO"])
+def test_issue_1627_real_line_qf_tvc_along_a_periodic_path(name):
+    # A real-line baseline asked from -inf: the bracket also grows down
+    # from 0, no further than below the smallest target.
+    m = _fit(name)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        q = m.qf_tvc(P, PERIODIC)
+        sf = m.sf_tvc(q, PERIODIC)
+    np.testing.assert_allclose(sf, 1 - P, rtol=1e-8)
+    assert np.all(np.diff(q) > 0)
+
+
+def test_issue_1627_real_line_additive_qf_tvc_along_a_periodic_path():
+    # NormalAH from -inf. The two smallest probabilities are left out: their
+    # ages, just above where H starts to rise (about t = -2.29), come back
+    # nan, as they do on a non-periodic path on origin/dev; a separate bug.
+    m = _fit("NormalAH")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        q = m.qf_tvc(P[2:], PERIODIC)
+    np.testing.assert_allclose(m.sf_tvc(q, PERIODIC), 1 - P[2:], rtol=1e-8)
+
+
+def test_issue_1627_a_negative_additive_hazard_on_a_periodic_path():
+    # The hazard goes negative within the first period: H is nan from
+    # there on, so no quantile is reached (inf), with the warning, and the
+    # search stops there rather than walking on to the panel limit.
+    m = _fit("WeibullAH")
+    neg = CovariatePath.from_points([0, 5, 10], [1.0, -30.0, 1.0], period=10)
+    with pytest.warns(RuntimeWarning, match="additive hazard"):
+        q = m.qf_tvc([0.01, 0.5], neg)
+    assert np.all(q == np.inf)
+
+
+def test_issue_1627_a_negative_additive_hazard_on_a_step_schedule():
+    # On a step schedule an additive hazard below 0 is flagged within its
+    # segment only: H is nan early in it and finite later, so the search
+    # goes on past a nan (it stops at one only along a CovariatePath).
+    m = _fit("WeibullAH")
+    low = StepSchedule.from_changepoints([0], [[-1.0]])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        q = m.qf_tvc([0.5, 0.9], low)
+        sf = m.sf_tvc(q, low)
+    assert np.all(np.isfinite(q))
+    np.testing.assert_allclose(sf, [0.5, 0.1], rtol=1e-8)
+
+
+def test_issue_1627_qf_tvc_on_a_short_period_near_the_origin():
+    # The answers are within a few thousand periods of 0: each doubling of
+    # the bracket integrates only as far as it reaches.
+    m = _fit("WeibullAH")
+    path = CovariatePath.from_points([0, 5e-5, 1e-4], [0, 2, 0], period=1e-4)
+    p = np.array([1e-4, 1e-3])
+    q = m.qf_tvc(p, path)
+    H = np.array([_H_by_quad(m, path, t) for t in q])
+    np.testing.assert_allclose(H, -np.log1p(-p), rtol=1e-8, atol=0)

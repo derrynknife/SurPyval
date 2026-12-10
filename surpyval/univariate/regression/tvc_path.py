@@ -724,13 +724,24 @@ def path_mesh(
     resolve hazards singular there (a Weibull shape below 1, say).
     """
     t_max = float(np.max(points))
+    # Counted before they are built: a periodic path's breakpoints up to a
+    # far time can be more than memory holds (#1627).
+    n_known = path._n_breakpoints(t_max) + points.size
+    _check_panel_count(path, t_max, n_known)
     edges = np.unique(np.concatenate([[0.0], path.breakpoints(t_max), points]))
     low = edges[1]
     if scale is not None and np.isfinite(scale) and 0 < scale < low:
         low = scale
     # In logs: a query time near the smallest float would overflow t / low
     n_geometric = int(np.ceil(np.log2(t_max) - np.log2(low))) + _GRADING
-    count = path._n_breakpoints(t_max) + points.size + n_geometric
+    _check_panel_count(path, t_max, n_known + n_geometric)
+    geometric = low * 2.0 ** (np.arange(n_geometric) - _GRADING)
+    return np.unique(np.concatenate([edges, geometric[geometric < t_max]]))
+
+
+def _check_panel_count(path: CovariatePath, t_max: float, count: int) -> None:
+    """Refuse a path that needs more than ``_PANEL_CAP`` panels to
+    ``t_max``."""
     if count > _PANEL_CAP:
         raise ValueError(
             "evaluating this CovariatePath up to t = {:g} needs about {:,} "
@@ -747,8 +758,6 @@ def path_mesh(
                 ),
             )
         )
-    geometric = low * 2.0 ** (np.arange(n_geometric) - _GRADING)
-    return np.unique(np.concatenate([edges, geometric[geometric < t_max]]))
 
 
 def _missed(
