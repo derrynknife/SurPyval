@@ -844,7 +844,13 @@ UNI_FUNCTIONS = ("sf", "ff", "df", "hf", "Hf")
 def _fit(fitter, **fixed):
     # An entry of the data dict overrides a fixed option, so the option
     # sweeps can refit with another value (``{**data, "how": "MPS"}``).
-    return lambda d: fitter.fit(**{**fixed, **d})
+    def fit(d):
+        return fitter.fit(**{**fixed, **d})
+
+    # (the fitter whose ``fit`` takes the whole fixture, for the
+    # invalid-input property, which reads its signature and support)
+    fit.fitter = fitter
+    return fit
 
 
 def _parametric_paths(fitter, **fixed):

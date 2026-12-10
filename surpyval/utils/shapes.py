@@ -45,13 +45,22 @@ def numeric_array(x: Any, name: str = "x") -> npt.NDArray:
     Traceback (most recent call last):
     ...
     ValueError: 'p' must be numbers (or strings of numbers); got ['a', 2.5].
-    """
+    >>> numeric_array([[1, 2], [3]], "x")
+    Traceback (most recent call last):
+    ...
+    ValueError: 'x' must be a regular array, every row the same length; got [[1, 2], [3]].
+    """  # noqa: E501
     try:
         return np.asarray(x, dtype=float)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError) as error:
         shown = repr(x.tolist() if isinstance(x, np.ndarray) else x)
         if len(shown) > 60:
             shown = shown[:57] + "..."
+        if "inhomogeneous" in str(error):
+            raise ValueError(
+                f"'{name}' must be a regular array, every row the same "
+                f"length; got {shown}."
+            ) from None
         raise ValueError(
             f"'{name}' must be numbers (or strings of numbers); got {shown}."
         ) from None

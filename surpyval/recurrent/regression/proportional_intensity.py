@@ -37,6 +37,7 @@ from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
     keeps_query_shape,
+    numeric_array,
 )
 from surpyval.utils.units import label_axes
 from surpyval.utils.validation import check_bound_method
@@ -337,11 +338,7 @@ class ProportionalIntensityModel(
         covariates and the times ``x`` (numpy's matmul and broadcast
         errors otherwise)."""
         Z = named_covariates(Z, self.feature_names)
-        try:
-            rows = np.asarray(Z, dtype=float)
-        except (TypeError, ValueError):
-            # Not rows of numbers: left to the product's own refusal.
-            return Z
+        rows = numeric_array(Z, "Z")
         p = np.size(self.coeffs)
         names = self.feature_names or [f"coef_{k}" for k in range(p)]
         check_covariate_width(rows, [str(name) for name in names])

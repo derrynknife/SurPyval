@@ -213,8 +213,9 @@ v0.33 (unreleased)
 - The conventions (:doc:`Conventions`, :doc:`Data Model`) say where a
   count ``n`` of 0 is allowed: where a fitter documents it, as the count
   of an outcome seen no times (``Bernoulli``, ``FixedEventProbability``,
-  ``DiscreteTimeRegression`` and the panel-count models), as those fits
-  already took it. Elsewhere a count is a whole number of at least 1.
+  ``DiscreteTimeRegression``, the panel-count models, and a
+  recurrent-event fit's interval or left-censored count rows when the
+  units ``i`` are given), as those fits already took it. Elsewhere a count is a whole number of at least 1.
 - ``PanelCountMCF`` and ``PanelCountRegression`` refuse a fractional
   count ``n`` (``n=[1.5, 2, 1, 1]``), naming ``n``: it is the number of
   events found at an inspection, a count, not a weight. It was fitted by
@@ -388,7 +389,9 @@ v0.33 (unreleased)
   - covariates of the wrong width, or rows that pair with no time, in
     the predictions of ``CoxPH`` fitted to interval rows,
     ``CompetingRisksProportionalHazards`` and the proportional
-    intensity models (numpy's matmul and broadcast errors);
+    intensity models (numpy's matmul and broadcast errors), and text
+    covariates in the proportional intensity models' predictions (a
+    ``TypeError``);
   - ``CoxPH.fit(strata=)`` with ``c``, ``n`` or ``tl`` of the wrong
     length (an ``IndexError``); a regression fit with covariates and no
     rows, a ``RoystonParmar`` regression with ``Z`` of the wrong

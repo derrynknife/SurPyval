@@ -171,3 +171,7 @@ def test_issue_1602_predictions_check_the_covariates_shape():
             f([1.0, 2.0, 3.0, 4.0], [[0.0], [1.0], [2.0]])
         assert np.shape(f([1.0, 2.0], [[0.0], [1.0]])) == (2,)
         assert np.shape(f([1.0, 2.0], [1.0])) == (2,)
+        # text covariates were the product's TypeError ("can't multiply
+        # sequence by non-int of type 'float'")
+        with pytest.raises(ValueError, match="'Z' must be numbers"):
+            f([1.0, 2.0], np.array([["a"], ["a"]], dtype=object))

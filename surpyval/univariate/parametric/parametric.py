@@ -361,26 +361,13 @@ def _query_array(x: Any) -> Any:
     if isinstance(x, ArrayBox):
         return x
     out = onp.asarray(x)
-    refusal = f"'x' must be numbers (or strings of numbers); got {x!r}."
-    if out.dtype.kind == "O" and any(isinstance(v, str) for v in out.flat):
-        # An object array holding text: each value read as a number, and a
-        # missing one (None) as NaN, so that NaN in gives NaN out
-        # (Conventions, missing values); text that is not a number is
-        # refused naming the argument.
-        try:
-            return onp.array(
-                [onp.nan if v is None else float(v) for v in out.flat],
-                dtype=float,
-            ).reshape(out.shape)
-        except (TypeError, ValueError):
-            raise ValueError(refusal) from None
-    if out.dtype.kind in "US":
+    if out.dtype.kind in "US" or (
+        out.dtype.kind == "O" and any(isinstance(v, str) for v in out.flat)
+    ):
         # Strings of numbers are read as the numbers, as ``fit`` reads
-        # them; numpy's "ufunc 'divide' not supported" said neither (#663).
-        try:
-            return out.astype(float)
-        except ValueError:
-            raise ValueError(refusal) from None
+        # them, and None among them as NaN (NaN in, NaN out); other text
+        # is refused naming the argument (#663, principle 2).
+        return numeric_array(out, "x")
     if out.dtype.kind == "f" and out.dtype.itemsize < 8:
         # A float32 (or float16) query is evaluated in double precision,
         # as the same numbers in float64 are; NumPy would otherwise keep

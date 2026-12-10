@@ -58,6 +58,12 @@ too, the refusal can be for that instead (a flag per row given to a
 copula, whose flags are per value; a code put on an interval row): the
 inputs are built to avoid it (``_censoring``), and the messages of the
 inputs that once were are read in the pull request for #1602 item 8.
+Two are refused by a related check that comes first, and still name the
+argument changed: ``below[x]`` on the joint models with readings, as a
+reading after the (negative) age (the age's own refusal is checked by
+their unit tests, without readings); and ``crossed[tl,tr]`` on a row
+observed exactly, where ``tl < x <= tr`` already gives ``tl < tr``, so
+the entry at or after the row's time is what is refused.
 
 For ``keyword`` alone, Python's own ``TypeError`` ("got an unexpected
 keyword argument 'no_such_option'") is a refusal that names the
@@ -106,7 +112,6 @@ from surpyval.tests.conformance.registry import (
     BIVARIATE,
     CASES,
     WITH_COVARIATES,
-    _fit,
     call_native,
     calls,
     cases_for,
@@ -121,9 +126,6 @@ NO_SUCH_VALUE = "no-such-value"
 NO_SUCH_KEYWORD = "no_such_option"
 # The levels outside (0, 1) each uncertainty method is given.
 LEVELS = (-0.1, 0, 1, 1.5)
-# The data-model letters added to a fixture that leaves them at their
-# default, where the fitter's ``fit`` takes them.
-_FIT_CODE = _fit(None).__code__
 
 
 @dataclass(frozen=True)
@@ -148,29 +150,22 @@ def _entry(case):
     (``_fit`` in ``registry_families.py``), or ``None`` for a case that
     builds its own call from named entries, which is then given the
     letters and options of its fixture only."""
-    fit = case.fit
-    if getattr(fit, "__code__", None) is not _FIT_CODE:
-        return None
-    cells = dict(
-        zip(_FIT_CODE.co_freevars, (c.cell_contents for c in fit.__closure__))
-    )
-    return cells["fitter"], cells["fixed"]
+    return getattr(case.fit, "fitter", None)
 
 
 def _signature(case):
-    entry = _entry(case)
-    if entry is None:
+    fitter = _entry(case)
+    if fitter is None:
         return {}
-    return dict(inspect.signature(entry[0].fit).parameters)
+    return dict(inspect.signature(fitter.fit).parameters)
 
 
 def _support(case):
     """The lower end of the support the case's fitter declares, or
     ``None`` (no declared support, or one unbounded below)."""
-    entry = _entry(case)
-    if entry is None:
+    fitter = _entry(case)
+    if fitter is None:
         return None
-    fitter = entry[0]
     support = getattr(fitter, "support", None)
     if support is None:
         support = getattr(getattr(fitter, "dist", None), "support", None)
