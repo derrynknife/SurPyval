@@ -754,6 +754,18 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=20700,
         job_timeout=355,
     ),
+    # The panel multi-state model with a way back, in a design that fits
+    # a runner (#1599): 60 fits of 600 units, four at a time, each about
+    # 10 minutes and under 2 GB measured locally: about 2.5 hours. Not
+    # yet timed on a runner, so the limits are near GitHub's six hours.
+    Group(
+        "panel-multistate-cycles",
+        (_c("test_coverage_multistate_panel_cycles_identified.py"),),
+        workers="0",
+        pool="4",
+        test_timeout=20700,
+        job_timeout=355,
+    ),
     # The calibration-marked tests elsewhere in the suite, which no job
     # ran before: 13 tests, of which 12 passed in 100 minutes on one busy
     # local core (2 December 2026), the four-dimension joint fleet's still
