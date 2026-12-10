@@ -344,7 +344,22 @@ def test_buckley_james_wald_bound_refuses_where_the_variance_does_not_exist():
     # A covariate that does not vary among the observed rows
     c = np.array([0, 0, 0, 0, 1, 1, 1, 1, 1, 1])
     Z1 = np.where(c == 0, 1.0, np.arange(10.0))[:, None]
-    with pytest.raises(ValueError, match="vary among the observed rows"):
+    with pytest.raises(ValueError, match="constant nor collinear"):
         BuckleyJames.fit(x, Z1, c=c).param_cb(method="wald")
     with pytest.raises(ValueError, match="no likelihood to profile"):
         model.param_cb(method="lr")
+
+
+def test_buckley_james_wald_bound_does_not_depend_on_the_units():
+    # The variance's rank is judged with each column scaled, as the fit's
+    # aliasing is: an age in units of 1e-7 years is the same fit, and its
+    # bound the same bound in those units (the reviewer's case)
+    from surpyval.datasets import load_rossi_static
+
+    df = load_rossi_static()
+    x, c = df["week"].values, 1 - df["arrest"].values
+    Z = df[["fin", "age", "prio"]].values.astype(float)
+    a = BuckleyJames.fit(x, Z, c=c).param_cb(method="wald")
+    Z[:, 1] *= 1e7
+    b = BuckleyJames.fit(x, Z, c=c).param_cb(method="wald")
+    np.testing.assert_allclose(b[1] * 1e7, a[1], rtol=1e-6)

@@ -169,7 +169,9 @@ def bj_covariance(
     sigma2 = float(wu @ (e - wu @ e / nu) ** 2) / (nu - p - 1)
     Zc = Z[u] - (wu @ Z[u]) / nu
     A = (wu[:, None] * Zc).T @ Zc
-    if p and np.linalg.matrix_rank(A) < p:
+    # Full rank judged as the fit judges aliasing: each column scaled by
+    # its spread, so that its units do not matter
+    if aliased_columns(A, int(u.sum()), constant_columns(Z[u])).size:
         return None
     return sigma2 * np.linalg.inv(A)
 
@@ -447,9 +449,9 @@ class BuckleyJamesModel(ResidualAFTModel):
         variance is not consistent for the estimator's, so these bounds
         need not reach their stated coverage; the bootstrap is the
         default for that reason. Where it does not exist (fewer than two
-        more observed rows than coefficients, or covariates with no
-        spread among the observed rows) the call refuses, naming the
-        bootstrap.
+        more observed rows than coefficients, or covariates that are
+        constant or collinear among the observed rows) the call refuses,
+        naming the bootstrap.
 
         Parameters
         ----------
@@ -502,8 +504,8 @@ class BuckleyJamesModel(ResidualAFTModel):
         return out if name is None else out[names.index(name)]
 
     def _wald_bounds(self, alpha_ci: float, bound: str) -> npt.NDArray:
-        """``param_cb(method="wald")``: ``coef +/- z se``, the standard
-        errors Buckley and James's (:func:`bj_covariance`)."""
+        """``param_cb(method="wald")``: ``coef +/- z se``, with Buckley
+        and James's standard errors (:func:`bj_covariance`)."""
         if self._data is None:
             raise ValueError(
                 "param_cb(method='wald') needs the fit data, which this "
@@ -517,7 +519,8 @@ class BuckleyJamesModel(ResidualAFTModel):
                 "BuckleyJamesModel.param_cb has no Wald bound for this fit: "
                 "Buckley and James's variance needs at least two more "
                 "observed (uncensored) rows than coefficients, and "
-                "covariates that vary among the observed rows. Use "
+                "covariates that are neither constant nor collinear among "
+                "the observed rows. Use "
                 "method='bootstrap' (the default)."
             )
         se = np.full(self.beta.shape, np.nan)
