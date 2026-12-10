@@ -268,9 +268,13 @@ def test_every_calibration_test_runs_in_exactly_one_group(plan, collected):
 def test_the_studies_run_by_hand_exist_and_are_in_no_group(plan):
     assert plan.BY_HAND
     for f in plan.BY_HAND:
-        assert (plan.ROOT / f).is_file(), f
+        assert (plan.ROOT / plan._file(f)).is_file(), f
+        # A node id's file may be in a group, which deselects it (the
+        # check that each test runs in exactly one group sees to that).
         assert not any(
-            plan._file(t) == f for g in plan.GROUPS for t in g.tests
+            ("::" in t and _selects(t, f)) if "::" in f else plan._file(t) == f
+            for g in plan.GROUPS
+            for t in g.tests
         )
 
 

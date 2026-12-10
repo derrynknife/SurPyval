@@ -5,6 +5,21 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``band`` of the non-parametric estimates takes ``bound='lower'`` or
+  ``'upper'``, the one-sided Hall-Wellner and equal precision bands
+  (Hall and Wellner, 1980), with the one-sided supremum's critical value
+  computed, not tabled (Hall-Wellner in closed form up to one integral,
+  ``1 - exp(-2 c^2)`` over the whole range; equal precision on a grid
+  extrapolated to about 1e-8, checked against Slepian's level-zero
+  result); ``on='ff'`` and
+  ``on='Hf'``, the band of the failure probability or of the cumulative
+  hazard, the survival band mapped through the function (on a
+  Nelson-Aalen model the 'log-log' and 'arcsine' bands on 'Hf' are Bie,
+  Borgan and Liestøl's, 1987; 'plain' on 'Hf' is refused, naming them);
+  and ``method='equal-precision'``, another name for ``'nair'``. The
+  docs cite Klein and Moeschberger's Table C.3 for the equal precision
+  band's default range. The bootstrap band waits for the bootstrap
+  engine (#1640).
 - ``method="exact"`` where the data give a pivot with a known law
   (#1639, part 1). The ``Exponential``, the ``Rayleigh`` and a
   ``Weibull`` fitted with its shape fixed (``fixed={"beta": b}``), on
@@ -545,6 +560,13 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- The two-sided critical value of the equal precision band
+  (``band(method='nair')``) is computed to about 1e-8: its grid now
+  removes the error of the boundary's chord and of its spacing by
+  extrapolation, as the new one-sided value's does. The old values were
+  off by up to about 3e-5 relative (1.8126581 at a range of (0.3, 0.31)
+  and 90%, now 1.8126030), and equal precision bands change by as much.
+  The Hall-Wellner band is unchanged.
 - The exact (``method="exact"``) bounds of a ``Normal`` or ``LogNormal``
   on ``sf`` and ``Hf`` keep their digits far in the upper tail (#1671):
   they are formed from the normal score of ``F``'s bound on the survival
@@ -718,6 +740,19 @@ v0.33 (unreleased)
 - ``CoxPH.fit(..., strata=)`` with a scalar ``c``, ``n`` or ``tl``
   (``n=1``, ``tl=0``) raised a bare ``IndexError``; a scalar is taken
   for every row, as without strata.
+
+**Known limitations.**
+
+- The coverage study of the one-sided equal precision band
+  (``test_coverage_nonparametric.py::test_one_sided_band_coverage[nair]``)
+  is not in the release run: each of its 500 samples finds its own
+  range's critical value, so the study takes about 5 hours (4 h 51 min
+  by hand; coverage 0.9160, passed), too close to a hosted runner's six
+  hours a job to hold its margin. It is run by hand
+  (``.github/calibration_plan.py``'s ``BY_HAND``) until the critical
+  value is faster (#1677). The same cost reaches users: an equal
+  precision band takes 1 to 2.5 minutes a call two-sided and 2 to 4
+  one-sided (each critical value is cached by range and level).
 
 **Documentation.**
 
