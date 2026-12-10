@@ -513,3 +513,23 @@ def test_issue_1602_stratified_cox_takes_scalar_c_n_and_tl():
             sp.CoxPH.fit(x, Z, 0, strata=s).params,
             sp.CoxPH.fit(x, Z, np.zeros(40, dtype=int), strata=s).params,
         )
+
+
+def test_issue_1623_hf_is_zero_after_each_strata_last_time():
+    # Each stratum's own last time: the earlier-ending stratum's hf is 0
+    # after its last time though the other stratum's data go on.
+    rng = np.random.default_rng(3)
+    Z = rng.normal(size=(60, 1))
+    s = np.repeat(["a", "b"], 30)
+    x = rng.weibull(1.5, 60) * np.where(s == "a", 5.0, 20.0)
+    m = CoxPH.fit(x, Z, strata=s)
+    for k in ("a", "b"):
+        last = x[s == k].max()
+        h_last = m.hf(last, [0.0], stratum=k)
+        assert h_last == pytest.approx(m.strata_baselines[k]["h0"][-1])
+        assert h_last > 0
+        h = m.hf([np.nextafter(last, np.inf), last + 1, 1e3], [0.0], k)
+        np.testing.assert_array_equal(h, 0.0)
+    # The rule is the stratum's: stratum a ends inside stratum b's data.
+    assert x[s == "a"].max() < x[s == "b"].max()
+    assert np.isnan(m.hf(1e3, [0.0], stratum=np.nan))

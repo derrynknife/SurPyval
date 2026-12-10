@@ -514,3 +514,18 @@ def test_issue_1602_short_causes_are_refused_as_e():
     _, x, Z, e = _issue_1602_model()
     with pytest.raises(ValueError, match="'e' must be the same length"):
         CompetingRisksProportionalHazards.fit(x, Z, e[:-1])
+
+
+def test_issue_1623_cause_hf_is_zero_after_the_last_time():
+    rng = np.random.default_rng(0)
+    Z = rng.normal(size=(60, 1))
+    x = rng.weibull(1.5, 60) * 10
+    e = rng.integers(1, 3, 60)
+    m = CRPH.fit(x, Z, e)
+    last, cause = x.max(), e[np.argmax(x)]
+    assert m.hf(last, [0.0], event=cause) > 0
+    after = [last + 1, 100.0]
+    for event in (1, 2, None):
+        np.testing.assert_array_equal(m.hf(after, [0.0], event=event), 0.0)
+        np.testing.assert_array_equal(m.df(after, [0.0], event=event), 0.0)
+    assert np.isnan(m.hf(np.nan, [0.0], event=cause))

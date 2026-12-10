@@ -113,6 +113,7 @@ from surpyval.serialisation import (
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -1027,6 +1028,13 @@ class CoxAalenModel(
         return out
 
 
+@refuses_fit_bayes(
+    "CoxAalen",
+    NO_FINITE_BASELINE,
+    "Use WeibullPH.fit_bayes for the multiplicative covariates (or "
+    "RoystonParmarPH.fit_bayes, a spline baseline), or "
+    "WeibullAH.fit_bayes for the additive ones.",
+)
 class CoxAalen_(FitterRepr):
     r"""
     The Cox-Aalen model (Scheike and Zhang 2002): multiplicative Cox terms

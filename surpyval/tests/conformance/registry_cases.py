@@ -84,6 +84,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     exact_event_data,
     frailty_recurrent_data,
     genf_data,
+    grouped_reg_data,
     growth_data,
     joint_causes_data,
     joint_data,
@@ -3886,8 +3887,211 @@ def _bayes_cure_df(d):
     )
 
 
+def _bayes_distributional_fit(d, fitter):
+    """A Bayesian fit of a regression with covariates on every parameter
+    (the Laplace engine), with the default priors."""
+    return fitter.fit_bayes(d["x"], d["Z"], d.get("c"), d.get("n"))
+
+
+def _bayes_distributional_df(d, fitter):
+    cols = [f"z{k}" for k in range(d["Z"].shape[1])]
+    df = pd.DataFrame(d["Z"], columns=cols)
+    df["x"], df["c"], df["n"] = d["x"], d["c"], d["n"]
+    return fitter.fit_bayes_from_df(
+        df, x_col="x", Z_cols=cols, c_col="c", n_col="n"
+    )
+
+
+#: What a Bayesian regression's case leaves out, with the reason.
+_BAYES_REGRESSION_EXCLUDE = {
+    "convergence": "not an optimiser: the Laplace engine "
+    "refuses where the posterior has no peak, and checks its "
+    "normal against the exact posterior "
+    "(tests/bayes/test_laplace.py)",
+    **{
+        key: "a column the data do not determine is refused, "
+        "naming its coefficient and saying to leave the column "
+        "out (a posterior along it would be its prior's), "
+        "not aliased"
+        for key in ("aliasing", "aliasing_constant")
+    },
+}
+
+
+def _bayes_distributional():
+    """The regressions with covariates on every parameter that the
+    Laplace engine carries beside the mixture-cure regression, each on
+    its maximum-likelihood case's fixture."""
+    out = []
+    for name, fitter, data, result, coefficients in (
+        (
+            "WeibullDistributional",
+            sp.WeibullDistributional,
+            reg_data,
+            "surpyval.bayes.BayesianRegression",
+            _distributional_coefficients,
+        ),
+        (
+            "WeibullZeroInflated",
+            sp.WeibullZeroInflated,
+            zi_reg_data,
+            "surpyval.bayes.regression.BayesianZeroInflated",
+            _cure_coefficients,
+        ),
+        (
+            "WeibullPromotionTimeCure",
+            sp.WeibullPromotionTimeCure,
+            cure_data,
+            "surpyval.bayes.regression.BayesianMixtureCure",
+            _cure_coefficients,
+        ),
+    ):
+        out.append(
+            regression(
+                f"{name}[bayes]",
+                fitter,
+                data=data,
+                fitters=(result,),
+                model_class=result,
+                fit=functools.partial(
+                    _bayes_distributional_fit, fitter=fitter
+                ),
+                paths={
+                    "fit_from_df": functools.partial(
+                        _bayes_distributional_df, fitter=fitter
+                    )
+                },
+                rtol=1e-6,
+                slow=REFIT_PROPERTIES,
+                coefficients=coefficients,
+                intercept=True,
+                exclude=dict(_BAYES_REGRESSION_EXCLUDE),
+            )
+        )
+    return out
+
+
+#: The spline regression of the Bayesian case: two degrees of freedom
+#: (one internal knot) on the regression fixture's 40 rows.
+_BAYES_SPLINE = sp.RoystonParmarRegression(df=2)
+
+
+def _bayes_spline_fit(d):
+    """A Bayesian Royston-Parmar fit without covariates (the Laplace
+    engine, its draws reweighted): two degrees of freedom."""
+    return sp.RoystonParmar.fit_bayes(d["x"], d.get("c"), d.get("n"), df=2)
+
+
+def _bayes_spline_df(d):
+    df = pd.DataFrame({"x": d["x"], "c": d["c"], "n": d["n"]})
+    return sp.RoystonParmar.fit_bayes_from_df(
+        df, x_col="x", c_col="c", n_col="n", df=2
+    )
+
+
+def _bayes_spline_data(d):
+    return sp.RoystonParmar.fit_bayes(
+        sp.SurpyvalData(x=d["x"], c=d.get("c"), n=d.get("n")), df=2
+    )
+
+
+def _bayes_spline():
+    """The Royston-Parmar model's Bayesian fits: without covariates, and
+    the proportional hazards regression."""
+    return [
+        Case(
+            name="RoystonParmar[bayes]",
+            fitters=("surpyval.bayes.spline.BayesianRoystonParmar",),
+            model_class="surpyval.bayes.spline.BayesianRoystonParmar",
+            interface=UNIVARIATE,
+            data=uni_data,
+            fit=_bayes_spline_fit,
+            paths={
+                "fit_from_df": _bayes_spline_df,
+                "fit_bayes(data)": _bayes_spline_data,
+            },
+            functions=UNI_FUNCTIONS + ("qf",),
+            x=X_UNI,
+            draw=lambda m, s: m.random(15, random_state=s),
+            explicit_seed=True,
+            rtol=1e-6,
+            exclude={
+                "convergence": _BAYES_REGRESSION_EXCLUDE["convergence"],
+            },
+        ),
+        regression(
+            "RoystonParmarPH[bayes]",
+            _BAYES_SPLINE,
+            fitters=("surpyval.bayes.BayesianRegression",),
+            model_class="surpyval.bayes.BayesianRegression",
+            fit=functools.partial(
+                _bayes_distributional_fit, fitter=_BAYES_SPLINE
+            ),
+            paths={
+                "fit_from_df": functools.partial(
+                    _bayes_distributional_df, fitter=_BAYES_SPLINE
+                )
+            },
+            rtol=1e-6,
+            slow=REFIT_PROPERTIES,
+            intercept=True,
+            exclude=dict(_BAYES_REGRESSION_EXCLUDE),
+        ),
+    ]
+
+
+def _bayes_frailty_fit(d):
+    """A Bayesian Weibull shared-frailty regression (the Laplace engine,
+    its draws reweighted), with the default priors."""
+    return sp.WeibullFrailty.fit_bayes(
+        d["x"], d["Z"], d.get("c"), d.get("n"), groups=d["groups"]
+    )
+
+
+def _bayes_frailty_df(d):
+    df = pd.DataFrame(d["Z"], columns=["z0", "z1"])
+    df["x"], df["c"], df["n"] = d["x"], d["c"], d["n"]
+    df["g"] = d["groups"]
+    return sp.WeibullFrailty.fit_bayes_from_df(
+        df, x_col="x", group_col="g", Z_cols=["z0", "z1"], c_col="c", n_col="n"
+    )
+
+
+def _bayes_frailty():
+    """The parametric shared-frailty regression's Bayesian fit, on the
+    maximum-likelihood case's grouped fixture."""
+    return [
+        regression(
+            "WeibullFrailty[bayes]",
+            sp.WeibullFrailty,
+            data=grouped_reg_data,
+            fitters=("surpyval.bayes.frailty.BayesianFrailty",),
+            model_class="surpyval.bayes.frailty.BayesianFrailty",
+            rows=("x", "Z", "c", "n", "groups"),
+            labels=("groups",),
+            fit=_bayes_frailty_fit,
+            paths={"fit_from_df": _bayes_frailty_df},
+            rtol=1e-6,
+            slow=REFIT_PROPERTIES,
+            coefficients=lambda m: np.asarray(m.params, dtype=float)[
+                m.k_dist : -1
+            ],
+            intercept=True,
+            draw=None,
+            exclude={
+                **_BAYES_REGRESSION_EXCLUDE,
+                "random_sf": "a Bayesian frailty fit draws no lives (the "
+                "maximum-likelihood frailty model has no random either)",
+            },
+        )
+    ]
+
+
 def _bayes_regression():
     return [
+        *_bayes_distributional(),
+        *_bayes_spline(),
+        *_bayes_frailty(),
         regression(
             "WeibullMixtureCure[bayes]",
             sp.WeibullMixtureCure,
@@ -5417,6 +5621,9 @@ def _bounds(case):
         "Dabrowska[lin-ying]": _BIVARIATE_NP_BOOT,
         "BayesianRegression": _BAYES_REGRESSION_BOUNDS,
         "BayesianMixtureCure": _BAYES_REGRESSION_BOUNDS,
+        "BayesianZeroInflated": _BAYES_REGRESSION_BOUNDS,
+        "BayesianRoystonParmar": _BAYES_REGRESSION_BOUNDS,
+        "BayesianFrailty": _BAYES_REGRESSION_BOUNDS,
         "BayesianRecurrence": _BAYES_RECURRENCE_BOUNDS,
         "BayesianRenewal": _BAYES_RENEWAL_BOUNDS,
         "BayesianProportionalIntensity": _BAYES_PI_BOUNDS,

@@ -61,9 +61,13 @@ from surpyval.univariate.regression.regression_data import (
     restore_covariate_meta,
     serialise_covariate_meta,
 )
+from surpyval.univariate.regression.semi_parametric_regression_model import (
+    hazard_steps,
+)
 from surpyval.utils._value_method import value_method
 from surpyval.utils.ipcw import step_at as _step
 from surpyval.utils.linalg import standard_errors_of
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     combined_maximum,
     maximum_entry,
@@ -119,6 +123,13 @@ def _check_interp(interp: str) -> None:
     check_option("interp", interp, ("step",))
 
 
+@refuses_fit_bayes(
+    "CompetingRisksProportionalHazards",
+    NO_FINITE_BASELINE,
+    "Use ParametricCompetingRisksRegression.fit_bayes, each cause's "
+    "hazard a parametric regression, with credible intervals on its "
+    "predictions at covariates.",
+)
 class CompetingRisksProportionalHazards(
     PenalisedModelMixin,
     CompetingRisksPartialEffectsMixin,
@@ -667,13 +678,16 @@ class CompetingRisksProportionalHazards(
         Z: npt.ArrayLike,
         event: Any = None,
         interp: str = "step",
+        times: npt.ArrayLike | None = None,
     ) -> npt.NDArray:
-        # The baseline step at each time, in the order the times were given,
+        # The baseline step at each time (``times``, the fit's own by
+        # default), in the order the times were given,
         # so that one covariate row per time pairs row ``i`` with ``x[i]``
         # (the steps used to be read at the *sorted* times and multiplied by
         # the rows in the given order, mismatching them for unsorted ``x``).
         x_arr = np.atleast_1d(np.asarray(x, dtype=float))
-        idx = np.searchsorted(self.x, x_arr, side="right") - 1
+        times = self.x if times is None else times
+        idx = np.searchsorted(times, x_arr, side="right") - 1
         # Query times before the first event have index -1, which would
         # otherwise wrap to the last step value; the step functions are all
         # zero there (#253). A missing (NaN) time is nan: searchsorted puts
@@ -713,8 +727,9 @@ class CompetingRisksProportionalHazards(
     ) -> npt.NDArray:
         """
         Cause-specific hazard increments at ``x`` for covariates ``Z``: one
-        cause's (``event``) or the sum over causes (``event=None``). Not
-        available for a Fine-Gray model.
+        cause's (``event``) or the sum over causes (``event=None``), 0
+        strictly after the last baseline time, where ``Hf`` is flat, as
+        ``CoxPH``'s ``hf`` (#1623). Not available for a Fine-Gray model.
         """
         _check_interp(interp)
         if self.model == "Fine-Gray":
@@ -723,7 +738,8 @@ class CompetingRisksProportionalHazards(
                 "density from the step baseline; use `cif` or `Hf`."
             )
         Z = self._prepare_Z(Z)
-        return self._f(self.h0_e, x, Z, event=event, interp=interp)
+        times, h0_e = hazard_steps(self.x, self.h0_e)
+        return self._f(h0_e, x, Z, event=event, interp=interp, times=times)
 
     @keeps_query_shape
     def Hf(

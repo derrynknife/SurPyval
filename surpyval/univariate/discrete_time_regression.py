@@ -60,6 +60,7 @@ from surpyval.univariate.binomial_regression import (
     _separated,
     wald_summary,
 )
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import check_alpha_ci, check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
@@ -1586,6 +1587,19 @@ def _held(
 # ---------------------------------------------------------------------------
 
 
+@refuses_fit_bayes(
+    "DiscreteTimeRegression",
+    (
+        "no Bayesian target is written for it: its baseline can have a "
+        "parameter for every period, a number that grows with the "
+        "follow-up, which the Laplace engine has not been checked on"
+    ),
+    "Use WeibullPH.fit_bayes (or RoystonParmarPH.fit_bayes, a "
+    "spline baseline) on the same lives as interval-censored times, "
+    "each period's start and end as xl and xr: the continuous-time "
+    "proportional hazards model that the complementary log-log link "
+    "is in discrete time.",
+)
 class DiscreteTimeRegression_:
     r"""Discrete-time hazard regression: lives counted in whole units
     (landings, cycles, shots), with covariates on the hazard of failing on

@@ -52,6 +52,7 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import standard_errors_of
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
@@ -94,7 +95,10 @@ from ..regression_data import (
     restore_covariate_meta,
     serialise_covariate_meta,
 )
-from ..semi_parametric_regression_model import SemiParametricRegressionModel
+from ..semi_parametric_regression_model import (
+    SemiParametricRegressionModel,
+    hazard_steps,
+)
 from ._mixed_cox import SD_MAX, MixedCoxEngine, Solution, TermDesign
 from .families import lognormal_log_integral
 
@@ -376,6 +380,14 @@ def _as_terms(groups: Any, random_effects: Any) -> "list[RandomEffect]":
 # -- the fitter -----------------------------------------------------------
 
 
+@refuses_fit_bayes(
+    "CoxMixedEffects",
+    NO_FINITE_BASELINE,
+    "For one shared random intercept use WeibullFrailty.fit_bayes "
+    "(or Frailty(dist, family='lognormal').fit_bayes), the same "
+    "frailty on a parametric baseline; for random slopes or nested "
+    "effects use fit and its bounds.",
+)
 class CoxMixedEffectsFitter(FitterRepr):
     """
     The mixed-effects Cox model (R's ``coxme``): a Cox model whose
@@ -1569,8 +1581,9 @@ class CoxMixedEffectsModel(
         H0 = SemiParametricRegressionModel._baseline_step(
             base["x"], base["H0"], x
         ).reshape(x.shape)
+        # The increments hf reads: 0 strictly after the last time (#1623).
         h0 = SemiParametricRegressionModel._baseline_step(
-            base["x"], base["h0"], x
+            *hazard_steps(base["x"], base["h0"]), x
         ).reshape(x.shape)
         eta = np.exp(lp)
         if eta.size == 1:
@@ -1629,7 +1642,8 @@ class CoxMixedEffectsModel(
         stratum: Any = None,
     ) -> np.ndarray:
         """The hazard's jump at the latest baseline time at or before
-        ``x`` (a step baseline has no hazard rate, as ``CoxPH``'s)."""
+        ``x`` (a step baseline has no hazard rate, as ``CoxPH``'s), 0
+        strictly after the last baseline time, where ``Hf`` is flat."""
         x, eta, var, H0, h0 = self._H_parts(x, Z, group, marginal, stratum)
         s1 = np.asarray(eta * H0, dtype=float)
         s0 = np.asarray(eta * (H0 - h0), dtype=float)

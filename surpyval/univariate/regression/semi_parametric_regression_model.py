@@ -60,6 +60,26 @@ if TYPE_CHECKING:
     import pandas as pd
 
 
+def hazard_steps(
+    bx: npt.ArrayLike, h0: npt.ArrayLike
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """
+    The baseline times ``bx`` and hazard increments ``h0`` (one per time,
+    on the last axis) that ``hf`` reads, with a zero increment appended at
+    the next float after the last time. A time strictly after the last
+    baseline time therefore reads 0, where ``Hf`` is flat: the fit adds no
+    hazard where it has no data (#1623). At the last time itself it is
+    still that time's increment. A nan baseline (a missing stratum) stays
+    nan.
+    """
+    bx = onp.asarray(bx, dtype=float)
+    h0 = onp.asarray(h0, dtype=float)
+    after = onp.nextafter(bx[-1:], onp.inf)
+    return onp.append(bx, after), onp.concatenate(
+        [h0, 0.0 * h0[..., -1:]], axis=-1
+    )
+
+
 class SemiParametricRegressionModel(
     AtCovariatesMixin,
     PenalisedModelMixin,
@@ -1011,8 +1031,11 @@ class SemiParametricRegressionModel(
         increment at the latest baseline time at or before ``x``, times
         ``phi(Z)``. It is a step size, not a smooth hazard rate; the
         baseline times ``self.x`` include the censoring times, where the
-        increment is 0. ``Z`` is one row (used for every ``x``) or one row
-        per ``x``, paired in the order given.
+        increment is 0. Strictly after the last baseline time (of the
+        stratum) it is 0: ``Hf`` is flat there, so the fit adds no hazard
+        where it has no data, whether the last observation is a failure
+        or a censoring (#1623). ``Z`` is one row (used for every ``x``)
+        or one row per ``x``, paired in the order given.
         With ``grid=True`` every time is evaluated for every row of ``Z``
         (a survival curve per subject, lifelines'
         ``predict_survival_function``): the result has shape ``(len(Z),) +
@@ -1021,6 +1044,7 @@ class SemiParametricRegressionModel(
         one) are refused (#488).
         """
         bx, bh0, _ = self._baseline_arrays(stratum)
+        bx, bh0 = hazard_steps(bx, bh0)
         return self._scaled_step(bh0, bx, x, Z, grid)
 
     @keeps_query_shape

@@ -707,6 +707,13 @@ def _build(name):
         ),
         "bayesian_renewal": _bayesian_renewal,
         "bayesian_mixture_cure": _bayesian_mixture_cure,
+        "bayesian_zero_inflated": _bayesian_zero_inflated,
+        "bayesian_royston_parmar": lambda: (
+            surpyval.RoystonParmar.fit_bayes(
+                Weibull.random(60, 10.0, 2.0, random_state=1), df=2
+            )
+        ),
+        "bayesian_frailty": _bayesian_frailty,
         "bayesian_process": lambda: GammaProcess.fit_bayes(
             *_process_data(1, monotone=True), threshold=15.0
         ),
@@ -842,6 +849,9 @@ CASES = [
     "bayesian_cause_specific",
     "bayesian_renewal",
     "bayesian_mixture_cure",
+    "bayesian_zero_inflated",
+    "bayesian_royston_parmar",
+    "bayesian_frailty",
     "bayesian_process",
     "bayesian_competing_risks",
     "bayesian_multistate",
@@ -870,6 +880,25 @@ def _bayesian_mixture_cure():
     x = np.where(cured, 40.0, np.minimum(life, 40.0))
     c = np.where(cured | (life > 40.0), 1, 0)
     return surpyval.MixtureCure(Weibull).fit_bayes(x, Z, c)
+
+
+def _bayesian_zero_inflated():
+    """The Bayesian zero-inflated Weibull fit of 80 units with one binary
+    covariate, failures at time 0 in both groups."""
+    Z = np.tile([0.0, 1.0], 40)[:, None]
+    x = Weibull.random(80, 10.0, 1.5, random_state=2)
+    x[:6] = 0.0
+    return surpyval.ZeroInflated(Weibull).fit_bayes(x, Z)
+
+
+def _bayesian_frailty():
+    """The Bayesian gamma-frailty Weibull fit of 20 groups of 4 with one
+    binary covariate."""
+    rng = np.random.default_rng(1)
+    groups = np.repeat(np.arange(20), 4)
+    Z = rng.binomial(1, 0.5, size=(80, 1)).astype(float)
+    x = Weibull.random(80, 10.0, 2.0, random_state=3)
+    return surpyval.WeibullFrailty.fit_bayes(x, Z=Z, groups=groups)
 
 
 def _bayesian_result():

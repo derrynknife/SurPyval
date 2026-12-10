@@ -11,7 +11,10 @@ convention, documented and the same for all of the model's functions:
   ``STARTS_AT_ZERO``);
 - after the last time it either holds its value at the last time (the
   single-event estimates, ``"hold"``) or is NaN (the recurrent mean
-  cumulative functions, ``"nan"``; see "Recurrent Event Analysis").
+  cumulative functions, ``"nan"``; see "Recurrent Event Analysis");
+- a step-baseline Cox model's ``hf`` (``HF_ZERO_AFTER``), the baseline's
+  increment, is 0 strictly after the last time, where ``Hf`` is flat
+  (#1623).
 
 ``RULES`` gives each data-bounded case its convention. A case that behaves
 as data-bounded -- its curve changes within the data but is exactly flat,
@@ -101,6 +104,20 @@ NOT_DATA_BOUNDED = {
     "plateau, 1 - lfp_p(z), to the last bit there and beyond; within the "
     "data (20, 30, 40) it still moves",
 }
+# The step-baseline Cox models, whose hf is the baseline increment: 0
+# strictly after the last time, where Hf is flat (the fit adds no hazard
+# where it has no data, #1623), whatever the last observation was.
+HF_ZERO_AFTER = frozenset(
+    {
+        "CoxPH",
+        "CoxPH[strata]",
+        "CoxFrailty",
+        "CoxFrailty[inverse_gaussian]",
+        "CoxFrailty[positive_stable]",
+        "CoxMixedEffects",
+        "CompetingRisksProportionalHazards[Cox]",
+    }
+)
 START = {"sf": 1.0, "ff": 0.0, "Hf": 0.0, "cif": 0.0, "mcf": 0.0}
 # Estimates whose hazard acts from time 0, not only at the event times: an
 # additive hazards model's covariate effect is a constant added hazard, so
@@ -199,6 +216,10 @@ def test_outside_the_data(case):
             assert np.all(v[1:] == v[0]), f"{label} after the data: {v}"
         else:
             assert np.all(np.isnan(v[1:])), f"{label} after the data: {v}"
+    if case.name in HF_ZERO_AFTER:
+        h = _values(case, model, "hf", after, None)
+        assert not np.isnan(h[0]), f"hf at the last time: {h[0]}"
+        assert np.all(h[1:] == 0), f"hf after the data: {h}"
 
 
 def _looks_data_bounded(case):
@@ -246,6 +267,11 @@ def test_data_bounded_cases_are_listed():
         "these behave as data-bounded estimates: give each its rule in "
         f"RULES: {unlisted}"
     )
+
+
+def test_hf_zero_after_entries_are_held():
+    stale = HF_ZERO_AFTER - {k for k, v in RULES.items() if v == "hold"}
+    assert not stale, f"not held cases in RULES (remove them): {stale}"
 
 
 def test_not_data_bounded_entries_are_cases():

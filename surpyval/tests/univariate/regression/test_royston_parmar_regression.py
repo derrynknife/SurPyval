@@ -379,3 +379,38 @@ def test_issue_1602_royston_parmar_regression_checks_x_and_Z():
         sp.RoystonParmarPH.fit(bad, Z)
     with pytest.raises(ValueError, match="'Z' must have one row"):
         sp.RoystonParmarPH.fit(x, Z[:-1])
+
+
+def test_the_baselines_log_ff_where_the_cumulative_hazard_underflows():
+    """Where ``exp(eta)`` is too small for a double, ``log F`` is
+    ``eta``; the formula gave ``log(0) = -inf`` there. A proportional
+    hazards model built on it then took the cumulative hazard of a unit
+    with a large covariate effect to be 0 (its survival 1) although it
+    is ``exp(eta + beta'z)``, and a search over the parameters could
+    run off to where that made the likelihood look best."""
+    from surpyval.univariate.regression.royston_parmar_regression import (
+        SplineBaseline,
+    )
+
+    baseline = SplineBaseline([0.0, 2.0], "hazard")
+    x = np.array([1.5, 3.0])
+    for intercept in (-800.0, -2000.0):
+        eta = intercept + 1.5 * np.log(x)
+        np.testing.assert_allclose(
+            baseline.log_ff(x, intercept, 1.5), eta, rtol=1e-15
+        )
+    # unchanged where the cumulative hazard is a double: the same
+    # formula as before, to the last bit
+    for intercept in (-699.0, -30.0, 0.5, 3.0):
+        H = np.exp(intercept + 1.5 * np.log(x))
+        want = np.where(
+            H < 0.6931, np.log(-np.expm1(-H)), np.log1p(-np.exp(-H))
+        )
+        np.testing.assert_array_equal(baseline.log_ff(x, intercept, 1.5), want)
+    # the proportional hazards model on it: a baseline cumulative hazard
+    # of exp(-745) times exp(1445) is exp(700), not 0
+    fitter = sp.PH(baseline)
+    log_sf = fitter.log_sf(
+        np.array([1.0]), np.array([[1.0]]), -745.0, 1.5, 1445.0
+    )
+    np.testing.assert_allclose(log_sf, -np.exp(700.0), rtol=1e-12)

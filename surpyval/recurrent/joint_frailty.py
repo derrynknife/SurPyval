@@ -69,6 +69,7 @@ from surpyval.univariate.regression._aliasing import (
 )
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
@@ -1005,6 +1006,19 @@ def _boundary_p(statistic: float) -> float:
 
 
 @singleton_fitter
+@refuses_fit_bayes(
+    "JointFrailty",
+    (
+        "its likelihood integrates every unit's random effects (by "
+        "quadrature or Laplace's approximation), and a normal approximation "
+        "of the posterior of the variance components on top of that is not "
+        "one the Bayesian engines check"
+    ),
+    "Use fit and its bounds. The Bayesian fits of its two halves "
+    "are WeibullFrailty.fit_bayes (a shared frailty on the terminal "
+    "event alone) and the recurrent models' own "
+    "(CrowAMSAA.fit_bayes, ProportionalIntensityNHPP.fit_bayes).",
+)
 class JointFrailty(FitterRepr):
     """
     The joint frailty model of recurrent events and a terminal event
