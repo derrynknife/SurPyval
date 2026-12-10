@@ -17,7 +17,7 @@ from scipy.stats import chi2
 import surpyval as sp
 from surpyval._likelihood_ratio import engine
 from surpyval._likelihood_ratio.profile import profile_bounds
-from surpyval._likelihood_ratio.search import critical_value
+from surpyval._likelihood_ratio.search import _LRCoord, critical_value
 from surpyval.tests._helpers import fresh_conformance_fit
 from surpyval.univariate.regression._likelihood_ratio import (
     LikelihoodRegion,
@@ -286,3 +286,18 @@ def test_a_level_stretch_that_turns_up_is_crossed():
         warnings.simplefilter("ignore")
         lower = model.param_cb("beta", alpha_ci=1e-10, method="lr")[0]
     assert 0.0015 < lower < 0.0016
+
+
+def test_a_last_point_on_the_edge_is_the_edge():
+    # The walk's last point below crit is the end of the coordinate
+    # itself, where the deviance solved off the path is above crit (a
+    # Gamma[offset]'s offset at its first failure): there is no distance
+    # left to solve the crossing in, and the side is the edge, unsettled.
+    coord = _LRCoord(0.0, None)
+    w_end = coord.ends[1]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = engine.LikelihoodRatioSearches._lr_beyond_steps(
+            coord, lambda w: 10.0, w_end, w_end, 1.0, 3.84, False
+        )
+    assert got == (np.inf, False)

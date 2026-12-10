@@ -1141,6 +1141,8 @@ class LikelihoodRatioSearches:
         d_end = deviance(w_end)
         if not (d_end >= crit and (infinite_above or np.isfinite(d_end))):
             return edge, bool(d_end < crit or not infinite_above)
+        if w == w_end:
+            return edge, False
 
         def out(t: float) -> float:
             return w + direction * float(np.exp(t))
