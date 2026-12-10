@@ -2083,7 +2083,7 @@ class TVCEvaluationMixin:
         from ._likelihood_ratio import cb_tvc_lr, lr_search
         from .tvc_path import CovariatePath
 
-        method = bound_method(method)
+        method = bound_method(self, "cb_tvc", method)
         lr = method == "lr"
         self._check_inference()
         check_option(

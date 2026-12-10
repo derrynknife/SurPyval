@@ -5586,6 +5586,22 @@ _REMAINING_FAULTS = dict.fromkeys(
     (Bound("remaining_faults_cb", point="remaining_faults"),),
 )
 
+# Crow's exact bounds on the demonstrated MTBF (and the intensity): at
+# the end of the test only, t = 60 for every item of ``recurrent_data``
+# (a time-terminated test). They do not close onto the estimate as
+# alpha_ci -> 1.
+_CROW_EXACT = tuple(
+    Bound(
+        name,
+        point=point,
+        kwargs={"method": "exact"},
+        query=(60.0,),
+        wald=False,
+        label=f"{name}[exact]",
+    )
+    for name, point in (("mtbf_cb", "mtbf"), ("iif_cb", "iif"))
+)
+
 
 # Jelinski-Moranda: likelihood-ratio sets (of a whole number, for N);
 # Wald and bootstrap bounds are refused with the reason.
@@ -5714,10 +5730,21 @@ def _bounds(case):
             Bound("cb", on=("ff",), label="cb[ff]"),
         )
         + _BIVARIATE_NP_BOOT,
-        # The Prentice-Cai and Lin-Ying estimates: the bootstrap only
-        # (their Wald bound is refused, naming it)
-        "Dabrowska[prentice-cai]": _BIVARIATE_NP_BOOT,
-        "Dabrowska[lin-ying]": _BIVARIATE_NP_BOOT,
+        # The Prentice-Cai and Lin-Ying estimates: the bootstrap (their
+        # default) and the Wald bound from their influence functions
+        **{
+            name: (
+                Bound("cb", on=("sf",), kwargs={"method": "wald"}),
+                Bound(
+                    "cb",
+                    on=("ff",),
+                    kwargs={"method": "wald"},
+                    label="cb[ff]",
+                ),
+            )
+            + _BIVARIATE_NP_BOOT
+            for name in ("Dabrowska[prentice-cai]", "Dabrowska[lin-ying]")
+        },
         "BayesianRegression": _BAYES_REGRESSION_BOUNDS,
         "BayesianCox": _BAYES_COX_BOUNDS,
         "BayesianMixtureCure": _BAYES_REGRESSION_BOUNDS,
@@ -6067,6 +6094,7 @@ def _bounds(case):
             Bound("cif_cb", point="cif", per_cause=True),
             Bound("iif_cb", point="iif", per_cause=True),
             Bound("mtbf_cb", point="mtbf", per_cause=True),
+            *(replace(b, per_cause=True) for b in _CROW_EXACT),
             Bound("total_cif_cb", point="total_cif"),
             Bound("total_iif_cb", point="total_iif"),
             Bound("total_mtbf_cb", point="total_mtbf"),
@@ -6317,6 +6345,7 @@ def _bounds(case):
             _PARAM_CB,
             # (the faults left, for the processes with a finite number)
             *_REMAINING_FAULTS.get(case.name, ()),
+            *(_CROW_EXACT if case.name == "CrowAMSAA" else ()),
         )
     if cls == "ProportionalIntensityModel":
         return (
