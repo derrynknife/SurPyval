@@ -1032,6 +1032,12 @@ class LikelihoodRatioSearches:
         reached = [w_hat, 0.0]
         w_end = coord.ends[1] if direction > 0 else coord.ends[0]
 
+        def apart(w: float) -> float:
+            # The profile deviance solved apart from the walk's path (whose
+            # points seed the band's searches), beyond its last step
+            nll = self._profile_neg_ll(idx, coord.from_u(w))
+            return 2.0 * (nll - nll_hat)
+
         # The fit's own deviance: 0, but where the fit is not the maximum
         # the deviance there from the supremum (``_lr_reference_nll``)
         d_hat = self._lr_reference_deviance()
@@ -1069,7 +1075,16 @@ class LikelihoodRatioSearches:
         elif status in ("root", "stop"):
             value = coord.from_u(w)
         elif status == "edge":
-            value = float(coord.edge(direction))
+            # Reached the end of the coordinate below crit, or levelled
+            # off below it on the way: the edge. A finite deviance at the
+            # end at or above crit contradicts a levelling off (a profile
+            # flat for three steps that turns up later, the one shape the
+            # walk misreads, ``_lr_walk``: a WeibullAH's 1e-10 lower bound
+            # on its shape, flat at 16.2 from 0.5 to 0.05 and 51.5 at
+            # 0.001), and the crossing beyond the last point is solved.
+            value, _ = self._lr_beyond_steps(
+                coord, apart, reached[0], w_end, direction, crit, False
+            )
         elif self._lr_limit_inside(idx, crit, direction, nll_hat):
             # The walk lost the profile along the valley to a limit of the
             # family at the edge of this parameter's space, and that limit
@@ -1077,7 +1092,7 @@ class LikelihoodRatioSearches:
             value = float(coord.edge(direction))
         elif status == "steps":
             value, settled = self._lr_beyond_steps(
-                coord, deviance, float(w), w_end, direction, crit
+                coord, apart, float(w), w_end, direction, crit, True
             )
             if not settled:
                 self.__dict__.setdefault("_lr_open", {})[key] = (
@@ -1103,14 +1118,17 @@ class LikelihoodRatioSearches:
         w_end: float,
         direction: Any,
         crit: float,
+        infinite_above: bool,
     ) -> tuple[float, bool]:
         """A side whose walk is still below ``crit`` at its last point
         ``w`` (``"steps"``): the deviance at the end of the coordinate,
         ``w_end``, decides, an infinite one counting as above ``crit`` as
-        in the walk. At ``crit`` or above there, the crossing between
-        ``w`` and the edge, solved in the log of the distance out from
-        ``w`` (the bracket can span hundreds of orders of magnitude) and
-        checked as the walk checks its roots (``_lr_steady``); below it,
+        in the walk where ``infinite_above`` (else as no evidence, the
+        edge: a side that levelled off). At ``crit`` or above there, the
+        crossing between ``w`` and the edge, solved in the log of the
+        distance out from ``w`` (the bracket can span hundreds of orders
+        of magnitude) and checked as the walk checks its roots
+        (``_lr_steady``); below it,
         the edge. Otherwise (not solved there, or a crossing in noise) the
         edge too, not settled: the caller marks the side open. Returns the
         side, as the parameter, and whether it is settled."""
@@ -1120,9 +1138,9 @@ class LikelihoodRatioSearches:
             d = deviance(v)
             return (_LR_UNREACHABLE if d == np.inf else d) - crit
 
-        at_end = above(w_end)
-        if at_end < 0:
-            return edge, True
+        d_end = deviance(w_end)
+        if not (d_end >= crit and (infinite_above or np.isfinite(d_end))):
+            return edge, bool(d_end < crit or not infinite_above)
 
         def out(t: float) -> float:
             return w + direction * float(np.exp(t))
