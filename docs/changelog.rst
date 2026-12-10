@@ -312,6 +312,11 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``hf`` and ``df`` of the semi-parametric ``ProportionalOdds`` fit are 0
+  strictly after the last baseline time, where ``Hf`` is flat, as a Cox
+  fit's ``hf`` (#1623). They held the last jump for ever after the data
+  when the last observation was a failure. At the last time they are
+  still that time's jump (#1628).
 - The conventions (:doc:`Conventions`, :doc:`Data Model`) say where a
   count ``n`` of 0 is allowed: where a fitter documents it, as the count
   of an outcome seen no times (``Bernoulli``, ``FixedEventProbability``,

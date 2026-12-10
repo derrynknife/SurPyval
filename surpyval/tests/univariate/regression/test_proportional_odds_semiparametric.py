@@ -470,3 +470,42 @@ def test_760_the_fit_does_not_depend_on_the_row_order():
     np.testing.assert_array_equal(a.standard_errors(), b.standard_errors())
     np.testing.assert_array_equal(a.G0, b.G0)
     assert a.log_likelihood == b.log_likelihood
+
+
+def _issue_1628_data():
+    rng = np.random.default_rng(0)
+    Z = rng.normal(size=(50, 1))
+    x = rng.weibull(1.5, 50) * 10 * np.exp(-0.5 * Z[:, 0])
+    return x, Z
+
+
+def test_issue_1628_hf_is_zero_after_a_last_failure():
+    # hf held the last jump for ever after the data, while Hf is flat.
+    x, Z = _issue_1628_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        m = sp.ProportionalOdds.fit(x, Z)
+    last = x.max()
+    after = [np.nextafter(last, np.inf), last + 1, 100.0]
+    np.testing.assert_array_equal(m.hf(after, [0.0]), 0.0)
+    np.testing.assert_array_equal(m.df(after, [0.0]), 0.0)
+    np.testing.assert_array_equal(m.hf(after, [[0.0], [1.0]], grid=True), 0.0)
+    np.testing.assert_array_equal(m.Hf(after, [0.0]), m.Hf(last, [0.0]))
+    # At the last time hf is still the jump of Hf there.
+    H = m.Hf([m.x[-2], last], [0.0])
+    assert m.hf(last, [0.0]) == pytest.approx(H[1] - H[0])
+    assert m.hf(last, [0.0]) > 0
+    assert m.df(last, [0.0]) == pytest.approx(
+        m.sf(m.x[-2], [0.0]) - m.sf(last, [0.0])
+    )
+    assert np.isnan(m.hf(np.nan, [0.0]))
+
+
+def test_issue_1628_hf_is_zero_after_a_last_censoring():
+    x, Z = _issue_1628_data()
+    c = (x > 12).astype(int)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        m = sp.ProportionalOdds.fit(np.minimum(x, 12), Z, c=c)
+    np.testing.assert_array_equal(m.hf([12.5, 100.0], [0.0]), 0.0)
+    np.testing.assert_array_equal(m.df([12.5, 100.0], [0.0]), 0.0)
