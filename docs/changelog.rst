@@ -150,6 +150,22 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``ParametricPanelMultiState.fit`` and
+  ``ParametricPanelMultiStateRegression.fit`` (and their
+  ``fit_from_df``), on either clock, warn when a transition has fewer
+  than 15 observed moves (a unit seen in its first state at one visit
+  and in its second at the next), naming each such transition with its
+  count. In simulation the 95% Wald bounds on such a transition's
+  parameters covered 0.74 to 0.90 of the time, against 0.92 to 0.96 from
+  15 moves up (``scripts/studies/panel_multistate_wald_moves.py``). The
+  model has no likelihood-ratio or bootstrap bound yet, so the warning
+  says to refit to resampled units, or to add units or follow-up.
+- On the reset clock with a way back, the check after the fit of what
+  ``max_moves`` leaves out (``truncation_errors``) works out each hazard
+  as it is asked for, instead of recording every request first: the
+  same values, bit for bit, and the peak of a fit's memory at 500 units
+  down from 4.8 GB to 1.5 GB.
+
 - ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``
   on the reset clock are several times faster and lighter, with the same
   results to rounding: a hazard is worked out once at each distinct time
@@ -246,6 +262,17 @@ v0.33 (unreleased)
   limited-failure model and by ``cs_cb`` where no bound is searched
   for; each returned its bounds (infinite, or the estimate) without
   reading it.
+
+**Maintenance.**
+
+- A calibration study of the panel multi-state model with a way back
+  that fits a hosted runner and is in the release run again
+  (``test_coverage_multistate_panel_cycles_identified.py``, #1599): 600
+  units, so that every transition is identified (ill to dead about 24
+  observed moves a replicate), 60 replicates, checks on the log scale of
+  the parameters. The first study (``N = 150``) stays out of the release
+  run, run by hand, and is recorded as failed: ill to dead had 2 to 13
+  observed moves a replicate and is not identified there.
 
 v0.32 (6 December 2026)
 -----------------------

@@ -38,9 +38,10 @@ TRUNCATION_TOL = 1e-8
 #: state at one visit and in its second at the next) without a warning
 #: that its Wald bounds are unreliable. Set from the study
 #: ``scripts/studies/panel_multistate_wald_moves.py`` (DECISIONS.md,
-#: 9 Dec 2026): below it the 95% Wald bounds on the log of a
-#: transition's parameters covered less than 90% of the time.
-FEW_MOVES = 0
+#: 10 Dec 2026): on both clocks, the 95% Wald bounds on the log of a
+#: transition's parameters covered 0.74 to 0.90 below 15 observed moves
+#: and 0.92 to 0.96 from 15 up.
+FEW_MOVES = 15
 
 
 def _check_truncation_options(max_moves: Any, truncation_tol: Any) -> None:
@@ -467,7 +468,7 @@ class _PanelFit:
         names = tm.transition_names()
         listed = ", ".join(f"{names[k]} {counts[k]}" for k in few)
         warnings.warn(
-            f"{few.size} of the {counts.size} transitions have fewer than "
+            f"{few.size} of the {counts.size} transitions had fewer than "
             f"{FEW_MOVES} observed moves (a unit seen in the first state "
             f"at one visit and in the second at the next): {listed}. "
             "Their parameters' standard errors and the Wald bounds built "
@@ -617,6 +618,12 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
     most ``max_moves`` moves (default 3) are counted, what the others
     would add checked gap by gap at the estimate (``truncation_errors``)
     with a warning where it is above ``truncation_tol``.
+
+    A transition with fewer than 15 observed moves (a unit seen in its
+    first state at one visit and in its second at the next) is named in
+    a warning: in simulation the 95% Wald bounds on its parameters
+    covered under 90% of the time below that, and this model has no
+    likelihood-ratio or bootstrap bound yet.
 
     Every transition is fitted at once (BFGS on the log of positive
     parameters, from each distribution fitted to the exponential of a
@@ -916,6 +923,9 @@ class ParametricPanelMultiStateRegression(
     way back, up to ``max_moves`` moves between two visits), each gap's
     hazards those of its covariates. With ``ExponentialPH`` regressions
     both are ``PanelMultiStateRegression``'s fit.
+
+    A transition with fewer than 15 observed moves is named in a warning,
+    as for :class:`ParametricPanelMultiState`.
 
     Every transition is fitted at once (BFGS on central differences, each
     coefficient searched in its covariate's units, and a Newton step at

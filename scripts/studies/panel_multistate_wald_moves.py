@@ -41,7 +41,28 @@ by the rule.
 
 About 1.5 hours on two cores.
 
-Results: (filled in after the run)
+Results (run 10 Dec 2026). The 95% log-scale Wald coverage, scale and
+shape, by bin of observed moves (count of transition-replicates):
+
+=========  =============  =============  =============  =============
+bin        reset: n       reset: cover   forward: n     forward: cover
+=========  =============  =============  =============  =============
+[0, 5)     314            0.736, 0.748   291            0.784, 0.777
+[5, 10)    280            0.807, 0.836   288            0.868, 0.858
+[10, 15)   182            0.896, 0.901   184            0.880, 0.913
+[15, 20)   145            0.924, 0.924   131            0.947, 0.954
+[20, 30)   149            0.933, 0.953   163            0.933, 0.957
+[30, 50)   229            0.939, 0.921   226            0.956, 0.947
+[50, inf)  201            0.940, 0.930   217            0.940, 0.945
+=========  =============  =============  =============  =============
+
+Runaway fits: 8.3% (reset) and 5.8% (forward) below 5 moves, at most
+1.6% in [5, 15), none from 15 up but one bin of 0.7%. By the rule the
+threshold is 15 on each clock (the bin [10, 15) covers 0.896 and 0.880
+for the scale), so ``FEW_MOVES = 15``. The standard error over the
+spread of the log estimates is in the hundreds for transitions of 2 to
+5 moves on average (healthy -> dead at 15 and 30 units) and 0.54 to 1.27
+from about 10 up.
 """
 
 import sys

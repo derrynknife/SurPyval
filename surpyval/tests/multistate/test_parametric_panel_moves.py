@@ -68,7 +68,7 @@ def test_the_warning_names_each_transition_with_few_moves(monkeypatch):
     assert len(found) == 1
     text = found[0]
     assert text.startswith(
-        "3 of the 4 transitions have fewer than 2 observed moves"
+        "3 of the 4 transitions had fewer than 2 observed moves"
     )
     assert "healthy -> dead 1, ill -> healthy 1, ill -> dead 1." in text
     assert "healthy -> ill" not in text
@@ -89,7 +89,7 @@ def test_the_default_threshold_warns_on_these_few_moves():
     _, found = _warnings_of(_fit)
     assert len(found) == 1
     assert found[0].startswith(
-        f"4 of the 4 transitions have fewer than {pp.FEW_MOVES} observed"
+        f"4 of the 4 transitions had fewer than {pp.FEW_MOVES} observed"
     )
 
 
@@ -128,16 +128,24 @@ def test_the_regression_and_fit_from_df_warn_alike(monkeypatch):
 
 @pytest.mark.parametrize("clock", ["forward", "reset"])
 def test_both_clocks_warn(monkeypatch, clock):
+    # (a progressive model, so that the reset clock's fit is quick)
+    tm = TransitionMatrix(
+        [("healthy", "ill"), ("healthy", "dead"), ("ill", "dead")]
+    )
+    d = dict(
+        x=[0, 1, 2, 0, 1, 2, 3, 0, 1, 2],
+        s=["healthy", "ill", "dead", "healthy", "healthy", "ill", "ill",
+           "healthy", "dead", "dead"],
+        i=[1, 1, 1, 2, 2, 2, 2, 3, 3, 3],
+    )  # fmt: skip
+    d["x"], d["s"], d["i"] = d["x"][:9], d["s"][:9], d["i"][:9]
     monkeypatch.setattr(pp, "FEW_MOVES", 2)
     _, found = _warnings_of(
         lambda: ParametricPanelMultiState.fit(
-            X,
-            S,
-            I,
-            transitions=TM,
-            dist=Exponential,
-            censored=CENSORED,
-            clock=clock,
+            transitions=tm, dist=Exponential, clock=clock, **d
         )
     )
+    # healthy -> ill 2, healthy -> dead 1, ill -> dead 1
     assert len(found) == 1
+    assert "2 of the 3 transitions" in found[0]
+    assert "healthy -> dead 1, ill -> dead 1." in found[0]
