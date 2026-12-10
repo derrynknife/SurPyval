@@ -64,6 +64,13 @@ Lowest, the Normal's 10% quantile, 0.936 (1.0 point and 1.9 standard
 errors below); highest, the Weibull type II's lower B10 bound, 0.973 (2.3
 points and 3.3 standard errors above, inside the slack). On four cores
 the run took 11.4 minutes, the three Lawless studies about seven each.
+
+The independent review's fixes to Lawless's code (each tail of the
+conditional law integrated on its own, bounded brackets, ``sf`` and
+``Hf`` formed from ``log Hf``) came after this run; the four Weibull and
+Gumbel studies were run again with the same seeds and gave every cell
+the same coverage to the replicate: the fixes are of tails and edges
+these cells do not reach.
 """
 
 import numpy as np
