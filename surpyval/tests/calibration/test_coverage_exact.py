@@ -55,7 +55,8 @@ MODULES = (
     "surpyval/univariate/parametric/_lawless.py",
     "surpyval/univariate/parametric/parametric.py",
     "surpyval/univariate/parametric/distributions/",
-    "surpyval/recurrent/parametric/parametric_recurrence.py",
+    "surpyval/univariate/parametric/discrete_fitter.py",
+    "surpyval/recurrent/parametric/",
     "surpyval/recurrent/inference.py",
 )
 

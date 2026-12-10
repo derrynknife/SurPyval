@@ -22,6 +22,12 @@ v0.33 (unreleased)
   Garwood's interval for a
   time-terminated test, chi-square on ``2N`` for a failure-terminated
   one; a mix of the two refuses.
+- ``method="exact"`` on a ``Weibull`` with both parameters estimated
+  and on a ``Gumbel``, complete or type II censored data (#1639, part 3):
+  Lawless's conditional intervals, exact given the ancillaries, by a
+  one-dimensional quadrature (about 0.1 s a bound); on ``param_cb``,
+  ``quantile_cb`` and ``cb`` on ``sf``, ``ff`` and ``Hf``. Type I and
+  other censoring refuse, as do the mean and the other functions.
 - ``method="exact"`` on the ``Uniform``, ``Normal`` and ``LogNormal``,
   complete data (#1639, part 2). The Uniform: the order-statistic pivots
   of its quantiles, Beta(1, n - 1) at its ends, on ``param_cb``, ``cb``

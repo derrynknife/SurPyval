@@ -218,6 +218,16 @@ def _univariate():
             },
         )
     )
+    # Complete data, on which the Weibull has Lawless's conditional
+    # (exact) intervals (#1639).
+    out.append(
+        continuous(
+            "Weibull",
+            case_name="Weibull[complete]",
+            fitters=(),
+            data=uni_exact_data,
+        )
+    )
     # Complete data, on which the LogNormal has its exact (t, chi-square
     # and noncentral t) intervals (#1639).
     out.append(
@@ -5249,11 +5259,20 @@ def _parametric_bounds(case):
 
 
 #: The univariate cases whose data have an exact interval (#1639).
-_EXACT_CASES = {"Exponential[complete]", "Uniform", "LogNormal[complete]"}
+_EXACT_CASES = {
+    "Exponential[complete]",
+    "Uniform",
+    "LogNormal[complete]",
+    "Weibull[complete]",
+}
 
 #: The two-parameter families, whose exact bounds are on the parameters,
 #: the quantiles and sf / ff / Hf (and the mean, but a LogNormal's).
-_EXACT_TWO = {"Uniform": True, "LogNormal[complete]": False}
+_EXACT_TWO = {
+    "Uniform": True,
+    "LogNormal[complete]": False,
+    "Weibull[complete]": False,
+}
 
 
 def _exact_bounds(case):
@@ -5263,6 +5282,9 @@ def _exact_bounds(case):
     -> 1 (the chi-square median is not the estimate), and ``df``, not
     monotone in the parameter, has none."""
     exact = {"kwargs": {"method": "exact"}, "wald": False}
+    if case.name == "Weibull[complete]":
+        # Lawless's: a one-dimensional quadrature per bound, 0.1 s
+        exact["slow"] = True
     if case.name in _EXACT_TWO:
         on = tuple(f for f in ("sf", "ff", "Hf") if f in case.functions)
         out = [
