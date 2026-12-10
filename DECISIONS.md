@@ -21,6 +21,12 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | #1584 to #1589 are documented, not corrected: the Uniform's likelihood-ratio bounds on its ends (an end's deviance is `n / (n - 1)` times a chi-square(2), so 95% covers 85%), its percentile bootstrap on its ends (inconsistent; Bickel and Freedman 1981), and four cases of the Wald bound: in a barely reached tail; where the function is stationary in the parameters; for a mean with a pole; on a Beta4's parameters (an end is regular only for a shape above 2; Smith 1985). The text is in the docstrings of `Uniform`, `Beta4`, `param_cb`, `cb`, `quantile_cb` and `mean_cb` and in "Where a textbook bound falls short" (Parametric SurPyval Modelling), and the studies' `SHORTFALL` entries are labelled "property of the method". Where the fix would be an exact interval, the text points to `method="lr"` and says one is planned (#1639). No family- or target-specific critical value, scale or second-order term is added. | maintainer | "I want the three bounds methods implemented if feasible and I want them implemented by text book definitions (including edge case management if necessary) regardless of whether they are calibrated." The verdicts on each issue (10 Dec 2026); #1642. | done |
 
+### Buckley-James's own variance as its Wald bound (10 Dec 2026, #1641 part a)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `BuckleyJamesModel.param_cb(method="wald")` is `coef +/- z se` with Buckley and James's (1979) variance as they defined it, R `rms::bj`'s `var`: `sigma^2 [sum_u w (Z - Zbar_u)(Z - Zbar_u)']^-1`, the sums over the uncensored rows, `sigma^2` their residuals' variance on `n_u - p - 1` degrees of freedom. Checked against `rms` 6.7.1 on the Rossi data at R's coefficients (1e-12). Counts are frequency weights, as in the fit. The bootstrap stays the default. Where the variance does not exist (`n_u <= p + 1`, or the uncensored rows' covariates not of full rank) the call refuses, naming the bootstrap; an aliased coefficient's bound is `nan`. `summary()` keeps `se(coef)` `nan`. | proposed | The maintainer's rule: every bound by its textbook definition, calibrated or not. Lai and Ying (1991) showed this variance is inconsistent, which the docstring and the docs say; its coverage is reported, not fixed. A default and a summary column carry a number a user reads without asking, so they stay with the bootstrap. | done |
+
 ### Correct answers first, speed-ups second (10 Dec 2026)
 
 | Decision | By | Reason | Status |

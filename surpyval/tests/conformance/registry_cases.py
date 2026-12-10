@@ -6239,12 +6239,20 @@ def _bounds(case):
         # test_options.NOT_SWEPT)
         return (_PARAM_CB,)
     if cls == "BuckleyJamesModel":
+        # The percentile bootstrap (the default) and Buckley and James's
+        # (1979) Wald bound.
         return (
             Bound(
                 "param_cb",
                 kind="coef",
                 kwargs=_BOOT,
                 wald=False,
+            ),
+            Bound(
+                "param_cb",
+                kind="coef",
+                kwargs={"method": "wald"},
+                label="param_cb[wald]",
             ),
         )
 
