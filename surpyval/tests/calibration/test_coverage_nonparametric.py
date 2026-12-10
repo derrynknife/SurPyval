@@ -254,6 +254,9 @@ def test_band_coverage(method):
 def test_one_sided_band_coverage(method):
     # #1640: the design fixed before its first run; 500 samples, seeds 211
     # (Hall-Wellner) and 212 (equal precision), slack 0.015 as above.
+    # The equal precision case is run by hand (BY_HAND in
+    # .github/calibration_plan.py): 0.9160 on 10 Dec 2026 (4 h 51 min),
+    # passed; Hall-Wellner 0.9620 in its group.
     rng = np.random.default_rng(212 if method == "nair" else 211)
     reps = 500
     hits = np.empty(reps, dtype=bool)

@@ -658,8 +658,9 @@ v0.33 (unreleased)
 - The coverage study of the one-sided equal precision band
   (``test_coverage_nonparametric.py::test_one_sided_band_coverage[nair]``)
   is not in the release run: each of its 500 samples finds its own
-  range's critical value, 2 to 4 minutes each, so the study takes 20 to
-  35 hours, past a hosted runner's six hours a job. It is run by hand
+  range's critical value, so the study takes about 5 hours (4 h 51 min
+  by hand; coverage 0.9160, passed), too close to a hosted runner's six
+  hours a job to hold its margin. It is run by hand
   (``.github/calibration_plan.py``'s ``BY_HAND``) until the critical
   value is faster (#1677). The same cost reaches users: an equal
   precision band takes 1 to 2.5 minutes a call two-sided and 2 to 4

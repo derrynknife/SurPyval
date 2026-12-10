@@ -838,11 +838,12 @@ def _file(test: str) -> str:
 #: release run, twice) and one at a time would take about two days, past
 #: GitHub's six hours for a job.
 #: The coverage of the one-sided equal precision band (#1640): each of its
-#: 500 samples finds its own range's critical value, 135 to 255 s each
-#: (8 to 11 evaluations of the one-sided probability at 7 to 11 s and 19
-#: to 21 of the two-sided at 3 to 7 s, for the bracket; 10 Dec 2026), so
-#: about 20 to 35 hours, past GitHub's six hours for a job. Back in a group
-#: when the speed-up of #1677 lands. A node id here is deselected from its
+#: 500 samples finds its own range's critical value (8 to 11 evaluations
+#: of the one-sided probability, and 19 to 21 of the two-sided for the
+#: bracket), so the study took 4 h 51 min by hand (10 Dec 2026, one
+#: worker of a shared four-core machine; coverage 0.9160, passed). A job
+#: of about twice that is past GitHub's six hours. Back in a group when
+#: the speed-up of #1677 lands. A node id here is deselected from its
 #: file's group.
 BY_HAND: tuple[str, ...] = (
     _c("test_coverage_multistate_panel_cycles.py"),
