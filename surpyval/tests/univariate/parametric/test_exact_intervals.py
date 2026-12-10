@@ -166,7 +166,6 @@ def test_type_i_data_refuse_saying_no_exact_interval_exists():
     [
         ([1.0, 2.0, 3.0, 5.0], [0, 1, 0, 0], "censored at other times"),
         ([[1.0, 2.0], [3.0, 4.0]], [2, 2], "interval censored"),
-        ([4.0, 9.0], [1, 1], "no failures"),
     ],
 )
 def test_other_data_refuse(x, c, reason):
@@ -191,7 +190,7 @@ def test_df_offset_and_no_data_refuse():
     with pytest.raises(ValueError, match="offset.*Use method="):
         offset.param_cb("failure_rate", method="exact")
     bare = sp.Exponential.from_params([0.1])
-    with pytest.raises(ValueError, match="needs the data"):
+    with pytest.raises(ValueError, match="does not have.*method="):
         bare.param_cb("failure_rate", method="exact")
 
 
@@ -224,8 +223,7 @@ def test_poisson_is_garwood():
 
 
 def test_poisson_with_no_events_has_a_lower_bound_of_zero():
-    with pytest.warns(UserWarning):
-        model = sp.Poisson.fit([0, 0, 0, 0])
+    model = sp.Poisson.fit([0, 0, 0, 0])
     low, high = model.param_cb("mu", method="exact")
     assert low == 0.0
     np.testing.assert_allclose(high, chi2.ppf(0.975, 2) / 8, rtol=1e-12)

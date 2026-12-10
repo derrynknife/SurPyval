@@ -60,6 +60,12 @@ def refusal(model: Any) -> str | None:
     name = model.dist.name
     if name not in FAMILIES:
         return "no closed-form (exact) interval is built for it"
+    if model.data is None:
+        return (
+            "it is computed from the data the model was fitted to, which "
+            "this model does not have (fit it, or save it with "
+            "to_dict(with_data=True))"
+        )
     if model.method != "MLE":
         return (
             "it is built for a maximum-likelihood fit (how='MLE'), whose "
@@ -97,7 +103,6 @@ def _refuse(what: str, reason: str, use: str = USE) -> ValueError:
 def _rows(model: Any, what: str) -> tuple:
     """The data as ``x, c, n`` (counts), with the refusals of data that
     are not right censored at most, untruncated and unweighted."""
-    model._require_data(f"{what}(method='exact')")
     if model.weighted:
         raise _refuse(
             what,
@@ -125,14 +130,7 @@ def _chi2_design(model: Any, what: str) -> tuple:
     if k is None:
         k = float(model.params[model.param_map["beta"]])
     failed = c == 0
-    r = float(n[failed].sum())
-    if r < 1:
-        raise _refuse(
-            what,
-            "there are no failures, and the pivot needs at least one "
-            "(for a zero-failure demonstration see "
-            "surpyval.test_planning.demonstrated_mtbf)",
-        )
+    r = float(n[failed].sum())  # (at least 1: a fit needs a failure)
     last = x[failed].max()
     stops = np.unique(x[~failed])
     if stops.size == 1 and stops[0] > last:

@@ -4931,7 +4931,9 @@ class Parametric(
         bound method ``name``."""
         from . import _exact
 
-        offered = ("wald", "lr", "bootstrap") if bootstrap else ("wald", "lr")
+        offered: tuple[str, ...] = ("wald", "lr")
+        if bootstrap:
+            offered += ("bootstrap",)
         if _exact.offers(self):
             offered += ("exact",)
         # (the alternative an 'exact' refusal names is one this fit has)

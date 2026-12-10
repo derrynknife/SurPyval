@@ -5,6 +5,22 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``method="exact"`` where the data give a pivot with a known law
+  (#1639, part 1). The ``Exponential``, the ``Rayleigh`` and a
+  ``Weibull`` fitted with its shape fixed (``fixed={"beta": b}``), on
+  complete or type II censored data: the chi-square interval on ``2r``
+  degrees of freedom (Epstein and Sobel 1953; Lawless 2003, §3.5). A
+  ``Poisson`` on complete counts: Garwood's interval. Each family is
+  ordered in its parameter, so ``param_cb``, ``cb`` (but on ``"df"``),
+  ``quantile_cb``, ``mean_cb``, ``mrl_cb``, ``rmst_cb`` and ``cs_cb``
+  all take it. Type I censored data refuse, saying no exact interval
+  exists and naming ``method="lr"`` and
+  ``test_planning.demonstrated_mtbf``; other censoring, truncation and
+  weights refuse, naming ``method="lr"`` (``"wald"`` for weights). An
+  ``HPP``'s ``param_cb``, ``iif_cb``, ``mtbf_cb`` and ``cif_cb`` (and an
+  HPP cause's of a ``CauseSpecificNHPP``): Garwood's interval for a
+  time-terminated test, chi-square on ``2N`` for a failure-terminated
+  one; a mix of the two refuses.
 - ``method='lr'`` on ``cb``, ``quantile_cb`` and ``median_cb`` of the
   non-parametric estimates: the empirical-likelihood interval (#1638).
   Thomas and Grunkemeier's for the Kaplan-Meier (R's
