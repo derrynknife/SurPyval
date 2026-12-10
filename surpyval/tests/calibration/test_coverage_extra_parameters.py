@@ -39,6 +39,13 @@ bounds on every parameter and on ``sf`` and ``qf`` at three true
 quantiles. On the edge the refits of the many samples whose estimate is
 on the edge are on it too, so the upper bound on ``lfp_p`` is 1 and the
 target there is ``1 - alpha_ci / 2``, as for the likelihood-ratio bound.
+
+The BCa study (``test_bca_coverage``, #1630): ``method="bca"`` on the
+designs whose percentile intervals fell outside the rule on 10 December
+2026 (``lfp_edge``, ``lognormal_lfp``; ``BCA_STUDIES``), with the same
+data seeds, bootstrap seeds, replicates, levels, bounds and rule, and
+1000 refits (``BCA_N_BOOT``, the textbook guidance for BCa; the first 200
+are the percentile study's). Fixed and committed before its first run.
 """
 
 import os
@@ -170,6 +177,14 @@ def test_likelihood_ratio_coverage_on_the_edge():
 # The bootstrap studies (#286): (seed, distribution, truth, quantiles).
 BOOT_REPS = 200
 N_BOOT = 200
+#: The BCa study's refits (#1630): B >= 1000, the textbook guidance for
+#: BCa (Efron & Tibshirani 1993, sections 14.3 and 19.3). The first 200
+#: refits at a seed are the percentile study's 200.
+BCA_N_BOOT = 1000
+#: The designs the BCa study is run on: those whose percentile
+#: intervals fell outside the rule (10 December 2026), so the two
+#: intervals are compared where the percentile one falls short.
+BCA_STUDIES = ("lfp_edge", "lognormal_lfp")
 BOOT_STUDIES = {
     "lfp": (311, "Weibull", STUDIES["lfp"][1], STUDIES["lfp"][2]),
     "lfp_edge": (
@@ -211,14 +226,14 @@ def _boot_sample(name, rng):
 
 
 def _boot_replicate(job):
-    name, r, x, c = job
+    name, r, x, c, method, n_boot = job
     seed, dist, truth, probs = BOOT_STUDIES[name]
     kind = "zi" if "f0" in truth else "lfp"
     true = _boot_truth(name)
     p = np.array(probs)
     boot = {
-        "method": "bootstrap",
-        "n_boot": N_BOOT,
+        "method": method,
+        "n_boot": n_boot,
         "random_state": 1000 * seed + r,
     }
     with warnings.catch_warnings(), np.errstate(all="ignore"):
@@ -233,10 +248,13 @@ def _boot_replicate(job):
     return out
 
 
-def _boot_study(name):
+def _boot_study(name, method="bootstrap", n_boot=N_BOOT):
     seed, _, _, _ = BOOT_STUDIES[name]
     rng = np.random.default_rng(seed)
-    jobs = [(name, r, *_boot_sample(name, rng)) for r in range(BOOT_REPS)]
+    jobs = [
+        (name, r, *_boot_sample(name, rng), method, n_boot)
+        for r in range(BOOT_REPS)
+    ]
     with process_pool(max_workers=os.cpu_count()) as pool:
         return list(pool.map(_boot_replicate, jobs))
 
@@ -286,3 +304,61 @@ def test_bootstrap_coverage(name):
         check_coverage(
             q[:, :, 0], q[:, :, 1], true.qf(p), 1 - a, f"{label} quantile_cb"
         )
+
+
+@pytest.mark.parametrize("name", BCA_STUDIES)
+def test_bca_coverage(name):
+    # method="bca" (#1630): the BCa interval, its acceleration from the
+    # jackknife on the units, on the designs whose percentile intervals
+    # fell short. The same data seeds, bootstrap seeds, replicates, levels,
+    # bounds and rule as test_bootstrap_coverage, with 1000 refits
+    # (BCA_N_BOOT); every cell is checked and printed before a failure is
+    # raised. Fixed before its first run.
+    _, _, truth, probs = BOOT_STUDIES[name]
+    out = _boot_study(name, "bca", BCA_N_BOOT)
+    true = _boot_truth(name)
+    p = np.array(probs)
+    sf_true = true.sf(true.qf(p))
+    values = np.array([truth[k] for k in truth])
+    failures = []
+
+    def check(*args, **kwargs):
+        try:
+            check_coverage(*args, **kwargs)
+        except AssertionError as error:
+            failures.append(str(error))
+
+    for level, a in enumerate(LEVELS):
+        params = np.array([o[level][0] for o in out])
+        band = np.array([o[level][1] for o in out])
+        q = np.array([o[level][2] for o in out])
+        label = f"{name} bca {1 - a:.0%}"
+        if name == "lfp_edge":
+            check(
+                params[:, :2, 0],
+                params[:, :2, 1],
+                values[:2],
+                1 - a,
+                f"{label} param_cb",
+            )
+            check(
+                params[:, 2, 0],
+                params[:, 2, 1],
+                1.0,
+                1 - a / 2,
+                f"{label} lfp_p on the edge",
+                pooled=False,
+            )
+        else:
+            check(
+                params[:, :, 0],
+                params[:, :, 1],
+                values,
+                1 - a,
+                f"{label} param_cb",
+            )
+        check(band[:, :, 0], band[:, :, 1], sf_true, 1 - a, f"{label} cb")
+        check(
+            q[:, :, 0], q[:, :, 1], true.qf(p), 1 - a, f"{label} quantile_cb"
+        )
+    assert not failures, "\n".join(failures)

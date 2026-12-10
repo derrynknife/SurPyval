@@ -336,6 +336,21 @@ _NAMED: tuple[Group, ...] = (
             "LogNormal-300",
         )
     ),
+    *(
+        Group(
+            f"extra-parameters-bca-{name.replace('_', '-')}",
+            (
+                _c(
+                    "test_coverage_extra_parameters.py::"
+                    f"test_bca_coverage[{name}]"
+                ),
+            ),
+            workers="0",
+            test_timeout=19800,
+            job_timeout=355,
+        )
+        for name in ("lfp_edge", "lognormal_lfp")
+    ),
     # 8 minutes.
     Group(
         "long-studies",
