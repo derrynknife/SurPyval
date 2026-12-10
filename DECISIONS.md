@@ -23,6 +23,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-09
 
+### The step-baseline Cox `hf` after the data (9 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `hf` of every `SemiParametricRegressionModel` (`CoxPH.fit` and its routes, strata and time-varying coefficients included) is 0 strictly after the last baseline time, each stratum's own; at the last time and before it, it is the baseline increment as documented. One rule from one place: `hazard_steps` in `semi_parametric_regression_model.py` appends a zero increment at the next float after the last time, and the base `hf`, the time-varying model's `hf`, the per-cause `hf` of `CompetingRisksProportionalHazards(model="Cox")`, and `CoxFrailty`'s and `CoxMixedEffects`' `hf` (the same Breslow step, read through the base's `_baseline_step`) all read it. `df = hf * sf` follows. A missing time or covariate stays nan, and so does a missing stratum of `CoxPH(strata=)`. (SurPyval #1623, option (i).) | maintainer | `Hf` is flat after the last time, so its rate is 0: the fit adds no hazard where it has no data, the ruling made for the Bayesian Cox fit's `PiecewiseExponentialPH.hf` (#1609, 8 and 9 Dec 2026). Before, the last increment was held for ever when the last observation was a failure and 0 when it was a censoring. | done |
+| `test_outside_data` checks the rule for the step-baseline Cox cases (`HF_ZERO_AFTER`: `CoxPH`, `CoxPH[strata]`, the three `CoxFrailty` cases, `CoxMixedEffects`, `CompetingRisksProportionalHazards[Cox]`): `hf` is a number at the last time and exactly 0 after it. The other held cases are not listed: their `hf` follows other conventions (`ProportionalOdds` holds its step; the non-parametric estimates give nan), not ruled on here. `IntervalCoxPH` and `CoxNPMLE` take `hf` as the difference of their own `Hf` at the last two times at or before `x`, so they still hold the last jump after the data (inf where the last `H0` is inf); they are not `SemiParametricRegressionModel`s and are left to #1626. | proposed | The issue asked for the check where the mechanism fits; it adds a check and loosens none. | done |
+
 ### `qf_tvc`'s stopping rule and its accuracy claim (9 Dec 2026, #1509)
 
 | Decision | By | Reason | Status |
@@ -493,6 +500,7 @@ they are and a small problem object in place of the mixin's hooks:
 | The object's own module name (`type(obj).__module__`) says whether it is Polars or Arrow, so neither library is imported for a pandas user, and neither is a dependency; both are in the `tests` extra only. | proposed | `import surpyval` stays light, and the issue asks for no hard dependency. | done |
 | The conversion is the library's own `to_pandas` (Polars' needs PyArrow); a null is then a missing value as in pandas. A Polars `LazyFrame` is collected first. Other Arrow-compatible frames (the Arrow C stream interface) are not read. | proposed | The simplest conversion that keeps a null as pandas keeps it; wider interchange is a later decision. | done |
 | A conformance test hands every registered `*_from_df` entry point a Polars-like object with nothing but `to_pandas`, and compares the fit with the pandas one. | proposed | The first run found 66 entry points that read the frame directly; the test keeps new ones honest without needing Polars installed. | done |
+| `UnivariateDataFrameMixin.fit_from_df` takes the DataFrame positional-only (`df: pd.DataFrame \| None = None, /`), so a keyword `df=` given with the frame first reaches `fit`, where it is `RoystonParmar`'s spline degrees of freedom. When no frame is given positionally, a keyword `df=` is read as the frame, so `fit_from_df(df=frame, ...)` keeps working: no deprecation was needed and no public name changed. (SurPyval #1610, fixed by PR #1611, the fix a95729d, merged into `dev` 7 Dec 2026 by 8f6027d; recorded 9 Dec 2026.) | coordinating session (7 Dec 2026) | `RoystonParmar.fit_from_df(frame, x_col="x", df=2)` was a `TypeError` ("got multiple values for argument 'df'"), so a spline's degrees of freedom could not be set from a DataFrame (principles 14 and 2); making the frame positional-only frees the name for `fit` without breaking a call that names the frame. | done |
 ### fit_bayes_from_df for the competing-risks and multi-state fitters (27 Nov 2026)
 
 | Decision | By | Reason | Status |

@@ -1907,7 +1907,8 @@ one covariate vector ``Z`` and an optional ``event``:
   :math:`\Delta H_k / \Delta H` of it (the matrix-exponential form R's
   ``survival`` uses for a multi-state ``coxph``);
 - ``Hf``/``hf`` -- the cause-specific cumulative hazard and its increment at
-  the most recent event time; with ``event=None`` they are summed over causes,
+  the most recent event time (0 after the last time, where ``Hf`` is
+  flat); with ``event=None`` they are summed over causes,
   each cause with its own coefficients;
 - ``sf``/``ff``/``df`` -- :math:`e^{-H}`, :math:`1 - e^{-H}` and ``hf * sf``
   of those hazards. ``sf(x, Z)`` with no ``event`` is the all-cause survival;
