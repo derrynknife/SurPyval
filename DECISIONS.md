@@ -13,6 +13,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-10
+
+### Correct answers first, speed-ups second (10 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A computation is first made correct, by the textbook method, with each value carrying only its own rounding. A speed-up comes afterwards, as separate work, and only by a method that gives the same answers (a better algorithm, or the same one compiled). No cap, clip, tolerance or fast path that changes an answer is taken for speed. | maintainer | "My principle here is to do correct answers first. Speed ups second." (on RePyability #670/#673's renewal counts, where an FFT convolution was traded for precision). It holds for both packages. | done |
 ## 2026-12-09
 
 ### `qf_tvc`'s stopping rule and its accuracy claim (9 Dec 2026, #1509)
