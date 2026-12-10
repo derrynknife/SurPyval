@@ -153,6 +153,7 @@ def test_the_default_threshold(fitted, data):
         warnings.simplefilter("always")
         fitted._check_moves()
     n = sum(c < 15 for c in counts)
+    assert len(_found(caught)) == 1
     assert _found(caught)[0].startswith(
         f"{n} of the 3 transitions had fewer than 15 observed moves"
     )

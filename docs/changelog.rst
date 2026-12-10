@@ -157,7 +157,8 @@ v0.33 (unreleased)
   and in its second at the next), naming each such transition with its
   count. In simulation the 95% Wald bounds on such a transition's
   parameters covered as little as 0.74 of the time (0.74 to 0.91 by
-  bin), against 0.92 to 0.96 in every bin from 15 moves up (``scripts/studies/panel_multistate_wald_moves.py``). The
+  bin), against 0.92 to 0.96 in every bin from 15 moves up
+  (``scripts/studies/panel_multistate_wald_moves.py``). The
   model has no likelihood-ratio or bootstrap bound yet, so the warning
   says to refit to resampled units, or to add units or follow-up.
 - On the reset clock with a way back, the check after the fit of what

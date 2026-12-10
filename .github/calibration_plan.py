@@ -818,14 +818,16 @@ def _file(test: str) -> str:
     return test.split("::")[0]
 
 
-#: Studies no hosted runner can run, so in no group: they are run by hand
+#: Studies no hosted runner can run, or a failed design kept as it was
+#: beside the one that replaced it, so in no group: they are run by hand
 #: (``python -m pytest --run-calibration <file>`` on a machine large
 #: enough) and are a known gap of the release run (DECISIONS.md, 7 Dec
 #: 2026). The panel multi-state model with a way back (bound 3), its
 #: first design (``N = 150``): it did not fit a runner (each fit took over
-#: 25 minutes and 5 to 7 GB then; since #1599 about 6 minutes and under 3
-#: GB) and it fails (ill -> dead not identified), so it is kept as it was
-#: and run by hand only (DECISIONS.md, 10 Dec 2026). The design that
+#: 25 minutes and 5 to 7 GB then; 383 s and 2.6 GB on one thread on 9
+#: Dec 2026, DECISIONS.md) and it fails (ill -> dead not identified),
+#: so it is kept as it was and run by hand only (DECISIONS.md, 10 Dec
+#: 2026). The design that
 #: replaces it in the release run is the ``panel-multistate-cycles`` group.
 BY_HAND: tuple[str, ...] = (_c("test_coverage_multistate_panel_cycles.py"),)
 

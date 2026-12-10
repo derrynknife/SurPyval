@@ -40,7 +40,7 @@ The design, fixed before any run (9 and 10 Dec 2026):
   prints its numbers before the test fails on any of them.
 
 Runtime, measured on fits at seeds that are not the study's (10 Dec
-2026, four fits at once on four cores): one fit of 600 units about 590
+2026, four fits at once on four cores, one BLAS thread each): one fit of 600 units about 590
 s and 1.8 GB at its peak (the truncation audit evaluates its hazards as
 asked, #1599; before, 500 units peaked at 4.8 GB). Four at a time, 60
 replicates take about 2.5 hours and 7.5 GB.
