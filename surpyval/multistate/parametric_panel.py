@@ -434,21 +434,46 @@ class _PanelFit:
         if not self._omitted:
             return
         values = np.array([v for _, v in self._omitted])
+        # NaN where a gap's left-out chance cannot be computed (fitted
+        # hazards so extreme that the count of moves is not a number):
+        # the error is then unknown, NaN, and the warning says so
         self.truncation_error = float(np.max(values))
-        over = values > self.truncation_tol
-        if np.any(over):
+        unknown = ~np.isfinite(values)
+        over = (values > self.truncation_tol) & ~unknown
+        if np.any(over) or np.any(unknown):
             from surpyval.utils.warnings import caller_stacklevel
 
             p = self._panel
-            row, worst = self._omitted[int(np.argmax(values))]
+            if np.any(over):
+                row, worst = self._omitted[
+                    int(np.argmax(np.where(over, values, -np.inf)))
+                ]
+                most = (
+                    f"leaves out more than {self.truncation_tol:g} of the "
+                    f"chance of {int(over.sum())} of the {values.size} "
+                    f"gaps: the most, {worst:.3g}, for unit "
+                    f"{p.ids[p.unit[row]]!r} between {p.x[row - 1]:g} and "
+                    f"{p.x[row]:g}. Those gaps' factors may be short by up "
+                    "to that"
+                )
+            else:
+                most = (
+                    f"leaves out at most {self.truncation_tol:g} of the "
+                    "chance of each gap whose share it can compute"
+                )
+            if np.any(unknown):
+                row = self._omitted[int(np.flatnonzero(unknown)[0])][0]
+                most += (
+                    f"; for {int(unknown.sum())} of the {values.size} gaps "
+                    "(the first for unit "
+                    f"{p.ids[p.unit[row]]!r} between {p.x[row - 1]:g} and "
+                    f"{p.x[row]:g}) the share left out cannot be computed, "
+                    "as the fitted hazards are extreme there (check that "
+                    "the fit reached its maximum)"
+                )
             warnings.warn(
                 f"Counting at most {self.max_moves} moves between two "
-                f"visits leaves out more than {self.truncation_tol:g} of "
-                f"the chance of {int(over.sum())} of the "
-                f"{values.size} gaps: the most, {worst:.3g}, for unit "
-                f"{p.ids[p.unit[row]]!r} between {p.x[row - 1]:g} and "
-                f"{p.x[row]:g}. Those gaps' factors may be short by up to "
-                "that: refit with a larger max_moves (such as "
+                f"visits {most}: refit with a larger max_moves (such as "
                 f"{self.max_moves + 1}); model.truncation_errors lists "
                 "every gap.",
                 UserWarning,
