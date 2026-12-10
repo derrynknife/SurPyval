@@ -20,6 +20,42 @@ v0.33 (unreleased)
   docs cite Klein and Moeschberger's Table C.3 for the equal precision
   band's default range. The bootstrap band waits for the bootstrap
   engine (#1640).
+- ``method='lr'`` on ``cb``, ``quantile_cb`` and ``median_cb`` of the
+  non-parametric estimates: the empirical-likelihood interval (#1638).
+  Thomas and Grunkemeier's for the Kaplan-Meier (R's
+  ``km.ci(method="grunkemeier")``), Pan and Zhou's Poisson empirical
+  likelihood of the cumulative hazard for the Nelson-Aalen (emplik's
+  ``emplikH1.test``) and, on its tie ladder, the Fleming-Harrington;
+  Banerjee and Wellner's likelihood ratio interval for a Turnbull
+  estimate of current-status data, against their tabled quantiles of
+  its limit ``D`` (other levels refused). Turnbull with other
+  interval-censored data refuses, naming ``bootstrap_cb``, and the docs
+  now say the bootstrap is inconsistent for that estimator. A weighted
+  estimate refuses ``'lr'``; ``mean_cb`` and ``rmst`` still refuse it.
+- ``BuckleyJamesModel.param_cb(method="wald")``: Wald bounds on the
+  coefficients from Buckley and James's (1979) standard errors, R
+  ``rms::bj``'s ``var`` (the least-squares variance of the uncensored
+  rows), checked against ``rms`` to 1e-12. Lai and Ying (1991) showed
+  that this variance is not consistent, so the bootstrap stays the
+  default; it refused ``"wald"`` before. Where the variance does not
+  exist (too few uncensored rows, or covariates constant or collinear
+  among them) it refuses, naming the bootstrap.
+- ``FineGrayModel.cb(method="wald")`` on stratified and clustered fits
+  (``strata=``, either ``strata_censoring``, with or without delayed
+  entry, and ``cluster=``): the delta method on the stratum's
+  ``log Lambda(t | Z)``, the variance of Zhou, Latouche, Rocha and Fine
+  (2011) for strata and of Zhou, Fine, Latouche and Labopin (2012) for
+  clusters (the units' influence summed within each cluster). Each
+  unit's influence is checked against the derivative of the estimate in
+  its case weight. They refused, naming the bootstrap; a penalised fit
+  still does.
+- ``Dabrowska.fit(..., estimator="prentice-cai")`` and
+  ``estimator="lin-ying"``: ``cb(method="wald")``, ``standard_errors``
+  and ``influence``, from each estimator's influence function (Prentice
+  and Cai 1992; Lin and Ying 1993) on the logit scale, as Dabrowska's.
+  The influence is the exact derivative of the estimate in each row's
+  weight (Prentice and Cai's by differentiating its recursion). They
+  refused, naming the bootstrap, which stays their default.
 - ``fit_bayes`` and ``fit_bayes_from_df`` on the parametric
   proportional odds and additive hazards regressions (``WeibullPO``,
   ``ExponentialAH`` and the other baselines), on the Laplace engine, as
@@ -223,7 +259,126 @@ v0.33 (unreleased)
   "Delayed entry in the Fine-Gray model" in
   :doc:`Competing Risks SurPyval Modelling`.
 
+- **Bayesian Cox regression:** ``CoxPH.fit_bayes`` **and**
+  ``CoxPH.fit_bayes_from_df``. The model is proportional hazards with a
+  piecewise-constant baseline hazard and independent gamma priors on
+  its heights (Kalbfleisch's gamma process, on a grid), and the
+  regressions' priors on the coefficients (``Normal(0, 2.5 / sd)`` for
+  one given none). Given the coefficients the heights' posterior is a
+  gamma distribution in closed form, so they are integrated out: the
+  coefficients' posterior is computed from their marginal likelihood by
+  the existing engines (exactly, on the grid, for one to three
+  coefficients; the Laplace approximation with its checks beyond), and
+  the baseline is drawn exactly given the coefficients. No sampler.
+
+  With the defaults -- a cut at every distinct time in the data, and no
+  prior on the heights (flat on the log of each, the limit of
+  ``Gamma(eps, eps)``) -- the marginal likelihood is Cox's partial
+  likelihood with Breslow's ties, so the fit is ``CoxPH.fit(...,
+  tie_method="breslow")`` with priors on the coefficients, and the
+  baseline's posterior mean given the coefficients is Breslow's
+  estimate. Nothing depends on the unit of time or on a covariate's
+  origin. ``breakpoints=`` gives a coarser grid (a piecewise-exponential
+  model), and ``baseline_prior=`` with ``baseline_strength=`` a gamma
+  process centred on a guess of the baseline's cumulative hazard (a
+  distribution, an earlier fit or a function of time).
+
+  It takes right censoring, delayed entry (``tl``), counts ``n`` and
+  ``strata``. The result, ``surpyval.bayes.BayesianCox``, has
+  ``params`` (the coefficients' posterior medians), ``param_cri``,
+  ``hazard_ratios()``, the posterior predictive ``sf``, ``ff``, ``Hf``,
+  ``qf`` and ``random`` at covariates, ``cri`` and ``quantile_cri``,
+  ``baseline()``, ``at_params()``, ``draw_models()``, ``function_cri``,
+  ``summary()``, ``compare()``, ``as_prior()`` and ``to_dict()``. After
+  the grid's last cut (the largest time in the data, by default) every
+  function, draw and credible interval holds its value there, as
+  ``CoxPH.fit``'s baseline holds its last step; a quantile not reached
+  by then is ``nan``. Refused, each naming what to use: left- and
+  interval-censored rows (``IntervalCoxPH.fit``, or a parametric
+  fitter's ``fit_bayes``), weights (``fit``), penalties (a prior),
+  right truncation, causes, time-varying covariates and coefficients,
+  the frequentist ``cb`` methods (``cri``), and ``waic()`` and
+  ``loo()`` (the marginal likelihood is not a sum over rows), and
+  ``hf`` and ``df`` (a height for every interval has no rate to
+  report). ``CoxPH.fit_bayes`` refused until now, naming
+  ``WeibullPH.fit_bayes``.
+
+  To know when reading its results: the fit corresponds to Breslow's
+  ties (``CoxPH.fit`` defaults to Efron's); with no prior on the
+  heights an interval with no failure has height 0, so survival is 1
+  with a credible interval of ``[1, 1]`` before the first failure and
+  in a stratum with none, as ``CoxPH.fit``'s are; where the partial
+  likelihood has no maximum the fit warns that the coefficient's
+  posterior rests on its prior; a ``baseline_prior`` is a guess at
+  covariates of 0, so the fit then depends on a covariate's origin; and
+  the credible intervals come from 4,096 seeded draws (an end's Monte
+  Carlo standard error is about 0.04 of a posterior standard
+  deviation), while ``sf`` and the baseline's mean are closed forms
+  given the coefficients.
+
+  Checked against ``CoxPH`` (the partial-likelihood limit, with ties,
+  delayed entry and strata), against the exact posterior by numerical
+  integration on a small data set, against the same model sampled in
+  PyMC, and by simulation-based calibration (four scenarios; one of its
+  16 coverage figures, 0.972, is outside the rule and is kept as an
+  expected failure of that one cell, with the numbers; see
+  ``DECISIONS.md``, 7 Dec 2026).
+  See "Cox regression" in :doc:`Bayesian Fitting with SurPyval`.
+
 **Changed.**
+
+- The conventions (:doc:`Conventions`, :doc:`Data Model`) say where a
+  count ``n`` of 0 is allowed: where a fitter documents it, as the count
+  of an outcome seen no times (``Bernoulli``, ``FixedEventProbability``,
+  ``DiscreteTimeRegression``, the panel-count models, and a
+  recurrent-event fit's interval or left-censored count rows when the
+  units ``i`` are given), as those fits already took it. Elsewhere a count is a whole number of at least 1.
+- ``PanelCountMCF`` and ``PanelCountRegression`` refuse a fractional
+  count ``n`` (``n=[1.5, 2, 1, 1]``), naming ``n``: it is the number of
+  events found at an inspection, a count, not a weight. It was fitted by
+  the working Poisson likelihood. A count of 0 stays valid (#1614).
+
+- The case bootstraps (the units drawn with replacement and the model
+  refitted) share one engine, ``surpyval._bootstrap``: Fine-Gray, the
+  multi-state Cox model, the interval-censored Cox models and competing
+  risks, discrete-time regression, Dabrowska, the copulas, the
+  non-parametric ``bootstrap_cb``, Buckley-James, rank AFT, quantile
+  regression, the degradation and destructive degradation bounds and the
+  panel-count models (#1630). The same seed gives the same bounds as
+  before. What changes: ``n_boot`` must be at least 2 everywhere
+  (the non-parametric ``bootstrap_cb``, ``Dabrowska.cb``, Buckley-James,
+  rank AFT and destructive degradation took 1, which has no spread, and
+  ``Dabrowska`` a float such as ``100.0``); a refit's own warnings are
+  held back and what happened to the refits is said in one warning, with
+  counts, every refit left out included (some went unsaid below 2% of the
+  refits), worded without a likelihood for the estimators that have none
+  (discrete-time regression, rank AFT, panel-count regression and
+  degradation reworded to it); and a refit that raises an arithmetic,
+  linear-algebra or runtime error is left out and counted where some of
+  these stopped the call (the non-parametric bands, interval competing
+  risks, Dabrowska, Buckley-James, panel counts).
+- ``cb`` of a ``CoxPH`` full-likelihood fit (``CoxNPMLEModel``) refuses
+  ``method="wald"`` and ``method="lr"`` through the common bound check,
+  saying why: with interval- or left-censored rows the NPMLE baseline
+  converges at the rate n^(1/3) and is not asymptotically normal at a
+  point (Huang 1996; Zeng, Mao and Lin 2016 give a variance for the
+  coefficients only), and the likelihood-ratio limit there is not
+  chi-square (Banerjee 2007); for a right-truncated fit of exact and
+  right-censored rows a Wald variance exists but is not built yet
+  (#1650). The refusals name the bootstrap, ``param_cb`` and a
+  parametric fit.
+- ``CoxPH.fit`` (and the other stratified Cox fits: ``fit_from_df``,
+  the Firth, penalised and time-interaction fits, ``fit_tvc``, which
+  counts a subject's episodes as one unit, and ``CoxPH.fit_bayes``)
+  warns of a stratum in which no unit failed,
+  naming each such stratum with its number of units. The fit is as
+  before (survival 1 there, with bounds ``[1, 1]``), but that stratum's
+  baseline survival is undefined: merge it with another stratum or drop
+  the stratification. ``LandmarkCox.fit(baseline="stratified")`` warns
+  likewise of a landmark with no event in its window, naming the
+  landmark and advising ``baseline="pooled"``; a
+  ``PrenticeWilliamsPeterson`` fit, whose strata are event numbers, does
+  not warn.
 
 - ``hf`` of a Cox fit (``CoxPH.fit`` and its routes, strata and
   time-varying coefficients included) is 0 strictly after the
@@ -283,6 +438,69 @@ v0.33 (unreleased)
 - Gray's test (``gray_test``) still refuses delayed entry; its message
   now names ``FineGray.fit(..., tl=)`` with the groups as covariates,
   beside the cause-specific log-rank test.
+- ``method="exact"`` is a kind of bound beside ``"wald"``, ``"lr"`` and
+  ``"bootstrap"``: a closed-form interval that holds its level without a
+  large-sample approximation. The probability models' Clopper-Pearson
+  bounds (``param_cb``) and the growth models' Crow bounds (``mtbf_cb``
+  and ``iif_cb`` of ``CrowAMSAA`` and ``CauseSpecificNHPP``) are it;
+  every other bound method refuses it by name, saying why and what to
+  use. The parametric models' ``param_cb``, ``cb``, ``cs_cb``,
+  ``quantile_cb``, ``mean_cb``, ``mrl_cb`` and ``rmst_cb``, the
+  regressions' bounds, ``CopulaModel.covariance`` and
+  ``intervention_test`` now read and refuse ``method`` by the one rule
+  of the other bound methods: any case, ``None`` the default, the
+  refusal naming the model, the method, why and what to use (before, an
+  unknown ``method`` there got only the list of values).
+  ``CopulaModel.covariance`` takes ``method="wald"`` for its default, and
+  ``intervention_test``'s ``method`` takes any case and ``"lr"`` for
+  ``"likelihood-ratio"``. An empty string or ``False`` as ``method`` on
+  the parametric models' bounds, read as ``"wald"`` before, is now
+  refused as any other value that is not a kind. ``method="crow"`` on a
+  growth model other than ``CrowAMSAA`` is refused as an unknown value
+  (it was refused as Crow's bound on the wrong model). No bound's
+  numbers change.
+
+**Deprecated.**
+
+- ``method="crow"`` on ``mtbf_cb`` and ``iif_cb`` (``CrowAMSAA`` and the
+  other growth models, ``CauseSpecificNHPP``) warns with a
+  ``FutureWarning`` and is removed in v0.34: use ``method="exact"`` (the
+  same bound, Crow's).
+
+- Invalid input is refused by name for every model the conformance
+  suite registers (design principle 2): a ``ValueError`` whose message
+  names the argument at fault. The refusals that named none now do:
+
+  - the shared data checks: a count of 0 or less (``'n'``, with the
+    number of rows), a censoring code that does not exist (``'c'``,
+    with the codes found), a left truncation time at or after its row's
+    time (``'tl'`` and ``'x'``), a right truncation time before it
+    (``'tr'`` and ``'x'``), ``tl >= tr``, an interval with both ends
+    infinite, and an interval row not flagged ``c=2``;
+  - a time outside a distribution's support ("observed values ('x')
+    must lie ...") and an infinite exactly observed time ("must be
+    finite in 'x'");
+  - an unknown cause: ``Unknown cause 'c'; the causes are ['a', 'b'].
+    Give 'event' one of them.`` (``'cause'`` for the metrics, whose
+    argument it is);
+  - causes ``e`` shorter than ``x``, refused as ``'e'``: it was
+    ``'c' must be the same length as 'x'``, a flag derived from ``e``
+    and never given (``CompetingRisks``, ``FineGray``,
+    ``CompetingRisksProportionalHazards``,
+    ``ParametricCompetingRisks``, the competing-risks trees and
+    forest);
+  - a recurrent item whose rows give different ``tl`` or ``tr``, or
+    with events before its observation began (``'x'``, ``'tl'``);
+  - a joint model's item refusals, which were in the item record's
+    words (``left_truncation``, ``'observed' must be finite``): the fit
+    adds which of ``x``, ``c``, ``tl``, ``tr`` and ``markers`` each is;
+  - ``GeneralizedRenewal.fit(kijima=)`` (it named ``kijima_type``), a
+    second clock ``x2`` of another length, a panel model's
+    ``exact_entry`` naming no state, right truncation without units in
+    a parametric multi-state fit (``'tr'``), an interval the wrong way
+    round in one (``'x'``), a time below 0 in a zero-inflated
+    regression (``'x'``), a missing covariate in landmark data
+    (``'Z'``), and Dabrowska points of the wrong width (``'x'``).
 
 **Fixed.**
 
@@ -293,6 +511,25 @@ v0.33 (unreleased)
   off by up to about 3e-5 relative (1.8126581 at a range of (0.3, 0.31)
   and 90%, now 1.8126030), and equal precision bands change by as much.
   The Hall-Wellner band is unchanged.
+- ``IntervalCoxPH``'s ``hf`` and ``df``, and those of ``CoxPH.fit`` on
+  interval data (the NPMLE route, with or without causes ``e``, per cause
+  too), are 0 strictly after the last observed time, where ``Hf`` is
+  flat, as a Cox fit's ``hf`` (#1623). They held the last jump for
+  ever: ``inf`` where the data end with a failure (the baseline survival
+  falls to 0 there, so ``hf`` is ``inf`` at that time), the last finite
+  jump where they end censored. ``CoxNPMLE``'s ``hf`` at ``x = inf`` is
+  still the jump of an atom ending there, as its ``Hf(inf)`` is ``inf``
+  (#1626). Inside the data their ``hf`` and ``df`` are now formed without
+  cancellation (``IntervalCoxPH``'s as the jump times the risk, the NPMLE
+  route's all-cause ``hf`` as the jump of the causes' summed cumulative
+  hazards), the same to rounding, and no longer ``nan`` for a row whose
+  risk is so high that its survival underflows to 0.
+- The Wald ``cb`` of ``Dabrowska`` (and now of the Prentice-Cai and
+  Lin-Ying estimates) at a point whose estimate is outside [0, 1] (the
+  joint distribution function, or Prentice and Cai's survival, can be
+  slightly negative in a small or heavily censored sample) is ``nan``,
+  with a warning that counts the points and names the bootstrap. It was
+  the bare estimate, a zero-width interval, without a word.
 - The Royston-Parmar regression's baseline (``RoystonParmarPH``, the
   hazard scale) gave ``log F = -inf`` where its cumulative hazard is
   too small for a double (``exp`` of less than -745); it is the log
@@ -346,6 +583,89 @@ v0.33 (unreleased)
   limited-failure model and by ``cs_cb`` where no bound is searched
   for; each returned its bounds (infinite, or the estimate) without
   reading it.
+
+- Invalid input that raised another exception, or numpy's own message,
+  is a ``ValueError`` naming the argument:
+
+  - a query that is not numbers. Text in an object array was a
+    ``TypeError`` ("unsupported operand type(s) for -: 'str' and
+    'float'") from a parametric model's ``sf``, ``ff``, ``df``, ``hf``
+    and ``Hf``, and numpy's "could not convert string to float: 'a'"
+    from every other model function; it is ``'x' must be numbers (or
+    strings of numbers)`` (``'p'`` for ``qf``);
+  - times that are not numbers at a fit, numpy's "could not convert
+    string to float" from the copulas, the multi-state, panel and joint
+    models, the degradation fits (``x`` and ``y``), ``CoxPH`` and
+    ``CompetingRisks`` with interval rows, the panel-count models,
+    ``DiscreteTimeRegression``, ``JelinskiMoranda``,
+    ``LittlewoodVerrall`` and ``JointFrailty``; ``Binomial.fit`` raised
+    a ``TypeError``;
+  - covariates of the wrong width, or rows that pair with no time, in
+    the predictions of ``CoxPH`` fitted to interval rows,
+    ``CompetingRisksProportionalHazards`` and the proportional
+    intensity models (numpy's matmul and broadcast errors), and text
+    covariates in the proportional intensity models' predictions (a
+    ``TypeError``);
+  - ``CoxPH.fit(strata=)`` with ``c``, ``n`` or ``tl`` of the wrong
+    length (an ``IndexError``); a regression fit with covariates and no
+    rows, a ``RoystonParmar`` regression with ``Z`` of the wrong
+    length (numpy's "cannot reshape array"); ``c`` of the wrong length
+    in a recurrent fit with event types (numpy's broadcast error);
+  - an infinite exactly observed time: ``Beta4`` (an ``IndexError``),
+    ``Uniform`` ("fit produced non-finite parameters"),
+    ``RoystonParmar`` and its regressions ("failed to find a finite
+    likelihood", "``knots`` must be finite");
+  - a fractional count in the two-clock fits (``WeibullEquivalence``
+    and the rest), which ended "could not be fitted to the combined
+    ages at any k".
+
+- Invalid input that was fitted is refused:
+
+  - a fractional count ``n`` in the multi-state fits and the joint
+    models (1.5 rows were fitted; ``n`` is a count, not a weight);
+  - ``Bernoulli.fit`` and ``FixedEventProbability.fit`` with no
+    outcomes (``p`` was ``nan``) or a negative or fractional count (it
+    was summed into ``p``); a count of 0 for an outcome seen no times
+    is still taken;
+  - an infinite exactly observed time in ``Dabrowska.fit`` and in
+    ``landmark`` data (``LandmarkCox``);
+  - an option value no fit takes, where the data did not use the
+    option: ``turnbull_estimator`` and ``turnbull_algorithm`` on
+    ``KaplanMeier``, ``NelsonAalen`` and ``FlemingHarrington``;
+    ``turnbull_estimator`` on a probability-plot fit
+    (``how="MPP"``); ``CoxPH``'s ``masked`` (exact and right-censored
+    data) and ``tie_method`` (interval-censored data);
+    ``CompetingRisksProportionalHazards``' ``tie_method`` with
+    ``model="Fine-Gray"``; ``CompetingRisks``' ``how`` with windowed
+    rows; the independence copula's ``how``.
+
+- ``Binomial.fit`` with an infinite count no longer lets numpy's
+  "invalid value encountered in remainder" out before its refusal.
+- ``Bernoulli.fit`` and ``FixedEventProbability.fit`` with the counts
+  as a column (``n=[[2], [3]]``, as every other fit takes them) gave
+  ``p = 1``, the counts broadcast against the outcomes; they now give
+  the estimate of the same counts as a list (0.4 there).
+- A distribution's own functions (``Weibull.sf(x, alpha, beta)`` and the
+  rest) with strings of numbers in an object array raised a
+  ``TypeError`` ("unsupported operand type(s) for /"); they evaluate the
+  numbers, as the fitted model's functions do.
+- ``CoxPH.fit(..., strata=)`` with a scalar ``c``, ``n`` or ``tl``
+  (``n=1``, ``tl=0``) raised a bare ``IndexError``; a scalar is taken
+  for every row, as without strata.
+
+**Documentation.**
+
+- Six places where a textbook bound does not hold its level are
+  documented as properties of the method, with the coverage measured
+  and what to use instead (#1584 to #1589). The ``Uniform``'s
+  likelihood-ratio bounds on its ends cover 85% at a nominal 95% (an
+  end's deviance is ``n / (n - 1)`` times a chi-square(2)), and its
+  percentile bootstrap never holds an end; an exact interval is planned
+  (#1639). The Wald bounds fall short in a tail the data barely reach
+  (``quantile_cb``, ``cb``), where the function is stationary in the
+  parameters (``cb`` on ``df``), for a mean with a pole (``mean_cb``),
+  and on a ``Beta4``'s parameters, whose ends are regular only for a
+  shape above 2. See :ref:`textbook-shortfalls`.
 
 v0.32 (6 December 2026)
 -----------------------

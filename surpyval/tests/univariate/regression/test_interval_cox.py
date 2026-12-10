@@ -262,3 +262,44 @@ def test_diagnose_refuses_with_what_to_use():
     model = IntervalCoxPH.fit(x, Z, c=c)
     with pytest.raises(NotImplementedError, match="WeibullPH"):
         model.diagnose()
+
+
+def _issue_1626_data():
+    rng = np.random.default_rng(0)
+    Z = rng.normal(size=(50, 1))
+    x = rng.weibull(1.5, 50) * 10 * np.exp(-0.5 * Z[:, 0])
+    return x, Z
+
+
+def test_issue_1626_hf_is_zero_after_a_last_failure():
+    # The data end with a failure: the baseline survival falls to 0 at
+    # the last time, so H0 is inf there and hf, its jump, is inf. After
+    # it Hf is flat (inf) and hf was the inf held for ever; it is 0.
+    x, Z = _issue_1626_data()
+    m = IntervalCoxPH.fit(x, Z)
+    last = x.max()
+    assert m.hf(last, [0.0]) == np.inf
+    after = [np.nextafter(last, np.inf), last + 1, 100.0]
+    np.testing.assert_array_equal(m.hf(after, [0.0]), 0.0)
+    np.testing.assert_array_equal(m.df(after, [0.0]), 0.0)
+    rows = [[0.0], [1.0]]
+    np.testing.assert_array_equal(m.hf(after, rows, grid=True), 0.0)
+    assert np.isnan(m.hf(np.nan, [0.0]))
+    # The mass at the last time is what survives to it.
+    assert m.df(last, [0.0]) == pytest.approx(m.sf(m.x[-2], [0.0]))
+
+
+def test_issue_1626_hf_is_zero_after_a_last_censoring():
+    # Intervals, the last rows right-censored at 12: hf held the jump at
+    # 12 after it; at 12 it is still that jump.
+    x, Z = _issue_1626_data()
+    left = np.floor(x)
+    X = np.c_[left, left + 1]
+    c = np.full(x.size, 2)
+    X[x > 12], c[x > 12] = 12, 1
+    m = IntervalCoxPH.fit(X, Z, c=c)
+    H = m.Hf([m.x[-2], 12.0], [0.0])
+    assert m.hf(12.0, [0.0]) == pytest.approx(H[1] - H[0])
+    assert m.hf(12.0, [0.0]) > 0
+    np.testing.assert_array_equal(m.hf([13.0, 1e3], [0.0]), 0.0)
+    np.testing.assert_array_equal(m.df([13.0, 1e3], [0.0]), 0.0)

@@ -5,6 +5,8 @@ from typing import Any, overload
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.shapes import numeric_array
+
 
 @overload
 def validate_xy(
@@ -46,8 +48,8 @@ def validate_xy(
     with different wording and some of them missing.
     """
     arrays = {
-        "x": np.atleast_1d(np.asarray(x, dtype=float)),
-        "y": np.atleast_1d(np.asarray(y, dtype=float)),
+        "x": np.atleast_1d(numeric_array(x, "x")),
+        "y": np.atleast_1d(numeric_array(y, "y")),
     }
     if i is not None:
         arrays[i_name] = np.atleast_1d(np.asarray(i))

@@ -518,29 +518,38 @@ def _hazard_unit(data: Any) -> float:
     return max(events, 1.0) / at_risk if at_risk > 0 else 1.0
 
 
-def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
-    """``Normal(0, 2.5 / sd)`` for each coefficient with no prior: of
-    ``exp(beta'Z)``, or of a proportional odds model's log odds. An
-    additive hazards coefficient is a hazard per unit of its covariate,
-    so its scale is 2.5 of the data's unit of hazard over ``sd``."""
-    covered = set(spec.single) | set(fixed)
-    for j in spec.joint:
-        if j.is_likelihood:
-            continue
-        if j.names is None:
-            # a joint prior on every free parameter (on_quantities with a
-            # statement for each)
-            return {}
-        covered |= set(j.names)
-    sds = _covariate_sds(mle.data)
+def coefficient_priors(
+    columns: dict[str, int],
+    sds: npt.NDArray,
+    spec: PriorSpec,
+    fixed: dict,
+    units: dict[str, tuple[float, str]] | None = None,
+) -> dict:
+    """``Normal(0, COEFFICIENT_SCALE / sd)`` for each coefficient with
+    no prior: ``columns`` is ``{name: its column of Z}`` and ``sds`` each
+    column's standard deviation in the data. A coefficient in ``units``
+    (``{name: (unit, words)}``, as :func:`_coefficient_units` gives
+    them: a quantity in the unit of time per unit of its covariate) has
+    its scale multiplied by its unit. None where a joint prior covers
+    every free parameter. (The parametric regressions' and the Cox
+    model's default.)
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.bayes.prior import PriorSpec
+    >>> from surpyval.bayes.regression import coefficient_priors
+    >>> out = coefficient_priors(
+    ...     {"coef_0": 0}, np.array([0.5]), PriorSpec.parse(None), {})
+    >>> out["coef_0"].scale
+    5.0
+    """
+    units = units or {}
+    covered = _covered(spec, fixed)
+    if covered is None:
+        return {}
     out: dict = {}
-    incidence = _incidence_default(mle)
-    if incidence is not None and incidence[0] not in covered:
-        # a proper prior: flat on its unconstrained scale, a cure
-        # model's posterior has no finite mass (see _check_flat)
-        out[incidence[0]] = incidence[1]
-    units = _coefficient_units(mle)
-    for name, k in _coefficient_columns(mle).items():
+    for name, k in columns.items():
         if name in covered:
             continue
         sd = float(sds[k])
@@ -580,6 +589,50 @@ def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
     return out
 
 
+def _covered(spec: PriorSpec, fixed: dict) -> set | None:
+    """The parameters given a prior or fixed; ``None`` where a joint
+    prior covers every free parameter (``on_quantities`` with a
+    statement for each)."""
+    covered = set(spec.single) | set(fixed)
+    for j in spec.joint:
+        if j.is_likelihood:
+            continue
+        if j.names is None:
+            return None
+        covered |= set(j.names)
+    return covered
+
+
+def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
+    """``Normal(0, 2.5 / sd)`` for each coefficient with no prior: of
+    ``exp(beta'Z)``, or of a proportional odds model's log odds. A
+    coefficient that is a quantity in the unit of time per unit of its
+    covariate (an additive hazards model's, a distributional
+    regression's on a time location's identity link) has its scale
+    multiplied by the data's unit (:func:`_coefficient_units`). A cure
+    or zero-inflation model's own parameter gets its proper default
+    (:func:`_incidence_default`)."""
+    covered = _covered(spec, fixed)
+    if covered is None:
+        return {}
+    out: dict = {}
+    incidence = _incidence_default(mle)
+    if incidence is not None and incidence[0] not in covered:
+        # a proper prior: flat on its unconstrained scale, a cure
+        # model's posterior has no finite mass (see _check_flat)
+        out[incidence[0]] = incidence[1]
+    out.update(
+        coefficient_priors(
+            _coefficient_columns(mle),
+            _covariate_sds(mle.data),
+            spec,
+            fixed,
+            _coefficient_units(mle),
+        )
+    )
+    return out
+
+
 def _mle(fitter: Any, how: Any) -> Any:
     """The maximum-likelihood fit, quietly but for the rows it drops (a
     missing covariate value), which this fit drops too and says so, and
@@ -598,8 +651,12 @@ def _mle(fitter: Any, how: Any) -> Any:
             "fit_bayes starts from the maximum-likelihood fit, which "
             f"refuses these data: {e}"
         ) from None
+    from surpyval.univariate.regression.proportional_hazards.cox_ph import (
+        EVENT_FREE_STRATA,
+    )
+
     for w in caught:
-        if str(w.message).startswith("Dropped "):
+        if str(w.message).startswith(("Dropped ", EVENT_FREE_STRATA)):
             warnings.warn(
                 str(w.message), w.category, stacklevel=caller_stacklevel()
             )

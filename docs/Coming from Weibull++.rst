@@ -320,7 +320,7 @@ as :math:`(t/\alpha)^\beta` rather than :math:`\lambda t^\beta`, so
 :math:`\lambda = \alpha^{-\beta}`. The handbook's bias-corrected
 :math:`\bar\beta = (n - 1)\hat\beta / n` for a time-terminated test is not
 applied; multiply by hand if your procedure calls for it.
-``crow.mtbf_cb(T, alpha_ci=0.2, bound="lower", method="crow")`` gives
+``crow.mtbf_cb(T, alpha_ci=0.2, bound="lower", method="exact")`` gives
 Crow's exact bound on the demonstrated MTBF.
 
 .. jupyter-execute::

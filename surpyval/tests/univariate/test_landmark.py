@@ -516,3 +516,46 @@ def test_aliased_covariate_warns_once_naming_it():
         model = LandmarkCox.fit(life, at=[0, 1, 2], horizon=3, degree=1)
     assert model.aliased.tolist() == [1]
     assert np.isnan(model.params[1])
+
+
+def test_issue_1602_landmark_data_refuses_an_infinite_exact_time():
+    # It was an event at every landmark.
+    import surpyval as sp
+
+    x = np.array([2.0, 3.0, 7.0, np.inf, 9.0, 12.0])
+    life = sp.SurpyvalData(x, c=[0, 0, 0, 0, 1, 0], group_and_sort=False)
+    with pytest.raises(ValueError, match="must be finite in 'x'"):
+        sp.landmark(life, at=[1.0, 2.0], horizon=5.0)
+
+
+def test_a_landmark_without_events_warns_in_its_own_terms():
+    """With baseline='stratified' each landmark has a baseline of its
+    own: a landmark in whose window no unit fails warns, once, naming the
+    landmark time and its units and saying what to do (not CoxPH's
+    strata=None, which LandmarkCox does not take)."""
+    rng = np.random.default_rng(470110)
+    items = []
+    for u in range(80):
+        z1 = float(rng.uniform() < 0.5)
+        t = float(rng.uniform(0.5, 4.0))
+        outcome = (
+            {"observed": round(t, 2)}
+            if rng.uniform() < 0.7
+            else {"right_censored": 20.0}
+        )
+        items.append(ItemLifetime(u, **outcome, covariates={"z1": z1}))
+    life = SurpyvalData.from_items(items)
+    with pytest.warns(UserWarning, match="No events within the window") as w:
+        LandmarkCox.fit(life, at=[0, 1, 10], horizon=3, degree=0)
+    said = [str(x.message) for x in w if "No events" in str(x.message)]
+    assert len(said) == 1, said
+    assert said[0].startswith(
+        "No events within the window of 1 of 3 landmarks: 10 ("
+    )
+    assert "baseline='pooled'" in said[0] and "strata=None" not in said[0]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        LandmarkCox.fit(
+            life, at=[0, 1, 10], horizon=3, degree=0, baseline="pooled"
+        )
+    assert not [x for x in caught if "No events" in str(x.message)]

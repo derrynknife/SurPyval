@@ -1578,9 +1578,16 @@ Kaplan-Meier's up to the first censoring and close to it after.
         print(f"{estimator:13s}", est.sf(pts).round(3))
     print("truth        ", truth.sf(pts).round(3))
 
-The bounds of the two are the case bootstrap (``cb`` uses it by default for
-them); the influence-function (Wald) bound is worked out only for Dabrowska's
-and is refused for the others, naming the bootstrap. Like Dabrowska's, both
+The bounds of the two are the case bootstrap by default; ``cb(pts,
+method="wald")`` gives the influence-function (Wald) bound of each, as for
+Dabrowska's: Prentice and Cai's (1992) influence by differentiating its
+recursion, Lin and Ying's (1993) from its ratio form. In a seeded study (the
+Clayton design below, 400 data sets) their 95% bounds covered 93% to 96% of
+the time at 100 and 400 pairs. Prentice and Cai's costs time that grows
+with the cube of the sample (about a second at 400 pairs, 17 at 1000), so
+the bootstrap is the quicker of the two there. Where Prentice and Cai's
+estimate is negative the Wald bound is ``nan``, with a warning. Like
+Dabrowska's, both
 can put a little negative probability on some rectangles in small or heavily
 censored samples;
 it is a known property of the estimators, left as it is, and fades as the

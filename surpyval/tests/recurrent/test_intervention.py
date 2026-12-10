@@ -662,3 +662,27 @@ def test_planning_takes_arrays():
 def test_planning_refuses_bad_arguments(call, match):
     with pytest.raises(ValueError, match=match):
         call()
+
+
+def test_method_is_read_and_refused_as_a_bound_method():
+    # method= by the one rule of the bound methods (#1631): any case, an
+    # alias of the likelihood ratio, and a refusal naming why and what
+    # to use.
+    x = [3, 8, 15, 19, 26, 30, 37, 44, 52, 77, 95]
+    hpp = intervention_test(x, T=100, intervention=50, method="mid-p")
+    assert intervention_test(
+        x, T=100, intervention=50, method="MID-P"
+    ).p_value == pytest.approx(hpp.p_value, abs=0)
+    for given in (None, "lr", "LR", "profile"):
+        power_law = intervention_test(
+            x, T=100, intervention=50, model="power-law", method=given
+        )
+        assert power_law.method == "likelihood-ratio"
+    with pytest.raises(ValueError, match="no Wald bound.*Use method='exact'"):
+        intervention_test(x, T=100, intervention=50, method="wald")
+    with pytest.raises(
+        ValueError, match="tested by the likelihood ratio. Use method="
+    ):
+        intervention_test(
+            x, T=100, intervention=50, model="power-law", method="exact"
+        )

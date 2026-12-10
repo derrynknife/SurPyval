@@ -52,6 +52,7 @@ from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     refuse_what_no_recurrent_fit_takes,
 )
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -200,7 +201,7 @@ def _from_data(
 
 def _campaign(x: ArrayLike, c: ArrayLike | None, gaps: bool) -> tuple:
     """Read one campaign: ``(statistics, failure times, end of test)``."""
-    values = np.asarray(x, dtype=float)
+    values = numeric_array(x, "x")
     if values.ndim != 1 or values.size == 0:
         raise ValueError(
             "x must be one campaign's failure times (or, with gaps=True, "
@@ -797,7 +798,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         >>> JelinskiMoranda.from_params([20, 0.01]).cif([0, 50, 1e6])
         array([ 0.        ,  7.86938681, 20.        ])
         """
-        x = np.asarray(x, dtype=float)
+        x = numeric_array(x, "x")
         return -self.N * np.expm1(-self.phi * x)
 
     def iif(self, x: ArrayLike) -> np.ndarray:
@@ -812,7 +813,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         >>> JelinskiMoranda.from_params([20, 0.01]).iif([0, 50]).round(4)
         array([0.2   , 0.1213])
         """
-        x = np.asarray(x, dtype=float)
+        x = numeric_array(x, "x")
         return self.N * self.phi * np.exp(-self.phi * x)
 
     # -- bounds -------------------------------------------------------------

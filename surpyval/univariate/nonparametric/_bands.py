@@ -18,12 +18,17 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+)
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
     BOUNDS,
-    NO_LIKELIHOOD,
     alpha_ci_error,
     check_alpha_ci,
     check_bound_method,
@@ -407,6 +412,8 @@ class BandsMixin:
 
         def _scale_name(self, method: str, bound_type: Any) -> Any: ...
 
+        def _lr_unavailable(self) -> tuple[str, str] | None: ...
+
         def _bounds_within_support(
             self,
             x: npt.ArrayLike,
@@ -415,6 +422,18 @@ class BandsMixin:
             interp: str = "step",
             method: str = "cb",
         ) -> npt.NDArray: ...
+
+    def _bootstrap_lr_reason(self) -> str:
+        """Why ``bootstrap_cb`` refuses ``method='lr'``: it is the
+        bootstrap, and the likelihood-ratio bound, where there is one, is
+        ``cb``'s."""
+        why = self._lr_unavailable()
+        if why is not None:
+            return why[0]
+        return (
+            "bootstrap_cb is the bootstrap; the likelihood-ratio bound is "
+            "cb's, with its method set to 'lr'"
+        )
 
     def _band_sample_size(self) -> float:
         """The sample size N of ``band``: the number of items fitted,
@@ -700,7 +719,8 @@ class BandsMixin:
                 "method='hall-wellner' (the default), or cb(x) for the "
                 "pointwise bounds",
             ),
-            lr=NO_LIKELIHOOD,
+            lr=_band + "empirical-likelihood band (Hollander, McKeague and "
+            "Yang 1997) is not built",
             bootstrap=_band + "bootstrap is not built",
         )
         if method == "equal-precision":
@@ -993,25 +1013,13 @@ class BandsMixin:
             method,
             ("bootstrap",),
             wald=wald,
-            lr=NO_LIKELIHOOD,
+            lr=self._bootstrap_lr_reason(),
         )
         # Imported here as nonparametric.py imports this module.
         from .nonparametric import _check_bound
 
         _check_bound(bound)
-        # Checked up front: n_boot = 0 used to fail as an IndexError from
-        # the empty quantile, and a fractional one as a TypeError from
-        # range().
-        if isinstance(n_boot, bool) or not isinstance(
-            n_boot, (int, np.integer)
-        ):
-            raise ValueError(
-                f"'n_boot' must be a positive integer; got {n_boot!r}"
-            )
-        if n_boot < 1:
-            raise ValueError(
-                f"'n_boot' must be a positive integer; got {n_boot}"
-            )
+        n_boot = check_n_boot(n_boot)
         # Imported here as the package imports this module on init.
         from surpyval.univariate import nonparametric as nonp
         from surpyval.utils import xcnt_to_xrd
@@ -1032,49 +1040,48 @@ class BandsMixin:
             tb_kwargs["algorithm"] = self.data.get("algorithm", "EM")
 
         rng = as_generator(random_state)
-        N = int(n_data.sum())
-        probs = n_data / n_data.sum()
         if weighted:
             # The weighted case bootstrap: the units (a row with n = k is
             # k units) drawn i.i.d. with replacement by position, each
             # with its weight, so a seed gives the same resamples, and the
             # same bounds, at any scale of the weights.
             w_data = np.asarray(self.data["w"], dtype=float)
-            unit_rows = np.repeat(
-                np.arange(len(n_data)), np.asarray(n_data, dtype=int)
+
+        def refit(resample: Resample) -> tuple:
+            n_b = resample.counts
+            keep = n_b > 0
+            if self.model == "Turnbull":
+                kwargs = dict(tb_kwargs)
+                if weighted:
+                    kwargs["w"] = w_data[keep]
+                fitted = nonp._turnbull(
+                    x_data[keep],
+                    c_data[keep],
+                    n_b[keep],
+                    t_data[keep],
+                    **kwargs,
+                )
+                return fitted["x"], fitted["R"]
+            x_b, r_b, d_b = xcnt_to_xrd(
+                x_data[keep], c_data[keep], n_b[keep], t_data[keep]
             )
+            return x_b, nonp._FIT_FUNCS[self.model](r_b, d_b)
+
+        rs = Resampling(n_data, refit, multinomial=not weighted)
 
         def resampled(x: npt.ArrayLike) -> npt.NDArray:
             x_eval = np.atleast_1d(x).astype(float)
-            with np.errstate(all="ignore"):
-                R_boot = np.empty((n_boot, x_eval.size))
-                for b in range(n_boot):
-                    if weighted:
-                        drawn = unit_rows[rng.integers(0, N, size=N)]
-                        n_b = np.bincount(drawn, minlength=len(n_data))
-                        tb_kwargs["w"] = w_data[n_b > 0]
-                    else:
-                        n_b = rng.multinomial(N, probs)
-                    keep = n_b > 0
-                    if self.model == "Turnbull":
-                        fitted = nonp._turnbull(
-                            x_data[keep],
-                            c_data[keep],
-                            n_b[keep],
-                            t_data[keep],
-                            **tb_kwargs,
-                        )
-                        x_b, R_b = fitted["x"], fitted["R"]
-                    else:
-                        x_b, r_b, d_b = xcnt_to_xrd(
-                            x_data[keep], c_data[keep], n_b[keep], t_data[keep]
-                        )
-                        R_b = nonp._FIT_FUNCS[self.model](r_b, d_b)
-                    idx = np.searchsorted(x_b, x_eval, side="right") - 1
-                    R_boot[b, :] = np.where(
-                        idx < 0, 1.0, R_b[np.clip(idx, 0, len(x_b) - 1)]
-                    )
 
+            def at_x(fit: tuple) -> npt.NDArray:
+                x_b, R_b = fit
+                idx = np.searchsorted(x_b, x_eval, side="right") - 1
+                return np.where(
+                    idx < 0, 1.0, R_b[np.clip(idx, 0, len(x_b) - 1)]
+                )
+
+            fits = bootstrap_draws(rs, at_x, n_boot, rng)
+            fits.warn(likelihood=False, advice="treat the bounds as rough")
+            R_boot = fits.values
             return percentile_bounds(R_boot, alpha_ci, bound)
 
         # NaN outside the data or, with a support set, 1 before the first

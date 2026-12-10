@@ -683,6 +683,9 @@ def _xicn_marks(
     )
 
     e_arr[:] = [None if missing_type(v) else v for v in e_arr]
+    if np.ndim(c) and np.shape(c)[0] != e_arr.shape[0]:
+        # (numpy's "operands could not be broadcast together" otherwise)
+        raise ValueError("'c' must be the same length as 'x'")
     c_arr = np.broadcast_to(np.asarray(c), e_arr.shape)
     typed = np.array([v is not None for v in e_arr], dtype=bool)
     # An end of observation has not failed: its type, silently lost by
@@ -1146,12 +1149,14 @@ def _check_item_window(
     if not (np.all(tl_i == tl_i[0]) and np.all(tr_i == tr_i[0])):
         raise ValueError(
             f"Item {label} has inconsistent truncation bounds; each item "
-            "must have a single observation window."
+            "must have a single observation window: give every row of an "
+            "item the same 'tl' and the same 'tr'."
         )
     if tl_i[0] >= tr_i[0]:
         raise ValueError(
-            f"Item {label} has left truncation at or beyond its right "
-            "truncation: it entered after the age by which it failed."
+            f"Item {label} has left truncation ('tl') at or beyond its "
+            "right truncation ('tr'): it entered after the age by which it "
+            "failed."
         )
     # Right truncation is not the end of observation (#924): the item is
     # in the data because it failed by tr. Watched to tr or beyond, that
@@ -1177,8 +1182,9 @@ def _check_item_window(
     lower = tl_i[0] if np.isfinite(tl_i[0]) else 0.0
     if (xl_i < lower).any():
         raise ValueError(
-            f"Item {label} has events before its observation began, at "
-            f"{number_text(lower)}"
+            f"Item {label} has events (in 'x') before its observation "
+            f"began, at {number_text(lower)}: an item is observed from its "
+            "'tl', or from 0 without one."
         )
     # The window opens just after the entry: an event (any row but the
     # c=1 close) exactly at a finite tl is outside it too (see
