@@ -34,6 +34,13 @@ v0.33 (unreleased)
   unit's influence is checked against the derivative of the estimate in
   its case weight. They refused, naming the bootstrap; a penalised fit
   still does.
+- ``Dabrowska.fit(..., estimator="prentice-cai")`` and
+  ``estimator="lin-ying"``: ``cb(method="wald")``, ``standard_errors``
+  and ``influence``, from each estimator's influence function (Prentice
+  and Cai 1992; Lin and Ying 1993) on the logit scale, as Dabrowska's.
+  The influence is the exact derivative of the estimate in each row's
+  weight (Prentice and Cai's by differentiating its recursion). They
+  refused, naming the bootstrap, which stays their default.
 - ``fit_bayes`` and ``fit_bayes_from_df`` on the parametric
   proportional odds and additive hazards regressions (``WeibullPO``,
   ``ExponentialAH`` and the other baselines), on the Laplace engine, as
@@ -321,7 +328,11 @@ v0.33 (unreleased)
   as it is asked for, instead of recording every request first: the
   same values, bit for bit, and the peak of a fit's memory at 500 units
   down from 4.8 GB to 1.5 GB.
-
+- ``hf`` and ``df`` of the semi-parametric ``ProportionalOdds`` fit are 0
+  strictly after the last baseline time, where ``Hf`` is flat, as a Cox
+  fit's ``hf`` (#1623). They held the last jump for ever after the data
+  when the last observation was a failure. At the last time they are
+  still that time's jump (#1628).
 - The conventions (:doc:`Conventions`, :doc:`Data Model`) say where a
   count ``n`` of 0 is allowed: where a fitter documents it, as the count
   of an outcome seen no times (``Bernoulli``, ``FixedEventProbability``,
@@ -499,6 +510,28 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``qf_tvc`` of an additive hazards model (``WeibullAH``,
+  ``ExponentialAH`` and the others), or of a real-line baseline asked
+  from ``-inf`` or from a negative ``start`` (``NormalPH``,
+  ``GumbelAFT``, ``LogisticPO`` and the others), along a periodic
+  ``CovariatePath`` raised an error: numpy's "Maximum allowed size
+  exceeded", or the panel limit's refusal. It searched for the quantile
+  on a fixed grid of ages reaching 2^200 of the model's time scale either
+  side of the origin, and a periodic path's breakpoints over that span
+  are more than memory holds. The search now doubles its bracket outward
+  only until it holds the probabilities asked for, so the quantile is
+  found; elsewhere it is the same as before, to the quadrature's
+  accuracy. Along a ``CovariatePath``, an additive hazard that goes
+  negative stops the search there (``inf`` or ``nan``, with the warning,
+  as before), as ``H`` is ``nan`` from then on. The negative-hazard
+  warning is given once for the covariate row asked about ("1 of the 1
+  queried points"), where it counted every age searched, and like the
+  "missed its accuracy target" warning it now comes only from the ages
+  searched: a fall, or a missed accuracy, past every quantile asked for
+  no longer warns, as the quantiles do not depend on it. A time too far along a periodic path for ``sf_tvc``,
+  ``Hf_tvc``, ``cb_tvc`` or ``qf_tvc`` is refused, saying how many
+  quadrature panels it would take and what to do, in place of numpy's
+  error: its breakpoints are counted before they are built (#1627).
 - ``IntervalCoxPH``'s ``hf`` and ``df``, and those of ``CoxPH.fit`` on
   interval data (the NPMLE route, with or without causes ``e``, per cause
   too), are 0 strictly after the last observed time, where ``Hf`` is
@@ -512,6 +545,12 @@ v0.33 (unreleased)
   route's all-cause ``hf`` as the jump of the causes' summed cumulative
   hazards), the same to rounding, and no longer ``nan`` for a row whose
   risk is so high that its survival underflows to 0.
+- The Wald ``cb`` of ``Dabrowska`` (and now of the Prentice-Cai and
+  Lin-Ying estimates) at a point whose estimate is outside [0, 1] (the
+  joint distribution function, or Prentice and Cai's survival, can be
+  slightly negative in a small or heavily censored sample) is ``nan``,
+  with a warning that counts the points and names the bootstrap. It was
+  the bare estimate, a zero-width interval, without a word.
 - The Royston-Parmar regression's baseline (``RoystonParmarPH``, the
   hazard scale) gave ``log F = -inf`` where its cumulative hazard is
   too small for a double (``exp`` of less than -745); it is the log

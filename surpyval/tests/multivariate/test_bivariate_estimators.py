@@ -32,6 +32,7 @@ from scipy.stats import kendalltau
 import surpyval as sp
 from surpyval import multivariate as mv
 from surpyval.multivariate import Dabrowska
+from surpyval.multivariate.nonparametric.dabrowska import _evaluate
 from surpyval.multivariate.nonparametric.lin_ying import _LinYingGrid
 
 ESTIMATORS = ("dabrowska", "prentice-cai", "lin-ying")
@@ -341,8 +342,73 @@ def _release(version):
 # Bounds, saving, the rest of the interface
 
 
+@pytest.mark.parametrize(
+    "estimator, data",
+    [
+        ("prentice-cai", _independent),
+        ("prentice-cai", _common),
+        ("lin-ying", _common),
+    ],
+)
+def test_influence_is_the_derivative(estimator, data):
+    # The Wald bound's influence (Prentice and Cai 1992, Lin and Ying
+    # 1993) is the exact derivative of the estimate in each row's weight:
+    # against central differences, at the query points, before every
+    # time, past the last and on tied grid times.
+    x, c, n = data()
+    model = _fit(x, c, n, estimator)
+    pts = np.vstack([Q, [0.0, 0.0], [x.max() + 1, 1.0], [x[0, 0], x[3, 1]]])
+    h = 1e-6
+    for on in ("sf", "ff"):
+        analytic = model.influence(pts, on)
+        numeric = np.empty_like(analytic)
+        for i in range(len(x)):
+            w = n.astype(float)
+            w[i] += h
+            up = _evaluate(model._grid, model._grid.counts(w), pts)
+            w[i] -= 2 * h
+            down = _evaluate(model._grid, model._grid.counts(w), pts)
+            numeric[i] = (
+                (up[0] - down[0])
+                if on == "sf"
+                else (down[1] - up[1] + down[2] - up[2] + up[0] - down[0])
+            ) / (2 * h)
+        np.testing.assert_allclose(analytic, numeric, atol=1e-8)
+
+
 @pytest.mark.parametrize("estimator", NEW)
-def test_bootstrap_bounds_and_the_wald_refusal(estimator):
+def test_wald_standard_error_agrees_with_the_bootstrap(estimator):
+    x, c, n = _common(N=200)
+    model = _fit(x, c, n, estimator)
+    se = model.standard_errors(Q[:5])
+    rng = np.random.default_rng(2)
+    total = int(n.sum())
+    draws = np.array(
+        [
+            _evaluate(
+                model._grid,
+                model._grid.counts(
+                    rng.multinomial(total, n / total).astype(float)
+                ),
+                Q[:5],
+            )[0]
+            for _ in range(2000)
+        ]
+    )
+    np.testing.assert_allclose(se, draws.std(axis=0), rtol=0.1)
+    # The bound is the logit-scale Wald interval, as Dabrowska's
+    sf = model.sf(Q[:5])
+    logit = np.log(sf / (1 - sf))
+    half = 1.959963984540054 * se / (sf * (1 - sf))
+    np.testing.assert_allclose(
+        model.cb(Q[:5], method="wald"),
+        1 / (1 + np.exp(-(logit[:, None] + np.array([-half, half]).T))),
+        rtol=1e-10,
+    )
+
+
+@pytest.mark.parametrize("estimator", NEW)
+def test_bootstrap_bounds_by_default_and_the_wald_bound(estimator):
     x, c, n = _common()
     model = _fit(x, c, n, estimator)
     sf = model.sf(Q)
@@ -355,13 +421,10 @@ def test_bootstrap_bounds_and_the_wald_refusal(estimator):
     assert ff.shape == (len(Q), 2)
     lower = model.cb(Q, bound="lower", n_boot=50, random_state=1)
     assert lower.shape == (len(Q),)
-    for call in (
-        lambda: model.cb(Q, method="wald"),
-        lambda: model.standard_errors(Q),
-        lambda: model.influence(Q),
-    ):
-        with pytest.raises(ValueError, match="method='bootstrap'"):
-            call()
+    wald = model.cb(Q, method="wald")
+    assert np.all(wald[:, 0] <= sf) and np.all(sf <= wald[:, 1])
+    with pytest.raises(ValueError, match="no likelihood-ratio bound"):
+        model.cb(Q, method="lr")
 
 
 @pytest.mark.parametrize("estimator", NEW)
@@ -665,3 +728,34 @@ def test_prentice_cai_is_0_where_nobody_is_at_risk_in_both():
     assert S1[-1] == 0
     # (the recursion's rounding where Y > 0)
     np.testing.assert_allclose(grid[-1], 0, rtol=0, atol=1e-15)
+
+
+def test_wald_bound_where_prentice_cai_is_negative_is_nan_with_a_warning():
+    # Prentice and Cai's estimate can be negative in a small sample (the
+    # review's case: 20 pairs, seed 4, at (5, 9.5)); the logit bound does
+    # not exist there
+    rng = np.random.default_rng(4)
+    T = mv.Clayton.from_params(
+        [2.0],
+        [
+            sp.Weibull.from_params([10.0, 2.0]),
+            sp.Weibull.from_params([20.0, 3.0]),
+        ],
+    ).random(20, random_state=rng)
+    limit = rng.uniform(0, [33.0, 60.0], size=(20, 2))
+    x, c = np.minimum(T, limit), (T > limit).astype(int)
+    model = _fit(x, c, None, "prentice-cai")
+    grid = np.array(
+        [
+            [a, b]
+            for a in np.linspace(0, 20, 41)
+            for b in np.linspace(0, 40, 81)
+        ]
+    )
+    negative = model.sf(grid) < 0
+    if not negative.any():
+        pytest.skip("no negative estimate in this sample")
+    with pytest.warns(UserWarning, match="outside \\[0, 1\\].*bootstrap"):
+        out = model.cb(grid, method="wald")
+    assert np.isnan(out[negative]).all()
+    assert np.isfinite(out[~negative]).all()

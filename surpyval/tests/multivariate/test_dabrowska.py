@@ -158,8 +158,16 @@ def test_cb():
         assert lower.shape == (len(Q),)
     one = model.cb([3.0, 3.0])
     assert one.shape == (2,)
-    ff = model.cb(Q, on="ff")
-    assert np.all(ff[:, 0] <= model.ff(Q)) and np.all(model.ff(Q) <= ff[:, 1])
+    # One point's joint distribution function is negative (-0.002, the
+    # estimator's small-sample property): its logit bound does not exist,
+    # so it is nan, with a warning; it was the bare estimate, silently
+    point = model.ff(Q)
+    assert (point < 0).sum() == 1
+    with pytest.warns(UserWarning, match="1 of 7 points.*bootstrap"):
+        ff = model.cb(Q, on="ff")
+    assert np.isnan(ff[point < 0]).all()
+    ok = point >= 0
+    assert np.all(ff[ok, 0] <= point[ok]) and np.all(point[ok] <= ff[ok, 1])
     with pytest.raises(ValueError, match="likelihood"):
         model.cb(Q, method="lr")
 
