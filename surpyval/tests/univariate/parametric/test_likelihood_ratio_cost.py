@@ -564,12 +564,12 @@ def _normal_region(gradient):
 
 def _region_interval(region):
     from surpyval.univariate.regression._likelihood_ratio import (
-        profile_interval,
+        profile_bounds,
     )
 
     def call(alpha, bound):
         return [
-            profile_interval(region, name, alpha, bound)
+            profile_bounds(region, name, alpha, bound)
             for name in ("mu", "sigma")
         ]
 
@@ -596,7 +596,7 @@ _FIXTURES = {
     "weibull-cb": lambda: functools.partial(
         _cb_at, sp.Weibull.fit(x=_X, c=_C)
     ),
-    # A regression's searches (``LikelihoodRegion.param_sides``)
+    # A regression's searches (``LikelihoodRatioSearches._lr_param_side``)
     "weibull-ph-param": lambda: _param_cb(
         sp.WeibullPH.fit(x=_XR, Z=_Z), ["alpha", "beta", "coef_0"]
     ),
@@ -618,7 +618,12 @@ def _cb_at(model, alpha, bound):
 
 #: The likelihoods and exact gradients each call asked for, in the
 #: order of ``_LEVELS`` (99%, 95%, 80%; two-sided, lower, upper), and
-#: each fixture's seconds over its nine calls, recorded on 2 Dec 2026.
+#: each fixture's seconds over its nine calls, recorded on 2 Dec 2026;
+#: the regions' (``normal-region``, ``normal-region-gradient``,
+#: ``weibull-ph-param``) on 10 Dec 2026, when their parameters' sides
+#: moved to the one side search, the profile walked out to its first
+#: crossing (#1629): two to four times the likelihoods of the Wald
+#: probes and region search they used before.
 _BUDGETS = {
     "exponential-zi-param": [
         (1660, 0),
@@ -632,26 +637,26 @@ _BUDGETS = {
         (655, 0),
     ],
     "normal-region": [
-        (567, 0),
-        (334, 0),
-        (337, 0),
-        (636, 0),
-        (313, 0),
-        (321, 0),
-        (633, 0),
-        (311, 0),
-        (295, 0),
+        (1077, 0),
+        (720, 0),
+        (756, 0),
+        (1389, 0),
+        (549, 0),
+        (564, 0),
+        (963, 0),
+        (705, 0),
+        (654, 0),
     ],
     "normal-region-gradient": [
-        (422, 60),
-        (258, 30),
-        (257, 30),
-        (509, 68),
-        (271, 30),
-        (282, 30),
-        (430, 54),
-        (293, 26),
-        (251, 24),
+        (713, 349),
+        (483, 237),
+        (499, 245),
+        (921, 453),
+        (365, 178),
+        (377, 184),
+        (629, 307),
+        (445, 218),
+        (443, 217),
     ],
     "weibull-cb": [
         (3712, 0),
@@ -676,24 +681,24 @@ _BUDGETS = {
         (559, 0),
     ],
     "weibull-ph-param": [
-        (1636, 0),
-        (966, 0),
-        (992, 0),
-        (1871, 0),
-        (942, 0),
-        (886, 0),
-        (1604, 0),
-        (798, 0),
-        (794, 0),
+        (6417, 0),
+        (4023, 0),
+        (4208, 0),
+        (7357, 0),
+        (3023, 0),
+        (3238, 0),
+        (5672, 0),
+        (3488, 0),
+        (3723, 0),
     ],
 }
 _SECONDS = {
     "exponential-zi-param": 1.7,
-    "normal-region": 0.29,
-    "normal-region-gradient": 0.26,
+    "normal-region": 0.45,
+    "normal-region-gradient": 0.27,
     "weibull-cb": 5.6,
     "weibull-param": 1.51,
-    "weibull-ph-param": 2.23,
+    "weibull-ph-param": 5.5,
 }
 
 

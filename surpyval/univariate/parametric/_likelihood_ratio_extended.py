@@ -377,7 +377,15 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
                 return self._side_is_edge(idx, crit, direction)
             value = super()._lr_param_side(idx, crit, direction)
             value = self._offset_to_corner(idx, crit, direction, value)
-            return self._offset_to_limit(idx, crit, direction, value)
+            # An open side (no crossing found, ``_lr_param_side``) is
+            # settled by the limit as one not found is: the edge, exactly,
+            # where the profile converges on a limit inside the region
+            key = self._lr_key(idx, crit, direction)
+            opened = key in self.__dict__.get("_lr_open", {})
+            limited = self._offset_to_limit(
+                idx, crit, direction, onp.nan if opened else value
+            )
+            return value if opened and onp.isnan(limited) else limited
         key = self._lr_key(idx, crit, direction)
         cache = self.__dict__.setdefault("_lr_sides", {})
         if key in cache:
@@ -561,6 +569,7 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
         edge = float(coords[idx].edge(direction))
         key = self._lr_key(idx, crit, direction)
         self.__dict__.get("_lr_unresolved", {}).pop(key, None)
+        self.__dict__.get("_lr_open", {}).pop(key, None)
         self.__dict__.setdefault("_lr_sides", {})[key] = edge
         self.__dict__.setdefault("_lr_points", {}).setdefault(key, [])
         return edge

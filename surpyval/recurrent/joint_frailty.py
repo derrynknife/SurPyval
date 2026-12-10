@@ -2425,7 +2425,7 @@ class JointFrailtyModel(
         from surpyval.univariate.regression._likelihood_ratio import (
             LikelihoodRegion,
             is_lr,
-            profile_interval,
+            profile_bounds,
         )
 
         check_alpha_ci(alpha_ci)
@@ -2474,7 +2474,7 @@ class JointFrailtyModel(
                 cov,
             )
             self._lr_region = region
-        return profile_interval(region, name, alpha_ci, bound)
+        return profile_bounds(region, name, alpha_ci, bound)
 
     def frailty_tests(self) -> Any:
         """

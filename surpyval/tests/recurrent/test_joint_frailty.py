@@ -573,11 +573,15 @@ def test_bounds_contain_estimates(fitted):
 
 
 def test_well_identified_lr_bounds_are_unchanged(fitted):
-    # The probe four Wald half-widths out finds the profile above the
-    # critical value, and the searches give the bounds they gave in 0.27
+    # The bounds the searches gave in 0.27, each the first crossing of
+    # the profile
     want = {
         ("theta", 0.05): [0.264095475012, 0.911073995334],
-        ("theta", 0.01): [0.196886866437, 1.056309291055],
+        # (the upper end from the one side search, the walk, #1629: the
+        # reference profile, scripts/refactor/lr_reference.py, is 5.7e-9
+        # above the critical value there and 2.6e-8 below it at the
+        # region search's 1.056309291055, both within _LR_NOISE, 1e-6)
+        ("theta", 0.01): [0.196886866437, 1.0563092925958149],
         ("alpha", 0.05): [0.732155138087, 3.92024961485],
         ("alpha", 0.01): [0.518119690297, 5.547221426304],
     }

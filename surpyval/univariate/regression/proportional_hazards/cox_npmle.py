@@ -1309,7 +1309,7 @@ class CoxNPMLEModel(
         array([-3.2649,  0.6115])
         """
         check_alpha_ci(alpha_ci)
-        from .._likelihood_ratio import profile_interval
+        from .._likelihood_ratio import profile_bounds
 
         names = self.parameter_names
         if name not in names:
@@ -1321,7 +1321,7 @@ class CoxNPMLEModel(
         check_option("bound", bound, BOUNDS)
         method = bound_method(method)
         if method == "lr":
-            return profile_interval(self._lr_region(), name, alpha_ci, bound)
+            return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         idx = names.index(name)
         if method == "bootstrap":
             draws = self._bootstrap(n_boot, random_state)[0][:, idx]

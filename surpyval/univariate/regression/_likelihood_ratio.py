@@ -22,13 +22,11 @@ import numpy.typing as npt
 from scipy.special import expit
 
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
+from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import (
     LikelihoodProblem,
-    LRPath,
     central_gradient,
     critical_value,
-    lr_gradient_in,
-    lr_walk,
     signed_side,
     warn_unsettled,
 )
@@ -45,13 +43,6 @@ if TYPE_CHECKING:
 _LN_MAX = float(np.log(np.finfo(float).max))
 _LN_TINY = float(np.log(np.finfo(float).tiny))
 _FLOAT_MAX = float(np.finfo(float).max)
-
-#: How far out (in Wald half-widths) a parameter's profile is probed
-#: before its likelihood-ratio bound is searched for, and the most steps
-#: a walk out along a profile that is still below the critical value there
-#: takes (``LikelihoodRegion.param_sides``).
-_LR_PROBE = (2.0, 4.0)
-_LR_WALK_STEPS = 60
 
 #: The names ``method`` takes for the likelihood-ratio bounds (as the
 #: univariate models'; case does not matter).
@@ -156,7 +147,8 @@ class LikelihoodRegion(LikelihoodRatioSearches):
     frailty model's). ``RegressionLikelihoodRatio`` is that of a
     parametric regression model; the shared-frailty and semi-parametric
     proportional odds models' ``param_cb(method="lr")`` search theirs
-    (#617).
+    (#617), through the one front door, ``profile_bounds``
+    (``surpyval._likelihood_ratio.profile``).
     """
 
     method = "MLE"
@@ -344,487 +336,6 @@ class LikelihoodRegion(LikelihoodRatioSearches):
                 if r is not None:
                     out.append(u_hat + r * ray)
         return out
-
-    # -- the bounds --------------------------------------------------------
-    def param_sides(
-        self, idx: int, crit: float, want: tuple[bool, bool]
-    ) -> tuple[float, float]:
-        """``(lower, upper)`` of the profile-likelihood interval on
-        parameter ``idx`` at the critical value ``crit`` (``nan`` for a
-        side not asked for, or not found): the extreme of the parameter
-        over the region, which is where its profile deviance reaches
-        ``crit`` -- the same bound as the univariate walk out along the
-        profile (``_lr_param_side``) finds, by the searches of a band
-        (``_PsiBoundSearch``), searched in the parameter's coordinate
-        (its log, for a positive one). A side whose region reaches the
-        edge of the parameter's space is that edge. Each side is kept.
-
-        Each side is first probed: the profile deviance at up to four
-        times the Wald half-width out (``_probe_open``). Where it is at
-        ``crit`` or above there, the bound lies inside, and the searches
-        find it as before. Where it is still below ``crit`` the profile is
-        far from quadratic on that side, and perhaps flat to the end of
-        the parameter's range, where the searches wandered out to a finite
-        "bound" at which the likelihood could no longer be solved (a joint
-        frailty model's ``alpha`` at -1.6e31, its profile level at a
-        deviance of 2.96, below 3.84, after minutes). The profile is then
-        walked out (``_lr_walk``, levelling off on a plateau): to the edge
-        of the space where it levels off below ``crit`` (an open end,
-        ``inf`` for an unbounded parameter, with a warning), to ``nan``
-        after ``_LR_WALK_STEPS`` steps or in noise (with a warning), or to
-        the first step at ``crit`` or above, inside which the searches
-        find the bound. An answer of the searches beyond the probe or
-        that step is not the first crossing: the walk solves for it
-        instead."""
-        cache = self.__dict__.setdefault("_lr_params", {})
-        keys = [(idx, float(crit), side) for side in (-1.0, 1.0)]
-        need = [w and key not in cache for w, key in zip(want, keys)]
-        if any(need):
-            coords, _ = self._lr_coords()
-            coord = coords[idx]
-            # The sides the walks settle (an open end, or no bound found);
-            # the others are searched, within the probe or the walk's
-            # bracket where there is one.
-            walked = {}
-            for key, n_ in zip(keys, need):
-                side = key[2]
-                if n_ and self._probe_open(idx, crit, side):
-                    value = self._walk_side(idx, crit, side, bracket=True)
-                    if value is not None:
-                        walked[side] = value
-            search = [
-                n_ and key[2] not in walked for key, n_ in zip(keys, need)
-            ]
-            found: tuple[float, float] = (np.nan, np.nan)
-            sides: set[float] = set()
-            if any(search):
-                free = self._free()
-                box, seeds, trace = self._lr_region(free, crit)
-                with np.errstate(all="ignore"):
-                    found = self._cb_lr_psi_bounds(
-                        lambda theta: coord.to_u(theta[idx]),
-                        free,
-                        crit,
-                        search[0],
-                        search[1],
-                        coord.ends,
-                        box,
-                        seeds,
-                        trace,
-                        unsettled=sides,
-                    )
-            for key, n_, s_, v in zip(keys, need, search, found):
-                side = key[2]
-                if not n_:
-                    continue
-                if not s_:
-                    cache[key] = (walked[side], False)
-                    continue
-                probe = self._lr_probes.get((idx, float(crit), side))
-                if (
-                    probe is not None
-                    and np.isfinite(v)
-                    and side * (v - probe) > 0
-                ):
-                    # Beyond a point where the profile is already above
-                    # crit: not the first crossing. The walk solves it.
-                    value = self._walk_side(idx, crit, side)
-                    cache[key] = (np.nan if value is None else value, False)
-                    continue
-                reached = self._lr_reached.get((idx, float(crit), side))
-                if (
-                    reached is not None
-                    and np.isfinite(v)
-                    and side * (v - reached) < 0
-                ):
-                    # Short of a point a probe or walk found inside the
-                    # region. Where the profile just beyond the answer is
-                    # below crit too, the searches stopped before the
-                    # extreme, and the walk goes on from there; otherwise
-                    # the answer is the first crossing (the profile may
-                    # dip back below crit further out).
-                    beyond = self._beyond(idx, crit, side, v)
-                    if beyond is not None:
-                        value = self._walk_side(idx, crit, side, start=beyond)
-                        cache[key] = (
-                            np.nan if value is None else value,
-                            False,
-                        )
-                        continue
-                # At the end of the coordinate the bound is the edge
-                # of the space itself (a frailty variance of 0, not
-                # 2.2e-308), as the univariate walk gives it.
-                end = coord.ends[1] if side > 0 else coord.ends[0]
-                value = coord.from_u(v)
-                if side * (v - end) >= 0:
-                    value = float(coord.edge(side))
-                cache[key] = (value, side in sides)
-        out = []
-        for w, key in zip(want, keys):
-            out.append(cache[key] if w else (np.nan, False))
-        if any(unsure for _, unsure in out):
-            warn_unsettled(f"on '{self.names[idx]}'")
-        return out[0][0], out[1][0]
-
-    @property
-    def _lr_reached(self) -> dict:
-        """The farthest point out on each side, in the search coordinate,
-        where a probe (``_probe_open``) or a walk (``_walk_side``) found
-        the profile below ``crit`` (``_reach``)."""
-        return self.__dict__.setdefault("_lr_reached_points", {})
-
-    def _beyond(
-        self, idx: int, crit: float, side: float, w: float
-    ) -> tuple[float, float] | None:
-        """``(w', D(w'))`` a thousandth of a Wald half-width beyond ``w``
-        on ``side``, ``D`` the profile deviance of parameter ``idx``,
-        where it is below ``crit`` (the region goes on past ``w``);
-        ``None`` where it is not (``w`` is a crossing, or the end)."""
-        coords, _ = self._lr_coords()
-        coord = coords[idx]
-        out = float(np.clip(w + side * 1e-3 * self._wald_u(idx), *coord.ends))
-        if out == w:
-            return None
-        deviance = self._profile_deviance(idx, self._lr_path(idx, side))
-        d = deviance(out)
-        return (out, d) if np.isfinite(d) and d < crit else None
-
-    def _reach(self, idx: int, crit: float, side: float, w: float) -> None:
-        """Keep ``w`` as the farthest point out on ``side`` where the
-        profile of parameter ``idx`` was found below ``crit``
-        (``_lr_reached``): a search stopped short of the profile's
-        minimum overstates the deviance, so the region reaches it."""
-        key = (idx, float(crit), side)
-        far = self._lr_reached.get(key)
-        if far is None or side * (w - far) > 0:
-            self._lr_reached[key] = float(w)
-
-    @property
-    def _lr_probes(self) -> dict:
-        """Where each side was probed (``_probe_open``), in the search
-        coordinate, where the profile was at ``crit`` or above."""
-        return self.__dict__.setdefault("_lr_probe_points", {})
-
-    def _wald_u(self, idx: int) -> float:
-        """The Wald standard error of parameter ``idx`` in its search
-        coordinate; 1 without a usable one."""
-        coords, _ = self._lr_coords()
-        sd = self._lr_wald_sd_u(coords, [idx], self.params)
-        se = np.nan if sd is None else float(sd[0])
-        return se if np.isfinite(se) and se > 0 else 1.0
-
-    def _profile_deviance(
-        self, idx: int, path: Any, quick: bool = False
-    ) -> Callable:
-        """The profile deviance of parameter ``idx`` as a function of its
-        search coordinate, the points solved kept in ``path``: solved by
-        the univariate walk's searches (``_profile_neg_ll``), or with
-        ``quick`` by searches from the points ``path`` predicts only
-        (``_probe_neg_ll``)."""
-        coords, _ = self._lr_coords()
-        coord = coords[idx]
-        nll_hat = self._lr_neg_ll(np.asarray(self.params, dtype=float))
-
-        def deviance(w: float) -> float:
-            with np.errstate(all="ignore"):
-                if quick:
-                    nll = self._probe_neg_ll(idx, w, path, precise=True)
-                else:
-                    nll = self._profile_neg_ll(idx, coord.from_u(w), path=path)
-            return 2.0 * (nll - nll_hat)
-
-        return deviance
-
-    def _probe_open(self, idx: int, crit: float, side: float) -> bool:
-        """Whether the profile deviance of parameter ``idx`` is still
-        below ``crit`` at ``_LR_PROBE`` Wald half-widths out on ``side``
-        (or at the end of its coordinate, if that is nearer): the side is
-        then walked (``param_sides``). Probed at two and then four
-        half-widths, stopping at the first at ``crit`` or above.
-
-        Each probe is one search of the other parameters, started where
-        their Wald (conditional) means put them, or along the line through
-        the probe before (``_lr_path``): where the likelihood is near
-        quadratic it starts at its answer and takes a few steps. (Solved
-        from the estimate alone, a joint frailty model's profile four
-        half-widths out found no finite likelihood.) A probe need not be
-        the profile's minimum: the first point below ``crit`` shows the
-        region reaches that far (the search stops there), and a search
-        that stops above it leaves the side to the searches, as before.
-        Not where the deviance is not finite."""
-        coords, _ = self._lr_coords()
-        coord = coords[idx]
-        w_hat = float(np.clip(coord.to_u(self.params[idx]), *coord.ends))
-        half = np.sqrt(crit) * self._wald_u(idx)
-        path = self._lr_path(idx, side)
-        nll_hat = self._lr_neg_ll(np.asarray(self.params, dtype=float))
-        last = w_hat
-        for k in _LR_PROBE:
-            w = float(np.clip(w_hat + side * k * half, *coord.ends))
-            if w == last:
-                return False
-            # Where no start has a finite likelihood, the points halfway
-            # back towards the last one solved are solved first, for the
-            # starts they give (at most three times)
-            targets = [w]
-            dev = np.nan
-            for _ in range(4):
-                v = targets[-1]
-                nll = self._probe_neg_ll(idx, v, path, nll_hat + 0.5 * crit)
-                dev = 2.0 * (nll - nll_hat)
-                if np.isfinite(dev) and dev >= crit:
-                    self._lr_probes[(idx, float(crit), side)] = v
-                    return False
-                if np.isfinite(dev):
-                    self._reach(idx, crit, side, v)
-                    if v == w:
-                        break
-                    targets.pop()
-                    last = v
-                else:
-                    targets.append(0.5 * (last + v))
-            else:
-                dev = np.nan
-            if not np.isfinite(dev):
-                # (the likelihood is 0 there, or could not be solved: the
-                # searches, as before)
-                return False
-            last = w
-        return True
-
-    def _probe_neg_ll(
-        self,
-        idx: int,
-        w: float,
-        path: Any,
-        below: float = -np.inf,
-        precise: bool = False,
-    ) -> float:
-        """The least negative log-likelihood found with parameter ``idx``
-        at ``w`` in its coordinate, by L-BFGS-B in the other parameters'
-        coordinates scaled by their Wald standard errors, started from the
-        points ``path`` predicts there (its line through the two nearest
-        points solved, then the nearest), else from the estimate. A quick
-        search (the probes') takes the first start with a finite
-        likelihood, at most 25 iterations, and stops as soon as it finds a
-        value below ``below``; a ``precise`` one (the walks') runs from
-        each start to convergence and keeps the least. The point found is
-        added to ``path``; ``nan`` where no start has a finite
-        likelihood."""
-        from scipy.optimize import minimize
-
-        coords, _ = self._lr_coords()
-        others = [j for j in self._free() if j != idx]
-        theta = np.asarray(self.params, dtype=float).copy()
-        theta[idx] = coords[idx].from_u(w)
-        if not others:
-            return float(self._lr_neg_ll(theta))
-        u_hat = np.array([coords[j].to_u(self.params[j]) for j in others])
-        scale = np.ones(len(others))
-        sd = self._lr_wald_sd_u(coords, others, self.params)
-        if sd is not None and np.all(np.isfinite(sd) & (sd > 0)):
-            scale = sd
-        if precise:
-            options = {"ftol": 1e-13, "gtol": 1e-8, "maxiter": 300}
-        else:
-            options = {"ftol": 1e-10, "gtol": 1e-6, "maxiter": 25}
-
-        class _Below(Exception):
-            pass
-
-        best = [np.inf, u_hat]
-        starts = path.starts(w)[::-1]
-        exact = self._lr_gives_gradient()
-        others_coords = [coords[j] for j in others]
-        for k, start in enumerate([*starts, u_hat]):
-            if k == len(starts) and np.isfinite(best[0]):
-                break  # (the estimate only where no other start serves)
-
-            def obj(step: npt.NDArray, start: npt.NDArray = start) -> float:
-                u = start + scale * step
-                th = theta.copy()
-                th[others] = [coords[j].from_u(v) for j, v in zip(others, u)]
-                with np.errstate(all="ignore"):
-                    nll = float(self._lr_neg_ll(th))
-                if not np.isfinite(nll):
-                    return np.inf
-                if nll < best[0]:
-                    best[0], best[1] = nll, u
-                    if nll < below:
-                        raise _Below
-                return nll
-
-            def obj_grad(
-                step: npt.NDArray, start: npt.NDArray = start
-            ) -> npt.NDArray:
-                u = start + scale * step
-                th = theta.copy()
-                th[others] = [c.from_u(v) for c, v in zip(others_coords, u)]
-                with np.errstate(all="ignore"):
-                    finite = np.isfinite(self._lr_neg_ll(th))
-                g = (
-                    lr_gradient_in(self, th, others, others_coords)
-                    if finite
-                    else None
-                )
-                if g is None:
-                    return central_gradient(obj, step)
-                return g * scale
-
-            z0 = np.zeros(len(others))
-            try:
-                if not np.isfinite(obj(z0)):
-                    continue
-                with np.errstate(all="ignore"):
-                    minimize(
-                        obj,
-                        z0,
-                        method="L-BFGS-B",
-                        jac=obj_grad if exact else "2-point",
-                        options=options,
-                    )
-            except _Below:
-                break
-            if not precise:
-                break
-        if not np.isfinite(best[0]):
-            return np.nan
-        path.add(w, best[1], float(best[0]))
-        return float(best[0])
-
-    def _lr_path(self, idx: int, side: float) -> Any:
-        """The points of parameter ``idx``'s profile solved on ``side``
-        (``LRPath``), shared by the probes and the walk, whose solves
-        start from them. It starts with the estimate and a point on the
-        line along which the other parameters' Wald (conditional) means
-        move with this one: where the likelihood is near quadratic, the
-        first probe starts at its answer."""
-        paths = self.__dict__.setdefault("_lr_profile_paths", {})
-        key = (idx, side)
-        if key in paths:
-            return paths[key]
-        path = LRPath()
-        coords, _ = self._lr_coords()
-        others = [j for j in self._free() if j != idx]
-        theta = np.asarray(self.params, dtype=float)
-        u_hat = np.array([coords[j].to_u(theta[j]) for j in others])
-        w_hat = float(np.clip(coords[idx].to_u(theta[idx]), *coords[idx].ends))
-        path.add(w_hat, u_hat)
-        cov_u = (
-            self._lr_wald_cov_u(coords, [idx] + others, theta)
-            if others
-            else None
-        )
-        if cov_u is not None:
-            with np.errstate(all="ignore"):
-                step = float(np.sqrt(cov_u[0, 0]))
-                line = cov_u[1:, 0] / cov_u[0, 0]
-            if np.isfinite(step) and step > 0 and np.all(np.isfinite(line)):
-                path.add(w_hat + side * step, u_hat + side * step * line)
-        paths[key] = path
-        return path
-
-    def _walk_side(
-        self,
-        idx: int,
-        crit: float,
-        side: float,
-        bracket: bool = False,
-        start: tuple[float, float] | None = None,
-    ) -> float | None:
-        """One side of the profile-likelihood interval on parameter
-        ``idx``, by walking its profile out from the estimate
-        (``_lr_walk``): the crossing, the edge of the space (an open end,
-        with a warning where it is infinite), or ``nan`` with a warning.
-        With ``bracket``, ``None`` where the walk reaches ``crit``: the
-        searches then find the crossing, within the point it reached
-        (``_lr_probes``). That walk solves the profile from the points it
-        predicts only (``_probe_neg_ll``), not from the estimate as well:
-        the univariate walk's searches took 25 s at a joint frailty model's
-        terminal shape of 35, twice as long as the searches for the bound.
-        A search that stops short of the minimum overstates the deviance,
-        so it cannot make a side open that is not; it can make a step seem
-        at ``crit``, and an answer of the searches beyond it is then walked
-        again with the full searches."""
-        coords, _ = self._lr_coords()
-        coord = coords[idx]
-        w_hat = float(np.clip(coord.to_u(self.params[idx]), *coord.ends))
-        d_hat = 0.0
-        if start is not None:
-            w_hat, d_hat = start
-        end = coord.ends[1] if side > 0 else coord.ends[0]
-        profile = self._profile_deviance(
-            idx, self._lr_path(idx, side), bracket
-        )
-
-        last = [np.nan, np.nan]
-
-        def deviance(w: float) -> float:
-            d = profile(w)
-            if d < crit:
-                self._reach(idx, crit, side, w)
-            if np.isfinite(d):
-                last[:] = [w, d]
-            return d
-
-        status, w = lr_walk(
-            deviance,
-            w_hat,
-            self._wald_u(idx),
-            side,
-            crit,
-            end=end,
-            d_hat=d_hat,
-            per_step=True,
-            max_steps=_LR_WALK_STEPS,
-            bracket=bracket,
-        )
-        which = "upper" if side > 0 else "lower"
-        name = self.names[idx]
-        if status == "bracket":
-            self._lr_probes[(idx, float(crit), side)] = w
-            return None
-        if status == "root":
-            return coord.from_u(w)
-        if status == "edge":
-            edge = float(coord.edge(side))
-            if not np.isfinite(edge):
-                warnings.warn(
-                    f"The likelihood-ratio interval on '{name}' has no "
-                    f"{which} end: its profile likelihood stays within the "
-                    "critical value however far the parameter goes (the "
-                    "data do not rule any value out on that side), so "
-                    f"{edge} is returned for it.",
-                    RuntimeWarning,
-                    stacklevel=caller_stacklevel(),
-                )
-            return edge
-        where = coord.from_u(w)
-        message = (
-            f"The likelihood-ratio {which} bound on '{name}' could not be "
-            "found: its profile likelihood is still below the critical "
-            "value"
-            + (
-                f" at {name} = {where:.6g}, beyond which it could not be "
-                "solved precisely"
-                if np.isfinite(where)
-                else f" after {_LR_WALK_STEPS} steps out (the last solved "
-                f"at {name} = {coord.from_u(last[0]):.6g}, a deviance of "
-                f"{last[1]:.6g} against {crit:.6g})"
-            )
-            + ". nan is returned for it; method='wald' gives a bound in "
-            "its place."
-        )
-        # Kept for ``profile_interval``, which says it again when the
-        # side is asked for from the cache, and not its own reason
-        self.__dict__.setdefault("_lr_walk_notes", {})[
-            (idx, float(crit), side)
-        ] = message
-        self.__dict__.setdefault("_lr_walk_warned", []).append(
-            (idx, float(crit), side)
-        )
-        warnings.warn(message, RuntimeWarning, stacklevel=caller_stacklevel())
-        return np.nan
 
 
 class RegressionProblem(RegionProblem):
@@ -1020,6 +531,15 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 del bands[key]
                 unsure.discard(key)
 
+    def _lr_band_rows(
+        self, *args: Any
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+        """``_lr_band``, with the positions whose search did not converge
+        on either side (a regression model has no family limits, so each
+        is warned of as it is)."""
+        lower, upper, failed, unsettled = self._lr_band(*args)
+        return lower, upper, failed, sorted({i for i, _ in unsettled})
+
     def _side_by_side(
         self,
         psi_of: Callable[[int, npt.NDArray], float],
@@ -1043,7 +563,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             # Every parameter was held: the region is the estimate.
             at = np.array([value(psi_of(i, self.params)) for i in range(n)])
             return at, at, [], []
-        lower, upper, failed, unsettled = self._lr_band(
+        lower, upper, failed, unsettled = self._lr_band_rows(
             np.arange(n),
             np.argsort(x, kind="stable"),
             psi_of,
@@ -1108,7 +628,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         if not free:
             at = np.array([value(psi_of(i, self.params)) for i in range(n)])
             return at, at, [], []
-        return self._lr_band(
+        return self._lr_band_rows(
             np.arange(n),
             np.argsort(p, kind="stable"),
             psi_of,
@@ -1155,7 +675,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         if not free:
             at = np.array([value(psi_of(i, self.params)) for i in range(n)])
             return at, at, [], []
-        return self._lr_band(
+        return self._lr_band_rows(
             np.arange(n),
             np.arange(n),
             psi_of,
@@ -1209,7 +729,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         if not free:
             at = np.array([value(psi_of(i, self.params)) for i in range(n)])
             return at, at, [], []
-        return self._lr_band(
+        return self._lr_band_rows(
             np.arange(n),
             np.arange(n),
             psi_of,
@@ -1520,67 +1040,9 @@ def param_cb_lr(
     """``param_cb(method="lr")``: the profile-likelihood interval on the
     parameter ``name`` of ``model`` (already checked to be one it
     estimated or held), as the univariate ``param_cb(method="lr")``
-    defines it (``profile_interval``)."""
-    check_option("bound", bound, BOUNDS)
+    defines it (``profile_bounds``)."""
     search = lr_search(model, reported=True)
-    return profile_interval(search, name, alpha_ci, bound, model.fixed)
-
-
-def profile_interval(
-    search: LikelihoodRegion,
-    name: str,
-    alpha_ci: float,
-    bound: str,
-    fixed: Any = (),
-) -> npt.NDArray:
-    """The profile-likelihood (likelihood-ratio) interval on the parameter
-    ``name`` of ``search``'s likelihood, at ``alpha_ci`` and ``bound``
-    (checked), as the univariate ``param_cb(method="lr")`` defines it: the
-    values whose profile deviance, the other parameters re-fitted, stays
-    below the critical value (``LikelihoodRegion.param_sides``); the edge
-    of the parameter's space where it stays below it to there, and
-    ``nan``, with a warning, for a side that cannot be found. A parameter
-    the searches hold has the degenerate interval at its value where it
-    was held fixed (named in ``fixed``), else ``nan`` (one the data do not
-    determine), as the Wald bound has."""
-    idx = search.names.index(name)
-    if idx in search._held_idx:
-        value = float(search.params[idx])
-        if name not in fixed:
-            value = np.nan
-        return np.array([value, value] if bound == "two-sided" else [value])
-    alpha_ci, bound = signed_side(alpha_ci, bound)
-    want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
-    crit = critical_value(alpha_ci, bound)
-    warned = search.__dict__.setdefault("_lr_walk_warned", [])
-    before = len(warned)
-    found = search.param_sides(idx, crit, want)
-    notes = search.__dict__.get("_lr_walk_notes", {})
-    for which, side, w, value in zip(
-        ("lower", "upper"), (-1.0, 1.0), want, found
-    ):
-        if not (w and np.isnan(value)):
-            continue
-        key = (idx, float(crit), side)
-        if key in notes:
-            # The walk's own reason, once: it warned in this call, or
-            # the side came from the cache
-            if key not in warned[before:]:
-                warnings.warn(
-                    notes[key],
-                    RuntimeWarning,
-                    stacklevel=caller_stacklevel(),
-                )
-            continue
-        warnings.warn(
-            f"The likelihood-ratio {which} bound on '{name}' could "
-            "not be found (the constrained optimiser failed from every "
-            "start); nan is returned for it. method='wald' gives a "
-            "bound in its place.",
-            RuntimeWarning,
-            stacklevel=caller_stacklevel(),
-        )
-    return np.array([v for w, v in zip(want, found) if w])
+    return profile_bounds(search, name, alpha_ci, bound, model.fixed)
 
 
 def cb_lr(

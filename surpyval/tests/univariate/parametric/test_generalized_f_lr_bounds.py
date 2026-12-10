@@ -173,9 +173,16 @@ def test_p_runs_to_infinity_where_the_limit_is_the_supremum():
     # crossing read in noise at 1.1e15).
     model, x, c = _fit(997154490)
     assert model.params[3] < _AT_THE_EDGE
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
+    # The lower side levels off towards P = 0, where the likelihood
+    # cannot be solved: an open side, which says so with the deviance
+    # reached (#1629's edge rule); the upper side, the limit, is silent.
+    with pytest.warns(RuntimeWarning) as caught:
         assert list(model.param_cb("P", method="lr")) == [0.0, np.inf]
+    assert len(caught) == 1
+    assert str(caught[0].message).startswith(
+        "The likelihood-ratio interval on 'P' has no lower end short of "
+        "the edge of the parameter's space"
+    )
 
 
 def _best_asymmetric_laplace_ll(x, c, starts, hr=1.0):

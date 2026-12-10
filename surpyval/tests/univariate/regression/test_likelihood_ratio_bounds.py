@@ -588,7 +588,7 @@ def test_a_parameter_on_the_edge_of_its_space_has_no_wald_scale():
     idx = len(region.params) - 1
     coords, _ = region._lr_coords()
     assert coords[idx].held and coords[idx].from_u(coords[idx].ends[0]) == 0
-    assert region._wald_u(idx) == 1.0
+    assert region._lr_wald_sd_u(coords, [idx], region.params)[0] == 1.0
 
 
 def test_a_parameter_on_the_edge_of_its_space_crosses_where_its_profile_does():
@@ -667,8 +667,12 @@ def test_a_variance_off_its_edge_keeps_the_log_coordinate():
     assert not any(c.held for c in coords)
     assert all(c.edges == (None, None) for c in coords)
     assert coords[region.names.index("theta")].kind == "log"
+    # (the upper end from the one side search, the walk, #1629: the
+    # reference profile, scripts/refactor/lr_reference.py, is 1.2e-8
+    # above the critical value there and -3.9e-13 at the region search's
+    # 25.063507169352395, both within the walk's _LR_NOISE of 1e-6)
     np.testing.assert_allclose(
-        got, [9.40112738311353, 25.063507169352395], rtol=1e-12
+        got, [9.40112738311353, 25.063507184082287], rtol=1e-12
     )
 
 

@@ -590,13 +590,30 @@ def test_601_unsettled_bound_warns_once_at_the_caller(monkeypatch):
 def test_lr_bounds_raise_no_raw_warnings(family, name, alpha, request):
     # The NegativeBinomial's r bounds leaked 7000 numpy warnings ("divide
     # by zero encountered in log1p"), the ExpoWeibull's mu bounds 60
-    # (principle 22).
+    # (principle 22). The one warning of SurPyval's own an open side
+    # gives is exempt, and only it: the NegativeBinomial's r has no upper
+    # end, its deviance levelling off at the Poisson's below the critical
+    # value. That warning follows #1629's specified edge rule (an open
+    # side says so, with the deviance reached), not a result.
     model = request.getfixturevalue(family)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model.param_cb(name, alpha_ci=alpha, method="lr")
         model.cb([4.0, 8.0], on="hf", alpha_ci=alpha, method="lr")
-    assert [str(w.message) for w in caught] == []
+    open_side = (
+        "The likelihood-ratio interval on 'r' has no upper end short of "
+        "the edge of the parameter's space"
+    )
+    rest = [
+        str(w.message)
+        for w in caught
+        if not (
+            w.category is RuntimeWarning
+            and family == "nb"
+            and str(w.message).startswith(open_side)
+        )
+    ]
+    assert rest == []
 
 
 # ---------------------------------------------------------------------------
@@ -611,7 +628,8 @@ def test_walk_reads_a_converging_profile_as_unbounded():
     def deviance(w):
         return 2.345 * (1 - np.exp(-w))
 
-    assert _walk(deviance, CRIT_95) == ("edge", 709.78)
+    # ("open": it levels off short of the end, which it does not solve)
+    assert _walk(deviance, CRIT_95) == ("open", 709.78)
     status, w = _walk(deviance, CRIT_80)
     assert status == "root"
     assert deviance(w) == pytest.approx(CRIT_80, abs=1e-8)
@@ -651,7 +669,7 @@ def test_walk_into_noise_on_a_converged_profile_is_the_edge():
     # could not solve it, and a crossing of 1.64 was found in the noise,
     # wherever the platform put it (2e11, 7e11, 1.6e12 or infinity).
     deviance = _noisy_beyond(lambda w: 0.854 * (1 - np.exp(-w)), 9.0)
-    assert _walk(deviance, CRIT_80) == ("edge", 709.78)
+    assert _walk(deviance, CRIT_80) == ("open", 709.78)
     # Below the limit, the crossing is in the smooth part and found
     status, w = _walk(deviance, 0.5)
     assert status == "root"
@@ -683,7 +701,7 @@ def test_walk_per_step_reads_a_plateau_as_open():
 
     for crit in (CRIT_95, CRIT_99):
         status, w = _walk_per_step(deviance, crit)
-        assert status == "edge"
+        assert status == "open"
         assert w == np.finfo(float).max
 
 
@@ -702,9 +720,10 @@ def test_walk_per_step_goes_on_past_a_shoulder():
 
 def test_walk_per_step_is_bounded():
     # Rising as log(w) without a limit, slower than the steps grow: it
-    # stops after its steps, without a bound (not an open end).
+    # stops after its steps, still below crit at the last point walked
+    # (the side is then open, with a warning naming the deviance there).
     status, w = _walk_per_step(lambda w: 0.01 * np.log1p(w), CRIT_95)
-    assert status == "fail" and np.isnan(w)
+    assert status == "steps" and np.isfinite(w)
 
 
 # ---------------------------------------------------------------------------
@@ -945,7 +964,7 @@ _BEYOND_HALF = [
         lambda m: m.qf(0.1, np.zeros((1, 2))),
     ),
     (
-        # (a LikelihoodRegion's: ``profile_interval``)
+        # (a LikelihoodRegion's: ``profile_bounds``)
         "ProportionalOdds",
         lambda m, a, b: m.param_cb("coef_1", a, b, method="lr"),
         lambda m: m.params[1],

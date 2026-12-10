@@ -399,7 +399,19 @@ def test_flat_gamma_offset_bounds_do_not_depend_on_rounding():
         assert alpha[1] == np.inf
         assert gamma[0] == -np.inf
         assert gamma[1] == pytest.approx(7.411)
-        assert [str(w.message) for w in caught] == []
+        # At 80% the offset's walk up to the first failure levels off
+        # short of it, where the likelihood is refused and the deviance
+        # cannot be solved: an open side, which says so (#1629's edge
+        # rule); none other.
+        messages = [str(w.message) for w in caught]
+        if alpha_ci == 0.2:
+            assert len(messages) == 1
+            assert messages[0].startswith(
+                "The likelihood-ratio interval on 'gamma' has no upper end "
+                "short of the edge of the parameter's space"
+            )
+        else:
+            assert messages == []
 
 
 def _normal_limit_deviance(x, c, n):

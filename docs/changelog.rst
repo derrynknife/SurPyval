@@ -150,6 +150,25 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- The likelihood-ratio interval on a parameter (``param_cb(...,
+  method="lr")``) is found by one search for every model: the profile
+  deviance walked out from the estimate to its first crossing of the
+  critical value (Cox and Hinkley 1974 §9.3; Meeker and Escobar 1998
+  §8.3). The regression, frailty, Cox NPMLE, interval Cox, proportional
+  odds, shared and joint frailty models used a search of their own (Wald
+  probes, then a search of the region's extreme), which could stop short
+  of the first crossing. Their bounds move to the first crossing, and
+  can take longer. The edges are the same for every model. Where the
+  deviance stays below the critical value up to the edge of the space,
+  the bound is that edge (0, 1, ``inf``). Where no crossing is found
+  short of the edge (the deviance levels off below the critical value,
+  or is still below it after the walk's last step), the bound is the
+  edge with a warning naming the deviance reached. Those regression
+  sides used to return ``nan``, and the plain parametric ones (a
+  NegativeBinomial's ``r``, an ExpoWeibull's ``beta``) were silent.
+  Where the profile cannot be solved, the bound is ``nan`` with a
+  warning (#1629).
+
 - ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``
   on the reset clock are several times faster and lighter, with the same
   results to rounding: a hazard is worked out once at each distinct time
@@ -201,6 +220,15 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``WeibullFrailty``'s 1e-10 likelihood-ratio upper bound on ``alpha``
+  was 55.45, on a local minimum of the profile with the frailty
+  variance on its edge. It is now 58.61, the profile's first crossing
+  (#1581).
+- A likelihood-ratio band or summary bound (``cb``, ``quantile_cb``,
+  ``mean_cb``) of an offset, ExpoWeibull or Beta4 model warned that its
+  search did not converge on a side whose bound is the family's limit,
+  which is exact. It now warns only for the sides still the search's
+  own (#1573).
 - ``qf_tvc`` along a ``CovariatePath`` stopped its root-finder once the
   cumulative hazard was within ``4e-10`` of the target, relatively, so
   answers missed the documented ``1e-10`` by up to four times (#1509).
