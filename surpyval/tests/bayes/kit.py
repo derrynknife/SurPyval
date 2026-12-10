@@ -250,7 +250,7 @@ def check_reference(
 ENDS = 1e-5
 
 
-def same_reweighting(got: Any, ref: Any) -> None:
+def same_reweighting(got: Any, ref: Any, rec: Any = None) -> None:
     """The reweighting itself is the same in both fits: the same number
     of draws outside the model (where the family counts them), the same
     weights once sorted (two nearly tied draws may have swapped theirs),
@@ -273,7 +273,15 @@ def same_reweighting(got: Any, ref: Any) -> None:
     a = np.sort(got.posterior.weights)
     b = np.sort(ref.posterior.weights)
     assert a.shape == b.shape
-    np.testing.assert_allclose(a, b, rtol=1e-5)
+
+    def sorted_weights() -> None:
+        np.testing.assert_allclose(a, b, rtol=1e-5)
+
+    if rec is None:
+        sorted_weights()
+    else:
+        # (only this comparison can be a recorded failure: ``Recorded``)
+        rec.check("the sorted weights", sorted_weights)
     assert (
         abs(
             float(got.diagnostics["pareto_k"])
@@ -342,9 +350,11 @@ class Recorded:
             "out of date): " + "; ".join(stale)
         )
         if self.seen:
+            said, reasons = [], []
+            for k in self.seen:
+                said.append(f"{k}: {self.seen[k]}")
+                if self.recorded[k] not in reasons:
+                    reasons.append(self.recorded[k])
             pytest.xfail(
-                " ".join(
-                    f"{k}: {self.recorded[k]} Measured: {self.seen[k]}"
-                    for k in self.seen
-                )
+                "Measured: " + "; ".join(said) + ". " + " ".join(reasons)
             )

@@ -607,25 +607,50 @@ def _mle(fitter: Any, how: Any) -> Any:
         _warn_no_cure(model)
     elif _is_promotion_time(model) and model.maximum == "no finite maximum":
         _warn_no_cure_promotion_time(model)
-    elif _is_zero_inflated(model):
-        _warn_no_failures_at_zero(model)
     return model
 
 
-def _warn_no_failures_at_zero(mle: Any) -> None:
-    """Warn, for a zero-inflated fit, where a group of units (a distinct
-    row of ``f0``'s covariates) has no failure at time 0: the data then
-    say nothing about ``f0`` in that group, and its posterior there is
-    the prior's. Where ``f0``'s covariates do not form groups (a
-    continuous covariate), the same is said where no unit failed at time
-    0, or where a covariate of ``f0`` separates the units that did from
-    the rest (all of them above, or all below, every other unit), so
-    that its coefficient's likelihood has no finite maximum. The
-    maintainer's
-    decision of 9 Dec 2026 (``DECISIONS.md``); the default priors are
-    unchanged."""
+def _named_by(priors: Any) -> set[str]:
+    """The parameters ``priors`` (as ``fit_bayes`` takes them: a dict, a
+    joint prior, a list of these) gives a prior."""
+    if priors is None:
+        return set()
+    if isinstance(priors, dict):
+        return {str(k) for k in priors}
+    if isinstance(priors, (list, tuple)):
+        return set().union(*(_named_by(p) for p in priors))
+    found = {str(k) for k in getattr(priors, "names", None) or ()}
+    for part in ("single", "joint"):
+        found |= _named_by(getattr(priors, part, None))
+    return found
+
+
+def _warn_no_failures_at_zero(mle: Any, priors: Any, fixed: Any) -> None:
+    """Warn, for a zero-inflated fit whose ``f0`` coefficients are left
+    to their default priors, where the data say nothing about ``f0`` for
+    some units, so that its posterior there is the prior's (the
+    maintainer's decision of 9 Dec 2026, ``DECISIONS.md``; the default
+    priors are unchanged):
+
+    - where ``f0``'s covariates take no more distinct values than ``f0``
+      has parameters (the model is saturated: a group per row, such as
+      the levels of a factor), a group with no failure at time 0;
+    - otherwise, a covariate of ``f0`` that separates the units that
+      failed at time 0 from the rest (all of them above, or all below,
+      every other unit), so that its coefficient's likelihood has no
+      finite maximum.
+
+    No warning where every ``f0`` coefficient is given a prior or is
+    fixed: that is what the warning advises."""
     from surpyval.utils.warnings import caller_stacklevel
 
+    coefs = sorted(
+        (k for k in mle.phi_param_map if k.startswith("f0_")),
+        key=mle.phi_param_map.__getitem__,
+    )
+    given = _named_by(priors) | {str(k) for k in (fixed or {})}
+    if coefs and set(coefs) <= given:
+        return
     data = mle.data
     x = np.asarray(data.x, dtype=float)
     first = x if x.ndim == 1 else x[:, 0]
@@ -633,10 +658,6 @@ def _warn_no_failures_at_zero(mle: Any) -> None:
     at_zero = (np.asarray(data.c) == 0) & (first == 0.0)
     cols = np.asarray(
         mle.covariate_positions[mle.distribution_param_map["f0"]], dtype=int
-    )
-    coefs = sorted(
-        (k for k in mle.phi_param_map if k.startswith("f0_")),
-        key=mle.phi_param_map.__getitem__,
     )
     Z = np.asarray(data.Z, dtype=float).reshape(len(first), -1)[:, cols]
     rows, inverse = np.unique(Z, axis=0, return_inverse=True)
@@ -650,8 +671,7 @@ def _warn_no_failures_at_zero(mle: Any) -> None:
         + "}, each a surpyval.Normal.from_params([0.0, scale]), say), or "
         "leave the covariate off f0 (covariates={'f0': [...]})."
     )
-    grouped = len(rows) < len(first) and bool(np.all(units >= 2))
-    if grouped:
+    if len(rows) <= 1 + len(cols):
         empty = [g for g in range(len(rows)) if zeros[g] == 0]
         if not empty:
             return
@@ -668,17 +688,16 @@ def _warn_no_failures_at_zero(mle: Any) -> None:
                 or "every unit"
             )
             + f": {units[g]:g} units"
-            for g in empty[:5]
+            for g in empty
         )
-        more = f" (and {len(empty) - 5} more)" if len(empty) > 5 else ""
         warnings.warn(
             f"No unit failed at time 0 in {len(empty)} of the "
             f"{len(rows)} groups of f0's covariates ({where}"
             + (f"; coefficients {', '.join(coefs)}" if coefs else "")
-            + f"): {listed}{more}. The data say nothing about f0 in such "
-            "a group, so the posterior of the probability of a failure "
-            "at time 0 there is the prior's (on f0 and its "
-            f"coefficients), not the data's. {advice}",
+            + f"): {listed}. The data say nothing about f0 in such a "
+            "group, so the posterior of the probability of a failure at "
+            "time 0 there is the prior's (on f0 and its coefficients), "
+            f"not the data's. {advice}",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -686,28 +705,25 @@ def _warn_no_failures_at_zero(mle: Any) -> None:
     failed = float(np.sum(counts * at_zero))
     rest = float(np.sum(counts * ~at_zero))
     if failed == 0:
-        what = f"No unit of the {rest:g} failed at time 0"
-    else:
-        separated = []
-        for j, name in zip(range(len(cols)), coefs):
-            z_at, z_rest = Z[at_zero, j], Z[~at_zero, j]
-            if z_rest.size and (
-                z_at.max() < z_rest.min() or z_at.min() > z_rest.max()
-            ):
-                separated.append(name)
-        if not separated:
-            return
-        what = (
-            f"The covariate(s) of {', '.join(separated)} separate the "
-            f"{failed:g} units that failed at time 0 from the other "
-            f"{rest:g} (all of them on one side), so the coefficient's "
-            "likelihood has no finite maximum"
-        )
+        # (the maximum-likelihood fit refuses such data first)
+        return
+    separated = []
+    for j, name in zip(range(len(cols)), coefs):
+        z_at, z_rest = Z[at_zero, j], Z[~at_zero, j]
+        if z_rest.size and (
+            z_at.max() < z_rest.min() or z_at.min() > z_rest.max()
+        ):
+            separated.append(name)
+    if not separated:
+        return
     warnings.warn(
-        f"{what}. The data say nothing about f0 beyond the units that "
-        "failed at time 0, so the posterior of the probability of a "
-        "failure at time 0 there is the prior's (on f0 and its "
-        f"coefficients), not the data's. {advice}",
+        f"The covariate(s) of {', '.join(separated)} separate the "
+        f"{failed:g} units that failed at time 0 from the other {rest:g} "
+        "(all of them on one side), so the coefficient's likelihood has "
+        "no finite maximum. The data say nothing about f0 beyond the "
+        "units that failed at time 0, so the posterior of the "
+        "probability of a failure at time 0 there is the prior's (on f0 "
+        f"and its coefficients), not the data's. {advice}",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -802,6 +818,8 @@ def fit(
         fitter,
         lambda: fitter.fit(x, Z, c, n, t, fixed=fixed, tl=tl, tr=tr, **own),
     )
+    if _is_zero_inflated(mle):
+        _warn_no_failures_at_zero(mle, priors, fixed)
     return from_mle(mle, priors, importance, method)
 
 
@@ -824,6 +842,8 @@ def fit_from_df(
             refuse_options("fit_bayes_from_df", {k.replace("_col", ""): 1})
         columns.pop(k, None)
     mle = _mle(fitter, lambda: fitter.fit_from_df(df, **columns))
+    if _is_zero_inflated(mle):
+        _warn_no_failures_at_zero(mle, priors, columns.get("fixed"))
     return from_mle(mle, priors, importance, method)
 
 

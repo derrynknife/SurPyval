@@ -166,6 +166,10 @@ def test_small_data_against_the_grid(theta):
         try:
             made["got"] = quietly(fitter.fit_bayes, x, c=c, groups=g)
         except ValueError as err:
+            # (only the refusal designed for such data is the recorded
+            # failure; any other error is raised as it is)
+            if "cannot be trusted for this frailty fit" not in str(err):
+                raise
             raise AssertionError(f"refused: {err}") from None
 
     rec.check("the Laplace fit", laplace_fit)

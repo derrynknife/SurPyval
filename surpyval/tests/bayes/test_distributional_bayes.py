@@ -734,6 +734,19 @@ def test_a_group_with_no_failure_at_zero_is_warned_of():
         assert "the prior's" in said and "say nothing about f0" in said
         assert f"priors={{'{coef}'" in said
         assert coef in model.default_priors
+    # the advice followed (a prior on the coefficient, or the
+    # coefficient fixed): no warning of it
+    for more in (
+        {"priors": {"f0_coef_0": sp.Normal.from_params([0.0, 1.0])}},
+        {"fixed": {"f0_coef_0": 0.0}},
+    ):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            try:
+                fitter.fit_bayes(x, Z, **more)
+            except ValueError:
+                pass
+        assert not [w for w in caught if "failed at time 0" in str(w.message)]
     # a failure at 0 in each group: no warning of it
     x[np.flatnonzero(Z[:, 0] == 0)[:4]] = 0.0
     with warnings.catch_warnings(record=True) as caught:
@@ -762,3 +775,27 @@ def test_a_covariate_that_separates_the_failures_at_zero_is_warned_of():
         f"the {k} units that failed at time 0 from the other {120 - k}" in said
     )
     assert "the prior's" in said and "priors={'f0_coef_0'" in said
+
+
+def test_groups_the_model_does_not_saturate_are_not_warned_of():
+    """Where f0's covariates take more distinct values than f0 has
+    parameters, a value with no failure at time 0 is not a group the
+    data say nothing about: f0 there follows from the others through the
+    link. An integer covariate (ages 20 to 69), and two binary
+    covariates with one empty cell of four, fit with a finite maximum
+    and get no warning."""
+    rng = np.random.default_rng(470792)
+    age = rng.integers(20, 70, size=600).astype(float)
+    x = 10.0 * rng.weibull(1.5, size=600)
+    x[rng.uniform(size=600) < 0.05] = 0.0
+    a, b = rng.integers(0, 2, size=(2, 400)).astype(float)
+    y = 10.0 * rng.weibull(1.5, size=400)
+    y[(rng.uniform(size=400) < 0.15) & ~((a == 1) & (b == 1))] = 0.0
+    for t, Z in ((x, age[:, None]), (y, np.column_stack([a, b]))):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            try:
+                sp.ZeroInflated(sp.Weibull).fit_bayes(t, Z)
+            except ValueError as err:
+                assert "cannot be trusted" in str(err)
+        assert not [w for w in caught if "failed at time 0" in str(w.message)]

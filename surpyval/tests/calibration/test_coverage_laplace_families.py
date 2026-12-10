@@ -290,6 +290,25 @@ _FOUND = {
 }
 
 
+#: The coverage each recorded cell had when it was recorded (hits over
+#: fits made): an excused cell may not fall further from 0.90 than this.
+_RECORDED_COVER = {
+    ("WeibullDistributional", "alpha"): 253 / 300,
+    ("WeibullZeroInflated", "P(failed at 0) at z = 0"): 224 / 284,
+    ("WeibullZeroInflated", "P(failed at 0) at z = 1"): 271 / 284,
+    ("RoystonParmar", "sf(4)"): 237 / 286,
+}
+
+
+def _no_worse(name, k, v):
+    """An excused cell is no further from the level than recorded."""
+    was = _RECORDED_COVER[(name, k)]
+    assert abs(v - LEVEL) <= abs(was - LEVEL) + 1e-12, (
+        f"{name}: {k}'s 90% coverage is {v:.3f}, further from {LEVEL} "
+        f"than the {was:.3f} recorded"
+    )
+
+
 def _check_prior(name, cover, refused):
     """The rule of a scenario of ``PRIOR_SCENARIOS``, with the cells of
     ``_FOUND`` reported as expected failures (``pytest.xfail``)."""
@@ -306,6 +325,7 @@ def _check_prior(name, cover, refused):
     for k, v in cover.items():
         fails = abs(v - LEVEL) > TOLERANCE
         if fails and k in recorded:
+            _no_worse(name, k, v)
             excused.append(f"{k}: 90% coverage {v:.3f}")
         elif fails:
             bad[k] = v
@@ -352,7 +372,7 @@ def test_the_expected_failure_covers_one_cell_only(monkeypatch):
         "alpha_coef_0": 0.907,
         "beta_coef_0": 0.923,
     }
-    as_found = dict(good, alpha=0.843)
+    as_found = dict(good, alpha=253 / 300)
     with pytest.raises(pytest.xfail.Exception, match="coverage 0.843"):
         _check_prior(name, as_found, [])
     with pytest.raises(AssertionError, match="beta"):
@@ -363,6 +383,8 @@ def test_the_expected_failure_covers_one_cell_only(monkeypatch):
         _check_prior(name, as_found, [(3, "refused")])
     with pytest.raises(AssertionError, match="now passes"):
         _check_prior(name, good, [])
+    with pytest.raises(AssertionError, match="further from 0.9"):
+        _check_prior(name, dict(as_found, alpha=0.80), [])
     with pytest.raises(AssertionError, match="alpha"):
         _check_prior("WeibullFrailty", as_found, [])
 
@@ -615,6 +637,7 @@ def _check_edge(name, cover, outside, refused):
     for k, v in cover.items():
         fails = abs(v - LEVEL) > TOLERANCE
         if fails and k in recorded:
+            _no_worse(name, k, v)
             excused.append(k)
         elif fails:
             bad[k] = v
@@ -662,9 +685,9 @@ def test_the_edge_expected_failures_cover_their_cells_only(monkeypatch):
     refused = [(r, "refused") for r in range(16)]
     as_found = {
         "sf(8) at z = 0": 0.908,
-        "P(failed at 0) at z = 0": 0.789,
+        "P(failed at 0) at z = 0": 224 / 284,
         "sf(8) at z = 1": 0.923,
-        "P(failed at 0) at z = 1": 0.954,
+        "P(failed at 0) at z = 1": 271 / 284,
     }
     with pytest.raises(pytest.xfail.Exception, match="0.789.*0.954"):
         _check_edge(name, as_found, 0, refused)
@@ -684,13 +707,16 @@ def test_the_edge_expected_failures_cover_their_cells_only(monkeypatch):
     passing = {k: 0.90 for k in as_found}
     with pytest.raises(AssertionError, match="now passes"):
         _check_edge(name, passing, 0, refused)
+    worse = dict(as_found, **{"P(failed at 0) at z = 1": 0.97})
+    with pytest.raises(AssertionError, match="further from 0.9"):
+        _check_edge(name, worse, 0, refused)
     with pytest.raises(AssertionError, match="P\\(failed at 0\\)"):
         _check_edge("WeibullPromotionTimeCure", as_found, 0, refused)
 
     # the Royston-Parmar scenario: only its sf(4) cell is excused
     name = "RoystonParmar"
     refused = [(r, "refused") for r in range(14)]
-    as_found = {"sf(4)": 0.829, "sf(8)": 0.885, "sf(16)": 0.864}
+    as_found = {"sf(4)": 237 / 286, "sf(8)": 0.885, "sf(16)": 0.864}
     with pytest.raises(pytest.xfail.Exception, match="sf\\(4\\).*0.829"):
         _check_edge(name, as_found, 0, refused)
     with pytest.raises(AssertionError, match="sf\\(8\\)"):
@@ -703,6 +729,8 @@ def test_the_edge_expected_failures_cover_their_cells_only(monkeypatch):
         _check_edge(name, as_found, 1, refused)
     with pytest.raises(AssertionError, match="now passes"):
         _check_edge(name, dict(as_found, **{"sf(4)": 0.90}), 0, refused)
+    with pytest.raises(AssertionError, match="further from 0.9"):
+        _check_edge(name, dict(as_found, **{"sf(4)": 0.80}), 0, refused)
     with pytest.raises(AssertionError, match="sf\\(4\\)"):
         _check_edge("RoystonParmarPH", as_found, 0, refused)
 

@@ -780,7 +780,11 @@ are flat on their unconstrained scales.
 row, is uniform on (0, 1) where given no prior, and the result adds
 ``doa_probability(Z)`` and ``doa_cri(Z)``. A quantile of the predictive
 distribution is 0 up to that probability, as the maximum-likelihood
-model's is.
+model's is. Where a group of units (a level of ``f0``'s covariates) has
+no failure at time 0, or a covariate of ``f0`` separates the failures
+at 0 from the rest, the data say nothing about ``f0`` there and its
+posterior is the prior's: the fit warns, naming the group and its
+units, unless the ``f0`` coefficients are given priors (or are fixed).
 
 ``PromotionTimeCure(dist).fit_bayes`` is the cure model whose cumulative
 hazard rises to a ceiling ``theta`` (so a fraction ``exp(-theta)`` is

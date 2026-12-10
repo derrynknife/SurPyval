@@ -362,7 +362,7 @@ _ENDS_REASON = (
 )
 _RECORDED_ENDS = {
     "hazard": {
-        f"cri at z = 0, {unit}": _ENDS_REASON
+        f"cri's upper end at the median time at z = 0, {unit}": _ENDS_REASON
         for unit in (
             "times x 0.001, covariate x 1, origin + 0",
             "times x 1000, covariate x 1, origin + 0",
@@ -384,7 +384,7 @@ def test_the_unit_of_time_does_not_change_the_posterior(univariate, k):
     np.testing.assert_allclose(got.qf(q) / k, ref.qf(q), rtol=1e-5)
     same_working_normal(got, ref)
     rec = Recorded(_RECORDED_WEIGHTS.get(k))
-    rec.check("the sorted weights", lambda: same_reweighting(got, ref))
+    same_reweighting(got, ref, rec)
     np.testing.assert_allclose(got.cri(t * k), ref.cri(t), rtol=ENDS)
     np.testing.assert_allclose(
         got.cri(t * k, on="hf") * k, ref.cri(t, on="hf"), rtol=ENDS
@@ -392,7 +392,6 @@ def test_the_unit_of_time_does_not_change_the_posterior(univariate, k):
     np.testing.assert_allclose(
         got.quantile_cri(q) / k, ref.quantile_cri(q), rtol=ENDS
     )
-    rec.finish()
     for name in ref.parameter_names[1:]:
         np.testing.assert_allclose(
             got.param_cri(name), ref.param_cri(name), rtol=ENDS, atol=1e-7
@@ -402,6 +401,7 @@ def test_the_unit_of_time_does_not_change_the_posterior(univariate, k):
     np.testing.assert_allclose(
         a[:, 0] + a[:, 1] * np.log(k), b[:, 0], rtol=1e-5, atol=1e-6
     )
+    rec.finish()
 
 
 @pytest.mark.parametrize("scale", ["hazard", "odds"])
@@ -419,14 +419,21 @@ def test_units_and_origins_do_not_change_a_regressions_posterior(
             np.testing.assert_allclose(
                 got.sf(t * k_time, row), ref.sf(t, [[z]]), rtol=1e-5
             )
+            have = np.asarray(got.cri(t * k_time, row))
+            want = np.asarray(ref.cri(t, [[z]]))
+            # every end but the upper end at the median time, then that
+            # end alone (the one that can be a recorded failure)
+            rest = np.ones(want.shape, dtype=bool)
+            rest[1, 1] = False
+            np.testing.assert_allclose(have[rest], want[rest], rtol=ENDS)
             label = (
-                f"cri at z = {z:g}, times x {k_time:g}, covariate x "
-                f"{k_cov:g}, origin + {shift:g}"
+                f"cri's upper end at the median time at z = {z:g}, times x "
+                f"{k_time:g}, covariate x {k_cov:g}, origin + {shift:g}"
             )
             rec.check(
                 label,
                 lambda: np.testing.assert_allclose(
-                    got.cri(t * k_time, row), ref.cri(t, [[z]]), rtol=ENDS
+                    have[1, 1], want[1, 1], rtol=ENDS
                 ),
             )
             np.testing.assert_allclose(
@@ -888,7 +895,7 @@ def test_a_recorded_comparison_is_excused_alone():
     ran = []
     rec.check("other", lambda: ran.append(1))
     assert ran == [1]
-    with pytest.raises(pytest.xfail.Exception, match="the reason.*3.85e-5"):
+    with pytest.raises(pytest.xfail.Exception, match="3.85e-5.*the reason"):
         rec.finish()
     rec = Recorded({"end": "the reason."})
     rec.check("end", passes)
