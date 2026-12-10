@@ -979,9 +979,10 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             ``"wald"`` (default): the delta method on the log of the
             intensity. ``"exact"``: Crow's exact bounds, for a
             ``CrowAMSAA`` cause at the end of a test of the designs the
-            single-process method takes; it needs the data, so a restored
-            model refuses it. ``"crow"``, its old name, is deprecated and
-            will be removed in v0.34.
+            single-process method takes, or an ``HPP`` cause's exact
+            (Garwood or chi-square) bounds at any ``x``; it needs the
+            data, so a restored model refuses it. ``"crow"``, its old
+            name, is deprecated and will be removed in v0.34.
 
         Returns
         -------
@@ -1009,18 +1010,22 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
 
     def _rate_method(self, name: str, method: Any, event: Any) -> str:
         """The ``method`` of ``iif_cb`` or ``mtbf_cb`` (``name``) for the
-        cause ``event``, checked: ``"wald"``, or ``"exact"`` (``"crow"``,
-        deprecated) where that cause's model is a ``CrowAMSAA``."""
+        cause ``event``, checked: ``"wald"``, or ``"exact"`` where that
+        cause's model is a ``CrowAMSAA`` (``"crow"``, deprecated) or an
+        ``HPP``."""
         offered: tuple[str, ...] = ("wald",)
         if self.models[event].dist.name == "Crow-AMSAA":
             offered = ("wald", "exact")
             method = exact_from_crow(f"CauseSpecificNHPP.{name}", method)
+        elif self.models[event].dist.name == "Homogeneous Poisson Process":
+            offered = ("wald", "exact")
         return check_bound_method(
             self,
             name,
             method,
             offered,
-            exact="Crow's exact bounds are for a CrowAMSAA cause",
+            exact="exact bounds are built for a CrowAMSAA cause (Crow's) "
+            "and an HPP cause (chi-square)",
         )
 
     def mtbf(self, x: ArrayLike, event: Any) -> np.ndarray:

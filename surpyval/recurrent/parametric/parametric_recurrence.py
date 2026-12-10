@@ -51,8 +51,19 @@ _FITTED_BY = {
 
 
 #: The bounds of ``iif_cb`` and ``mtbf_cb``: ``"exact"`` is Crow's, for a
-#: ``CrowAMSAA`` model.
+#: ``CrowAMSAA`` model, and the chi-square (Garwood) one of an ``HPP``.
 _RATE_METHODS = ("wald", "exact")
+
+#: The ``dist.name`` of the models with exact bounds on their intensity.
+CROW = "Crow-AMSAA"
+HPP_NAME = "Homogeneous Poisson Process"
+
+
+#: Why a recurrence model other than these has no exact bound.
+EXACT_REFUSAL = (
+    "exact bounds are built for a CrowAMSAA model (Crow's) and an HPP "
+    "(chi-square), not for this model"
+)
 
 
 def exact_from_crow(where: str, method: Any) -> Any:
@@ -788,12 +799,14 @@ class ParametricRecurrenceModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : ('wald', 'exact'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the
+            delta-method (normal-approximation) interval described above.
+            ``'exact'``, for an ``HPP`` only, is ``x`` times the bounds of
+            its rate (see :meth:`iif_cb`). ``'lr'`` (a likelihood-ratio
+            search is not built for it) and ``'bootstrap'`` (a bootstrap
+            is not built for it) are refused, with a ``ValueError`` that
+            says what to use instead.
 
         Returns
         -------
@@ -801,8 +814,19 @@ class ParametricRecurrenceModel(
         numpy array
             The confidence bounds on the CIF.
         """
+        if self._is_hpp_exact("cif_cb", method):
+            x = np.atleast_1d(np.asarray(x, dtype=float))
+            return self._hpp_exact_cb(
+                lambda rate: rate * x, alpha_ci, bound, "cif_cb"
+            )
         self._check_inference()
-        check_bound_method(self, "cif_cb", method)
+        check_bound_method(
+            self,
+            "cif_cb",
+            method,
+            self._param_cb_methods(),
+            exact=EXACT_REFUSAL,
+        )
         check_alpha_ci(alpha_ci)
         self._check_inference()
         x = np.atleast_1d(np.asarray(x, dtype=float))
@@ -878,7 +902,18 @@ class ParametricRecurrenceModel(
             ``"exact"``: Crow's (1982) exact bounds, for a ``CrowAMSAA``
             model at the end of its test only; the reciprocals of the
             :meth:`mtbf_cb` bounds (see there). ``"crow"``, its old name,
-            is deprecated and will be removed in v0.34.
+            is deprecated and will be removed in v0.34. For an ``HPP``,
+            whose intensity is its rate at every ``x``, ``"exact"`` is the
+            rate's exact interval from its ``N`` events in the total time
+            ``T`` the items were observed: Garwood's (1936),
+            ``chi2_a(2N) / 2T`` to ``chi2_(1-a)(2N + 2) / 2T`` (0 below
+            for ``N = 0``), for a time-terminated test (every item's
+            window closed by a ``c = 1`` row); ``chi2_a(2N) / 2T`` to
+            ``chi2_(1-a)(2N) / 2T`` for a failure-terminated one (every
+            item observed to its last event). Its coverage is at least
+            the level (Garwood's, a discrete count's) or exactly it. A mix
+            of the two designs, or interval or left censored counts, has
+            none, and ``"exact"`` raises.
 
         Returns
         -------
@@ -899,6 +934,11 @@ class ParametricRecurrenceModel(
         method = self._rate_method("iif_cb", method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
+        if method == "exact" and self.dist.name == HPP_NAME:
+            x = np.atleast_1d(np.asarray(x, dtype=float))
+            return self._hpp_exact_cb(
+                lambda rate: rate * np.ones_like(x), alpha_ci, bound, "iif_cb"
+            )
         if method == "exact":
             return self._reciprocal_cb(
                 self._crow_mtbf_cb(x, alpha_ci, OPPOSITE_BOUND[bound]), bound
@@ -972,6 +1012,9 @@ class ParametricRecurrenceModel(
             Other data (delayed entry, different end times, interval or
             left censoring, several failure-terminated items) have no
             exact bound, and ``"exact"`` raises; use ``"wald"``.
+
+            For an ``HPP``, ``"exact"`` is the reciprocal of the exact
+            bounds of its rate, at any ``x`` (see :meth:`iif_cb`).
             ``"crow"``, the old name of ``"exact"``, is deprecated and
             will be removed in v0.34.
 
@@ -1011,6 +1054,15 @@ class ParametricRecurrenceModel(
         method = self._rate_method("mtbf_cb", method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
+        if method == "exact" and self.dist.name == HPP_NAME:
+            x = np.atleast_1d(np.asarray(x, dtype=float))
+            return self._hpp_exact_cb(
+                lambda rate: np.ones_like(x) / rate,
+                alpha_ci,
+                bound,
+                "mtbf_cb",
+                rising=False,
+            )
         if method == "exact":
             return self._crow_mtbf_cb(x, alpha_ci, bound)
         return self._reciprocal_cb(
@@ -1022,9 +1074,11 @@ class ParametricRecurrenceModel(
         ``"wald"``, or ``"exact"`` (``"crow"``, deprecated) for a
         ``CrowAMSAA`` model."""
         offered: tuple[str, ...] = ("wald",)
-        if self.dist.name == "Crow-AMSAA":
+        if self.dist.name == CROW:
             offered = _RATE_METHODS
             method = exact_from_crow(f"{self._bound_label}.{name}", method)
+        elif self.dist.name == HPP_NAME:
+            offered = _RATE_METHODS
         if canonical_bound_method(method, offered) not in offered:
             # (so that the method a refusal names is one this model has)
             self._check_inference()
@@ -1033,7 +1087,107 @@ class ParametricRecurrenceModel(
             name,
             method,
             offered,
-            exact="Crow's exact bounds are for a CrowAMSAA model",
+            exact=EXACT_REFUSAL,
+        )
+
+    def _param_cb_methods(self) -> tuple[str, ...]:
+        """The kinds of :meth:`param_cb`: an HPP's rate has its exact
+        (chi-square) interval too."""
+        return _RATE_METHODS if self.dist.name == HPP_NAME else ("wald",)
+
+    def _exact_param_cb(
+        self, name: str, alpha_ci: float, bound: str
+    ) -> np.ndarray:
+        """``param_cb(method="exact")`` of an HPP's rate."""
+        return np.atleast_1d(
+            self._hpp_exact_cb(lambda rate: rate, alpha_ci, bound, "param_cb")
+        )
+
+    def _is_hpp_exact(self, name: str, method: Any) -> bool:
+        """Whether ``method`` asks an HPP's ``name`` for its exact bound
+        (any other model's ``"exact"`` is left to its own check)."""
+        return (
+            self.dist.name == HPP_NAME
+            and canonical_bound_method(method, _RATE_METHODS) == "exact"
+        )
+
+    def _hpp_exact_cb(
+        self,
+        value_of: Any,
+        alpha_ci: float,
+        bound: str,
+        name: str,
+        rising: bool = True,
+    ) -> np.ndarray:
+        """The exact bound of ``value_of(rate)``, monotone in an HPP's
+        rate (rising with it, or not), at the ends of the rate's exact
+        interval, :meth:`_hpp_exact_rate`. Two-sided bounds put ``[lower,
+        upper]`` on a last axis."""
+        from surpyval.utils.linalg import bound_signs
+
+        check_option("bound", bound, BOUNDS)
+        check_alpha_ci(alpha_ci)
+        alpha, _ = bound_signs(alpha_ci, bound)
+        low, high = self._hpp_exact_rate(alpha, name)
+        if not rising:
+            low, high = high, low
+        with np.errstate(divide="ignore"):
+            if bound == "lower":
+                return np.asarray(value_of(low), dtype=float)
+            if bound == "upper":
+                return np.asarray(value_of(high), dtype=float)
+            return np.stack(
+                [
+                    np.asarray(value_of(low), dtype=float),
+                    np.asarray(value_of(high), dtype=float),
+                ],
+                axis=-1,
+            )
+
+    def _hpp_exact_rate(self, alpha: float, name: str) -> tuple:
+        """The one-sided ``1 - alpha`` lower and upper bounds of an HPP's
+        rate from ``N`` events in a total time ``T`` observed. Every
+        item observed to a time fixed in advance (each window closed by a
+        ``c = 1`` row): ``N`` is Poisson(``rate T``), and the bounds are
+        Garwood's (1936), ``chi2_alpha(2N) / 2T`` (0 for ``N = 0``) and
+        ``chi2_(1 - alpha)(2N + 2) / 2T``. Every item observed to its last
+        event (failure terminated): ``2 rate T`` is chi-square on ``2N``
+        degrees of freedom (the sum of ``N`` exponential gaps), and the
+        bounds are its quantiles over ``2T`` (Cox and Lewis 1966, section
+        2.3; MIL-HDBK-189C, section 5; Meeker and Escobar 1998, section
+        16.4). A mix of the two has neither."""
+        from scipy.stats import chi2
+
+        what = f"{self._bound_label}.{name}(method='exact')"
+        try:
+            self._check_has_data(what)
+        except ValueError as error:
+            raise ValueError(
+                f"{error} Use method='wald' (a restored model keeps its "
+                "covariance)."
+            ) from error
+        try:
+            windows = diagnostics.item_windows(event_data(self))
+        except ValueError as error:
+            raise ValueError(
+                f"{what} needs exact event times and each item's "
+                f"observation window: {error} Use method='wald'."
+            ) from error
+        T = float(sum(close - entry for _, _, entry, close, _ in windows))
+        N = float(sum(events.size for _, events, _, _, _ in windows))
+        explicit = {flag for _, _, _, _, flag in windows}
+        if explicit == {True}:
+            low = chi2.ppf(alpha, 2 * N) / (2 * T) if N > 0 else 0.0
+            return low, chi2.ppf(1 - alpha, 2 * N + 2) / (2 * T)
+        if explicit == {False}:
+            q = chi2.ppf([alpha, 1 - alpha], 2 * N) / (2 * T)
+            return float(q[0]), float(q[1])
+        raise ValueError(
+            f"{what} has no exact bound for these data: some items are "
+            "observed to a time (a c = 1 row) and others to their last "
+            "event, and the exact interval is for a test of one kind "
+            "(time terminated: Garwood's; failure terminated: chi-square "
+            "on 2N). Use method='wald'."
         )
 
     @staticmethod

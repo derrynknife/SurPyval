@@ -1821,6 +1821,9 @@ _ML = (
     "recover"
 )
 EXCLUDED: dict[str, str] = {
+    "Exponential[complete]": "the same model and fit as the "
+    "'Exponential' case, planned there; this case's complete data are "
+    "for the sweeps of its exact bounds (#1639)",
     **dict.fromkeys(
         ("RelativeSurvival", "ExcessHazard"),
         "the plans draw lifetimes from the model alone, and relative "

@@ -203,6 +203,21 @@ def _univariate():
             fitters += (f"surpyval.{alias[name]}",)
         out.append(continuous(name, fitters=fitters))
     out.append(continuous("Uniform", data=uni_exact_data))
+    # Complete data, on which the Exponential has its exact (chi-square)
+    # interval (#1639); uni_data are progressively censored, and refuse it.
+    out.append(
+        continuous(
+            "Exponential",
+            case_name="Exponential[complete]",
+            fitters=(),
+            data=uni_exact_data,
+            exclude={
+                "convergence[initial guess]": "on complete data the "
+                "Exponential's MLE is in closed form (r / sum x): no "
+                "search, so no initial guess to leave"
+            },
+        )
+    )
     # On uni_data its maximum is at the edge P = 0 (the generalised
     # gamma); four parameters and the incomplete beta make each refit
     # about 0.5 s
@@ -5116,6 +5131,8 @@ def _parametric_bounds(case):
     # other four sweep in every run, and test_likelihood_ratio_edges.py
     # checks those two families' edges and valleys directly (#421). The
     # offset, limited-failure and zero-inflated fits sweep theirs too.
+    if case.name in _EXACT_CASES:
+        out += _exact_bounds(case)
     if case.name in _BOOT_X:
         out += _bootstrap_bounds(case, on)
     if case.name not in _LR_X:
@@ -5213,6 +5230,47 @@ def _parametric_bounds(case):
             )
         )
     return tuple(out)
+
+
+#: The univariate cases whose data have an exact interval (#1639).
+_EXACT_CASES = {"Exponential[complete]"}
+
+
+def _exact_bounds(case):
+    """The exact bounds (``method="exact"``) of a one-parameter family
+    on complete data: each function at the ends of the parameter's
+    chi-square interval. They do not close onto the estimate as alpha_ci
+    -> 1 (the chi-square median is not the estimate), and ``df``, not
+    monotone in the parameter, has none."""
+    exact = {"kwargs": {"method": "exact"}, "wald": False}
+    on = tuple(f for f in ("sf", "ff", "Hf", "hf") if f in case.functions)
+    return [
+        Bound("cb", on=on, label="cb[exact]", **exact),
+        Bound("param_cb", kind="param", label="param_cb[exact]", **exact),
+        Bound("quantile_cb", point="qf", label="quantile_cb[exact]", **exact),
+        Bound(
+            "mean_cb",
+            kind="summary",
+            query=((),),
+            label="mean_cb[exact]",
+            **exact,
+        ),
+        Bound("mrl_cb", point="mrl", label="mrl_cb[exact]", **exact),
+        Bound(
+            "rmst_cb",
+            kind="summary",
+            query=((_rmst_tau(case),),),
+            label="rmst_cb[exact]",
+            **exact,
+        ),
+        Bound(
+            "cs_cb",
+            kind="summary",
+            query=_window_query(case),
+            label="cs_cb[exact]",
+            **exact,
+        ),
+    ]
 
 
 def _window_query(case, Z=None):
@@ -5600,6 +5658,33 @@ _CROW_EXACT = tuple(
         label=f"{name}[exact]",
     )
     for name, point in (("mtbf_cb", "mtbf"), ("iif_cb", "iif"))
+)
+
+# An HPP's exact bounds (Garwood's: ``recurrent_data`` is a
+# time-terminated test) on its rate, at every query time. They do not
+# close onto the estimate as alpha_ci -> 1.
+_HPP_EXACT = (
+    *(
+        Bound(
+            name,
+            point=point,
+            kwargs={"method": "exact"},
+            wald=False,
+            label=f"{name}[exact]",
+        )
+        for name, point in (
+            ("cif_cb", "cif"),
+            ("iif_cb", "iif"),
+            ("mtbf_cb", "mtbf"),
+        )
+    ),
+    Bound(
+        "param_cb",
+        kind="param",
+        kwargs={"method": "exact"},
+        wald=False,
+        label="param_cb[exact]",
+    ),
 )
 
 
@@ -6346,6 +6431,7 @@ def _bounds(case):
             # (the faults left, for the processes with a finite number)
             *_REMAINING_FAULTS.get(case.name, ()),
             *(_CROW_EXACT if case.name == "CrowAMSAA" else ()),
+            *(_HPP_EXACT if case.name == "HPP" else ()),
         )
     if cls == "ProportionalIntensityModel":
         return (
