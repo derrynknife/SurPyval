@@ -71,11 +71,16 @@ The BCa study (``test_bca_coverage``, #1630): ``method="bca"``, the BCa
 interval (Efron 1987) of the same refits, its acceleration from the
 jackknife on the units (each row left out once). The same six designs,
 data seeds, bootstrap seeds (``1000 * seed + r``), replicates (200),
-``n_boot`` (200), levels (90% and 95%), bounds and rule as the
-percentile study above, so the two intervals are compared on the same
-data and the same refits. The design was fixed and committed before its
-first run (10 December 2026); its known shortfalls go in
-``BCA_SHORTFALL``, with their numbers, as they fall.
+levels (90% and 95%), bounds and rule as the percentile study above, so
+the two intervals are compared on the same data, with ``n_boot = 1000``
+(``BCA_N_BOOT``), the textbook guidance for BCa (Efron & Tibshirani 1993,
+sections 14.3 and 19.3): its ends are read at adjusted, more extreme
+levels, and its bias correction is estimated from the same refits, so
+at 200 refits a shortfall could be the Monte Carlo error of its own
+inputs. The first 200 refits at a seed are the percentile study's.
+The design was fixed and committed before its first run (10 December
+2026); its known shortfalls go in ``BCA_SHORTFALL``, with their
+numbers, as they fall.
 """
 
 import warnings
@@ -95,6 +100,12 @@ MODULES = (
 
 REPS = 200
 N_BOOT = 200
+#: The BCa study's refits: B >= 1000 is the textbook guidance for BCa
+#: (Efron & Tibshirani 1993, sections 14.3 and 19.3), its ends being read
+#: at more extreme, adjusted levels and its bias correction estimated
+#: from the same refits. Its first 200 refits at a seed are the
+#: percentile study's 200 (one stream), so the two stay paired.
+BCA_N_BOOT = 1000
 LEVELS = (0.10, 0.05)
 PROBS = np.array([0.1, 0.5, 0.9])
 
@@ -122,7 +133,7 @@ def _sample(family, n, rng):
     return np.minimum(t, cens), (cens < t).astype(int)
 
 
-def _study(family, n, method="bootstrap"):
+def _study(family, n, method="bootstrap", n_boot=N_BOOT):
     dist, params, _ = FAMILIES[family]
     seed = SEEDS[(family, n)]
     rng = np.random.default_rng(seed)
@@ -139,7 +150,7 @@ def _study(family, n, method="bootstrap"):
         censored += c.mean() / REPS
         boot = {
             "method": method,
-            "n_boot": N_BOOT,
+            "n_boot": n_boot,
             "random_state": 1000 * seed + r,
         }
         with warnings.catch_warnings(), np.errstate(all="ignore"):
@@ -199,11 +210,11 @@ def _cases(shortfall):
     ]
 
 
-def _check(family, n, method):
+def _check(family, n, method, n_boot=N_BOOT):
     dist, params, _ = FAMILIES[family]
     true = dist.from_params(params)
     q_true = true.qf(PROBS)
-    p_cb, s_cb, q_cb = _study(family, n, method)
+    p_cb, s_cb, q_cb = _study(family, n, method, n_boot)
     # Every cell is checked (and printed) before any failure is raised,
     # so a run's log holds the whole table.
     failures = []
@@ -241,6 +252,7 @@ def test_bca_coverage(family, n):
     # method="bca" (#1630): the BCa interval of the same refits, its
     # acceleration from the jackknife on the units. The same designs,
     # data seeds and bootstrap seeds as test_bootstrap_coverage, so the
-    # two intervals are compared on the same data and the same refits;
-    # the same replicates, levels and rule. Fixed before its first run.
-    _check(family, n, "bca")
+    # two intervals are compared on the same data (and the BCa refits
+    # begin with the percentile study's); the same replicates, levels
+    # and rule; 1000 refits (BCA_N_BOOT). Fixed before its first run.
+    _check(family, n, "bca", BCA_N_BOOT)
