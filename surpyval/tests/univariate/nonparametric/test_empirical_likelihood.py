@@ -203,10 +203,16 @@ def test_edges_and_scales(fitter):
     assert_allclose(
         model.cb(AML_TIMES, on="Hf", method="lr"), -np.log(two[:, ::-1])
     )
-    # The interval narrows onto the estimate as alpha_ci goes to 1.
+    # The interval narrows onto the estimate as alpha_ci goes to 1: its
+    # width is about 2.5e-9 times the Wald standard error there, and
+    # the statistic keeps its digits (no cancellation near the estimate).
     near = model.cb(AML_TIMES, method="lr", alpha_ci=1 - 1e-9)
-    assert_allclose(near[:, 0], model.sf(AML_TIMES), rtol=1e-3)
-    assert_allclose(near[:, 1], model.sf(AML_TIMES), rtol=1e-3)
+    sf = model.sf(AML_TIMES)
+    assert np.all((near[:, 0] < sf) & (sf < near[:, 1]))
+    assert np.all(near[:, 1] - near[:, 0] < 1e-9)
+    # A tiny alpha_ci is not lost in 1 - alpha_ci.
+    tiny = model.cb(AML_TIMES, method="lr", alpha_ci=1e-300)
+    assert np.all(np.isfinite(tiny)) and np.all(tiny[:, 0] < two[:, 0])
 
 
 @pytest.mark.filterwarnings("ignore:alpha_ci is the significance level")
@@ -320,6 +326,11 @@ def test_turnbull_current_status_cb():
     assert_allclose(lower, model.cb(t[[7]], method="lr", alpha_ci=0.1)[:, 0])
     with pytest.raises(ValueError, match="tabled at the levels"):
         model.cb(t[[7]], method="lr", alpha_ci=0.025)
+    # Past 0.5 a one-sided bound is the other end, at |1 - 2 alpha_ci|.
+    with pytest.warns(UserWarning, match="significance level"):
+        other = model.cb(t[[7]], method="lr", bound="lower", alpha_ci=0.625)
+        two = model.cb(t[[7]], method="lr", alpha_ci=0.75)
+    assert_allclose(other, two[:, 1])
     assert np.isfinite(model.quantile_cb(0.5, method="lr")[0])
 
 
@@ -327,7 +338,8 @@ def test_turnbull_general_interval_censoring_refuses_naming_bootstrap():
     model = sp.Turnbull.fit([[1, 2], [2, 4], [3, 3], [1, 5]], c=[2, 2, 0, 2])
     with pytest.raises(ValueError, match=r"inconsistent.*bootstrap_cb\(x\)"):
         model.cb([2], method="lr")
-    with pytest.raises(ValueError, match="current-status"):
+    # A quantile has no bootstrap: the refusal names the Wald interval.
+    with pytest.raises(ValueError, match=r"current-status.*method='wald'"):
         model.quantile_cb(0.5, method="lr")
     # So does current-status data with truncation.
     trunc = sp.Turnbull.fit([1, 2, 3, 4], c=[-1, 1, -1, 1], tl=[0, 0.5, 0, 0])

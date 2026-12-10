@@ -1011,8 +1011,9 @@ are. Each bootstrap resample refits the Turnbull EM, with the same ``turnbull_es
 and ``max_iter`` as the original fit, so keep ``n_boot`` modest for large data sets.
 
 The bootstrap is not exact here either: for the NPMLE of interval-censored data it is known to be
-inconsistent (its limit is not the estimate's, as for the other estimators that converge at the cube
-root of the sample size; Sen, Banerjee and Woodroofe 2010), so read its bounds as a guide. For
+inconsistent (its limit is not the estimate's: Sen and Xu 2015 show it for current-status data, as
+Sen, Banerjee and Woodroofe 2010 do for the Grenander estimator, with the same cube-root limit), so
+read its bounds as a guide. For
 *current-status* data -- each item inspected once, found failed (left censored, ``c=-1``) or not
 (right censored, ``c=1``), with no truncation -- there is an interval with a known limit:
 ``cb(..., method='lr')`` inverts Banerjee and Wellner's (2001) likelihood ratio test of
@@ -1020,7 +1021,11 @@ root of the sample size; Sen, Banerjee and Woodroofe 2010), so read its bounds a
 not to chi-squared. Its critical values are their tabled quantiles of :math:`D` (2.269 for 95%), at
 the levels 0.25, 0.5, 0.75, 0.8, 0.85, 0.9, 0.95 and 0.99; another ``alpha_ci`` is refused.
 ``quantile_cb(..., method='lr')`` inverts it into Banerjee and Wellner's (2005) interval of a
-quantile. For any other data ``method='lr'`` is refused, naming ``bootstrap_cb``:
+quantile. The interval is that of the nonparametric maximum likelihood estimate of :math:`F(t)` (the
+isotonic regression of the data), not of the curve the model reports, which is its
+``turnbull_estimator`` applied to the EM's counts and can differ from it. Below the first inspection
+time the bounds are ``[1, 1]``, as for every estimate before its first value, though :math:`F` is not
+identified there. For any other data ``method='lr'`` is refused, naming ``bootstrap_cb``:
 
 .. jupyter-execute::
 

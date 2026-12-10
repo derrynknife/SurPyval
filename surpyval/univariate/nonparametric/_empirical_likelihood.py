@@ -129,8 +129,20 @@ def _poisson_terms(
 
 def _root(g: Callable[[float], float], lo: float, hi: float) -> float:
     """The root of ``g`` in ``(lo, hi)``, where ``g`` changes sign, to the
-    float's precision."""
-    return float(brentq(g, lo, hi, xtol=1e-300, rtol=4 * np.finfo(float).eps))
+    float's precision. The iterations are not capped short of that: a
+    bracket can span hundreds of orders of magnitude (a tiny ``alpha_ci``
+    puts the multiplier near the largest float), which Brent's method may
+    halve all the way down (a float has 2098 binary orders)."""
+    return float(
+        brentq(
+            g,
+            lo,
+            hi,
+            xtol=1e-300,
+            rtol=4 * np.finfo(float).eps,
+            maxiter=4200,
+        )
+    )
 
 
 def _toward_pole(g: Callable[[float], float], width: float) -> float:
@@ -146,13 +158,33 @@ def _toward_pole(g: Callable[[float], float], width: float) -> float:
 
 def _outward(g: Callable[[float], float], start: float) -> float:
     """A ``lam > 0`` with ``g(lam) > 0``, ``g`` growing without bound:
-    double ``start`` until it is."""
+    double ``start`` until it is. Infinity where no float is (an
+    ``alpha_ci`` so small that the bound is at its limit, ``lam`` infinite,
+    to the float's precision)."""
     lam = start
     while not g(lam) > 0:
         lam *= 2.0
         if not np.isfinite(lam):
-            raise FloatingPointError("no sign change on the right")
+            return np.inf
     return lam
+
+
+def _which(size: int, steps: npt.ArrayLike | None) -> npt.NDArray:
+    """The steps to compute: ``steps``, or all of them."""
+    if steps is None:
+        return np.arange(size)
+    return np.unique(np.asarray(steps, dtype=int))
+
+
+def _unset(
+    size: int, steps: npt.ArrayLike | None, start: float
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The arrays of bounds before they are computed: ``start`` (the value
+    before the first event) at the steps asked for, NaN elsewhere."""
+    out = np.full(size, start if steps is None else np.nan)
+    if steps is not None:
+        out[_which(size, steps)] = start
+    return out, out.copy()
 
 
 def _events_to(r: npt.NDArray, d: npt.NDArray, i: int) -> tuple:
@@ -162,7 +194,10 @@ def _events_to(r: npt.NDArray, d: npt.NDArray, i: int) -> tuple:
 
 
 def km_bounds(
-    r: npt.ArrayLike, d: npt.ArrayLike, q: float
+    r: npt.ArrayLike,
+    d: npt.ArrayLike,
+    q: float,
+    steps: npt.ArrayLike | None = None,
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """Thomas and Grunkemeier's interval of the survival function at each
     step: ``(lower, upper)``, the values ``s`` whose ``-2 log R(s)`` is at
@@ -170,7 +205,8 @@ def km_bounds(
 
     Before the first event both are 1. Where the estimate is 0 (all at
     risk fail at some step) the lower bound is 0, the end of the values
-    the hazard jumps can give.
+    the hazard jumps can give. With ``steps``, only those steps are
+    computed (the others are NaN).
 
     Examples
     --------
@@ -191,9 +227,8 @@ def km_bounds(
     """
     r = np.asarray(r, dtype=float)
     d = np.asarray(d, dtype=float)
-    lower = np.ones(r.size)
-    upper = np.ones(r.size)
-    for i in range(r.size):
+    lower, upper = _unset(r.size, steps, 1.0)
+    for i in _which(r.size, steps):
         rs, ds = _events_to(r, d, i)
         if rs.size == 0:
             continue
@@ -210,7 +245,7 @@ def km_bounds(
             return llr(rs + lam, lam) - q
 
         hi = _outward(g_up, float(np.max(rs)))
-        upper[i] = surv(rs + _root(g_up, 0.0, hi))
+        upper[i] = 1.0 if hi == np.inf else surv(rs + _root(g_up, 0.0, hi))
         # Lower: lam from its pole, max(d - r) <= 0, to 0; searched in
         # w = lam - pole, with r + lam = (r + pole) + w.
         pole = float(np.max(ds - rs))
@@ -251,13 +286,18 @@ def _fh_ladder_steps(
 
 
 def cumulative_hazard_bounds(
-    r: npt.ArrayLike, d: npt.ArrayLike, q: float, ladder: bool = False
+    r: npt.ArrayLike,
+    d: npt.ArrayLike,
+    q: float,
+    ladder: bool = False,
+    steps: npt.ArrayLike | None = None,
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """Pan and Zhou's interval of the cumulative hazard at each step:
     ``(lower, upper)``, the values ``H`` whose Poisson ``-2 log R(H)`` is at
     most ``q``. With ``ladder``, on Fleming-Harrington's tie ladder.
 
-    Before the first event both are 0.
+    Before the first event both are 0. With ``steps``, only those steps
+    are computed (the others are NaN).
 
     Examples
     --------
@@ -280,9 +320,8 @@ def cumulative_hazard_bounds(
     else:
         keep = d > 0
         r_all, d_all, at = r[keep], d[keep], np.flatnonzero(keep)
-    lower = np.zeros(r.size)
-    upper = np.zeros(r.size)
-    for i in range(r.size):
+    lower, upper = _unset(r.size, steps, 0.0)
+    for i in _which(r.size, steps):
         mine = at <= i
         rs, ds = r_all[mine], d_all[mine]
         if rs.size == 0:
@@ -300,7 +339,7 @@ def cumulative_hazard_bounds(
             return llr(rs + lam, lam) - q
 
         hi = _outward(g_low, float(np.max(rs)))
-        lower[i] = hazard(rs + _root(g_low, 0.0, hi))
+        lower[i] = 0.0 if hi == np.inf else hazard(rs + _root(g_low, 0.0, hi))
         # Upper H: lam from its pole, -min(r), to 0; searched in
         # w = lam - pole.
         pole = -float(np.min(rs))
