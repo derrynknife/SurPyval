@@ -166,6 +166,23 @@ make the cell informative, which is the maintainer's to choose.
   every cell (0.850 to 0.917 at 90%, mean 0.898; 0.923 to 0.967 at 95%,
   mean 0.946). The Uniform's intervals on its ends never held the truth
   (0.000; 32 of its 42 cells outside; #1585).
+- Bootstrap, the case bootstrap's percentile interval (#1630; the same
+  design, seeds and rule, rerun at 2fe25ee): the Exponential (complete,
+  right), Rayleigh and Normal are inside tolerance in every cell
+  (pooled 0.884 to 0.907 at 90%, 0.924 to 0.943 at 95%). The Weibull
+  runs under nominal in all 42 cells (pooled 0.868 / 0.927), and one is
+  outside: ``param_cb`` of ``beta`` at 90%, 0.8367 against a tolerance
+  from 0.838 (misses 0.107 below, 0.057 above). The Uniform: see
+  ``SHORTFALL``.
+
+The BCa study (``test_bca_coverage``, #1630; fixed before its first
+run): ``method="bca"`` on the designs whose percentile interval is
+outside the rule, apart from the Uniform's (``BCA_STUDIES``: the
+Weibull, complete). The same samples, seeds (the percentile study's),
+targets, truths, levels, 300 replicates and rule; 1000 refits
+(``BCA_N_BOOT``), the textbook guidance for BCa (Efron & Tibshirani
+1993, sections 14.3 and 19.3). Every cell is checked; a known shortfall
+goes in ``BCA_SHORTFALL``, with its numbers.
 
 Each is a strict expected failure in ``SHORTFALL``, with its numbers.
 Those of #1584 to #1589 are labelled a property of the method: each is
@@ -217,15 +234,24 @@ MODULES = (
 SEED = 20261205
 SLACK = 0.01
 N_BOOT = 200
+#: The refits of a BCa bound (``test_bca_coverage``).
+BCA_N_BOOT = 1000
+#: The designs of the BCa study (``test_bca_coverage``).
+BCA_STUDIES = (("Weibull", "complete"),)
 PROBS = (0.1, 0.5, 0.9)
 QUANTILES = (0.1, 0.5)
 ON = ("sf", "ff", "Hf", "hf", "df")
 METHODS = ("wald", "lr", "bootstrap")
 DATA = ("complete", "right", "interval", "truncated")
-REPS = {"wald": 1000, "lr": 300, "bootstrap": 300}
+REPS = {"wald": 1000, "lr": 300, "bootstrap": 300, "bca": 300}
 #: The Wald replicates of a ``slow`` family.
 SLOW_REPS = 300
-LEVELS = {"wald": (0.05,), "lr": (0.05,), "bootstrap": (0.10, 0.05)}
+LEVELS = {
+    "wald": (0.05,),
+    "lr": (0.05,),
+    "bootstrap": (0.10, 0.05),
+    "bca": (0.10, 0.05),
+}
 
 
 @dataclass(frozen=True)
@@ -315,6 +341,8 @@ def _targets(name, method):
     """The bounds of family ``name`` checked by ``method``, by label."""
     family = FAMILIES[name]
     dist = getattr(sp, name)
+    # (the BCa study checks the percentile bootstrap's bounds)
+    method = "bootstrap" if method == "bca" else method
     out = [f"param:{p}" for p in dist.parameter_names]
     out += [f"{on}@{p}" for on in ON for p in PROBS]
     out += [f"quantile@{p}" for p in QUANTILES]
@@ -422,6 +450,8 @@ def _replicate(job):
     more = {}
     if method == "bootstrap":
         more = {"n_boot": N_BOOT, "random_state": seed}
+    elif method == "bca":
+        more = {"n_boot": BCA_N_BOOT, "random_state": seed}
     with warnings.catch_warnings(), np.errstate(all="ignore"):
         warnings.simplefilter("ignore")
         sample = _sample(name, data, rng)
@@ -493,7 +523,8 @@ def _seeds(name, data, method, reps, seed=SEED):
         seed,
         list(FAMILIES).index(name),
         DATA.index(data),
-        METHODS.index(method),
+        # (the BCa study draws the percentile study's samples)
+        METHODS.index("bootstrap" if method == "bca" else method),
     ]
     children = np.random.SeedSequence(key).spawn(reps)
     return [int(s.generate_state(1)[0]) for s in children]
@@ -594,6 +625,16 @@ def _save(cells, name):
 # coverage of None is a cell decided by rounding (a design gap, see its
 # reason), which has no such floor.
 SHORTFALL: dict = {
+    ("Weibull", "complete", "bootstrap"): (
+        "property of the method (#1630): the textbook percentile case "
+        "bootstrap (the maintainer's decision of 10 Dec 2026, DECISIONS.md) "
+        "covered beta at 90% 0.8367, below the tolerance from 0.838 "
+        "(misses 0.107 below, 0.057 above); its error in coverage is "
+        "O(n^-1/2) (Hall 1992, section 3.5), and every cell of the design "
+        "ran under nominal (pooled 0.868 / 0.927). Its BCa is "
+        "test_bca_coverage",
+        (("param:beta", 0.9, 0.8367),),
+    ),
     ("Beta4", "complete", "wald"): (
         "property of the method (#1589): "
         "the Wald bounds on the parameters covered 0.827 (alpha), "
@@ -891,6 +932,40 @@ def test_likelihood_ratio_coverage(name, data):
 @pytest.mark.parametrize("name, data", _cases("bootstrap"))
 def test_bootstrap_coverage(name, data):
     _check(name, data, "bootstrap")
+
+
+#: The BCa study's known shortfalls, as ``SHORTFALL``.
+BCA_SHORTFALL: dict = {}
+
+
+@pytest.mark.parametrize(
+    "name, data",
+    [
+        pytest.param(
+            name,
+            data,
+            id=f"{name}-{data}",
+            marks=(
+                [
+                    pytest.mark.xfail(
+                        strict=True,
+                        raises=KnownShortfall,
+                        reason=BCA_SHORTFALL[(name, data)][0],
+                    )
+                ]
+                if (name, data) in BCA_SHORTFALL
+                else []
+            ),
+        )
+        for name, data in BCA_STUDIES
+    ],
+)
+def test_bca_coverage(name, data):
+    # method="bca" (#1630): the BCa interval on the percentile study's
+    # samples and seeds, 1000 refits (BCA_N_BOOT). Fixed before its
+    # first run.
+    cells, bad = _study(name, data, "bca")
+    _judge(cells, bad, BCA_SHORTFALL.get((name, data)))
 
 
 # The probability models: (trials an observation, observations).

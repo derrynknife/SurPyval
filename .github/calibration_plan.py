@@ -719,6 +719,15 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=4200,
         job_timeout=125,
     ),
+    # The BCa interval of the designs above whose percentile interval is
+    # outside the rule (#1630): 1000 refits a replicate and the jackknife.
+    Group(
+        "plain-families-bca",
+        (_c("test_coverage_plain_families.py::test_bca_coverage"),),
+        workers="0",
+        test_timeout=19800,
+        job_timeout=355,
+    ),
     # The Gamma's and LogNormal's bounds the study above leaves out
     # (test_coverage_gamma_lognormal.py), a family and method a group;
     # each study runs its replicates on every core. Not yet timed on a
