@@ -17,8 +17,9 @@ v0.33 (unreleased)
   exists and naming ``method="lr"`` and
   ``test_planning.demonstrated_mtbf``; other censoring, truncation and
   weights refuse, naming ``method="lr"`` (``"wald"`` for weights). An
-  ``HPP``'s ``param_cb``, ``iif_cb``, ``mtbf_cb`` and ``cif_cb`` (and an
-  HPP cause's of a ``CauseSpecificNHPP``): Garwood's interval for a
+  ``HPP``'s ``param_cb``, ``iif_cb``, ``mtbf_cb`` and ``cif_cb`` (and
+  ``iif_cb`` and ``mtbf_cb`` of an HPP cause of a ``CauseSpecificNHPP``):
+  Garwood's interval for a
   time-terminated test, chi-square on ``2N`` for a failure-terminated
   one; a mix of the two refuses.
 - ``method='lr'`` on ``cb``, ``quantile_cb`` and ``median_cb`` of the

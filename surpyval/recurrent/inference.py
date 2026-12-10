@@ -380,8 +380,9 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
             The confidence bound(s) on the parameter.
         """
         offered = self._param_cb_methods()
-        if canonical_bound_method(method, offered) == "exact":
-            method = check_bound_method(self, "param_cb", method, offered)
+        if canonical_bound_method(method, offered) == "exact" and (
+            "exact" in offered
+        ):
             if name not in self.parameter_names:
                 raise ValueError(
                     "Unknown parameter {!r}; expected one of {}".format(

@@ -190,7 +190,7 @@ def test_df_offset_and_no_data_refuse():
     with pytest.raises(ValueError, match="offset.*Use method="):
         offset.param_cb("failure_rate", method="exact")
     bare = sp.Exponential.from_params([0.1])
-    with pytest.raises(ValueError, match="does not have.*method="):
+    with pytest.raises(ValueError, match="does not have.*Use a maximum"):
         bare.param_cb("failure_rate", method="exact")
 
 
@@ -327,3 +327,109 @@ def test_type_ii_exponential_covers_at_its_level():
         )
         hits += low <= 0.5 <= high
     assert abs(hits / 2000 - 0.9) <= 3 * np.sqrt(0.9 * 0.1 / 2000)
+
+
+# -- review findings ---------------------------------------------------------
+
+
+def test_mean_cb_after_the_mean_is_cached():
+    model = sp.Exponential.fit(X)
+    fresh = model.mean_cb(method="exact")
+    model.mean()  # (caches it on the model)
+    np.testing.assert_array_equal(model.mean_cb(method="exact"), fresh)
+    assert fresh[0] < model.mean() < fresh[1]
+
+
+@pytest.mark.parametrize(
+    "model, name",
+    [
+        (sp.Rayleigh.fit(X2, C2, N2), "sigma"),
+        (sp.Weibull.fit(X2, C2, N2, fixed={"beta": 0.7}), "alpha"),
+        (sp.Poisson.fit([0, 1, 1, 2, 4, 5]), "mu"),
+    ],
+)
+@pytest.mark.filterwarnings("ignore:alpha_ci is the significance level")
+def test_every_function_is_the_model_at_the_parameter_ends(model, name):
+    # Each against a model built by from_params at each end of the
+    # parameter's interval, one-sided at 0.05 and at 0.7 (past 0.5).
+    idx = model.dist.param_map[name]
+    for alpha in (0.05, 0.7):
+        low, high = (
+            model.param_cb(name, alpha_ci=alpha, bound=b, method="exact")[0]
+            for b in ("lower", "upper")
+        )
+
+        def at(v):
+            params = np.array(model.params, dtype=float)
+            params[idx] = v
+            return model.dist.from_params(params)
+
+        small, large = at(low), at(high)
+        # (each parameter here rises with the size of the variable)
+        t = np.array([1.0, 3.0, 6.0])
+        for on, rising in (("sf", True), ("ff", False), ("Hf", False)):
+            got = model.cb(
+                t, on=on, alpha_ci=alpha, bound="lower", method="exact"
+            )
+            np.testing.assert_allclose(
+                got, getattr(small if rising else large, on)(t)
+            )
+        np.testing.assert_allclose(
+            model.cb(
+                t, on="hf", alpha_ci=alpha, bound="upper", method="exact"
+            ),
+            small.hf(t),
+        )
+        np.testing.assert_allclose(
+            model.quantile_cb(
+                0.3, alpha_ci=alpha, bound="upper", method="exact"
+            ),
+            large.qf(0.3),
+        )
+        np.testing.assert_allclose(
+            model.mean_cb(alpha_ci=alpha, bound="lower", method="exact"),
+            small.mean(),
+        )
+        np.testing.assert_allclose(
+            model.mrl_cb([2.0], alpha_ci=alpha, bound="upper", method="exact"),
+            large.mrl([2.0]),
+        )
+        np.testing.assert_allclose(
+            model.cs_cb(
+                1.0, 2.0, alpha_ci=alpha, bound="lower", method="exact"
+            ),
+            small.cs(1.0, 2.0),
+        )
+
+
+def test_poisson_with_no_events_refuses_the_conditional_functions():
+    model = sp.Poisson.fit([0, 0, 0])
+    for call in (
+        lambda: model.mrl_cb([0, 1], method="exact"),
+        lambda: model.cs_cb(1, 0, method="exact"),
+    ):
+        with pytest.raises(ValueError, match="no events.*method='lr'"):
+            call()
+
+
+def test_a_fixed_parameter_refuses():
+    model = sp.Exponential.fit(X, fixed={"failure_rate": 0.5})
+    with pytest.raises(ValueError, match="fixed at fit time.*Use"):
+        model.param_cb("failure_rate", method="exact")
+    both = sp.Weibull.fit(X, fixed={"alpha": 9.0, "beta": 2.0})
+    with pytest.raises(ValueError, match="fixed at fit time"):
+        both.param_cb("alpha", method="exact")
+
+
+def test_refusals_name_an_alternative_that_works():
+    mse = sp.Exponential.fit(X, how="MSE")
+    with pytest.raises(ValueError, match="maximum-likelihood fit"):
+        mse.param_cb("failure_rate", method="exact")
+    with pytest.raises(ValueError, match="Only MLE"):
+        mse.cb(2.0, method="exact")
+    with pytest.raises(ValueError, match="param_cb\\('p'\\)"):
+        sp.Bernoulli.fit([0, 1, 1]).cb(1, method="exact")
+    with pytest.raises(ValueError, match="continuous distributions"):
+        sp.Geometric.fit([1, 2, 3, 1, 2]).quantile_cb(0.5, method="bootstrap")
+    with pytest.raises(ValueError, match="offers 'wald' and 'exact'"):
+        HPP.fit(HX, i=HI, c=HC).cif_cb(2.0, method="no-such")

@@ -820,7 +820,13 @@ class ParametricRecurrenceModel(
                 lambda rate: rate * x, alpha_ci, bound, "cif_cb"
             )
         self._check_inference()
-        check_bound_method(self, "cif_cb", method)
+        check_bound_method(
+            self,
+            "cif_cb",
+            method,
+            self._param_cb_methods(),
+            exact=EXACT_REFUSAL,
+        )
         check_alpha_ci(alpha_ci)
         self._check_inference()
         x = np.atleast_1d(np.asarray(x, dtype=float))
@@ -1153,7 +1159,13 @@ class ParametricRecurrenceModel(
         from scipy.stats import chi2
 
         what = f"{self._bound_label}.{name}(method='exact')"
-        self._check_has_data(what)
+        try:
+            self._check_has_data(what)
+        except ValueError as error:
+            raise ValueError(
+                f"{error} Use method='wald' (a restored model keeps its "
+                "covariance)."
+            ) from error
         try:
             windows = diagnostics.item_windows(event_data(self))
         except ValueError as error:
