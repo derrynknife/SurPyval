@@ -59,6 +59,7 @@ from surpyval.utils.shapes import (
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     no_covariance_error,
 )
@@ -535,20 +536,17 @@ class _SharedFrailty(
 
     def _check_wald_method(self, method: "str | None") -> None:
         """Refuse a ``param_cb`` method other than Wald's, naming it."""
-        if method is None or str(method).lower() == "wald":
-            return
-        from .._likelihood_ratio import LR_NAMES
-
-        if str(method).lower() in (*LR_NAMES, "bootstrap"):
-            raise ValueError(
-                "The {} model's param_cb gives Wald bounds only "
-                "(method='wald', or None); method={!r} is not available "
-                "for it. The parametric frailty models (WeibullFrailty, "
-                "...) also give likelihood-ratio bounds.".format(
-                    self.kind, method
-                )
-            )
-        check_option("method", method, ("wald",))
+        check_bound_method(
+            self,
+            "param_cb",
+            method,
+            lr=(
+                "a likelihood-ratio search is not built for it",
+                "method='wald' (the default), or a parametric frailty "
+                "model (WeibullFrailty, ...), which also gives "
+                "likelihood-ratio bounds",
+            ),
+        )
 
     @property
     def p_values(self) -> np.ndarray:
@@ -866,7 +864,7 @@ class FrailtyModel(_SharedFrailty):
 
         # No bound of either kind on a penalised estimate.
         self._refuse_if_penalised()
-        if not is_lr(method):
+        if not is_lr(self, "param_cb", method):
             return super().param_cb(name, alpha_ci, bound)
         from .._likelihood_ratio import profile_interval
 

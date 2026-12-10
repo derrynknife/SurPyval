@@ -19,6 +19,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
+from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
@@ -49,8 +50,28 @@ _FITTED_BY = {
 }
 
 
-#: The bounds of ``iif_cb`` and ``mtbf_cb``.
-_RATE_METHODS = ("wald", "crow")
+#: The bounds of ``iif_cb`` and ``mtbf_cb``: ``"exact"`` is Crow's, for a
+#: ``CrowAMSAA`` model.
+_RATE_METHODS = ("wald", "exact")
+
+
+def exact_from_crow(where: str, method: Any) -> Any:
+    """``method``, with ``"crow"`` (any case), the old name of
+    ``"exact"`` on a ``CrowAMSAA`` model's ``mtbf_cb`` and ``iif_cb``,
+    read as ``"exact"`` and a ``FutureWarning`` (deprecated in v0.33;
+    the maintainer's decision D3, ``DECISIONS.md``, 10 Dec 2026). Where
+    there is no Crow bound, ``"crow"`` is left as it is, to be refused
+    as the value the user gave."""
+    if isinstance(method, str) and method.lower() == "crow":
+        return renamed_value(
+            where,
+            "method",
+            "crow",
+            {"crow": "exact"},
+            removed_in=REMOVED_IN_NEXT,
+            same="the same bound, Crow's",
+        )
+    return method
 
 
 class ParametricRecurrenceModel(
@@ -132,7 +153,7 @@ class ParametricRecurrenceModel(
         ``summary()``, ``param_cb`` and Wald bounds (``cif_cb``, ``iif_cb``,
         ``mtbf_cb``). The data and the likelihood are not stored: the
         likelihood, the information criteria, the diagnostics and Crow's
-        exact bounds (``method="crow"``) need a refit, and say so.
+        exact bounds (``method="exact"``) need a refit, and say so.
 
         See Also
         --------
@@ -850,13 +871,14 @@ class ParametricRecurrenceModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method: {'wald', 'crow'}, optional
+        method: {'wald', 'exact'}, optional
             ``"wald"`` (default): the delta method on the log of the
             intensity, from the parameter covariance (the inverse observed
             information), as :meth:`cif_cb`; it cannot go negative.
-            ``"crow"``: Crow's (1982) exact bounds, for a ``CrowAMSAA``
+            ``"exact"``: Crow's (1982) exact bounds, for a ``CrowAMSAA``
             model at the end of its test only; the reciprocals of the
-            :meth:`mtbf_cb` bounds (see there).
+            :meth:`mtbf_cb` bounds (see there). ``"crow"``, its old name,
+            is deprecated and will be removed in v0.34.
 
         Returns
         -------
@@ -874,13 +896,10 @@ class ParametricRecurrenceModel(
         >>> model.iif_cb(2000.0, alpha_ci=0.2).round(5)
         array([0.00188, 0.00591])
         """
-        if canonical_bound_method(method, _RATE_METHODS) not in _RATE_METHODS:
-            # (so that the method a refusal names is one this model has)
-            self._check_inference()
-        method = check_bound_method(self, "iif_cb", method, _RATE_METHODS)
+        method = self._rate_method("iif_cb", method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
-        if method == "crow":
+        if method == "exact":
             return self._reciprocal_cb(
                 self._crow_mtbf_cb(x, alpha_ci, OPPOSITE_BOUND[bound]), bound
             )
@@ -910,7 +929,7 @@ class ParametricRecurrenceModel(
 
         The deliverable of a reliability growth test is usually the lower
         bound on the *demonstrated* MTBF, ``mtbf_cb(T, bound="lower",
-        method="crow")`` at the end of the test ``T``, compared with the
+        method="exact")`` at the end of the test ``T``, compared with the
         requirement.
 
         Parameters
@@ -918,18 +937,18 @@ class ParametricRecurrenceModel(
 
         x: array_like
             Values at which to compute the confidence bounds. With
-            ``method="crow"`` every value must be the end of the test.
+            ``method="exact"`` every value must be the end of the test.
         alpha_ci: float, optional
             The total tail probability of the bound(s). Default is 0.05.
         bound: {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method: {'wald', 'crow'}, optional
+        method: {'wald', 'exact'}, optional
             ``"wald"`` (default): the reciprocals of the delta-method
             bounds of :meth:`iif_cb`, for any model and any ``x``.
 
-            ``"crow"``: the exact bounds of Crow (1982), which
+            ``"exact"``: the exact bounds of Crow (1982), which
             MIL-HDBK-189C tabulates, for a ``CrowAMSAA`` model fitted by
             maximum likelihood, at the end of the test only: ``M_hat * L``
             and ``M_hat * U``, with coefficients that depend only on the
@@ -952,7 +971,9 @@ class ParametricRecurrenceModel(
 
             Other data (delayed entry, different end times, interval or
             left censoring, several failure-terminated items) have no
-            exact bound, and ``"crow"`` raises; use ``"wald"``.
+            exact bound, and ``"exact"`` raises; use ``"wald"``.
+            ``"crow"``, the old name of ``"exact"``, is deprecated and
+            will be removed in v0.34.
 
         Returns
         -------
@@ -981,22 +1002,38 @@ class ParametricRecurrenceModel(
         >>> c = [0] * 10 + [1]
         >>> model = CrowAMSAA.fit(x, c=c)
         >>> lower = model.mtbf_cb(2000.0, alpha_ci=0.2, bound="lower",
-        ...                       method="crow")
+        ...                       method="exact")
         >>> round(float(lower), 1)
         196.9
         >>> round(float(model.mtbf_cb(2000.0, alpha_ci=0.2, bound="lower")), 1)
         205.9
         """
-        if canonical_bound_method(method, _RATE_METHODS) not in _RATE_METHODS:
-            # (so that the method a refusal names is one this model has)
-            self._check_inference()
-        method = check_bound_method(self, "mtbf_cb", method, _RATE_METHODS)
+        method = self._rate_method("mtbf_cb", method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
-        if method == "crow":
+        if method == "exact":
             return self._crow_mtbf_cb(x, alpha_ci, bound)
         return self._reciprocal_cb(
             self.iif_cb(x, alpha_ci, OPPOSITE_BOUND[bound]), bound
+        )
+
+    def _rate_method(self, name: str, method: Any) -> str:
+        """The ``method`` of ``iif_cb`` or ``mtbf_cb`` (``name``), checked:
+        ``"wald"``, or ``"exact"`` (``"crow"``, deprecated) for a
+        ``CrowAMSAA`` model."""
+        offered: tuple[str, ...] = ("wald",)
+        if self.dist.name == "Crow-AMSAA":
+            offered = _RATE_METHODS
+            method = exact_from_crow(f"{self._bound_label}.{name}", method)
+        if canonical_bound_method(method, offered) not in offered:
+            # (so that the method a refusal names is one this model has)
+            self._check_inference()
+        return check_bound_method(
+            self,
+            name,
+            method,
+            offered,
+            exact="Crow's exact bounds are for a CrowAMSAA model",
         )
 
     @staticmethod
@@ -1023,21 +1060,14 @@ class ParametricRecurrenceModel(
         alpha, signs = bound_signs(alpha_ci, bound)
         if not 0.0 < alpha_ci < 1.0:
             raise alpha_ci_error(alpha_ci)
-        if self.dist.name != "Crow-AMSAA":
-            raise ValueError(
-                "method='crow' gives Crow's exact bounds for a CrowAMSAA "
-                "model; this is a {} model. Use method='wald'.".format(
-                    self.dist.name
-                )
-            )
-        self._check_has_data("method='crow'")
+        self._check_has_data("Crow's exact bounds")
         self._check_fitted()
         T, n_events, terminated = self._crow_design()
         x = np.atleast_1d(np.asarray(x, dtype=float))
         if not np.all(x == T):
             raise ValueError(
-                "method='crow' bounds the demonstrated MTBF at the end of the "
-                "test, x = {:g}; for other times use method='wald'.".format(T)
+                "Crow's exact bounds are on the demonstrated MTBF at the end "
+                f"of the test, x = {T:g}; for other times use method='wald'."
             )
         if terminated == "time":
             L, U = crow_time_terminated_coefficients(n_events, alpha)
@@ -1083,7 +1113,7 @@ class ParametricRecurrenceModel(
                 "recorded with a c=1 row at T; here {}.".format(reason)
             )
         raise ValueError(
-            "Crow's exact bounds (method='crow') need a time-terminated test "
+            "Crow's exact bounds need a time-terminated test "
             "(every item observed from 0 to the same time) or a failure-"
             "terminated test of one item; here {}. Use method='wald'.".format(
                 reason
