@@ -33,6 +33,7 @@ Design decisions made while working on the open issues, with the reason for each
 | The Uniform's Wald refusal gives the reason (a non-regular family, no Fisher information at the support ends, Cox and Hinkley 1974, §9.2) and names `method='lr'` first (it is on every bound) and `method='exact'` (on complete data; `param_cb`, `cb`, `quantile_cb`, `mean_cb`). Not the bootstrap, which never holds an end (#1585). | proposed | The coordinator asked for the real reason, naming `'exact'` and `'bootstrap'`; the Uniform's `'lr'` is the maintainer's kept textbook bound (#1584) and works, and the bootstrap is documented as never covering, so it is not recommended. | done |
 | Calibration within the unit tests, fixed and committed before the first run: seed 1640, 2000 complete samples each; Uniform(2, 5), n = 8, two-sided 90% on `b`: 0.898 (rule 0.9 +/- 0.020); Normal(10, 2), n = 10, lower 95% bound on the 10% quantile: 0.956 (rule 0.95 +/- 0.015). Conformance: the Uniform case sweeps its exact bounds; a new `LogNormal[complete]` case sweeps the noncentral-t path. | proposed | Exactness by simulation (the issue); the study is part c's. | done |
 
+
 ### Exact intervals of the chi-square families, the Poisson and the HPP (10 Dec 2026, #1639 part a)
 
 | Decision | By | Reason | Status |
