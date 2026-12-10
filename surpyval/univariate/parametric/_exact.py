@@ -600,6 +600,8 @@ def cb(model: Any, t: Any, on: str, alpha_ci: float, side: str) -> Any:
         )
 
     def ends_of(a: float) -> tuple:
+        # (_ff_ends gives probabilities for the Uniform, normal scores
+        # for the (Log)Normal: see its docstring)
         low, high = _ff_ends(model, t, a, "cb")
         if model.dist.name != "Uniform":
             # (normal scores: sf and Hf from the survival side)

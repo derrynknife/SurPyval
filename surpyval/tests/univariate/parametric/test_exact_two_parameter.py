@@ -3,7 +3,8 @@
 chi-square and the noncentral t for the (Log)Normal.
 
 References are closed forms from scipy's distributions (double precision
-on every platform) and the published one-sided normal tolerance factors.
+on every platform), the published one-sided normal tolerance factors, and
+for the upper tail an mpmath computation at 40 digits.
 """
 
 import numpy as np
