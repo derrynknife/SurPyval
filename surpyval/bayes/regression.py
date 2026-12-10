@@ -138,13 +138,148 @@ def _is_mixture_cure(mle: Any) -> bool:
     return isinstance(mle, MixtureCureModel)
 
 
+def _spline_knots(mle: Any) -> npt.NDArray | None:
+    """The knots (log time) of a regression on the Royston-Parmar spline
+    baseline, or ``None`` for any other baseline."""
+    from surpyval.univariate.regression.royston_parmar_regression import (
+        SplineBaseline,
+    )
+
+    dist = getattr(mle, "dist", None)
+    if isinstance(dist, SplineBaseline):
+        return np.asarray(dist.knots, dtype=float)
+    return None
+
+
+def _is_distributional(mle: Any) -> bool:
+    """Whether ``mle`` is the fit of a regression with covariates on
+    every parameter (``Distributional``, and the mixture-cure,
+    promotion-time cure and zero-inflated regressions built on it)."""
+    from surpyval.univariate.regression.distributional.model import (
+        DistributionalRegressionModel,
+    )
+
+    return isinstance(mle, DistributionalRegressionModel)
+
+
+#: The parameters of a distribution that are a time (power 1) or one
+#: over a time (power -1) and can take the identity link: a location on
+#: the whole line, and a Gompertz's ``shape`` (the hazard is ``rate
+#: e^{shape t}``). A coefficient on the identity link is in that unit
+#: per unit of its covariate. Every other parameter that takes the
+#: identity link is a location of log time or has no unit.
+_TIME_POWER = {
+    ("Normal", "mu"): 1,
+    ("Gumbel", "mu"): 1,
+    ("GumbelLEV", "mu"): 1,
+    ("Logistic", "mu"): 1,
+    ("Gompertz", "shape"): -1,
+}
+
+
+def _time_spread(data: Any) -> float:
+    """The spread of the data's times: their standard deviation, each
+    row counted ``n`` times (the middle of an interval, the known end of
+    a left- or right-censored row). It rescales with the unit of time
+    and does not move with the clock's origin."""
+    n = np.asarray(data.n, dtype=float)
+    x = np.asarray(data.x, dtype=float)
+    if x.ndim == 2:
+        lo = np.where(np.isfinite(x[:, 0]), x[:, 0], x[:, 1])
+        hi = np.where(np.isfinite(x[:, 1]), x[:, 1], x[:, 0])
+        x = 0.5 * (lo + hi)
+    keep = np.isfinite(x)
+    if not keep.any():
+        return float("nan")
+    x, n = x[keep], n[keep]
+    mean = float(np.sum(n * x) / n.sum())
+    return float(np.sqrt(np.sum(n * (x - mean) ** 2) / n.sum()))
+
+
+def _coefficient_units(mle: Any) -> dict[str, tuple[float, str]]:
+    """``{name: (unit, words)}`` for the coefficients that are not a
+    change in a log, a logit or another link's scale with no unit, but a
+    quantity in the unit of time per unit of the covariate: an additive
+    hazards model's (a hazard), and a distributional regression's on
+    the identity link of a location in time or of a Gompertz's
+    ``shape``. The unit is the data's own (so that it rescales with the
+    unit of time as the coefficient does); the default prior's scale
+    and the peak search's steps are multiplied by it."""
+    if mle.kind == "Additive Hazard":
+        unit = _hazard_unit(mle.data)
+        words = f"the data's failures per unit of time at risk ({unit:.4g})"
+        return {name: (unit, words) for name in _coefficient_names(mle)}
+    if not _is_distributional(mle):
+        return {}
+    fitter = mle.model
+    latency = getattr(mle.dist, "latency", mle.dist)
+    family = str(getattr(latency, "name", ""))
+    out: dict[str, tuple[float, str]] = {}
+    names = list(mle.parameter_names)
+    at = int(mle.k_dist)
+    for i, cols in enumerate(mle.covariate_positions):
+        m = int(np.size(cols))
+        power = _TIME_POWER.get((family, names[i]), 0)
+        if power and fitter.links[i] == "identity":
+            spread = _time_spread(mle.data)
+            for name in names[at : at + m]:
+                if power > 0:
+                    out[name] = (
+                        spread,
+                        f"the spread of the data's times ({spread:.4g})",
+                    )
+                else:
+                    out[name] = (
+                        1.0 / spread if spread > 0 else float("nan"),
+                        "one over the spread of the data's times "
+                        f"({spread:.4g})",
+                    )
+        at += m
+    return out
+
+
+def _incidence_default(mle: Any) -> tuple[str, Any] | None:
+    """``(name, prior)``: the proper prior a cure or
+    zero-inflation model's own parameter gets where it is given none,
+    or ``None`` for a model without one.
+
+    - A mixture-cure regression's ``lfp_p`` (the probability of ever
+      failing at the reference row): uniform on (0, 1).
+    - A zero-inflated regression's ``f0`` (the probability of a failure
+      at time 0 at the reference row): uniform on (0, 1).
+    - A promotion-time cure regression's ``theta`` (the ceiling of the
+      cumulative hazard at the reference row): Exponential with rate 1,
+      under which the cure fraction there, ``exp(-theta)``, is uniform
+      on (0, 1).
+
+    None has a unit of time or of a covariate."""
+    from surpyval.bayes.prior import from_distribution, uniform
+
+    if _is_mixture_cure(mle):
+        return "lfp_p", uniform(0.0, 1.0)
+    if not _is_distributional(mle):
+        return None
+    names = list(mle.parameter_names)
+    kind = type(mle).__name__
+    if kind == "ZeroInflatedModel" and "f0" in names:
+        return "f0", uniform(0.0, 1.0)
+    if kind == "PromotionTimeCureModel" and "theta" in names:
+        import surpyval
+
+        prior = from_distribution(surpyval.Exponential.from_params([1.0]))
+        return "theta", prior
+    return None
+
+
 def _coefficient_columns(mle: Any) -> dict[str, int]:
     """``{name: its column of Z}`` for the parameters that are
-    coefficients of a covariate: a proportional hazards or accelerated
-    failure time model's with the log-linear link, and every coefficient
-    of a mixture-cure regression (on the incidence's link, or on a
-    latency parameter's)."""
-    if _is_mixture_cure(mle):
+    coefficients of a covariate: a proportional hazards, accelerated
+    failure time, proportional odds or additive hazards model's with the
+    log-linear link, and every coefficient of a regression with
+    covariates on every parameter (each on its parameter's link; the
+    mixture-cure, promotion-time cure and zero-inflated regressions'
+    among them)."""
+    if _is_distributional(mle):
         return dict(mle._coefficient_columns())
     return {name: k for k, name in enumerate(_coefficient_names(mle))}
 
@@ -268,6 +403,19 @@ def _centring_map(kind: str, dist_name: str) -> Any | None:
     over ``e^s``, a rate times it, a log-location less ``s``) and of
     the location-scale families on the whole line (``mu`` and
     ``sigma`` both over ``e^s``)."""
+    if dist_name == "RoystonParmar" and kind in (
+        "Proportional Hazard",
+        "Proportional Odds",
+    ):
+        # log H = s(log t) + beta'z, and logit F = s(log t) - beta'z: the
+        # baseline at the means is the spline with its intercept moved
+        sign = 1.0 if kind == "Proportional Hazard" else -1.0
+        return (
+            lambda th, s: np.column_stack([th[:, 0] + sign * s, th[:, 1:]]),
+            lambda th, s: np.column_stack([th[:, 0] - sign * s, th[:, 1:]]),
+            lambda s: np.zeros_like(s),
+            (0,),
+        )
     if kind == "Proportional Hazard":
         if dist_name == "Weibull":
             return (
@@ -386,12 +534,12 @@ def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
         covered |= set(j.names)
     sds = _covariate_sds(mle.data)
     out: dict = {}
-    if _is_mixture_cure(mle) and "lfp_p" not in covered:
-        from surpyval.bayes.prior import uniform
-
-        # a proper prior: flat on the logit, the posterior has no finite
-        # mass (see _check_flat)
-        out["lfp_p"] = uniform(0.0, 1.0)
+    incidence = _incidence_default(mle)
+    if incidence is not None and incidence[0] not in covered:
+        # a proper prior: flat on its unconstrained scale, a cure
+        # model's posterior has no finite mass (see _check_flat)
+        out[incidence[0]] = incidence[1]
+    units = _coefficient_units(mle)
     for name, k in _coefficient_columns(mle).items():
         if name in covered:
             continue
@@ -408,13 +556,20 @@ def _default_priors(mle: Any, spec: PriorSpec, fixed: dict) -> dict:
             f"{COEFFICIENT_SCALE:g} over the covariate's standard "
             f"deviation ({sd:.4g})"
         )
-        if mle.kind == "Additive Hazard":
-            unit = _hazard_unit(mle.data)
+        if name in units:
+            unit, words = units[name]
+            if not (np.isfinite(unit) and unit > 0):
+                raise ValueError(
+                    f"The data's times are all the same, so they give no "
+                    f"unit of time for a default prior on {name} (a "
+                    "quantity in the unit of time per unit of its "
+                    "covariate). Give the coefficient a prior "
+                    f"(priors={{{name!r}: ...}})."
+                )
             scale *= unit
             said = (
-                f"{COEFFICIENT_SCALE:g} times the data's failures per "
-                f"unit of time at risk ({unit:.4g}), over the covariate's "
-                f"standard deviation ({sd:.4g})"
+                f"{COEFFICIENT_SCALE:g} times {words}, over the "
+                f"covariate's standard deviation ({sd:.4g})"
             )
         out[name] = NormalOnScale(
             loc=0.0,
@@ -450,7 +605,164 @@ def _mle(fitter: Any, how: Any) -> Any:
             )
     if _is_mixture_cure(model) and model.maximum == "no finite maximum":
         _warn_no_cure(model)
+    elif _is_promotion_time(model) and model.maximum == "no finite maximum":
+        _warn_no_cure_promotion_time(model)
     return model
+
+
+def _named_by(priors: Any) -> set[str]:
+    """The parameters ``priors`` (as ``fit_bayes`` takes them: a dict, a
+    joint prior, a list of these) gives a prior."""
+    if priors is None:
+        return set()
+    if isinstance(priors, dict):
+        return {str(k) for k in priors}
+    if isinstance(priors, (list, tuple)):
+        return set().union(*(_named_by(p) for p in priors))
+    found = {str(k) for k in getattr(priors, "names", None) or ()}
+    for part in ("single", "joint"):
+        found |= _named_by(getattr(priors, part, None))
+    return found
+
+
+def _warn_no_failures_at_zero(mle: Any, priors: Any, fixed: Any) -> None:
+    """Warn, for a zero-inflated fit whose ``f0`` coefficients are left
+    to their default priors, where the data say nothing about ``f0`` for
+    some units, so that its posterior there is the prior's (the
+    maintainer's decision of 9 Dec 2026, ``DECISIONS.md``; the default
+    priors are unchanged):
+
+    - where ``f0``'s covariates take no more distinct values than ``f0``
+      has parameters (the model is saturated: a group per row, such as
+      the levels of a factor), a group with no failure at time 0;
+    - otherwise, a covariate of ``f0`` that separates the units that
+      failed at time 0 from the rest (all of them above, or all below,
+      every other unit), so that its coefficient's likelihood has no
+      finite maximum.
+
+    No warning where every ``f0`` coefficient is given a prior or is
+    fixed: that is what the warning advises."""
+    from surpyval.utils.warnings import caller_stacklevel
+
+    coefs = sorted(
+        (k for k in mle.phi_param_map if k.startswith("f0_")),
+        key=mle.phi_param_map.__getitem__,
+    )
+    given = _named_by(priors) | {str(k) for k in (fixed or {})}
+    if coefs and set(coefs) <= given:
+        return
+    data = mle.data
+    x = np.asarray(data.x, dtype=float)
+    first = x if x.ndim == 1 else x[:, 0]
+    counts = np.asarray(data.n, dtype=float)
+    at_zero = (np.asarray(data.c) == 0) & (first == 0.0)
+    cols = np.asarray(
+        mle.covariate_positions[mle.distribution_param_map["f0"]], dtype=int
+    )
+    Z = np.asarray(data.Z, dtype=float).reshape(len(first), -1)[:, cols]
+    rows, inverse = np.unique(Z, axis=0, return_inverse=True)
+    inverse = np.asarray(inverse).reshape(-1)
+    units = np.bincount(inverse, weights=counts, minlength=len(rows))
+    zeros = np.bincount(inverse, weights=counts * at_zero, minlength=len(rows))
+    advice = (
+        "Give the incidence (f0) coefficients a prior from what is known "
+        "(priors={"
+        + ", ".join(f"'{k}': ..." for k in coefs or ["f0"])
+        + "}, each a surpyval.Normal.from_params([0.0, scale]), say), or "
+        "leave the covariate off f0 (covariates={'f0': [...]})."
+    )
+    if len(rows) <= 1 + len(cols):
+        empty = [g for g in range(len(rows)) if zeros[g] == 0]
+        if not empty:
+            return
+        where = (
+            "Z columns " + ", ".join(str(int(c)) for c in cols)
+            if cols.size
+            else "no covariates"
+        )
+        listed = "; ".join(
+            (
+                ", ".join(
+                    f"Z[:, {int(c)}] = {v:g}" for c, v in zip(cols, rows[g])
+                )
+                or "every unit"
+            )
+            + f": {units[g]:g} unit{'' if units[g] == 1 else 's'}"
+            for g in empty
+        )
+        warnings.warn(
+            f"No unit failed at time 0 in {len(empty)} of the "
+            f"{len(rows)} groups of f0's covariates ({where}"
+            + (f"; coefficients {', '.join(coefs)}" if coefs else "")
+            + f"): {listed}. The data say nothing about f0 in such a "
+            "group, so the posterior of the probability of a failure at "
+            "time 0 there is the prior's (on f0 and its coefficients), "
+            f"not the data's. {advice}",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return
+    failed = float(np.sum(counts * at_zero))
+    rest = float(np.sum(counts * ~at_zero))
+    if failed == 0:
+        # (the maximum-likelihood fit refuses such data first)
+        return
+    separated = []
+    for j, name in zip(range(len(cols)), coefs):
+        z_at, z_rest = Z[at_zero, j], Z[~at_zero, j]
+        if z_rest.size and (
+            z_at.max() < z_rest.min() or z_at.min() > z_rest.max()
+        ):
+            separated.append(name)
+    if not separated:
+        return
+    warnings.warn(
+        f"The covariate(s) of {', '.join(separated)} separate the "
+        f"{failed:g} units that failed at time 0 from the other {rest:g} "
+        "(all of them on one side), so the coefficient's likelihood has "
+        "no finite maximum. The data say nothing about f0 beyond the "
+        "units that failed at time 0, so the posterior of the "
+        "probability of a failure at time 0 there is the prior's (on f0 "
+        f"and its coefficients), not the data's. {advice}",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def _is_promotion_time(mle: Any) -> bool:
+    """Whether ``mle`` is a promotion-time cure regression's fit."""
+    return _is_distributional(mle) and (
+        type(mle).__name__ == "PromotionTimeCureModel"
+    )
+
+
+def _is_zero_inflated(mle: Any) -> bool:
+    """Whether ``mle`` is a zero-inflated regression's fit."""
+    return _is_distributional(mle) and (
+        type(mle).__name__ == "ZeroInflatedModel"
+    )
+
+
+def _warn_no_cure_promotion_time(mle: Any) -> None:
+    """Say, as the maximum-likelihood fit says it, that a promotion-time
+    cure fit's likelihood has no finite maximum, so that the data do not
+    identify the cure fraction."""
+    from surpyval.utils.no_maximum import warn_no_maximum
+
+    theta = float(mle.params[list(mle.parameter_names).index("theta")])
+    warn_no_maximum(
+        f"the maximum-likelihood fit's theta ({theta:.4g}), the ceiling "
+        "of the cumulative hazard at the reference row, runs on towards "
+        "infinity (or a coefficient without bound), and the cure fraction "
+        "exp(-theta) towards 0: the data show no sign of units that never "
+        "fail there (no plateau at the end of follow-up), so they do not "
+        "identify the cure fraction",
+        "The posterior of theta and of the cure fraction is then its "
+        "prior's, shaped by F0",
+        "give theta a prior from what is known about the cure fraction, "
+        "fit F0 alone (a PH or AFT model, or Distributional(dist)), or "
+        "follow the units for longer",
+    )
 
 
 def _warn_no_cure(mle: Any) -> None:
@@ -492,12 +804,22 @@ def fit(
 ) -> BayesianRegression:
     """The Bayesian fit of a parametric regression; see the fitters'
     ``fit_bayes``."""
+    # (what a family's own fit takes beside the data: each parameter's
+    # columns and link, for a regression with covariates on every
+    # parameter)
+    own = {
+        k: options.pop(k)
+        for k in getattr(fitter, "_bayes_fit_options", ())
+        if k in options
+    }
     refuse_options("fit_bayes", options)
     refuse_time_varying(Z)
     mle = _mle(
         fitter,
-        lambda: fitter.fit(x, Z, c, n, t, fixed=fixed, tl=tl, tr=tr),
+        lambda: fitter.fit(x, Z, c, n, t, fixed=fixed, tl=tl, tr=tr, **own),
     )
+    if _is_zero_inflated(mle):
+        _warn_no_failures_at_zero(mle, priors, fixed)
     return from_mle(mle, priors, importance, method)
 
 
@@ -520,17 +842,20 @@ def fit_from_df(
             refuse_options("fit_bayes_from_df", {k.replace("_col", ""): 1})
         columns.pop(k, None)
     mle = _mle(fitter, lambda: fitter.fit_from_df(df, **columns))
+    if _is_zero_inflated(mle):
+        _warn_no_failures_at_zero(mle, priors, columns.get("fixed"))
     return from_mle(mle, priors, importance, method)
 
 
 def _check_covered(mle: Any) -> None:
     """Refuse the families ``fit_bayes`` does not cover, and a design
     the data do not determine."""
-    if mle.kind not in COVERED and not _is_mixture_cure(mle):
+    if mle.kind not in COVERED and not _is_distributional(mle):
         raise ValueError(
             f"fit_bayes covers the proportional hazards, accelerated "
             f"failure time, proportional odds, additive hazards, "
-            f"accelerated life and mixture-cure fitters; this is a "
+            f"accelerated life, distributional, mixture-cure, "
+            f"promotion-time cure and zero-inflated fitters; this is a "
             f"{mle.kind} model. Use fit for its maximum-likelihood fit "
             "and that fit's bounds."
         )
@@ -543,6 +868,91 @@ def _check_covered(mle: Any) -> None:
             "column that is constant or a combination of the others). "
             "Leave the column out."
         )
+
+
+def centring_reparam(
+    bound: Any,
+    all_names: list[str],
+    k: int,
+    names: list[str],
+    zbar: npt.NDArray,
+    sds: npt.NDArray,
+    mapping: tuple,
+    affine: bool,
+) -> Any | None:
+    """The engines' working coordinates for a model with coefficients of
+    ``exp(beta'Z)``: the baseline at the covariates' means ``zbar`` in
+    place of the baseline at covariates of 0, by ``mapping``
+    (:func:`_centring_map`). ``all_names`` are every parameter's names,
+    the first ``k`` the baseline's, and ``names`` the coefficients', a
+    column of ``Z`` each (``sds`` the columns' spreads). ``None`` where
+    the covariates are centred already or a baseline parameter the map
+    changes is held fixed."""
+    to_c, from_c, log_det_s, changed = mapping
+    if any(all_names[j] in bound.fixed for j in changed):
+        return None
+    if np.all(np.abs(zbar) <= _CENTRED * np.where(sds > 0, sds, 1.0)):
+        return None
+    coef_idx = [all_names.index(nm) for nm in names]
+    transforms = [bound.transforms[i] for i in range(k)]
+
+    def s_of(theta: npt.NDArray) -> npt.NDArray:
+        out: npt.NDArray = theta[:, coef_idx] @ zbar
+        return out
+
+    def to_free(theta: npt.NDArray) -> npt.NDArray:
+        return np.stack(
+            [bound.transforms[i].to_phi(theta[:, i]) for i in bound.free_idx],
+            axis=1,
+        )
+
+    def full(free: npt.NDArray) -> npt.NDArray:
+        out: npt.NDArray = bound.full_theta(np.atleast_2d(free))
+        return out
+
+    def forward(phi: npt.NDArray) -> npt.NDArray:
+        theta = full(phi)
+        s = s_of(theta)
+        with np.errstate(all="ignore"):
+            theta[:, :k] = to_c(theta[:, :k], s)
+        return to_free(theta)
+
+    def inverse(u: npt.NDArray) -> npt.NDArray:
+        theta = full(u)
+        s = s_of(theta)
+        with np.errstate(all="ignore"):
+            theta[:, :k] = from_c(theta[:, :k], s)
+        return to_free(theta)
+
+    def log_det(u: npt.NDArray) -> npt.NDArray:
+        theta = full(u)
+        s = s_of(theta)
+        # only a free location on the whole line scales (its
+        # transform is the identity); every other change is a shift
+        # of an unconstrained coordinate, a Jacobian of 1
+        free_loc = 0 in bound.free_idx and transforms[0].kind == "identity"
+        out: npt.NDArray = (
+            np.asarray(log_det_s(s), dtype=float)
+            if free_loc
+            else np.zeros(len(s))
+        )
+        return np.broadcast_to(out, (len(s),)).copy()
+
+    working = [
+        (f"{nm} at the covariates' means" if bound.names.index(nm) < k else nm)
+        for nm in bound.free_names
+    ]
+    # the coefficients' coordinates are the parameters' own; a shift
+    # of the baseline's unconstrained parameters by +-beta'zbar is
+    # affine in phi, so the Laplace normal is one on phi too
+    return Reparameterisation(
+        working,
+        forward,
+        inverse,
+        log_det,
+        same=[j for j, i in enumerate(bound.free_idx) if i >= k],
+        affine=affine,
+    )
 
 
 @register_target
@@ -576,9 +986,66 @@ class RegressionTarget(Target):
         self.bounds = list(mle.parameter_bounds)
         self.fixed = {k: float(v) for k, v in dict(mle.fixed).items()}
         self.family = f"{self.dist.name} {self.kind}"
+        #: A spline baseline's knots (log time), else None. Its
+        #: coefficients are a model only where the spline does not fall
+        #: (surpyval.bayes.spline): the likelihood is 0 elsewhere, and a
+        #: reweighted Laplace fit's draws there are left out.
+        self.knots = _spline_knots(mle)
+        self.drop_weightless = self.knots is not None
 
     def neg_ll(self, theta: npt.NDArray) -> float:
+        if self.knots is not None:
+            if not self._inside(theta):
+                return float("inf")
+            data, theta = self._at_means(theta)
+            return float(self.fitter.neg_ll(data, *theta))
         return float(self.fitter.neg_ll(self.data, *theta))
+
+    def _at_means(self, theta: npt.NDArray) -> tuple:
+        """A spline regression's data with its covariates less their
+        means, and ``theta`` with the baseline at those means: the same
+        likelihood, term for term (``s(log t) + beta'z`` is ``[gamma_0 +
+        beta' zbar] + ... + beta'(z - zbar)``), computed where its
+        pieces are in range. At covariates of 0 far from the data's the
+        baseline alone can be past the largest double (``e^{gamma_0}``
+        with ``gamma_0`` in the hundreds) although every row's own
+        cumulative hazard is moderate; such draws were given a
+        likelihood of 0."""
+        found = self.prediction_centring()
+        if found is None:
+            return self.data, theta
+        zbar, to_c = found
+        cached = getattr(self, "_centred_data", None)
+        if cached is None:
+            from surpyval.univariate.regression._fit_skeleton import (
+                centred_copy,
+            )
+
+            cached = self._centred_data = centred_copy(self.data, zbar)
+        return cached, to_c(theta)[0]
+
+    def _inside(self, theta: npt.NDArray) -> bool:
+        """Whether a spline baseline's coefficients in ``theta`` are a
+        survival distribution."""
+        from surpyval.bayes.spline import inside_model
+
+        assert self.knots is not None
+        k = int(self.mle.k_dist)
+        gamma = np.asarray(theta, dtype=float)[None, :k]
+        return bool(inside_model(self.knots, gamma)[0])
+
+    def _spline_extra(self, bound: Any) -> dict[str, float]:
+        """What a spline baseline's centring adds to ``gamma_0`` beside
+        ``gamma_1`` times the middle of the knots: each coefficient
+        times its covariate's mean (signed: a proportional odds model's
+        linear predictor is ``s(log t) - beta'z``), the baseline at the
+        covariates' means."""
+        names = _coefficient_names(self.mle, self.data)
+        if not names:
+            return {}
+        zbar = _known_means(self.data, bound)
+        sign = 1.0 if self.kind == "Proportional Hazard" else -1.0
+        return {nm: sign * float(zbar[j]) for j, nm in enumerate(names)}
 
     def coordinate_scales(self, bound: Any) -> npt.NDArray | None:
         """A coefficient of ``exp(beta'Z)`` is searched in units of one
@@ -591,20 +1058,36 @@ class RegressionTarget(Target):
         given, per unit of the covariate: only the search's steps
         change."""
         base = super().coordinate_scales(bound)
+        if self.knots is not None:
+            # in the working coordinates of the spline's centring, which
+            # are the same in every unit of time
+            from surpyval.bayes.spline import centred_scales
+
+            try:
+                with ignoring_warnings(), np.errstate(all="ignore"):
+                    base = centred_scales(
+                        self.knots,
+                        bound,
+                        self.estimates(),
+                        self.covariance(),
+                        self._spline_extra(bound),
+                    )
+            except Exception:  # a fit that cannot give its covariance
+                base = None
         out = np.full(bound.d, np.nan) if base is None else base.copy()
         columns = _coefficient_columns(self.mle)
         if not columns:
             return out
         sds = _covariate_sds(self.data)
-        # (an additive hazards coefficient is a hazard per unit of its
-        # covariate: its steps are in the data's unit of hazard too)
-        unit = 1.0
-        if self.kind == "Additive Hazard":
-            unit = _hazard_unit(self.data)
+        # (a coefficient in the unit of time per unit of its covariate,
+        # an additive hazards model's or one on the identity link of a
+        # location in time: its steps are in the data's unit too)
+        units = _coefficient_units(self.mle)
         for j, name in enumerate(bound.free_names):
             if name in columns:
                 sd = float(sds[columns[name]])
-                if np.isfinite(sd) and sd > 0:
+                unit = units[name][0] if name in units else 1.0
+                if np.isfinite(sd) and sd > 0 and np.isfinite(unit):
                     out[j] = unit / sd
         return out
 
@@ -622,86 +1105,31 @@ class RegressionTarget(Target):
         already, a coefficient is not one of ``exp(beta'Z)``, the family
         has no closed form, or a baseline parameter the map changes is
         held fixed."""
+        if self.knots is not None:
+            # a spline baseline: its value at the middle of the knots
+            # and at the covariates' means in place of gamma_0, which
+            # moves with the unit of time as well as with the
+            # covariates' origin
+            from surpyval.bayes.spline import centred_reparam
+
+            return centred_reparam(
+                self.knots, bound, self._spline_extra(bound)
+            )
         names = _coefficient_names(self.mle, self.data)
         if not names:
             return None
         mapping = _centring_map(self.kind, getattr(self.dist, "name", ""))
         if mapping is None:
             return None
-        to_c, from_c, log_det_s, changed = mapping
-        k = int(self.mle.k_dist)
-        if any(self.names[j] in bound.fixed for j in changed):
-            return None
-        zbar = _known_means(self.data, bound)
-        sds = _covariate_sds(self.data)
-        if np.all(np.abs(zbar) <= _CENTRED * np.where(sds > 0, sds, 1.0)):
-            return None
-        coef_idx = [self.names.index(nm) for nm in names]
-        transforms = [bound.transforms[i] for i in range(k)]
-
-        def s_of(theta: npt.NDArray) -> npt.NDArray:
-            out: npt.NDArray = theta[:, coef_idx] @ zbar
-            return out
-
-        def to_free(theta: npt.NDArray) -> npt.NDArray:
-            return np.stack(
-                [
-                    bound.transforms[i].to_phi(theta[:, i])
-                    for i in bound.free_idx
-                ],
-                axis=1,
-            )
-
-        def full(free: npt.NDArray) -> npt.NDArray:
-            out: npt.NDArray = bound.full_theta(np.atleast_2d(free))
-            return out
-
-        def forward(phi: npt.NDArray) -> npt.NDArray:
-            theta = full(phi)
-            s = s_of(theta)
-            with np.errstate(all="ignore"):
-                theta[:, :k] = to_c(theta[:, :k], s)
-            return to_free(theta)
-
-        def inverse(u: npt.NDArray) -> npt.NDArray:
-            theta = full(u)
-            s = s_of(theta)
-            with np.errstate(all="ignore"):
-                theta[:, :k] = from_c(theta[:, :k], s)
-            return to_free(theta)
-
-        def log_det(u: npt.NDArray) -> npt.NDArray:
-            theta = full(u)
-            s = s_of(theta)
-            # only a free location on the whole line scales (its
-            # transform is the identity); every other change is a shift
-            # of an unconstrained coordinate, a Jacobian of 1
-            free_loc = 0 in bound.free_idx and transforms[0].kind == "identity"
-            out: npt.NDArray = (
-                np.asarray(log_det_s(s), dtype=float)
-                if free_loc
-                else np.zeros(len(s))
-            )
-            return np.broadcast_to(out, (len(s),)).copy()
-
-        working = [
-            (
-                f"{nm} at the covariates' means"
-                if bound.names.index(nm) < k
-                else nm
-            )
-            for nm in bound.free_names
-        ]
-        # the coefficients' coordinates are the parameters' own; a shift
-        # of the baseline's unconstrained parameters by +-beta'zbar is
-        # affine in phi, so the Laplace normal is one on phi too
-        return Reparameterisation(
-            working,
-            forward,
-            inverse,
-            log_det,
-            same=[j for j, i in enumerate(bound.free_idx) if i >= k],
-            affine=(self.kind, getattr(self.dist, "name", "")) in _AFFINE,
+        return centring_reparam(
+            bound,
+            self.names,
+            int(self.mle.k_dist),
+            names,
+            _known_means(self.data, bound),
+            _covariate_sds(self.data),
+            mapping,
+            (self.kind, getattr(self.dist, "name", "")) in _AFFINE,
         )
 
     def collinearity(self, bound: Any) -> float | None:
@@ -811,6 +1239,14 @@ class RegressionTarget(Target):
                     "weight=...), or prior.from_model(earlier_model) for "
                     "its estimates and their covariance."
                 )
+        if self.knots is not None:
+            from surpyval.bayes.spline import check_same_knots
+
+            check_same_knots(
+                bound,
+                self.knots,
+                "RoystonParmarRegression(knots=K)",
+            )
 
     # -- units: one row -------------------------------------------------------
     def unit_log_lik(self, theta: npt.NDArray) -> npt.NDArray:
@@ -822,7 +1258,10 @@ class RegressionTarget(Target):
         out = np.empty((len(theta), len(self.data.c)))
         with ignoring_warnings(), np.errstate(all="ignore"):
             for k, row in enumerate(theta):
-                out[k] = regression_row_ll(self.fitter, self.data, *row)
+                data = self.data
+                if self.knots is not None:
+                    data, row = self._at_means(row)
+                out[k] = regression_row_ll(self.fitter, data, *row)
         return out
 
     def unit_counts(self) -> npt.NDArray:
@@ -990,6 +1429,20 @@ def _check_flat(mle: Any, data: Any, bound: BoundPriors) -> None:
             "cure fraction (priors={'lfp_p': surpyval.prior.between(0.6, "
             "0.95)})."
         )
+    if _is_promotion_time(mle) and "theta" in improper:
+        raise ValueError(
+            "theta, the ceiling of the cumulative hazard at the reference "
+            "row, cannot have a prior flat on its log scale: the "
+            "promotion-time model holds the model with no cure as theta "
+            "goes to infinity (with F0's scale going with it), where its "
+            "likelihood tends to a positive constant (that model's), so "
+            "with a flat prior on log(theta) the posterior has no finite "
+            "mass on any data. Leave theta's prior out for the default, "
+            "Exponential with rate 1 (the cure fraction exp(-theta) "
+            "uniform on (0, 1)), or give one from what is known about the "
+            "cure fraction (priors={'theta': surpyval.prior.between(0.2, "
+            "2.0)})."
+        )
     if not np.any(np.asarray(data.c) != 1):
         raise ValueError(
             f"With no failures, the data do not determine "
@@ -1035,12 +1488,17 @@ def _warn_follow_up(mle: Any) -> None:
             "no unit was still under observation after the last failure "
             "(there is no plateau at the end of follow-up)"
         )
+    # (a promotion-time model's cure parameter is theta, and its latency
+    # F0)
+    name, shape = "lfp_p", "the latency's"
+    if _is_promotion_time(mle):
+        name, shape = "theta", "F0's"
     warnings.warn(
         f"The follow-up may be too short to identify the cure fraction: "
         f"{found}. The data cannot then tell a cured unit "
-        "from one that has not failed yet, and the posterior of lfp_p (and "
-        "of the cure fraction) rests on its prior and on the latency's "
-        "shape. Give lfp_p a prior from what is known about the cure "
+        f"from one that has not failed yet, and the posterior of {name} (and "
+        f"of the cure fraction) rests on its prior and on {shape} "
+        f"shape. Give {name} a prior from what is known about the cure "
         "fraction, or follow the units for longer.",
         stacklevel=caller_stacklevel(),
     )
@@ -1055,10 +1513,25 @@ def from_mle(
     """The posterior of the regression ``mle`` was fitted for, with
     ``priors``: by the Laplace engine unless ``method`` says otherwise."""
     _check_covered(mle)
-    if _is_mixture_cure(mle):
+    if _is_mixture_cure(mle) or _is_promotion_time(mle):
         _warn_follow_up(mle)
-    if _is_mixture_cure(mle):
-        return _mixture_cure_from_mle(mle, priors, importance, method)
+    if _is_distributional(mle):
+        return _distributional_from_mle(mle, priors, importance, method)
+    if _spline_knots(mle) is not None:
+        from surpyval.bayes.spline import fit_spline_target
+
+        scale = "PH" if mle.kind == "Proportional Hazard" else "PO"
+        fitted: BayesianRegression = fit_spline_target(
+            RegressionTarget(mle),
+            priors,
+            importance,
+            method,
+            BayesianRegression,
+            "Royston-Parmar regression",
+            "RoystonParmarRegression(df=...).fit_bayes",
+            f"Weibull{scale}.fit_bayes",
+        )
+        return fitted
     additive = mle.kind == "Additive Hazard"
     if additive and method in ("auto", "laplace"):
         # The posterior is 0 where a hazard, h0 + beta'Z, is below 0 at
@@ -1141,37 +1614,87 @@ def _refuse_unweighted_additive(model: Any, target: Any) -> None:
     )
 
 
-def _mixture_cure_from_mle(
+def _distributional_words(mle: Any) -> tuple[str, str]:
+    """``(what the fit is, what to do)`` for the refusal of a Laplace
+    fit that cannot be trusted, by family: the parameter whose posterior
+    is far from normal and the prior that repairs it."""
+    if _is_mixture_cure(mle):
+        return (
+            "mixture-cure fit",
+            "This is usual where "
+            "follow-up is short and the data hardly fix the cure "
+            "fraction. Give lfp_p an informative prior (priors={'lfp_p': "
+            "surpyval.prior.between(low, high)}), or sample the exact "
+            "posterior with PyMC through surpyval.pymc.",
+        )
+    if _is_promotion_time(mle):
+        return (
+            "promotion-time cure fit",
+            "This is usual where follow-up is short and the data hardly "
+            "fix the cure fraction. Give theta an informative prior "
+            "(priors={'theta': surpyval.prior.between(low, high)}), or use "
+            "the maximum-likelihood fit (fit), whose likelihood-ratio and "
+            "bootstrap bounds do not rest on a normal posterior.",
+        )
+    if _is_zero_inflated(mle):
+        return (
+            "zero-inflated fit",
+            "This is usual where very few units, or nearly all, fail at "
+            "time 0, so that f0 is next to 0 or 1 at some rows. Give f0 "
+            "(and its coefficients) informative priors (priors={'f0': "
+            "surpyval.prior.between(low, high)}), or use the "
+            "maximum-likelihood fit (fit), whose likelihood-ratio and "
+            "bootstrap bounds do not rest on a normal posterior.",
+        )
+    return (
+        "distributional regression fit",
+        "This is usual with few failures for the number of coefficients "
+        "(a covariate on every parameter). Put the covariates on fewer "
+        "parameters (covariates={...}), give the coefficients "
+        "informative priors, or use the maximum-likelihood fit (fit), "
+        "whose likelihood-ratio and bootstrap bounds do not rest on a "
+        "normal posterior.",
+    )
+
+
+def _distributional_from_mle(
     mle: Any, priors: Any, importance: bool, method: str
-) -> BayesianMixtureCure:
-    """A mixture-cure regression's posterior, refused where its Laplace
-    approximation cannot be trusted (Pareto k above ``K_BAD``): its
-    posterior then is far from normal (short follow-up, a cure fraction
-    the data hardly fix), and neither the normal nor its reweighting
-    describes it."""
+) -> BayesianRegression:
+    """The posterior of a regression with covariates on every parameter
+    (``Distributional``, and the mixture-cure, promotion-time cure and
+    zero-inflated regressions), refused where its Laplace approximation
+    cannot be trusted (Pareto k above ``K_BAD``): its posterior then is
+    far from normal (short follow-up and a cure fraction the data hardly
+    fix, a probability next to 0 or 1), and neither the normal nor its
+    reweighting describes it. No draw of such a fit is outside the
+    model: every parameter is searched and drawn on its unconstrained
+    scale (a log, a logit) and every link keeps its parameter in range,
+    so a probability at any covariate stays in (0, 1)."""
     from surpyval.bayes.engines.laplace import K_BAD
     from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
+    cls: Any = BayesianRegression
+    if _is_mixture_cure(mle) or _is_promotion_time(mle):
+        cls = BayesianMixtureCure
+    elif _is_zero_inflated(mle):
+        cls = BayesianZeroInflated
     with collecting_warnings() as caught:
-        model: BayesianMixtureCure = fit_target(
+        model: BayesianRegression = fit_target(
             RegressionTarget(mle),
             priors,
             method=method,
             importance=importance,
-            result=BayesianMixtureCure,
+            result=cls,
         )
     k = model.diagnostics.get("pareto_k")
     if model.method == "laplace" and k is not None and float(k) > K_BAD:
+        what, advice = _distributional_words(mle)
         raise ValueError(
             "The Laplace approximation cannot be trusted for this "
-            f"mixture-cure fit: the Pareto k of the exact posterior against "
+            f"{what}: the Pareto k of the exact posterior against "
             f"the normal is {float(k):.2f} (above {K_BAD}), so the "
             "posterior is far from normal, and reweighting the draws "
-            "(importance=True) cannot repair it. This is usual where "
-            "follow-up is short and the data hardly fix the cure "
-            "fraction. Give lfp_p an informative prior (priors={'lfp_p': "
-            "surpyval.prior.between(low, high)}), or sample the exact "
-            "posterior with PyMC through surpyval.pymc."
+            f"(importance=True) cannot repair it. {advice}"
         )
     for w in caught:
         warnings.warn(
@@ -1512,6 +2035,12 @@ class BayesianRegression(BayesianResult):
             def gap(t: float, pi: float = pi, z: Any = z) -> float:
                 return float(self.ff(t, z)) - pi
 
+            if gap(lo) >= 0:
+                # an atom at the lowest of the draws' quantiles (a
+                # zero-inflated model's failures at time 0): the
+                # predictive distribution has reached p there
+                out[i] = lo
+                continue
             out[i] = brentq(gap, lo, hi, xtol=1e-300, rtol=1e-13)
         return out
 
@@ -1932,6 +2461,12 @@ class BayesianMixtureCure(BayesianRegression):
     :meth:`cure_cri` give the posterior of the cured fraction at given
     covariates.
 
+    A promotion-time cure regression's fit (``PromotionTimeCure(dist)
+    .fit_bayes``) is one too: its parameters are F0's, ``theta`` (the
+    ceiling of the cumulative hazard at the reference row) and the
+    coefficients, and its cured fraction at covariates is
+    ``exp(-theta(Z))``.
+
     Examples
     --------
     >>> import numpy as np
@@ -1955,13 +2490,7 @@ class BayesianMixtureCure(BayesianRegression):
     def _cure_draws(self, Z: Any) -> npt.NDArray:
         """The cured fraction at ``Z`` (one row) at every posterior
         draw, ``(draws,)``."""
-        points = self._draws()
-        with ignoring_warnings(), np.errstate(all="ignore"):
-            values = [
-                float(np.asarray(self.mle.with_params(p).cure_probability(Z)))
-                for p in points
-            ]
-        return np.asarray(values, dtype=float)
+        return _probability_draws(self, "cure_probability", Z)
 
     def cure_probability(self, Z: Any) -> float:
         """The posterior mean of the cured fraction (the probability of
@@ -1973,12 +2502,80 @@ class BayesianMixtureCure(BayesianRegression):
     ) -> npt.NDArray:
         """A credible interval for the cured fraction at covariates ``Z``
         (one row): the posterior's quantiles of it."""
-        levels = interval_levels(alpha_ci, bound)
-        values = self._cure_draws(Z)
-        out = np.array(
-            [
-                float(weighted_quantile(values, self._weights(), level))
-                for level in levels
-            ]
-        )
-        return out if len(out) == 2 else out[0]
+        return _probability_cri(self, self._cure_draws(Z), alpha_ci, bound)
+
+
+def _probability_draws(model: Any, method: str, Z: Any) -> npt.NDArray:
+    """The maximum-likelihood model's ``method(Z)`` (a probability at
+    one covariate row) at every posterior draw of ``model``,
+    ``(draws,)``."""
+    points = model._draws()
+    with ignoring_warnings(), np.errstate(all="ignore"):
+        values = [
+            float(np.asarray(getattr(model.mle.with_params(p), method)(Z)))
+            for p in points
+        ]
+    return np.asarray(values, dtype=float)
+
+
+def _probability_cri(
+    model: Any, values: npt.NDArray, alpha_ci: float, bound: str
+) -> npt.NDArray:
+    """The posterior's quantiles of ``values`` (one per draw)."""
+    levels = interval_levels(alpha_ci, bound)
+    out = np.array(
+        [
+            float(weighted_quantile(values, model._weights(), level))
+            for level in levels
+        ]
+    )
+    return out if len(out) == 2 else out[0]
+
+
+class BayesianZeroInflated(BayesianRegression):
+    """
+    A Bayesian fit of a zero-inflated regression (``ZeroInflated(dist)
+    .fit_bayes``): the posterior of the latency's parameters, ``f0``
+    (the probability of a failure at time 0 at the reference row) and
+    the coefficients, by the Laplace approximation with its checks.
+    Beside a regression's predictive functions, :meth:`doa_probability`
+    and :meth:`doa_cri` give the posterior of the probability of a
+    failure at time 0 at given covariates.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import surpyval as sp
+    >>> rng = np.random.default_rng(5)
+    >>> Z = rng.binomial(1, 0.5, size=(200, 1)).astype(float)
+    >>> dead = rng.uniform(size=200) < np.where(Z[:, 0] > 0, 0.3, 0.1)
+    >>> life = sp.Weibull.random(200, 10.0, 2.0, random_state=6)
+    >>> x = np.where(dead, 0.0, life)
+    >>> model = sp.ZeroInflated(sp.Weibull).fit_bayes(x, Z)
+    >>> type(model).__name__, model.method
+    ('BayesianZeroInflated', 'laplace')
+    >>> lo, hi = model.doa_cri([[1.0]])
+    >>> bool(0 < lo < model.doa_probability([[1.0]]) < hi < 1)
+    True
+    """
+
+    model_tag = "BayesianZeroInflated"
+
+    def _doa_draws(self, Z: Any) -> npt.NDArray:
+        """The probability of a failure at time 0 at ``Z`` (one row) at
+        every posterior draw, ``(draws,)``."""
+        return _probability_draws(self, "doa_probability", Z)
+
+    def doa_probability(self, Z: Any) -> float:
+        """The posterior mean of the probability that a unit with
+        covariates ``Z`` (one row) fails at time 0 (is dead on
+        arrival)."""
+        return float(self.posterior.expectation(self._doa_draws(Z)))
+
+    def doa_cri(
+        self, Z: Any, alpha_ci: float = 0.05, bound: str = "two-sided"
+    ) -> npt.NDArray:
+        """A credible interval for the probability of a failure at time
+        0 at covariates ``Z`` (one row): the posterior's quantiles of
+        it."""
+        return _probability_cri(self, self._doa_draws(Z), alpha_ci, bound)

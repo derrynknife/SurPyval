@@ -1,6 +1,5 @@
 Changelog
-=========
-
+==
 v0.33 (unreleased)
 ------------------
 
@@ -22,6 +21,67 @@ v0.33 (unreleased)
   counts. One whose maximum is on the edge of its support (the hazard 0
   at an observation) is refused, as no normal can be put there, naming
   a proportional hazards fit.
+- ``fit_bayes`` and ``fit_bayes_from_df`` on three more families, on
+  the Laplace engine, each with priors on every parameter, credible
+  intervals (``param_cri``, ``cri`` on the predictive functions at
+  covariates, ``quantile_cri``), ``loo`` and ``waic``, ``summary``,
+  ``to_dict`` and pickling:
+
+  - the regressions with covariates on every parameter:
+    ``Distributional(dist)``, ``ZeroInflated(dist)`` and
+    ``PromotionTimeCure(dist)``, by the path ``MixtureCure`` already
+    took. A coefficient with no prior gets ``Normal(0, 2.5 / sd)`` on
+    its link's scale; on the identity link of a parameter that is a
+    time, ``Normal(0, 2.5 s / sd)`` with ``s`` the spread of the data's
+    times, the same whatever the unit of time. A zero-inflated model's
+    ``f0`` is uniform on (0, 1) and a promotion-time model's ``theta``
+    Exponential with rate 1 (its cure fraction uniform) where given no
+    prior. The zero-inflated result
+    (``surpyval.bayes.regression.BayesianZeroInflated``) adds
+    ``doa_probability`` and ``doa_cri``, and the fit warns where a group
+    of ``f0``'s covariates has no failure at time 0 (or a covariate
+    separates those failures from the rest), since the posterior there
+    is the prior's, unless the ``f0`` coefficients are given priors or
+    are fixed;
+  - the Royston-Parmar spline models: ``RoystonParmar.fit_bayes``
+    (result ``surpyval.bayes.spline.BayesianRoystonParmar``) and
+    ``RoystonParmarPH`` / ``RoystonParmarPO.fit_bayes``, a flexible
+    baseline with a full posterior. The knots are fixed from the data as
+    ``fit`` fixes them. The posterior is on the splines that are
+    survival curves (those that never fall in log time): a normal's
+    draws outside that set get no weight and are left out
+    (``diagnostics["outside_model"]``), and a fit that cannot be
+    reweighted is refused, saying why (Pareto k, how many draws were
+    outside the model) and naming a smaller ``df`` where there is one.
+    A censored row cut by its own truncation bound is the interval
+    inside its window, as in ``fit``. A prior from an earlier Bayesian
+    fit (``prior.from_model``) on other knots is refused, naming
+    ``knots=``;
+  - the parametric shared-frailty regressions: ``WeibullFrailty`` and
+    every ``Frailty(dist, family=...)`` (gamma, log-normal, inverse
+    Gaussian, positive stable), the frailties integrated out as ``fit``
+    integrates them (result ``surpyval.bayes.frailty.BayesianFrailty``;
+    ``loo`` and ``waic`` leave out a group at a time, and their
+    printouts count groups). ``theta`` given
+    no prior is Exponential with rate 1 (uniform on (0, 1) for the
+    positive stable family), a flat prior on it is refused, and a fit
+    whose data show little or no frailty is refused, naming the fit
+    without frailty and an informative prior on ``theta``.
+
+  See "A flexible baseline", "Covariates on every parameter" and "A
+  shared frailty" in :doc:`Bayesian Fitting with SurPyval`, and its
+  table of every family.
+- A family the Bayesian engines do not carry refuses ``fit_bayes`` (and
+  ``fit_bayes_from_df``) by name, with a ``ValueError`` that says why
+  and names a Bayesian fit that exists for the same kind of data, or the
+  maximum-likelihood fit: the semi-parametric regressions other than
+  Cox (``IntervalCoxPH``, ``ProportionalOdds``, ``AdditiveHazards``,
+  ``AalenAdditive``, ``CoxAalen``, ``BuckleyJames``, ``RankAFT``,
+  ``QuantileRegression``, ``CoxFrailty``, ``CoxMixedEffects``, the
+  recurrent Cox models, and the Cox competing-risks and multi-state
+  regressions), ``FineGray``, the copulas and vines, the joint models,
+  ``DiscreteTimeRegression`` and the degradation path models. Asking
+  was an ``AttributeError``.
 - A semi-Markov Cox model: ``MultiStateProportionalHazards.fit(...,
   clock="reset")`` (and ``fit_from_df``) fits the Cox model of each
   transition on the time spent in its state, for a process that starts
@@ -211,6 +271,14 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- The Royston-Parmar regression's baseline (``RoystonParmarPH``, the
+  hazard scale) gave ``log F = -inf`` where its cumulative hazard is
+  too small for a double (``exp`` of less than -745); it is the log
+  cumulative hazard there. A proportional hazards model built on it
+  then read a unit with a very large covariate effect as certain to
+  survive (a cumulative hazard of 0 where it is ``exp(eta + beta'z)``),
+  at parameters far from any fit: no fitted model, bound or prediction
+  changes, but a search over the parameters could run off to them.
 - ``qf_tvc`` along a ``CovariatePath`` stopped its root-finder once the
   cumulative hazard was within ``4e-10`` of the target, relatively, so
   answers missed the documented ``1e-10`` by up to four times (#1509).
@@ -7053,14 +7121,11 @@ are all optional. What can look different:
   difference between a generalised renewal model's standard errors fitted
   in months and in another unit (the test data of the unit checks):
 
-  ======== ========== ==========
-  Unit     Before     After
-  ======== ========== ==========
-  hours    9.4e-8     2.1e-8
+  ======== ========== ===  Unit     Before     After
+  ======== ========== ===  hours    9.4e-8     2.1e-8
   seconds  3.9e-7     6.1e-8
   years    2.4e-7     6.3e-9
-  ======== ========== ==========
-
+  ======== ========== ===
   Against the closed-form Hessian of a power-law process, the standard
   errors are within 2e-9 from years to hours as before and within 4.4e-7
   in seconds (8.3e-9 before). Example: a generalised renewal model in
@@ -7587,10 +7652,8 @@ are all optional. What can look different:
   ``hf`` from the fit in the data's own units, in millionths / seconds /
   years / a million units (``!``: the fit warned):
 
-  =========================== =============================== =============================
-  Model                       Before                          After
-  =========================== =============================== =============================
-  ``WeibullJointPH``          2e-15 / 1! / 6e-15 / 1!         4e-15 / 7e-15 / 2e-15 / 1e-14
+  =========================== =============================== ======================  Model                       Before                          After
+  =========================== =============================== ======================  ``WeibullJointPH``          2e-15 / 1! / 6e-15 / 1!         4e-15 / 7e-15 / 2e-15 / 1e-14
   Joint, value and slope      2e-14 / 9! / 4e-15 / 0.2!       4e-14 / 5e-14 / 5e-14 / 5e-15
   ``LogNormalAH``             1 / 5e-08 / 8e-07 / 5e-08       8e-07 / 8e-07 / 7e-07 / 8e-07
   ``NormalAH``                0.6! / 2e-07 / 2e-07 / 5e-07!   3e-07 / 8e-06 / 1e-07 / 8e-06
@@ -7601,8 +7664,7 @@ are all optional. What can look different:
   ``NormalDistributional``    1e-05! / 2e-05 / 1e-05 / 3!     3e-06 / 5e-06 / 1e-05 / 2e-05
   ``HPP``                     1! / 3e-13 / 1! / 1e7!          9e-16 / 3e-16 / 3e-16 / 2e-15
   ``GammaProcess`` ``hf``     0.01 / 2e-05 / 0.01 / 2e-05     2e-05 / 2e-05 / 2e-05 / 2e-05
-  =========================== =============================== =============================
-
+  =========================== =============================== ======================
   In the data's own units the likelihood at the answer is unchanged to
   1e-12. The changed searches stop elsewhere along flat directions
   within their tolerance. Largest change in a parameter on the test
@@ -7643,14 +7705,11 @@ are all optional. What can look different:
   refits), the average coverage of each size's 16 bounds moved, at 90% /
   95%:
 
-  =========  ===============  ===============
-  Units      before           now
-  =========  ===============  ===============
-  30         0.868 / 0.918    0.880 / 0.930
+  =========  ===============  ========  Units      before           now
+  =========  ===============  ========  30         0.868 / 0.918    0.880 / 0.930
   100        0.879 / 0.934    0.891 / 0.947
   300        0.878 / 0.938    0.888 / 0.946
-  =========  ===============  ===============
-
+  =========  ===============  ========
   On 8,000 simulated data sets of 300 Weibull units (an independent
   implementation of the same bootstrap), the 90% / 95% intervals covered
   89.0% / 94.0% with the old rule and 90.0% / 95.0% with the new one. The
@@ -16010,16 +16069,13 @@ v0.19.0 (4 August 2026)
   Rescaling beats every one of them, and is faster than the tolerance it
   replaces:
 
-  ==============================================  ==========  ==========
-  scale-equivariance of ``se`` (8 distributions)  relative    rescaled
+  ==============================================  ==========  ===  scale-equivariance of ``se`` (8 distributions)  relative    rescaled
                                                   ``gtol``    problem
-  ==============================================  ==========  ==========
-  worst deviation                                 1.6e-3      2.0e-5
+  ==============================================  ==========  ===  worst deviation                                 1.6e-3      2.0e-5
   cases above 1e-5                                1 of 16     1 of 16
   Weibull n=1e5, 30% censored, scale 1            0.163s      0.153s
   Weibull n=1e5, 60% censored, scale 1e6          0.250s      0.119s
-  ==============================================  ==========  ==========
-
+  ==============================================  ==========  ===
   Rescaling the parameters alone reaches 2.8e-8 on the first row, better
   than the 2.0e-5 above, but is the version that leaves BFGS failing at
   large ``n``: those two censored fits take 0.370s and 0.590s under it.
@@ -16096,10 +16152,8 @@ v0.19.0 (4 August 2026)
 
   Wall clock, Efron ties, 40% censored, against ``lifelines``:
 
-  ===========  ======  =========  ========  ===========
-  n            p       before     after     lifelines
-  ===========  ======  =========  ========  ===========
-  500          2       0.038s     0.012s    0.060s
+  ===========  ======  =========  ========  ====  n            p       before     after     lifelines
+  ===========  ======  =========  ========  ====  500          2       0.038s     0.012s    0.060s
   2 000        2       0.146s     0.024s    0.146s
   10 000       2       0.890s     0.105s    0.619s
   50 000       2       5.71s      0.663s    3.13s
@@ -16107,8 +16161,7 @@ v0.19.0 (4 August 2026)
   50 000       5       7.57s      2.01s     3.18s
   2 000        10      0.378s     0.107s    0.164s
   50 000       10      15.39s     8.31s     4.03s
-  ===========  ======  =========  ========  ===========
-
+  ===========  ======  =========  ========  ====
   Heavily tied event times — dates, rounded durations — gain the most:
   n=20 000 with five covariates goes from 1.91s to 0.33s. Breslow, which
   shares ``_GroupBy`` and the einsum hoist, improves alongside it. The
@@ -16343,16 +16396,13 @@ v0.19.0 (4 August 2026)
   collapsed 360 CDF evaluations per likelihood call to one in the test
   case, and the likelihood is called hundreds of times per fit.
 
-  ==============================  ==========  =========
-  fit                             before      after
-  ==============================  ==========  =========
-  plain                           0.014s      0.015s
+  ==============================  ==========  ==  fit                             before      after
+  ==============================  ==========  ==  plain                           0.014s      0.015s
   left truncated                  1.398s      0.022s
   ``tl = 0`` (a no-op)            1.362s      0.041s
   right truncated                 1.344s      0.024s
   both bounds finite              0.019s      0.025s
-  ==============================  ==========  =========
-
+  ==============================  ==========  ==
   Fitted results are unchanged: all 330 reference fits across thirteen
   distributions and five methods are bit-identical, and BFGS now wins
   every truncated fit where Nelder-Mead used to.
@@ -16564,16 +16614,13 @@ v0.18.0 (2 August 2026)
   likelihood estimator attaining the maximum likelihood, which was not
   checkable before:
 
-  ===========  ==========
-  method       ``neg_ll``
-  ===========  ==========
-  MLE          1466.3254
+  ===========  ===  method       ``neg_ll``
+  ===========  ===  MLE          1466.3254
   MPS          1466.3865
   MOM          1466.3979
   MSE          1466.6759
   MPP          1470.7119
-  ===========  ==========
-
+  ===========  ===
 - **MSE and MPS fits try BFGS before Newton-CG, and are several times
   faster for it.** Both go through a shared fallback that reached for
   Newton-CG first, which needs a hessian. Building one is
@@ -16632,15 +16679,12 @@ v0.18.0 (2 August 2026)
   ordinal within its own item bounds the window, which is what stops one
   item's history leaking into the next.
 
-  =========================  ==========  ==========
-  fit                        before      after
-  =========================  ==========  ==========
-  35 items x 6 events        2.11 s      0.07 s
+  =========================  ==========  ===  fit                        before      after
+  =========================  ==========  ===  35 items x 6 events        2.11 s      0.07 s
   250 items x 8 events       19.02 s     0.12 s
   Cramer-von Mises, 10 boot  24.16 s     1.71 s
   1000 items x 10 events     ~80 s       0.53 s
-  =========================  ==========  ==========
-
+  =========================  ==========  ===
   Results are unchanged to floating point: over 312 captured values --
   the reduction helper across memory regimes, the objective on a fixed
   parameter grid, fitted parameters and the rescaled-increment
