@@ -39,8 +39,9 @@ TRUNCATION_TOL = 1e-8
 #: that its Wald bounds are unreliable. Set from the study
 #: ``scripts/studies/panel_multistate_wald_moves.py`` (DECISIONS.md,
 #: 10 Dec 2026): on both clocks, the 95% Wald bounds on the log of a
-#: transition's parameters covered 0.74 to 0.90 below 15 observed moves
-#: and 0.92 to 0.96 from 15 up.
+#: transition's parameters covered as little as 0.74 below 15 observed
+#: moves (the bins of 0 to 15 moves, 0.74 to 0.91; one at 0.88 and one
+#: at 0.896 in 10 to 15) and 0.92 to 0.96 in every bin from 15 up.
 FEW_MOVES = 15
 
 
@@ -473,8 +474,9 @@ class _PanelFit:
             f"at one visit and in the second at the next): {listed}. "
             "Their parameters' standard errors and the Wald bounds built "
             "on them (cb, length_of_stay_cb) are unreliable with so few; "
-            f"in simulation 95% bounds covered less than 90% below "
-            f"{FEW_MOVES}. This model has no likelihood-ratio or "
+            f"in simulation 95% bounds on a transition's parameters covered "
+            f"as little as 74% below {FEW_MOVES}, and at least 92% from "
+            f"{FEW_MOVES} up. This model has no likelihood-ratio or "
             "bootstrap bound: refit to units resampled with replacement "
             "for a bootstrap, or add units or follow-up.",
             UserWarning,
@@ -621,8 +623,9 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
 
     A transition with fewer than 15 observed moves (a unit seen in its
     first state at one visit and in its second at the next) is named in
-    a warning: in simulation the 95% Wald bounds on its parameters
-    covered under 90% of the time below that, and this model has no
+    a warning: in simulation the 95% Wald bounds on a transition's
+    parameters covered as little as 74% of the time below that, and at
+    least 92% from 15 up; this model has no
     likelihood-ratio or bootstrap bound yet.
 
     Every transition is fitted at once (BFGS on the log of positive

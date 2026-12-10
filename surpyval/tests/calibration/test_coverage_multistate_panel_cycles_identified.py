@@ -31,8 +31,13 @@ The design, fixed before any run (9 and 10 Dec 2026):
   level: a study of gross failures (a parameter not identified, standard
   errors off by half), not of a point or two. The fewer replicates are
   the price of a runner; 100 would take over four hours.
-- The truncation's own error and the fits that end at an unverified
-  maximum are printed, not checked, as in the first study.
+- Printed, not checked: the observed moves of each transition (the
+  design's premise: ill -> dead about 20 or more), the truncation's own
+  error, the fits that end at an unverified maximum, run away (a scale
+  over 100 times its truth) or fail, and the standard errors that are
+  not finite. A fit that raises counts as not finite (``check_bias``
+  then fails, by its rule, if more than 1% of them are). Every check
+  prints its numbers before the test fails on any of them.
 
 Runtime, measured on fits at seeds that are not the study's (10 Dec
 2026, four fits at once on four cores): one fit of 600 units about 590
@@ -48,6 +53,8 @@ import numpy as np
 from scipy.stats import norm
 
 from surpyval.multistate import ParametricPanelMultiState, TransitionMatrix
+from surpyval.multistate.panel import _check_panel
+from surpyval.multistate.parametric_panel import observed_moves
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -75,21 +82,25 @@ TRUTH = np.concatenate([PARS[p] for p in TM.transitions])
 def fit_one(seed, n=N):
     ids, times, states = visits_recovery(n, seed, PARS)
     s = np.array([NAMES[int(v)] for v in states], dtype=object)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        model = ParametricPanelMultiState.fit(
-            times,
-            s,
-            ids,
-            obstype=np.where(s == "dead", "exact_entry", "panel"),
-            transitions=TM,
-            clock="reset",
-        )
+    obstype = np.where(s == "dead", "exact_entry", "panel")
+    moves = observed_moves(
+        _check_panel(times, s, ids, None, obstype, TM, None, None, None)
+    )
+    nan = np.full(TRUTH.size, np.nan)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = ParametricPanelMultiState.fit(
+                times, s, ids, obstype=obstype, transitions=TM, clock="reset"
+            )
+    except Exception as error:  # noqa: BLE001 (reported, not hidden)
+        return nan, nan, np.nan, f"failed: {error}", moves
     return (
         model.params,
         model.standard_errors(),
         model.truncation_error,
         model.maximum,
+        moves,
     )
 
 
@@ -108,25 +119,49 @@ def test_recovery_and_coverage():
         out = list(pool.map(_one, range(REPS)))
     est = np.array([o[0] for o in out])
     se = np.array([o[1] for o in out])
-    unverified = [r for r, o in enumerate(out) if o[3] != "verified"]
+    moves = np.array([o[4] for o in out])
+    for k, name in enumerate(TM.transition_names()):
+        m = moves[:, k]
+        print(
+            f"{name}: observed moves a replicate mean {m.mean():.1f}, "
+            f"min {m.min()}, 10th percentile {np.percentile(m, 10):.1f}"
+        )
+    unverified = [(r, o[3]) for r, o in enumerate(out) if o[3] != "verified"]
+    runaway = np.flatnonzero(np.any(~(est[:, ::2] < 100 * TRUTH[::2]), 1))
     print(
-        f"largest truncation error {max(o[2] for o in out):.3g}; "
-        f"replicates at an unverified maximum: {unverified}"
+        f"largest truncation error {np.nanmax([o[2] for o in out]):.3g}; "
+        f"replicates at an unverified maximum or failed: {unverified}; "
+        f"run away (a scale over 100 times its truth, or not finite): "
+        f"{runaway.tolist()}; standard errors not finite: "
+        f"{int(np.sum(~np.isfinite(se)))} of {se.size}"
     )
     label = "ParametricPanelMultiState, Weibull hazards (reset, recovery)"
-    check_bias(
-        np.log(est),
-        np.log(TRUTH),
-        f"{label}, log scale",
-        standard_errors=se / est,
-    )
-    for level in (0.90, 0.95):
-        z = norm.ppf(0.5 + level / 2)
-        w = z * se / est
-        check_coverage(
-            est * np.exp(-w),
-            est * np.exp(w),
-            TRUTH,
-            level,
-            f"{label} log-scale Wald bounds at {level:.0%}",
+    failed = []
+
+    def run(check, *args):
+        try:
+            check(*args)
+        except AssertionError as error:
+            failed.append(str(error))
+
+    with np.errstate(all="ignore"):
+        run(
+            lambda: check_bias(
+                np.log(est),
+                np.log(TRUTH),
+                f"{label}, log scale",
+                standard_errors=se / est,
+            )
         )
+        for level in (0.90, 0.95):
+            z = norm.ppf(0.5 + level / 2)
+            w = z * se / est
+            run(
+                check_coverage,
+                est * np.exp(-w),
+                est * np.exp(w),
+                TRUTH,
+                level,
+                f"{label} log-scale Wald bounds at {level:.0%}",
+            )
+    assert not failed, "\n".join(failed)
