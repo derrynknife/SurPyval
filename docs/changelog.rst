@@ -8,9 +8,10 @@ v0.33 (unreleased)
 - ``band`` of the non-parametric estimates takes ``bound='lower'`` or
   ``'upper'``, the one-sided Hall-Wellner and equal precision bands
   (Hall and Wellner, 1980), with the one-sided supremum's critical value
-  computed exactly (Hall-Wellner in closed form up to one integral,
+  computed, not tabled (Hall-Wellner in closed form up to one integral,
   ``1 - exp(-2 c^2)`` over the whole range; equal precision on a grid
-  checked against Slepian's level-zero result); ``on='ff'`` and
+  extrapolated to about 1e-8, checked against Slepian's level-zero
+  result); ``on='ff'`` and
   ``on='Hf'``, the band of the failure probability or of the cumulative
   hazard, the survival band mapped through the function (on a
   Nelson-Aalen model the 'log-log' and 'arcsine' bands on 'Hf' are Bie,

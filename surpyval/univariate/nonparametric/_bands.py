@@ -207,44 +207,42 @@ def _critical_value(
     return float(brentq(lambda c: inside(c) - target, lo, hi, xtol=1e-8))
 
 
-def _hall_wellner_stays_below(c: float, t_l: float, t_u: float) -> float:
-    r"""P(B(a) <= c for every a in [a_l, a_u]) for a Brownian bridge B,
-    in closed form up to one integral.
+def _stays_below_line(b: float, slope: float, t_l: float, T: float) -> float:
+    r"""P(W(t) <= b + slope (t - t_l) for every t in [t_l, t_l + T]), W a
+    Brownian motion from 0.
 
-    With t = a / (1 - a), B(a) = W(t) / (1 + t), so the event is that the
-    Brownian motion W stays below the line c (1 + t) on [t_l, t_u]. From
-    W(t_l) = x, a gap g = c (1 + t_l) - x below the line, the chance of
-    staying below a line of slope c for a time T is the Bachelier-Levy
-    formula, Phi((g + c T) / sqrt(T)) - e^{-2 c g} Phi((c T - g) /
-    sqrt(T)) (1 - e^{-2 c g} as T -> infinity, for c > 0); it is
-    integrated over W(t_l) ~ N(0, t_l). Over the whole of [0, 1] it is
-    1 - e^{-2 c^2}.
+    From W(t_l) = x, a gap g = b - x below the line, the chance of staying
+    below a line of that slope for a time T is the Bachelier-Levy formula,
+    Phi((g + slope T) / sqrt(T)) - e^{-2 slope g} Phi((slope T - g) /
+    sqrt(T)) (1 - e^{-2 slope g} as T -> infinity, 0 there for a slope
+    <= 0); it is integrated over W(t_l) ~ N(0, t_l).
     """
     from scipy.integrate import quad
     from scipy.stats import norm
-
-    T = t_u - t_l
 
     def stays(gap: float) -> float:
         if gap <= 0:
             return 0.0
         if np.isinf(T):
-            return float(-np.expm1(-2 * c * gap)) if c > 0 else 0.0
+            return float(-np.expm1(-2 * slope * gap)) if slope > 0 else 0.0
+        if T == 0:
+            return 1.0
         rt = np.sqrt(T)
-        # The second term in logs: e^{-2 c g} overflows for c < 0.
-        crossed = np.exp(-2 * c * gap + norm.logcdf((c * T - gap) / rt))
-        return float(norm.cdf((gap + c * T) / rt) - crossed)
+        # The second term in logs: e^{-2 slope g} overflows for slope < 0.
+        crossed = np.exp(
+            -2 * slope * gap + norm.logcdf((slope * T - gap) / rt)
+        )
+        return float(norm.cdf((gap + slope * T) / rt) - crossed)
 
     if t_l == 0:
-        # W(0) = 0: the bridge starts at 0.
-        return stays(c)
+        # W(0) = 0.
+        return stays(b)
     s = np.sqrt(t_l)
-    top = c * (1 + t_l) / s
     return float(
         quad(
-            lambda z: norm.pdf(z) * stays(c * (1 + t_l) - s * z),
+            lambda z: norm.pdf(z) * stays(b - s * z),
             -np.inf,
-            top,
+            b / s,
             epsabs=1e-14,
             epsrel=1e-12,
             limit=200,
@@ -252,47 +250,76 @@ def _hall_wellner_stays_below(c: float, t_l: float, t_u: float) -> float:
     )
 
 
+def _hall_wellner_stays_below(c: float, t_l: float, t_u: float) -> float:
+    """P(B(a) <= c for every a in [a_l, a_u]) for a Brownian bridge B: with
+    t = a / (1 - a), B(a) = W(t) / (1 + t), so W stays below the line
+    c (1 + t), in closed form up to one integral (``_stays_below_line``).
+    Over the whole of [0, 1] it is 1 - e^{-2 c^2}."""
+    return _stays_below_line(c * (1 + t_l), c, t_l, t_u - t_l)
+
+
+# The ratio t_U / t_L up to which the equal precision band's boundary
+# c sqrt(t) is taken as its chord, which is within c sqrt(t) (r - 1)^2 / 32
+# of it: 1.3e-7 c sqrt(t) at r = 1.002, which moves P by about 3e-8. A
+# shorter range would need a grid finer than its steps' spread.
+_EP_CHORD = 1.002
+
+# The equal precision grid's largest spacing (the coarser of the two).
+_EP_SPACING = 0.02
+
+
 def _equal_precision_stays_below(c: float, t_l: float, t_u: float) -> float:
     r"""P(B(a) / sqrt(a (1 - a)) <= c for every a in [a_l, a_u]).
 
     With t = a / (1 - a) the standardized bridge is Y = W(t) / sqrt(t),
     in log time s = log(t / t_l) a stationary Ornstein-Uhlenbeck process
-    (Y(s + h) given Y(s) = y is N(y e^{-h/2}, 1 - e^{-h})), which has no
-    closed form for staying below a level. Its density on a grid
-    [min(c, 0) - 8.5, c] (below which a standard normal has 1e-17) is
-    propagated over steps of q = t'/t <= 1.02, each weighted by the
-    chance that the Brownian motion between two grid points does not
-    touch the boundary c sqrt(t) taken as its chord (within 2e-5 of it),
-    1 - exp(-2 sqrt(q) (c - y)(c - y') / (q - 1)), as the two-sided
-    band's search does. The trapezoid rule's error is in h^2 in the grid
-    spacing h, so the two spacings 0.01 and 0.005 are combined by
-    Richardson extrapolation, (4 I(h / 2) - I(h)) / 3. At c = 0 it
-    reproduces Slepian's (1962) arcsin(sqrt(t_l / t_u)) / pi to about
-    1e-10.
+    (Y(s + h) given Y(s) = y is N(y / sqrt(q), (q - 1) / q), q = e^h),
+    which has no closed form for staying below a level. Its density on a
+    grid [min(c, 0) - 8.5, c] (below which a standard normal has 1e-17) is
+    propagated over n equal steps in log t, each weighted by the chance
+    that the Brownian motion between two grid points does not touch the
+    chord of the boundary c sqrt(t), 1 - exp(-2 sqrt(q) (c - y)(c - y') /
+    (q - 1)), as the two-sided band's search does. Its two errors are in
+    h^2, the grid spacing, and (q - 1)^2, the chord's, and each is
+    removed by Richardson extrapolation: spacings h and h / 2 (h at most a
+    quarter of a step's standard deviation, and 0.02), steps n and 2 n
+    (q at most 1.04). At c = 0 it reproduces Slepian's (1962)
+    arcsin(sqrt(t_l / t_u)) / pi to about 1e-10, and a grid four times
+    finer, in h and in q, agrees to about 4e-8. A range shorter than the
+    grid can resolve (t_u / t_l at most 1.002) is one chord, in closed
+    form (``_stays_below_line``).
     """
     from scipy.stats import norm
 
-    n = int(np.ceil(np.log(t_u / t_l) / np.log(1.02))) if t_u > t_l else 0
-    q = (t_u / t_l) ** (1.0 / n) if n else 1.0
+    if t_u / t_l <= _EP_CHORD:
+        slope = c * (np.sqrt(t_u) - np.sqrt(t_l)) / (t_u - t_l)
+        return _stays_below_line(c * np.sqrt(t_l), slope, t_l, t_u - t_l)
+    n = int(np.ceil(np.log(t_u / t_l) / np.log(1.04)))
 
-    def on_grid(h: float) -> float:
+    def on_grid(h: float, steps: int) -> float:
+        q = (t_u / t_l) ** (1.0 / steps)
         lo = min(c, 0.0) - 8.5
         y = np.linspace(lo, c, int(np.ceil((c - lo) / h)) + 1)
         w = np.full(y.size, y[1] - y[0])
         w[[0, -1]] *= 0.5
+        s = np.sqrt((q - 1.0) / q)
+        K = norm.pdf((y[None, :] - y[:, None] / np.sqrt(q)) / s) / s
+        K *= -np.expm1(-2.0 * np.sqrt(q) / (q - 1.0) * np.outer(c - y, c - y))
+        K *= w[:, None]
         g = norm.pdf(y)
-        if n:
-            s = np.sqrt((q - 1.0) / q)
-            K = norm.pdf((y[None, :] - y[:, None] / np.sqrt(q)) / s) / s
-            K *= -np.expm1(
-                -2.0 * np.sqrt(q) / (q - 1.0) * np.outer(c - y, c - y)
-            )
-            K *= w[:, None]
-            for _ in range(n):
-                g = g @ K
+        for _ in range(steps):
+            g = g @ K
         return float(g @ w)
 
-    return (4.0 * on_grid(0.005) - on_grid(0.01)) / 3.0
+    # The spacing from the smaller steps' standard deviation.
+    q2 = (t_u / t_l) ** (0.5 / n)
+    h = min(_EP_SPACING, 0.25 * np.sqrt((q2 - 1.0) / q2))
+
+    def in_h(steps: int) -> float:
+        return (4.0 * on_grid(h / 2, steps) - on_grid(h, steps)) / 3.0
+
+    coarse, fine = in_h(n), in_h(2 * n)
+    return (4.0 * fine - coarse) / 3.0
 
 
 @functools.lru_cache(maxsize=256)
@@ -315,31 +342,33 @@ def _one_sided_critical_value(
             "The equal precision band needs a range [a_l, a_u] with a_l > 0"
         )
     target = 1.0 - alpha_ci
-    z = norm.ppf(target)
     # The supremum is at least B at any one a, so c is at least that
     # value's quantile; a single point (a_l == a_u) attains it.
+    z = norm.ppf(target)
     a_mid = min(max(0.5, a_l), a_u)
     lo = z if standardized else z * np.sqrt(a_mid * (1.0 - a_mid))
     if not t_u > t_l:
         return float(lo)
-    if standardized:
+    stays = (
+        _equal_precision_stays_below
+        if standardized
+        else _hall_wellner_stays_below
+    )
 
-        def inside(c: float) -> float:
-            return _equal_precision_stays_below(c, t_l, t_u)
+    def inside(c: float) -> float:
+        return stays(c, t_l, t_u)
 
-        hi = lo + 1.0
-        while inside(hi) < target:
-            lo, hi = hi, hi + 1.0
-    else:
-
-        def inside(c: float) -> float:
-            return _hall_wellner_stays_below(c, t_l, t_u)
-
-        # Over the whole of [0, 1], P(sup B <= c) = 1 - e^{-2 c^2}, and
-        # the supremum over [a_l, a_u] is no larger.
-        hi = np.sqrt(np.log(1.0 / alpha_ci) / 2.0)
-        if inside(hi) <= target:
-            return float(hi)
+    # P(sup B > c) <= P(sup |B| > c) <= 2 P(sup B > c), so c lies between
+    # the two-sided values at 2 alpha_ci and at alpha_ci (each found to
+    # about 1e-8; widened by 1e-3 so the bracket holds whatever their
+    # error).
+    hi = _critical_value(a_l, a_u, alpha_ci, standardized) + 1e-3
+    if 2 * alpha_ci < 1:
+        two = _critical_value(a_l, a_u, 2 * alpha_ci, standardized)
+        lo = max(lo, two - 1e-3)
+    # A range too short for the probabilities to tell lo from the root.
+    if inside(lo) >= target:
+        return float(lo)
     return float(brentq(lambda c: inside(c) - target, lo, hi, xtol=1e-10))
 
 

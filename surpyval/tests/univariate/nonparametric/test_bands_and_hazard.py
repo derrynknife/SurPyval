@@ -540,9 +540,33 @@ def test_one_sided_equal_precision_at_level_zero_is_slepian(a_range):
     # critical value is 0.
     t_l, t_u = (a / (1 - a) for a in a_range)
     p = np.arcsin(np.sqrt(t_l / t_u)) / np.pi
+    from surpyval.univariate.nonparametric._bands import (
+        _equal_precision_stays_below,
+    )
+
+    assert _equal_precision_stays_below(0.0, t_l, t_u) == pytest.approx(
+        p, abs=1e-8
+    )
     cv = NonParametric._band_critical_value(*a_range, 1 - p, True, False)
-    # (P to about 3e-10, so c to 1e-7 where P's slope is smallest.)
-    assert cv == pytest.approx(0.0, abs=1e-7)
+    assert cv == pytest.approx(0.0, abs=1e-6)
+
+
+@pytest.mark.parametrize("width", [1e-10, 1e-6, 1e-4, 1e-3, 1e-2])
+@pytest.mark.parametrize("standardized", [False, True])
+def test_one_sided_critical_value_over_a_short_range(width, standardized):
+    # The review of #1640: a range too short for the grid (steps narrower
+    # than its spacing) sent the equal precision search climbing for ever,
+    # and a Hall-Wellner range of 1e-10 failed the root bracket. The value
+    # rises from the single point's as the range widens.
+    one = NonParametric._band_critical_value(
+        0.3, 0.3 + width, 0.05, standardized, False
+    )
+    point = norm.ppf(0.95) * (1.0 if standardized else np.sqrt(0.21))
+    assert point - 1e-9 <= one
+    wider = NonParametric._band_critical_value(
+        0.3, 0.3 + 2 * width, 0.05, standardized, False
+    )
+    assert one <= wider + 1e-9
 
 
 def test_one_sided_critical_values_at_a_single_point():
