@@ -1,4 +1,4 @@
-"""Coverage of the parametric bootstrap bounds of plain models
+"""Coverage of the bootstrap bounds of plain models
 (``method="bootstrap"`` on ``param_cb``, ``cb`` and ``quantile_cb``).
 
 The limited-failure and zero-inflated studies
@@ -16,9 +16,13 @@ likelihood and bounded with ``n_boot = 200`` (the default) and
 by every bound of the replicate. At 90% and 95% the two-sided bounds on
 every parameter, on ``sf`` at the true 10%, 50% and 90% quantiles, and
 on those three quantiles (``quantile_cb``) are checked against the
-truth. A plain model's bootstrap interval is the bias-corrected
-percentile interval of the refits (see
-``surpyval/univariate/parametric/_bootstrap.py``).
+truth. A plain model's bootstrap interval is the percentile interval of
+the case bootstrap: the units drawn with replacement, each with its time
+and censoring, and the model refitted (``surpyval/_bootstrap.py``,
+``surpyval/univariate/parametric/_bootstrap.py``; since 10 December 2026,
+#1630). Until then it was the bias-corrected percentile interval of the
+parametric bootstrap (data simulated from the fitted model), and every
+figure below up to that date is of that method.
 
 200 replicates a design (seeds 331-336, fixed with the replicate counts
 before the first run; see ``DECISIONS.md``), slack 0.01: the tolerance is
@@ -39,7 +43,7 @@ short of nominal at every sample size, not only the smallest (85 of the
 with the ``(n - 1) p`` rule, which puts every tail level nearer the
 middle (at 200 refits a 95% interval spanned about 3.0-97.0% of the
 refits' distribution). The bounds now use the ``(n + 1) p``-th refit
-(``bca_bounds``). The same seeds give the same refits, so only the
+(then ``bca_bounds``). The same seeds gave the same refits, so only the
 bounds moved. The mean coverage of each design's eight cells at 90% /
 95%, before and after:
 

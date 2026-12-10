@@ -44,8 +44,9 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+from scipy.special import ndtr, ndtri
 
-from surpyval.utils.linalg import percentile_bounds
+from surpyval.utils.linalg import bootstrap_quantile, percentile_bounds
 from surpyval.utils.no_maximum import (
     FAILED_SHARE,
     BootstrapRefitWarning,
@@ -382,3 +383,147 @@ def percentile_interval(
                 stacklevel=caller_stacklevel(),
             )
     return np.asarray(percentile_bounds(draws, alpha_ci, bound))
+
+
+def jackknife_draws(rs: Resampling, g: Callable[[Any], Any]) -> tuple:
+    """``g`` of the model refitted with one unit left out, for each unit
+    the bootstrap draws: ``(values, weights)``, one row per distinct
+    leave-one-out refit. Without ``units``, each row of count ``n`` stands
+    for its ``n`` units, whose removals are the same refit (weight ``n``);
+    with ``units``, each subject or cluster is left out once (weight 1).
+    A refit that raises (one of ``rs.errors``) is left out.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import Resampling, jackknife_draws
+    >>> x = np.array([1.0, 2.0, 6.0])
+    >>> rs = Resampling([1, 2, 1], lambda r: np.repeat(x, r.counts))
+    >>> values, weights = jackknife_draws(rs, np.mean)
+    >>> values.round(4), weights
+    (array([3.3333, 3.    , 1.6667]), array([1., 2., 1.]))
+    """
+    counts = rs.counts
+    leave: list = []
+    if rs.units is None:
+        for i in np.flatnonzero(counts):
+            n = counts.copy()
+            n[i] -= 1
+            drawn = np.repeat(np.arange(n.size), n)
+            leave.append((Resample(n, drawn), float(counts[i])))
+    else:
+        codes = rs.units
+        for k in range(int(codes.max()) + 1):
+            kept = codes != k
+            others = np.setdiff1d(np.arange(int(codes.max()) + 1), [k])
+            leave.append((Resample(counts * kept, others), 1.0))
+    values, weights = [], []
+    for resample, weight in leave:
+        try:
+            with ignoring_warnings(), np.errstate(all="ignore"):
+                value = g(rs.refit(resample))
+        except rs.errors:
+            continue
+        values.append(np.asarray(value, dtype=float))
+        weights.append(weight)
+    return np.array(values, dtype=float), np.array(weights, dtype=float)
+
+
+def jackknife_acceleration(
+    values: npt.ArrayLike, weights: npt.ArrayLike
+) -> npt.NDArray:
+    """The BCa acceleration of each column of ``values`` (one
+    leave-one-out estimate a row, each standing for ``weights`` units),
+    by the jackknife (Efron & Tibshirani 1993, eq. 14.15):
+    ``sum w d^3 / (6 (sum w d^2)^(3/2))``, ``d`` the weighted mean of the
+    estimates less each. 0 where it is not defined: fewer than 3
+    estimates, or none of them apart (no spread).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import jackknife_acceleration
+    >>> jackknife_acceleration([[1.0], [2.0], [6.0]], [1, 1, 1]).round(4)
+    array([-0.0573])
+    """
+    values = np.asarray(values, dtype=float)
+    w = np.asarray(weights, dtype=float).reshape(
+        (-1,) + (1,) * (values.ndim - 1)
+    )
+    if values.shape[0] < 3:
+        return np.zeros(values.shape[1:])
+    with np.errstate(all="ignore"):
+        d = np.sum(w * values, axis=0) / np.sum(w) - values
+        m2 = np.sum(w * d**2, axis=0)
+        a = np.sum(w * d**3, axis=0) / (6.0 * m2**1.5)
+    return np.where(np.isfinite(a), a, 0.0)
+
+
+def bca_interval(
+    draws: npt.ArrayLike,
+    estimate: npt.ArrayLike,
+    a: npt.ArrayLike,
+    alpha_ci: float,
+    bound: str = "two-sided",
+) -> npt.NDArray:
+    """The BCa interval (Efron 1987, "Better bootstrap confidence
+    intervals", JASA 82; Efron & Tibshirani 1993, ch. 14; Davison &
+    Hinkley 1997, section 5.3) of each column of ``draws`` (one refit a
+    row) about its ``estimate``, with acceleration ``a``
+    (:func:`jackknife_acceleration`): the refits read at the levels
+    ``Phi(z0 + w / (1 - a w))``, ``w = z0 + z_alpha``, each the
+    ``(n + 1) p``-th smallest refit, read as :func:`percentile_interval`
+    reads its levels (a refit at a limit counts at its end).
+
+    ``z0`` is the normal quantile of the share of refits below the
+    estimate, a refit equal to it counted half. Edges: the share is kept
+    within half a refit of 0 and 1 (where every refit is on one side,
+    ``z0`` would be infinite); where ``1 - a w`` is not positive the level
+    is the end refit on that side; fewer than 2 refits give ``nan``, with
+    a warning; an estimate that is ``nan`` gives ``nan``.
+
+    Examples
+    --------
+    With no bias and no acceleration it is the percentile interval:
+
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import bca_interval
+    >>> draws = np.arange(1.0, 100.0)
+    >>> bca_interval(draws, 50.0, 0.0, 0.1)
+    array([ 5., 95.])
+    """
+    draws = np.asarray(draws, dtype=float)
+    est = np.asarray(estimate, dtype=float)
+    shape = est.shape
+    n = draws.shape[0]
+    if n < 2:
+        return percentile_interval(
+            draws.reshape((n,) + shape), alpha_ci, bound, est
+        )
+    draws = draws.reshape(n, -1)
+    m = draws.shape[1]
+    est = est.reshape(-1)
+    a = np.broadcast_to(np.asarray(a, dtype=float), (m,))
+    tails = {
+        "two-sided": [alpha_ci / 2.0, 1.0 - alpha_ci / 2.0],
+        "lower": [alpha_ci],
+        "upper": [1.0 - alpha_ci],
+    }[bound]
+    with np.errstate(invalid="ignore"):
+        below = np.sum(draws < est, axis=0)
+        tied = np.sum(draws == est, axis=0)
+    share = np.clip((below + 0.5 * tied) / n, 0.5 / n, 1.0 - 0.5 / n)
+    z0 = ndtri(share)
+    out = []
+    for tail in tails:
+        w = z0 + ndtri(tail)
+        denom = 1.0 - a * w
+        with np.errstate(divide="ignore", invalid="ignore"):
+            adjusted = np.where(denom > 0, z0 + w / denom, np.sign(w) * np.inf)
+        levels = ndtr(adjusted)
+        v = np.array(
+            [bootstrap_quantile(draws[:, j], levels[j]) for j in range(m)]
+        )
+        out.append(np.where(np.isnan(est), np.nan, v))
+    cb = np.stack(out, axis=-1) if bound == "two-sided" else out[0]
+    return cb.reshape(shape + cb.shape[1:])

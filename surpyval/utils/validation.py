@@ -61,6 +61,18 @@ def option_error(
     message = "'{}' must be {}{}; got {!r}".format(
         name, one_of, format_options(accepted), value
     )
+    if (
+        name == "method"
+        and isinstance(value, str)
+        and value.lower() == "bca"
+        and "method='bca'" not in (note or "")
+    ):
+        # The BCa interval, refused where it is not offered: saying where
+        # it is, and what to use here (principles 2 and 22).
+        note = (
+            "This bound has no BCa interval: method='bca' is offered by "
+            f"{BCA_OFFERED}. {_bca_use(tuple(accepted))}"
+        )
     if note:
         message += ". " + note
     return ValueError(message)
@@ -103,6 +115,27 @@ BOUND_METHODS = ("wald", "lr", "bootstrap")
 #: The other names of ``"lr"``, as the parametric and regression models
 #: have always taken them.
 LR_ALIASES = ("likelihood", "likelihood-ratio", "profile")
+#: Where ``method="bca"``, the BCa bootstrap interval, is offered: a
+#: bound that does not offer it says so, and names these.
+BCA_OFFERED = (
+    "the bootstrap bounds of the parametric distributions (cb, "
+    "param_cb, quantile_cb, mrl_cb, rmst_cb) and of the parametric "
+    "regressions (cb, param_cb, quantile_cb, the mean, restricted-mean "
+    "and window bounds, cb_tvc)"
+)
+
+
+def _bca_use(offered: tuple) -> str:
+    """What a refusal of ``method='bca'`` says to use: the bound's
+    default (``'wald'`` where it has one), and its percentile bootstrap
+    where it has that too."""
+    first = "wald" if "wald" in offered else offered[0]
+    use = f"Use method={first!r}"
+    if "bootstrap" in offered and first != "bootstrap":
+        use += ", or method='bootstrap' for a percentile bootstrap interval"
+    return use + "."
+
+
 _BOUND_METHOD_NAMES = {
     "wald": "Wald",
     "lr": "likelihood-ratio",
@@ -237,6 +270,10 @@ def check_bound_method(
     Traceback (most recent call last):
     ...
     ValueError: 'method' must be 'wald'; got 'exact'. A bound is 'wald', 'lr' or 'bootstrap' (None is the default, and case does not matter); KaplanMeier.cb offers 'wald'.
+    >>> check("BCa")  # doctest: +ELLIPSIS
+    Traceback (most recent call last):
+    ...
+    ValueError: 'method' must be 'wald'; got 'BCa'. KaplanMeier.cb has no BCa bound: method='bca' is offered by the bootstrap bounds of the parametric distributions ... Use method='wald'.
     """  # noqa: E501
     asked = canonical_bound_method(method, offered)
     if isinstance(asked, str) and asked in offered:
@@ -252,6 +289,11 @@ def check_bound_method(
             why, use = given
         note = "{} has no {} bound: {}. Use {}.".format(
             what, _BOUND_METHOD_NAMES[asked], why, use
+        )
+    elif asked == "bca":
+        note = (
+            f"{what} has no BCa bound: method='bca' is offered by "
+            f"{BCA_OFFERED}. {_bca_use(offered)}"
         )
     else:
         note = (

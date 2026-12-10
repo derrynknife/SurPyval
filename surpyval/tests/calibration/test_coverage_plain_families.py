@@ -158,7 +158,10 @@ nothing about either bound's coverage. They stay, as the truth and the
 comparison were fixed before the run, recorded in ``SHORTFALL`` as a
 design gap and not under #1587; a truth off the whole numbers would
 make the cell informative, which is the maintainer's to choose.
-- Bootstrap (6 studies, 246 cells at 90% and 95%): the five studies of
+- Bootstrap (6 studies, 246 cells at 90% and 95%; these figures are of
+  the parametric bootstrap's bias-corrected interval, which the case
+  bootstrap's percentile interval replaced on 10 December 2026, #1630):
+  the five studies of
   the Weibull, Exponential, Rayleigh and Normal are inside tolerance in
   every cell (0.850 to 0.917 at 90%, mean 0.898; 0.923 to 0.967 at 95%,
   mean 0.946). The Uniform's intervals on its ends never held the truth

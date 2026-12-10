@@ -1965,9 +1965,10 @@ class TVCEvaluationMixin:
         of the function along the path over the likelihood region of all
         the parameters (#617), about a second a time where the Wald bound
         takes milliseconds; it needs the data the model was fitted to.
-        With ``method="bootstrap"``, the BCa interval (as for :meth:`cb`)
-        over the parametric bootstrap refits of :meth:`cb` (with the same
-        ``n_boot`` and integer ``random_state`` it reuses them); not for
+        With ``method="bootstrap"``, the percentile interval, and with
+        ``method="bca"`` the BCa interval (each as for :meth:`cb`), over
+        the case bootstrap refits of :meth:`cb` (with the same ``n_boot``
+        and integer ``random_state`` it reuses them); not for
         a model fitted to time-varying covariates, whose resamples would
         need each subject's covariate path.
         Either way ``ff`` and ``Hf`` follow from the same bound, so the
@@ -2004,16 +2005,16 @@ class TVCEvaluationMixin:
             Total tail probability of the bound(s). Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds put ``[lower, upper]`` on the last axis.
-        method : {'wald', 'lr', 'bootstrap'}, optional
-            ``'wald'`` (the default), ``'lr'`` or ``'bootstrap'``, as
-            above and as for :meth:`cb` (``'lr'`` also as
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            ``'wald'`` (the default), ``'lr'``, ``'bootstrap'`` or
+            ``'bca'``, as above and as for :meth:`cb` (``'lr'`` also as
             ``'likelihood'``, ``'likelihood-ratio'`` or ``'profile'``).
         n_boot : int, optional
-            The number of bootstrap refits (``method='bootstrap'`` only).
-            Default 200.
+            The number of bootstrap refits (``method='bootstrap'`` or
+            ``'bca'`` only). Default 200.
         random_state : None, int or numpy.random.Generator, optional
-            The seed of the bootstrap (``method='bootstrap'`` only), as for
-            :meth:`cb`.
+            The seed of the bootstrap (``method='bootstrap'`` or
+            ``'bca'`` only), as for :meth:`cb`.
 
         Returns
         -------
@@ -2052,7 +2053,7 @@ class TVCEvaluationMixin:
         from ._likelihood_ratio import cb_tvc_lr, lr_search
         from .tvc_path import CovariatePath
 
-        method = bound_method(method)
+        method = bound_method(method, bca=True)
         lr = method == "lr"
         self._check_inference()
         check_option(
@@ -2078,7 +2079,7 @@ class TVCEvaluationMixin:
         if lr:
             search = lr_search(self, reported=False)
             params, center = search.params, search.center
-        elif method == "bootstrap":
+        elif method in ("bootstrap", "bca"):
             # The refits are of the model's own parameters, each with the
             # covariate point of its baseline.
             fits = tvc_refits(self, n_boot, random_state)
@@ -2112,9 +2113,11 @@ class TVCEvaluationMixin:
             return cb_tvc_lr(
                 search, xq, H_of, H_of(params), on, alpha_ci, bound
             )
-        if method == "bootstrap":
+        if method in ("bootstrap", "bca"):
             on = {"R": "sf", "F": "ff"}.get(on, on)
-            return function_bounds(self, fits, H_of, on, alpha_ci, bound)
+            return function_bounds(
+                self, fits, H_of, on, alpha_ci, bound, method
+            )
         return self._sf_bounds(
             H_of,
             lambda p: np.exp(-H_of(p)),

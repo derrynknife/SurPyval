@@ -507,14 +507,39 @@ def bootstrap_quantile(
     """The bootstrap bound at level ``p`` of each column of ``draws`` (one
     refit per row), by :data:`BOOTSTRAP_QUANTILE_METHOD`. ``nan_skip=True``
     leaves ``nan`` refits out (``np.nanquantile``); otherwise a column with
-    a ``nan`` gives ``nan``."""
+    a ``nan`` gives ``nan``.
+
+    A refit that ran off to a limit (``inf`` or ``-inf``) counts at its
+    end: a level read at it, or between it and its neighbour, is that
+    limit (``np.quantile`` alone gives ``nan`` there, from ``inf - inf``).
+    Finite columns are read exactly as ``np.quantile`` reads them.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.utils.linalg import bootstrap_quantile
+    >>> bootstrap_quantile([1.0, 2.0, np.inf, np.inf], [0.5, 0.9])
+    array([inf, inf])
+    """
     quantile = np.nanquantile if nan_skip else np.quantile
-    return quantile(
-        np.asarray(draws),
-        np.asarray(p, dtype=float),
-        axis=0,
-        method=BOOTSTRAP_QUANTILE_METHOD,
+    draws = np.asarray(draws, dtype=float)
+    p = np.asarray(p, dtype=float)
+    big = np.finfo(float).max
+    out = quantile(
+        np.clip(draws, -big, big), p, axis=0, method=BOOTSTRAP_QUANTILE_METHOD
     )
+    # Where the level touches a refit at a limit, read in step with the
+    # sorted draws: an indicator that sorts as they do (1 at +inf, 0 at
+    # -inf), read at the same level, is off 0 (or 1) only there.
+    for sign in (1.0, -1.0):
+        if not np.any(draws == sign * np.inf):
+            continue
+        marks = (draws == np.inf) if sign > 0 else (draws != -np.inf)
+        marks = np.where(np.isnan(draws), np.nan, marks.astype(float))
+        at = quantile(marks, p, axis=0, method=BOOTSTRAP_QUANTILE_METHOD)
+        touched = at > 0 if sign > 0 else at < 1
+        out = np.where(touched, sign * np.inf, out)
+    return out
 
 
 def percentile_bounds(

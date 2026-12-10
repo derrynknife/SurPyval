@@ -205,9 +205,9 @@ def test_parametric_normal_data_bounds_unchanged_and_quiet():
         model.cb, [5.0, 10.0], method="bootstrap", n_boot=100, random_state=4
     )
     assert msgs == []
-    fits = model._bootstrap_refits[(100, 4)]
+    fits = model._bootstrap_refits[(100, 4)][1]
     assert fits.no_maximum == fits.no_estimate == fits.failed == 0
-    assert len(fits.models) == 100
+    assert len(fits.fits) == 100
 
 
 # -- competing risks (a cause's net bounds are its model's) ------------------
@@ -255,7 +255,7 @@ def test_regression_separated_refits_are_kept_and_counted():
     )
     fits = model._bootstrap_refits[(40, 0)]
     assert len(msgs) == 1
-    assert msgs[0].no_maximum == fits.no_maximum > 0
+    assert msgs[0].no_maximum == fits.draws.no_maximum > 0
     assert fits.params.shape[0] == 40  # kept
     # kept at the estimate they ran off to: the lower bound is far out
     assert lo < -5 < model.params[2] < hi

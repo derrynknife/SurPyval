@@ -47,16 +47,17 @@ def test_same_seed_same_bounds_and_kept(data):
 
 
 def test_interval_censored_weighted_data_are_resampled(data):
-    """Nothing is simulated, so interval censoring (which the parametric
-    bootstrap refuses) is resampled as it is."""
+    """Nothing is simulated, so interval censoring is resampled as it is,
+    with weights or without (#1630)."""
     x, c, w = data["x"], data["c"], data["w"]
     xi = np.column_stack([np.where(c == 0, 0.8 * x, x), x])
     ci = np.where(c == 0, 2, 1)
     model = sp.Weibull.fit(xi, ci, w=w)
     b = quietly(model.param_cb, "beta", **BOOT)
     assert np.isfinite(b).all() and b[0] < model.params[1] < b[1]
-    with pytest.raises(ValueError, match="interval-censored"):
-        sp.Weibull.fit(xi, ci).param_cb("beta", **BOOT)
+    plain = sp.Weibull.fit(xi, ci)
+    b = quietly(plain.param_cb, "beta", **BOOT)
+    assert np.isfinite(b).all() and b[0] < plain.params[1] < b[1]
 
 
 def test_regression_case_bootstrap(data):
@@ -74,16 +75,16 @@ def test_likelihood_ratio_still_refused(data):
         model.cb([2.0], method="lr")
 
 
-def test_limited_failure_with_weights_refuses_the_bootstrap(data):
-    # Without weights a limited-failure model has bootstrap (BCa) bounds;
-    # with weights its jackknife is not built, so the bootstrap refuses
-    # and points to the Wald bounds.
+def test_limited_failure_with_weights_takes_both_bootstraps(data):
+    # The case bootstrap and its jackknife draw the weighted units as
+    # they draw any (#1630); the BCa refusal of a weighted lfp fit goes.
     x, c, w = data["x"], data["c"], data["w"]
     model = quietly(sp.Weibull.fit, x, c, w=w, lfp=True)
-    with pytest.raises(WeightedRefusal, match="Wald"):
-        model.param_cb("lfp_p", **BOOT)
-    with pytest.raises(WeightedRefusal, match="limited-failure"):
-        model.cb([2.0], **BOOT)
+    for method in ("bootstrap", "bca"):
+        kw = {**BOOT, "method": method}
+        lo, hi = quietly(model.param_cb, "lfp_p", **kw)
+        assert lo <= model.lfp_p <= hi
+        assert np.isfinite(quietly(model.cb, [2.0], **kw)).all()
 
 
 def _grouped(data):
@@ -97,36 +98,21 @@ def _grouped(data):
     return rows[:, 0], rows[:, 1].astype(int), counts, rows[:, 2]
 
 
-def test_grouped_rows_are_resampled_with_multinomial_counts(data):
+def test_grouped_rows_are_resampled_unit_by_unit(data):
     """Drawing the units with replacement draws each row a multinomial
-    number of times; the refits get the rows with those counts (as many
-    rows as the data, not every unit), summing to the units."""
-    from surpyval.univariate.parametric._bootstrap import _CaseDesign
+    number of times; the refits get the rows with those counts, each with
+    its weight, summing to the units."""
+    from surpyval.univariate.parametric import _bootstrap as boot
 
     x, c, n, w = _grouped(data)
     model = sp.Weibull.fit(x, c, n, w=w)
-    design = _CaseDesign(model)
-    assert design.grouped and design.x.size == np.asarray(model.data["n"]).size
+    rs = boot.resampling(model)
+    assert_allclose(rs.counts, model.data["n"])
     rng = np.random.default_rng(0)
-    for _ in range(200):
-        out = design.resample(rng)
-        assert out["n"].sum() == n.sum() and np.all(out["n"] > 0)
-        assert out["x"].size <= design.x.size
-        assert np.all(np.isin(out["w"], design.w))
+    counts = np.array([rs.draw(rng).counts for _ in range(4000)])
+    assert np.all(counts.sum(axis=1) == n.sum())
     # each row is drawn n_i / N of the time: its mean count is its n
-    assert_allclose(design.share * design.units, model.data["n"])
-    counts = np.array(
-        [rng.multinomial(design.units, design.share) for _ in range(4000)]
-    )
     assert_allclose(counts.mean(axis=0), model.data["n"], rtol=0.1, atol=0.5)
-
-
-def test_ungrouped_weighted_data_are_still_drawn_unit_by_unit(data):
-    from surpyval.univariate.parametric._bootstrap import _CaseDesign
-
-    model = sp.Weibull.fit(data["x"], data["c"], w=data["w"])
-    assert np.all(np.asarray(model.data["n"]) == 1)
-    assert not _CaseDesign(model).grouped
 
 
 def test_grouped_and_expanded_bounds_agree_in_distribution(data):

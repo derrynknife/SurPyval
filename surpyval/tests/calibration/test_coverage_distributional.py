@@ -21,7 +21,9 @@ keep their sign. The simulated data are as they were.
 - Likelihood-ratio ``param_cb`` of the shape coefficient ``beta_z1`` and
   the scale coefficient ``alpha_z1``: 400 replications.
 - Percentile bootstrap ``param_cb`` of ``beta_z1``, ``n_boot = 200``: 100
-  replications (the cost: 20 000 refits).
+  replications (the cost: 20 000 refits). The case bootstrap since 10
+  December 2026 (#1630); the BCa interval of the parametric bootstrap
+  before.
 
 The seeds, replications and slack were fixed before any run. Slack 0.01
 for the Wald and likelihood-ratio intervals (the suite's rule), 0.02 for

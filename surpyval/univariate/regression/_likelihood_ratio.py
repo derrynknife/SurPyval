@@ -72,9 +72,12 @@ def is_lr(method: str | None) -> bool:
             "Case does not matter, and 'likelihood', 'likelihood-ratio' "
             "and 'profile' also mean 'lr'."
         )
-        if m == "bootstrap":
+        if m in ("bootstrap", "bca"):
+            from surpyval.utils.validation import BCA_OFFERED
+
             note = (
-                "This bound has no bootstrap: one is not built for it. "
+                "This bound has no bootstrap: one is not built for it "
+                f"(method='bca' is offered by {BCA_OFFERED}). "
                 "Use method='wald' (the default) or method='lr'."
             )
         check_option("method", method, ("wald", "lr"), note)

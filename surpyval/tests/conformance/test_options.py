@@ -608,10 +608,11 @@ def _finite_faults(model):
 
 # ---------------------------------------------------------------------------
 # method= on every bound method (#1602, property cb_method): each of
-# "wald", "lr" and "bootstrap" is offered or refused by name, by a
-# declaration and not by what a call happens to do
+# "wald", "lr", "bootstrap" and "bca" (the BCa bootstrap interval, #1630)
+# is offered or refused by name, by a declaration and not by what a call
+# happens to do
 # ---------------------------------------------------------------------------
-BOUND_METHODS = ("wald", "lr", "bootstrap")
+BOUND_METHODS = ("wald", "lr", "bootstrap", "bca")
 
 #: Uncertainty methods that take no ``method=``, and why (a name, or a
 #: pattern of names).
@@ -921,7 +922,9 @@ def _probe_spec(spec, how, params):
         kwargs["method"] = how
     # (the bootstrap's arguments for a bootstrap alone: a Wald bound may
     # refuse them)
-    resampled = how == "bootstrap" or (how is None and "n_boot" in spec.kwargs)
+    resampled = how in ("bootstrap", "bca") or (
+        how is None and "n_boot" in spec.kwargs
+    )
     if resampled and "n_boot" in params:
         kwargs["n_boot"] = 5
     if resampled and "random_state" in params:
@@ -1072,7 +1075,11 @@ def test_cb_method_property_fails_a_refusal_naming_a_missing_method():
     def call(how):
         if how in (None, "wald"):
             return _fake_bounds("wald")
-        use = "bootstrap_cb(x)." if how == "bootstrap" else "from_draws(x)."
+        use = (
+            "bootstrap_cb(x)."
+            if how in ("bootstrap", "bca")
+            else "from_draws(x)."
+        )
         raise ValueError(
             f"'method' must be 'wald'; got {how!r}. Model.cb has no such "
             "bound: it is a method of its own. Use " + use

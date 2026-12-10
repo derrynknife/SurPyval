@@ -419,7 +419,7 @@ under its survival curve from 0 to ``tau``,
 units of time ("over the first 10 hours, units with ``Z = 1`` run 1.5 hours
 less on average"), and it needs no assumption about how the covariates act.
 ``rmst(tau, Z)`` gives it with its delta-method standard error and 95%
-interval, ``rmst_cb(tau, Z)`` the bounds alone (``method='bootstrap'`` too),
+interval, ``rmst_cb(tau, Z)`` the bounds alone (``method='bootstrap'`` and ``'bca'`` too),
 and ``rmst_diff(tau, Z_a, Z_b)`` the difference between two covariate rows,
 whose standard error accounts for both RMSTs coming from the same fitted
 parameters:
@@ -472,7 +472,8 @@ of failing in the next ``x`` (for example, a motor that has run 12,000 h at its
 load failing in the next 2,160 h). The bound is on the cumulative hazard over
 the window, :math:`H(given + x \mid Z) - H(given \mid Z)`, carried to the
 probability, by the delta method (``method="wald"``), the likelihood-ratio
-search (``"lr"``) or the parametric bootstrap (``"bootstrap"``):
+search (``"lr"``) or the case bootstrap (``"bootstrap"`` for its percentile
+interval, ``"bca"`` for its BCa interval):
 
 .. jupyter-execute::
 
@@ -3109,7 +3110,8 @@ decision.
                   & (_true_sf <= band[:, 1] + 1e-9))
 
 The mean life (MTTF) at the use stress has its bounds too, ``mean_cb``, by
-the delta method on the log of the mean (or ``method="bootstrap"``); the
+the delta method on the log of the mean (or ``method="bootstrap"`` or
+``"bca"``); the
 true MTTF, about 70,800 hours, is inside them. ``common_shape_test()``
 checks the assumption that the shape is the same at every stress: each
 level is fitted with its own shape, and all of them with one, and the
@@ -3178,13 +3180,18 @@ covered 0.897 (Wald) and 0.893 (likelihood ratio) of 1,000 repetitions with
 46 failures on average, and 0.877 and 0.866 of 900 with 11; Wald stays the
 default.
 
-``method="bootstrap"`` gives a third bound, a parametric bootstrap: the model
-is refitted to ``n_boot`` data sets simulated from it, each unit at its own
-stress and censored as it was (here, every unit still running at 6,000 hours
-is censored there), and the bound is the BCa interval of the refits' values
-(Efron's bias-corrected and accelerated percentiles). It assumes neither
+``method="bootstrap"`` gives a third bound, the case (unit) bootstrap
+(Efron, 1981; Davison and Hinkley, 1997, sections 3.5 and 7.2): the units
+are drawn with replacement, each with its own stress, time or interval,
+censoring, truncation window and weight, the model is refitted to each of
+``n_boot`` resamples, and the bound is the percentile interval of the refits'
+values. ``method="bca"`` is the BCa interval of the same refits (Efron's
+bias-corrected and accelerated percentiles, the acceleration from the
+jackknife on the same units). Nothing is simulated from the model, so left-
+and interval-censored data are resampled as they are. Neither is chosen over
+the other by its coverage; both are offered. They assume neither
 that the reliability is near linear in the parameters nor that the
-likelihood ratio is near its large-sample distribution, and costs ``n_boot``
+likelihood ratio is near its large-sample distribution, and cost ``n_boot``
 refits, so ask for every time you need at once; the calls with the same
 ``n_boot`` and an integer ``random_state`` share one set of refits:
 
@@ -3205,22 +3212,21 @@ refits, so ask for every time you need at once; the calls with the same
     assert model_arr._bootstrap_refits[(100, 1)].params.shape[0] == 100
 
 A hundred refits keep the example short; use a thousand or more for a bound
-you will act on. On the two-stress test above with 46 failures on average,
-the 90% bootstrap bound on the five-year reliability at use covered 0.903
-of 1,000 repetitions (1,000 refits each), its misses even on both sides,
-against 0.880 (Wald), 0.875 (likelihood ratio) and 0.866 for the plain
-percentile interval of the same refits, whose misses fell mostly below.
+you will act on. The coverage of the case bootstrap's bounds is measured by
+the calibration studies (``calibration/test_coverage_regression.py``). The
+figures this section quoted before, on the two-stress test above, were
+measured for the parametric bootstrap (refits to data simulated from the
+fit, with a BCa interval) that the case bootstrap replaced.
 
 With 11 failures on average no bound holds. In 28% of the repetitions the
 failures all fell at stresses that leave the activation energy or the
 voltage exponent without a finite estimate; the fit warns that its
-likelihood has no finite maximum, and the bootstrap from it, whose
-resamples run off the same way, closes onto the meaningless estimate (and
-warns so). Over all the repetitions the bootstrap bound covered 0.71,
-against 0.87 (Wald, which is near [0, 1] or ``nan`` for those fits) and
-0.85 (likelihood ratio); where the estimate exists, they covered 0.917
-(Wald), 0.934 (likelihood ratio) and 0.979 (bootstrap). The remedy there is a design with more
-failures, not another bound.
+likelihood has no finite maximum, and the bootstrap bounds from it are
+about that meaningless estimate (and warn so). Over all the repetitions the
+Wald bound covered 0.87 (it is near [0, 1] or ``nan`` for those fits) and
+the likelihood-ratio bound 0.85; where the estimate exists, they covered
+0.917 and 0.934. The remedy there is a design with more failures, not
+another bound.
 
 Two stresses at once
 ~~~~~~~~~~~~~~~~~~~~

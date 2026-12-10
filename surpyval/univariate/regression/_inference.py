@@ -165,7 +165,7 @@ class InferenceMixin:
     def _refuse_weighted_method(self, method: str) -> None:
         """Refuse the likelihood-ratio bounds of a fit with weights ``w``,
         which weights make invalid. The bootstrap of a weighted fit is the
-        case bootstrap (``_bootstrap.CaseDesign``)."""
+        case bootstrap, as of any other (``_bootstrap.resampling``)."""
         if not getattr(self, "weighted", False):
             return
         from surpyval.utils.weights import refuse_lr
@@ -598,15 +598,18 @@ class InferenceMixin:
           the critical value to the edge of the space, the bound is that
           edge, and a side that cannot be found is ``nan``, with a
           warning. It needs the data the model was fitted to.
-        - ``"bootstrap"`` -- the parametric bootstrap BCa interval (Efron
-          1987) over ``n_boot`` refits of the model to data simulated from
-          it, as :meth:`cb` describes: the parameter's percentiles over the
-          refits, corrected for bias (the share of refits below the
-          estimate) and for skewness (the acceleration, from each
-          resample's score at the estimate; 0, which leaves the
-          bias-corrected percentile interval, where the covariance is not
-          finite). A parameter held at fit time has its value as its
-          interval. It needs the data.
+        - ``"bootstrap"`` -- the case bootstrap's percentile interval
+          over ``n_boot`` refits of the model to resamples of its units,
+          as :meth:`cb` describes: the parameter's percentiles over the
+          refits (Davison & Hinkley 1997, section 5.2.2).
+        - ``"bca"`` -- the BCa interval of the same refits (Efron 1987;
+          Davison & Hinkley 1997, section 5.3): their percentiles
+          corrected for bias (the share of refits below the estimate)
+          and for skewness (the acceleration, from the jackknife on the
+          same units).
+
+          A parameter held at fit time has its value as its interval.
+          Both need the data.
 
         Parameters
         ----------
@@ -616,15 +619,15 @@ class InferenceMixin:
             Total tail probability of the bound(s). Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are returned as ``[lower, upper]``.
-        method : {'wald', 'lr', 'bootstrap'} or None, optional
+        method : {'wald', 'lr', 'bootstrap', 'bca'} or None, optional
             As above. Default ``'wald'``; ``None`` means the default too,
             as for the univariate models (#655).
         n_boot : int, optional
-            The number of bootstrap refits (``method='bootstrap'`` only).
-            Default 200.
+            The number of bootstrap refits (``method='bootstrap'`` or
+            ``'bca'`` only). Default 200.
         random_state : None, int or numpy.random.Generator, optional
-            The seed of the bootstrap (``method='bootstrap'`` only), as for
-            :meth:`cb`.
+            The seed of the bootstrap (``method='bootstrap'`` or
+            ``'bca'`` only), as for :meth:`cb`.
         robust : bool, optional
             ``True`` gives the Wald bound on the robust (sandwich)
             covariance, :meth:`robust_covariance`, as ``summary(robust=True)``
@@ -637,7 +640,7 @@ class InferenceMixin:
         from ._bootstrap import bound_method, param_cb_bootstrap
         from ._likelihood_ratio import param_cb_lr
 
-        method = bound_method(method)
+        method = bound_method(method, bca=True)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         lr = method == "lr"
@@ -662,10 +665,10 @@ class InferenceMixin:
         if lr:
             return param_cb_lr(self, name, alpha_ci, bound)
         idx = names.index(name)
-        if method == "bootstrap":
+        if method in ("bootstrap", "bca"):
             check_option("bound", bound, BOUNDS)
             return param_cb_bootstrap(
-                self, idx, alpha_ci, bound, n_boot, random_state
+                self, idx, alpha_ci, bound, n_boot, random_state, method
             )
         p_hat = float(self.params[idx])
         if robust:
@@ -731,31 +734,32 @@ class InferenceMixin:
         (likelihood ratio) with 46 failures on average (1000
         repetitions), and 0.877 and 0.866 with 11 (900).
 
-        ``method="bootstrap"`` gives a parametric bootstrap bound: the
-        model is refitted to ``n_boot`` data sets simulated from it, each
-        unit at its own covariates and within its own truncation window,
-        and censored as it was -- a censored unit at its censoring time,
-        a failed one at a time drawn from the censoring distribution past
-        its failure (Davison & Hinkley's conditional bootstrap), so a test
-        stopped at a common time censors every unit there. The bound is
-        the BCa interval of the refits' values (Efron 1987: their
-        percentiles, corrected for bias and for skewness, the
-        acceleration taken from each resample's score at the estimate);
-        ``sf``, ``ff`` and ``Hf`` are one interval. On the test above with
-        46 failures it covered 0.903, against 0.880 (Wald), 0.875
-        (likelihood ratio) and 0.866 for the plain percentile interval
-        (1000 repetitions of 1000 refits, #617). With 11 failures it
-        covered 0.71 (Wald 0.87, likelihood ratio 0.85): in 28% of those
-        data sets the likelihood has no finite maximum, and a bootstrap
-        from such a fit closes onto its estimate (it warns so); where the
-        estimate exists it covered 0.979. A refit that reaches no
-        verified maximum (a resample with no failures at some stresses can
-        leave an effect without one) is kept at the estimate it reached,
-        and one that raises is left out; both are counted, with one
-        warning when more than 2% of the refits are. It needs the data,
-        and is not available for left- or interval-censored data or a
-        time-varying-covariate fit. It costs ``n_boot`` refits: about 60
-        s for 1000 on that test with ``WeibullAFT``. With an integer
+        ``method="bootstrap"`` gives the case (unit) bootstrap bound
+        (Efron 1981, "Censored data and the bootstrap", JASA 76; Efron &
+        Tibshirani 1993, ch. 13; Davison & Hinkley 1997, sections 3.5 and
+        7.2): the units are drawn with replacement, each with its own
+        covariates, time or interval, censoring, truncation window and
+        weight (a row of count ``n`` is ``n`` units), and the model is
+        refitted to each of ``n_boot`` resamples. Nothing is simulated
+        from the model, so left- and interval-censored and weighted data
+        are resampled as they are. The bound is the percentile interval
+        of the refits' values (Davison & Hinkley 1997, section 5.2.2);
+        ``method="bca"`` is the BCa interval of the same refits (Efron
+        1987; Efron & Tibshirani 1993, ch. 14; Davison & Hinkley 1997,
+        section 5.3), their percentiles corrected for bias and for
+        skewness, the acceleration from the jackknife on the same units
+        (the model refitted with each unit left out). Neither is chosen
+        by its coverage; both are offered, and their coverage is in the
+        calibration studies (``surpyval/tests/calibration``). ``sf``,
+        ``ff`` and ``Hf`` are one interval. Where the model's own
+        likelihood has no finite maximum the bounds are about a
+        meaningless estimate, and it warns so. A refit with no finite
+        maximum (a resample with no failures at some covariate values
+        can leave an effect without one) is kept at the estimate it
+        reached, and one that raises is left out; one warning counts
+        them. It needs the data, and is not available for a
+        time-varying-covariate fit. It costs ``n_boot`` refits (and
+        ``"bca"`` one more per unit, for the jackknife). With an integer
         ``random_state`` the refits are kept, and shared by every bound
         with the same ``n_boot`` and seed.
 
@@ -772,16 +776,17 @@ class InferenceMixin:
             Total tail probability of the bound(s). Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds put ``[lower, upper]`` on the last axis.
-        method : {'wald', 'lr', 'bootstrap'}, optional
-            ``'wald'`` (the default), ``'lr'`` or ``'bootstrap'``, as
-            above (``'lr'`` also as ``'likelihood'``,
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            ``'wald'`` (the default), ``'lr'``, ``'bootstrap'`` or
+            ``'bca'``, as above (``'lr'`` also as ``'likelihood'``,
             ``'likelihood-ratio'`` or ``'profile'``).
         n_boot : int, optional
-            The number of bootstrap refits (``method='bootstrap'`` only).
-            Default 200; a bound at a 5% tail is steadier with 1000 or
-            more.
+            The number of bootstrap refits (``method='bootstrap'`` or
+            ``'bca'`` only). Default 200; a bound at a 5% tail is steadier
+            with 1000 or more.
         random_state : None, int or numpy.random.Generator, optional
-            The seed of the bootstrap (``method='bootstrap'`` only).
+            The seed of the bootstrap (``method='bootstrap'`` or
+            ``'bca'`` only).
             ``None`` (the default) draws from numpy's global generator,
             so ``np.random.seed`` reproduces it; an int or a ``Generator``
             gives a stream of its own. With an int the refits are kept on
@@ -805,7 +810,7 @@ class InferenceMixin:
         from ._bootstrap import bound_method, cb_bootstrap
         from ._likelihood_ratio import cb_lr
 
-        method = bound_method(method)
+        method = bound_method(method, bca=True)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         lr = method == "lr"
@@ -835,7 +840,15 @@ class InferenceMixin:
                 out = cb_lr(self, x, Z, on, alpha_ci, bound)
             else:
                 out = cb_bootstrap(
-                    self, x, Z, on, alpha_ci, bound, n_boot, random_state
+                    self,
+                    x,
+                    Z,
+                    on,
+                    alpha_ci,
+                    bound,
+                    n_boot,
+                    random_state,
+                    method,
                 )
             return _nan_outside(out, outside)
         params, center, cov = self._wald_state(robust, cluster, method)
@@ -916,7 +929,7 @@ class InferenceMixin:
             Total tail probability of the bound(s). Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds put ``[lower, upper]`` on the last axis.
-        method : {'wald', 'lr', 'bootstrap'}, optional
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             ``'wald'`` (the default) is the delta method on the log of the
             quantile above the support's start (the quantile itself for a
             baseline on the whole line), from its gradient in the
@@ -926,16 +939,16 @@ class InferenceMixin:
             extreme of ``qf(p, Z)`` over the parameters' likelihood region,
             as :meth:`cb` with ``method='lr'`` is for a function of time
             (aliases as there); it is slower, and needs the data.
-            ``'bootstrap'`` is the BCa interval of the quantile over the
-            parametric bootstrap refits of :meth:`cb` (the refits'
-            quantiles, corrected for bias and skewness as there); it needs
-            the data.
+            ``'bootstrap'`` is the percentile interval of the quantile
+            over the case bootstrap refits of :meth:`cb`, and ``'bca'``
+            the BCa interval of the same refits' quantiles, as there;
+            both need the data.
         n_boot : int, optional
-            The number of bootstrap refits (``method='bootstrap'`` only).
-            Default 200.
+            The number of bootstrap refits (``method='bootstrap'`` or
+            ``'bca'`` only). Default 200.
         random_state : None, int or numpy.random.Generator, optional
-            The seed of the bootstrap (``method='bootstrap'`` only), as for
-            :meth:`cb`.
+            The seed of the bootstrap (``method='bootstrap'`` or
+            ``'bca'`` only), as for :meth:`cb`.
         robust : bool, optional
             ``True`` uses the robust (sandwich) covariance, as :meth:`cb`
             does with it; ``method`` must be ``"wald"``. Default ``False``.
@@ -964,7 +977,7 @@ class InferenceMixin:
         check_alpha_ci(alpha_ci)
         from ._bootstrap import bound_method
 
-        method = bound_method(method)
+        method = bound_method(method, bca=True)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         self._check_inference()
@@ -1032,9 +1045,16 @@ class InferenceMixin:
         t_hat = np.asarray(self.qf(probs, rows), dtype=float).reshape(-1)
         if lr:
             return quantile_cb_lr(self, probs, rows, t_hat, alpha_ci, bound)
-        if method == "bootstrap":
+        if method in ("bootstrap", "bca"):
             return quantile_cb_bootstrap(
-                self, probs, rows, alpha_ci, bound, n_boot, random_state
+                self,
+                probs,
+                rows,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                method,
             )
 
         params, center, cov = self._wald_state(robust, cluster, method)

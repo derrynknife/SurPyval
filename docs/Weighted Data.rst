@@ -168,29 +168,31 @@ weighted estimates use their robust variances.
 Bootstrap bounds of a weighted fit
 ----------------------------------
 
-``method="bootstrap"`` on ``cb``, ``param_cb`` and ``quantile_cb`` (and
-``mrl_cb`` of a distribution) of a weighted parametric fit or a weighted
-parametric regression is the *case* bootstrap: each resample draws the
-units with replacement, each keeping its own weight, covariates, time,
-censoring and entry time, and refits the weighted model. The bounds are
-the percentiles of the refits, corrected for bias as for unweighted data
-(and, for the regressions, for skewness: the BCa interval). They do not
-lean on the normal approximation the Wald bounds make, so they are the
+``method="bootstrap"`` and ``method="bca"`` on ``cb``, ``param_cb`` and
+``quantile_cb`` (and ``mrl_cb`` and ``rmst_cb`` of a distribution, and the
+mean and restricted-mean bounds of a regression) of a weighted parametric
+fit or a weighted parametric regression are the *case* bootstrap, as they
+are for unweighted data: each resample draws the units with replacement,
+each keeping its own weight, covariates, time, censoring and entry time,
+and refits the weighted model. ``"bootstrap"`` is the percentile interval
+of the refits, ``"bca"`` the BCa interval (corrected for bias and for
+skewness, its acceleration from the jackknife on the same units). They do
+not lean on the normal approximation the Wald bounds make, so they are the
 ones to compare with when the sample is small or the weights are uneven.
-The parametric bootstrap of unweighted data simulates from the fitted
-model, which knows nothing of how the units were sampled; resampling the
-units does. A seed gives the same bounds at any scale of the weights.
+Resampling the units keeps how they were sampled, which a simulation from
+the fitted model would not. A seed gives the same bounds at any scale of
+the weights.
 
 .. jupyter-execute::
 
     print(model.param_cb("beta"))
     print(model.param_cb("beta", method="bootstrap", n_boot=200, random_state=1))
 
-Since nothing is simulated, left- and interval-censored data are
-resampled as they are. A limited-failure or zero-inflated fit with
-weights has no bootstrap (without weights it has, with BCa intervals; see
-:doc:`Parametric SurPyval Modelling`); discrete fits and time-varying
-covariate fits have none, weighted or not.
+Since nothing is simulated, left- and interval-censored, truncated and
+discrete data are resampled as they are, and a limited-failure or
+zero-inflated fit with weights has both bootstrap bounds, as it has
+without them (see :doc:`Parametric SurPyval Modelling`). A regression
+fitted to time-varying covariates has none, weighted or not.
 
 Interval censored data: the weighted Turnbull estimate
 ------------------------------------------------------
@@ -360,8 +362,8 @@ row's term counted ``n * w`` times, and the covariance is the robust
 (sandwich) one. ``fit_from_df`` takes ``w_col``; a row dropped for a
 missing covariate drops its weight with it. The Wald bounds
 (``cb``, ``param_cb``, ``quantile_cb`` and a distributional model's
-``param_cb`` with ``Z``) use the robust covariance, ``method="bootstrap"`` is
-the case bootstrap, and the likelihood-ratio bounds, the
+``param_cb`` with ``Z``) use the robust covariance, ``method="bootstrap"`` and
+``"bca"`` are the case bootstrap, and the likelihood-ratio bounds, the
 ``likelihood_ratio_test()`` and the information criteria refuse.
 
 A Royston-Parmar fit places its knots on the event times counted by
@@ -449,7 +451,8 @@ saying what to use instead:
 
 - **Likelihood-ratio bounds** (``method="lr"``): the likelihood-ratio
   statistic of a weighted likelihood is not chi-squared. Use the Wald
-  bounds (the default) or the case bootstrap (``method="bootstrap"``).
+  bounds (the default) or the case bootstrap (``method="bootstrap"`` or
+  ``"bca"``).
 - **AIC, BIC, AICc and** ``fit_best``: a weighted fit maximises a
   *pseudo*-likelihood, which does not compare models.
 - ``likelihood_ratio_test()`` of a regression or Cox model: the ratio of

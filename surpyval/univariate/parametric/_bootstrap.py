@@ -1,51 +1,34 @@
-"""The parametric bootstrap bounds of a fitted univariate model
-(``method="bootstrap"`` on ``cb``, ``quantile_cb`` and ``param_cb``,
-#645).
+"""The bootstrap bounds of a fitted univariate model (``method="bootstrap"``
+and ``method="bca"`` on ``cb``, ``quantile_cb``, ``mrl_cb``, ``rmst_cb`` and
+``param_cb``) and ``Parametric.bootstrap``.
 
-The Wald bounds of an offset (3-parameter) fit hold the offset at its
-estimate: the offset is a threshold, whose likelihood is not regular, so
-the fit estimates no standard error for it. Near the offset those bounds
-are far too narrow (a 90% bound on a 3-parameter Weibull's B1 life from
-30 failures covered 40% of the time, #645). The bootstrap includes the
-offset's uncertainty, as it does every other parameter's, and so do the
-likelihood-ratio bounds, which profile it.
+The bootstrap is the case (unit) bootstrap, the textbook one (Efron 1979;
+Efron 1981, "Censored data and the bootstrap", JASA 76; Efron &
+Tibshirani 1993, ch. 13; Davison & Hinkley 1997, section 3.5): the units
+are drawn with replacement, each with its time or interval, censoring,
+truncation window and weight (a row of count ``n`` is ``n`` units), and
+the model is refitted to each resample with its own options (offset,
+``lfp``, ``zi``, fixed parameters, the estimation method and its
+options). Nothing is simulated from the model, so left- and
+interval-censored, truncated, weighted and discrete data are resampled
+as they are (``surpyval._bootstrap``).
 
-The model is resampled, not the data, as for the regressions
-(``univariate.regression._bootstrap``, #617): each resample draws a
-failure time for every unit from the fitted model (within the unit's
-truncation window), censors it as the unit was censored -- Davison &
-Hinkley's conditional bootstrap, a censored unit at its own censoring
-time and a failed one at a time drawn from the censoring distribution
-beyond its failure -- and refits the same model to the result, offset and
-fixed parameters as fitted. The bounds are the bias-corrected percentile
-intervals of the refits (Efron 1987): the percentiles of the refits
-moved by the share of them below the estimate. The BCa acceleration the
-regressions add needs the covariance of every parameter, and an offset
-fit's leaves the offset out. A limited-failure or zero-inflated model's
-intervals are BCa (#286), with the jackknife's acceleration: the model
-refitted without each unit in turn (a row of count ``n`` is ``n`` units),
-which needs no covariance and so holds with ``lfp_p`` or ``f0`` on its
-edge.
+``method="bootstrap"`` is the percentile interval of the refits;
+``method="bca"`` the BCa interval (Efron 1987; Efron & Tibshirani 1993,
+ch. 14; Davison & Hinkley 1997, section 5.3), its acceleration from the
+jackknife on the same units (the model refitted with each unit left
+out). Neither is chosen by its coverage; both are offered.
 
-On #645's design (a 3-parameter Weibull of shape 1.5, 30 failures) the
-90% bound on the B1 life covered 63-64% over two runs of 100 samples,
-where the Wald bound covered 35%; on B10 82-89% (Wald 69%), on ``sf``
-just above the offset 66-68% (Wald 53%). It is still short at the offset
-itself when the shape is below 2: the offset's estimate is biased up
-(it is at most the first failure), and no interval of the refits makes
-up for that -- the percentile interval covered B1 45% and the basic
-(reflected) interval 75% but ``sf`` above the offset 56%.
+The offset is a parameter like the others: the refits estimate it, so the
+bounds include its uncertainty, which the Wald bounds (holding it at its
+estimate) do not.
 
-A fit with sampling weights ``w`` is resampled by cases instead: the
-model knows nothing of the sampling design the weights describe, so
-simulating from it would not reproduce the variability of the estimate.
-Each resample draws the units i.i.d. with replacement, each with its own
-weight, time, censoring and truncation, and refits the weighted model;
-the bounds are the same bias-corrected percentile intervals of those
-refits. Nothing is simulated, so left- and interval-censored data are
-resampled as they are. The resamples are drawn by position alone, so a
-seed gives the same resamples, and the same bounds, at any scale of the
-weights.
+A limited-failure model's ``lfp_p`` and a zero-inflated model's ``f0``
+have a closed edge (1, 0) where the data can put them; the fit stops a
+hair short of it (``lfp_p`` at 1 - 1e-7). A refit's (and the model's)
+value there is read as on the edge where moving it there, the other
+parameters held, costs less than ``EDGE_DEVIANCE`` in deviance, the
+threshold the likelihood-ratio bounds use for an estimate on the edge.
 """
 
 from __future__ import annotations
@@ -58,201 +41,22 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.univariate.regression._bootstrap import (
-    REFIT_ERRORS,
-    ResampleDesign,
-    bca_bounds,
+from surpyval._bootstrap import (
+    Refits,
+    Resample,
+    Resampling,
+    bca_interval,
+    bootstrap_draws,
     check_n_boot,
+    jackknife_acceleration,
+    jackknife_draws,
+    percentile_interval,
 )
 from surpyval.utils.no_maximum import (
-    NoFiniteMaximumError,
     estimates_only,
     quiet_maximum_warnings,
-    warn_bootstrap_refits,
 )
-from surpyval.utils.rng import as_generator
-from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
-
-
-@dataclass
-class Jackknife:
-    """The leave-one-unit-out refits of a model, for the acceleration of
-    its BCa intervals: one per distinct row of the data (a row of count
-    ``n`` stands for ``n`` units, each of whose removal is the same refit,
-    so it is weighted ``n``)."""
-
-    models: list
-    #: Each refit's :func:`_point`, an edge read as for the bootstrap.
-    values: npt.NDArray
-    #: The number of units each refit stands for.
-    weights: npt.NDArray
-
-
-def jackknife_acceleration(
-    values: npt.NDArray, weights: npt.NDArray
-) -> npt.NDArray:
-    """Efron's (1987) jackknife acceleration of each column of ``values``
-    (one leave-one-out estimate per row, each standing for ``weights``
-    units): ``sum w d^3 / (6 (sum w d^2)^1.5)`` with ``d`` the mean of the
-    estimates less each. 0 (the bias-corrected percentile interval) for a
-    column with no spread (every estimate on an edge) or a value that is
-    not finite.
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> from surpyval.univariate.parametric._bootstrap import (
-    ...     jackknife_acceleration,
-    ... )
-    >>> v = np.array([[1.0], [2.0], [6.0]])
-    >>> jackknife_acceleration(v, np.ones(3)).round(4)
-    array([-0.0573])
-    """
-    values = np.asarray(values, dtype=float)
-    w = np.asarray(weights, dtype=float)[:, None]
-    if values.shape[0] < 3:
-        return np.zeros(values.shape[1:])
-    with np.errstate(all="ignore"):
-        d = np.sum(w * values, axis=0) / np.sum(w) - values
-        m2 = np.sum(w * d**2, axis=0)
-        a = np.sum(w * d**3, axis=0) / (6.0 * m2**1.5)
-    return np.where(np.isfinite(a), a, 0.0)
-
-
-def jackknife(model: Any, fits: Refits) -> Jackknife:
-    """The leave-one-unit-out refits of a limited-failure or zero-inflated
-    ``model`` (kept on ``fits``): the data less one unit of each distinct
-    row in turn, refitted with the model's own options from its
-    estimate; a refit that raises is left out."""
-    if fits.jack is not None:
-        return fits.jack
-    data = model.data
-    x = np.asarray(data["x"], dtype=float)
-    if x.ndim == 2:
-        x = x[:, 0]
-    c = np.asarray(data["c"], dtype=int)
-    n = np.asarray(data["n"], dtype=float)
-    t = np.asarray(data["t"], dtype=float).reshape(-1, 2)
-    truncated = bool(np.isfinite(t).any())
-    fixed, init = _refit_options(model)
-    models, values, weights = [], [], []
-    for i in range(x.size):
-        n_i = n.copy()
-        n_i[i] -= 1
-        keep = n_i > 0
-        kwargs: dict[str, Any] = {"c": c[keep], "n": n_i[keep]}
-        if truncated:
-            kwargs["tl"] = t[keep, 0]
-            kwargs["tr"] = t[keep, 1]
-        try:
-            with (
-                ignoring_warnings(),
-                quiet_maximum_warnings(),
-                estimates_only(),
-            ):
-                refit = model.dist.fit(
-                    x[keep],
-                    offset=model.offset,
-                    lfp=model.lfp,
-                    zi=model.zi,
-                    fixed=fixed,
-                    init=init,
-                    **_method_options(model),
-                    **kwargs,
-                )
-        except REFIT_ERRORS:
-            continue
-        units = np.repeat(np.arange(keep.sum()), n_i[keep].astype(int))
-        edge_kwargs = (
-            {"tl": t[keep, 0][units], "tr": t[keep, 1][units]}
-            if truncated
-            else {}
-        )
-        models.append(refit)
-        values.append(
-            _at_edges(
-                refit,
-                _point(refit),
-                x[keep][units],
-                c[keep][units],
-                edge_kwargs,
-            )
-        )
-        weights.append(n[i])
-    fits.jack = Jackknife(
-        models=models,
-        values=np.array(values, dtype=float).reshape(len(values), -1),
-        weights=np.array(weights, dtype=float),
-    )
-    return fits.jack
-
-
-@dataclass
-class Refits:
-    """The refits of one bootstrap of a model: each refit's offset and
-    parameters, and how many of the ``n_boot`` refits reached no
-    verified maximum or failed outright."""
-
-    #: The model's own ``(gamma, *params)`` the refits are of.
-    point: tuple
-    n_boot: int
-    #: The kept refits, as models (``from_params`` at their estimates).
-    models: list
-    #: ``(n_kept, 1 + len(params) + extras)``: each kept refit's offset (0
-    #: without one), parameters, and ``lfp_p`` and ``f0`` where the model
-    #: has them.
-    values: npt.NDArray
-    no_maximum: int
-    unverified: int
-    #: Refits that raised (left out), ``no_estimate`` of them because
-    #: the resample's likelihood has no maximum at all.
-    failed: int
-    model_maximum: str = "verified"
-    no_estimate: int = 0
-    #: ``point`` with an ``lfp_p`` or ``f0`` the data put on its edge
-    #: there, as the refits' ``values`` are (:func:`_at_edges`).
-    estimate: tuple = ()
-    #: A limited-failure or zero-inflated model's jackknife, for the BCa
-    #: acceleration (:func:`jackknife`): built on first use.
-    jack: Jackknife | None = None
-
-    def warn(self, public: bool = False) -> None:
-        """One warning: that the model itself has no finite maximum, or
-        that some refits had no finite maximum, or that more than
-        ``FAILED_SHARE`` of them did not reach a verified maximum or
-        failed (``warn_bootstrap_refits``; ``public``: worded for the
-        refits of ``Parametric.bootstrap`` rather than the bounds)."""
-        if self.model_maximum == "no finite maximum":
-            warnings.warn(
-                "This model's likelihood has no finite maximum (as its fit "
-                "warned), so the data simulated from it run off the same "
-                "way and the bootstrap "
-                + (
-                    "refits gather about its meaningless estimate. Their "
-                    "spread is not the uncertainty of the fit."
-                    if public
-                    else "bounds close onto its meaningless estimate. They "
-                    "are not a confidence bound."
-                ),
-                UserWarning,
-                stacklevel=caller_stacklevel(),
-            )
-            return
-        warn_bootstrap_refits(
-            self.n_boot,
-            no_maximum=self.no_maximum,
-            no_estimate=self.no_estimate,
-            unverified=self.unverified,
-            failed=self.failed - self.no_estimate,
-            what="refits' spread" if public else "bounds",
-            advice=(
-                "their spread is a rough guide to its uncertainty"
-                if public
-                else "treat the bounds as rough, and compare them with "
-                "method='lr', which needs no refits"
-            ),
-        )
-
+from surpyval.utils.warnings import caller_stacklevel
 
 #: What a refusal of ``Parametric.bootstrap`` says to use instead: the
 #: draws from the covariance, which need no refits.
@@ -262,10 +66,14 @@ REFITS_INSTEAD = (
     "with with_params."
 )
 
+#: The bootstrap intervals, by ``method``.
+KINDS = ("bootstrap", "bca")
+
 
 def check_resamplable(model: Any, public: bool = False) -> None:
-    """Refuse, with one message each, what the bootstrap cannot resample
-    faithfully (``public``: worded for ``Parametric.bootstrap``)."""
+    """Refuse a model whose data a resample cannot be drawn from: one
+    built from parameters, or restored without its data (``public``:
+    worded for ``Parametric.bootstrap``)."""
     if getattr(model, "data", None) is None:
         raise ValueError(
             ("bootstrap() needs" if public else "Bootstrap bounds need")
@@ -275,106 +83,6 @@ def check_resamplable(model: Any, public: bool = False) -> None:
             "to keep them). "
             + (REFITS_INSTEAD if public else "Use method='wald'.")
         )
-    if getattr(model.dist, "discrete", False):
-        raise ValueError(
-            ("bootstrap() is" if public else "Bootstrap bounds are")
-            + " for continuous distributions; "
-            + (
-                REFITS_INSTEAD
-                if public
-                else "for a discrete one use method='wald' or method='lr'."
-            )
-        )
-
-
-class _UnivariateDesign(ResampleDesign):
-    """What a resample of a univariate model's data keeps: each unit's
-    truncation window and censoring (a row with ``n = k`` is ``k``
-    units); the censoring distribution is the regressions'
-    (``ResampleDesign``).
-    """
-
-    def __init__(self, model: Any, public: bool = False) -> None:
-        check_resamplable(model, public)
-        data = model.data
-        c = np.asarray(data["c"])
-        if np.any((c != 0) & (c != 1)):
-            raise ValueError(
-                (
-                    "bootstrap() resamples"
-                    if public
-                    else "Bootstrap bounds resample"
-                )
-                + " exact and right-censored data (truncated or not); this "
-                "model was fitted to left- or interval-censored data, whose "
-                "inspection times a resample would need and the data do not "
-                "record. "
-                + (REFITS_INSTEAD if public else "Use method='wald'.")
-            )
-        x = np.asarray(data["x"], dtype=float)
-        if x.ndim == 2:
-            x = x[:, 0]
-        units = np.repeat(np.arange(len(c)), np.asarray(data["n"], dtype=int))
-        self.x = x[units]
-        self.failed = c[units] == 0
-        t = np.asarray(data["t"], dtype=float).reshape(-1, 2)[units]
-        self.tl, self.tr = t[:, 0], t[:, 1]
-        self.truncated = bool(
-            np.any(np.isfinite(self.tl)) or np.any(np.isfinite(self.tr))
-        )
-        self._censoring_distribution()
-
-
-class _CaseDesign:
-    """What a case resample of a weighted model's data draws from: every
-    unit (a row with ``n = k`` is ``k`` units) with its time, censoring,
-    truncation and weight. Grouped data (a row with ``n`` above 1) are
-    resampled by row, with multinomial counts, as for the regressions
-    (``univariate.regression._bootstrap.CaseDesign``)."""
-
-    def __init__(self, model: Any, public: bool = False) -> None:
-        check_resamplable(model, public)
-        data = model.data
-        n = np.asarray(data["n"], dtype=int)
-        # The weights scaled to sum to the units, as the fit uses them, so
-        # that the refits do not depend on the scale of ``w``.
-        w = np.asarray(data["w"], dtype=float)
-        w = w * (n.sum() / np.sum(n * w))
-        self.grouped = bool(np.any(n > 1))
-        rows = (
-            np.arange(n.size)
-            if self.grouped
-            else np.repeat(np.arange(n.size), n)
-        )
-        x = np.asarray(data["x"], dtype=float)
-        self.x = x[rows]
-        self.c = np.asarray(data["c"])[rows]
-        t = np.asarray(data["t"], dtype=float).reshape(-1, 2)[rows]
-        self.tl, self.tr = t[:, 0], t[:, 1]
-        self.truncated = bool(
-            np.any(np.isfinite(self.tl)) or np.any(np.isfinite(self.tr))
-        )
-        self.w = w[rows]
-        self.units = int(n.sum())
-        self.share = n[rows] / self.units
-
-    def resample(self, rng: np.random.Generator) -> dict:
-        """The arguments of one refit: the units drawn with replacement
-        (for grouped data, each row's multinomial count as its ``n``)."""
-        out: dict[str, Any]
-        if self.grouped:
-            counts = rng.multinomial(self.units, self.share)
-            k = np.flatnonzero(counts)
-            out = {"x": self.x[k], "c": self.c[k], "w": self.w[k]}
-            out["n"] = counts[k]
-        else:
-            size = self.x.shape[0]
-            k = np.asarray(rng.integers(0, size, size=size))
-            out = {"x": self.x[k], "c": self.c[k], "w": self.w[k]}
-        if self.truncated:
-            out["tl"] = self.tl[k]
-            out["tr"] = self.tr[k]
-        return out
 
 
 def _point(model: Any) -> tuple:
@@ -389,36 +97,36 @@ def _point(model: Any) -> tuple:
 
 
 #: A refit's ``lfp_p`` or ``f0`` is on its closed edge (1, 0) where moving
-#: it there, the other parameters held, costs less than this in deviance:
-#: the fit stops a hair short of an edge (``lfp_p`` at 1 - 1e-7), and the
-#: refits on the edge must count there for an interval to reach it. The
-#: likelihood-ratio bounds use the same threshold for an estimate on the
-#: edge.
+#: it there, the other parameters held, costs less than this in deviance.
 EDGE_DEVIANCE = 1e-3
 
 
-def _log_likelihood(
-    m: Any, x: npt.NDArray, c: npt.NDArray, tl: Any, tr: Any
-) -> float:
-    """The log-likelihood of exact (``c = 0``) and right-censored data
-    under ``m``, each unit in its truncation window ``(tl, tr]`` (or
-    none); the density of a failure at 0 under a zero-inflated model is
-    its mass there, as the fit takes it."""
+def _log_likelihood(m: Any, rows: dict) -> float:
+    """The log-likelihood of the data ``rows`` (``x`` as ``(n, 2)``
+    intervals, ``c``, ``n``, ``t``, and ``w`` if weighted) under ``m``:
+    each row its density (exact), survival (right-censored), failure
+    probability (left-censored) or the probability of its interval, in
+    its truncation window, times its count and weight; the density of a
+    failure at 0 under a zero-inflated model is its mass there, as the
+    fit takes it."""
+    xl, xr = rows["x"][:, 0], rows["x"][:, 1]
+    c, t = rows["c"], rows["t"]
     with np.errstate(all="ignore"):
-        ll = np.where(c == 0, np.log(m.df(x)), np.log(m.sf(x)))
-        if tl is not None:
-            lo = np.where(np.isfinite(tl), m.ff(np.nan_to_num(tl)), 0.0)
-            hi = np.where(np.isfinite(tr), m.ff(np.nan_to_num(tr)), 1.0)
-            ll = ll - np.log(hi - lo)
-    return float(np.sum(ll))
+        ll = np.select(
+            [c == 0, c == 1, c == -1],
+            [np.log(m.df(xl)), np.log(m.sf(xl)), np.log(m.ff(xr))],
+            np.log(m.ff(xr) - m.ff(xl)),
+        )
+        lo = np.where(np.isfinite(t[:, 0]), m.ff(np.nan_to_num(t[:, 0])), 0.0)
+        hi = np.where(np.isfinite(t[:, 1]), m.ff(np.nan_to_num(t[:, 1])), 1.0)
+        ll = ll - np.log(hi - lo)
+        return float(np.sum(rows["n"] * rows["w"] * ll))
 
 
-def _at_edges(
-    refit: Any, point: tuple, x: npt.NDArray, c: npt.NDArray, kwargs: dict
-) -> tuple:
-    """``point`` (a refit's :func:`_point`) with its ``lfp_p`` at 1 and
-    its ``f0`` at 0 where the data put them there (``EDGE_DEVIANCE``)."""
-    out = list(point)
+def _at_edges(refit: Any, rows: dict) -> tuple:
+    """``refit``'s :func:`_point` with its ``lfp_p`` at 1 and its ``f0``
+    at 0 where the data ``rows`` put them there (``EDGE_DEVIANCE``)."""
+    out = list(_point(refit))
     k = 1 + len(refit.params)
     edges = []
     if refit.lfp:
@@ -427,9 +135,8 @@ def _at_edges(
     if refit.zi:
         edges.append((k, "f0", 0.0))
     if not edges:
-        return point
-    tl, tr = kwargs.get("tl"), kwargs.get("tr")
-    ll_hat = _log_likelihood(refit, x, c, tl, tr)
+        return tuple(out)
+    ll_hat = _log_likelihood(refit, rows)
     for idx, name, edge in edges:
         if out[idx] == edge:
             continue
@@ -439,8 +146,7 @@ def _at_edges(
             at_edge = refit.dist.from_params(list(refit.params), **extras)
         except ValueError:
             continue
-        ll_edge = _log_likelihood(at_edge, x, c, tl, tr)
-        if 2.0 * (ll_hat - ll_edge) < EDGE_DEVIANCE:
+        if 2.0 * (ll_hat - _log_likelihood(at_edge, rows)) < EDGE_DEVIANCE:
             out[idx] = edge
     return tuple(out)
 
@@ -457,62 +163,6 @@ def _point_index(model: Any, name: str) -> int:
     return k + int(bool(model.lfp))
 
 
-def refits(
-    model: Any, n_boot: Any, random_state: Any, public: bool = False
-) -> Refits:
-    """The bootstrap refits of ``model``: drawn, or those kept on the
-    model for this ``n_boot`` and integer ``random_state`` while its
-    parameters are as they are (``random_state=None`` or a ``Generator``
-    draws afresh each time, from that stream). ``public``: for
-    ``Parametric.bootstrap``, whose refusals say what to use instead of
-    refits rather than instead of the bounds; the refits are the same."""
-    n_boot = check_n_boot(n_boot)
-    weighted = getattr(model, "weighted", False)
-    if weighted and (model.lfp or model.zi):
-        from surpyval.utils.weights import USE_WALD, refuse_weighted
-
-        # The BCa interval of these models needs the jackknife and the
-        # edge checks of the weighted units, which are not built; nor is
-        # their case bootstrap, so bootstrap() refuses with the bounds.
-        raise refuse_weighted(
-            (
-                "bootstrap() of a limited-failure or zero-inflated model"
-                if public
-                else "A bootstrap bound of a limited-failure or "
-                "zero-inflated model"
-            ),
-            "its case bootstrap and the interval (BCa) built on it need a "
-            "jackknife of the weighted units, which is not built",
-            (
-                "Draw parameter vectors from covariance() (the robust "
-                "covariance of the weighted fit) and rebuild a model from "
-                "each with with_params."
-                if public
-                else USE_WALD
-            ),
-        )
-    design: Any = (
-        _CaseDesign(model, public)
-        if weighted
-        else _UnivariateDesign(model, public)
-    )
-    point = _point(model)
-    key = None
-    if isinstance(random_state, (int, np.integer)) and not isinstance(
-        random_state, bool
-    ):
-        key = (n_boot, int(random_state))
-        kept = getattr(model, "_bootstrap_refits", None)
-        if kept is not None and key in kept and kept[key].point == point:
-            return kept[key]
-    out = _draw(model, design, point, n_boot, as_generator(random_state))
-    if key is not None:
-        if getattr(model, "_bootstrap_refits", None) is None:
-            model._bootstrap_refits = {}
-        model._bootstrap_refits[key] = out
-    return out
-
-
 def _fixed(model: Any) -> dict:
     """The parameters the user fixed at fit time, by name, at their
     values."""
@@ -526,14 +176,11 @@ def _fixed(model: Any) -> dict:
 
 def _method_options(model: Any) -> dict:
     """The estimation method a refit uses: the model's own, with its
-    probability-plotting options for an MPP fit. A refit by maximum
-    likelihood of a model fitted otherwise (as every refit was) bounded
-    the MPP, MPS, MSE or MOM estimate by the spread of a different
-    estimator, centred by the share of its refits below the estimate."""
+    probability-plotting options for an MPP fit, and its known hazard
+    ratio."""
     how = getattr(model, "method", "MLE")
     out: dict[str, Any] = {}
     if getattr(model, "hr", 1.0) != 1:
-        # A known hazard ratio is the model's: each refit has it too
         out["hr"] = model.hr
     if how not in ("MPP", "MPS", "MSE", "MOM"):
         return out
@@ -572,151 +219,167 @@ def _refit_options(model: Any) -> tuple:
     return fixed, init
 
 
-def _draw(
-    model: Any,
-    design: Any,
-    point: tuple,
-    n_boot: int,
-    rng: np.random.Generator,
-) -> Refits:
-    """``n_boot`` resamples simulated from ``model`` with ``design`` (or,
-    for a weighted fit, drawn from its units) and refitted (see the
-    module docstring)."""
-    cases = isinstance(design, _CaseDesign)
-    with np.errstate(all="ignore"):
-        F_lo = np.where(
-            np.isfinite(design.tl), model.ff(np.nan_to_num(design.tl)), 0.0
-        )
-        F_hi = np.where(
-            np.isfinite(design.tr), model.ff(np.nan_to_num(design.tr)), 1.0
-        )
-    fixed, init = _refit_options(model)
-    # A unit a limited-failure model draws as never failing (``inf``) is
-    # followed no longer than any unit was: where the censoring
-    # distribution leaves it uncensored (past the last censoring time),
-    # it is censored at the last time in the data.
-    end = float(np.max(design.x)) if design.x.size else np.inf
-    models, values = [], []
-    counts = {
-        "no finite maximum": 0,
-        "unverified": 0,
-        "failed": 0,
-        "no estimate": 0,
-    }
-    kwargs: dict[str, Any]
-    for _ in range(n_boot):
-        if cases:
-            kwargs = design.resample(rng)
-            x = kwargs.pop("x")
-        else:
-            u = rng.uniform(size=design.x.size)
-            with np.errstate(all="ignore"):
-                T = np.asarray(model.qf(F_lo + u * (F_hi - F_lo)), dtype=float)
-            C = design.censoring(rng)
-            C = np.where(np.isinf(T) & np.isinf(C), end, C)
-            censored = T > C
-            x = np.where(censored, C, T)
-            kwargs = {"c": censored.astype(int)}
-            if design.truncated:
-                kwargs["tl"] = design.tl
-                kwargs["tr"] = design.tr
-        try:
-            with (
-                ignoring_warnings(),
-                quiet_maximum_warnings(),
-                estimates_only(),
-            ):
-                refit = model.dist.fit(
-                    x,
-                    offset=model.offset,
-                    lfp=model.lfp,
-                    zi=model.zi,
-                    fixed=fixed,
-                    # From the estimate: each resample's maximum is within
-                    # sampling error of it
-                    init=init,
-                    **_method_options(model),
-                    **kwargs,
-                )
-        except NoFiniteMaximumError:
-            counts["no estimate"] += 1
-            continue
-        except REFIT_ERRORS:
-            counts["failed"] += 1
-            continue
-        if refit.maximum in counts:
-            counts[refit.maximum] += 1
-        models.append(refit)
-        values.append(
-            _at_edges(
-                refit, _point(refit), x, np.asarray(kwargs["c"], int), kwargs
-            )
-        )
-    if cases:
-        # A weighted model has no lfp_p or f0 (its bootstrap is refused),
-        # so nothing to put on an edge.
-        estimate = point
+def _rows(model: Any) -> dict:
+    """The model's data as rows: ``x`` as ``(n, 2)`` intervals (an exact
+    time ``[x, x]``), ``c``, ``n``, ``t`` as ``(n, 2)`` windows and ``w``
+    (1 without weights; with weights, scaled to sum to the units, as the
+    fit uses them, so that the refits do not depend on their scale)."""
+    data = model.data
+    x = np.asarray(data["x"], dtype=float)
+    if x.ndim == 1:
+        x = np.column_stack([x, x])
+    n = np.asarray(data["n"], dtype=float)
+    w = data.get("w") if getattr(model, "weighted", False) else None
+    if w is None:
+        w = np.ones(n.size)
     else:
-        original = (
-            {"tl": design.tl, "tr": design.tr} if design.truncated else {}
+        w = np.asarray(w, dtype=float)
+        w = w * (n.sum() / np.sum(n * w))
+    return {
+        "x": x,
+        "c": np.asarray(data["c"], dtype=int),
+        "n": n,
+        "t": np.asarray(data["t"], dtype=float).reshape(-1, 2),
+        "w": w,
+    }
+
+
+@dataclass
+class _Fit:
+    """A refit and its :func:`_point`, an edge read on its resample."""
+
+    model: Any
+    point: tuple
+
+    @property
+    def maximum(self) -> Any:
+        return self.model.maximum
+
+
+def resampling(model: Any, public: bool = False) -> Resampling:
+    """The case bootstrap of ``model``: its rows' units drawn with
+    replacement and the model refitted to each resample."""
+    check_resamplable(model, public)
+    rows = _rows(model)
+    weighted = getattr(model, "weighted", False)
+    truncated = bool(np.isfinite(rows["t"]).any())
+    fixed, init = _refit_options(model)
+    options = _method_options(model)
+
+    def refit(resample: Resample) -> _Fit:
+        keep = resample.counts > 0
+        sample = {k: v[keep] for k, v in rows.items()}
+        sample["n"] = resample.counts[keep].astype(float)
+        kwargs: dict[str, Any] = {"c": sample["c"], "n": sample["n"]}
+        if truncated:
+            kwargs["tl"] = sample["t"][:, 0]
+            kwargs["tr"] = sample["t"][:, 1]
+        if weighted:
+            kwargs["w"] = sample["w"]
+        with quiet_maximum_warnings(), estimates_only():
+            fit = model.dist.fit(
+                sample["x"],
+                offset=model.offset,
+                lfp=model.lfp,
+                zi=model.zi,
+                fixed=fixed,
+                # From the estimate: each resample's maximum is within
+                # sampling error of it
+                init=init,
+                **options,
+                **kwargs,
+            )
+        return _Fit(fit, _at_edges(fit, sample))
+
+    return Resampling(rows["n"], refit)
+
+
+def refits(
+    model: Any, n_boot: Any, random_state: Any, public: bool = False
+) -> Refits:
+    """The bootstrap refits of ``model``: drawn, or those kept on the
+    model for this ``n_boot`` and integer ``random_state`` while its
+    parameters are as they are (``random_state=None`` or a ``Generator``
+    draws afresh each time, from that stream). Each kept refit's value is
+    its :func:`_point`, an edge read on its own resample."""
+    n_boot = check_n_boot(n_boot)
+    point = _point(model)
+    key = None
+    if isinstance(random_state, (int, np.integer)) and not isinstance(
+        random_state, bool
+    ):
+        key = (n_boot, int(random_state))
+        kept = getattr(model, "_bootstrap_refits", None)
+        if kept is not None and key in kept and kept[key][0] == point:
+            return kept[key][1]
+    rs = resampling(model, public)
+    out = bootstrap_draws(rs, lambda f: f.point, n_boot, random_state)
+    if key is not None:
+        if getattr(model, "_bootstrap_refits", None) is None:
+            model._bootstrap_refits = {}
+        model._bootstrap_refits[key] = (point, out)
+    return out
+
+
+def _warn(model: Any, fits: Refits, public: bool = False) -> None:
+    """One warning about the refits: that the model itself has no finite
+    maximum, so its refits gather about a meaningless estimate, or what
+    happened to them (:meth:`Refits.warn`)."""
+    if model.maximum == "no finite maximum":
+        warnings.warn(
+            "This model's likelihood has no finite maximum (as its fit "
+            "warned), so the bootstrap "
+            + (
+                "refits are of a fit with no estimate: their spread is not "
+                "the uncertainty of the fit."
+                if public
+                else "bounds are about a meaningless estimate. They are not "
+                "a confidence bound."
+            ),
+            UserWarning,
+            stacklevel=caller_stacklevel(),
         )
-        estimate = _at_edges(
-            model, point, design.x, (~design.failed).astype(int), original
-        )
-    return Refits(
-        point=point,
-        estimate=estimate,
-        n_boot=n_boot,
-        models=models,
-        values=np.array(values).reshape(len(values), len(point)),
-        no_maximum=counts["no finite maximum"],
-        unverified=counts["unverified"],
-        failed=counts["failed"] + counts["no estimate"],
-        model_maximum=model.maximum,
-        no_estimate=counts["no estimate"],
+        return
+    fits.warn(
+        what="refits' spread" if public else "bounds",
+        advice=(
+            "their spread is a rough guide to its uncertainty"
+            if public
+            else "treat the bounds as rough, and compare them with "
+            "method='lr', which needs no refits"
+        ),
     )
-
-
-def _accelerated(model: Any) -> bool:
-    """Whether ``model``'s bootstrap intervals are BCa (a limited-failure
-    or zero-inflated model's, #286) rather than bias-corrected
-    percentile intervals (the plain and offset models', unchanged)."""
-    return bool(model.lfp or model.zi)
 
 
 def _bounds(
     model: Any,
-    fits: Refits,
-    value: Callable[[Any], npt.NDArray],
+    kind: str,
+    value: Callable[[Any], npt.ArrayLike],
     alpha_ci: float,
     bound: str,
+    n_boot: Any,
+    random_state: Any,
 ) -> npt.NDArray:
-    """The bias-corrected percentile bounds on ``value(m)``, a function
-    of a model with one value per query point, over the refits about its
-    value at ``model``; for a limited-failure or zero-inflated model the
-    BCa bounds, with the jackknife's acceleration (:func:`_accelerated`)."""
+    """The ``kind`` interval (``"bootstrap"``, the percentile interval, or
+    ``"bca"``) of ``value(m)``, a function of a model with one value per
+    query point, over the refits of ``model``, about its value at
+    ``model``."""
+    fits = refits(model, n_boot, random_state)
+    _warn(model, fits)
     est = np.asarray(value(model), dtype=float)
-    shape = est.shape
-    draws = np.empty((len(fits.models),) + shape)
+    draws = np.empty((len(fits.fits),) + est.shape)
     with np.errstate(all="ignore"):
-        for i, refit in enumerate(fits.models):
-            draws[i] = np.reshape(np.asarray(value(refit), dtype=float), shape)
-    a = np.zeros(est.size)
-    if _accelerated(model):
-        jack = jackknife(model, fits)
-        jv = np.empty((len(jack.models), est.size))
-        with np.errstate(all="ignore"):
-            for i, refit in enumerate(jack.models):
-                jv[i] = np.asarray(value(refit), dtype=float).reshape(-1)
-        a = jackknife_acceleration(jv, jack.weights)
-    cb = bca_bounds(
-        draws.reshape(len(draws), -1),
-        est.reshape(-1),
-        a,
-        alpha_ci,
-        bound,
+        for i, fit in enumerate(fits.fits):
+            draws[i] = np.reshape(
+                np.asarray(value(fit.model), float), est.shape
+            )
+    if kind == "bootstrap":
+        return percentile_interval(draws, alpha_ci, bound, est)
+    jack, weights = jackknife_draws(
+        resampling(model), lambda f: np.ravel(value(f.model))
     )
-    return cb.reshape(shape + cb.shape[1:])
+    a = jackknife_acceleration(jack, weights)
+    return bca_interval(draws, est, a.reshape(est.shape), alpha_ci, bound)
 
 
 def cb_bootstrap(
@@ -727,21 +390,27 @@ def cb_bootstrap(
     bound: str,
     n_boot: Any,
     random_state: Any,
+    kind: str = "bootstrap",
 ) -> npt.NDArray:
-    """``cb(method="bootstrap")``: the bounds of ``on`` at each ``x``
-    over the refits. The percentile interval goes with a monotone
-    transform, so those on ``sf``, ``ff`` and ``Hf`` are one interval."""
+    """``cb(method=kind)``: the bounds of ``on`` at each ``x`` over the
+    refits. Those on ``sf``, ``ff`` and ``Hf`` are one interval, on the
+    cumulative hazard (each is a decreasing or increasing function of
+    it, which both intervals carry through)."""
     on = {"R": "sf", "F": "ff"}.get(on, on)
-    fits = refits(model, n_boot, random_state)
-    fits.warn()
     t = np.asarray(x, dtype=float)
-    # On the cumulative hazard, which increases with every parameter's
-    # effect the same way at each x; sf and ff are carried from it.
     fn = {"sf": "Hf", "ff": "Hf"}.get(on, on)
     side = bound
     if on == "sf" and bound != "two-sided":
         side = {"lower": "upper", "upper": "lower"}[bound]
-    cb = _bounds(model, fits, lambda m: getattr(m, fn)(t), alpha_ci, side)
+    cb = _bounds(
+        model,
+        kind,
+        lambda m: getattr(m, fn)(t),
+        alpha_ci,
+        side,
+        n_boot,
+        random_state,
+    )
     if on == "sf":
         if bound == "two-sided":
             cb = cb[..., ::-1]
@@ -760,12 +429,13 @@ def quantile_cb_bootstrap(
     bound: str,
     n_boot: Any,
     random_state: Any,
+    kind: str = "bootstrap",
 ) -> npt.NDArray:
-    """``quantile_cb(method="bootstrap")``: the bounds of the refits'
-    quantiles ``qf(p)``."""
-    fits = refits(model, n_boot, random_state)
-    fits.warn()
-    return _bounds(model, fits, lambda m: m.qf(p), alpha_ci, bound)
+    """``quantile_cb(method=kind)``: the bounds of the refits' quantiles
+    ``qf(p)``."""
+    return _bounds(
+        model, kind, lambda m: m.qf(p), alpha_ci, bound, n_boot, random_state
+    )
 
 
 def mrl_cb_bootstrap(
@@ -775,12 +445,13 @@ def mrl_cb_bootstrap(
     bound: str,
     n_boot: Any,
     random_state: Any,
+    kind: str = "bootstrap",
 ) -> npt.NDArray:
-    """``mrl_cb(method="bootstrap")``: the bounds of the refits' mean
-    residual lives ``mrl(x)``."""
-    fits = refits(model, n_boot, random_state)
-    fits.warn()
-    return _bounds(model, fits, lambda m: m.mrl(x), alpha_ci, bound)
+    """``mrl_cb(method=kind)``: the bounds of the refits' mean residual
+    lives ``mrl(x)``."""
+    return _bounds(
+        model, kind, lambda m: m.mrl(x), alpha_ci, bound, n_boot, random_state
+    )
 
 
 def rmst_cb_bootstrap(
@@ -790,12 +461,19 @@ def rmst_cb_bootstrap(
     bound: str,
     n_boot: Any,
     random_state: Any,
+    kind: str = "bootstrap",
 ) -> npt.NDArray:
-    """``rmst_cb(method="bootstrap")``: the bounds of the refits'
-    restricted means to each ``tau``."""
-    fits = refits(model, n_boot, random_state)
-    fits.warn()
-    return _bounds(model, fits, lambda m: m._rmst_values(tau), alpha_ci, bound)
+    """``rmst_cb(method=kind)``: the bounds of the refits' restricted
+    means to each ``tau``."""
+    return _bounds(
+        model,
+        kind,
+        lambda m: m._rmst_values(tau),
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+    )
 
 
 def param_cb_bootstrap(
@@ -805,11 +483,13 @@ def param_cb_bootstrap(
     bound: str,
     n_boot: Any,
     random_state: Any,
+    kind: str = "bootstrap",
 ) -> npt.NDArray:
-    """``param_cb(method="bootstrap")``: the bounds of the refits'
-    parameter ``name`` -- the offset ``gamma``, a limited-failure model's
-    ``lfp_p`` and a zero-inflated one's ``f0`` among them. A parameter
-    fixed at fit time is known: its interval is its value."""
+    """``param_cb(method=kind)``: the bounds of the refits' parameter
+    ``name`` -- the offset ``gamma``, a limited-failure model's ``lfp_p``
+    and a zero-inflated one's ``f0`` among them, each read on its edge
+    where the data put it there. A parameter fixed at fit time is known:
+    its interval is its value."""
     valid = (
         (["gamma"] if model.offset else [])
         + list(model.dist.parameter_names)
@@ -827,13 +507,17 @@ def param_cb_bootstrap(
         value = _point(model)[idx]
         return np.array([value, value] if bound == "two-sided" else [value])
     fits = refits(model, n_boot, random_state)
-    fits.warn()
-    est = np.array([fits.estimate[idx]])
-    a = np.zeros(1)
-    if _accelerated(model):
-        jack = jackknife(model, fits)
-        a = jackknife_acceleration(jack.values[:, idx][:, None], jack.weights)
-    cb = bca_bounds(fits.values[:, idx][:, None], est, a, alpha_ci, bound)
+    _warn(model, fits)
+    est = np.array([_at_edges(model, _rows(model))[idx]])
+    draws = fits.values.reshape(len(fits.fits), -1)[:, idx][:, None]
+    if kind == "bootstrap":
+        cb = percentile_interval(draws, alpha_ci, bound, est)
+    else:
+        jack, weights = jackknife_draws(
+            resampling(model), lambda f: [f.point[idx]]
+        )
+        a = jackknife_acceleration(jack, weights)
+        cb = bca_interval(draws, est, a, alpha_ci, bound)
     return np.atleast_1d(cb[0])
 
 
@@ -951,25 +635,26 @@ def bootstrap(model: Any, n_boot: Any, random_state: Any) -> Any:
     bounds (the same ones, for the same ``n_boot`` and integer
     ``random_state``), with each kept refit's own estimates in the order
     of ``covariance_names`` -- not moved onto an edge, as the bounds'
-    ``values`` are, so that ``with_params`` of a row is that refit."""
+    values are, so that ``with_params`` of a row is that refit."""
     fits = refits(model, n_boot, random_state, public=True)
-    fits.warn(public=True)
+    _warn(model, fits, public=True)
+    models = [f.model for f in fits.fits]
     names = list(model.covariance_names)
-    params = np.array(
-        [m._estimates() for m in fits.models], dtype=float
-    ).reshape(len(fits.models), len(names))
+    params = np.array([m._estimates() for m in models], dtype=float).reshape(
+        len(models), len(names)
+    )
     gamma = (
-        np.array([float(m.gamma) for m in fits.models], dtype=float)
+        np.array([float(m.gamma) for m in models], dtype=float)
         if model.offset
         else None
     )
     return ParametricBootstrap(
-        models=list(fits.models),
+        models=models,
         params=params,
         gamma=gamma,
         names=names,
         n_boot=fits.n_boot,
-        failed=fits.failed,
+        failed=fits.failed + fits.no_estimate,
         no_maximum=fits.no_maximum,
         unverified=fits.unverified,
         no_estimate=fits.no_estimate,

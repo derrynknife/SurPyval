@@ -28,7 +28,9 @@ the tolerances here (the study's 300 replicates: 98.7% and 98.3%).
 Each study's replicates run on every core (the searches take about two
 seconds a replicate); the studies run in a group of their own in CI.
 
-The bootstrap bounds (``method="bootstrap"``, ``n_boot = 200``) of the
+The bootstrap bounds (``method="bootstrap"``, ``n_boot = 200``: the
+percentile interval of the case bootstrap since 10 December 2026, #1630;
+the BCa interval of the parametric bootstrap before) of the
 limited-failure and zero-inflated fits are checked the same way, at 90%
 and 95%, on 200 replicates of their own data (seeds 311-314, fixed before
 the first run): the Weibull ``lfp``, ``lfp_edge`` and ``zi`` designs above

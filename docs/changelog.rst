@@ -296,6 +296,29 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- The bootstrap bounds of the parametric distributions (``Weibull``,
+  ``LogNormal`` and the rest: ``cb``, ``param_cb``, ``quantile_cb``,
+  ``mrl_cb``, ``rmst_cb`` and ``bootstrap()``) and of the parametric
+  regressions (``WeibullPH``, ``LogNormalAFT`` and the rest: ``cb``,
+  ``param_cb``, ``quantile_cb``, the mean, restricted-mean and window
+  bounds, ``cb_tvc``, the distributional models' ``param_cb``) are the
+  case bootstrap, the textbook one (Efron 1981; Efron & Tibshirani 1993,
+  ch. 13; #1630): the units are drawn with replacement, each with its
+  own time or interval, censoring, truncation, covariates and weight,
+  and the model is refitted to each resample. ``method="bootstrap"`` is
+  the percentile interval of the refits. **The bounds change**: they
+  were the parametric (model-simulating) bootstrap with bias-corrected
+  intervals, and BCa ones for limited-failure, zero-inflated and
+  regression models. Nothing is simulated, so left- and
+  interval-censored, truncated, weighted and discrete data now have
+  bootstrap bounds (they were refused), and so does a weighted
+  limited-failure or zero-inflated fit. ``ParametricCompetingRisks``'
+  joint bootstrap bounds are the percentile interval too (they were
+  bias-corrected). A refit that ran off to a limit counts at that end of
+  every bootstrap interval, where the interval was ``nan``.
+- ``method="bca"``: the BCa interval (Efron 1987) of the same refits,
+  its acceleration from the jackknife on the same units, on every bound
+  above. Any other bound refuses it, saying where it is offered.
 - The case bootstraps (the units drawn with replacement and the model
   refitted) share one engine, ``surpyval._bootstrap``: Fine-Gray, the
   multi-state Cox model, the interval-censored Cox models and competing

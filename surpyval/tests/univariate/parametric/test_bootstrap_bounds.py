@@ -24,10 +24,10 @@ def offset_model():
     return model
 
 
-def _boot(fn, *args, **kwargs):
+def _boot(fn, *args, method="bootstrap", **kwargs):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return fn(*args, method="bootstrap", n_boot=40, **kwargs)
+        return fn(*args, method=method, n_boot=40, **kwargs)
 
 
 @pytest.mark.parametrize(
@@ -112,10 +112,6 @@ def test_645_a_fixed_parameter_is_its_value(offset_model):
             ),
             "need the data",
         ),
-        (
-            lambda: W.fit(xl=[1, 2, 3, 4], xr=[2, 3, 4, 6], c=[2, 2, 2, 2]),
-            "left- or interval-censored",
-        ),
     ],
 )
 def test_645_what_cannot_be_resampled_is_refused(build, match):
@@ -124,6 +120,19 @@ def test_645_what_cannot_be_resampled_is_refused(build, match):
         m = build()
     with pytest.raises(ValueError, match=match):
         m.cb([5.0], method="bootstrap", n_boot=5)
+
+
+def test_1630_interval_censored_data_are_resampled_as_they_are():
+    # The case bootstrap draws the rows; nothing is simulated, so left- and
+    # interval-censored rows need no inspection times (they were refused).
+    m = W.fit(
+        xl=[1, 2, 3, 4, 1, 2, 5, 3],
+        xr=[2, 3, 4, 6, 3, 4, 7, 5],
+        c=[2, 2, 2, 2, 2, 2, 2, 2],
+    )
+    for method in ("bootstrap", "bca"):
+        lo, hi = _boot(m.param_cb, "alpha", method=method, random_state=1)
+        assert lo <= m.params[0] <= hi
 
 
 def test_645_bootstrap_is_refused_where_not_offered():
@@ -221,7 +230,7 @@ def test_286_an_offset_lfp_model_bounds_gamma_and_lfp_p():
     assert g[0] <= m.gamma <= g[1]
     assert p[0] <= m.lfp_p <= p[1]
     # The refits are of the same model: offset, lfp_p and all.
-    refit = m._bootstrap_refits[(40, 3)].models[0]
+    refit = m._bootstrap_refits[(40, 3)][1].fits[0].model
     assert refit.offset and refit.lfp and not refit.zi
 
 
@@ -237,9 +246,15 @@ def test_286_lfp_p_bootstrap_bounds_track_the_likelihood_ratio_bounds():
 
 
 def test_286_a_quantile_beyond_lfp_p_is_infinite():
+    # (refits whose lfp_p is below p give an infinite quantile, and count
+    # at that end: it was nan, from inf - inf, when every refit was drawn
+    # by case)
     m = _fit(W, *_lfp_data(1), lfp=True)
-    q = _boot(m.quantile_cb, [m.lfp_p + 0.1], random_state=1)
-    assert np.isinf(q[0, 1])
+    for method in ("bootstrap", "bca"):
+        q = _boot(
+            m.quantile_cb, [m.lfp_p + 0.1], method=method, random_state=1
+        )
+        assert np.isinf(q[0, 1])
 
 
 def test_286_refits_on_the_edge_are_kept_there():
@@ -251,9 +266,11 @@ def test_286_refits_on_the_edge_are_kept_there():
     assert m.lfp_p > 1 - 1e-6
     upper = _boot(m.param_cb, "lfp_p", bound="upper", random_state=1)
     assert upper[0] == 1.0
-    fits = m._bootstrap_refits[(40, 1)]
-    assert len(fits.models) == 40
-    assert fits.estimate[-1] == 1.0
+    from surpyval.univariate.parametric import _bootstrap as boot
+
+    fits = m._bootstrap_refits[(40, 1)][1]
+    assert len(fits.fits) == 40
+    assert boot._at_edges(m, boot._rows(m))[-1] == 1.0
     # A zero-inflated fit with no zeros: f0 on its edge, 0.
     mz = _fit(W, np.minimum(t, cens), (cens < t).astype(int), zi=True)
     lower = _boot(mz.param_cb, "f0", bound="lower", random_state=1)
@@ -265,7 +282,7 @@ def test_286_a_fixed_lfp_p_is_its_value_and_is_held_in_the_refits():
     m = _fit(W, x, c, lfp=True, fixed={"lfp_p": 0.6})
     np.testing.assert_array_equal(_boot(m.param_cb, "lfp_p"), [0.6, 0.6])
     _boot(m.param_cb, "beta", random_state=2)
-    refits = m._bootstrap_refits[(40, 2)]
+    refits = m._bootstrap_refits[(40, 2)][1]
     assert np.all(refits.values[:, -1] == 0.6)
 
 
@@ -275,31 +292,48 @@ def test_286_unknown_parameters_name_the_extra_ones():
         m.param_cb("f0", method="bootstrap", n_boot=5)
 
 
-def test_286_lfp_and_zi_bounds_are_bca_with_the_jackknife_acceleration():
+def test_1630_bca_is_the_textbook_interval_with_the_jackknife_on_the_units():
+    # method="bca": Efron's BCa interval of the refits, its acceleration
+    # from the model refitted with each unit left out (one refit per
+    # distinct row, weighted by its count).
+    from surpyval._bootstrap import (
+        bca_interval,
+        jackknife_acceleration,
+        jackknife_draws,
+    )
     from surpyval.univariate.parametric import _bootstrap as boot
-    from surpyval.univariate.regression._bootstrap import bca_bounds
 
     m = _fit(W, *_lfp_data(1), lfp=True)
-    q = _boot(m.quantile_cb, [0.1], random_state=5)
-    fits = m._bootstrap_refits[(40, 5)]
-    jack = fits.jack
-    # One leave-one-out refit per distinct row, weighted by its count.
-    assert len(jack.models) == np.asarray(m.data["x"]).shape[0]
-    jv = np.array([[j.qf(0.1)] for j in jack.models])
-    a = boot.jackknife_acceleration(jv, jack.weights)
+    q = _boot(m.quantile_cb, [0.1], method="bca", random_state=5)
+    fits = m._bootstrap_refits[(40, 5)][1]
+    rs = boot.resampling(m)
+    jv, weights = jackknife_draws(rs, lambda f: [f.model.qf(0.1)])
+    assert jv.shape[0] == np.asarray(m.data["x"]).shape[0]
+    np.testing.assert_array_equal(weights, m.data["n"])
+    a = jackknife_acceleration(jv, weights)
     assert a[0] != 0
-    draws = np.array([[r.qf(0.1)] for r in fits.models])
-    expected = bca_bounds(draws, np.array([m.qf(0.1)]), a, 0.05, "two-sided")
+    draws = np.array([[f.model.qf(0.1)] for f in fits.fits])
+    expected = bca_interval(draws, [m.qf(0.1)], a, 0.05)
     np.testing.assert_allclose(q, expected)
 
 
+def test_1630_bootstrap_is_the_percentile_interval_of_the_refits():
+    from surpyval._bootstrap import percentile_interval
+
+    m = _fit(W, *_lfp_data(1), lfp=True)
+    q = _boot(m.quantile_cb, [0.1], random_state=11)
+    fits = m._bootstrap_refits[(40, 11)][1]
+    draws = np.array([[f.model.qf(0.1)] for f in fits.fits])
+    np.testing.assert_array_equal(q, percentile_interval(draws, 0.05))
+
+
 def test_286_counts_weight_the_jackknife_as_repeated_rows():
-    from surpyval.univariate.parametric import _bootstrap as boot
+    from surpyval._bootstrap import jackknife_acceleration
 
     v = np.array([[1.0], [2.0], [6.0]])
     np.testing.assert_allclose(
-        boot.jackknife_acceleration(v, np.array([2.0, 1.0, 1.0])),
-        boot.jackknife_acceleration(
+        jackknife_acceleration(v, np.array([2.0, 1.0, 1.0])),
+        jackknife_acceleration(
             np.array([[1.0], [1.0], [2.0], [6.0]]), np.ones(4)
         ),
     )
@@ -317,16 +351,9 @@ def test_286_more_refits_for_a_seed_extend_the_fewer():
         warnings.simplefilter("ignore")
         few = boot.refits(m, 10, 7)
         many = boot.refits(m, 25, 7)
+    assert few.index.size == 10
     assert few.failed == many.failed == 0
     np.testing.assert_array_equal(many.values[:10], few.values)
-
-
-def test_286_plain_and_offset_bounds_stay_percentile(offset_model):
-    from surpyval.univariate.parametric import _bootstrap as boot
-
-    _boot(offset_model.quantile_cb, [0.1], random_state=11)
-    assert offset_model._bootstrap_refits[(40, 11)].jack is None
-    assert not boot._accelerated(offset_model)
 
 
 def test_no_covariance_refusal_says_which_bounds_to_use():
@@ -366,23 +393,15 @@ def test_no_covariance_refusal_says_which_bounds_to_use():
     assert "method='lr'" not in str(refusal.value)
 
 
-def test_discrete_quantile_cb_bootstrap_refusal_says_why():
-    """quantile_cb refuses the bootstrap of a discrete fit as cb and
-    param_cb do: saying it is for continuous distributions, and what to
-    use."""
+def test_1630_a_discrete_fit_is_bootstrapped_by_case():
+    """The case bootstrap needs nothing continuous: a discrete fit's
+    quantile_cb, cb and param_cb take it (they were refused)."""
     m = surv.Poisson.fit([3, 5, 4, 6, 5, 7, 2, 5, 4, 6])
-    messages = []
-    for call in (
-        lambda: m.quantile_cb(0.5, method="bootstrap"),
-        lambda: m.cb([5], method="bootstrap"),
-        lambda: m.param_cb("mu", method="bootstrap"),
-    ):
-        with pytest.raises(ValueError) as refusal:
-            call()
-        messages.append(str(refusal.value))
-    assert len(set(messages)) == 1
-    assert "continuous distributions" in messages[0]
-    assert "method='wald' or method='lr'" in messages[0]
+    for method in ("bootstrap", "bca"):
+        lo, hi = _boot(m.param_cb, "mu", method=method, random_state=3)
+        assert lo <= m.params[0] <= hi
+        q = _boot(m.quantile_cb, 0.5, method=method, random_state=3)
+        assert q[0] <= m.qf(0.5) <= q[1]
 
 
 def test_no_covariance_refusal_of_a_weighted_fit_names_what_it_takes():
