@@ -2773,10 +2773,38 @@ interval on ``lfp_p`` closes up to 1.
    the case bootstrap's intervals, on plain fits and on limited-failure and
    zero-inflated ones, is measured by the calibration studies
    (``calibration/test_coverage_bootstrap.py`` and
-   ``calibration/test_coverage_extra_parameters.py``). The figures this page
-   quoted before were measured for the parametric bootstrap (refits to data
-   simulated from the fit, with bias-corrected and BCa intervals) that the
-   case bootstrap replaced, and do not describe it.
+   ``calibration/test_coverage_extra_parameters.py``), with the default
+   ``n_boot=200`` (10 December 2026, #1630; each figure the average of a
+   design's ``param_cb``, ``cb`` and ``quantile_cb`` cells, 200 data sets,
+   at 90% and 95%):
+
+   - Weibull: 0.861 / 0.906 with 30 units, 0.870 / 0.939 with 100 and
+     0.887 / 0.951 with 300. At 30 units four cells are outside the
+     calibration rule (the ``sf`` and the quantile at the 90% quantile,
+     0.825 at 90% and 0.870 at 95%).
+   - LogNormal: 0.832 / 0.906 with 30 units (outside the rule), 0.886 /
+     0.943 with 100 and 0.885 / 0.935 with 300.
+   - Limited-failure Weibull (100 units): 0.894 / 0.954; zero-inflated:
+     0.873 / 0.929. With ``lfp_p`` on its edge (a truth of 1), ``beta``
+     covered 0.810 / 0.890, outside the rule, and the other cells 0.855 to
+     0.955. A limited-failure LogNormal's ``sigma`` covered 0.830 / 0.885
+     (0.885 outside), and its ``cb`` and ``quantile_cb`` at the 10%
+     quantile 0.825 at 90% (outside).
+   - The plain families at 100 units (``calibration/
+     test_coverage_plain_families.py``, 300 data sets, every bound):
+     Exponential 0.907 / 0.943 complete and 0.897 / 0.943 right censored,
+     Rayleigh 0.893 / 0.940, Normal right censored 0.884 / 0.924, Weibull
+     0.868 / 0.927 (``beta`` at 90%, 0.837, just outside the rule). The
+     ``calibration/test_coverage_gamma_lognormal.py`` studies of the
+     Gamma's and LogNormal's other bounds: 0.884 to 0.909 at 90% and 0.931
+     to 0.960 at 95%.
+
+   The percentile interval runs a point or more under its level at these
+   sizes, and more at 30 units: its error in coverage shrinks as
+   ``1 / sqrt(n)`` (Hall, 1992, section 3.5). Those outside the rule are
+   recorded as such in the studies, not corrected. ``method="bca"`` on the
+   same designs is measured by the studies' ``test_bca_coverage``. A
+   ``Uniform``'s bootstrap is inconsistent at any size (above).
 
    The likelihood-ratio bounds (``method="lr"``) cost no refits and are the
    default choice where they are available. The bootstrap is the choice

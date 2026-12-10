@@ -3213,10 +3213,12 @@ refits, so ask for every time you need at once; the calls with the same
 
 A hundred refits keep the example short; use a thousand or more for a bound
 you will act on. The coverage of the case bootstrap's bounds is measured by
-the calibration studies (``calibration/test_coverage_regression.py``). The
-figures this section quoted before, on the two-stress test above, were
-measured for the parametric bootstrap (refits to data simulated from the
-fit, with a BCa interval) that the case bootstrap replaced.
+the calibration studies (``calibration/test_coverage_regression.py``): on
+the two-stress test above (46 failures on average, 200 data sets, 200
+refits each), the 90% percentile bound on the five-year reliability at use
+covered 0.890 (10 December 2026, #1630). On the same design, 1000 data
+sets (#617), the Wald bound covered 0.880 and the likelihood-ratio bound
+0.875.
 
 With 11 failures on average no bound holds. In 28% of the repetitions the
 failures all fell at stresses that leave the activation energy or the
