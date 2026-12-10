@@ -3876,12 +3876,12 @@ class Parametric(
             return _pivotal.cb_pivotal(
                 self, t, on, alpha_ci, bound, n_sim, random_state
             )
-        if self._is_exact("cb", method, bootstrap=True):
-            check_option("bound", bound, BOUNDS)
-            return self._cb_exact(t, on, alpha_ci, bound)
         if self.method != "MLE":
             raise self._no_bounds_error()
         self._refuse_probability_model("cb")
+        if self._is_exact("cb", method, bootstrap=True):
+            check_option("bound", bound, BOUNDS)
+            return self._cb_exact(t, on, alpha_ci, bound)
         # Checked up front, as param_cb does: an unrecognised value (say
         # 'both') used to fall through to the lower-bound branch and
         # return one bound as if it were what was asked for.
@@ -4084,14 +4084,6 @@ class Parametric(
             return _pivotal.quantile_cb_pivotal(
                 self, probs, alpha_ci, bound, n_sim, random_state
             )
-        if self._is_exact(
-            "quantile_cb", method, bootstrap=not self.dist.discrete
-        ):
-            from . import _exact
-
-            return _exact.bound(
-                self, lambda m: m.qf(probs), alpha_ci, bound, "quantile_cb"
-            )
         if self.dist.discrete:
             self._refuse_weighted_method(method)
             if isinstance(method, str) and method.lower() == "bootstrap":
@@ -4099,9 +4091,13 @@ class Parametric(
                 from . import _bootstrap
 
                 _bootstrap.check_resamplable(self)
+            if self._is_exact("quantile_cb", method):
+                return self._quantile_cb_exact(probs, alpha_ci, bound)
             self._is_lr("quantile_cb", method)  # checks the name
             return self._quantile_cb_discrete(probs, alpha_ci, bound, method)
         self._refuse_weighted_method(method, bootstrap=True)
+        if self._is_exact("quantile_cb", method, bootstrap=True):
+            return self._quantile_cb_exact(probs, alpha_ci, bound)
         if self._is_lr("quantile_cb", method, bootstrap=True):
             return self._lr_summary("qf", probs, alpha_ci, bound)
         if str(method or "wald").lower() == "bootstrap":
@@ -4937,16 +4933,32 @@ class Parametric(
         if _exact.offers(self):
             offered += ("exact",)
         # (the alternative an 'exact' refusal names is one this fit has)
-        exact: Any = _exact.refusal(self)
+        why = _exact.refusal(self)
+        exact: Any = why
         if self.dist.name == "Uniform":
             use = "method='lr' (a Uniform has no Wald bounds)"
-            exact = ("no closed-form (exact) interval is built for it", use)
+            exact = (why, use)
         elif self.method == "MPP" and bootstrap:
             use = "method='bootstrap' (a probability-plotting fit has no "
             use += "Wald bounds)"
-            exact = ("no closed-form (exact) interval is built for it", use)
+            exact = (why, use)
+        elif self.dist.name in _exact.FAMILIES and (
+            self.data is None or self.method != "MLE"
+        ):
+            exact = (why, "a maximum-likelihood fit to the data, fit(x)")
         return check_bound_method(
             str(self.dist.name), name, method, offered, exact=exact
+        )
+
+    def _quantile_cb_exact(
+        self, probs: npt.NDArray, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """``quantile_cb(method="exact")``: the quantile at the ends of
+        the parameter's exact interval (:mod:`._exact`)."""
+        from . import _exact
+
+        return _exact.bound(
+            self, lambda m: m.qf(probs), alpha_ci, bound, "quantile_cb"
         )
 
     def _cb_exact(

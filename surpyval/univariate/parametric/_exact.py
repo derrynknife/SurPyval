@@ -77,14 +77,20 @@ def refusal(model: Any) -> str | None:
             "or hazard ratio is a second parameter, and no closed-form "
             "(exact) interval is built with one"
         )
+    fixed = model._user_fixed_idx()
     if name == "Weibull":
-        fixed = model._user_fixed_idx()
-        if fixed != {model.param_map["beta"]}:
+        if model.param_map["beta"] not in fixed:
             return (
                 "with its shape estimated, no closed-form (exact) interval "
                 "is built for it (with the shape fixed, fit(x, "
                 "fixed={'beta': ...}), it has one)"
             )
+        fixed = fixed - {model.param_map["beta"]}
+    if fixed:
+        return (
+            "its parameter was fixed at fit time, so it is known and has "
+            "no interval to build"
+        )
     return None
 
 
@@ -171,9 +177,11 @@ def _poisson_design(model: Any, what: str) -> tuple:
 
 def _at(model: Any, params: Any) -> Any:
     """``model`` with other parameters (an end of an interval, possibly
-    the edge 0 of the Poisson mean, which ``with_params`` refuses)."""
+    the edge 0 of the Poisson mean, which ``with_params`` refuses), its
+    cached mean dropped."""
     out = copy(model)
     out.params = np.asarray(params, dtype=float)
+    vars(out).pop("_mean", None)
     return out
 
 
@@ -186,6 +194,13 @@ def ends(model: Any, alpha: float, what: str) -> tuple:
     what = f"{model.dist.name}.{what}"
     if model.dist.name == "Poisson":
         K, N = _poisson_design(model, what)
+        if K == 0 and what.endswith(("mrl_cb", "cs_cb")):
+            raise _refuse(
+                what,
+                "with no events the lower end of the mean is 0, where "
+                "every count is 0 and a function given a count above one "
+                "is not defined (only its limit is, which is not built)",
+            )
         low = chi2.ppf(alpha, 2 * K) / (2 * N) if K > 0 else 0.0
         high = chi2.ppf(1 - alpha, 2 * K + 2) / (2 * N)
         return _at(model, [low]), _at(model, [high])
