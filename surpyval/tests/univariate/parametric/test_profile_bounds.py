@@ -307,3 +307,17 @@ def test_a_last_point_on_the_edge_is_the_edge():
             coord, lambda w: 10.0, w_end, w_end, 1.0, 3.84, False
         )
     assert got == (np.inf, False)
+
+
+def test_a_side_levelling_off_to_a_limit_is_the_edge():
+    # An offset LogNormal's offset levels off on its way to -inf, where
+    # the family tends to the Normal, whose deviance is below the critical
+    # value: the deviance at that edge is the limit's, not the likelihood
+    # evaluated at -1e308, which has lost its digits and reads round-off
+    # as a crossing at -2.6e12. The offset's lower side is -inf, and with
+    # it mu's upper side is inf, with no warning.
+    model = fresh_conformance_fit("LogNormal[offset]")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb("mu", alpha_ci=1e-10, method="lr")
+    assert got.tolist() == [-np.inf, np.inf]

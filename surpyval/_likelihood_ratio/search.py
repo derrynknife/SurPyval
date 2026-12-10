@@ -269,7 +269,11 @@ class _LRPath:
             w0, w1 = self.w[order[0]], self.w[order[1]]
             if w0 != w1:
                 slope = (near - self.u[order[1]]) / (w0 - w1)
-                out.append(near + slope * (w - w0))
+                # (out of reach of a double far out: no start)
+                with np.errstate(over="ignore", invalid="ignore"):
+                    line = near + slope * (w - w0)
+                if np.all(np.isfinite(line)):
+                    out.append(line)
         return out
 
 

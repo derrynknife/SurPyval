@@ -1092,9 +1092,18 @@ class LikelihoodRatioSearches:
             # walk misreads, ``_lr_walk``: a WeibullAH's 1e-10 lower bound
             # on its shape, flat at 16.2 from 0.5 to 0.05 and 51.5 at
             # 0.001), and the crossing beyond the last point is solved.
-            value, _ = self._lr_beyond_steps(
-                coord, beyond(), reached[0], w_end, direction, crit, False
-            )
+            # Where the family knows the deviance at that edge as a limit
+            # (``_lr_edge_limit``), that is the deviance there: the
+            # likelihood evaluated at the end of the coordinate has lost
+            # its digits (an offset LogNormal's offset at -2.6e12 reads
+            # round-off as a crossing on the way to the Normal).
+            d_lim = self._lr_edge_limit(idx, direction, nll_hat)
+            if d_lim is not None and d_lim < crit:
+                value = float(coord.edge(direction))
+            else:
+                value, _ = self._lr_beyond_steps(
+                    coord, beyond(), reached[0], w_end, direction, crit, False
+                )
         elif self._lr_limit_inside(idx, crit, direction, nll_hat):
             # The walk lost the profile along the valley to a limit of the
             # family at the edge of this parameter's space, and that limit
@@ -1171,6 +1180,16 @@ class LikelihoodRatioSearches:
         if not _lr_steady(above, root, 0.0, slope):
             return edge, False
         return coord.from_u(root), True
+
+    def _lr_edge_limit(
+        self, idx: int, direction: Any, nll_hat: float
+    ) -> float | None:
+        """The profile deviance from ``nll_hat`` at the edge that side
+        ``direction`` of parameter ``idx``'s interval runs to, where the
+        family knows it as a limit (``_lr_family_limits``); ``None``
+        otherwise."""
+        nll = self._lr_family_limits().get((idx, float(np.sign(direction))))
+        return None if nll is None else float(2.0 * (nll - nll_hat))
 
     def _lr_limit_inside(
         self, idx: int, crit: float, direction: Any, nll_hat: float
