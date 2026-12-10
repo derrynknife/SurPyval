@@ -55,7 +55,9 @@ def register_adapter(
 def _load_families() -> None:
     """Import the modules that register targets and adapters."""
     import surpyval.bayes.cox  # noqa: F401
+    import surpyval.bayes.frailty  # noqa: F401
     import surpyval.bayes.regression  # noqa: F401
+    import surpyval.bayes.spline  # noqa: F401
     import surpyval.degradation.bayes  # noqa: F401
     import surpyval.recurrent.bayes  # noqa: F401
     import surpyval.recurrent.renewal.bayes  # noqa: F401
@@ -202,6 +204,11 @@ class Target:
     #: Whether a failed Laplace check points to PyMC even for three or
     #: fewer free parameters (a likelihood too slow for the grid).
     laplace_only = False
+    #: Whether the Laplace engine's draws that the exact posterior gives
+    #: no weight (those outside the model: a spline whose cumulative
+    #: hazard falls somewhere) are left out of a reweighted result, with
+    #: their number in ``diagnostics["outside_model"]``.
+    drop_weightless = False
 
     # -- the likelihood (family) -------------------------------------------
     def neg_ll(self, theta: npt.NDArray) -> float:

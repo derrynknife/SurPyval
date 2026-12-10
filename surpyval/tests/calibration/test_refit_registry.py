@@ -1965,6 +1965,44 @@ EXCLUDED: dict[str, str] = {
         "credible intervals is the calibration study "
         "calibration/test_coverage_laplace_regression.py",
     ),
+    **{
+        case: "a posterior, not a point estimate to recover: the fit is "
+        "compared with the grid engine's exact posterior on small data in "
+        f"tests/bayes/{where} and the coverage of its credible intervals "
+        "is the calibration study "
+        "calibration/test_coverage_laplace_families.py"
+        for case, where in (
+            (
+                "WeibullDistributional[bayes]",
+                "test_distributional_bayes.py::"
+                "test_small_data_against_the_grid",
+            ),
+            (
+                "WeibullZeroInflated[bayes]",
+                "test_distributional_bayes.py::"
+                "test_small_data_against_the_grid",
+            ),
+            (
+                "WeibullPromotionTimeCure[bayes]",
+                "test_distributional_bayes.py::"
+                "test_small_data_against_the_grid",
+            ),
+            (
+                "RoystonParmar[bayes]",
+                "test_royston_parmar_bayes.py::"
+                "test_small_data_against_the_grid",
+            ),
+            (
+                "RoystonParmarPH[bayes]",
+                "test_royston_parmar_bayes.py::"
+                "test_a_small_regression_against_the_grid",
+            ),
+            (
+                "WeibullFrailty[bayes]",
+                "test_frailty_bayes.py::test_small_data_against_the_grid",
+            ),
+        )
+    },
     "ParametricMultiState[truncated]": "a history of moves between "
     "states kept only where the unit reached a state by its cut-off, "
     "which a model draw does not give (no simulator of paths): recovery "

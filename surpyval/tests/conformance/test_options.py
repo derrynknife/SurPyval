@@ -96,6 +96,11 @@ NOT_SWEPT = {
     "cured fraction at one covariate row (the posterior's quantiles of "
     "MixtureCureModel.cure_probability, not a function of time); checked "
     "against the draws' own values in tests/bayes/test_mixture_cure_bayes.py",
+    "doa_cri": "a Bayesian zero-inflated fit's credible interval of the "
+    "probability of a failure at time 0 at one covariate row (the "
+    "posterior's quantiles of ZeroInflatedModel.doa_probability, not a "
+    "function of time); checked against the truth and the range in "
+    "tests/bayes/test_distributional_bayes.py",
     "next_failure_cri": "a Bayesian renewal fit's credible interval of "
     "each unit's next-failure survival function (a units-by-times "
     "matrix, from each unit's own history, not a function of the case's "
@@ -253,7 +258,11 @@ def _level(spec, alpha):
 
 def _parameters(model):
     """(names, estimates, supports) of the parameters ``param_cb`` takes."""
-    if type(model).__name__ in ("BayesianRegression", "BayesianMixtureCure"):
+    if type(model).__name__ in (
+        "BayesianRegression",
+        "BayesianMixtureCure",
+        "BayesianZeroInflated",
+    ):
         # the posterior medians of the distribution's parameters, then of
         # the coefficients
         names = list(model.parameter_names)
@@ -1483,8 +1492,22 @@ def _of_a_skewed_mean(case, spec):
     # against an 80% interval's upper end of 3.8e-6). Its ordering, levels
     # and transforms are checked by the other sweeps.
     # (a mixture-cure regression's Bayesian fit is one too)
+    # The zero-inflated, Royston-Parmar and frailty Bayesian fits are
+    # too: the maintainer's decision of 9 Dec 2026 (DECISIONS.md), a
+    # known property of a posterior mean against posterior quantiles.
+    # As found: WeibullZeroInflated[bayes], predictive sf 5.50e-5
+    # against a one-sided upper 80% bound of 2.65e-5;
+    # RoystonParmar[bayes], 0.99619 against a lower bound of 0.99655,
+    # before the first failure; WeibullFrailty[bayes], 0.00578 against
+    # 0.00501.
     return case.model_class.endswith(
-        ("BayesianRegression", "BayesianMixtureCure")
+        (
+            "BayesianRegression",
+            "BayesianMixtureCure",
+            "BayesianZeroInflated",
+            "BayesianRoystonParmar",
+            "BayesianFrailty",
+        )
     ) and (spec.method == "cri")
 
 

@@ -233,3 +233,38 @@ def test_285_cox_random_missing_covariate_and_seed():
     a, _ = model.random(4, [[0, 1], [1, 5]], random_state=3)
     b, _ = model.random(4, [[0, 1], [1, 5]], random_state=3)
     np.testing.assert_array_equal(a, b)
+
+
+def _issue_1623_data():
+    rng = np.random.default_rng(0)
+    Z = rng.normal(size=(50, 1))
+    x = rng.weibull(1.5, 50) * 10 * np.exp(-0.5 * Z[:, 0])
+    return x, Z
+
+
+def test_issue_1623_hf_is_zero_after_a_last_failure():
+    # The last observation is a failure: hf was its increment, held for
+    # ever, while Hf is flat. It is 0 strictly after the last time.
+    x, Z = _issue_1623_data()
+    m = CoxPH.fit(x, Z)
+    last, z = x.max(), [0.0]
+    t = [last + 1, 100.0]
+    np.testing.assert_array_equal(m.hf(t, z), 0.0)
+    np.testing.assert_array_equal(m.df(t, z), 0.0)
+    np.testing.assert_array_equal(m.Hf(t, z), m.Hf(last, z))
+    # At the last time itself hf is still that time's increment.
+    assert m.hf(last, z) == pytest.approx(m.h0[-1])
+    assert m.hf(last, z) > 0
+    assert m.hf(np.nextafter(last, np.inf), z) == 0.0
+    assert np.isnan(m.hf(np.nan, z))
+    # Every row, paired and on the grid.
+    rows = [[0.0], [1.0], [-1.0]]
+    np.testing.assert_array_equal(m.hf([100.0] * 3, rows), 0.0)
+    np.testing.assert_array_equal(m.hf(t, rows, grid=True), 0.0)
+
+
+def test_issue_1623_hf_is_zero_after_a_last_censoring():
+    x, Z = _issue_1623_data()
+    c = (x > 12).astype(int)
+    m = CoxPH.fit(np.minimum(x, 12), Z, c=c)
+    np.testing.assert_array_equal(m.hf([12.0, 13.0, 100.0], [0.0]), 0.0)
