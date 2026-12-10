@@ -687,7 +687,7 @@ def _warn_no_failures_at_zero(mle: Any, priors: Any, fixed: Any) -> None:
                 )
                 or "every unit"
             )
-            + f": {units[g]:g} units"
+            + f": {units[g]:g} unit{'' if units[g] == 1 else 's'}"
             for g in empty
         )
         warnings.warn(

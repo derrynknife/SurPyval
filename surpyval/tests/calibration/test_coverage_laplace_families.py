@@ -301,8 +301,13 @@ _RECORDED_COVER = {
 
 
 def _no_worse(name, k, v):
-    """An excused cell is no further from the level than recorded."""
+    """An excused cell is on the same side of the level as recorded,
+    and no further from it."""
     was = _RECORDED_COVER[(name, k)]
+    assert np.sign(v - LEVEL) == np.sign(was - LEVEL), (
+        f"{name}: {k}'s 90% coverage is {v:.3f}, on the other side of "
+        f"{LEVEL} from the {was:.3f} recorded"
+    )
     assert abs(v - LEVEL) <= abs(was - LEVEL) + 1e-12, (
         f"{name}: {k}'s 90% coverage is {v:.3f}, further from {LEVEL} "
         f"than the {was:.3f} recorded"
@@ -710,6 +715,9 @@ def test_the_edge_expected_failures_cover_their_cells_only(monkeypatch):
     worse = dict(as_found, **{"P(failed at 0) at z = 1": 0.97})
     with pytest.raises(AssertionError, match="further from 0.9"):
         _check_edge(name, worse, 0, refused)
+    flipped = dict(as_found, **{"P(failed at 0) at z = 1": 0.846})
+    with pytest.raises(AssertionError, match="other side of 0.9"):
+        _check_edge(name, flipped, 0, refused)
     with pytest.raises(AssertionError, match="P\\(failed at 0\\)"):
         _check_edge("WeibullPromotionTimeCure", as_found, 0, refused)
 

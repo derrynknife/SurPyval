@@ -41,7 +41,8 @@ v0.33 (unreleased)
     ``doa_probability`` and ``doa_cri``, and the fit warns where a group
     of ``f0``'s covariates has no failure at time 0 (or a covariate
     separates those failures from the rest), since the posterior there
-    is the prior's;
+    is the prior's, unless the ``f0`` coefficients are given priors or
+    are fixed;
   - the Royston-Parmar spline models: ``RoystonParmar.fit_bayes``
     (result ``surpyval.bayes.spline.BayesianRoystonParmar``) and
     ``RoystonParmarPH`` / ``RoystonParmarPO.fit_bayes``, a flexible
