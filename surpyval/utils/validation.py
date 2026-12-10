@@ -16,6 +16,7 @@ import numpy.typing as npt
 
 from surpyval.utils.covariates import finite_covariate_mask
 from surpyval.utils.data_formats import resolve_cr_censoring, xcnt_handler
+from surpyval.utils.shapes import numeric_array
 
 FG_BASELINE_OPTIONS = ["Nelson-Aalen", "Kaplan-Meier"]
 
@@ -379,18 +380,21 @@ def check_alpha_ci(alpha_ci: Any, note: str | None = None) -> None:
         )
 
 
-def unknown_cause_error(cause: Any, causes: Any) -> ValueError:
+def unknown_cause_error(
+    cause: Any, causes: Any, name: str = "event"
+) -> ValueError:
     """The one refusal of a cause (event type) a competing-risks model or
-    its data does not have.
+    its data does not have; ``name`` is the argument it was given as.
 
     Examples
     --------
     >>> from surpyval.utils.validation import unknown_cause_error
     >>> unknown_cause_error("c", ["a", "b"])
-    ValueError("Unknown cause 'c'; the causes are ['a', 'b']")
-    """
+    ValueError("Unknown cause 'c'; the causes are ['a', 'b']. Give 'event' one of them.")
+    """  # noqa: E501
     return ValueError(
-        f"Unknown cause {cause!r}; the causes are {list(causes)}"
+        f"Unknown cause {cause!r}; the causes are {list(causes)}. Give "
+        f"{name!r} one of them."
     )
 
 
@@ -531,8 +535,8 @@ def late_entry(x: Any, tl: Any) -> bool:
     """
     if tl is None:
         return False
-    x_arr = np.asarray(x, dtype=float)
-    tl_arr = np.asarray(tl, dtype=float)
+    x_arr = numeric_array(x, "x")
+    tl_arr = numeric_array(tl, "tl")
     return bool(x_arr.size and np.any(tl_arr >= np.nanmin(x_arr)))
 
 
@@ -815,7 +819,7 @@ def validate_cr_inputs(
     # so as to put it out of order of the event array, e.
     # A missing event (None / NaN) marks a censored observation; if c is not
     # given it is derived from the events.
-    e, c = resolve_cr_censoring(e, c)
+    e, c = resolve_cr_censoring(e, c, x)
     x, c, n, _ = xcnt_handler(x, c, n, group_and_sort=False)
 
     e = np.array(e)

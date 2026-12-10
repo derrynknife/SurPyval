@@ -5323,6 +5323,41 @@ def _nonparametric_bounds(case):
     out.append(
         Bound("rmst", kind="summary", sides=False, query=((6.0,), (12.0,)))
     )
+    if case.name != "Turnbull":
+        # The empirical-likelihood bounds (#1638). Turnbull's is for
+        # current-status data alone, and this fixture is not that: it
+        # refuses, naming bootstrap_cb.
+        for interp in ("step", "linear"):
+            out.append(
+                Bound(
+                    "cb",
+                    on=_ON_SURVIVAL,
+                    kwargs={"method": "lr", "interp": interp},
+                    nan_ok=True,
+                    label=f"cb[lr,{interp}]",
+                )
+            )
+        out.append(
+            Bound(
+                "quantile_cb",
+                point="qf",
+                kwargs={"method": "lr"},
+                sides=False,
+                nan_ok=True,
+                label="quantile_cb[lr]",
+            )
+        )
+        out.append(
+            Bound(
+                "median_cb",
+                kind="summary",
+                query=((),),
+                kwargs={"method": "lr"},
+                wald=False,
+                nan_ok=True,
+                label="median_cb[lr]",
+            )
+        )
     return tuple(out)
 
 
@@ -5765,10 +5800,9 @@ def _bounds(case):
             ),
         ),
         # Fine-Gray's cumulative incidence: the case bootstrap
-        # (percentiles), and on an unstratified, unclustered fit the
-        # delta method on log Lambda(t | Z); the likelihood-ratio bound
-        # refuses, saying why (and the Wald bound on the stratified and
-        # clustered fits).
+        # (percentiles), and on the FineGray cases below the delta
+        # method on log Lambda(t | Z); the likelihood-ratio bound
+        # refuses, saying why.
         "FineGrayModel": (
             Bound(
                 "cb",
@@ -5791,6 +5825,25 @@ def _bounds(case):
                 label="cb[wald]",
             ),
         ),
+        # ... stratified and clustered, the same two (Zhou et al. 2011,
+        # 2012) ...
+        **{
+            name: (
+                Bound(
+                    "cb",
+                    on=("cif", "sf"),
+                    kwargs={"n_boot": 40, "random_state": 0},
+                    wald=False,
+                ),
+                Bound(
+                    "cb",
+                    on=("cif", "sf"),
+                    kwargs={"method": "wald"},
+                    label="cb[wald]",
+                ),
+            )
+            for name in ("FineGray[strata]", "FineGray[cluster]")
+        },
         # ... and with delayed entry, the same two (the Wald bound with
         # the term for the estimated entry distribution).
         "FineGray[tl]": (
@@ -6239,12 +6292,20 @@ def _bounds(case):
         # test_options.NOT_SWEPT)
         return (_PARAM_CB,)
     if cls == "BuckleyJamesModel":
+        # The percentile bootstrap (the default) and Buckley and James's
+        # (1979) Wald bound.
         return (
             Bound(
                 "param_cb",
                 kind="coef",
                 kwargs=_BOOT,
                 wald=False,
+            ),
+            Bound(
+                "param_cb",
+                kind="coef",
+                kwargs={"method": "wald"},
+                label="param_cb[wald]",
             ),
         )
 

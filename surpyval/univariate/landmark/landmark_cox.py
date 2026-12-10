@@ -17,6 +17,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
@@ -785,7 +786,7 @@ class LandmarkCox(SerialisableMixin):
         the design rows, the clipped times, the query's shape, the
         stratum and ``s``."""
         s, stratum = self._check_s(s)
-        x_arr = np.asarray(x, dtype=float)
+        x_arr = numeric_array(x, "x")
         shape = x_arr.shape
         t = x_arr.ravel()
         if t.size == 0:

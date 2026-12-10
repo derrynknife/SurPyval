@@ -31,17 +31,8 @@ from typing import Any
 import numpy as onp
 import numpy.typing as npt
 
+from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
 from surpyval.utils.no_maximum import warn_bootstrap_refits
-from surpyval.utils.rng import as_generator
-from surpyval.utils.warnings import ignoring_warnings
-
-#: What a refit that raises is counted as failing with.
-REFIT_ERRORS = (
-    ValueError,
-    RuntimeError,
-    ArithmeticError,
-    onp.linalg.LinAlgError,
-)
 
 _ADVICE = (
     "treat the bounds as rough, or fit a family the resamples have a "
@@ -114,23 +105,17 @@ def refits(model: Any, n_boot: int, random_state: Any) -> Refits:
 
     check_resampled(model)
     data = model.data
-    rng = as_generator(random_state)
-    counts = onp.asarray(data.n, dtype=float)
-    total = int(round(counts.sum()))
-    share = counts / counts.sum()
     specs = list(model._margin_specs or model.margins)
     # The search starts from the estimate, where it is inside the space.
     inside = (
         not model._parameter_layout().on_bound()[: model.params.size].any()
     )
     init = model.params if inside and model.params.size else None
-    models = []
-    finite = []
-    no_maximum = unverified = failed = 0
-    for _ in range(n_boot):
-        drawn = rng.multinomial(total, share)
+
+    def refit(resample: Resample) -> Any:
+        drawn = resample.counts
         keep = drawn > 0
-        resample = MultivariateSurpyvalData(
+        sample = MultivariateSurpyvalData(
             data.x[keep],
             c=data.c[keep],
             n=drawn[keep],
@@ -138,26 +123,21 @@ def refits(model: Any, n_boot: int, random_state: Any) -> Refits:
             xl=data.xl[keep],
             xr=data.xr[keep],
         )
-        try:
-            with ignoring_warnings():
-                fit = model.copula.fit(
-                    resample, margins=specs, how=model.method, init=init
-                )
-        except REFIT_ERRORS:
-            failed += 1
-            continue
+        fit = model.copula.fit(
+            sample, margins=specs, how=model.method, init=init
+        )
         if not onp.all(onp.isfinite(fit.params)):
-            failed += 1
-            continue
-        no_maximum += fit.maximum == "no finite maximum"
-        unverified += fit.maximum == "unverified"
-        finite.append(fit.maximum != "no finite maximum")
-        models.append(fit)
+            raise ValueError("the refit's parameters are not finite")
+        return fit
+
+    rs = Resampling(onp.asarray(data.n), refit, multinomial=True)
+    fits = bootstrap_draws(rs, None, n_boot, random_state)
+    finite = [fit.maximum != "no finite maximum" for fit in fits.fits]
     return Refits(
-        models,
+        fits.fits,
         onp.asarray(finite, dtype=bool),
-        n_boot,
-        int(no_maximum),
-        int(unverified),
-        failed,
+        fits.n_boot,
+        fits.no_maximum,
+        fits.unverified,
+        fits.failed + fits.no_estimate,
     )

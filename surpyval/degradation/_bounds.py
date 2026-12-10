@@ -31,11 +31,13 @@ Two ways to fix this are provided:
   the first-order approximation is weakest.
 """
 
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
+from surpyval._bootstrap import Refits, Resample, Resampling, bootstrap_draws
 from surpyval.utils.linalg import (
     cb_link,
 )
@@ -46,9 +48,7 @@ from surpyval.utils.linalg import (
     scale_free_hessian,
     sf_link_bound,
 )
-from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import covariate_rows
-from surpyval.utils.warnings import ignoring_warnings
 
 from ._clock import StressClock, stress_row
 from .step_stress import path_time_derivative
@@ -635,10 +635,7 @@ def bootstrap_cb(
     from surpyval.univariate.parametric.parametric import Parametric
     from surpyval.utils.refits import DEGRADATION_REFIT
 
-    from ._maximum import RefitTally
-
     x = np.atleast_1d(np.asarray(x, dtype=float))
-    rng = as_generator(random_state)
     method_name = _on_method(on)
     # A missing time or stress makes the model's own curve nan there: the
     # bound is nan at those points, and only the others must be finite
@@ -676,21 +673,20 @@ def bootstrap_cb(
         ),
     }
     token = DEGRADATION_REFIT.set(refit)
-    tally = RefitTally()
     try:
-        curves = _bootstrap_curves(
+        fits = _bootstrap_curves(
             model,
             x,
             Z,
             method_name,
             missing,
             n_boot,
-            rng,
+            random_state,
             clock_kwargs,
-            tally,
         )
     finally:
         DEGRADATION_REFIT.reset(token)
+    curves = fits.values
     if len(curves) < 2:
         detail = (
             " (a resample may not span enough stress levels to identify "
@@ -707,8 +703,7 @@ def bootstrap_cb(
             "The degradation bootstrap produced too few successful refits "
             "to form a confidence bound" + detail + "."
         )
-    tally.warn(
-        n_boot,
+    fits.warn(
         advice="treat the bounds as rough; more units, or units followed "
         "closer to the threshold, would settle them",
     )
@@ -722,36 +717,47 @@ def _bootstrap_curves(
     method_name: str,
     missing: npt.NDArray,
     n_boot: int,
-    rng: Any,
+    random_state: Any,
     clock_kwargs: dict,
-    tally: Any,
-) -> list:
-    """The curves of ``bootstrap_cb``'s refits: ``n_boot`` resamples of
-    ``model``'s units, each refitted and its ``method_name`` curve taken at
-    ``x`` (and ``Z``), those not finite where the model's own is dropped.
-    ``tally`` (a ``RefitTally``, updated in place) counts the refits
-    kept, by the maximum their life fit reached, and the resamples whose
-    life fit has no maximum at all (left out)."""
+) -> Refits:
+    """The refits of ``bootstrap_cb``: ``n_boot`` resamples of ``model``'s
+    units, each refitted and its ``method_name`` curve taken at ``x`` (and
+    ``Z``); one not finite where the model's own is is left out, and one
+    whose life fit has no finite maximum is kept and counted (the life
+    fit's ``maximum``)."""
     from .degradation_analysis import DegradationAnalysis
 
-    def refit(
-        xs: npt.NDArray,
-        ys: npt.NDArray,
-        ids: npt.NDArray,
-        Zs: Any,
-        censored: dict,
-    ) -> "tuple[npt.NDArray, Any] | None":
-        # The resample's curve and what its life fit reached, or None
-        # where the curve is not finite where the model's own is.
+    n_units = len(model.units)
+    clock = bool(clock_kwargs)
+    # a unit given as censored stays so in every resample it is drawn in,
+    # at the time it was given as running at (None: its last reading)
+    marked = set(model.censored_units or ())
+    running_at = model.censored_at or {}
+
+    def refit(resample: Resample) -> SimpleNamespace:
+        xs, ys, ids, Zs = [], [], [], []
+        censored: dict = {}
+        for new_id, idx in enumerate(resample.drawn):
+            if model.units[idx] in marked:
+                censored[new_id] = running_at.get(model.units[idx])
+            mask = model.i == model.units[idx]
+            n_meas = int(mask.sum())
+            xs.append(model.x[mask])
+            ys.append(model.y[mask])
+            ids.append(np.full(n_meas, new_id))
+            if clock:
+                Zs.append(model.Z[mask])
+            elif Z is not None:
+                Zs.append(np.tile(model.Z[idx], (n_meas, 1)))
         m = DegradationAnalysis.fit(
-            xs,
-            ys,
-            ids,
+            np.concatenate(xs),
+            np.concatenate(ys),
+            np.concatenate(ids),
             threshold=model.threshold,
             path=model.path_model,
             distribution=model._distribution,
             how=model._how,
-            Z=Zs,
+            Z=None if Z is None else np.concatenate(Zs),
             running=model.running,
             censored_units=censored or None,
             **clock_kwargs,
@@ -761,49 +767,17 @@ def _bootstrap_curves(
             curve_fn(x) if Z is None else curve_fn(x, Z), dtype=float
         )
         if not np.isfinite(curve[~missing]).all():
-            return None
-        reached = getattr(m.life_model, "maximum", None)
-        return np.where(missing, np.nan, curve), reached
+            raise ValueError("the refit's curve is not finite")
+        return SimpleNamespace(
+            curve=np.where(missing, np.nan, curve),
+            maximum=getattr(m.life_model, "maximum", None),
+        )
 
-    n_units = len(model.units)
-    clock = bool(clock_kwargs)
-    # a unit given as censored stays so in every resample it is drawn in,
-    # at the time it was given as running at (None: its last reading)
-    marked = set(model.censored_units or ())
-    running_at = model.censored_at or {}
-    curves = []
-    # Each resampled fit may emit the usual small-sample path-covariance
-    # warnings; silence them here so a single bootstrap call does not surface
-    # hundreds of duplicates.
-    with ignoring_warnings():
-        for _ in range(n_boot):
-            picks = rng.choice(n_units, size=n_units)
-            xs, ys, ids, Zs = [], [], [], []
-            censored: dict = {}
-            for new_id, idx in enumerate(picks):
-                if model.units[idx] in marked:
-                    censored[new_id] = running_at.get(model.units[idx])
-                mask = model.i == model.units[idx]
-                n_meas = int(mask.sum())
-                xs.append(model.x[mask])
-                ys.append(model.y[mask])
-                ids.append(np.full(n_meas, new_id))
-                if clock:
-                    Zs.append(model.Z[mask])
-                elif Z is not None:
-                    Zs.append(np.tile(model.Z[idx], (n_meas, 1)))
-            found = tally.refit(
-                refit,
-                np.concatenate(xs),
-                np.concatenate(ys),
-                np.concatenate(ids),
-                None if Z is None else np.concatenate(Zs),
-                censored,
-            )
-            if found is not None:
-                curves.append(found[0])
-                tally.keep(found[1])
-    return curves
+    # Any failure of the two-stage pipeline leaves the resample out.
+    rs = Resampling(
+        np.ones(n_units), refit, units=np.arange(n_units), errors=(Exception,)
+    )
+    return bootstrap_draws(rs, lambda f: f.curve, n_boot, random_state)
 
 
 def _on_method(on: str) -> str:

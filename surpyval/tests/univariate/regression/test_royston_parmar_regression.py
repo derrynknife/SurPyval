@@ -365,6 +365,22 @@ def test_given_knots_take_precedence_over_df():
         np.testing.assert_array_equal(model.params, plain.params)
 
 
+def test_issue_1602_royston_parmar_regression_checks_x_and_Z():
+    # An infinite exact time gave nan knots, refused as though the knots
+    # had been given; a Z of the wrong length was numpy's "cannot reshape
+    # array".
+    import surpyval as sp
+
+    x = np.linspace(1.0, 12.0, 12)
+    Z = np.linspace(-1.0, 1.0, 12)[:, None]
+    bad = x.copy()
+    bad[3] = np.inf
+    with pytest.raises(ValueError, match="must be finite in 'x'"):
+        sp.RoystonParmarPH.fit(bad, Z)
+    with pytest.raises(ValueError, match="'Z' must have one row"):
+        sp.RoystonParmarPH.fit(x, Z[:-1])
+
+
 def test_the_baselines_log_ff_where_the_cumulative_hazard_underflows():
     """Where ``exp(eta)`` is too small for a double, ``log F`` is
     ``eta``; the formula gave ``log(0) = -inf`` there. A proportional

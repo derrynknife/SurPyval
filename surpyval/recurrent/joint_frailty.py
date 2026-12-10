@@ -80,7 +80,7 @@ from surpyval.utils.recurrent_data import (
     notes_text,
 )
 from surpyval.utils.rng import as_generator
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     check_bound_method,
@@ -447,7 +447,7 @@ def _checked_rows(
     x: Any, i: Any, c: Any, terminal: Any
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
     """``x``, ``i`` and ``c`` as arrays, checked."""
-    x = np.asarray(x, dtype=float).reshape(-1)
+    x = numeric_array(x, "x").reshape(-1)
     n = x.size
     if n == 0:
         raise ValueError(

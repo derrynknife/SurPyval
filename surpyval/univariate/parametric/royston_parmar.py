@@ -1026,7 +1026,14 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
 
         if np.any(data.x_min <= 0):
             raise ValueError(
-                "Royston-Parmar requires strictly positive times."
+                "Royston-Parmar requires strictly positive times in 'x'."
+            )
+        if not np.isfinite(data.x_o).all():
+            # (it ended "failed to find a finite likelihood")
+            raise ValueError(
+                "Exactly observed values (c=0) must be finite in 'x'; an item "
+                "that had not failed by the end of observation is right "
+                "censored (c=1)."
             )
 
         # Per-type times and weights.
