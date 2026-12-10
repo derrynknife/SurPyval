@@ -2814,7 +2814,7 @@ class FineGrayModel(
         (``on="sf"``), at times ``x`` for the covariates ``Z`` (as
         :meth:`cif` takes them).
 
-        ``method="bootstrap"`` (the default, and the only one): the
+        ``method="bootstrap"`` (the default): the
         percentile interval of the cumulative incidence over ``n_boot``
         case-bootstrap refits. The units are resampled with replacement
         (a row counted ``n`` is ``n`` units; a fit with ``cluster`` draws
