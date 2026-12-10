@@ -2790,8 +2790,9 @@ interval on ``lfp_p`` closes up to 1.
      0.955. A limited-failure LogNormal's ``sigma`` covered 0.830 / 0.885
      (0.885 outside), and its ``cb`` and ``quantile_cb`` at the 10%
      quantile 0.825 at 90% (outside).
-   - The plain families at 100 units (``calibration/
-     test_coverage_plain_families.py``, 300 data sets, every bound):
+   - The plain families at 100 units
+     (``calibration/test_coverage_plain_families.py``, 300 data sets,
+     every bound):
      Exponential 0.907 / 0.943 complete and 0.897 / 0.943 right censored,
      Rayleigh 0.893 / 0.940, Normal right censored 0.884 / 0.924, Weibull
      0.868 / 0.927 (``beta`` at 90%, 0.837, just outside the rule). The
