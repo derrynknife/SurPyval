@@ -81,6 +81,7 @@ from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
     keeps_query_shape,
+    numeric_array,
 )
 from surpyval.utils.validation import (
     BOUNDS,
@@ -99,6 +100,7 @@ from .._summary import coefficient_names, coefficient_repr, coefficient_table
 from ..life_at import draws_by_quantile
 from ..regression_data import (
     LinearPredictorMixin,
+    check_covariate_width,
     restore_covariate_meta,
     serialise_covariate_meta,
 )
@@ -118,6 +120,11 @@ PROFILE_STEP = 1.0
 PROFILE_TOL = 1e-9
 COVARIANCE_METHODS = ("profile", "bootstrap")
 MASKED = ("refuse", "include")
+#: What each value of ``masked`` does, for its refusal.
+MASKED_NOTE = (
+    "'refuse' (the default) refuses a failure with no cause; 'include' "
+    "counts it as a failure from some cause in its window."
+)
 #: What ``estimator`` says for each of ``CoxPH``'s routes (as
 #: ``CompetingRisks`` says "Aalen-Johansen" or "NPMLE").
 NPMLE = "NPMLE"
@@ -253,18 +260,12 @@ def parse(
     from surpyval.univariate.competing_risks.labels import ordered_labels
     from surpyval.utils.data_formats import missing_events
 
-    if masked not in MASKED:
-        raise ValueError(
-            f"masked must be one of {list(MASKED)}; got {masked!r}. "
-            "'refuse' (the default) refuses a failure with no cause; "
-            "'include' counts it as a failure from some cause in its "
-            "window."
-        )
+    check_option("masked", masked, MASKED, MASKED_NOTE)
     x = two_columns(x)
     if c is not None and x is not None and np.ndim(x) == 2:
         # A right-censored row may be written [xl, inf] and a left-censored
         # one [-inf, xr]: read as the time alone, as the handler wants it.
-        x = np.array(x, dtype=float)
+        x = numeric_array(x, "x").copy()
         flags = np.asarray(c)
         if flags.shape == (x.shape[0],):
             x[flags == 1, 1] = x[flags == 1, 0]
@@ -845,6 +846,14 @@ class CoxNPMLEModel(
         )
         return mass, S, H
 
+    def _covariate_rows(self, Z: Any) -> npt.NDArray:
+        """``Z`` as rows of the model's covariates; a ``Z`` of another
+        width is refused (numpy's broadcast error otherwise)."""
+        p = np.shape(self.betas)[1]
+        prepared = self._prepare_Z(Z)
+        check_covariate_width(prepared, coefficient_names(self, p))
+        return covariate_rows(prepared, p)
+
     def _evaluate(
         self,
         what: str,
@@ -854,11 +863,10 @@ class CoxNPMLEModel(
         grid: bool,
     ) -> npt.NDArray:
         x_arr = np.atleast_1d(np.asarray(x, dtype=float)).ravel()
-        p = np.shape(self.betas)[1]
         if grid:
-            rows = covariate_rows(self._prepare_Z(Z), p)
+            rows = self._covariate_rows(Z)
         else:
-            rows = covariate_rows(self._prepare_Z(Z), p)
+            rows = self._covariate_rows(Z)
             if rows.shape[0] not in (1, x_arr.size):
                 check_paired_rows(x_arr.size, rows.shape[0])
         uniq, which = unique_rows(rows)
@@ -1091,7 +1099,7 @@ class CoxNPMLEModel(
         >>> model.qf(0.5, [[0], [1]])
         array([5., 5.])
         """
-        rows = covariate_rows(self._prepare_Z(Z), np.shape(self.betas)[1])
+        rows = self._covariate_rows(Z)
         u, rows, shape = paired_probabilities(p, rows, grid)
         uniq, which = unique_rows(rows)
         times = self.x
@@ -1120,7 +1128,7 @@ class CoxNPMLEModel(
         >>> draws
         array([5., 2., 5., 2.])
         """
-        rows = covariate_rows(self._prepare_Z(Z), np.shape(self.betas)[1])
+        rows = self._covariate_rows(Z)
         return draws_by_quantile(self, size, rows, random_state)
 
     def phi(self, Z: Any, event: Any = None) -> npt.NDArray:

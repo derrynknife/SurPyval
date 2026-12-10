@@ -296,6 +296,17 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- The conventions (:doc:`Conventions`, :doc:`Data Model`) say where a
+  count ``n`` of 0 is allowed: where a fitter documents it, as the count
+  of an outcome seen no times (``Bernoulli``, ``FixedEventProbability``,
+  ``DiscreteTimeRegression``, the panel-count models, and a
+  recurrent-event fit's interval or left-censored count rows when the
+  units ``i`` are given), as those fits already took it. Elsewhere a count is a whole number of at least 1.
+- ``PanelCountMCF`` and ``PanelCountRegression`` refuse a fractional
+  count ``n`` (``n=[1.5, 2, 1, 1]``), naming ``n``: it is the number of
+  events found at an inspection, a count, not a weight. It was fitted by
+  the working Poisson likelihood. A count of 0 stays valid (#1614).
+
 - The case bootstraps (the units drawn with replacement and the model
   refitted) share one engine, ``surpyval._bootstrap``: Fine-Gray, the
   multi-state Cox model, the interval-censored Cox models and competing
@@ -387,6 +398,41 @@ v0.33 (unreleased)
   now names ``FineGray.fit(..., tl=)`` with the groups as covariates,
   beside the cause-specific log-rank test.
 
+- Invalid input is refused by name for every model the conformance
+  suite registers (design principle 2): a ``ValueError`` whose message
+  names the argument at fault. The refusals that named none now do:
+
+  - the shared data checks: a count of 0 or less (``'n'``, with the
+    number of rows), a censoring code that does not exist (``'c'``,
+    with the codes found), a left truncation time at or after its row's
+    time (``'tl'`` and ``'x'``), a right truncation time before it
+    (``'tr'`` and ``'x'``), ``tl >= tr``, an interval with both ends
+    infinite, and an interval row not flagged ``c=2``;
+  - a time outside a distribution's support ("observed values ('x')
+    must lie ...") and an infinite exactly observed time ("must be
+    finite in 'x'");
+  - an unknown cause: ``Unknown cause 'c'; the causes are ['a', 'b'].
+    Give 'event' one of them.`` (``'cause'`` for the metrics, whose
+    argument it is);
+  - causes ``e`` shorter than ``x``, refused as ``'e'``: it was
+    ``'c' must be the same length as 'x'``, a flag derived from ``e``
+    and never given (``CompetingRisks``, ``FineGray``,
+    ``CompetingRisksProportionalHazards``,
+    ``ParametricCompetingRisks``, the competing-risks trees and
+    forest);
+  - a recurrent item whose rows give different ``tl`` or ``tr``, or
+    with events before its observation began (``'x'``, ``'tl'``);
+  - a joint model's item refusals, which were in the item record's
+    words (``left_truncation``, ``'observed' must be finite``): the fit
+    adds which of ``x``, ``c``, ``tl``, ``tr`` and ``markers`` each is;
+  - ``GeneralizedRenewal.fit(kijima=)`` (it named ``kijima_type``), a
+    second clock ``x2`` of another length, a panel model's
+    ``exact_entry`` naming no state, right truncation without units in
+    a parametric multi-state fit (``'tr'``), an interval the wrong way
+    round in one (``'x'``), a time below 0 in a zero-inflated
+    regression (``'x'``), a missing covariate in landmark data
+    (``'Z'``), and Dabrowska points of the wrong width (``'x'``).
+
 **Fixed.**
 
 - ``IntervalCoxPH``'s ``hf`` and ``df``, and those of ``CoxPH.fit`` on
@@ -455,6 +501,75 @@ v0.33 (unreleased)
   limited-failure model and by ``cs_cb`` where no bound is searched
   for; each returned its bounds (infinite, or the estimate) without
   reading it.
+
+- Invalid input that raised another exception, or numpy's own message,
+  is a ``ValueError`` naming the argument:
+
+  - a query that is not numbers. Text in an object array was a
+    ``TypeError`` ("unsupported operand type(s) for -: 'str' and
+    'float'") from a parametric model's ``sf``, ``ff``, ``df``, ``hf``
+    and ``Hf``, and numpy's "could not convert string to float: 'a'"
+    from every other model function; it is ``'x' must be numbers (or
+    strings of numbers)`` (``'p'`` for ``qf``);
+  - times that are not numbers at a fit, numpy's "could not convert
+    string to float" from the copulas, the multi-state, panel and joint
+    models, the degradation fits (``x`` and ``y``), ``CoxPH`` and
+    ``CompetingRisks`` with interval rows, the panel-count models,
+    ``DiscreteTimeRegression``, ``JelinskiMoranda``,
+    ``LittlewoodVerrall`` and ``JointFrailty``; ``Binomial.fit`` raised
+    a ``TypeError``;
+  - covariates of the wrong width, or rows that pair with no time, in
+    the predictions of ``CoxPH`` fitted to interval rows,
+    ``CompetingRisksProportionalHazards`` and the proportional
+    intensity models (numpy's matmul and broadcast errors), and text
+    covariates in the proportional intensity models' predictions (a
+    ``TypeError``);
+  - ``CoxPH.fit(strata=)`` with ``c``, ``n`` or ``tl`` of the wrong
+    length (an ``IndexError``); a regression fit with covariates and no
+    rows, a ``RoystonParmar`` regression with ``Z`` of the wrong
+    length (numpy's "cannot reshape array"); ``c`` of the wrong length
+    in a recurrent fit with event types (numpy's broadcast error);
+  - an infinite exactly observed time: ``Beta4`` (an ``IndexError``),
+    ``Uniform`` ("fit produced non-finite parameters"),
+    ``RoystonParmar`` and its regressions ("failed to find a finite
+    likelihood", "``knots`` must be finite");
+  - a fractional count in the two-clock fits (``WeibullEquivalence``
+    and the rest), which ended "could not be fitted to the combined
+    ages at any k".
+
+- Invalid input that was fitted is refused:
+
+  - a fractional count ``n`` in the multi-state fits and the joint
+    models (1.5 rows were fitted; ``n`` is a count, not a weight);
+  - ``Bernoulli.fit`` and ``FixedEventProbability.fit`` with no
+    outcomes (``p`` was ``nan``) or a negative or fractional count (it
+    was summed into ``p``); a count of 0 for an outcome seen no times
+    is still taken;
+  - an infinite exactly observed time in ``Dabrowska.fit`` and in
+    ``landmark`` data (``LandmarkCox``);
+  - an option value no fit takes, where the data did not use the
+    option: ``turnbull_estimator`` and ``turnbull_algorithm`` on
+    ``KaplanMeier``, ``NelsonAalen`` and ``FlemingHarrington``;
+    ``turnbull_estimator`` on a probability-plot fit
+    (``how="MPP"``); ``CoxPH``'s ``masked`` (exact and right-censored
+    data) and ``tie_method`` (interval-censored data);
+    ``CompetingRisksProportionalHazards``' ``tie_method`` with
+    ``model="Fine-Gray"``; ``CompetingRisks``' ``how`` with windowed
+    rows; the independence copula's ``how``.
+
+- ``Binomial.fit`` with an infinite count no longer lets numpy's
+  "invalid value encountered in remainder" out before its refusal.
+- ``Bernoulli.fit`` and ``FixedEventProbability.fit`` with the counts
+  as a column (``n=[[2], [3]]``, as every other fit takes them) gave
+  ``p = 1``, the counts broadcast against the outcomes; they now give
+  the estimate of the same counts as a list (0.4 there).
+- A distribution's own functions (``Weibull.sf(x, alpha, beta)`` and the
+  rest) with strings of numbers in an object array raised a
+  ``TypeError`` ("unsupported operand type(s) for /"); they evaluate the
+  numbers, as the fitted model's functions do.
+- ``CoxPH.fit(..., strata=)`` with a scalar ``c``, ``n`` or ``tl``
+  (``n=1``, ``tl=0``) raised a bare ``IndexError``; a scalar is taken
+  for every row, as without strata.
 
 **Documentation.**
 

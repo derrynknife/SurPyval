@@ -55,7 +55,7 @@ from surpyval.utils.no_maximum import (
     warn_no_maximum,
     warn_unverified,
 )
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
@@ -195,7 +195,11 @@ def _check_exact_entry(exact_entry: Any, tm: TransitionMatrix) -> tuple:
         exact_entry = [exact_entry]
     out = []
     for st in exact_entry:
-        tm.index(st)
+        if st not in tm.states:
+            raise ValueError(
+                f"'exact_entry' names {st!r}, which is not a state; the "
+                f"states are {list(tm.states)!r}."
+            )
         if st not in tm.absorbing:
             raise ValueError(
                 f"'exact_entry' names {st!r}, which is not an absorbing "
@@ -244,7 +248,7 @@ def _check_panel(
     import pandas as pd
 
     tm = _transition_matrix(transitions)
-    x = np.asarray(x, dtype=float)
+    x = numeric_array(x, "x")
     if x.ndim != 1:
         raise ValueError(
             "'x' must be one time per row (1-D): the time each state was "
@@ -2657,7 +2661,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         """
         from surpyval.multistate.regression import _covariates
 
-        x_arr = np.asarray(x, dtype=float)
+        x_arr = numeric_array(x, "x")
         if Z is None:
             raise ValueError(
                 "Z is needed; without covariates use PanelMultiState."

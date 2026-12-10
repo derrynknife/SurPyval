@@ -459,3 +459,14 @@ def test_gray_refusals():
         gray_test(x, e, group, event="a", tl=np.full(40, 0.5))
     with pytest.raises(ValueError, match="masked"):
         gray_test(x, e, group, event="a", masked="yes")
+
+
+def test_issue_1602_how_is_checked_for_windowed_rows_too():
+    # The NPMLE of windowed rows has no baseline option, and ignored an
+    # unknown one.
+    from surpyval.univariate.competing_risks import CompetingRisks
+
+    x = [[0, 2], [0, 2], [2, 4], [2, 4], [4, np.inf], [4, np.inf]]
+    e = ["a", "b", "a", "b", None, None]
+    with pytest.raises(ValueError, match="'how' must be one of"):
+        CompetingRisks.fit(x, e, how="nope")

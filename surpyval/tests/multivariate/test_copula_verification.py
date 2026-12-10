@@ -179,7 +179,7 @@ def _bad_series(X):
         "NaN": ({"x": nan}, "Series 0: .*NaN"),
         "negative n": (
             {"x": X, "n": np.r_[-5, np.ones(99)]},
-            "Series 0: count array can't be 0 or less",
+            "Series 0: Count array 'n' can't be 0 or less",
         ),
         "fractional n": (
             {"x": X, "n": np.r_[0.5, np.ones(99)]},

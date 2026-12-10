@@ -518,6 +518,16 @@ def test_aliased_covariate_warns_once_naming_it():
     assert np.isnan(model.params[1])
 
 
+def test_issue_1602_landmark_data_refuses_an_infinite_exact_time():
+    # It was an event at every landmark.
+    import surpyval as sp
+
+    x = np.array([2.0, 3.0, 7.0, np.inf, 9.0, 12.0])
+    life = sp.SurpyvalData(x, c=[0, 0, 0, 0, 1, 0], group_and_sort=False)
+    with pytest.raises(ValueError, match="must be finite in 'x'"):
+        sp.landmark(life, at=[1.0, 2.0], horizon=5.0)
+
+
 def test_a_landmark_without_events_warns_in_its_own_terms():
     """With baseline='stratified' each landmark has a baseline of its
     own: a landmark in whose window no unit fails warns, once, naming the

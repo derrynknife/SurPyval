@@ -504,6 +504,17 @@ def test_bounds():
     assert np.all(point <= band[:, 1] + 1e-12)
 
 
+def test_issue_1602_interval_cox_refuses_covariates_of_another_width():
+    # numpy's "operands could not be broadcast together" from sf, ff, df
+    import surpyval as sp
+
+    lo = np.arange(1.0, 13.0)
+    Z = np.linspace(-1.0, 1.0, 12)[:, None] ** 2
+    model = sp.CoxPH.fit(np.column_stack([lo, lo + 2.0]), Z, c=np.full(12, 2))
+    with pytest.raises(ValueError, match="Z gives 2 per row"):
+        model.sf([2.0, 4.0], [[0.1, 0.2], [0.3, 0.4]])
+
+
 def _issue_1626_fit(censor_at=None):
     rng = np.random.default_rng(0)
     Z = rng.normal(size=(60, 1))

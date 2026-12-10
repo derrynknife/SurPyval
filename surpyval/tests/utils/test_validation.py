@@ -229,7 +229,10 @@ def test_an_unknown_cause_has_one_message(name):
     # ...), and a bare KeyError from CauseSpecificMCF.
     with pytest.raises(
         ValueError,
-        match=r"^Unknown cause 'zzz'; the causes are \['a', 'b'\]$",
+        match=(
+            r"^Unknown cause 'zzz'; the causes are \['a', 'b'\]\. Give "
+            r"'event' one of them\.$"
+        ),
     ):
         _unknown_causes()[name]()
 
@@ -407,6 +410,34 @@ def test_alpha_ci_as_text_is_refused_asking_for_a_number():
     model = sp.Weibull.fit([1.0, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     with pytest.raises(ValueError, match="expected a number"):
         model.cb([5.0], alpha_ci="0.05")
+
+
+def test_issue_1602_unknown_cause_names_the_argument():
+    from surpyval.utils.validation import unknown_cause_error
+
+    assert "Give 'event' one of them" in str(unknown_cause_error(3, [1, 2]))
+    assert "Give 'cause' one of them" in str(
+        unknown_cause_error(3, [1, 2], "cause")
+    )
+
+
+def test_issue_1602_late_entry_names_text_times():
+    # The check of delayed entry in Fine-Gray and Gray's test converted
+    # with a bare np.asarray: numpy's "could not convert string to float".
+    from surpyval.utils.validation import late_entry
+
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        late_entry(np.array(["a", 2, 3], dtype=object), [0, 0, 2.5])
+    with pytest.raises(ValueError, match="'tl' must be numbers"):
+        late_entry([1, 2, 3], ["a", 0, 0])
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        sp.FineGray.fit(
+            x=np.array(["a", 2, 3, 4, 5, 6], dtype=object),
+            Z=np.arange(6.0)[:, None],
+            e=["a", "b", "a", "a", "b", "a"],
+            tl=[0, 0, 2.5, 0, 0, 0],
+            event="a",
+        )
 
 
 # ---------------------------------------------------------------------------
