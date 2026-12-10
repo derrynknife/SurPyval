@@ -837,8 +837,9 @@ class LikelihoodRatioSearches:
         or above, the crossing between them is solved; not solved there,
         the bound is open (the edge), with a warning naming the deviance
         reached. Where the profile cannot be solved, ``nan`` with a
-        warning (``_lr_side_warnings``). A data-derived limit (a Uniform's ``a``
-        at the smallest observation) reached first is the bound. The
+        warning (``_lr_side_warnings``). A data-derived limit (a
+        Uniform's ``a`` at the smallest observation) reached first is the
+        bound. The
         regression, frailty and other likelihoods given as a function walk
         the same side (``profile_bounds``).
         """
@@ -1075,47 +1076,9 @@ class LikelihoodRatioSearches:
             # is inside the region: no value out to the edge is excluded.
             value = float(coord.edge(direction))
         elif status == "steps":
-            # Still below crit after the walk's last step: the deviance at
-            # the edge (the end of the coordinate) decides, an infinite one
-            # counting as above crit, as in the walk. At crit or above
-            # there, the crossing between the last point walked and the
-            # edge is solved, and checked as the walk checks its roots
-            # (``_lr_steady``); below it, the bound is the edge. Otherwise
-            # (not solved there, or a crossing in noise) the bound is open,
-            # the edge, with a warning naming the deviance reached
-            # (``_lr_side_warnings``).
-            value = float(coord.edge(direction))
-
-            def above(v: float) -> float:
-                d = deviance(v)
-                return (_LR_UNREACHABLE if d == np.inf else d) - crit
-
-            settled = above(w_end) < 0
-            if not settled:
-                # (solved in the log of the distance out from the last
-                # point walked, which the bracket may span hundreds of
-                # orders of magnitude of)
-                def out(t: float) -> float:
-                    return float(w) + direction * float(np.exp(t))
-
-                far = float(np.log(abs(w_end - w)))
-                near = far - 2.0 * _LN_MAX
-                while near < far and above(out(near)) >= 0:
-                    near = 0.5 * (near + far)
-                root = np.nan
-                if near < far:
-                    try:
-                        t = brentq(
-                            lambda t: above(out(t)), near, far, xtol=1e-12
-                        )
-                        root = out(float(t))
-                    except (ValueError, RuntimeError):
-                        pass
-                if np.isfinite(root):
-                    a, b = sorted((float(w), float(w_end)))
-                    slope = abs(above(b) - above(a)) / (b - a)
-                    if _lr_steady(above, root, 0.0, slope):
-                        value, settled = coord.from_u(root), True
+            value, settled = self._lr_beyond_steps(
+                coord, deviance, float(w), w_end, direction, crit
+            )
             if not settled:
                 self.__dict__.setdefault("_lr_open", {})[key] = (
                     float(coord.from_u(reached[0])),
@@ -1131,6 +1094,53 @@ class LikelihoodRatioSearches:
         cache[key] = value
         self._lr_keep_points(idx, key, coord, path, crit, nll_hat)
         return value
+
+    @staticmethod
+    def _lr_beyond_steps(
+        coord: _LRCoord,
+        deviance: Callable[[float], float],
+        w: float,
+        w_end: float,
+        direction: Any,
+        crit: float,
+    ) -> tuple[float, bool]:
+        """A side whose walk is still below ``crit`` at its last point
+        ``w`` (``"steps"``): the deviance at the end of the coordinate,
+        ``w_end``, decides, an infinite one counting as above ``crit`` as
+        in the walk. At ``crit`` or above there, the crossing between
+        ``w`` and the edge, solved in the log of the distance out from
+        ``w`` (the bracket can span hundreds of orders of magnitude) and
+        checked as the walk checks its roots (``_lr_steady``); below it,
+        the edge. Otherwise (not solved there, or a crossing in noise) the
+        edge too, not settled: the caller marks the side open. Returns the
+        side, as the parameter, and whether it is settled."""
+        edge = float(coord.edge(direction))
+
+        def above(v: float) -> float:
+            d = deviance(v)
+            return (_LR_UNREACHABLE if d == np.inf else d) - crit
+
+        at_end = above(w_end)
+        if at_end < 0:
+            return edge, True
+
+        def out(t: float) -> float:
+            return w + direction * float(np.exp(t))
+
+        far = float(np.log(abs(w_end - w)))
+        near = far - 2.0 * _LN_MAX
+        while near < far and above(out(near)) >= 0:
+            near = 0.5 * (near + far)
+        try:
+            t = brentq(lambda t: above(out(t)), near, far, xtol=1e-12)
+        except (ValueError, RuntimeError):
+            return edge, False
+        root = out(float(t))
+        a, b = sorted((w, w_end))
+        slope = abs(above(b) - above(a)) / (b - a)
+        if not _lr_steady(above, root, 0.0, slope):
+            return edge, False
+        return coord.from_u(root), True
 
     def _lr_limit_inside(
         self, idx: int, crit: float, direction: Any, nll_hat: float

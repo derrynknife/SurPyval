@@ -361,10 +361,10 @@ def _lr_walk(
     ``crit`` to ``end`` (the end of the coordinate) or levels off below
     it; ``("steps", w)`` when it is still below ``crit`` after
     ``max_steps`` steps, ``w`` the last point walked; and ``("fail",
-    nan)`` where the deviance is not finite. ``d_hat`` is the deviance at ``w_hat``: 0 at
-    the estimate. ``("unresolved", w)`` is a crossing or a levelling off
-    in noise (see *Resolution*), ``w`` the farthest point walked before
-    it.
+    nan)`` where the deviance is not finite. ``d_hat`` is the deviance at
+    ``w_hat``: 0 at the estimate. ``("unresolved", w)`` is a crossing or
+    a levelling off in noise (see *Resolution*), ``w`` the farthest point
+    walked before it.
 
     *Levelling off.* The deviance of a parameter that tends to a limiting
     model at the edge of its space (a NegativeBinomial ``r`` to infinity,
