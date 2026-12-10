@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-10
 
+### The (Log)Normal's exact sf and Hf in the upper tail (10 Dec 2026, #1671)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The exact bounds of a (Log)Normal's `F(x)` are carried as their normal scores (`-delta / sqrt(m)`, where `delta` puts the observed noncentral t statistic at its `alpha` or `1 - alpha` quantile), and `ff`, `sf` and `Hf` are formed from them by `norm.cdf`, `norm.sf` and `-norm.logsf`: each on its own side, so no bound is a difference of numbers near 1. Checked 8 standard deviations above the mean against mpmath at 40 digits (the noncentral t's distribution function as its integral over the chi-square), to 1e-10. The Uniform's are on a bounded support and keep `1 - F`. | proposed | Correct answers first: the same move as the Lawless intervals' (#1669), the issue's fix. | done |
+
 ### Lawless's conditional intervals of the Weibull and Gumbel, and the exact bounds' coverage (10 Dec 2026, #1639 part c)
 
 | Decision | By | Reason | Status |
