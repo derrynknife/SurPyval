@@ -296,6 +296,25 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- The case bootstraps (the units drawn with replacement and the model
+  refitted) share one engine, ``surpyval._bootstrap``: Fine-Gray, the
+  multi-state Cox model, the interval-censored Cox models and competing
+  risks, discrete-time regression, Dabrowska, the copulas, the
+  non-parametric ``bootstrap_cb``, Buckley-James, rank AFT, quantile
+  regression, the degradation and destructive degradation bounds and the
+  panel-count models (#1630). The same seed gives the same bounds as
+  before. What changes: ``n_boot`` must be at least 2 everywhere
+  (the non-parametric ``bootstrap_cb``, ``Dabrowska.cb``, Buckley-James,
+  rank AFT and destructive degradation took 1, which has no spread, and
+  ``Dabrowska`` a float such as ``100.0``); a refit's own warnings are
+  held back and what happened to the refits is said in one warning, with
+  counts, every refit left out included (some went unsaid below 2% of the
+  refits), worded without a likelihood for the estimators that have none
+  (discrete-time regression, rank AFT, panel-count regression and
+  degradation reworded to it); and a refit that raises an arithmetic,
+  linear-algebra or runtime error is left out and counted where some of
+  these stopped the call (the non-parametric bands, interval competing
+  risks, Dabrowska, Buckley-James, panel counts).
 - ``cb`` of a ``CoxPH`` full-likelihood fit (``CoxNPMLEModel``) refuses
   ``method="wald"`` and ``method="lr"`` through the common bound check,
   saying why: with interval- or left-censored rows the NPMLE baseline
@@ -303,9 +322,9 @@ v0.33 (unreleased)
   point (Huang 1996; Zeng, Mao and Lin 2016 give a variance for the
   coefficients only), and the likelihood-ratio limit there is not
   chi-square (Banerjee 2007); for a right-truncated fit of exact and
-  right-censored rows a Wald variance exists but is not built yet (#1650). The
-  refusals name the bootstrap, ``param_cb`` and a parametric fit.
-
+  right-censored rows a Wald variance exists but is not built yet
+  (#1650). The refusals name the bootstrap, ``param_cb`` and a
+  parametric fit.
 - ``CoxPH.fit`` (and the other stratified Cox fits: ``fit_from_df``,
   the Firth, penalised and time-interaction fits, ``fit_tvc``, which
   counts a subject's episodes as one unit, and ``CoxPH.fit_bayes``)
@@ -380,6 +399,19 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``IntervalCoxPH``'s ``hf`` and ``df``, and those of ``CoxPH.fit`` on
+  interval data (the NPMLE route, with or without causes ``e``, per cause
+  too), are 0 strictly after the last observed time, where ``Hf`` is
+  flat, as a Cox fit's ``hf`` (#1623). They held the last jump for
+  ever: ``inf`` where the data end with a failure (the baseline survival
+  falls to 0 there, so ``hf`` is ``inf`` at that time), the last finite
+  jump where they end censored. ``CoxNPMLE``'s ``hf`` at ``x = inf`` is
+  still the jump of an atom ending there, as its ``Hf(inf)`` is ``inf``
+  (#1626). Inside the data their ``hf`` and ``df`` are now formed without
+  cancellation (``IntervalCoxPH``'s as the jump times the risk, the NPMLE
+  route's all-cause ``hf`` as the jump of the causes' summed cumulative
+  hazards), the same to rounding, and no longer ``nan`` for a row whose
+  risk is so high that its survival underflows to 0.
 - The Royston-Parmar regression's baseline (``RoystonParmarPH``, the
   hazard scale) gave ``log F = -inf`` where its cumulative hazard is
   too small for a double (``exp`` of less than -745); it is the log
