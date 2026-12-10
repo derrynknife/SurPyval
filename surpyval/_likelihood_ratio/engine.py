@@ -1032,11 +1032,21 @@ class LikelihoodRatioSearches:
         reached = [w_hat, 0.0]
         w_end = coord.ends[1] if direction > 0 else coord.ends[0]
 
-        def apart(w: float) -> float:
-            # The profile deviance solved apart from the walk's path (whose
-            # points seed the band's searches), beyond its last step
-            nll = self._profile_neg_ll(idx, coord.from_u(w))
-            return 2.0 * (nll - nll_hat)
+        def beyond() -> Callable[[float], float]:
+            # The profile deviance beyond the walk's last step, continued
+            # from the points the walk solved on a copy of its path (whose
+            # own points seed the band's searches): from the estimate alone
+            # the minimiser loses the valley out there and the deviance
+            # jumps (a WeibullAH's shape at 1e-10, 4.4 below crit to above
+            # it at 0.00165).
+            far = _LRPath()
+            far.w, far.u, far.f = list(path.w), list(path.u), list(path.f)
+
+            def continued(w: float) -> float:
+                nll = self._profile_neg_ll(idx, coord.from_u(w), path=far)
+                return 2.0 * (nll - nll_hat)
+
+            return continued
 
         # The fit's own deviance: 0, but where the fit is not the maximum
         # the deviance there from the supremum (``_lr_reference_nll``)
@@ -1083,7 +1093,7 @@ class LikelihoodRatioSearches:
             # on its shape, flat at 16.2 from 0.5 to 0.05 and 51.5 at
             # 0.001), and the crossing beyond the last point is solved.
             value, _ = self._lr_beyond_steps(
-                coord, apart, reached[0], w_end, direction, crit, False
+                coord, beyond(), reached[0], w_end, direction, crit, False
             )
         elif self._lr_limit_inside(idx, crit, direction, nll_hat):
             # The walk lost the profile along the valley to a limit of the
@@ -1092,7 +1102,7 @@ class LikelihoodRatioSearches:
             value = float(coord.edge(direction))
         elif status == "steps":
             value, settled = self._lr_beyond_steps(
-                coord, apart, float(w), w_end, direction, crit, True
+                coord, beyond(), float(w), w_end, direction, crit, True
             )
             if not settled:
                 self.__dict__.setdefault("_lr_open", {})[key] = (

@@ -276,16 +276,22 @@ def test_an_edge_solved_below_crit_is_silent():
 def test_a_level_stretch_that_turns_up_is_crossed():
     # WeibullAH's shape at 1e-10: its profile deviance is flat at 16.2
     # from 0.5 down to 0.05 (the walk reads it as levelling off) and turns
-    # up through the critical value, 41.82, between 0.002 and 0.0014
-    # (51.5 at 0.001). The deviance solved at the edge contradicts the
-    # levelling off, and the crossing is solved: about 0.001565, where the
-    # profile is at the critical value to 1e-5 (dev's region search gave
-    # 0.00129, 4.4 above it, outside the region).
+    # up through the critical value between 0.002 and 0.001. The deviance
+    # solved at the edge contradicts the levelling off, and the crossing
+    # is solved, continued from the walk's path: two-sided (41.82) about
+    # 0.00129, the bound dev's region search gave; one-sided (40.47)
+    # about 0.00137, not the edge, 0. Solved from the estimate alone, the
+    # minimiser loses the valley there and the deviance jumps from 4.4
+    # below the critical value to above it.
     model = fresh_conformance_fit("WeibullAH")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        lower = model.param_cb("beta", alpha_ci=1e-10, method="lr")[0]
-    assert 0.0015 < lower < 0.0016
+        two = model.param_cb("beta", alpha_ci=1e-10, method="lr")[0]
+        one = model.param_cb(
+            "beta", alpha_ci=1e-10, bound="lower", method="lr"
+        )[0]
+    assert 0.00128 < two < 0.00130
+    assert 0.00136 < one < 0.00138
 
 
 def test_a_last_point_on_the_edge_is_the_edge():
