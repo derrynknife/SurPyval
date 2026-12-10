@@ -20,11 +20,13 @@ and sizes:
   is 0.106 sd from the estimate against 0.1, pulled by the default on
   ``f0`` (+0.13 sd) through their correlation (-0.81). On 7 Dec 2026
   the coordinating session restated the rule after that result, giving
-  ``f0`` a flat prior too; that restatement is withdrawn. The default's
-  pull is also asserted, as measured then, in
-  ``test_the_default_on_f0_moves_it_and_its_coefficient`` (added with
-  the restatement; whether it stays is with the maintainer). Seeds and
-  sizes were never changed.
+  ``f0`` a flat prior too; that restatement is withdrawn. A test that
+  asserted the default's pull as measured then
+  (``test_the_default_on_f0_moves_it_and_its_coefficient``, added with
+  the restatement) was removed on 10 Dec 2026 (the maintainer's
+  decision): its values and tolerances were set from the result it
+  checks, and the recorded failure above carries the same numbers.
+  Seeds and sizes were never changed.
 - on small data with at most three free parameters, against the grid
   engine (the exact posterior to its own integration error): the
   reweighted Laplace fit's 2.5%, 50% and 97.5% points of every free
@@ -213,42 +215,6 @@ def test_flat_priors_and_plenty_of_data_match_the_mle(name):
         rec.check(f"{nm}'s median", median_near)
         assert abs(sd / _se(model.mle, nm) - 1) < 0.1, nm
     rec.finish()
-
-
-def test_the_default_on_f0_moves_it_and_its_coefficient():
-    """What the default prior on ``f0`` does, stated as what it is: on
-    the 600 units of the check above, Uniform(0, 1) on ``f0`` (against
-    a prior flat on its logit) raises ``f0``'s posterior median by 0.13
-    of a posterior standard deviation and, through their correlation in
-    the likelihood (-0.81), lowers its coefficient's by 0.11; the
-    latency's parameters do not move. (On the logit scale a uniform
-    prior's density is ``f0 (1 - f0)``, which pulls an ``f0`` of 0.13
-    towards a half.)"""
-    make, data, _, _ = CASES["ZeroInflated(Weibull)"]
-    x, Z, c = data(600, 470712)
-    coefficients = ["alpha_coef_0", "f0_coef_0"]
-    flat = {k: sp.prior.flat() for k in coefficients}
-    default = quietly(make().fit_bayes, x, Z, c, priors=flat)
-    assert default.default_priors == {"f0": "Uniform(0, 1)"}
-    none = quietly(
-        make().fit_bayes, x, Z, c, priors={**flat, "f0": sp.prior.flat()}
-    )
-    moved = {}
-    for nm in default.parameter_names:
-        lo, med, hi = none.posterior.quantile(
-            nm, [stats.norm.cdf(-1), 0.5, 0.8413]
-        )
-        sd = float(hi - lo) / 2
-        moved[nm] = float(default.posterior.quantile(nm, 0.5) - med) / sd
-    assert moved["f0"] == pytest.approx(0.13, abs=0.02)
-    assert moved["f0_coef_0"] == pytest.approx(-0.106, abs=0.02)
-    for nm in ("alpha", "beta", "alpha_coef_0"):
-        assert abs(moved[nm]) < 1e-3, nm
-    names = list(default.mle.parameter_names)
-    cov = default.mle.covariance()
-    i, j = names.index("f0"), names.index("f0_coef_0")
-    corr = cov[i, j] / np.sqrt(cov[i, i] * cov[j, j])
-    assert corr == pytest.approx(-0.81, abs=0.01)
 
 
 # -- the exact posterior on small data (the grid) -----------------------------
