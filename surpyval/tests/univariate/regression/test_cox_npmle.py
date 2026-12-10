@@ -504,6 +504,17 @@ def test_bounds():
     assert np.all(point <= band[:, 1] + 1e-12)
 
 
+def test_issue_1602_interval_cox_refuses_covariates_of_another_width():
+    # numpy's "operands could not be broadcast together" from sf, ff, df
+    import surpyval as sp
+
+    lo = np.arange(1.0, 13.0)
+    Z = np.linspace(-1.0, 1.0, 12)[:, None] ** 2
+    model = sp.CoxPH.fit(np.column_stack([lo, lo + 2.0]), Z, c=np.full(12, 2))
+    with pytest.raises(ValueError, match="Z gives 2 per row"):
+        model.sf([2.0, 4.0], [[0.1, 0.2], [0.3, 0.4]])
+
+
 def _issue_1626_fit(censor_at=None):
     rng = np.random.default_rng(0)
     Z = rng.normal(size=(60, 1))
@@ -566,3 +577,15 @@ def test_issue_1626_hf_of_a_high_risk_row_is_finite_and_zero_after():
     h = m.hf(ends[-3:], z)
     assert not np.isnan(h).any()
     np.testing.assert_array_equal(m.hf([ends[-1] + 1, 100.0], z), 0.0)
+
+
+def test_curve_bounds_other_than_the_bootstrap_are_refused_with_the_reason():
+    # No Wald variance of the NPMLE baseline exists in the literature this
+    # fit follows (#1641 part d): the refusal says why and what to use
+    x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5], [7, 7], [1, 4]]
+    c = [2, 2, 2, 2, 2, 0, 1, 2]
+    model = sp.CoxPH.fit(x, [0, 0, 0, 0, 1, 1, 1, 1], c=c)
+    with pytest.raises(ValueError, match=r"Huang 1996.*param_cb"):
+        model.cb(4, [0], method="wald")
+    with pytest.raises(ValueError, match=r"Banerjee 2007.*bootstrap"):
+        model.cb(4, [0], method="lr")

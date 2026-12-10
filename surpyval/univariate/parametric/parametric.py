@@ -57,7 +57,7 @@ from surpyval.utils.no_maximum import (  # noqa: F401 (re-exported)
 )
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.rng import as_generator
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import axis_label, normalise_unit
 from surpyval.utils.validation import (
@@ -361,15 +361,13 @@ def _query_array(x: Any) -> Any:
     if isinstance(x, ArrayBox):
         return x
     out = onp.asarray(x)
-    if out.dtype.kind in "US":
+    if out.dtype.kind in "US" or (
+        out.dtype.kind == "O" and any(isinstance(v, str) for v in out.flat)
+    ):
         # Strings of numbers are read as the numbers, as ``fit`` reads
-        # them; numpy's "ufunc 'divide' not supported" said neither (#663).
-        try:
-            return out.astype(float)
-        except ValueError:
-            raise ValueError(
-                f"x must be numbers (or strings of numbers); got {x!r}."
-            ) from None
+        # them, and None among them as NaN (NaN in, NaN out); other text
+        # is refused naming the argument (#663, principle 2).
+        return numeric_array(out, "x")
     if out.dtype.kind == "f" and out.dtype.itemsize < 8:
         # A float32 (or float16) query is evaluated in double precision,
         # as the same numbers in float64 are; NumPy would otherwise keep
@@ -2030,7 +2028,7 @@ class Parametric(
                 self, name, alpha_ci, bound, n_sim, random_state
             )
         self._refuse_weighted_method(method, bootstrap=True)
-        if self._is_lr(method, bootstrap=True):
+        if self._is_lr("param_cb", method, bootstrap=True):
             return self._param_cb_lr(name, alpha_ci, bound)
         if str(method or "wald").lower() == "bootstrap":
             check_option("bound", bound, BOUNDS)
@@ -2692,7 +2690,7 @@ class Parametric(
             return self._qf_checked(p)
         if isinstance(p, list):
             p = onp.array(p)
-        u = onp.asarray(p, dtype=float)
+        u = numeric_array(p, "p")
         scalar = u.ndim == 0
         u = onp.atleast_1d(u)
         formula = _unchecked_qf(self.dist)
@@ -3040,7 +3038,7 @@ class Parametric(
         self._refuse_hr_bound("cs_cb", method)
         self._refuse_weighted_method(method)
         # (the name is checked whether or not any bound is searched for)
-        self._is_lr(method)
+        self._is_lr("cs_cb", method)
         xs, gs = np.broadcast_arrays(
             np.asarray(x, dtype=float), np.asarray(given, dtype=float)
         )
@@ -3065,7 +3063,7 @@ class Parametric(
             side = "upper" if bound == "lower" else "lower"
         if inside.any():
             xi, gi = xs[inside], gs[inside]
-            if self._is_lr(method):
+            if self._is_lr("cs_cb", method):
                 found = self._cs_cb_lr(xi, gi, alpha_ci, side)
             else:
                 found = self._cs_cb_wald(xi, gi, alpha_ci, side)
@@ -3834,7 +3832,7 @@ class Parametric(
             return np.empty((0, 2) if bound == "two-sided" else (0,))
 
         self._refuse_weighted_method(method, bootstrap=True)
-        if self._is_lr(method, bootstrap=True):
+        if self._is_lr("cb", method, bootstrap=True):
             return self._cb_lr(t, on, alpha_ci, bound)
         if str(method or "wald").lower() == "bootstrap":
             if not 0 < alpha_ci < 1:
@@ -4031,10 +4029,10 @@ class Parametric(
                 from . import _bootstrap
 
                 _bootstrap.check_resamplable(self)
-            self._is_lr(method)  # checks the name
+            self._is_lr("quantile_cb", method)  # checks the name
             return self._quantile_cb_discrete(probs, alpha_ci, bound, method)
         self._refuse_weighted_method(method, bootstrap=True)
-        if self._is_lr(method, bootstrap=True):
+        if self._is_lr("quantile_cb", method, bootstrap=True):
             return self._lr_summary("qf", probs, alpha_ci, bound)
         if str(method or "wald").lower() == "bootstrap":
             from . import _bootstrap
@@ -4122,13 +4120,13 @@ class Parametric(
         self._check_summary_cb(alpha_ci, bound, "mean_cb")
         self._refuse_bootstrap_summary("mean_cb", method, "mean()")
         # (the name is checked before the infinite mean returns)
-        self._is_lr(method)
+        self._is_lr("mean_cb", method)
         if self.lfp_p < 1:
             # A fraction 1 - p never fails: E[T] is infinite (#404).
             inf = np.inf
             return np.array([inf, inf]) if bound == "two-sided" else inf
         self._refuse_weighted_method(method)
-        if self._is_lr(method):
+        if self._is_lr("mean_cb", method):
             out = self._lr_summary("mean", [None], alpha_ci, bound)
             return out[0]
         ctx = self._cb_context()
@@ -4278,7 +4276,7 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         self._check_summary_cb(alpha_ci, bound, "mrl_cb")
         # (the name is checked whether or not any bound is finite)
-        self._is_lr(method, bootstrap=True)
+        self._is_lr("mrl_cb", method, bootstrap=True)
         t = np.atleast_1d(np.asarray(x, dtype=float))
         value = np.asarray(self.mrl(t), dtype=float)
         out = np.repeat(value[:, None], 2 if bound == "two-sided" else 1, 1)
@@ -4291,7 +4289,7 @@ class Parametric(
                 (_LN_TINY, _LN_MAX),
             )
             self._refuse_weighted_method(method, bootstrap=True)
-            if self._is_lr(method, bootstrap=True):
+            if self._is_lr("mrl_cb", method, bootstrap=True):
                 found = self._lr_summary(
                     "mrl", t[ok], alpha_ci, bound, scale=log_scale
                 )
@@ -4606,7 +4604,7 @@ class Parametric(
             tau = self._rmst_default_tau("rmst_cb")
         t = self._rmst_taus(tau, "rmst_cb")
         self._refuse_weighted_method(method, bootstrap=True)
-        if self._is_lr(method, bootstrap=True):
+        if self._is_lr("rmst_cb", method, bootstrap=True):
             out = onp.full((t.size, 2 if bound == "two-sided" else 1), 0.0)
             for i, tau_i in enumerate(t):
                 if onp.isnan(tau_i):
@@ -4814,25 +4812,25 @@ class Parametric(
         probability-plotting fit (``_pivotal``)."""
         return isinstance(method, str) and method.lower() == "pivotal"
 
-    @staticmethod
-    def _is_lr(method: str, bootstrap: bool = False) -> bool:
-        """Whether ``method`` asks for the likelihood-ratio bound;
-        ``"wald"`` (and, where the caller has it, ``"bootstrap"``) is not,
-        and anything else is refused."""
-        m = str(method or "wald").lower()
-        if m in ("lr", "likelihood", "likelihood-ratio", "profile"):
-            return True
-        if m == "bootstrap" and bootstrap:
-            return False
-        if m != "wald":
-            check_option(
-                "method",
-                method,
-                ("wald", "lr", "bootstrap") if bootstrap else ("wald", "lr"),
-                "Case does not matter, and 'likelihood', "
-                "'likelihood-ratio' and 'profile' also mean 'lr'.",
-            )
-        return False
+    def _is_lr(self, name: str, method: Any, bootstrap: bool = False) -> bool:
+        """Whether ``method`` asks the bound method ``name`` for the
+        likelihood-ratio bound; ``"wald"`` (and, where the caller has it,
+        ``"bootstrap"``) is not, and anything else is refused by
+        :func:`~surpyval.utils.validation.check_bound_method`."""
+        offered = ("wald", "lr", "bootstrap") if bootstrap else ("wald", "lr")
+        # (the alternative an 'exact' refusal names is one this fit has)
+        exact = None
+        if self.dist.name == "Uniform":
+            use = "method='lr' (a Uniform has no Wald bounds)"
+            exact = ("no closed-form (exact) interval is built for it", use)
+        elif self.method == "MPP" and bootstrap:
+            use = "method='bootstrap' (a probability-plotting fit has no "
+            use += "Wald bounds)"
+            exact = ("no closed-form (exact) interval is built for it", use)
+        asked = check_bound_method(
+            str(self.dist.name), name, method, offered, exact=exact
+        )
+        return asked == "lr"
 
     def _warn_offset_wald(self, what: str) -> None:
         """Warn that an offset model's Wald bound holds the offset at its
@@ -5086,7 +5084,7 @@ class Parametric(
         start = float(getattr(self.dist, "support", (0, np.inf))[0])
         start = 0.0 if not np.isfinite(start) else start
         self._refuse_weighted_method(method)
-        lr = self._is_lr(method)
+        lr = self._is_lr("quantile_cb", method)
         ctx = None if lr else self._cb_context()
 
         def band_ends(ks: npt.NDArray, end: str) -> npt.NDArray:

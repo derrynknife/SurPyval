@@ -1081,8 +1081,8 @@ def _points(x: npt.ArrayLike) -> npt.NDArray:
         pts = pts.reshape(1, 2)
     if pts.ndim < 1 or pts.shape[-1] != 2:
         raise ValueError(
-            "The points must have two coordinates each, a row per point "
-            f"and a column per series: got shape {pts.shape}."
+            "The points 'x' must have two coordinates each, a row per "
+            f"point and a column per series: got shape {pts.shape}."
         )
     return pts
 
@@ -1354,6 +1354,18 @@ class Dabrowska:
                 "censoring: surpyval.multivariate.Clayton.fit(x, c=c, "
                 "xl=xl, xr=xr, margins=[surpyval.Weibull, "
                 "surpyval.Weibull]), or another family."
+            )
+        if ((data.c == 0) & ~np.isfinite(data.x)).any():
+            # (an infinite exact time was fitted as an event at infinity)
+            d = int(
+                np.flatnonzero(
+                    ((data.c == 0) & ~np.isfinite(data.x)).any(axis=0)
+                )[0]
+            )
+            raise ValueError(
+                f"Series {d}: exactly observed values (c=0) must be finite "
+                "in 'x'; a lifetime that had not ended by the end of "
+                "observation is right censored (c=1)."
             )
         if np.isfinite(data.t).any():
             raise ValueError(

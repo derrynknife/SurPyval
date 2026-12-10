@@ -1,6 +1,6 @@
 """Coverage of the parametric recurrent-event bounds (``cif_cb``,
 ``iif_cb``, ``param_cb``, and Crow's demonstrated-MTBF bounds,
-``mtbf_cb(method="crow")``, #578), and of the cause-specific model's
+``mtbf_cb(method="exact")``, #578), and of the cause-specific model's
 bounds on the total over its causes (``total_cif_cb``, ``total_iif_cb``).
 
 Data: 10 systems observed to T = 50 from a power-law (Crow-AMSAA) process
@@ -230,8 +230,8 @@ def test_578_crow_demonstrated_mtbf_bounds(design):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             model = CrowAMSAA.fit(x, i, c=c)
-            lower = model.mtbf_cb(end, 0.1, "lower", method="crow")
-            upper = model.mtbf_cb(end, 0.1, "upper", method="crow")
+            lower = model.mtbf_cb(end, 0.1, "lower", method="exact")
+            upper = model.mtbf_cb(end, 0.1, "upper", method="exact")
         low_hits += lower <= truth
         up_hits += truth <= upper
     side = "both" if design == "failure" else "lower"

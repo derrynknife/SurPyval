@@ -61,6 +61,7 @@ from surpyval.univariate.binomial_regression import (
     wald_summary,
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import check_alpha_ci, check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -411,7 +412,7 @@ class _Curve:
 
 
 def _as_rows(x: Any, c: Any, n: Any, tl: Any, tr: Any) -> tuple:
-    x = np.asarray(x, dtype=float)
+    x = numeric_array(x, "x")
     if x.ndim == 2:
         raise ValueError(_CENSORING)
     x = x.ravel()
@@ -1664,7 +1665,9 @@ class DiscreteTimeRegression_:
             Left and interval censoring are refused, naming what takes
             them.
         n : array like, optional
-            The number of lives in each row, 1 by default.
+            The number of lives in each row, whole numbers, 1 by
+            default. A count of 0 is a row seen no times, which carries
+            no life.
         tl : array like, optional
             Delayed entry: the counts each life had already survived when
             it came under observation (0 by default).

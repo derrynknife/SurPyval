@@ -498,3 +498,15 @@ def test_transitions_as_a_matrix_object():
     tm = TransitionMatrix(ILLNESS, states=["healthy", "ill", "dead"])
     model = _fit(transitions=tm)
     assert model.transitions == tm
+
+
+def test_issue_1602_exact_entry_naming_no_state_is_refused_by_name():
+    # "Unknown state 'x'; the states are [...]" did not say which
+    # argument held it.
+    from surpyval.multistate.panel import _check_exact_entry
+    from surpyval.multistate.transitions import TransitionMatrix
+
+    tm = TransitionMatrix([("ok", "worn"), ("worn", "failed")])
+    with pytest.raises(ValueError, match="'exact_entry' names 'gone'"):
+        _check_exact_entry("gone", tm)
+    assert _check_exact_entry("failed", tm) == ("failed",)

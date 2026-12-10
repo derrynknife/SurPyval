@@ -5586,6 +5586,22 @@ _REMAINING_FAULTS = dict.fromkeys(
     (Bound("remaining_faults_cb", point="remaining_faults"),),
 )
 
+# Crow's exact bounds on the demonstrated MTBF (and the intensity): at
+# the end of the test only, t = 60 for every item of ``recurrent_data``
+# (a time-terminated test). They do not close onto the estimate as
+# alpha_ci -> 1.
+_CROW_EXACT = tuple(
+    Bound(
+        name,
+        point=point,
+        kwargs={"method": "exact"},
+        query=(60.0,),
+        wald=False,
+        label=f"{name}[exact]",
+    )
+    for name, point in (("mtbf_cb", "mtbf"), ("iif_cb", "iif"))
+)
+
 
 # Jelinski-Moranda: likelihood-ratio sets (of a whole number, for N);
 # Wald and bootstrap bounds are refused with the reason.
@@ -5811,10 +5827,9 @@ def _bounds(case):
             ),
         ),
         # Fine-Gray's cumulative incidence: the case bootstrap
-        # (percentiles), and on an unstratified, unclustered fit the
-        # delta method on log Lambda(t | Z); the likelihood-ratio bound
-        # refuses, saying why (and the Wald bound on the stratified and
-        # clustered fits).
+        # (percentiles), and on the FineGray cases below the delta
+        # method on log Lambda(t | Z); the likelihood-ratio bound
+        # refuses, saying why.
         "FineGrayModel": (
             Bound(
                 "cb",
@@ -5837,6 +5852,25 @@ def _bounds(case):
                 label="cb[wald]",
             ),
         ),
+        # ... stratified and clustered, the same two (Zhou et al. 2011,
+        # 2012) ...
+        **{
+            name: (
+                Bound(
+                    "cb",
+                    on=("cif", "sf"),
+                    kwargs={"n_boot": 40, "random_state": 0},
+                    wald=False,
+                ),
+                Bound(
+                    "cb",
+                    on=("cif", "sf"),
+                    kwargs={"method": "wald"},
+                    label="cb[wald]",
+                ),
+            )
+            for name in ("FineGray[strata]", "FineGray[cluster]")
+        },
         # ... and with delayed entry, the same two (the Wald bound with
         # the term for the estimated entry distribution).
         "FineGray[tl]": (
@@ -6060,6 +6094,7 @@ def _bounds(case):
             Bound("cif_cb", point="cif", per_cause=True),
             Bound("iif_cb", point="iif", per_cause=True),
             Bound("mtbf_cb", point="mtbf", per_cause=True),
+            *(replace(b, per_cause=True) for b in _CROW_EXACT),
             Bound("total_cif_cb", point="total_cif"),
             Bound("total_iif_cb", point="total_iif"),
             Bound("total_mtbf_cb", point="total_mtbf"),
@@ -6310,6 +6345,7 @@ def _bounds(case):
             _PARAM_CB,
             # (the faults left, for the processes with a finite number)
             *_REMAINING_FAULTS.get(case.name, ()),
+            *(_CROW_EXACT if case.name == "CrowAMSAA" else ()),
         )
     if cls == "ProportionalIntensityModel":
         return (

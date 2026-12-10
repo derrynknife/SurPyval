@@ -316,9 +316,9 @@ def check_finite_event_times(x: npt.ArrayLike, c: npt.ArrayLike) -> None:
     exact = x_arr[event] if x_arr.ndim == 1 else x_arr[event].ravel()
     if not np.isfinite(exact).all():
         raise ValueError(
-            "Exactly observed values (c=0) must be finite; an item that "
-            "had not failed by the end of observation is right censored "
-            "(c=1)."
+            "Exactly observed values (c=0) must be finite in 'x'; an item "
+            "that had not failed by the end of observation is right "
+            "censored (c=1)."
         )
 
 

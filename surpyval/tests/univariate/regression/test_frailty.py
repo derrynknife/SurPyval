@@ -649,3 +649,21 @@ def test_746_the_fit_does_not_depend_on_the_row_order(fitter):
     np.testing.assert_array_equal(a.beta, b.beta)
     assert a.theta == b.theta
     assert a.frailties == b.frailties
+
+
+def test_issue_1602_frailty_text_query_names_x():
+    # numpy's bare "could not convert string to float: 'a'"
+    import numpy as np
+    import pytest
+
+    import surpyval as sp
+
+    rng = np.random.default_rng(0)
+    groups = np.repeat(np.arange(10), 4)
+    Z = rng.normal(size=(40, 1))
+    x = rng.weibull(1.5, 40) * 10.0 + 0.1
+    model = sp.WeibullFrailty.fit(x, Z, groups=groups)
+    bad = np.array(["a", "b"], dtype=object)
+    for name in ("sf", "Hf", "hf"):
+        with pytest.raises(ValueError, match="'x' must be numbers"):
+            getattr(model, name)(bad, Z[:2])

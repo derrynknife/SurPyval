@@ -63,6 +63,7 @@ from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
     keeps_query_shape,
+    numeric_array,
 )
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -1571,7 +1572,7 @@ class CoxMixedEffectsModel(
     def _H_parts(
         self, x: Any, Z: Any, group: Any, marginal: bool, stratum: Any
     ) -> tuple:
-        x = np.asarray(x, dtype=float)
+        x = numeric_array(x, "x")
         rows = self._rows(Z)
         if rows.shape[0] > 1:
             check_paired_rows(np.size(x), rows.shape[0], grid=False)

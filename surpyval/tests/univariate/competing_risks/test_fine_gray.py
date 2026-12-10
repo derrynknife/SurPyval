@@ -1097,14 +1097,162 @@ def test_wald_bounds_and_their_options():
 
 def test_wald_refusals_say_what_to_use():
     x, Z, e = _wald_data(n=150)
-    strata = np.arange(x.size) % 2
-    stratified = FineGray.fit(x, Z, e, event=1, strata=strata)
-    with pytest.raises(ValueError, match="stratified.*bootstrap"):
-        stratified.cb(1.0, [0.0, 0.0], method="wald", stratum=1)
-    clustered = FineGray.fit(x, Z, e, event=1, cluster=np.arange(x.size) // 3)
-    with pytest.raises(ValueError, match="clustered.*bootstrap"):
-        clustered.cb(1.0, [0.0, 0.0], method="wald")
     model = FineGray.fit(x, Z, e, event=1)
     restored = type(model).from_dict(model.to_dict())
     with pytest.raises(ValueError, match="from_dict.*bootstrap"):
         restored.cb(1.0, [0.0, 0.0], method="wald")
+
+
+def _design(kind, x):
+    """The strata, clusters or entry times of a fit of :func:`_wald_data`
+    by ``kind``, and the stratum its incidence is asked of."""
+    rows = np.arange(x.size)
+    if kind in ("within", "common"):
+        return {"strata": rows % 2, "strata_censoring": kind}, 1
+    if kind == "cluster":
+        return {"cluster": rows // 3}, None
+    # strata with delayed entry: a quarter of the rows enter late
+    entry = np.where(rows % 4 == 0, 0.1 * np.minimum(x, 1.0), 0.0)
+    return {"strata": rows % 2, "tl": entry}, 1
+
+
+@pytest.mark.parametrize(
+    "kind, censored, n",
+    [
+        ("within", False, 60),
+        ("within", True, 60),
+        # (150 rows: there the influence is 3e-4 from the derivative, and
+        # one taking the censoring within the stratum 4e-3, so the
+        # tolerances below tell them apart)
+        ("common", True, 150),
+        ("cluster", False, 60),
+        ("cluster", True, 60),
+        ("entry", False, 60),
+        ("entry", True, 60),
+    ],
+)
+def test_wald_influence_with_strata_and_clusters_is_the_derivative(
+    kind, censored, n
+):
+    # Stratified (Zhou, Latouche, Rocha and Fine 2011) and clustered
+    # (Zhou, Fine, Latouche and Labopin 2012): each unit's influence on a
+    # stratum's log Lambda(t | z0) is the derivative of the estimate in
+    # its case weight, a unit of another stratum moving it through beta
+    # (and, with strata_censoring="common", through the one G); a
+    # cluster's variance is the square of its units' summed influence.
+    # No reference software reports this variance; the derivative is the
+    # check, exact (1e-8) without censoring and O(1/n) apart with it, as
+    # for the plain fit above (n = 60 here, for time, but for "common").
+    from surpyval.univariate.competing_risks.regression.fine_gray import (
+        _cif_log_hazard_influence,
+        _wald_variance,
+    )
+
+    x, Z, e = _wald_data(censored, n=n)
+    design, stratum = _design(kind, x)
+    model = FineGray.fit(x, Z, e, event=1, **design)
+    t, z0 = np.array([0.25, 0.75, 1.5]), np.array([1.0, 0.5])
+    log_H, infl, units = _cif_log_hazard_influence(
+        model._fit_data, model.beta, t, z0, stratum, kind == "common"
+    )
+    cif = model.cif(t, z0, stratum=stratum)
+    np.testing.assert_allclose(np.exp(log_H), -np.log1p(-cif), rtol=1e-10)
+
+    def theta(w):
+        fit = FineGray.fit(x, Z, e, event=1, w=w, **design)
+        return np.log(-np.log1p(-fit.cif(t, z0, stratum=stratum)))
+
+    numeric = np.empty_like(infl)
+    for i in range(x.size):
+        up, down = np.ones(x.size), np.ones(x.size)
+        up[i] += 1e-6
+        down[i] -= 1e-6
+        numeric[i] = (theta(up) - theta(down)) / 2e-6
+    variance = _wald_variance(infl, units, model._fit_data)
+    numeric_variance = _wald_variance(numeric, units, model._fit_data)
+    if not censored:
+        np.testing.assert_allclose(infl, numeric, rtol=1e-5, atol=1e-8)
+        np.testing.assert_allclose(variance, numeric_variance, rtol=1e-8)
+    elif kind == "common":
+        np.testing.assert_allclose(infl, numeric, atol=1e-3)
+        np.testing.assert_allclose(variance, numeric_variance, rtol=2e-3)
+    else:
+        np.testing.assert_allclose(infl, numeric, atol=0.03)
+        np.testing.assert_allclose(variance, numeric_variance, rtol=0.04)
+    # The bound is the delta method on that variance
+    se = np.sqrt(variance)
+    z = 1.959963984540054
+    expected = -np.expm1(
+        -np.exp(log_H[:, None] + np.array([-z, z]) * se[:, None])
+    )
+    np.testing.assert_allclose(
+        model.cb(t, z0, method="wald", stratum=stratum), expected, rtol=1e-10
+    )
+
+
+def test_wald_bound_with_singleton_clusters_is_the_unclustered_one():
+    x, Z, e = _wald_data(n=150)
+    plain = FineGray.fit(x, Z, e, event=1)
+    clustered = FineGray.fit(x, Z, e, event=1, cluster=np.arange(x.size))
+    t, z0 = [0.25, 0.75, 1.5], [1.0, 0.5]
+    np.testing.assert_allclose(
+        clustered.cb(t, z0, method="wald"),
+        plain.cb(t, z0, method="wald"),
+        rtol=1e-10,
+    )
+
+
+def test_wald_bound_of_one_stratum_is_the_unstratified_fit():
+    # One stratum holding every row is the plain fit
+    x, Z, e = _wald_data(n=150)
+    plain = FineGray.fit(x, Z, e, event=1)
+    one = FineGray.fit(x, Z, e, event=1, strata=np.zeros(x.size))
+    t, z0 = [0.25, 0.75, 1.5], [1.0, 0.5]
+    np.testing.assert_allclose(
+        one.cb(t, z0, method="wald", stratum=0.0),
+        plain.cb(t, z0, method="wald"),
+        rtol=1e-8,
+    )
+
+
+@pytest.mark.parametrize("censoring", ["within", "common"])
+def test_wald_bound_with_counts_and_weights_is_that_of_the_rows_written_out(
+    censoring,
+):
+    # Strata and clusters together, counts n > 1 and sampling weights: the
+    # bound is that of the data with each row written out n times
+    x, Z, e = _wald_data(n=90)
+    rng = np.random.default_rng(5)
+    n = rng.integers(1, 4, x.size)
+    w = rng.uniform(0.5, 2.0, x.size)
+    strata = np.arange(x.size) % 2
+    cluster = np.arange(x.size) // 3
+    t, z0 = [0.25, 0.75, 1.5], [1.0, 0.5]
+    counted = FineGray.fit(
+        x,
+        Z,
+        e,
+        event=1,
+        n=n,
+        w=w,
+        strata=strata,
+        strata_censoring=censoring,
+        cluster=cluster,
+    )
+    rows = np.repeat(np.arange(x.size), n)
+    written = FineGray.fit(
+        x[rows],
+        Z[rows],
+        e[rows],
+        event=1,
+        w=w[rows],
+        strata=strata[rows],
+        strata_censoring=censoring,
+        cluster=cluster[rows],
+    )
+    for s in (0, 1):
+        np.testing.assert_allclose(
+            counted.cb(t, z0, method="wald", stratum=s),
+            written.cb(t, z0, method="wald", stratum=s),
+            rtol=1e-9,
+        )

@@ -393,7 +393,7 @@ class EventHistoryData(ReshapeMixin):
                 "cause-specific curves."
             )
         if cause not in self.event_types:
-            raise unknown_cause_error(cause, self.event_types)
+            raise unknown_cause_error(cause, self.event_types, "cause")
 
         # Reuse the shared at-risk set and event-time grid from to_xrd.
         x_unique, r, _ = self.to_xrd()
