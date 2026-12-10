@@ -98,6 +98,10 @@ def test_exponential_ph_is_panel_multistate_regression(small, clock):
     markov = PanelMultiStateRegression.fit(transitions=TM, **small)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        # (healthy -> dead has 13 observed moves here: the warning on
+        # few moves is expected, and tested in
+        # test_parametric_panel_moves.py)
+        warnings.filterwarnings("ignore", "1 of the 3 transitions had")
         model = ParametricPanelMultiStateRegression.fit(
             transitions=TM, model=ExponentialPH, clock=clock, **small
         )
