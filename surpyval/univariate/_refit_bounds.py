@@ -7,6 +7,7 @@ them read from those refits (``surpyval._bootstrap``: Efron & Tibshirani
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -24,6 +25,7 @@ from surpyval._bootstrap import (
     jackknife_fits,
     percentile_interval,
 )
+from surpyval.utils.warnings import caller_stacklevel
 
 #: The bootstrap intervals, by ``method``.
 KINDS = ("bootstrap", "bca")
@@ -100,8 +102,14 @@ class RefitBounds:
             for i, fit in enumerate(fits.fits):
                 own = fit if self.g is None else self.g(fit)
                 draws[i] = np.reshape(np.asarray(value(own), float), est.shape)
+        # A value a refit does not define (a coefficient absent from its
+        # resample) is nan there: each value is read from the refits that
+        # define it.
+        missing = bool(np.isnan(draws).any())
         if kind == "bootstrap":
-            return percentile_interval(draws, alpha_ci, bound, est)
+            return percentile_interval(
+                draws, alpha_ci, bound, est, nan_skip=missing
+            )
 
         def jack_value(fit: Any) -> Any:
             own = fit if self.g is None else self.g(fit)
@@ -110,5 +118,38 @@ class RefitBounds:
         jack, weights = jackknife_draws(
             self.resampling(), jack_value, self.jackknife()
         )
-        a = jackknife_acceleration(jack, weights)
-        return bca_interval(draws, est, a.reshape(est.shape), alpha_ci, bound)
+        if not (missing or np.isnan(jack).any()):
+            a = jackknife_acceleration(jack, weights)
+            return bca_interval(
+                draws, est, a.reshape(est.shape), alpha_ci, bound
+            )
+        flat, e = draws.reshape(draws.shape[0], -1), est.reshape(-1)
+        out = []
+        for j in range(e.size):
+            d, jk = ~np.isnan(flat[:, j]), ~np.isnan(jack[:, j])
+            a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
+            out.append(bca_interval(flat[d, j], e[j], a[0], alpha_ci, bound))
+        cb = np.array(out, dtype=float)
+        return cb.reshape(est.shape + cb.shape[1:])
+
+
+def warn_absent(counts: dict, n_refits: int) -> None:
+    """One warning naming each parameter some refits do not estimate (no
+    unit at its level in their resample: its column is all 0, so it is
+    absent from that likelihood, and the refit is kept for the others),
+    with the count: its interval is from the other refits, conditional on
+    its being estimable."""
+    absent = {k: v for k, v in counts.items() if v}
+    if not absent:
+        return
+    which = ", ".join(f"{k!r} in {v}" for k, v in absent.items())
+    warnings.warn(
+        f"Of the {n_refits} bootstrap refits, the resample had no unit at "
+        f"the level of {which}: that coefficient is absent from those "
+        "refits' likelihood, which are kept for the other parameters. Its "
+        "bootstrap bounds are from the refits that estimate it, "
+        "conditional on its being estimable; use method='lr', which needs "
+        "no refits.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
