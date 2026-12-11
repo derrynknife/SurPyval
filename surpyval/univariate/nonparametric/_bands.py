@@ -20,6 +20,7 @@ import numpy.typing as npt
 from scipy.optimize import brentq
 
 from surpyval._bootstrap import (
+    Refits,
     Resample,
     Resampling,
     bootstrap_draws,
@@ -1157,6 +1158,21 @@ class BandsMixin:
             n_boot=n_boot,
             random_state=random_state,
         )
+
+    def _bootstrap_refits(
+        self,
+        g: Callable[[tuple], Any],
+        n_boot: int,
+        random_state: Any,
+    ) -> Refits:
+        """``g`` of the estimate refitted to each of ``n_boot`` case
+        resamples (:meth:`_case_resampling`), for a bound of a summary of
+        the estimate: the engine's :class:`~surpyval._bootstrap.Refits`
+        (``values`` one row a refit). A refit where ``g`` raises a
+        ``ValueError`` (a summary the resample does not define) is left
+        out and counted in ``failed``; the caller says so."""
+        rs = self._case_resampling(bool(getattr(self, "weighted", False)))
+        return bootstrap_draws(rs, g, n_boot, as_generator(random_state))
 
     def _bootstrap_survival_cb(
         self,
