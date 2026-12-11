@@ -650,8 +650,10 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
     first state at one visit and in its second at the next) is named in
     a warning: in simulation the 95% Wald bounds on a transition's
     parameters covered as little as 74% of the time below that, and at
-    least 92% from 15 up; this model has no
-    likelihood-ratio or bootstrap bound yet.
+    least 92% from 15 up. ``cb`` and ``length_of_stay_cb`` also take
+    ``method='lr'``, the profile likelihood of the visits over every
+    transition's parameters; the bootstrap of the visits is not built
+    yet.
 
     Every transition is fitted at once (BFGS on the log of positive
     parameters, from each distribution fitted to the exponential of a
