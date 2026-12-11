@@ -611,7 +611,7 @@ def fit_cox_firth(
         log_likelihood_null=float(value_null + offset),
         df=p,
     )
-    return _model(
+    model = _model(
         fitter,
         labels,
         validated,
@@ -623,6 +623,9 @@ def fit_cox_firth(
         "verified" if verified else "unverified",
         center,
     )
+    # The fit's own tol, for the bootstrap's refits
+    model._fit_tol = tol
+    return model
 
 
 def _model(

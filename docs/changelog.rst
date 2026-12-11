@@ -5,6 +5,14 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``CoxPH.cb(method='bootstrap')`` for penalised, Firth and
+  time-varying-covariate fits: each refit is the fit as it was made (the
+  same penalty, Firth's penalty; a time-varying fit draws its subjects,
+  each with all its (start, stop] rows). Every refit keeps the fit's own
+  ``tol``, which the model now stores. With delayed entry, a refit's curve
+  before its earliest entry is missing, not held at 1: counted in a
+  warning that names the times, and a time where more than half the
+  refits miss it is refused (``nan``) (#1745).
 - ``cb(method='bootstrap')`` of the Kaplan-Meier, Nelson-Aalen,
   Fleming-Harrington and Turnbull estimates: the case bootstrap's
   percentile interval (Efron 1981; Efron and Tibshirani 1993, ch. 13),

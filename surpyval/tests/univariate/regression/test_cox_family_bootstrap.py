@@ -319,11 +319,8 @@ def test_refusals():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         weighted = CoxPH.fit(x, Z, c=c, w=np.linspace(1, 2, x.size))
-        penalised = CoxPH.fit(x, Z, c=c, penalizer=0.1)
     with pytest.raises(WeightedRefusal, match="method='wald'"):
         weighted.cb(T, [1, 3], method="bootstrap")
-    with pytest.raises(ValueError, match="penalised fit is not built"):
-        penalised.cb(T, [1, 3], method="bootstrap")
     restored = type(cox).from_dict(cox.to_dict())
     with pytest.raises(ValueError, match="does not keep"):
         restored.cb(T, [1, 3], method="bootstrap")
@@ -355,9 +352,10 @@ def test_review_cases():
     # The default (None) is the Wald bound, which a weighted fit has.
     assert weighted.cb(T, [1, 3], method=None).shape == (3, 2)
     assert aalen_w.cb(T, [1, 3], method=None).shape == (3, 2)
-    # A penalised fit is refused for its penalty, not as a restored model.
-    with pytest.raises(ValueError, match="penalised fit is not built"):
-        strata_pen.cb(T, [1, 3], stratum=True, method="bootstrap")
+    # A stratified penalised fit has its bootstrap (#1745).
+    assert strata_pen.cb(
+        T, [1, 3], stratum=True, method="bootstrap", n_boot=10, random_state=1
+    ).shape == (3, 2)
     # Times and covariate rows of different counts: the paired-rows refusal.
     cox = CoxPH.fit(x, Z, c=c)
     with pytest.raises(ValueError, match="3 covariate rows for 2 times"):
@@ -424,3 +422,149 @@ def test_wlw_event_number_no_item_drawn_reached_is_missing():
             12.0, [1], stratum=k, method="bootstrap", n_boot=40, random_state=3
         )
     np.testing.assert_allclose(got, _percentile(draws[:, None])[0], rtol=1e-10)
+
+
+# -- the fit's own options, penalised, Firth and time-varying fits (#1745) ---
+
+
+def _cox_bootstrap():
+    from surpyval.univariate.regression.proportional_hazards import (
+        _cox_bootstrap,
+    )
+
+    return _cox_bootstrap
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"tol": 1e-4},
+        {"penalizer": 0.1, "l1_ratio": 0.5},
+        {"penalizer": np.array([0.0, 0.2, 0.1]), "standardise": False},
+        {"firth": True},
+    ],
+    ids=["tol", "elastic-net", "ridge-per-coefficient", "firth"],
+)
+def test_a_refit_is_the_fit_with_its_own_options(options):
+    x, c, df = _rossi()
+    Z = df[["fin", "age", "prio"]].values.astype(float)
+    z = [1, 25, 3]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CoxPH.fit(x, Z, c=c, **options)
+    rs = _cox_bootstrap().cox_resampling(model)
+    # the whole sample, refitted, is the model
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        whole = rs.refit(
+            __import__("surpyval._bootstrap", fromlist=["Resample"]).Resample(
+                np.ones(x.size, dtype=np.int64), np.arange(x.size)
+            )
+        )
+    np.testing.assert_array_equal(whole.params, model.params)
+
+    def value(rows):
+        fit = CoxPH.fit(x[rows], Z[rows], c=c[rows], **options)
+        out = fit.sf(np.minimum(T, x.max()), z)
+        return np.where(np.minimum(T, x.max()) > x[rows].max(), np.nan, out)
+
+    draws = _hand(model, rs, 3, 30, value)
+    got = model.cb(T, z, method="bootstrap", n_boot=30, random_state=3)
+    np.testing.assert_allclose(got, _percentile(draws), rtol=1e-6)
+
+
+def _start_stop():
+    """The first 60 Rossi subjects split at mid-follow-up, ``prio`` one
+    higher in the second half."""
+    x, c, df = _rossi(60)
+    k = x.size
+    i = np.repeat(np.arange(k), 2)
+    xl = np.column_stack([np.zeros(k), x / 2]).ravel()
+    xr = np.column_stack([x / 2, x]).ravel()
+    cc = np.column_stack([np.ones(k, int), c]).ravel()
+    Z = np.repeat(df[["fin", "prio"]].values.astype(float), 2, axis=0)
+    Z[1::2, 1] += 1
+    return i, xl, xr, cc, Z
+
+
+@pytest.mark.parametrize("options", [{}, {"penalizer": 0.1}])
+def test_a_time_varying_fit_draws_its_subjects(options):
+    i, xl, xr, c, Z = _start_stop()
+    z = [1, 3]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CoxPH.fit_tvc(i, xl, xr, c, Z, **options)
+    rs = _cox_bootstrap().cox_resampling(model)
+    assert rs.units is not None
+
+    def value(drawn):
+        # each drawn subject with all its rows, a subject drawn twice two
+        rows = [np.flatnonzero(i == s) for s in drawn]
+        keep = np.concatenate(rows)
+        ident = np.repeat(np.arange(len(rows)), [r.size for r in rows])
+        fit = CoxPH.fit_tvc(
+            ident, xl[keep], xr[keep], c[keep], Z[keep], **options
+        )
+        last = xr[keep].max()
+        out = fit.sf(np.minimum(T, xr.max()), z)
+        return np.where(np.minimum(T, xr.max()) > last, np.nan, out)
+
+    draws = _hand(model, rs, 5, 25, value)
+    got = model.cb(T, z, method="bootstrap", n_boot=25, random_state=5)
+    np.testing.assert_allclose(got, _percentile(draws), rtol=1e-6)
+
+
+def _late_entries():
+    # one unit enters at 0, the other 39 at 5: before 5 only it is at risk
+    rng = np.random.default_rng(11)
+    Z = rng.normal(size=(40, 1))
+    x = 5.0 + rng.exponential(10.0, 40) * np.exp(-0.5 * Z[:, 0])
+    x[0] = 30.0
+    tl = np.full(40, 5.0)
+    tl[0] = 0.0
+    c = (rng.uniform(size=40) < 0.2).astype(int)
+    return x, tl, c, Z
+
+
+def test_a_time_before_a_refit_s_earliest_entry_is_missing():
+    x, tl, c, Z = _late_entries()
+    model = CoxPH.fit(x, Z, c=c, tl=tl)
+    q = np.array([2.0, 10.0])
+    rs = _cox_bootstrap().cox_resampling(model)
+
+    def value(rows):
+        fit = CoxPH.fit(x[rows], Z[rows], c=c[rows], tl=tl[rows])
+        out = np.asarray(fit.sf(q, [0.0]), dtype=float)
+        out = np.where(q < tl[rows].min(), np.nan, out)
+        return np.where(q > x[rows].max(), np.nan, out)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        draws = np.array(_hand(model, rs, 2, 40, value))
+    late = int(np.isnan(draws[:, 0]).sum())
+    assert 0 < 2 * late <= 40
+    with pytest.warns(UserWarning, match=f"earliest entry.*2 \\({late} of"):
+        got = model.cb(q, [0.0], method="bootstrap", n_boot=40, random_state=2)
+    np.testing.assert_allclose(got, _percentile(draws), rtol=1e-10)
+
+
+def test_a_time_most_refits_have_not_reached_is_refused():
+    x, tl, c, Z = _late_entries()
+    model = CoxPH.fit(x, Z, c=c, tl=tl)
+    rs = _cox_bootstrap().cox_resampling(model)
+    # a seed on which more than half of 6 refits miss the unit entering at 0
+    for seed in range(200):
+        rng = np.random.default_rng(seed)
+        missing = sum(0 not in rs.draw(rng).drawn for _ in range(6))
+        if 2 * missing > 6:
+            break
+    with pytest.warns(UserWarning, match="refused"):
+        got = model.cb(
+            [2.0, 10.0],
+            [0.0],
+            method="bootstrap",
+            n_boot=6,
+            random_state=seed,
+        )
+    assert np.isnan(got[0]).all()
+    assert np.isfinite(got[1]).all()
