@@ -340,8 +340,8 @@ def _warn_undetermined(
             "(BCa's acceleration)"
         )
     warnings.warn(
-        f"{' and '.join(parts)} do not determine the bound's value at "
-        "some point (at most that many at any one): a coefficient absent "
+        f"{' and '.join(parts)} leave a value of the bound undetermined "
+        "(counted at the value most often left so): a coefficient absent "
         "from their resample (no system in it has a nonzero value of its "
         "covariate), or a parameter its fit leaves undetermined. Each "
         "value's bounds are from the refits that determine it, "
