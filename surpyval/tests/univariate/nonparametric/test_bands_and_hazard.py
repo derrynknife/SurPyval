@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 from scipy.stats import kstwobign, norm
@@ -1089,3 +1091,41 @@ def test_bootstrap_band_refusals_say_what_to_do():
     )
     with pytest.raises(ValueError, match="cb"):
         weighted.band(method="bootstrap")
+
+
+def test_bootstrap_cb_is_unchanged_by_the_shared_resampling():
+    # bootstrap_cb's resampling moved into _case_resampling, shared with
+    # the bootstrap band, as a pure refactor: these are bootstrap_cb's
+    # values from the code before it (origin/dev at 8c44d20), bit for bit.
+    x = [4.0, 7, 9, 13, 16, 21, 28, 33, 41, 50]
+    c = [0, 0, 1, 0, 0, 1, 0, 1, 0, 0]
+    before = {
+        "KaplanMeier": [
+            [0.6275, 1.0],
+            [0.371, 0.9],
+            [0.12796875, 0.7805208333333334],
+            [0.0, 0.5181250000000001],
+        ],
+        "NelsonAalen": [
+            [0.689707044063311, 1.0],
+            [0.45140564614856593, 0.9048374180359595],
+            [0.25039494647819704, 0.7990096085669058],
+            [0.1206189178544595, 0.5632460165845037],
+        ],
+    }
+    for name, want in before.items():
+        model = getattr(sp, name).fit(x, c=c)
+        got = model.bootstrap_cb([5, 15, 30, 45], n_boot=50, random_state=3)
+        np.testing.assert_array_equal(got, want)
+    turnbull = fit_turnbull_quietly(**TURNBULL_MIXED_CENSORING)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # the refits' convergence warnings
+        got = turnbull.bootstrap_cb([2, 6, 9], n_boot=20, random_state=4)
+    np.testing.assert_array_equal(
+        got,
+        [
+            [1.0, 1.0],
+            [0.6960153870230569, 1.0],
+            [0.014694763771294675, 0.18873157985132835],
+        ],
+    )

@@ -18,8 +18,12 @@ v0.33 (unreleased)
   Borgan and Liestøl's, 1987; 'plain' on 'Hf' is refused, naming them);
   and ``method='equal-precision'``, another name for ``'nair'``. The
   docs cite Klein and Moeschberger's Table C.3 for the equal precision
-  band's default range. The bootstrap band waits for the bootstrap
-  engine (#1640).
+  band's default range. ``method='bootstrap'`` is the Hall-Wellner band
+  with its critical value from the case bootstrap (Akritas, 1986): the
+  1 - ``alpha_ci`` quantile over ``n_boot`` refits (1000 by default, with
+  ``random_state``) of the supremum of the refit's distance from the
+  estimate in the band's weight, used on every ``bound_type`` (#1640). A
+  Turnbull estimate refuses it, naming ``bootstrap_cb``.
 - ``method="exact"`` where the data give a pivot with a known law
   (#1639, part 1). The ``Exponential``, the ``Rayleigh`` and a
   ``Weibull`` fitted with its shape fixed (``fixed={"beta": b}``), on

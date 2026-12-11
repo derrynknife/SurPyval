@@ -690,6 +690,9 @@ class BandsMixin:
         value is, it is found on the survival scale and used on every
         ``bound_type``. It holds the level where the bridge's limit is
         poor, as in small samples, and its accuracy is the bootstrap's.
+        The bootstrap is not offered with the equal precision band's
+        shape; for that shape use ``method='nair'`` (or
+        ``'equal-precision'``).
 
         A band covers a range of times :math:`[t_L, t_U]` (``x_range``),
         and is NaN outside it. Its critical value depends on the range
