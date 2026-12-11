@@ -935,6 +935,12 @@ v0.33 (unreleased)
 
 **Documentation.**
 
+- Principle 13 and ``Copula.fit``'s docstring say what a ``"verified"``
+  maximum checks: the scaled gradient per observation below
+  ``OPTIMUM_GTOL = 1e-4``, so the log-likelihood is within about
+  ``n * 1e-8`` of the maximum, not every digit of the parameters on it.
+  An IFM Gaussian copula stage 1.5e-5 from its closed-form ``rho`` (1.3e-8
+  in log-likelihood) is verified by that rule; no value changes (#1702).
 - Six places where a textbook bound does not hold its level are
   documented as properties of the method, with the coverage measured
   and what to use instead (#1584 to #1589). The ``Uniform``'s

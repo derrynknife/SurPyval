@@ -890,7 +890,15 @@ class Copula:
             The fitted model: the copula parameter(s) ``params`` and the
             fitted ``margins``, with the joint ``sf``/``cdf``/``pdf``,
             sampling, dependence measures and the likelihood-based
-            ``log_likelihood``/``neg_ll``/``aic``/``bic``.
+            ``log_likelihood``/``neg_ll``/``aic``/``bic``. Its
+            ``maximum`` is ``"verified"`` when the search's answer passes
+            the package's check of a maximum (principle 13): the
+            gradient of the negative log-likelihood in the search's scale,
+            each component times ``max(|u|, 1)`` and divided by the
+            number of rows, below ``OPTIMUM_GTOL = 1e-4``, and a
+            positive-definite Hessian. That puts the log-likelihood within
+            about ``n * 1e-8`` of the maximum, not every digit of the
+            parameters on it (#1702).
 
         Warns
         -----

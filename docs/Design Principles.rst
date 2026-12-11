@@ -250,7 +250,14 @@ Estimation
     gradient of the model's own likelihood ~0 and its Hessian positive
     definite, a parameter on a boundary of its space held out where the
     likelihood does not rise off it, and a refit from off it finding
-    nothing higher, #579).
+    nothing higher, #579). "Zero gradient" has one tolerance everywhere,
+    ``OPTIMUM_GTOL = 1e-4`` (``univariate/parametric/fitters``): each
+    component of the gradient of the negative log-likelihood in the
+    search's scale, times ``max(|u|, 1)`` for that component ``u`` and
+    divided by the number of observations ``n``, is below it. A point
+    that passes is within about ``n * 1e-8`` of the maximum in
+    log-likelihood, so "verified" is a statement to that tolerance, not
+    to the last digit of the parameters (#1702).
 
 14. **Entry points agree.** ``fit``, ``fit_from_df``, a formula,
     ``from_params`` and ``fit_tvc`` give the same model for the same data.
