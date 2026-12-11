@@ -338,7 +338,10 @@ def test_the_bootstrap_bound_is_the_full_grid_percentile():
     for _ in range(50):
         w = rng.multinomial(total, n / total).astype(float)
         draws.append(_evaluate(model._grid, model._grid.counts(w), pts)[0])
-    want = np.quantile(np.array(draws), [0.025, 0.975], axis=0).T
+    # the (n + 1) p rule (Davison & Hinkley 1997, section 5.2.2)
+    want = np.quantile(
+        np.array(draws), [0.025, 0.975], axis=0, method="weibull"
+    ).T
     np.testing.assert_array_equal(got, want)
 
 

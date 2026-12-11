@@ -446,7 +446,10 @@ def test_bootstrap_bound_is_the_percentile_of_resampled_fits(estimator):
                 estimator,
             ).sf(pts)
         )
-    want = np.quantile(np.array(draws), [0.025, 0.975], axis=0).T
+    # the (n + 1) p rule (Davison & Hinkley 1997, section 5.2.2)
+    want = np.quantile(
+        np.array(draws), [0.025, 0.975], axis=0, method="weibull"
+    ).T
     np.testing.assert_allclose(got, want, atol=1e-12)
 
 
@@ -556,6 +559,7 @@ def test_tau_cb():
                 3,
             ),
             0.05,
+            method="weibull",  # the (n + 1) p rule
         )
     )
 
