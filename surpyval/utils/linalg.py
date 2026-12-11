@@ -547,7 +547,10 @@ def bootstrap_quantile(
 
 
 def percentile_bounds(
-    draws: npt.ArrayLike, alpha_ci: float, bound: str = "two-sided"
+    draws: npt.ArrayLike,
+    alpha_ci: float,
+    bound: str = "two-sided",
+    nan_skip: bool = False,
 ) -> npt.NDArray:
     """The percentile bootstrap bound of ``draws`` (one resample per row):
     the ``alpha_ci`` quantile for ``bound="lower"``, the ``1 - alpha_ci``
@@ -555,14 +558,15 @@ def percentile_bounds(
     alpha_ci / 2`` quantiles, stacked on a last axis of 2, each read from
     the resamples by :func:`bootstrap_quantile` (the ``(n + 1) p``-th
     smallest). Shared by the Kaplan-Meier, degradation,
-    destructive-degradation and Buckley-James bootstraps (#351)."""
+    destructive-degradation and Buckley-James bootstraps (#351).
+    ``nan_skip`` is :func:`bootstrap_quantile`'s."""
     draws = np.asarray(draws)
     if bound == "lower":
-        return bootstrap_quantile(draws, alpha_ci)
+        return bootstrap_quantile(draws, alpha_ci, nan_skip)
     if bound == "upper":
-        return bootstrap_quantile(draws, 1.0 - alpha_ci)
-    lo = bootstrap_quantile(draws, alpha_ci / 2.0)
-    hi = bootstrap_quantile(draws, 1.0 - alpha_ci / 2.0)
+        return bootstrap_quantile(draws, 1.0 - alpha_ci, nan_skip)
+    lo = bootstrap_quantile(draws, alpha_ci / 2.0, nan_skip)
+    hi = bootstrap_quantile(draws, 1.0 - alpha_ci / 2.0, nan_skip)
     return np.stack([lo, hi], axis=-1)
 
 

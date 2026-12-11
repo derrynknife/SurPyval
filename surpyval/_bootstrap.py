@@ -318,14 +318,21 @@ def bootstrap_draws(
     )
 
 
-def _warn_one_sided(draws: npt.NDArray, estimate: npt.ArrayLike) -> None:
+def _warn_one_sided(
+    draws: npt.NDArray, estimate: npt.ArrayLike, nan_skip: bool = False
+) -> None:
     """Warn, with the count, of the columns where every refit is strictly
     on one side of the estimate: no bootstrap interval of them holds it
     (the percentile bootstrap of an extreme order statistic is
-    inconsistent: Bickel & Freedman 1981, section 6)."""
+    inconsistent: Bickel & Freedman 1981, section 6). With ``nan_skip``,
+    a column's ``nan`` refits are left out."""
     est = np.broadcast_to(np.asarray(estimate, dtype=float), draws.shape[1:])
+    skip = np.isnan(draws) if nan_skip else np.zeros(draws.shape, bool)
     with np.errstate(invalid="ignore"):
-        sided = np.all(draws > est, axis=0) | np.all(draws < est, axis=0)
+        sided = np.all((draws > est) | skip, axis=0) | np.all(
+            (draws < est) | skip, axis=0
+        )
+    sided &= ~np.all(skip, axis=0)
     count = int(np.sum(sided))
     if count:
         warnings.warn(
@@ -345,6 +352,7 @@ def percentile_interval(
     alpha_ci: float,
     bound: str = "two-sided",
     estimate: npt.ArrayLike | None = None,
+    nan_skip: bool = False,
 ) -> npt.NDArray:
     """The percentile bootstrap interval of ``draws`` (one refit a row):
     the ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels for a two-sided
@@ -355,7 +363,10 @@ def percentile_interval(
     Fewer than 2 refits give ``nan``, with a warning. Given the
     ``estimate`` (one per column), a warning counts the columns where
     every refit is strictly on one side of it, so that the interval
-    cannot hold it.
+    cannot hold it. A column with a ``nan`` refit is ``nan``; with
+    ``nan_skip=True`` its ``nan`` refits are left out instead (a value a
+    refit does not define, such as a curve past the refit's last
+    determined time), and a column left with fewer than 2 is ``nan``.
 
     Examples
     --------
@@ -386,8 +397,14 @@ def percentile_interval(
         ) + ((2,) if bound == "two-sided" else ())
         return np.full(shape, np.nan)
     if estimate is not None:
-        _warn_one_sided(draws, estimate)
-    return np.asarray(percentile_bounds(draws, alpha_ci, bound))
+        _warn_one_sided(draws, estimate, nan_skip)
+    out = np.asarray(percentile_bounds(draws, alpha_ci, bound, nan_skip))
+    if nan_skip:
+        few = np.sum(~np.isnan(draws), axis=0) < 2
+        out = np.where(
+            few[..., None] if bound == "two-sided" else few, np.nan, out
+        )
+    return out
 
 
 def jackknife_fits(rs: Resampling) -> list:

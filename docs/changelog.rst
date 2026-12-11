@@ -382,6 +382,22 @@ v0.33 (unreleased)
   joint bootstrap bounds are the percentile interval too (they were
   bias-corrected). A refit that ran off to a limit counts at that end of
   every bootstrap interval, where the interval was ``nan``.
+- The bootstrap bounds of the Cox models fitted to left- or
+  interval-censored or truncated rows (``CoxPH`` with such rows, and
+  ``IntervalCoxPH``: ``param_cb``, ``cb``, ``covariance`` and
+  ``standard_errors`` with ``method="bootstrap"``) keep a refit whose
+  coefficient ran off (its likelihood has no finite maximum, as when a
+  resample has no failures in one group) at the estimate it reached,
+  counted in the one warning, as every other bootstrap does (#1630).
+  They left it out, which drew the bounds in from that end. The curve
+  bounds of ``CoxPH`` there, the bootstrap bounds of the
+  ``CompetingRisks`` fitted to left- or interval-censored rows, and
+  ``Dabrowska``'s ``cb`` and ``kendall_tau_cb`` read their ends by the
+  ``(n + 1) p`` rule (Davison & Hinkley 1997, section 5.2.2) that every
+  other bootstrap bound uses; they read them by ``np.quantile``'s
+  default, ``(n - 1) p``, so **these bounds change** a little, each end
+  moving outward by less than the gap to the next refit. Each warns, with the count, where
+  every refit is on one side of the estimate.
 - ``method="bca"``: the BCa interval (Efron 1987) of the same refits,
   its acceleration from the jackknife on the same units, on every bound
   above. Any other bound refuses it, saying where it is offered.

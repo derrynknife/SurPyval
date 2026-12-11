@@ -49,6 +49,7 @@ from surpyval._bootstrap import (
     Resampling,
     bootstrap_draws,
     check_n_boot,
+    percentile_interval,
 )
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -69,9 +70,8 @@ from surpyval.utils.covariates import (
     check_covariate_rows,
     finite_covariate_mask,
 )
-from surpyval.utils.linalg import percentile_bounds, wald_bound_on_support
+from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_maximum import (
-    NoFiniteMaximumError,
     maximum_entry,
     restored_maximum,
     warn_no_maximum,
@@ -90,7 +90,7 @@ from surpyval.utils.validation import (
     check_option,
     no_covariance_error,
 )
-from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.warnings import caller_stacklevel
 
 from .._aliasing import aliased_columns, constant_columns, warn_aliased
 from .._bootstrap import bound_method
@@ -1281,10 +1281,7 @@ class CoxNPMLEModel(
             )
 
         def refit(resample: Resample) -> CoxNPMLEModel:
-            fit = _refit(self, rows.subset(resample.counts))
-            if fit.maximum == "no finite maximum":
-                raise NoFiniteMaximumError("the refit ran off")
-            return fit
+            return _refit(self, rows.subset(resample.counts))
 
         rs = Resampling(np.round(counts), refit, multinomial=True)
         fits = bootstrap_draws(rs, lambda m: m.params, n_boot, random_state)
@@ -1345,10 +1342,12 @@ class CoxNPMLEModel(
         idx = names.index(name)
         if method == "bootstrap":
             draws = self._bootstrap(n_boot, random_state)[0][:, idx]
-            draws = draws[np.isfinite(draws)]
-            if draws.size < 2:
-                return np.full(2 if bound == "two-sided" else (), np.nan)
-            return np.asarray(percentile_bounds(draws, alpha_ci, bound))
+            return percentile_interval(
+                draws[~np.isnan(draws)],
+                alpha_ci,
+                bound,
+                estimate=self.params[idx],
+            )
         return wald_bound_on_support(
             float(self.params[idx]),
             float(self.covariance()[idx, idx]),
@@ -1463,7 +1462,7 @@ class CoxNPMLEModel(
                 "not asymptotically normal at a point (Huang 1996; Zeng, "
                 "Mao and Lin 2016 give a variance for the coefficients "
                 "only); with exact and right-censored rows under right "
-                "truncation one exists but is not built yet (#1650)",
+                "truncation one exists but is not built yet",
                 "method='bootstrap' (the default); param_cb(method='wald') "
                 "for the coefficients, or a parametric fit (e.g. WeibullPH) "
                 "for Wald bounds on the curves",
@@ -1492,18 +1491,13 @@ class CoxNPMLEModel(
                     np.asarray(getattr(m, on)(x, Z, event), dtype=float)
                 )
         point = np.asarray(getattr(self, on)(x, Z, event), dtype=float)
-        if len(draws) < 2:
-            shape = point.shape + ((2,) if bound == "two-sided" else ())
-            return np.full(shape, np.nan)
-        arr = np.array(draws)
-        with ignoring_warnings(RuntimeWarning):
-            if bound == "two-sided":
-                lo = np.nanquantile(arr, alpha_ci / 2, axis=0)
-                hi = np.nanquantile(arr, 1 - alpha_ci / 2, axis=0)
-                out = np.stack([lo, hi], axis=-1)
-            else:
-                level = alpha_ci if bound == "lower" else 1 - alpha_ci
-                out = np.nanquantile(arr, level, axis=0)
+        out = percentile_interval(
+            np.reshape(draws, (len(draws),) + point.shape),
+            alpha_ci,
+            bound,
+            estimate=point,
+            nan_skip=True,
+        )
         nan = np.isnan(point)
         if bound == "two-sided":
             nan = nan[..., None]

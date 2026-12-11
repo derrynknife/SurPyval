@@ -76,6 +76,7 @@ from surpyval._bootstrap import (
     Resampling,
     bootstrap_draws,
     check_n_boot,
+    percentile_interval,
 )
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
@@ -101,10 +102,9 @@ from surpyval.utils.covariates import (
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.linalg import percentile_bounds, wald_bound_on_support
+from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
-    NoFiniteMaximumError,
     maximum_entry,
     restored_maximum,
     warn_no_maximum,
@@ -844,8 +844,6 @@ class IntervalCoxPHModel(
             if aliased.size:
                 raise ValueError("a coefficient is aliased in the resample")
             state = _check_maximum(fit, scale, np.arange(p), warn=False)
-            if state == "no finite maximum":
-                raise NoFiniteMaximumError("the refit ran off")
             return SimpleNamespace(beta=fit.solution.beta, maximum=state)
 
         rs = Resampling(np.round(counts), refit, multinomial=True)
@@ -1032,10 +1030,12 @@ class IntervalCoxPHModel(
         idx = names.index(name)
         if method == "bootstrap":
             draws = self._bootstrap(n_boot, random_state)[:, idx]
-            draws = draws[np.isfinite(draws)]
-            if draws.size < 2:
-                return np.full(2 if bound == "two-sided" else (), np.nan)
-            return np.asarray(percentile_bounds(draws, alpha_ci, bound))
+            return percentile_interval(
+                draws[~np.isnan(draws)],
+                alpha_ci,
+                bound,
+                estimate=self.params[idx],
+            )
         return wald_bound_on_support(
             float(self.params[idx]),
             float(self.covariance()[idx, idx]),
