@@ -129,8 +129,14 @@ def test_rmst_is_the_ideal_bootstraps_percentile_interval(tau):
     # warning: the ideal distribution over the other 241.
     t = Fraction(tau).limit_denominator(10)
     dist = _ideal(lambda d: _area(d, t))
-    assert sum(1 for d in itertools.product(range(4), repeat=4)
-               if _area(d, t) is None) == 15
+    assert (
+        sum(
+            1
+            for d in itertools.product(range(4), repeat=4)
+            if _area(d, t) is None
+        )
+        == 15
+    )
     want = _want(dist, (0.1, 0.9))
     mean = sum(v * p for v, p in dist)
     sd = math.sqrt(sum((v - mean) ** 2 * p for v, p in dist))
@@ -176,9 +182,7 @@ def test_a_quantile_the_refits_do_not_reach_is_open():
     # interval open on that side: NaN, as the other kinds give.
     model = KaplanMeier.fit(X10, c=[0, 0, 1, 0, 0, 1, 0, 1, 1, 1])
     assert model.qf(0.5) == 28.0
-    got = model.quantile_cb(
-        0.5, method="bootstrap", n_boot=50, random_state=1
-    )
+    got = model.quantile_cb(0.5, method="bootstrap", n_boot=50, random_state=1)
     assert np.isnan(got[1])
     assert np.isfinite(got[0])
 
@@ -187,7 +191,9 @@ def test_quantile_cb_outside_the_unit_interval_is_nan():
     model = KaplanMeier.fit(X10, c=C10)
     with pytest.warns(UserWarning):
         got = model.quantile_cb(
-            [-0.1, 0.5, np.nan], method="bootstrap", n_boot=30,
+            [-0.1, 0.5, np.nan],
+            method="bootstrap",
+            n_boot=30,
             random_state=1,
         )
     assert np.isnan(got[0]).all() and np.isnan(got[2]).all()
@@ -224,8 +230,9 @@ def test_turnbull_summaries_bootstrap():
     )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # the refits' EM warnings
-        q = model.quantile_cb(0.5, method="bootstrap", n_boot=30,
-                              random_state=1)
+        q = model.quantile_cb(
+            0.5, method="bootstrap", n_boot=30, random_state=1
+        )
         r = model.rmst(8, method="bootstrap", n_boot=30, random_state=1)
     assert np.isfinite(q).all()
     assert r["lower"] <= r["upper"]

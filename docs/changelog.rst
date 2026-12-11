@@ -16,6 +16,17 @@ v0.33 (unreleased)
   Nelson-Aalen or Fleming-Harrington estimate, and a model without its
   data, refuse it, naming ``method='wald'`` (#1637, D3).
 
+- ``quantile_cb``, ``median_cb``, ``mean_cb`` and ``rmst`` of the
+  non-parametric estimates take ``method='bootstrap'`` (with ``n_boot``,
+  200, and ``random_state``): the case bootstrap's percentile interval
+  of the refitted estimate's quantile or restricted mean (Efron 1981;
+  Efron and Tibshirani 1993, ch. 13). A refit that never reaches ``p``
+  has quantile ``inf``, and an end there is NaN (the interval open). A
+  resample whose data end before ``tau`` with its estimate above 0 has
+  no restricted mean to ``tau`` and is left out, with a warning giving
+  the count. ``rmst``'s ``se`` is then the bootstrap standard error
+  (#1637, D3).
+
 - The missing bound kinds of the parametric models (#1632).
   ``cs_cb`` and ``mean_cb`` of a parametric distribution take
   ``method="bootstrap"`` and ``"bca"``: the case bootstrap's percentile

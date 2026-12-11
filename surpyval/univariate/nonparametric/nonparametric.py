@@ -2358,9 +2358,7 @@ class NonParametric(
                 )
             draws = fits.values
             lower, upper = percentile_interval(draws, alpha_ci)
-            se = (
-                float(np.std(draws, ddof=1)) if draws.size >= 2 else np.nan
-            )
+            se = float(np.std(draws, ddof=1)) if draws.size >= 2 else np.nan
             return {
                 "rmst": mu,
                 "se": se,
