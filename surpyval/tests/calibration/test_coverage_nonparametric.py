@@ -22,6 +22,15 @@ Four studies:
   the band's range, must lie above it. (A band on ``ff`` or ``Hf`` is the
   band on ``sf`` mapped by a monotone function, so it covers exactly when
   the band on ``sf`` does: no study of its own.)
+- **The bootstrap band** (#1640 part 3; Akritas 1986): the Hall-Wellner
+  band with its critical value from 1000 resamples (the default), on the
+  same Weibull design at n = 30 and n = 100, 500 samples each (seeds 213
+  and 214, each sample's resampling seeded from the study's generator):
+  two-sided and lower, at 90% and 95%, the whole true curve over the band's
+  range checked as above, slack 0.015. Its known shortfalls go in
+  ``BOOTSTRAP_BAND_SHORTFALL``, keyed per (cell, level) with the coverage
+  recorded, strict and raising only ``KnownShortfall``, as in
+  ``test_coverage_bootstrap``: empty before the first run.
 - **Band critical values**, checked against an independent Monte Carlo of
   the limiting Brownian bridge, two-sided and (#1640, seed 210)
   one-sided. This is the check that sees a critical value 1.5% low
@@ -208,7 +217,7 @@ def test_pointwise_coverage_by_type(bound_type):
     check_coverage(lo1, np.inf, truth, 0.95, label + ", 'lower'")
 
 
-def _band_covers(model, method, bound="two-sided"):
+def _band_covers(model, method, bound="two-sided", **kw):
     """Whether the true sf lies inside the band wherever it is defined.
 
     The band is a step function, constant on ``[x_j, x_{j+1})``. The true
@@ -219,10 +228,10 @@ def _band_covers(model, method, bound="two-sided"):
     """
     xs = model.x
     if bound == "lower":
-        lower = model.band(method=method, bound="lower")
+        lower = model.band(method=method, bound="lower", **kw)
         band = np.c_[lower, np.where(np.isnan(lower), np.nan, np.inf)]
     else:
-        band = model.band(method=method)
+        band = model.band(method=method, **kw)
     valid = np.flatnonzero(np.isfinite(band[:, 0]))
     ends = np.append(xs[1:], xs[-1])
     lo, hi = band[valid, 0], band[valid, 1]
@@ -273,6 +282,132 @@ def test_one_sided_band_coverage(method):
         f"KaplanMeier band({method}, bound='lower') coverage",
         slack=0.015,
     )
+
+
+class KnownShortfall(AssertionError):
+    """A design whose failing cells are exactly its recorded ones, none
+    worse than recorded by more than its tolerance."""
+
+
+#: The bootstrap band's known shortfalls, by sample size: (reason, cells),
+#: a cell (side, level, recorded coverage). Empty before the first run
+#: (the design above, fixed 11 Dec 2026); a cell outside its tolerance on
+#: a run is recorded here as it fell, not met by a change of seed,
+#: sample size or tolerance.
+BOOTSTRAP_BAND_SHORTFALL: dict = {}
+
+_BOOT_LEVELS = (0.10, 0.05)
+_BOOT_SIDES = ("two-sided", "lower")
+
+
+def _bootstrap_band_cases():
+    return [
+        pytest.param(
+            n,
+            marks=(
+                [
+                    pytest.mark.xfail(
+                        strict=True,
+                        raises=KnownShortfall,
+                        reason=BOOTSTRAP_BAND_SHORTFALL[n][0],
+                    )
+                ]
+                if n in BOOTSTRAP_BAND_SHORTFALL
+                else []
+            ),
+        )
+        for n in (30, 100)
+    ]
+
+
+@pytest.mark.parametrize("n", _bootstrap_band_cases())
+def test_bootstrap_band_coverage(n):
+    # #1640 part 3: the design fixed before its first run (see the module
+    # docstring); 500 samples, seed 213 (n = 30) and 214 (n = 100).
+    rng = np.random.default_rng(213 if n == 30 else 214)
+    reps = 500
+    hits = {
+        (s, a): np.empty(reps, dtype=bool)
+        for s in _BOOT_SIDES
+        for a in _BOOT_LEVELS
+    }
+    for r in range(reps):
+        t = TRUE.qf(rng.uniform(size=n))
+        cens = rng.uniform(0, C_MAX, n)
+        x, c = np.minimum(t, cens), (cens < t).astype(int)
+        seed = int(rng.integers(2**32))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sp.KaplanMeier.fit(x, c=c)
+            for side, alpha in hits:
+                hits[side, alpha][r] = _band_covers(
+                    model,
+                    "bootstrap",
+                    bound=side,
+                    alpha_ci=alpha,
+                    random_state=seed,
+                )
+    # Every cell is checked (and printed) before any failure is raised.
+    cells, failures = [], []
+    for (side, alpha), h in hits.items():
+        level = round(1 - alpha, 2)
+        tol = Z_TOL * rate_se(level, reps) + 0.015
+        try:
+            check_rate(
+                h.sum(),
+                reps,
+                level,
+                f"KaplanMeier band(bootstrap, n={n}, bound='{side}') "
+                f"coverage at {level:.0%}",
+                slack=0.015,
+            )
+        except AssertionError as error:
+            failures.append(str(error))
+        cells.append(
+            {
+                "target": side,
+                "level": level,
+                "coverage": float(h.mean()),
+                "tolerance": tol,
+                "ok": abs(h.mean() - level) <= tol,
+            }
+        )
+    _judge(cells, failures, BOOTSTRAP_BAND_SHORTFALL.get(n))
+
+
+def _judge(cells, bad, shortfall):
+    """Pass, fail, or raise ``KnownShortfall`` for a design's cells (as
+    ``test_coverage_bootstrap._judge``)."""
+    if shortfall is None:
+        assert not bad, "\n".join(bad)
+        return
+    reason, known = shortfall
+    listed = {(target, level) for target, level, _ in known}
+    failed = {(c["target"], c["level"]) for c in cells if not c["ok"]}
+    assert failed == listed, (
+        f"the cells outside their tolerance are {sorted(failed)}, and the "
+        f"known shortfall is {sorted(listed)}: a cell that now passes "
+        "leaves the shortfall, and a new one is investigated.\n"
+        + "\n".join(bad)
+    )
+    now = {(c["target"], c["level"]): c for c in cells}
+    worse = [
+        "{} at {:.0%}: {:.4f}, recorded {:.4f} (tolerance {:.4f})".format(
+            target,
+            level,
+            now[(target, level)]["coverage"],
+            recorded,
+            now[(target, level)]["tolerance"],
+        )
+        for target, level, recorded in known
+        if now[(target, level)]["coverage"]
+        < recorded - now[(target, level)]["tolerance"]
+    ]
+    assert not worse, (
+        "a known shortfall has got worse by more than its tolerance:\n"
+        + "\n".join(worse)
+    )
+    raise KnownShortfall(reason)
 
 
 def _inside_probability(

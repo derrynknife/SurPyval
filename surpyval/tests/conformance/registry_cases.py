@@ -5468,6 +5468,32 @@ def _nonparametric_bounds(case):
                 label=f"band[{method},arcsine]",
             )
         )
+    if case.name != "Turnbull":
+        # The bootstrap band (Akritas 1986, #1640): the Hall-Wellner band
+        # with a bootstrap critical value. Turnbull's refuses, as it has no
+        # theory for interval-censored data, naming bootstrap_cb.
+        for bound_type, on in (
+            ("arcsine", _ON_SURVIVAL),
+            ("plain", ("sf", "ff")),
+        ):
+            out.append(
+                Bound(
+                    "band",
+                    on=on,
+                    kwargs={
+                        "method": "bootstrap",
+                        "bound_type": bound_type,
+                        "n_boot": 40,
+                        "random_state": 1,
+                    },
+                    simultaneous=True,
+                    symmetric=False,
+                    wald=False,
+                    in_range=bound_type == "arcsine",
+                    nan_ok=True,
+                    label=f"band[bootstrap,{bound_type}]",
+                )
+            )
     out.append(
         Bound(
             "bootstrap_cb",

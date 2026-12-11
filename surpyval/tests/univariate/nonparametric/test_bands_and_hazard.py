@@ -919,3 +919,173 @@ def test_equal_precision_grid_settings_by_their_extrapolation_error(
     monkeypatch.setattr(_bands, "_EP_MIN_STEPS", 32)
     fine = _bands._equal_precision_stays_below(c, t_l, t_u, two_sided)
     assert abs(p - fine) < 1e-8
+
+
+# The bootstrap band (#1640 part 3; Akritas 1986): the Hall-Wellner band
+# with the critical value the 1 - alpha quantile of the resamples'
+# sup_t |S*(t) - S(t)| / (S(t) w(t)), w = (1 + N sigma^2) / sqrt(N).
+
+
+def _km(x, c, k, at):
+    # A Kaplan-Meier written out, of the rows x, c drawn k times each.
+    out = []
+    for t in at:
+        s = 1.0
+        for e in np.unique(x[(c == 0) & (k > 0)]):
+            if e > t:
+                break
+            s *= 1 - k[(x == e) & (c == 0)].sum() / k[x >= e].sum()
+        out.append(s)
+    return np.array(out)
+
+
+def _exact_bootstrap_law(x, c, side):
+    """Every resample of the n rows (n^n draws, each of probability
+    n^-n): the bootstrap law of the band's statistic, exactly, as
+    {value: probability}, with the band's steps, weight and estimate."""
+    from fractions import Fraction
+    from itertools import product
+
+    n = len(x)
+    at = np.unique(x)
+    S = _km(x, c, np.ones(n, int), at)
+    greenwood = np.array(
+        [
+            sum(
+                1 / (r * (r - 1))
+                for e in x[(c == 0) & (x <= t)]
+                for r in [np.sum(x >= e)]
+            )
+            for t in at
+        ]
+    )
+    valid = (greenwood > 0) & (S > 0) & (S < 1)
+    w = (1 + n * greenwood) / np.sqrt(n)
+    law = {}
+    for draw in product(range(n), repeat=n):
+        k = np.bincount(draw, minlength=n)
+        d = (_km(x, c, k, at[valid]) - S[valid]) / (w[valid] * S[valid])
+        v = {"two-sided": np.abs(d), "lower": d, "upper": -d}[side].max()
+        v = round(float(v), 12)
+        law[v] = law.get(v, 0) + Fraction(1, n**n)
+    return law, valid, w, S
+
+
+@pytest.mark.parametrize(
+    "side, alpha", [("two-sided", 0.05), ("lower", 0.05), ("upper", 0.05)]
+)
+def test_bootstrap_band_critical_value_is_the_exact_bootstrap_quantile(
+    side, alpha
+):
+    # Five distinct times, no ties: the 3125 resamples give the bootstrap
+    # law of the statistic exactly (Fraction), and its 1 - alpha quantile.
+    # With n_boot = 4000 the band's value is that quantile wherever
+    # 1 - alpha lies at least 5 standard errors of a proportion (0.0034
+    # each) from both ends of the quantile's jump in the law, which is
+    # asserted here, not assumed.
+    x = np.array([1.0, 2, 3, 4, 5])
+    c = np.array([0, 1, 0, 1, 0])
+    law, valid, w, S = _exact_bootstrap_law(x, c, side)
+    below = 0
+    for value in sorted(law):
+        if below + law[value] >= 1 - alpha:
+            break
+        below += law[value]
+    se = np.sqrt(alpha * (1 - alpha) / 4000)
+    assert 1 - alpha - float(below) > 5 * se
+    assert float(below + law[value]) - (1 - alpha) > 5 * se
+    model = KaplanMeier.fit(x, c=c)
+    band = model.band(
+        model.x,
+        method="bootstrap",
+        bound_type="plain",
+        bound=side,
+        alpha_ci=alpha,
+        n_boot=4000,
+        random_state=7,
+    )
+    with np.errstate(invalid="ignore"):  # NaN outside the band's range
+        if side == "upper":
+            crit = (band - S) / (w * S)
+        else:
+            crit = (S - (band if side == "lower" else band[:, 0])) / (w * S)
+    np.testing.assert_allclose(crit[valid], value, rtol=1e-10)
+
+
+def test_bootstrap_band_shares_its_critical_value_across_scales():
+    # As the Brownian bridge's is, the bootstrap value is found on the
+    # survival scale and used on every bound_type: the same seed gives the
+    # same resamples, so each band is the scale's band with one value.
+    from surpyval.univariate.nonparametric._scales import survival_bound
+
+    model = _censored_model()
+    kw = dict(method="bootstrap", n_boot=200, random_state=3)
+    plain = model.band(model.x, bound_type="plain", **kw)
+    N = model._band_sample_size()
+    w = (1 + N * model.greenwood) / np.sqrt(N)
+    crit = (model.R - plain[:, 0]) / (w * model.R)
+    c = np.nanmax(crit)
+    np.testing.assert_allclose(crit[np.isfinite(crit)], c, rtol=1e-12)
+    for bound_type in ("log-log", "arcsine"):
+        got = model.band(model.x, bound_type=bound_type, **kw)
+        ok = np.isfinite(got[:, 0])
+        want = np.c_[
+            survival_bound(bound_type, model.R, -c * w),
+            survival_bound(bound_type, model.R, c * w),
+        ]
+        np.testing.assert_allclose(got[ok], want[ok], rtol=1e-12)
+
+
+def test_one_sided_bootstrap_band_lies_inside_the_two_sided_band():
+    # sup D <= sup |D| on every resample, so with the same resamples (the
+    # same seed) the one-sided value at alpha is at most the two-sided
+    # one: the one-sided band lies inside. (It need not lie outside the
+    # two-sided band at 2 alpha: that rests on the Brownian bridge's
+    # symmetry, which a bootstrap law need not have.)
+    model = _censored_model()
+    kw = dict(method="bootstrap", n_boot=300, random_state=5)
+    two = model.band(model.x, **kw)
+    lower = model.band(model.x, bound="lower", **kw)
+    upper = model.band(model.x, bound="upper", **kw)
+    ok = np.isfinite(two[:, 0])
+    assert np.all(lower[ok] >= two[ok, 0])
+    assert np.all(upper[ok] <= two[ok, 1])
+
+
+def test_bootstrap_band_is_reproducible_with_a_seed():
+    model = _censored_model()
+    kw = dict(method="bootstrap", n_boot=100)
+    a = model.band(model.x, random_state=11, **kw)
+    np.testing.assert_array_equal(
+        a, model.band(model.x, random_state=11, **kw)
+    )
+    assert not np.array_equal(
+        a, model.band(model.x, random_state=12, **kw), equal_nan=True
+    )
+
+
+def test_bootstrap_band_of_nelson_aalen_on_Hf():
+    x = np.array([4.0, 7, 9, 13, 16, 21, 28, 33, 41, 50])
+    c = np.array([0, 0, 1, 0, 0, 1, 0, 1, 0, 0])
+    model = sp.NelsonAalen.fit(x, c=c)
+    kw = dict(method="bootstrap", bound_type="log-log", random_state=2)
+    sf = model.band(model.x, n_boot=200, **kw)
+    hf = model.band(model.x, on="Hf", n_boot=200, **kw)
+    np.testing.assert_allclose(hf, -np.log(sf[:, ::-1]), rtol=1e-14)
+
+
+def test_bootstrap_band_refusals_say_what_to_do():
+    model = _censored_model()
+    with pytest.raises(ValueError, match="n_boot"):
+        model.band(method="bootstrap", n_boot=1)
+    turnbull = fit_turnbull_quietly(**TURNBULL_MIXED_CENSORING)
+    with pytest.raises(ValueError, match="bootstrap_cb"):
+        turnbull.band(method="bootstrap")
+    restored = surpyval.KaplanMeier.from_xrd(model.x, model.r, model.d)
+    with pytest.raises(ValueError, match="with_data=True"):
+        restored.band(method="bootstrap")
+    weighted = surpyval.KaplanMeier.fit(
+        [1.0, 2, 3, 4], c=[0, 1, 0, 0], w=[1.0, 2, 1, 1]
+    )
+    with pytest.raises(ValueError, match="cb"):
+        weighted.band(method="bootstrap")

@@ -1652,7 +1652,9 @@ def test_one_sided_band_lies_between_two_sided_bands(case, spec):
     # only by the chance of crossing both sides, which can be below the
     # critical values' own accuracy (about 1e-8 of c). An end moves with c
     # by its distance from the estimate over c: hence 1e-6 of that
-    # distance.
+    # distance. The second half rests on the bridge's symmetry, so a band
+    # whose value is a bootstrap's (``symmetric=False``) is held to the
+    # first alone, which holds exactly: sup D <= sup |D| on every resample.
     for label, fname, event in _sweep(case, spec):
         p = estimate(case, spec, fname, event)
         for alpha in ALPHAS:
@@ -1671,7 +1673,7 @@ def test_one_sided_band_lies_between_two_sided_bands(case, spec):
                     f"{label} {side} at {alpha}: {one} outside the "
                     f"two-sided band {w}"
                 )
-                assert inn[both].all(), (
+                assert inn[both].all() or not spec.symmetric, (
                     f"{label} {side} at {alpha}: {one} inside the "
                     f"two-sided band at {2 * alpha}, {n}"
                 )
