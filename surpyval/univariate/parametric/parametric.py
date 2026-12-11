@@ -257,8 +257,9 @@ def _offset_upper(data: dict, zi: bool) -> float:
 _OFFSET_WALD_START = "The Wald bounds of an offset model hold the offset"
 _OFFSET_WALD_WARNING = (
     _OFFSET_WALD_START + " gamma at its estimate: it is a threshold, "
-    "whose likelihood is not regular, so the fit estimates no standard "
-    "error for it, and these {what} bounds leave its uncertainty out. "
+    "whose likelihood is regular only for some shapes, so the fit's "
+    "covariance leaves it out, and these {what} bounds leave its "
+    "uncertainty out. "
     "They are too narrow near gamma (a 90% bound on a 3-parameter "
     "Weibull's B1 life from 30 failures covered 40% of the time). "
     "method='bootstrap' includes it."
@@ -2027,9 +2028,15 @@ class Parametric(
             distribution parameter named ``p`` (``Geometric``,
             ``NegativeBinomial``) is that parameter; the proportion,
             ``"p"`` before v0.23, is ``"lfp_p"`` (#608). The offset
-            ``"gamma"`` has the likelihood-ratio and bootstrap bounds, not
-            a Wald one: it is a threshold parameter, whose likelihood is
-            not regular, so no standard error is estimated for it.
+            ``"gamma"`` has the likelihood-ratio and bootstrap bounds, and
+            a Wald one where its likelihood is regular (Smith 1985): a
+            Weibull, Gamma or LogLogistic with shape above 2 at the
+            estimate, and a LogNormal. Its Wald bound is
+            ``gamma -+ z se``, ``se`` from the inverse observed
+            information over every fitted parameter, the offset's among
+            them; an upper end past the smallest observation is reported
+            as computed, with a warning. Elsewhere ``method="wald"`` on
+            ``"gamma"`` is refused, saying why.
         alpha_ci : float, optional
             The significance level: 0.05 (the default) gives a 95% bound.
         bound : str, optional
@@ -2131,6 +2138,14 @@ class Parametric(
                 offered,
                 wald=(why, use),
             )
+        if name == "gamma" and self.offset:
+            check_option("bound", bound, BOUNDS)
+            if self._is_fixed_param("gamma"):
+                g = float(self.gamma)
+                return np.array([g, g] if bound == "two-sided" else [g])
+            from . import _offset_wald
+
+            return _offset_wald.param_cb(self, alpha_ci, bound)
         is_core, idx = self._resolve_param_name(name)
         if is_core:
             self._warn_offset_wald("param_cb")

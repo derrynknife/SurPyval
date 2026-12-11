@@ -21,7 +21,15 @@ v0.33 (unreleased)
   with a warning naming ``method="exact"``. ``rmst_cb(method="lr")`` of a
   parametric or distributional regression is the extreme of the
   restricted mean over the likelihood region, searched on the logit of
-  ``rmst / tau`` (it refused before).
+  ``rmst / tau`` (it refused before). ``param_cb("gamma")`` of an offset
+  model has a Wald bound where the threshold is regular (Smith 1985): a
+  Weibull, Gamma or LogLogistic with shape above 2, and a LogNormal;
+  ``gamma -+ z se`` from the inverse observed information, an upper end
+  past the smallest observation reported as computed, with a warning.
+  Elsewhere it refuses, saying why. The jackknife acceleration of the BCa
+  bootstrap counts units, not distinct rows: a fit with fewer than three
+  distinct rows but three or more units (the probability models' trials)
+  had its acceleration set to 0.
 - ``band`` of the non-parametric estimates takes ``bound='lower'`` or
   ``'upper'``, the one-sided Hall-Wellner and equal precision bands
   (Hall and Wellner, 1980), with the one-sided supremum's critical value

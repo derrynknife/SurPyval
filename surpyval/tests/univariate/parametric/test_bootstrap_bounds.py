@@ -273,9 +273,116 @@ def test_1632_mean_and_cs_bootstrap_of_other_fits(method):
         assert lo <= m.cs(1.0, 2.0) <= hi
 
 
-def test_645_gamma_wald_refusal_points_at_the_bootstrap(offset_model):
-    with pytest.raises(ValueError, match="method='bootstrap'"):
-        offset_model.param_cb("gamma")
+def _weibull3_neg_ll(x):
+    """The 3-parameter Weibull's negative log-likelihood of complete
+    data ``x``, written out (not the package's)."""
+
+    def nll(theta):
+        g, a, b = theta
+        z = (x - g) / a
+        return -np.sum(np.log(b / a) + (b - 1) * np.log(z) - z**b)
+
+    return nll
+
+
+def test_1632_gamma_wald_is_the_inverse_observed_information(offset_model):
+    # D4 (the maintainer, 10 Dec 2026): where the threshold is regular
+    # (a Weibull with beta > 2; Smith 1985, Biometrika 72) its Wald bound
+    # is gamma -+ z se, se from the inverse observed information over
+    # (gamma, alpha, beta) (Cox & Hinkley 1974, section 9.3). The
+    # reference Hessian is numdifftools' of the likelihood written out.
+    import numdifftools as nd
+    from scipy.stats import norm
+
+    m = offset_model
+    x = np.asarray(m.data["x"], dtype=float)
+    H = nd.Hessian(_weibull3_neg_ll(x))([m.gamma, *m.params])
+    se = np.sqrt(np.linalg.inv(H)[0, 0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        two = m.param_cb("gamma")
+        lower = m.param_cb("gamma", bound="lower", alpha_ci=0.1)
+    z = norm.ppf(0.975)
+    np.testing.assert_allclose(two, m.gamma + np.array([-z, z]) * se, 1e-5)
+    np.testing.assert_allclose(two[0], m.gamma - z * se, rtol=1e-5)
+    np.testing.assert_allclose(lower, [m.gamma - norm.ppf(0.9) * se], 1e-5)
+
+
+def test_1632_gamma_wald_past_the_data_is_reported_with_a_warning():
+    # No clamp: an upper end at or above the smallest observation is
+    # outside the parameter space, reported as computed, and warned of.
+    np.random.seed(0)
+    x = W.random(50, 10, 2) + 5
+    m = W.fit(x, offset=True)
+    assert m.params[1] > 2
+    with pytest.warns(UserWarning, match="outside the parameter space"):
+        lo, hi = m.param_cb("gamma")
+    assert hi > np.min(x) and lo < m.gamma < hi
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        m.param_cb("gamma", bound="lower")
+
+
+@pytest.mark.parametrize(
+    "dist, params",
+    [
+        (surv.Gamma, [6.0, 0.5]),
+        (surv.LogNormal, [3.0, 0.4]),
+        (surv.LogLogistic, [10.0, 4.0]),
+    ],
+)
+def test_1632_gamma_wald_of_the_other_regular_families(dist, params):
+    # Gamma and LogLogistic with shape above 2, and the LogNormal (its
+    # threshold information is finite everywhere; Cohen 1951).
+    y = 20 + dist.random(80, *params, random_state=1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        m = dist.fit(y, offset=True)
+        lo, hi = m.param_cb("gamma")
+    assert np.isfinite([lo, hi]).all() and lo < m.gamma < hi
+
+
+@pytest.mark.parametrize(
+    "build, match",
+    [
+        # beta <= 2: not regular (Smith 1985)
+        (
+            lambda: W.fit(
+                10 + W.random(60, 100, 1.2, random_state=2), offset=True
+            ),
+            "only where its shape beta is above 2",
+        ),
+        (
+            lambda: surv.Exponential.fit(
+                10 + surv.Exponential.random(60, 0.1, random_state=2),
+                offset=True,
+            ),
+            "positive at its threshold",
+        ),
+        (
+            lambda: surv.ExpoWeibull.fit(
+                10 + surv.Weibull.random(60, 10, 3, random_state=2),
+                offset=True,
+            ),
+            "not for the ExpoWeibull",
+        ),
+    ],
+)
+def test_1632_gamma_wald_is_refused_where_not_regular(build, match):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        m = build()
+    with pytest.raises(ValueError) as refusal:
+        m.param_cb("gamma")
+    message = str(refusal.value)
+    assert match in message and "Smith 1985" in message
+    assert "method='lr'" in message and "method='bootstrap'" in message
+
+
+def test_1632_a_fixed_gamma_is_its_value_under_wald():
+    x = 50 + W.random(40, 100, 3, random_state=0)
+    m = W.fit(x, offset=True, fixed={"gamma": 45.0})
+    np.testing.assert_array_equal(m.param_cb("gamma"), [45.0, 45.0])
 
 
 # ---------------------------------------------------------------------------
