@@ -252,3 +252,20 @@ def test_a_family_at_its_limit_only_refuses_lr(visits):
             ValueError, match="healthy -> dead runs to 0.*method='bootstrap'"
         ):
             call()
+
+
+def test_a_hazard_of_0_is_read_only_where_the_rate_scales_it():
+    # The rate's 0 is the hazard's 0 for an Exponential, and for a
+    # regression whose covariates multiply its baseline (PH, AFT); an
+    # additive-hazards regression's hazard there is beta'Z, and a
+    # Weibull's reaches 0 only as a limit
+    import surpyval as sp
+    from surpyval.multistate._bounds import zero_at
+
+    x = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])
+    Z = np.array([0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0])
+    assert zero_at(sp.Exponential.fit(x)) == 0
+    assert zero_at(sp.Weibull.fit(x)) is None
+    assert zero_at(_quiet(lambda: sp.ExponentialPH.fit(x, Z))) == 0
+    assert zero_at(_quiet(lambda: sp.ExponentialAFT.fit(x, Z))) == 0
+    assert zero_at(_quiet(lambda: sp.ExponentialAH.fit(x, Z))) is None

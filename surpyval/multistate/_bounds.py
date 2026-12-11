@@ -17,12 +17,12 @@ The set is over the closed parameter space: where a transition's hazard
 runs to 0 (``parametric_panel.flag_run_off``), its maximum is on the edge
 of ``[0, inf)``, and the set holds that edge, the model without the
 transition, and the hazards above it within the quantile. An Exponential
-transition (as a regression's baseline too) reaches it at its rate 0,
-from which the search starts (the engine takes a parameter on its edge,
-#1703); a family whose hazard reaches 0 only as a limit no member
-reaches has no point there to search to, and the likelihood-ratio
-bounds are refused for it (``no_lr_at_limit``), pointing to the
-bootstrap.
+transition (as a multiplicative regression's baseline too) reaches it at
+its rate 0, from which the search starts (the engine takes a parameter
+on its edge, #1703). Another model (a family whose hazard reaches 0 only
+as a limit no member reaches, as a Weibull's; one whose 0 is not built
+here; an additive-hazards regression) has the likelihood-ratio bounds
+refused (``no_lr_at_limit``), pointing to the bootstrap.
 
 **Bootstrap.** The percentile interval (Efron & Tibshirani 1993 ch. 13;
 Davison & Hinkley 1997 §5.2) over case-bootstrap refits, the unit being
@@ -68,10 +68,15 @@ def zero_at(model: Any) -> int | None:
     a transition's hazard is 0 at every time, the model without that
     transition: the rate of an Exponential (as a regression's baseline
     too, where the hazard is the rate times a function of the
-    covariates); ``None`` for a family whose hazard reaches 0 only as a
-    limit no member reaches."""
+    covariates); ``None`` otherwise: a family whose hazard reaches 0 only
+    as a limit no member reaches (a Weibull's), one whose 0 this search
+    does not build, or an additive-hazards regression, whose hazard at
+    the rate 0 is ``beta'Z``, not 0."""
     dist = getattr(model, "dist", None)
     names = list(model.covariance_names)
+    additive = getattr(model, "_is_additive", None)
+    if additive is not None and additive():
+        return None
     if getattr(dist, "name", None) == "Exponential" and names[:1] == [
         "failure_rate"
     ]:
@@ -117,9 +122,10 @@ def no_lr_at_limit(model: Any) -> tuple[str, str] | None:
         return None
     return (
         f"the hazard of {', '.join(gone)} runs to 0 (no finite maximum), "
-        "and its family reaches a hazard of 0 only as a limit no member "
-        "of it reaches, so the likelihood-ratio set, which includes that "
-        "limit, has no point there to search to",
+        "an edge the likelihood-ratio set includes, and the search here "
+        "reaches a hazard of 0 only at an Exponential rate of 0 (a "
+        "regression's too, its covariates acting as a multiplier), not "
+        "in this model",
         "method='bootstrap' (its refits take such a hazard at its limit)",
     )
 
