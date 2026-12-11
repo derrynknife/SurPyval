@@ -1853,10 +1853,11 @@ class DegradationModel(SerialisableMixin):
         method : {'wald', 'bootstrap'}, optional
             ``'wald'`` (default) is a fast delta-method correction, in
             closed form with no refitting (``'analytic'``, its name before
-            v0.33, is deprecated: it warns and gives the same bound); ``'bootstrap'`` resamples units and
-            reruns the whole pipeline (a slower, assumption-light
-            cross-check). A step-stress model fitted with
-            ``population_method="reml"`` supports ``'bootstrap'`` only.
+            v0.33, is deprecated: it warns and gives the same bound);
+            ``'bootstrap'`` resamples units and reruns the whole pipeline
+            (a slower, assumption-light cross-check). A step-stress model
+            fitted with ``population_method="reml"`` supports
+            ``'bootstrap'`` only.
         n_boot : int, optional
             Bootstrap resamples (``method='bootstrap'`` only). Default 200.
         random_state : int or numpy.random.Generator, optional

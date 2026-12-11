@@ -77,8 +77,9 @@ def _neg_ll(model: DestructiveDegradationModel) -> Any:
     from .destructive import _TRANSFORMS, DestructiveDegradation
 
     d = model.data
-    phi_t = _TRANSFORMS[model.transform][0](np.asarray(d["x"], float))
-    y, c = np.asarray(d["y"], float), np.asarray(d["c"])
+    assert d is not None
+    phi_t = _TRANSFORMS[model.transform][0](np.asarray(d["x"], dtype=float))
+    y, c = np.asarray(d["y"], dtype=float), np.asarray(d["c"])
 
     def neg_ll(v: npt.NDArray) -> float:
         with np.errstate(all="ignore"):
