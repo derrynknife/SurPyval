@@ -38,6 +38,7 @@ from surpyval.utils.warnings import (
     warn_no_covariance,
 )
 
+from ._bounds import FitData
 from ._likelihood import (
     LINKS,
     MAX_VARYING,
@@ -2437,6 +2438,24 @@ def _fit(
     out.n_items = total
     out.n_events = float(np.sum(np.maximum(d, np.isfinite(U)) * counts))
     out.n_readings = float(np.sum([len(a) * w for a, w in zip(ages, counts)]))
+    # What the likelihood-ratio and bootstrap bounds refit from (not
+    # saved by to_dict): the fit's arguments, the path as placed and the
+    # marker reference as reported, so a refit's parameters are the same
+    # quantities; and the items' arrays the likelihood is of
+    out._fit_data = FitData(
+        fitter=copy.deepcopy(fitter),
+        records=list(records),
+        counts=np.asarray(counts, dtype=float),
+        names=list(names),
+        reference=out.marker_reference,
+        parts=parts,
+        integration=integration,
+        how=how,
+        causes=causes,
+        shared=tuple(shared),
+        readings=None if readings is None else list(readings),
+        arrays=arrays,
+    )
     return out
 
 

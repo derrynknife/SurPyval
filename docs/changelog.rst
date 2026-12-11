@@ -5,6 +5,19 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``JointModel.param_cb``, new: the Wald (the summary's), likelihood-ratio,
+  bootstrap and BCa bounds on each parameter. ``JointModel.cb`` takes
+  ``method="lr"``, ``"bootstrap"`` and ``"bca"`` too (with ``n_boot`` and
+  ``random_state``); it offered the Wald bound alone. The likelihood ratio
+  is the profile of the joint likelihood, each item's adaptive nodes held
+  where the fit placed them (Rizopoulos 2012's pseudo-adaptive rule), and
+  on ``cb`` the extremes of the item's survival over that region; it is
+  refused for a two-stage fit, which has no likelihood of the whole model,
+  and on a fit that holds a parameter on the edge of its range (a spread
+  at 0, a correlation at +-1). The bootstrap resamples the items, each with
+  all its readings and its lifetime, and refits each resample as the
+  model was fitted. These bounds need the data, which a model restored
+  from a dict does not keep (#1637).
 - ``CoxFrailty`` (every family) and ``CoxMixedEffects`` ``param_cb`` take
   ``method="lr"`` on a coefficient: its profile likelihood, the model's
   own fit with the coefficient held as an offset (the variances, the

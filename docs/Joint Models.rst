@@ -2205,8 +2205,14 @@ where items have few readings (:ref:`Laplace's approximation
 without it (``link={"temperature": []}``) against the fit with it,
 ``model.likelihood_ratio_test(nested)``; the test of the correlations
 across the markers is ``random_effects="by_marker"`` against
-``"full"``. Likelihood-ratio and bootstrap intervals are not offered for
-the joint models, of one marker or several.
+``"full"``. ``param_cb`` and ``cb`` offer the Wald, likelihood-ratio,
+bootstrap and BCa intervals for the joint models, of one marker or
+several. The likelihood ratio profiles the joint likelihood with each
+item's adaptive nodes held where the fit placed them (the pseudo-adaptive
+rule of Rizopoulos, 2012); it is refused for a two-stage fit and for a
+parameter held on the edge of its range. The bootstrap resamples the
+items, each with all its readings and its lifetime, and refits each
+resample as the model was fitted.
 
 **Prediction.** ``sf``, ``ff``, ``qf``, ``mean``, ``cb`` and ``predict``
 take every marker's readings so far, ``markers={"vibration": {...},

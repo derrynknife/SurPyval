@@ -7142,12 +7142,15 @@ def _bounds(case):
             ),
         )
     if cls == "JointModel":
+        # The likelihood-ratio and bootstrap bounds (#1637) are declared
+        # in registry_bound_methods: each searches or refits per call.
         return (
             Bound(
                 "cb",
                 on=("sf", "ff"),
                 kwargs=dict(case.call_kwargs or JOINT_ITEM),
             ),
+            Bound("param_cb", kind="param"),
         )
     if cls == "DestructiveDegradationModel":
         # Every bootstrap call refits the model n_boot times; the Wald and

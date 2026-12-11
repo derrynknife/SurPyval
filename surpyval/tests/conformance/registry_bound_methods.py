@@ -59,6 +59,10 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("lr", "bootstrap", "bca"),
         "rmst_cb": ("lr", "bootstrap", "bca"),
     },
+    "JointModel": {
+        "cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+    },
     "ExcessHazard": {
         "cb": ("bca",),
         "param_cb": ("bca",),
