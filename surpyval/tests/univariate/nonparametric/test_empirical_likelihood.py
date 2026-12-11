@@ -366,8 +366,10 @@ def test_model_without_counts_refuses_lr():
 
 
 @pytest.mark.parametrize("name", ["mean_cb", "rmst"])
-def test_mean_and_rmst_refuse_lr(name):
-    model = aml()
+def test_mean_and_rmst_lr_is_the_kaplan_meiers_alone(name):
+    # The Kaplan-Meier's empirical likelihood of the mean is built (#1649;
+    # test_empirical_likelihood_mean.py); a Nelson-Aalen estimate refuses.
     args = () if name == "mean_cb" else (30.0,)
-    with pytest.raises(ValueError, match="empirical-likelihood bound is not"):
+    model = sp.NelsonAalen.fit(AML_T, c=1 - np.array(AML_S))
+    with pytest.raises(ValueError, match="not the Nelson-Aalen"):
         getattr(model, name)(*args, method="lr")

@@ -253,7 +253,7 @@ def test_saving_and_loading():
     assert_allclose(restored.sf(t, rows), model.sf(t, rows))
     assert_allclose(restored.standard_errors(), model.standard_errors())
     assert restored.maximum == model.maximum
-    with pytest.raises(ValueError, match="data the model was fitted to"):
+    with pytest.raises(ValueError, match="computed from the data"):
         restored.param_cb("coef_0", method="lr")
 
 
