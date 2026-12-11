@@ -1216,7 +1216,12 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         )
         estimate = total([m.cox for m in models])
         return percentile_interval(
-            draws, alpha_ci, bound, estimate, nan_skip=True
+            draws,
+            alpha_ci,
+            bound,
+            estimate,
+            nan_skip=True,
+            instead="method='wald'",
         )
 
     # -- simulation --------------------------------------------------------

@@ -51,7 +51,9 @@ from surpyval._bootstrap import (
     jackknife_acceleration,
     jackknife_draws,
     jackknife_fits,
+    past_half,
     percentile_interval,
+    warn_past_half,
 )
 from surpyval.utils.no_maximum import (
     estimates_only,
@@ -389,6 +391,35 @@ UNIFORM_WARNING = (
 )
 
 
+def _offset_warning(model: Any, fits: Refits) -> str | None:
+    """What a bootstrap of a fit with an estimated offset warns (as a
+    Uniform's, the maintainer, 11 Dec 2026, #1716): the case bootstrap is
+    inconsistent at a threshold, whose estimate behaves as the sample's
+    first failure (Bickel and Freedman, 1981, section 6); with how many
+    refits put the offset beyond the data's first failure. ``None`` for a
+    model without an offset, or with it held fixed."""
+    if not getattr(model, "offset", False) or model._is_fixed_param("gamma"):
+        return None
+    first = model.bounds[model.param_map["gamma"]][1]
+    beyond = sum(
+        1
+        for fit in fits.fits
+        if first is not None and float(fit.model.gamma) > float(first)
+    )
+    return (
+        "The case bootstrap is inconsistent at an offset (Bickel and "
+        "Freedman, 1981, section 6): the offset's estimate behaves as the "
+        "sample's first failure, a resample leaves that failure out in "
+        "about 37% of draws, and "
+        f"{beyond} of the {len(fits.fits)} refits put the offset beyond "
+        f"the data's first failure ({float(first):.6g}), where no offset "
+        "is possible for these data; the bounds, the offset's above all, "
+        "may cover less than their level. Fix the offset with "
+        "fixed={'gamma': value}, or use method='lr' on a "
+        "maximum-likelihood fit that has a maximum."
+    )
+
+
 def _instead(weighted: bool) -> str:
     """What to use for a parameter the bootstrap has too few values of:
     the likelihood-ratio bound, which a weighted fit refuses (it is not
@@ -408,21 +439,17 @@ def missing_note(name: str, missing: int, weighted: bool = False) -> str:
     )
 
 
-def refuse_missing(
-    name: str, missing: int, kept: int, weighted: bool = False
-) -> None:
-    """Refuse a bootstrap bound on the parameter ``name`` when more than
-    half of the ``kept`` refits have no value of it (``missing``): the
-    interval of the rest would be conditional on the resample having
-    one."""
-    if 2 * missing > kept:
-        raise ValueError(
-            f"The bootstrap bound on {name} is refused: in {missing} of the "
-            f"{kept} kept refits the run-off has no limit defined for "
-            f"{name}, so they have no value of it, and the interval of the "
-            "others would be conditional on a resample having one. Use "
-            f"{_instead(weighted)}."
-        )
+def refused_past_half(
+    name: str, missing: int, kept: int, bound: str, weighted: bool = False
+) -> npt.NDArray | None:
+    """The bound on the parameter ``name`` when the engine's rule refuses
+    it (:func:`surpyval._bootstrap.past_half`: more than half of the
+    ``kept`` refits have no value of it, ``missing``), ``nan`` with its
+    warning; else ``None``."""
+    if not past_half([missing], kept)[0]:
+        return None
+    warn_past_half([missing], kept, 1, _instead(weighted), name)
+    return np.full(2 if bound == "two-sided" else 1, np.nan)
 
 
 def _warn(
@@ -430,13 +457,17 @@ def _warn(
 ) -> None:
     """One warning about the refits: that the model itself has no finite
     maximum, so its refits gather about a meaningless estimate, or what
-    happened to them (:meth:`Refits.warn`); and, for a Uniform, that the
-    case bootstrap is inconsistent at its ends (:data:`UNIFORM_WARNING`).
+    happened to them (:meth:`Refits.warn`); and, for a Uniform or a fit
+    with an estimated offset, that the case bootstrap is inconsistent at
+    its ends (:data:`UNIFORM_WARNING`, :func:`_offset_warning`).
     """
     if model.dist.name == "Uniform":
         warnings.warn(
             UNIFORM_WARNING, UserWarning, stacklevel=caller_stacklevel()
         )
+    offset = _offset_warning(model, fits)
+    if offset is not None:
+        warnings.warn(offset, UserWarning, stacklevel=caller_stacklevel())
     if model.maximum == "no finite maximum":
         warnings.warn(
             "This model's likelihood has no finite maximum (as its fit "
@@ -685,12 +716,21 @@ def param_cb_bootstrap(
     # left out of its bound alone, counted, and refused past half
     missing = int(np.sum(np.isnan(draws[:, 0])))
     weighted = bool(getattr(model, "weighted", False))
-    refuse_missing(name, missing, draws.shape[0], weighted)
+    # Past half the refusal says the count, once, after the refits' own
+    # warning; below half that warning counts them.
+    past = bool(past_half([missing], draws.shape[0])[0])
     _warn(
         model,
         fits,
-        note=missing_note(name, missing, weighted) if missing else "",
+        note=(
+            missing_note(name, missing, weighted)
+            if missing and not past
+            else ""
+        ),
     )
+    refused = refused_past_half(name, missing, draws.shape[0], bound, weighted)
+    if refused is not None:
+        return refused
     draws = draws[~np.isnan(draws[:, 0])]
     est = np.array([_at_edges(model, _rows(model))[idx]])
     if kind == "bootstrap":

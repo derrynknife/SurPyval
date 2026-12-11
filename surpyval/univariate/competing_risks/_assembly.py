@@ -104,26 +104,28 @@ def incidence_on_probability_scale(
     s_end = [0.0] * len(others) if ends is None else list(ends)
 
     def integrand(u: float) -> npt.NDArray:
-        with np.errstate(all="ignore"):
-            s = np.asarray(quantile(u * upper), dtype=float).ravel()
-            val = np.ones_like(s)
-            far = np.isposinf(s)
-            for survival, end in zip(others, s_end):
-                sj = np.asarray(survival(s), dtype=float).ravel()
-                val = val * np.where(far, end, sj)
+        # (under the errstate of the whole integral, below: one context,
+        # not one per node, #1695)
+        s = np.asarray(quantile(u * upper), dtype=float).ravel()
+        val = np.ones_like(s)
+        far = np.isposinf(s)
+        for survival, end in zip(others, s_end):
+            sj = np.asarray(survival(s), dtype=float).ravel()
+            val = val * np.where(far, end, sj)
         # Below a model's support its survival formula can give NaN; it
         # is 1 there.
         return np.where(np.isfinite(val), val, 1.0)
 
-    integral, _ = quad_vec(
-        integrand,
-        0.0,
-        1.0,
-        epsabs=1e-13,
-        epsrel=1e-11,
-        norm="max",
-        limit=2000,
-    )
+    with np.errstate(all="ignore"):
+        integral, _ = quad_vec(
+            integrand,
+            0.0,
+            1.0,
+            epsabs=1e-13,
+            epsrel=1e-11,
+            norm="max",
+            limit=2000,
+        )
     return upper * np.asarray(integral, dtype=float)
 
 

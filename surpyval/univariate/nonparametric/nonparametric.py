@@ -9,7 +9,12 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval import plotting
-from surpyval._bootstrap import check_n_boot, percentile_interval
+from surpyval._bootstrap import (
+    check_n_boot,
+    past_half,
+    percentile_interval,
+    warn_past_half,
+)
 from surpyval.distribution import NonParametricDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
 from surpyval.utils.data_summary import data_summary
@@ -2575,6 +2580,28 @@ class NonParametric(
             fits.warn(likelihood=False, advice="treat the bounds as rough")
             areas = fits.values.reshape(-1)
             short = int(np.isnan(areas).sum())
+            if past_half([short], areas.size)[0]:
+                # Past half the kept refits, the bound is refused: the
+                # engine's rule (#1752), with the residual rule below it.
+                lr = (
+                    ""
+                    if self._mean_lr_unavailable("rmst")
+                    else (" or method='lr'")
+                )
+                warn_past_half(
+                    [short],
+                    areas.size,
+                    1,
+                    f"a smaller tau, or method='wald'{lr}",
+                    f"the restricted mean to tau = {t:g}",
+                )
+                return {
+                    "rmst": mu,
+                    "se": np.nan,
+                    "lower": np.nan,
+                    "upper": np.nan,
+                    "tau": t,
+                }
             if short:
                 # A resample whose data end before tau, with its estimate
                 # above 0 there, has no restricted mean to tau (as mean()
