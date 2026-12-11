@@ -1116,12 +1116,16 @@ def test_bootstrap_cb_is_unchanged_by_the_shared_resampling():
     }
     for name, want in before.items():
         model = getattr(sp, name).fit(x, c=c)
-        got = model.bootstrap_cb([5, 15, 30, 45], n_boot=50, random_state=3)
+        got = model.cb(
+            [5, 15, 30, 45], method="bootstrap", n_boot=50, random_state=3
+        )
         np.testing.assert_array_equal(got, want)
     turnbull = fit_turnbull_quietly(**TURNBULL_MIXED_CENSORING)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # the refits' convergence warnings
-        got = turnbull.bootstrap_cb([2, 6, 9], n_boot=20, random_state=4)
+        got = turnbull.cb(
+            [2, 6, 9], method="bootstrap", n_boot=20, random_state=4
+        )
     # Equal bit for bit here; to 1e-12 as an EM's last digits may differ
     # between builds.
     np.testing.assert_allclose(

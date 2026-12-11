@@ -8,6 +8,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval import plotting
+from surpyval._bootstrap import check_n_boot
 from surpyval.distribution import NonParametricDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
 from surpyval.utils.data_summary import data_summary
@@ -259,7 +260,7 @@ class NonParametric(
     _data_summary: str | None = None
     #: Whether the estimate was fitted with weights ``w``: its variance
     #: (``greenwood``) is then the robust (infinitesimal jackknife) one,
-    #: and ``band`` and ``bootstrap_cb`` refuse.
+    #: and ``band`` and ``cb(method='bootstrap')`` refuse.
     weighted: bool = False
     #: The effective sample size of the weights, ``(sum n w)^2 / sum n
     #: w^2``, of a weighted fit; None otherwise.
@@ -288,7 +289,7 @@ class NonParametric(
             out += "\nData             : " + data_line
         if self.weighted:
             bounds = (
-                "bounds by bootstrap_cb"
+                "bounds by cb(method='bootstrap')"
                 if self._weighted_without_variance()
                 else "robust variance"
             )
@@ -307,7 +308,7 @@ class NonParametric(
 
     def _refuse_weighted_without_variance(self, what: str) -> None:
         """Refuse ``what``, a bound or test built on the variance, for a
-        weighted estimate that has none, naming ``bootstrap_cb``."""
+        weighted estimate that has none, naming ``cb(method='bootstrap')``."""
         if self._weighted_without_variance():
             from surpyval.utils.weights import refuse_weighted
 
@@ -316,9 +317,24 @@ class NonParametric(
                 "a weighted Turnbull estimate has no variance formula "
                 "(Greenwood's would read the weights as units seen, and "
                 "no robust variance of the weighted EM is built)",
-                "Use bootstrap_cb(x, random_state=seed), the weighted "
-                "case bootstrap, for its confidence bounds.",
+                self._weighted_bootstrap_advice(),
             )
+
+    def _weighted_bootstrap_advice(self) -> str:
+        """What a weighted Turnbull estimate's refusals say to use: the
+        weighted case bootstrap, which refits the data, so a model that
+        does not carry them is told how to get them back."""
+        advice = (
+            "cb(x, method='bootstrap', random_state=seed), the weighted "
+            "case bootstrap, for its confidence bounds"
+        )
+        if getattr(self, "data", None) is None or "x" not in self.data:
+            return (
+                "Its bounds are " + advice + ", which refits the data the "
+                "model was fitted to: refit it, or restore it from "
+                "to_dict(with_data=True)."
+            )
+        return "Use " + advice + "."
 
     def _check_wald_method(self, name: str, method: Any) -> None:
         """The ``method`` check of a bound that is Wald only. A refusal
@@ -369,7 +385,7 @@ class NonParametric(
                     "statistic's limit is not known. The bootstrap is "
                     "offered for the survival function, though it is known "
                     "to be inconsistent for this estimator",
-                    "bootstrap_cb(x)",
+                    "method='bootstrap'",
                 )
             return None
         if (
@@ -397,7 +413,7 @@ class NonParametric(
         self._refuse_weighted_without_variance(name)
         why = self._lr_unavailable()
         if why is not None:
-            # (bootstrap_cb bounds the survival function, not this)
+            # (the bootstrap is cb's, of the survival function)
             why = (why[0], "method='wald' (the default)")
         offered = ("wald",) if why else ("wald", "lr")
         return check_bound_method(self, name, method, offered, lr=why)
@@ -520,36 +536,50 @@ class NonParametric(
         return lower, upper
 
     def _check_cb_method(self, method: Any, on: str) -> str:
-        """The ``method`` check of ``cb``: returns ``'wald'`` or ``'lr'``.
-        The bootstrap of the estimate is ``bootstrap_cb``, which a refusal
-        names only where it would answer: for the survival function, of a
-        model that carries its data and (unless a Turnbull estimate) no
-        weights."""
+        """The ``method`` check of ``cb``: returns ``'wald'``, ``'lr'``
+        or ``'bootstrap'``. The bootstrap of the estimate (the case
+        bootstrap, :meth:`_bootstrap_survival_cb`) is offered where it
+        can be run: on a model that carries its data and (unless a
+        Turnbull estimate) no weights."""
         if canonical_bound_method(method, ("wald",)) == "wald":
             return "wald"
-        bootstrap: str | tuple[str, str]
-        if self._weighted_without_variance():
+        bootstrap: str | tuple[str, str] | None = None
+        if canonical_bound_method(method, ("wald", "lr")) == "lr":
+            # A weighted Turnbull estimate: the bootstrap is its only
+            # bound, and 'lr' (as 'wald') is refused in its own words.
             self._refuse_weighted_without_variance("cb")
-        if on not in ("sf", "R"):
+        if self.weighted and self.model != "Turnbull":
+            if canonical_bound_method(method, ("bootstrap",)) == "bootstrap":
+                from surpyval.utils.weights import refuse_weighted
+
+                raise refuse_weighted(
+                    "cb(method='bootstrap')",
+                    "a weighted bootstrap of the estimate is not built yet",
+                    "Use method='wald' (the default), whose variance is the "
+                    "robust one.",
+                )
             bootstrap = (
-                "the bootstrap of the estimate, bootstrap_cb, bounds the "
-                "survival function only"
+                "a weighted bootstrap of the estimate is not built yet",
+                "method='wald' (the default), whose variance is the robust "
+                "one",
             )
-        elif self.weighted and self.model != "Turnbull":
-            bootstrap = "a weighted bootstrap of the estimate is not built yet"
         elif getattr(self, "data", None) is None or "x" not in self.data:
             bootstrap = (
-                "the bootstrap of the estimate, bootstrap_cb, needs the "
-                "data the model was fitted to, which this model does not "
-                "carry"
-            )
-        else:
-            bootstrap = (
-                "the bootstrap of the estimate is a method of its own",
-                "bootstrap_cb(x)",
+                "the bootstrap refits the data the model was fitted to, "
+                "which this model does not carry (from_xrd, fit_from_ecdf, "
+                "or from_dict of a dictionary written without "
+                "with_data=True)",
+                (
+                    "a refit, or the model restored from "
+                    "to_dict(with_data=True)"
+                    if self._weighted_without_variance()
+                    else "method='wald' (the default)"
+                ),
             )
         why = self._lr_unavailable()
-        offered = ("wald",) if why else ("wald", "lr")
+        offered: tuple[str, ...] = ("wald",) if why else ("wald", "lr")
+        if bootstrap is None:
+            offered += ("bootstrap",)
         return check_bound_method(
             self, "cb", method, offered, lr=why, bootstrap=bootstrap
         )
@@ -649,7 +679,7 @@ class NonParametric(
           containing x, the last one);
         - outside ``[lower, upper]``, NaN.
 
-        ``cb`` (and ``bootstrap_cb``) follow the same rule,
+        ``cb`` (every ``method``) follows the same rule,
         collapsing onto the estimate's initial value before the first
         observed value and carrying the bounds at the last one. ``band``
         is unchanged: it is defined only between the first and last
@@ -731,8 +761,8 @@ class NonParametric(
         the step ``sf`` has a value there (#665); below the first value
         the step estimate is exactly ``start`` (``sf`` 1), so its bounds
         collapse onto it, as ``sf`` gives (the interpolated forms are NaN
-        there, as their ``sf`` is). ``cb`` and ``bootstrap_cb``
-        go through here so that they agree outside the data:
+        there, as their ``sf`` is). ``cb`` (every ``method``)
+        goes through here so that they agree outside the data:
         ``bootstrap_cb`` used to carry its step convention past the last
         value (#452)."""
         first, last = float(self.x[0]), float(self.x[-1])
@@ -1129,6 +1159,8 @@ class NonParametric(
         bound_type: str = "log-log",
         dist: str = "z",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         r"""
 
@@ -1146,7 +1178,7 @@ class NonParametric(
         of its ``turnbull_estimator``, on the observed counts for exact,
         right censored and truncated data and on the EM's expected counts
         for left or interval censored data (an approximation; prefer
-        ``bootstrap_cb`` there).
+        ``method='bootstrap'`` there).
 
         The bounds hold at each ``x`` separately; for a band that holds
         over the whole curve at once use ``band``.
@@ -1221,8 +1253,8 @@ class NonParametric(
             The statistic used for the bounds. Only the normal ('z') is
             supported, which is what the asymptotic theory of the estimator
             justifies. For small-sample or Turnbull bounds use
-            ``bootstrap_cb``; for a simultaneous band use ``band``.
-        method : ('wald', 'lr'), str, optional
+            ``method='bootstrap'``; for a simultaneous band use ``band``.
+        method : ('wald', 'lr', 'bootstrap'), str, optional
             The kind of bound. ``'wald'`` (the default) is the
             normal-approximation interval on the scale ``bound_type`` gives
             (``method`` is the kind of bound, ``bound_type`` the scale of this
@@ -1259,7 +1291,7 @@ class NonParametric(
               Below the first inspection time it is ``[1, 1]`` by the rule
               for every estimate (:math:`F` is not identified there). For
               other interval-censored data it is refused, naming
-              ``bootstrap_cb``; the bootstrap is known to be inconsistent
+              ``'bootstrap'``; the bootstrap is known to be inconsistent
               for this estimator (Sen and Xu 2015; Sen, Banerjee and
               Woodroofe 2010 for the Grenander estimator, with the same
               cube-root limit), so its bounds are a guide only.
@@ -1268,10 +1300,43 @@ class NonParametric(
             Kaplan-Meier estimate is 0 the lower bound is 0. A one-sided
             bound is the end of the two-sided interval at ``2 alpha_ci``. A
             weighted estimate refuses ``'lr'`` (its empirical likelihood is
-            not defined), naming ``'wald'``. ``'bootstrap'`` is refused (the
-            bootstrap of the estimate is a method of its own; use
-            ``bootstrap_cb(x)``), with a ``ValueError`` that says what to use
-            instead.
+            not defined), naming ``'wald'``.
+
+            ``'bootstrap'`` is the case bootstrap's percentile interval
+            (Efron 1981; Efron and Tibshirani 1993, ch. 13; Akritas 1986
+            for the Kaplan-Meier): the units (a row with ``n = k`` is
+            ``k`` units) are drawn with replacement ``n_boot`` times, the
+            estimate is refitted to each resample with the same estimator
+            (and, for a Turnbull estimate, its ``turnbull_estimator``,
+            ``tol``, ``max_iter`` and ``turnbull_algorithm``), and the
+            bounds at each ``x`` are the ``alpha_ci / 2`` and ``1 -
+            alpha_ci / 2`` levels of the refits' survival there, each the
+            ``(n_boot + 1) p``-th smallest (Davison and Hinkley 1997,
+            section 5.2.2). These are the bounds ``bootstrap_cb`` gave
+            (deprecated in v0.33). The percentile interval respects a
+            monotone map (Efron and Tibshirani 1993, section 13.6), so the
+            bounds on ``'ff'`` and ``'Hf'`` are those on ``'sf'`` mapped;
+            ``bound_type`` and ``dist`` do not apply to it. With
+            ``interp='step'`` the refits are read at ``x``; with another
+            ``interp`` at the estimate's own times, and the bounds are
+            interpolated between them as the other kinds are. A Turnbull
+            estimate fitted with weights ``w`` has these bounds alone: the
+            weighted case bootstrap, which draws the units by position,
+            each with its weight, so a seed gives the same bounds at any
+            scale of the weights. For interval- or left-censored data the
+            bootstrap of the Turnbull estimate is not consistent (see
+            ``'lr'`` above), so its bounds are a guide only. A weighted
+            Kaplan-Meier, Nelson-Aalen or Fleming-Harrington estimate
+            refuses it (a weighted bootstrap of it is not built), naming
+            ``'wald'``, as does a model without its data (``from_xrd``,
+            ``fit_from_ecdf``, or ``from_dict`` without
+            ``with_data=True``).
+        n_boot : int, optional
+            The number of bootstrap resamples, with ``method='bootstrap'``.
+            Defaults to 200; more give smoother bounds, at a linear cost.
+        random_state : int or numpy.random.Generator, optional
+            The seed of the resampling, with ``method='bootstrap'``.
+            ``None`` (the default) seeds from numpy's global RNG.
 
         Returns
         -------
@@ -1325,6 +1390,16 @@ class NonParametric(
                [0.24175891, 0.97222045],
                [0.16288538, 0.89441253],
                [0.16288538, 0.89441253]])
+
+        The case bootstrap's percentile bounds, with a seed:
+
+        >>> from surpyval import KaplanMeier
+        >>> km = KaplanMeier.fit([1, 2, 3, 4, 5, 6, 7, 8],
+        ...                      c=[0, 1, 0, 0, 1, 0, 0, 1])
+        >>> km.cb([2, 4, 6], method="bootstrap", n_boot=100, random_state=1)
+        array([[0.625    , 1.       ],
+               [0.1815625, 0.934375 ],
+               [0.       , 0.75     ]])
 
         References
         ----------
@@ -1386,12 +1461,26 @@ class NonParametric(
         _check_bound(bound)
         _check_interp(interp)
         method = self._check_cb_method(method, on)
+        if method == "bootstrap":
+            # bound_type and dist are the Wald interval's; still checked
+            check_option("bound_type", bound_type, POINTWISE_BOUND_TYPES)
+            check_option("dist", dist, ("z",))
+            n_boot = check_n_boot(n_boot)
         # Bounded here too so that 'ff' and 'Hf' start at
         # 0.0, not at -log(1) = -0.0.
         return self._bounds_within_support(
             x,
             lambda q: self._cb(
-                q, on, bound, interp, alpha_ci, bound_type, dist, method
+                q,
+                on,
+                bound,
+                interp,
+                alpha_ci,
+                bound_type,
+                dist,
+                method,
+                n_boot,
+                random_state,
             ),
             1.0 if on in ("sf", "R") else 0.0,
             interp,
@@ -1408,6 +1497,8 @@ class NonParametric(
         bound_type: str,
         dist: str,
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         # ``cb`` without the bounds (see ``set_support``).
         with np.errstate(all="ignore"):
@@ -1418,15 +1509,23 @@ class NonParametric(
             elif on in ["ff", "F", "Hf"] and bound == "upper":
                 bound = "lower"
 
-            cb = self._survival_cb(
-                x,
-                bound=bound,
-                interp=interp,
-                alpha_ci=alpha_ci,
-                bound_type=bound_type,
-                dist=dist,
-                method=method,
-            )
+            if method == "bootstrap":
+                # The percentile interval respects monotone maps
+                # (Efron and Tibshirani 1993, section 13.6), so the
+                # bounds on 'ff' and 'Hf' are those on 'sf', mapped.
+                cb = self._bootstrap_survival_cb(
+                    x, bound, interp, alpha_ci, n_boot, random_state
+                )
+            else:
+                cb = self._survival_cb(
+                    x,
+                    bound=bound,
+                    interp=interp,
+                    alpha_ci=alpha_ci,
+                    bound_type=bound_type,
+                    dist=dist,
+                    method=method,
+                )
 
             if (on == "ff") or (on == "F"):
                 cb = 1.0 - cb
@@ -1521,7 +1620,7 @@ class NonParametric(
             "of freedom) has been removed: it had no asymptotic "
             "justification, was undefined at the last event, and widened "
             "bounds arbitrarily as the risk set shrank. For small-sample or "
-            "Turnbull confidence bounds use `bootstrap_cb`, and for a "
+            "Turnbull confidence bounds use method='bootstrap', and for a "
             "simultaneous band use `band`.",
         )
         if not lr and getattr(self, "greenwood", None) is None:
@@ -1650,7 +1749,7 @@ class NonParametric(
         random_state : int or numpy.random.Generator, optional
             Seed or generator for reproducible sampling. ``None`` (the default)
             seeds from numpy's global RNG, so ``np.random.seed`` controls it.
-            Matches the ``random_state`` argument of ``bootstrap_cb`` and
+            Matches the ``random_state`` argument of ``cb`` and
             ``band``.
 
         Returns
@@ -2595,7 +2694,7 @@ class NonParametric(
         # Only computed when wanted: a ``fit_from_ecdf`` model has no
         # variance, and ``plot(plot_bounds=False)`` used to raise on it.
         # A weighted Turnbull estimate has none either: its curve is drawn
-        # without bounds (they are ``bootstrap_cb``'s, which needs a seed).
+        # without bounds (they are the bootstrap's, which needs a seed).
         if self._weighted_without_variance():
             plot_bounds = False
         if "bound_type" in kwargs:
@@ -2797,8 +2896,9 @@ class NonParametric(
 
         Without the numbers at risk and failing there is no variance, so
         the model has no ``cb``, ``band``, ``rmst`` or ``mean_cb`` (they
-        raise a ``ValueError``), and no data for ``bootstrap_cb``. It can
-        still be plotted with ``plot(plot_bounds=False)``.
+        raise a ``ValueError``), and no data for
+        ``cb(method='bootstrap')``. It can still be plotted with
+        ``plot(plot_bounds=False)``.
 
         ``x`` must be increasing (a repeated value is allowed) and ``R``
         non-increasing and within [0, 1]; a ``ValueError`` is raised
@@ -2890,7 +2990,7 @@ class NonParametric(
         with_data : bool, optional
             Also store the raw ``x``/``c``/``n``/``t`` data the model was
             fitted with (needed to reconstruct a model that can call
-            :meth:`bootstrap_cb`). Defaults to False.
+            ``cb(method='bootstrap')``). Defaults to False.
             ``to_json(path, with_data=True)`` writes this to a file.
 
         Returns
@@ -2931,7 +3031,7 @@ class NonParametric(
             out[attr] = None if value is None else np.asarray(value).tolist()
 
         # The Turnbull settings travel with the model so that a restored
-        # model's ``bootstrap_cb`` refits as the original did.
+        # model's bootstrap refits as the original did.
         for key in ("estimator", "tol", "max_iter"):
             if key in getattr(self, "data", {}):
                 out[key] = self.data[key]
@@ -3002,7 +3102,7 @@ class NonParametric(
 
         model : NonParametric
             The restored model. Its curve, bounds, bands, quantiles and
-            restricted mean match the original's; ``bootstrap_cb`` needs a
+            restricted mean match the original's; the bootstrap needs a
             dictionary written with ``with_data=True``.
         """
         if model_dict.get("parameterization") != "non-parametric":
