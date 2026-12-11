@@ -14,6 +14,13 @@ v0.33 (unreleased)
   time, and is left out there. A model without its data (``from_xrd``,
   ``from_dict``) refuses it, naming ``'wald'`` (#1637, D3).
 
+
+- ``CoxFrailty`` (every family) and ``CoxMixedEffects`` ``param_cb`` take
+  ``method="lr"`` on a coefficient: its profile likelihood, the model's
+  own fit with the coefficient held as an offset (the variances, the
+  other coefficients and the frailties refitted at each value), through
+  the one profile search. It matches R's ``coxph(... + frailty())`` and
+  ``coxme`` fitted with ``offset()`` (#1726).
 - ``cb(method='bootstrap')`` of the Kaplan-Meier, Nelson-Aalen,
   Fleming-Harrington and Turnbull estimates: the case bootstrap's
   percentile interval (Efron 1981; Efron and Tibshirani 1993, ch. 13),
