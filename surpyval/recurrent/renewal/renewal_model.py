@@ -2553,9 +2553,9 @@ class RenewalModel(
         Where the restoration parameter sits on the edge of its range (a
         ``q`` driven to 0, an ARA or ARI ``rho`` at 1), it has no Wald
         variance: its row and column are ``nan``, and :meth:`param_cb`
-        with ``method="lr"`` gives its profile-likelihood interval. The other parameters'
-        covariance is then the inverse information with it held on the
-        edge, the model the data reached. The Hessian over every
+        with ``method="lr"`` gives its profile-likelihood interval. The
+        other parameters' covariance is then the inverse information with
+        it held on the edge, the model the data reached. The Hessian over every
         parameter took steps across the edge, where the likelihood is not
         the model's, and gave negative variances to the others too (-10.8
         for a Weibull ``alpha``, #461).
@@ -2611,19 +2611,21 @@ class RenewalModel(
         :meth:`covariance`).
 
         ``method="lr"`` is the profile-likelihood interval on any
-        parameter: the values ``psi`` at which twice the drop of the
-        log-likelihood maximised with the parameter held at ``psi``, from
-        its maximum, stays below the chi-squared(1) quantile for the level
-        (Cox and Hinkley 1974, section 9.3; Meeker and Escobar 1998,
-        section 8.3), walked out from the estimate to its first crossing
-        on each side. On the edge of its range the restoration
-        parameter's interval is one-sided, from the edge, so a one-sided
-        bound towards the edge is the edge itself; where the profile never
-        reaches the quantile the bound is the end of the range. The
-        Wald interval on the restoration parameter can under-cover in
-        samples of the usual size (for a Kijima-I ``q`` of 0.4 with six
-        units and about 70 failures, a nominal 90% interval covered 83%
-        of the time).
+        parameter (but, for now, the lifetime parameters of a fit whose
+        restoration parameter is on the edge of its range, where it is
+        refused, naming ``"wald"``): the values ``psi`` at which twice the
+        drop of the log-likelihood maximised with the parameter held at
+        ``psi``, from its maximum, stays below the chi-squared(1) quantile
+        for the level (Cox and Hinkley 1974, section 9.3; Meeker and
+        Escobar 1998, section 8.3), walked out from the estimate to its
+        first crossing on each side. On the edge of its range the
+        restoration parameter's interval is one-sided, from the edge, so a
+        one-sided bound towards the edge is the edge itself; where the
+        profile never reaches the quantile the bound is the end of the
+        range. The Wald interval on the restoration parameter can
+        under-cover in samples of the usual size (for a Kijima-I ``q`` of
+        0.4 with six units and about 70 failures, a nominal 90% interval
+        covered 83% of the time).
 
         Parameters
         ----------
@@ -2658,8 +2660,6 @@ class RenewalModel(
         array([0.])
         >>> model.param_cb("alpha").round(3)
         array([1.898, 3.033])
-        >>> model.param_cb("alpha", method="lr").round(3)
-        array([1.851, 3.102])
         """
         method = check_bound_method(
             self,
@@ -2702,6 +2702,20 @@ class RenewalModel(
                 advice="method='lr' gives its profile-likelihood interval",
             )
         self._check_fitted()
+        if idx != 0 and edge is not None:
+            # TODO(#1697): offer it once profile_bounds maximises over a
+            # nuisance parameter held on the end of its coordinate (ARI's
+            # alpha lower bound 0.973 where the profile's is 0.635).
+            restoration = self._restoration_param_name
+            raise ValueError(
+                f"method='lr' on {name!r} is not available while "
+                f"{restoration} = {edge:g} is on the edge of its range: "
+                "the profile likelihood's search cannot yet maximise over "
+                "a parameter held on the end of its range, and its bounds "
+                "there can be too narrow. Use method='wald' (the default), "
+                f"the bounds of the model with {restoration} held on the "
+                "edge."
+            )
         if idx == 0 and edge is not None:
             # TODO(#1687): move to profile_bounds once its walk handles an
             # estimate on a finite end of a log coordinate (a Kijima-II q

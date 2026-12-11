@@ -408,3 +408,18 @@ def test_it_takes_part_in_compare_predictions(gaps):
         - (model.alpha + 1) * np.log(psi + result.gaps[k]),
         rel=1e-10,
     )
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="#1698: profile_bounds gives nan for a one-sided bound at "
+    "alpha_ci = 0.5 (a critical value of 0)",
+)
+@pytest.mark.parametrize("name", ["alpha", "beta0", "beta1"])
+def test_one_sided_lr_at_one_half_is_the_estimate(fitted, name):
+    # The signed root of the deviance is 0 at the estimate alone: the
+    # one-sided bound at alpha_ci = 0.5 is the estimate.
+    k = fitted.parameter_names.index(name)
+    for bound in ("lower", "upper"):
+        got = fitted.param_cb(name, 0.5, bound, method="lr")
+        assert got == pytest.approx(fitted.params[k], rel=1e-6)

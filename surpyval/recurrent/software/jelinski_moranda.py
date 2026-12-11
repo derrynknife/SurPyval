@@ -967,86 +967,81 @@ class JelinskiMorandaModel(SerialisableMixin):
             lo, hi = (mid, hi) if inside(mid) else (lo, mid)
         return lower, lo
 
-    def _phi_profile(self, phi: float, stats: _Campaign) -> float:
-        """The log-likelihood at ``phi``, maximised over whole ``N``. In
-        ``N`` it rises and then falls (its steps ``log((N + 1) / (N + 1 -
-        n)) - phi T`` fall), so the best ``N`` is the first whose step is
-        not positive: ``N + 1 >= n / (1 - exp(-phi T))``."""
-        n = stats.n
-        best = max(float(n), np.ceil(n / -np.expm1(-phi * stats.T)) - 1.0)
-        return float(
-            max(
-                stats.log_likelihood(N, phi)
-                for N in (best, max(float(n), best - 1.0), best + 1.0)
-            )
-        )
-
-    def _rate_profile(self, rate: float, stats: _Campaign) -> float:
-        """The log-likelihood where the rate now is ``rate``, maximised
-        over whole ``N > n`` (``phi = rate / (N - n)``) and the limit of
-        many faults (a constant rate)."""
-        n = stats.n
-        left = np.unique(
-            np.concatenate(
-                [
-                    np.arange(1.0, 2001.0),
-                    np.round(np.geomspace(2e3, 1e12, 800)),
-                ]
-            )
-        )
-        N = n + left
-        values = stats.log_likelihood(N, rate / left)
-        constant = n * np.log(rate) - rate * stats.T
-        return float(max(np.max(values), constant))
-
-    def _profile_cb(
-        self,
-        profile: Any,
-        name: str,
-        peak: float,
-        alpha_ci: float,
-        bound: str,
-        limit: float | None = None,
-        at_zero: float | None = None,
+    def _lr_hull(
+        self, rate: bool, alpha_ci: float, bound: str, what: str
     ) -> Any:
-        """The likelihood-ratio bound(s) on a positive quantity whose
-        profile log-likelihood over its positive values is ``profile``,
-        greatest at ``peak``: the values where twice its drop from the
-        maximum log-likelihood stays below the chi-squared(1) quantile,
-        walked out from ``peak`` (``profile_bounds``). ``limit`` is its
-        limit as the quantity falls to 0 (``phi`` as ``N`` grows). Where
-        the quantity is exactly 0 at one whole ``N`` (the rate now at ``N =
-        n``, no fault left) with log-likelihood ``at_zero``, 0 is one of
-        the values when that is within the quantile of the maximum, and the
-        lower bound is 0: the set's hull (its values just above 0 are not
-        in it, the profile falling to ``-inf`` there)."""
-        from surpyval._likelihood_ratio.profile import profile_bounds
+        """The likelihood-ratio bound(s) on ``phi`` (``rate`` false) or on
+        the rate now, ``phi (N - n)`` (``rate`` true).
+
+        With ``N`` a whole number the likelihood-ratio set of either is
+        the union over whole ``N`` of each ``N``'s set: the values at which
+        the log-likelihood at that ``N`` is within half the chi-squared(1)
+        quantile of the maximum (Cox and Hinkley 1974, section 9.3). In
+        ``u``, the log of the quantity, each ``N``'s log-likelihood is
+        ``n u - c exp(u) + d`` (``c = NT - K`` for ``phi``, ``(NT - K) /
+        (N - n)`` for the rate), so its two crossings are closed form, on
+        the two real branches of Lambert's W. Only the ``N`` whose own
+        maximum is within the quantile, the whole numbers of
+        :meth:`param_cb`'s bounds on ``N``, have any. Where those run to
+        ``inf`` the union takes the limit of many faults too: ``phi``
+        falls to 0, and the rate to that of a constant-rate process,
+        ``n log r - r T``. At ``N = n`` the rate is exactly 0.
+
+        The union need not be an interval (the profile over whole ``N`` is
+        a sawtooth, and the rate's point 0 stands apart from its positive
+        values), so its hull is returned: it is monotone in the level."""
+        from scipy.special import lambertw
+
         from surpyval._likelihood_ratio.search import (
             critical_value,
             signed_side,
         )
 
-        from ._likelihood_ratio import profile_region
-
-        stats = self._stats(name)
-        best = float(stats.profile(self.N))
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        stats = self._stats(what)
         level, side = signed_side(alpha_ci, bound)
         crit = critical_value(level, side)
-        zero_in = at_zero is not None and 2.0 * (best - at_zero) <= crit
-        if 2.0 * (best - profile(peak)) > crit:
-            # No positive value is in the set: it is {0}.
-            pair = (0.0, 0.0)
+        best = float(stats.profile(self.N))
+        first, last = self._N_bounds(0.5 * crit)
+        n = float(stats.n)
+        zero = rate and first == n
+        start = n + 1.0 if rate else n
+        if np.isfinite(last):
+            N = np.arange(max(first, start), last + 1.0)
         else:
-            region = profile_region(profile, name, peak, limit, best)
-            out = profile_bounds(region, name, alpha_ci, bound)
-            pair = (
-                (float(out[0]), float(out[-1]))
-                if bound == "two-sided"
-                else (float(out[0]),) * 2
+            # Every whole N to 1e5 past the first, then a geometric grid out
+            # to where the likelihood is the limit's (_FAR)
+            near = np.arange(max(first, start), max(first, start) + 1e5)
+            N = np.unique(
+                np.r_[near, np.round(np.geomspace(near[-1], _FAR, 400))]
             )
-            if zero_in and side in ("two-sided", "lower"):
-                pair = (0.0, pair[1]) if bound == "two-sided" else (0.0, 0.0)
-        return self._sided(pair, bound)
+        k = N - n if rate else np.ones_like(N)
+        c = stats.exposure(N) / k
+        d = _log_falling(N, stats.n) - n * np.log(k)
+        if rate and not np.isfinite(last):
+            # The constant rate: n log r - r T
+            c, d = np.r_[c, stats.T], np.r_[d, 0.0]
+        floor = best - 0.5 * crit
+        h = floor - d
+        # n u - c e^u = h at v = e^u = -(n / c) W(-(c / n) exp(h / n))
+        with np.errstate(over="ignore", under="ignore"):
+            z = -np.exp(np.log(c / n) + h / n)
+        inside = n * np.log(n / c) - n + d >= floor
+        z = np.maximum(z[inside], -np.exp(-1.0))
+        scale = n / c[inside]
+        if z.size:
+            lows = -scale * lambertw(z, 0).real
+            highs = -scale * lambertw(z, -1).real
+            pair = (float(np.min(lows)), float(np.max(highs)))
+            if zero or (not rate and not np.isfinite(last)):
+                pair = (0.0, pair[1])
+        else:
+            # Only the rate's point 0 (N = n) is in the set.
+            pair = (0.0, 0.0)
+        if bound == "two-sided":
+            return np.array(pair)
+        return pair[0] if side == "lower" else pair[1]
 
     @staticmethod
     def _sided(pair: tuple[float, float], bound: str) -> Any:
@@ -1077,8 +1072,10 @@ class JelinskiMorandaModel(SerialisableMixin):
             ``"lr"`` (the default), the likelihood ratio: the values whose
             profile likelihood is within the chi-squared(1) quantile of
             the maximum (Cox and Hinkley 1974, section 9.3). For ``N``,
-            a whole number, the whole numbers that are; for ``phi`` its
-            profile over the whole numbers ``N``.
+            a whole number, the whole numbers that are. For ``phi`` the
+            set is the union over whole ``N`` of each ``N``'s set, which
+            need not be an interval: the bounds are its hull, which is
+            monotone in the level.
 
             ``"wald"``, the delta method: the normal interval from the
             observed information (:meth:`covariance`, ``N`` read as a
@@ -1136,18 +1133,11 @@ class JelinskiMorandaModel(SerialisableMixin):
                 self.phi, [0.0, 1.0], 0.0, alpha_ci, bound, ("param_cb", "phi")
             )
             return self._sided_array(out, bound)
-        drop = self._drop(alpha_ci, bound)
-        stats = self._stats("param_cb")
         if name == "N":
+            drop = self._drop(alpha_ci, bound)
+            self._stats("param_cb")
             return self._sided(self._N_bounds(drop), bound)
-        return self._profile_cb(
-            lambda phi: self._phi_profile(phi, stats),
-            "phi",
-            self.phi,
-            alpha_ci,
-            bound,
-            limit=stats.limit,
-        )
+        return self._lr_hull(False, alpha_ci, bound, "param_cb")
 
     @staticmethod
     def _sided_array(out: np.ndarray, bound: str) -> Any:
@@ -1196,10 +1186,12 @@ class JelinskiMorandaModel(SerialisableMixin):
         """
         Confidence bounds on the failure rate now, ``phi (N - n)``.
 
-        By the likelihood ratio (the default): the rates whose profile
-        likelihood (over the whole numbers of faults left, and their
-        limit, a constant rate) is within the chi-squared quantile of the
-        maximum. The lower bound is 0 where ``N = n``, no fault left (a
+        By the likelihood ratio (the default): the rates whose likelihood
+        at some whole number of faults (or at their limit, a constant
+        rate) is within the chi-squared quantile of the maximum. That set
+        is the union over ``N`` of each ``N``'s set, and need not be an
+        interval, so the bounds are its hull, which is monotone in the
+        level. The lower bound is 0 where ``N = n``, no fault left (a
         rate of exactly 0), is inside the bounds on ``N``. By the delta
         method (``"wald"``): on the log scale, from :meth:`covariance`;
         ``nan`` with a warning where every fault has been found, a rate
@@ -1219,21 +1211,7 @@ class JelinskiMorandaModel(SerialisableMixin):
             return self._sided_array(
                 self._rate_wald(alpha_ci, bound, what), bound
             )
-        check_alpha_ci(alpha_ci)
-        check_option("bound", bound, BOUNDS)
-        stats = self._stats("current_rate_cb")
-        # Of the positive rates, the likeliest is at the best N with a
-        # fault left
-        most = max(self.N, self.n + 1)
-        peak = float(stats.phi_given(most)) * (most - self.n)
-        return self._profile_cb(
-            lambda rate: self._rate_profile(rate, stats),
-            "rate",
-            peak,
-            alpha_ci,
-            bound,
-            at_zero=float(stats.profile(self.n)),
-        )
+        return self._lr_hull(True, alpha_ci, bound, "current_rate_cb")
 
     def _rate_wald(
         self, alpha_ci: float, bound: str, what: tuple[str, str]

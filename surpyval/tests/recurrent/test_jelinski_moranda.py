@@ -380,39 +380,116 @@ def test_wald_with_no_fault_left_is_nan_and_says_to_use_lr():
     assert 0 < phi[0] < model.phi < phi[1]
 
 
-def _rate_profile_by_brute_force(model, rate):
-    """The log-likelihood at the rate now ``rate``, maximised over
-    every whole number of faults left up to 1e5 and the constant rate,
-    from the likelihood written out (``_direct``)."""
+def _rate_deviance(model, rate, since_last=0.0):
+    """Twice the drop from the maximum of the log-likelihood at the rate
+    now ``rate``, maximised by brute force over every whole number of
+    faults left from 1 to 1e5 and the constant rate (the limit of many),
+    from the gaps written out: each gap ``x_i`` exponential with rate
+    ``phi (N - i + 1)``."""
     gaps = np.diff(np.r_[0.0, model.x])
-    best = model.n * np.log(rate) - rate * model.T
-    for left in range(1, 100001):
-        N = model.n + left
-        phi = rate / left
-        best = max(best, _direct(gaps, N, phi))
-    return best
+    n = gaps.size
+    left = np.arange(1.0, 100001.0)
+    N = n + left
+    phi = rate / left
+    counts = N[:, None] - np.arange(n)  # N - i + 1, i = 1..n
+    ll = (
+        n * np.log(phi)
+        + np.log(counts).sum(axis=1)
+        - phi * ((counts * gaps).sum(axis=1) + (N - n) * since_last)
+    )
+    T = gaps.sum() + since_last
+    best = max(float(np.max(ll)), n * np.log(rate) - rate * T)
+    return 2 * (_direct(gaps, model.N, model.phi, since_last) - best)
 
 
-def test_rate_bounds_are_where_the_profile_crosses():
-    # #1634: the rate now's likelihood-ratio bounds, on the one front
-    # door, are where the profile drops by half the chi-squared(1)
-    # quantile from the maximum; that profile is found here by brute
-    # force over the faults left.
+def _check_hull(model, alpha_ci, lower, upper):
+    """``[lower, upper]`` is the hull of the rate's likelihood-ratio set
+    at ``alpha_ci`` (two-sided): each end is in the set, on its edge, and
+    just beyond each end is out of it."""
+    from scipy.stats import chi2
+
+    crit = chi2.ppf(1 - alpha_ci, 1)
+    for end, out in ((lower, -1), (upper, 1)):
+        assert _rate_deviance(model, end) == pytest.approx(crit, abs=1e-6)
+        assert _rate_deviance(model, end * (1 + out * 1e-4)) > crit
+
+
+def test_rate_bounds_are_the_hull_of_the_union_over_N():
+    # #1634: with N a whole number the rate's likelihood-ratio set is the
+    # union over N of each N's set; the bounds are its hull. Here (N =
+    # 15, n = 12) the walk of one profile read the flat stretches of the
+    # sawtooth as levelled off and gave inf for the 40% upper bound;
+    # brute force puts it at 0.0710.
+    model = JelinskiMoranda.fit(TIMES)
+    assert (model.N, model.n) == (15, 12)
+    lower, upper = model.current_rate_cb(alpha_ci=0.6)
+    assert upper == pytest.approx(0.0710, abs=1e-4)
+    _check_hull(model, 0.6, lower, upper)
+    # The hull is monotone in the level.
+    levels = [0.7, 0.6, 0.5, 0.45, 0.4, 0.35]
+    ends = np.array([model.current_rate_cb(a) for a in levels])
+    assert np.all(np.diff(ends[:, 0]) <= 0) and np.all(
+        np.diff(ends[:, 1]) >= 0
+    )
+    # mtbf_cb is its reciprocal.
+    np.testing.assert_allclose(model.mtbf_cb(0.6), 1 / ends[1, ::-1])
+
+
+def test_rate_set_with_a_gap_gives_its_hull():
+    # NTDS, one-sided lower at 20% (the two-sided set at 40%): the set is
+    # [0.01621, about 0.019] (from N = 28) and, past a gap, the rates
+    # from about 0.0209 around the estimate. 0.0195 is in the gap. The
+    # lower bound is the hull's, 0.01621.
+    model = JelinskiMoranda.fit(NTDS, gaps=True)
+    lower = model.current_rate_cb(0.2, "lower")
+    upper = model.current_rate_cb(0.4)[1]
+    _check_hull(model, 0.4, lower, upper)
+    assert lower == pytest.approx(0.01621, abs=1e-5)
+    crit = 0.7083263008007942  # chi-squared(1) at 0.6
+    assert _rate_deviance(model, 0.0195) > crit
+    assert _rate_deviance(model, 0.0185) < crit
+
+
+def test_rate_bounds_where_no_fault_left_is_in_or_out():
     model = JelinskiMoranda.fit(
         np.cumsum([2, 2, 3, 3, 4, 4, 5, 6, 7, 8, 10, 12, 15])
     )
     assert model.N == model.n + 1
-    gaps = np.diff(np.r_[0.0, model.x])
-    best = _direct(gaps, model.N, model.phi)
     # At 60% (crit 0.275) no fault left (0.349 below the maximum) is
     # outside the set; at 50% (crit 0.455) it is in, and the lower bound
     # is 0.
     lower, upper = model.current_rate_cb(alpha_ci=0.6)
     assert 0 < lower < model.current_rate() < upper
-    for end in (lower, upper):
-        drop = best - _rate_profile_by_brute_force(model, end)
-        assert drop == pytest.approx(0.5 * 0.27499589772849, abs=1e-6)
+    _check_hull(model, 0.6, lower, upper)
     assert model.current_rate_cb(alpha_ci=0.5)[0] == 0.0
+
+
+def test_phi_bounds_are_the_hull_of_the_union_over_N():
+    # phi's set is the union over N too; with the limit of many faults
+    # inside (N unbounded above) its lower bound is 0.
+    from scipy.stats import chi2
+
+    model = JelinskiMoranda.fit(TIMES)
+    gaps = np.diff(np.r_[0.0, model.x])
+    best = _direct(gaps, model.N, model.phi)
+
+    def deviance(phi):
+        N = np.arange(model.n, model.n + 100001.0)
+        counts = N[:, None] - np.arange(model.n)
+        ll = (
+            model.n * np.log(phi)
+            + np.log(counts).sum(axis=1)
+            - phi * (counts * gaps).sum(axis=1)
+        )
+        return 2 * (best - np.max(ll))
+
+    lower, upper = model.param_cb("phi", alpha_ci=0.5)
+    crit = chi2.ppf(0.5, 1)
+    for end, out in ((lower, -1), (upper, 1)):
+        assert deviance(end) == pytest.approx(crit, abs=1e-6)
+        assert deviance(end * (1 + out * 1e-4)) > crit
+    assert model.param_cb("phi")[0] == 0.0
+    assert np.isinf(model.param_cb("N")[1])
 
 
 def test_rate_set_with_no_fault_left_is_its_hull_or_zero():
@@ -423,12 +500,11 @@ def test_rate_set_with_no_fault_left_is_its_hull_or_zero():
     # quantile (crit 0.064 at 80%, the best positive rate 0.226 below
     # the maximum), the set is {0}.
     model = JelinskiMoranda.fit([2, 5, 9, 14, 20, 27, 35, 46, 59, 75, 98, 130])
-    gaps = np.diff(np.r_[0.0, model.x])
-    best = _direct(gaps, model.N, model.phi)
     lower, upper = model.current_rate_cb()
     assert lower == 0.0
-    drop = best - _rate_profile_by_brute_force(model, upper)
-    assert drop == pytest.approx(0.5 * 3.841458820694124, abs=1e-6)
+    assert _rate_deviance(model, upper) == pytest.approx(
+        3.841458820694124, abs=1e-6
+    )
     np.testing.assert_array_equal(model.current_rate_cb(0.8), [0.0, 0.0])
     np.testing.assert_array_equal(model.mtbf_cb(0.8), [np.inf, np.inf])
 

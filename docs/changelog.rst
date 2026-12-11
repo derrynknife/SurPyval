@@ -9,7 +9,9 @@ v0.33 (unreleased)
   (#1634, part 1). A renewal model (``GeneralizedRenewal``,
   ``GeneralizedOneRenewal``, ``ARA``, ``ARI``) has
   ``param_cb(method="lr")`` on every parameter; it was refused for all
-  but the restoration parameter. ``LittlewoodVerrall`` has it on
+  but the restoration parameter. On a fit whose restoration parameter is
+  on the edge of its range the lifetime parameters still refuse it, for
+  now, naming ``method="wald"``. ``LittlewoodVerrall`` has it on
   ``beta0`` and ``beta1`` as well as ``alpha``, the profiles keeping
   ``psi`` positive, with an end of ``inf`` where the limit of no scatter
   in the rates is inside. ``JelinskiMoranda`` has ``method="wald"``, the
@@ -17,7 +19,15 @@ v0.33 (unreleased)
   on ``param_cb``, ``remaining_faults_cb``, ``current_rate_cb`` and
   ``mtbf_cb``; ``N``'s is the whole numbers inside the interval, and with
   every fault found (``N = n``) it is ``nan`` with a warning naming
-  ``method="lr"``. One campaign of ``JelinskiMoranda`` or
+  ``method="lr"``. ``JelinskiMoranda``'s likelihood-ratio bounds on
+  ``phi`` and the rate now (and so ``mtbf_cb``) are the hull of the exact
+  set, the union over whole ``N`` of each ``N``'s set in closed form
+  (Lambert's W). They are monotone in the level; the search they replace
+  was not, and could stop at a later crossing, so these bounds change.
+  Both models' one-sided likelihood-ratio bounds on ``phi``, the rate,
+  ``alpha``, ``beta0`` and ``beta1`` at an ``alpha_ci`` above one half are
+  the other side's at ``1 - alpha_ci``, as every likelihood-ratio bound
+  has them; they used to be the estimate. One campaign of ``JelinskiMoranda`` or
   ``LittlewoodVerrall`` refuses ``method="bootstrap"`` because it has no
   independent units to resample.
 

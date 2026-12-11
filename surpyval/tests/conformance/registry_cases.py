@@ -6603,10 +6603,13 @@ def _bounds(case):
         # The delta method and the profile likelihood on every parameter
         # (#1634). A restoration parameter fitted on the edge of its range
         # (the fixtures' q of 0, rho of 1; all but the G1's) has no Wald
-        # bound: nan, with a warning naming method='lr'.
-        return (
-            replace(_PARAM_CB, nan_ok=case.name != "GeneralizedOneRenewal"),
-            Bound("param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY),
+        # bound: nan, with a warning naming method='lr'; and the lifetime
+        # parameters of such a fit refuse method='lr' for now, naming
+        # 'wald' (#1697), so the likelihood ratio is swept on the G1 alone.
+        interior = case.name == "GeneralizedOneRenewal"
+        lr = Bound("param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY)
+        return (replace(_PARAM_CB, nan_ok=not interior),) + (
+            (lr,) if interior else ()
         )
     if cls == "NonParametricCounting":
         return _mcf_bounds()
