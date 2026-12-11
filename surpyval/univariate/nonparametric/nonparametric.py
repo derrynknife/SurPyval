@@ -2138,9 +2138,10 @@ class NonParametric(
             ("A Wilks theorem for the censored empirical likelihood of
             several means", University of Kentucky technical note, undated,
             ms.uky.edu/~mai/research/Note3.1.pdf), which assumes, as the
-            Wald interval does, that the Kaplan-Meier mean's asymptotic variance is finite (Akritas'
-            2000 condition, :math:`\int g^2 / (1 - G)\, dF < \infty`, with
-            :math:`g(t) = t` for the mean of a curve that reaches 0). Units
+            Wald interval does, that the Kaplan-Meier mean's asymptotic
+            variance is finite (Akritas' 2000 condition,
+            :math:`\int g^2 / (1 - G)\, dF < \infty`, with :math:`g(t) = t`
+            for the mean of a curve that reaches 0). Units
             censored after the last event are the mass past it, at
             :math:`g = \tau`, as emplik takes the largest observation to be
             an event. Where the statistic stays below the critical value to
@@ -2274,9 +2275,10 @@ class NonParametric(
             ("A Wilks theorem for the censored empirical likelihood of
             several means", University of Kentucky technical note, undated,
             ms.uky.edu/~mai/research/Note3.1.pdf), which assumes, as the
-            Wald interval does, that the Kaplan-Meier mean's asymptotic variance is finite (Akritas'
-            2000 condition, :math:`\int g^2 / (1 - G)\, dF < \infty`, with
-            :math:`g(t) = t` for the mean of a curve that reaches 0). Units
+            Wald interval does, that the Kaplan-Meier mean's asymptotic
+            variance is finite (Akritas' 2000 condition,
+            :math:`\int g^2 / (1 - G)\, dF < \infty`, with :math:`g(t) = t`
+            for the mean of a curve that reaches 0). Units
             censored after the last event are the mass past it, at
             :math:`g = \tau`, as emplik takes the largest observation to be
             an event. Where the statistic stays below the critical value to
