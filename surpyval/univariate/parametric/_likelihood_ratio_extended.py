@@ -711,9 +711,10 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
         unbounded at the first failure (``_lr_unbounded_fit``) is
         refused: the interval is defined from the maximum, and there is
         none."""
-        if not self._lr_unbounded_fit():
+        j = self._gamma_idx
+        if j is None or not self._lr_unbounded_fit():
             return
-        hi = float(self._bounds[self._gamma_idx][1])
+        hi = float(self._bounds[j][1])
         raise ValueError(
             "method='lr': the likelihood of this offset fit is unbounded "
             f"as the offset approaches the first failure ({hi:.6g}; the "
