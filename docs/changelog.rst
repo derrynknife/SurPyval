@@ -18,6 +18,12 @@ v0.33 (unreleased)
   all its readings and its lifetime, and refits each resample as the
   model was fitted. These bounds need the data, which a model restored
   from a dict does not keep (#1637).
+- ``CoxFrailty`` (every family) and ``CoxMixedEffects`` ``param_cb`` take
+  ``method="lr"`` on a coefficient: its profile likelihood, the model's
+  own fit with the coefficient held as an offset (the variances, the
+  other coefficients and the frailties refitted at each value), through
+  the one profile search. It matches R's ``coxph(... + frailty())`` and
+  ``coxme`` fitted with ``offset()`` (#1726).
 - ``cb(method='bootstrap')`` of the Kaplan-Meier, Nelson-Aalen,
   Fleming-Harrington and Turnbull estimates: the case bootstrap's
   percentile interval (Efron 1981; Efron and Tibshirani 1993, ch. 13),
@@ -1005,6 +1011,16 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- The refusal of ``method='lr'`` on a Nelson-Aalen or Fleming-Harrington
+  ``mean_cb`` or ``rmst`` says to fit a ``KaplanMeier`` to the same data
+  and use its ``method='lr'``, in words a reader (and the conformance
+  suite, which follows a call it names on the model itself) does not take
+  for the model's own ``fit(...)``.
+
+
+- The shared-frailty coverage study declares
+  ``surpyval/recurrent/shared_frailty.py`` in its ``MODULES``, so the
+  release run re-runs it when that file alone changes (#1754).
 - A renewal model's likelihood (``GeneralizedRenewal``, ``ARA``) is nan
   where a virtual age passes the largest double (a Kijima-II ``q`` of
   ``exp(150)`` does in five failures), as its gradient already was. It

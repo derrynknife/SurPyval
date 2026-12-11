@@ -18,7 +18,6 @@ models (#1633), checked against their definitions.
   ``fit``.
 """
 
-import re
 import warnings
 
 import numpy as np
@@ -190,19 +189,13 @@ def test_proportional_odds_case_bootstrap_refits_are_the_public_fits():
 def test_refusals_say_why_and_what_to_do():
     x, Z, c, g = _clustered(3)
     model = sp.CoxFrailty.fit(x, Z=Z, c=c, groups=g)
-    with pytest.raises(ValueError, match="bounds theta.*bootstrap") as no:
-        model.param_cb("coef_0", method="lr")
-    # a documented gap (#1726): the refusal names no issue
-    assert not re.search(r"#\d", str(no.value))
     restored = type(model).from_dict(model.to_dict())
     with pytest.raises(ValueError, match="computed from the data"):
         restored.param_cb("theta", method="lr")
     with pytest.raises(ValueError, match="computed from the data"):
         restored.param_cb("coef_0", method="bootstrap")
-    mixed = sp.CoxMixedEffects.fit(x, Z=Z, c=c, groups=g)
-    with pytest.raises(ValueError, match="variance_cb") as no:
-        mixed.param_cb("coef_0", method="lr")
-    assert not re.search(r"#\d", str(no.value))
+    with pytest.raises(ValueError, match="computed from the data"):
+        restored.param_cb("coef_0", method="lr")
     crossed = sp.CoxMixedEffects.fit(
         x,
         Z=Z,
