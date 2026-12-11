@@ -330,7 +330,7 @@ class NonParametric(
         the estimate has it (:meth:`_mean_lr_unavailable`)."""
         if canonical_bound_method(method, ("wald", "lr")) != "wald":
             self._refuse_weighted_without_variance(name)
-        why = self._mean_lr_unavailable()
+        why = self._mean_lr_unavailable(name)
         offered = ("wald",) if why else ("wald", "lr")
         return check_bound_method(self, name, method, offered, lr=why)
 
@@ -397,7 +397,7 @@ class NonParametric(
         offered = ("wald",) if why else ("wald", "lr")
         return check_bound_method(self, name, method, offered, lr=why)
 
-    def _mean_lr_unavailable(self) -> tuple[str, str] | None:
+    def _mean_lr_unavailable(self, name: str) -> tuple[str, str] | None:
         """Why this estimate has no empirical-likelihood bound of its
         (restricted) mean, and what to use instead; None where it has
         one: a Kaplan-Meier estimate, unweighted, of right-censored data
@@ -406,12 +406,16 @@ class NonParametric(
         if why is not None:
             return why[0], "method='wald' (the default)"
         if self.model != "Kaplan-Meier":
+            use = "method='wald' (the default)"
+            if self.model != "Turnbull":
+                # (right-censored data, which a Kaplan-Meier fit takes)
+                use += f", or KaplanMeier.fit(...).{name}(method='lr')"
             return (
-                "the empirical likelihood of a mean is of the masses of the "
-                "distribution, whose maximum is the Kaplan-Meier estimate "
-                f"(Zhou, Theorem 1), not the {self.model}",
-                "method='wald' (the default), or KaplanMeier.fit(...)"
-                ".mean_cb(method='lr')",
+                "the empirical likelihood of a mean here is of the masses "
+                "of a distribution of right-censored data, whose maximum is "
+                f"the Kaplan-Meier estimate (Zhou, Theorem 1), not the "
+                f"{self.model}",
+                use,
             )
         data = getattr(self, "data", None)
         if data is None or "x" not in data:
@@ -487,6 +491,10 @@ class NonParametric(
         from . import _empirical_likelihood as el
 
         g, d, after = self._mean_blocks(tau)
+        if g.size == 0:
+            # No event: every unit outlives tau's horizon in every
+            # distribution the data allow, so the restricted mean is tau.
+            return float(tau), float(tau)
         lower, upper, edges = el.mean_bounds(
             g, d, after, chi2.isf(alpha_ci, 1)
         )
@@ -496,9 +504,11 @@ class NonParametric(
                 f"tau = {tau:g} reached the {' and '.join(edges)} end of "
                 "the values the data can give (the least and greatest "
                 f"min(t, tau) at an event time, {np.min(g):g} and "
-                f"{np.max(g):g}) with the statistic still below the "
-                f"critical value {chi2.isf(alpha_ci, 1):.4g}: that end is "
-                "the bound. Use a larger alpha_ci, or method='wald'.",
+                f"{np.max(g):g}), to the float's precision, with the "
+                "statistic still below the critical value "
+                f"{chi2.isf(alpha_ci, 1):.4g} where it could be computed: "
+                "that end is the bound. Use a larger alpha_ci, or "
+                "method='wald'.",
                 UserWarning,
                 stacklevel=caller_stacklevel(),
             )
@@ -2126,8 +2136,9 @@ class NonParametric(
             is :math:`\theta`, over its maximum, the Kaplan-Meier (emplik's
             ``el.cen.EM2``). Its chi-squared (1) limit is Zhou's Theorem 1
             ("A Wilks theorem for the censored empirical likelihood of
-            several means"), which assumes, as the Wald interval does, that
-            the Kaplan-Meier mean's asymptotic variance is finite (Akritas'
+            several means", University of Kentucky technical note, undated,
+            ms.uky.edu/~mai/research/Note3.1.pdf), which assumes, as the
+            Wald interval does, that the Kaplan-Meier mean's asymptotic variance is finite (Akritas'
             2000 condition, :math:`\int g^2 / (1 - G)\, dF < \infty`, with
             :math:`g(t) = t` for the mean of a curve that reaches 0). Units
             censored after the last event are the mass past it, at
@@ -2261,8 +2272,9 @@ class NonParametric(
             is :math:`\theta`, over its maximum, the Kaplan-Meier (emplik's
             ``el.cen.EM2``). Its chi-squared (1) limit is Zhou's Theorem 1
             ("A Wilks theorem for the censored empirical likelihood of
-            several means"), which assumes, as the Wald interval does, that
-            the Kaplan-Meier mean's asymptotic variance is finite (Akritas'
+            several means", University of Kentucky technical note, undated,
+            ms.uky.edu/~mai/research/Note3.1.pdf), which assumes, as the
+            Wald interval does, that the Kaplan-Meier mean's asymptotic variance is finite (Akritas'
             2000 condition, :math:`\int g^2 / (1 - G)\, dF < \infty`, with
             :math:`g(t) = t` for the mean of a curve that reaches 0). Units
             censored after the last event are the mass past it, at

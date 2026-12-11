@@ -4,7 +4,8 @@ and mean, ``rmst(..., method='lr')`` and ``mean_cb(..., method='lr')``
 
 The statistic is the censored-data empirical likelihood ratio of the mean
 ``int g dF`` (Zhou, "A Wilks theorem for the censored empirical
-likelihood of several means", Theorem 1), ``g(t) = min(t, tau)`` for the
+likelihood of several means", University of Kentucky technical note,
+undated, Theorem 1), ``g(t) = min(t, tau)`` for the
 restricted mean and ``g(t) = t`` for the mean. Reference values from R's
 emplik (``el.cen.EM2``, ``el.test``), by
 ``scripts/reference/reference_r_empirical_likelihood_mean.R`` (R 4.3.3,
@@ -220,3 +221,41 @@ def test_refusals_say_why_and_what_to_use(make, match):
         with pytest.raises(ValueError, match=match) as error:
             call()
         assert "Use method='wald'" in str(error.value)
+
+
+def test_counts_are_the_same_as_their_rows():
+    # A unit with n = 3 is three rows: the blocks, and so the statistic,
+    # are the same (checked against an independent maximiser by review).
+    x = [2.0, 3.0, 5.0, 6.0, 8.0, 9.0]
+    c = [0, 1, 0, 0, 1, 1]
+    n = [3, 1, 2, 1, 2, 2]
+    counted = sp.KaplanMeier.fit(x, c=c, n=n)
+    rows = sp.KaplanMeier.fit(np.repeat(x, n), c=np.repeat(c, n))
+    for a, b in zip(counted._mean_blocks(7.0), rows._mean_blocks(7.0)):
+        np.testing.assert_array_equal(a, b)
+    assert_allclose(
+        [counted.rmst(tau=7.0, method="lr")[k] for k in ("lower", "upper")],
+        [rows.rmst(tau=7.0, method="lr")[k] for k in ("lower", "upper")],
+        rtol=1e-14,
+    )
+
+
+def test_no_event_is_the_one_value_tau():
+    # Every unit outlives tau in every distribution the data allow (the
+    # Wald interval is [tau, tau] too).
+    model = sp.KaplanMeier.fit([1.0, 2.0, 3.0], c=[1, 1, 1])
+    res = model.rmst(tau=2.5, method="lr")
+    assert res["lower"] == res["upper"] == 2.5
+
+
+def test_refusals_name_the_bound_called_and_a_fit_that_takes_it():
+    na = sp.NelsonAalen.fit(AML_T, c=1 - np.array(AML_S))
+    with pytest.raises(ValueError, match=r"KaplanMeier.fit\(...\).rmst\("):
+        na.rmst(tau=20, method="lr")
+    turnbull = sp.Turnbull.fit(
+        [1, 2, 3, 4, 5, 6, 7, 8], c=[-1, 1, -1, 1, -1, -1, 1, -1]
+    )
+    with pytest.raises(ValueError) as error:
+        turnbull.rmst(tau=5, method="lr")
+    assert "KaplanMeier" not in str(error.value)
+    assert "Use method='wald'" in str(error.value)
