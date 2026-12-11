@@ -384,6 +384,8 @@ class _IntervalCompetingRisks(CompetingRisks):
         tau: float | None = None,
         alpha_ci: float = 0.05,
         method: str = "wald",
+        n_boot: int | None = None,
+        random_state: Any = None,
     ) -> dict:
         """Refused, whatever the ``method``: the time lost depends on
         where in each interval the mass lies, which the data do not

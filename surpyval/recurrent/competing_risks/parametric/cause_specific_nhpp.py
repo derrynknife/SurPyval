@@ -998,11 +998,14 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : {'wald', 'exact'}, optional
+        method : {'wald', 'lr', 'bootstrap', 'bca', 'exact'}, optional
             ``"wald"`` (default): the delta method on the log of the
-            intensity. ``"exact"``: Crow's exact bounds, for a
-            ``CrowAMSAA`` cause at the end of a test of the designs the
-            single-process method takes, or an ``HPP`` cause's exact
+            intensity. ``"lr"``, ``"bootstrap"`` and ``"bca"``: the
+            cause's own model's (see :meth:`cif_cb`); ``n_boot`` and
+            ``random_state`` set the bootstrap. ``"exact"``: Crow's exact
+            bounds, for a ``CrowAMSAA`` cause at the end of a test of the
+            designs the single-process method takes, or an ``HPP`` cause's
+            exact
             (Garwood or chi-square) bounds at any ``x``; it needs the
             data, so a restored model refuses it. ``"crow"``, its old
             name, is deprecated and will be removed in v0.34.
@@ -1244,7 +1247,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : {'wald', 'exact'}, optional
+        method : {'wald', 'lr', 'bootstrap', 'bca', 'exact'}, optional
             As :meth:`iif_cb`.
 
         Returns

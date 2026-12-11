@@ -1628,7 +1628,16 @@ class CauseSpecificProportionalIntensity(
             _pi.cause_resampling(self.models),
             lambda fits: np.sum(
                 [
-                    np.asarray(getattr(fits[c], fname)(x, Z), dtype=float)
+                    (
+                        np.zeros(x.size)
+                        if fits[c] is None
+                        else _pi.defined(
+                            self.models[c],
+                            fits[c],
+                            getattr(fits[c], fname)(x, Z),
+                            Z,
+                        )
+                    )
                     for c in self.event_types
                 ],
                 axis=0,
@@ -1952,8 +1961,8 @@ class CauseSpecificProportionalIntensity(
         (:meth:`iif`): that type's model's ``iif_cb(x, Z)``. The
         arguments are those of :meth:`cif_cb`.
 
-        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
-        offered) is the delta-method (normal-approximation) interval described
+        ``method`` is the kind of bound. ``'wald'`` (the default) is the
+        delta-method (normal-approximation) interval described
         above. ``'lr'``: the extreme over the likelihood-ratio region of the
         parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
         ``'bca'``: the percentile and BCa intervals over refits to resamples of
@@ -2143,8 +2152,8 @@ class CauseSpecificProportionalIntensity(
         delta-method variances added, and the bounds formed on the log
         scale, as :meth:`total_cif_cb`.
 
-        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
-        offered) is the delta-method (normal-approximation) interval described
+        ``method`` is the kind of bound. ``'wald'`` (the default) is the
+        delta-method (normal-approximation) interval described
         above. ``'lr'``: the extreme over the likelihood-ratio region of the
         parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
         ``'bca'``: the percentile and BCa intervals over refits to resamples of

@@ -7111,9 +7111,42 @@ def _bounds(case):
         )
     if cls in ("WienerProcessModel", "GammaProcessModel"):
         return (
-            # Wald bounds from the fit's covariance (#666)
+            # Wald bounds from the fit's covariance (#666); the profile
+            # likelihood and the path bootstrap (#1633)
             Bound("cb", on=_ON_SURVIVAL),
             _PARAM_CB,
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={"method": "lr"},
+                wald=False,
+                rtol=1e-3,
+                label="cb[lr]",
+            ),
+            Bound(
+                "param_cb",
+                kind="param",
+                kwargs={"method": "lr"},
+                wald=False,
+                rtol=1e-3,
+                label="param_cb[lr]",
+            ),
+            Bound(
+                "cb",
+                on=("sf", "ff"),
+                kwargs={"method": "bootstrap", **_BOOT},
+                wald=False,
+                slow=True,
+                label="cb[bootstrap]",
+            ),
+            Bound(
+                "param_cb",
+                kind="param",
+                kwargs={"method": "bootstrap", **_BOOT},
+                wald=False,
+                slow=True,
+                label="param_cb[bootstrap]",
+            ),
             Bound(
                 "predict_rul",
                 kind="rul",

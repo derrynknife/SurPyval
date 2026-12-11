@@ -3,11 +3,19 @@ probabilities and state occupation probabilities."""
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+    percentile_interval,
+)
 from surpyval.multistate import _core
 from surpyval.multistate._base import (
     check_bound_args,
@@ -30,6 +38,7 @@ from surpyval.utils.validation import (
     NO_LIKELIHOOD,
     check_bound_method,
     check_option,
+    refuse_unused_bootstrap_options,
 )
 
 #: The variance estimators of the non-parametric model.
@@ -314,7 +323,13 @@ class MultiState(SerialisableMixin):
         before ``s``."""
         idx = step_index(self.t, x)
         j0 = _core.start_index(self.t, s)
-        take = values[np.clip(idx, 0, max(self.t.size - 1, 0))]
+        if self.t.size:
+            take = values[np.clip(idx, 0, self.t.size - 1)]
+        else:
+            # No transition seen: the starting value throughout.
+            take = np.broadcast_to(
+                np.asarray(initial, dtype=float), x.shape + values.shape[1:]
+            )
         before = (idx < j0)[(...,) + (None,) * (values.ndim - 1)]
         out = np.where(before, initial, take)
         out = np.where(
@@ -553,6 +568,8 @@ class MultiState(SerialisableMixin):
         bound_type: str = "log-log",
         variance: str = "greenwood",
         method: str = "wald",
+        n_boot: int | None = None,
+        random_state: Any = None,
     ) -> npt.NDArray:
         r"""
         Pointwise confidence bounds on the state occupation probability
@@ -578,13 +595,38 @@ class MultiState(SerialisableMixin):
             a warning.)
         variance : ('greenwood', 'aalen', 'robust'), str, optional
             The variance; see :meth:`occupancy_se`.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the normal-approximation interval on the scale ``bound_type`` gives
-            (``method`` is the kind of bound, ``bound_type`` the scale of this
-            one). ``'lr'`` (the estimate is non-parametric, with no likelihood
-            to profile) and ``'bootstrap'`` (a bootstrap is not built for it)
-            are refused, with a ``ValueError`` that says what to use instead.
+        method : ('wald', 'bootstrap'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the
+            normal-approximation interval on the scale ``bound_type`` gives
+            (``method`` is the kind of bound, ``bound_type`` the scale of
+            this one), with the variance ``variance``.
+
+            ``'bootstrap'`` is the case bootstrap's percentile interval
+            (Efron 1981; Efron and Tibshirani 1993, ch. 13; for the
+            Aalen-Johansen estimator, Andersen, Borgan, Gill and Keiding
+            1993, section IV.4.1): the units, each with all of its spells
+            (by ``i``; without it every row is a unit, and a row of count
+            ``n`` is ``n`` units), are drawn with replacement ``n_boot``
+            times, the estimate is refitted to each resample, and the
+            bounds at each ``x`` are the ``alpha_ci / 2`` and ``1 -
+            alpha_ci / 2`` levels of the refits' occupancy there, each the
+            ``(n_boot + 1) p``-th smallest (Davison and Hinkley 1997,
+            section 5.2.2). A refit at an ``x`` past its own last time has
+            no value there (it is not estimated) unless every unit seen
+            then moved into an absorbing state, which settles it, and is
+            left out of that ``x``'s interval.
+            ``bound_type`` and ``variance`` do not apply to it.
+
+            ``'lr'`` is refused (the estimate is non-parametric, with no
+            likelihood to profile), with a ``ValueError`` that says what
+            to use instead.
+        n_boot : int, optional
+            The number of bootstrap resamples, with ``method='bootstrap'``
+            (200 if left out); refused with the Wald bound.
+        random_state : int or numpy.random.Generator, optional
+            The seed of the resampling, with ``method='bootstrap'``
+            (``None`` seeds from numpy's global RNG); refused with the
+            Wald bound.
 
         Returns
         -------
@@ -606,13 +648,30 @@ class MultiState(SerialisableMixin):
         >>> model.cb(3.5, "b").round(4)
         array([0.009 , 0.7741])
         """
-        check_bound_method(self, "cb", method, lr=NO_LIKELIHOOD)
+        method = check_bound_method(
+            self, "cb", method, ("wald", "bootstrap"), lr=NO_LIKELIHOOD
+        )
+        if method != "bootstrap":
+            refuse_unused_bootstrap_options(n_boot, random_state, method)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         check_option("variance", variance, _VARIANCES)
         x = np.asarray(x, dtype=float)
         p = self.occupancy(x, state, s, from_state)
-        se = self.occupancy_se(x, state, s, from_state, variance)
-        out = probability_bounds(p, se, alpha_ci, bound, bound_type)
+        if method == "bootstrap":
+            out = self._bootstrap_cb(
+                x,
+                p,
+                state,
+                s,
+                from_state,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
+        else:
+            se = self.occupancy_se(x, state, s, from_state, variance)
+            out = probability_bounds(p, se, alpha_ci, bound, bound_type)
         past = x > self.last
         if np.any(past):
             from surpyval.univariate.nonparametric.nonparametric import (
@@ -626,6 +685,90 @@ class MultiState(SerialisableMixin):
                 past if out.ndim == 1 else past[:, None], np.nan, out
             )
         return out
+
+    def _resampling(self) -> Resampling:
+        """The case bootstrap of the estimate (:mod:`surpyval._bootstrap`):
+        the units drawn with replacement, each with every spell it has,
+        and the Aalen-Johansen estimate refitted to each resample. A unit
+        is a cluster of ``i`` (each row of it of count ``n`` standing for
+        ``n`` units with the same spells), or, without ``i``, a row of
+        count ``n``, ``n`` units."""
+        data = self._data
+        n = np.asarray(data.n).astype(np.int64)
+        # One row per unit: each row repeated its count of times, the
+        # copies of a cluster's rows numbered alike, so that copy j of
+        # each of its rows is the same unit.
+        rows = np.repeat(np.arange(n.size), n)
+        copy = np.arange(rows.size) - np.repeat(np.cumsum(n) - n, n)
+        pairs = np.column_stack([data.cluster[rows], copy])
+        units = np.unique(pairs, axis=0, return_inverse=True)[1].ravel()
+        size = n.size
+        # The fields with one value per row (None where not used).
+        per_row = ("x", "tl", "g", "h", "xl", "tr", "carry")
+
+        def refit(resample: Resample) -> MultiState:
+            counts = np.bincount(rows, resample.counts, minlength=size)
+            keep = counts > 0
+            fields = {
+                name: getattr(data, name)[keep]
+                for name in per_row
+                if getattr(data, name) is not None
+            }
+            codes, cluster = np.unique(data.cluster[keep], return_inverse=True)
+            return MultiState._from_data(
+                dataclasses.replace(
+                    data,
+                    n=counts[keep].astype(float),
+                    cluster=cluster.ravel(),
+                    n_clusters=codes.size,
+                    **fields,
+                )
+            )
+
+        return Resampling(np.ones(rows.size), refit, units=units)
+
+    def _bootstrap_cb(
+        self,
+        x: npt.NDArray,
+        p: npt.NDArray,
+        state: Any,
+        s: float | None,
+        from_state: Any,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``cb(method='bootstrap')``: the percentile interval of the
+        refits' occupancy at each ``x`` (see :meth:`cb`)."""
+        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        q = x.ravel()
+        absorbing = [
+            self.transitions.index(a) for a in self.transitions.absorbing
+        ]
+
+        def occupancy(refit: MultiState) -> npt.NDArray:
+            value = refit.occupancy(q, state, s, from_state)
+            # Past its last time a refit is settled only where every unit
+            # seen then moved into an absorbing state; otherwise it is
+            # not estimated there.
+            data = refit._data
+            if np.all(np.isin(data.h[data.x == refit.last], absorbing)):
+                return value
+            return np.where(q > refit.last, np.nan, value)
+
+        fits = bootstrap_draws(
+            self._resampling(), occupancy, n_boot, random_state
+        )
+        fits.warn(likelihood=False, advice="treat the bounds as rough")
+        out = percentile_interval(
+            fits.values.reshape(-1, q.size),
+            alpha_ci,
+            bound,
+            np.ravel(p),
+            nan_skip=True,
+        )
+        return out.reshape(x.shape + out.shape[1:])
 
     # -- plotting -----------------------------------------------------------
 

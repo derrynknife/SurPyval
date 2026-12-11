@@ -292,12 +292,9 @@ def test_lr_on_a_lifetime_parameter_of_an_edge_fit():
 KIJIMA_II_ALPHA_LOWER_90 = 11.2462352
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#1733: the profile search reads alpha's profile as too flat "
-    "to solve beyond the walk (nan) with q on its edge",
-)
 def test_kijima_ii_alpha_lower_bound_on_an_edge_fit():
+    # (#1733: the search read alpha's profile as too flat to solve beyond
+    # its walk, nan, with q on its edge; fixed by #1740)
     model = _kijima_ii_on_its_edge()
     lower = model.param_cb("alpha", 0.1, method="lr")[0]
     assert lower == pytest.approx(KIJIMA_II_ALPHA_LOWER_90, rel=1e-5)

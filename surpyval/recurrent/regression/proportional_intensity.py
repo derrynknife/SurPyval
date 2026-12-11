@@ -787,7 +787,9 @@ class ProportionalIntensityModel(
             )
         return _bounds.bootstrap_cb(
             self,
-            lambda model: np.asarray(getattr(model, function)(x, Z)),
+            lambda model: _bounds.defined(
+                self, model, getattr(model, function)(x, Z), Z
+            ),
             alpha_ci,
             bound,
             n_boot,
@@ -856,13 +858,13 @@ class ProportionalIntensityModel(
                 self, name, alpha_ci, bound, region=_bounds.region(self)
             )
 
+        if not self._estimated()[k]:
+            # aliased in the fit itself, as by every method
+            return np.full(2 if bound == "two-sided" else 1, np.nan)
+
         def estimate(model: Any) -> np.ndarray:
-            value = np.asarray(model._mle, dtype=float)[k : k + 1]
-            if np.isnan(value).any():
-                # A resample whose covariate is constant over its systems
-                # has no estimate of the coefficient: left out, and counted
-                raise ValueError(f"{name} is not determined by the resample")
-            return value
+            # (nan in a refit whose resample has its covariate all 0)
+            return np.asarray(model._mle, dtype=float)[k : k + 1]
 
         out = _bounds.bootstrap_cb(
             self,

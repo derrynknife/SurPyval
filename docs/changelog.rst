@@ -42,6 +42,37 @@ v0.33 (unreleased)
   estimated at 0, so ``param_cb("theta", method="lr")`` is ``[0, upper]``
   there (it was ``nan``), and the joint model's ``alpha``, undetermined
   there, the whole line.
+- ``CoxPH.cb`` (the curve at ``Z``), ``CoxAalen.cb`` and ``param_cb``,
+  ``AalenAdditive.cb``, ``LandmarkCox.cb``, the recurrent Cox models'
+  ``cif_cb`` and ``CauseSpecificAndersenGill``'s ``cif_cb`` and
+  ``total_cif_cb`` take ``method='bootstrap'`` (``n_boot``, default 200,
+  and ``random_state``): the case bootstrap's percentile interval, the
+  units (a landmark subject, or a recurrent item, with all of its rows)
+  drawn with replacement and the model refitted to each resample. A
+  refit's value is missing where it has none (a stratum or coefficient
+  the resample cannot estimate, where the curve uses it, counted in one
+  warning; a time past its own data). A weighted CoxPH or Aalen fit
+  refuses it, naming ``'wald'``; a penalised, Firth or time-varying CoxPH
+  fit refuses it too, saying what to use (#1637).
+- ``CompetingRisks.cb`` (every ``on``) and ``rmtl``, ``MultiState.cb``
+  and ``RelativeSurvival.cb`` take ``method='bootstrap'``, with
+  ``n_boot`` (default 200) and ``random_state``: the case bootstrap's
+  percentile interval, the units (a ``MultiState`` subject with all of
+  its spells) drawn with replacement and the estimate refitted to each
+  resample. A refit has no value past its own last time unless no unit
+  is left event-free there, and is left out where it has none.
+  ``rmtl``'s bootstrap needs a ``tau`` inside the data. A
+  ``CompetingRisks`` fitted with weights, or restored by ``from_dict``,
+  refuses it, naming ``'wald'``. ``MultiState`` with no
+  transition in its data no longer raises ``IndexError`` (#1637).
+- The Wiener and gamma process models' ``param_cb`` and ``cb`` take
+  ``method="lr"`` (the profile likelihood of the increments the fit
+  maximised; ``sf``, ``ff`` and ``Hf`` bounded as the extreme of ``Hf``
+  over the likelihood-ratio region, Meeker and Escobar 1998, section
+  8.3), and ``"bootstrap"`` and ``"bca"`` (the path bootstrap: each
+  unit's path resampled whole, a path drawn twice being two units, and
+  the model refitted as it was fitted). A model built from its
+  parameters or restored offers the Wald bound alone (#1633).
 - ``DegradationModel.cb`` and ``life_parameter_covariance`` call their
   delta-method bound ``method="wald"``; ``"analytic"``, its old name, is
   deprecated (a ``FutureWarning`` that names ``"wald"``; the bound is the
@@ -918,6 +949,13 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A renewal model's likelihood (``GeneralizedRenewal``, ``ARA``) is nan
+  where a virtual age passes the largest double (a Kijima-II ``q`` of
+  ``exp(150)`` does in five failures), as its gradient already was. It
+  was read at an age of infinity, where a hazard falling with age is 0,
+  and seemed to rise there; a Kijima-II fit's 95% lower profile bound on
+  ``alpha``, 11.2462352, was not found (nan), its check a hair beyond
+  the crossing having met that point (#1733).
 - ``PanelCountRegression.param_cb(method="wald")`` and the panel-count
   ``mcf_cb(method="wald")`` refuse with the real reason (#1658): the
   coefficients are root-n normal (Wellner and Zhang 2007, Theorem 3.3) but
@@ -1190,6 +1228,12 @@ v0.33 (unreleased)
 
 **Documentation.**
 
+- A likelihood-ratio interval is the connected piece of the values the
+  test does not reject that holds the estimate, found by the first
+  crossing on each side, as R's ``profile`` and ``confint`` report it; a
+  profile with several minima can have values outside it that the test
+  does not reject (``profile_bounds`` and the ``param_cb`` ``"lr"``
+  descriptions; #1739).
 - Principle 13 and ``Copula.fit``'s docstring say what a ``"verified"``
   maximum checks: the scaled gradient per observation below
   ``OPTIMUM_GTOL = 1e-4`` in the check's scale, so the log-likelihood is
@@ -8566,8 +8610,7 @@ are all optional. What can look different:
   ``NormalDistributional``    1e-05! / 2e-05 / 1e-05 / 3!     3e-06 / 5e-06 / 1e-05 / 2e-05
   ``HPP``                     1! / 3e-13 / 1! / 1e7!          9e-16 / 3e-16 / 3e-16 / 2e-15
   ``GammaProcess`` ``hf``     0.01 / 2e-05 / 0.01 / 2e-05     2e-05 / 2e-05 / 2e-05 / 2e-05
-  =========================== =============================== ======================
-  In the data's own units the likelihood at the answer is unchanged to
+  =========================== =============================== ===============  In the data's own units the likelihood at the answer is unchanged to
   1e-12. The changed searches stop elsewhere along flat directions
   within their tolerance. Largest change in a parameter on the test
   data: ``LogNormalDistributional`` 1.05e-5 (a coefficient -0.0990699,
@@ -8611,8 +8654,7 @@ are all optional. What can look different:
   =========  ===============  ========  30         0.868 / 0.918    0.880 / 0.930
   100        0.879 / 0.934    0.891 / 0.947
   300        0.878 / 0.938    0.888 / 0.946
-  =========  ===============  ========
-  On 8,000 simulated data sets of 300 Weibull units (an independent
+  =========  ===============  =  On 8,000 simulated data sets of 300 Weibull units (an independent
   implementation of the same bootstrap), the 90% / 95% intervals covered
   89.0% / 94.0% with the old rule and 90.0% / 95.0% with the new one. The
   Weibull 30-unit design of that study, a known shortfall before, now
