@@ -348,26 +348,55 @@ def test_a_side_levelling_off_to_a_limit_is_the_edge():
     assert offset[0] == -np.inf
 
 
-def test_flat_first_steps_from_an_edge_estimate_are_not_levelling_off():
-    # An estimate at the finite end of its log coordinate (q_hat = 3e-16):
-    # the deviance c q^2 is level to 1e-14 for the walk's first steps out
-    # to q = 1e-13, which said nothing about the profile beyond, but read
-    # as levelling off and gave the edge, inf. It crosses crit at 0.1406.
+@pytest.mark.parametrize("q_hat", [3e-16, 1e-10, 1e-5])
+@pytest.mark.parametrize("q_cross", [0.01, 0.1406, 2.0])
+@pytest.mark.parametrize("power", [0.5, 1.0, 2.0])
+@pytest.mark.parametrize("step", [1.0, 0.05])
+def test_a_walk_from_a_small_estimate_finds_its_crossing(
+    q_hat, q_cross, power, step
+):
+    # A deviance c (q^k - q_hat^k), rising from an estimate near the
+    # finite end of q's log coordinate: its first steps move it by less
+    # than the noise (1e-14 from 3e-16; 4e-7, 7e-7, 1.5e-6 from 1e-5 by
+    # steps of 0.05), which read as levelling off and gave the edge, inf.
+    # It crosses crit where q^k - q_hat^k = crit / c.
     crit = critical_value(0.05, "two-sided")
-    c = crit / 0.1406**2
+    c = crit / (q_cross**power - q_hat**power)
 
     def deviance(w):
-        return c * np.exp(2.0 * w)
+        return c * (np.exp(power * w) - q_hat**power)
 
-    w_hat = np.log(3e-16)
     status, w = search._lr_walk(
         deviance,
-        w_hat,
+        np.log(q_hat),
+        step,
+        1.0,
+        crit,
+        np.log(np.finfo(float).max),
+        unbounded=True,
+    )
+    assert status == "root"
+    assert np.exp(w) == pytest.approx(q_cross, rel=1e-6)
+
+
+def test_a_walk_level_to_the_bit_at_first_finds_its_crossing():
+    # A deviance exactly 0 for the walk's first steps (q below 2e-9),
+    # then rising: level readings that have not moved from the estimate's
+    # are not a levelling off on the way to q's infinite edge
+    # (_lr_slowed).
+    crit = critical_value(0.05, "two-sided")
+
+    def deviance(w):
+        return 0.0 if w < -20.0 else crit * np.exp(w) / 0.1406
+
+    status, w = search._lr_walk(
+        deviance,
+        np.log(3e-16),
         1.0,
         1.0,
         crit,
         np.log(np.finfo(float).max),
-        d_hat=deviance(w_hat),
+        unbounded=True,
     )
     assert status == "root"
     assert np.exp(w) == pytest.approx(0.1406, rel=1e-8)
@@ -420,8 +449,9 @@ def _gamma_offset_upper():
 def test_an_edge_estimate_walks_to_its_crossing_or_levels_off(
     bounds, expected
 ):
-    # Levelling off needs the deviance to have moved from the estimate's
-    # (_lr_has_moved): the flat first steps from q at its finite end are
+    # Levelling off towards an infinite edge needs the walk to show the
+    # deviance slowing (_lr_slowed): the flat first steps from q at its
+    # finite end are
     # walked through to the crossing, while the Gamma offset's profile,
     # which rose and then levelled off below crit, keeps its edge. Both
     # without a warning.

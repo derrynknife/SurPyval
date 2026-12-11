@@ -1075,6 +1075,7 @@ class LikelihoodRatioSearches:
                 end=w_end,
                 stop=limits[idx][1] if direction > 0 else limits[idx][0],
                 d_hat=d_hat,
+                unbounded=not np.isfinite(coord.edge(direction)),
             )
         if self._lr_limit_side(idx, crit, direction):
             # The side runs to a limit of the family that is in the
