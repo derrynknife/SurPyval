@@ -1227,6 +1227,7 @@ class LandmarkCox(SerialisableMixin):
             lambda fit: ~np.isin(np.arange(X.shape[1]), fit._kept),
             lambda fit: _last_time(fit.cox, stratum),
             list(self.parameter_names),
+            ~np.isin(np.arange(X.shape[1]), self._kept),
         )
         return percentile_interval(
             draws, alpha_ci, bound, on_scale(curve(self), on), nan_skip=True

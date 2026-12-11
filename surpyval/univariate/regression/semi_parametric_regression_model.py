@@ -1519,7 +1519,8 @@ class SemiParametricRegressionModel(
         from .proportional_hazards._cox_bootstrap import bootstrap_reason
 
         if self.weighted and (
-            canonical_bound_method(method, ("bootstrap",)) == "bootstrap"
+            canonical_bound_method(method, ("wald", "bootstrap"))
+            == "bootstrap"
         ):
             from surpyval.utils.weights import refuse_weighted
 
@@ -1559,11 +1560,15 @@ class SemiParametricRegressionModel(
         n_boot: Any,
         random_state: Any,
         units: npt.ArrayLike | None = None,
+        eventless_missing: bool = False,
     ) -> npt.NDArray:
         """``cb(method='bootstrap')``: the percentile interval of the
         refits' curve at each time (see :meth:`cb` and
         :mod:`.proportional_hazards._cox_bootstrap`); ``units`` codes each
-        fitted row's cluster, drawn with every row it has."""
+        fitted row's cluster, drawn with every row it has. With
+        ``eventless_missing``, a refit's stratum with no event is missing
+        (a stratum its own fit would not have: a Wei-Lin-Weissfeld event
+        number no item drawn reached)."""
         from surpyval._bootstrap import check_n_boot, percentile_interval
 
         from .proportional_hazards._cox_bootstrap import (
@@ -1577,6 +1582,7 @@ class SemiParametricRegressionModel(
         self._baseline_arrays(stratum)  # checks the stratum
         t = onp.atleast_1d(onp.asarray(x, dtype=float)).ravel()
         rows = covariate_rows(self._prepare_Z(Z), onp.size(self.params))
+        check_paired_rows(t.size, rows.shape[0], grid=False)
         size = max(t.size, rows.shape[0])
         t = onp.broadcast_to(t, (size,))
         rows = onp.broadcast_to(rows, (size, rows.shape[1]))
@@ -1587,7 +1593,13 @@ class SemiParametricRegressionModel(
         q = onp.minimum(t, _last_time(self, stratum))
 
         def curve(fit: Any) -> Any:
-            if fit.is_stratified and stratum not in fit.strata_baselines:
+            if fit.is_stratified and (
+                stratum not in fit.strata_baselines
+                or (
+                    eventless_missing
+                    and not onp.sum(fit.strata_baselines[stratum]["d"])
+                )
+            ):
                 return onp.full(q.shape, onp.nan)
             return fit.Hf(q, rows, stratum)
 
@@ -1602,6 +1614,7 @@ class SemiParametricRegressionModel(
             lambda fit: onp.isnan(onp.asarray(fit.params, dtype=float)),
             lambda fit: _last_time(fit, stratum),
             list(getattr(self, "feature_names", None) or []),
+            onp.isnan(onp.asarray(self.params, dtype=float)),
         )
         estimate = on_scale(onp.asarray(self.Hf(q, rows, stratum)), on)
         return percentile_interval(

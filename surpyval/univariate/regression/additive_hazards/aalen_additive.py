@@ -941,7 +941,8 @@ class AalenAdditiveModel(
         """``cb``'s ``method``: ``'wald'``, or ``'bootstrap'`` where the
         model can be refitted (its data, no weights)."""
         if self.weighted and (
-            canonical_bound_method(method, ("bootstrap",)) == "bootstrap"
+            canonical_bound_method(method, ("wald", "bootstrap"))
+            == "bootstrap"
         ):
             raise refuse_weighted(
                 "cb(method='bootstrap')",
@@ -1028,6 +1029,7 @@ class AalenAdditiveModel(
             lambda fit: np.isin(np.arange(p), fit.aliased),
             lambda fit: float(np.max(fit._fit_data[0])),
             list(self.parameter_names),
+            np.isin(np.arange(p), self.aliased),
         )
         estimate = on_scale(self._cumulative_hazard(q, rows)[0], on)
         out = percentile_interval(

@@ -1088,6 +1088,7 @@ class CoxAalenModel(
             lambda fit: np.isin(np.arange(width), fit.aliased),
             lambda fit: float(np.max(fit._fit_data[0])),
             self._all_names,
+            np.isin(np.arange(width), self.aliased),
         )
         estimate = on_scale(self._cumulative_hazard(q, rows)[0], on)
         out = percentile_interval(

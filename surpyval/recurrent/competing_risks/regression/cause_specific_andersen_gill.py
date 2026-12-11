@@ -82,7 +82,11 @@ from surpyval.utils.recurrent_data import (
     notes_text,
     takes_terminal_column,
 )
-from surpyval.utils.shapes import covariate_rows, keeps_query_shape
+from surpyval.utils.shapes import (
+    check_paired_rows,
+    covariate_rows,
+    keeps_query_shape,
+)
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -1180,6 +1184,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         cox = models[0].cox
         t = np.atleast_1d(np.asarray(x, dtype=float)).ravel()
         rows = covariate_rows(cox._prepare_Z(Z), cox._covariate_width())
+        check_paired_rows(t.size, rows.shape[0], grid=False)
         size = max(t.size, rows.shape[0])
         t = np.broadcast_to(t, (size,))
         rows = np.broadcast_to(rows, (size, rows.shape[1]))
@@ -1205,6 +1210,9 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             ),
             lambda fits: max(_last_time(f, None) for f in fits),
             [f"{k}: {j}" for k in causes for j in range(p)],
+            np.concatenate(
+                [np.isnan(np.asarray(m.cox.params, float)) for m in models]
+            ),
         )
         estimate = total([m.cox for m in models])
         return percentile_interval(

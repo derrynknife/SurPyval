@@ -144,7 +144,7 @@ def test_an_unestimated_coefficient_is_missing_only_where_used():
     )
 
 
-# -- CoxAalen and Aalen --------------------------------------------------------
+# -- CoxAalen and Aalen ------------------------------------------------------
 
 
 def test_cox_aalen_bootstrap_is_the_hand_refits_percentiles():
@@ -192,7 +192,7 @@ def test_aalen_bootstrap_is_the_hand_refits_percentiles():
     np.testing.assert_allclose(got, _percentile(draws), rtol=1e-10)
 
 
-# -- LandmarkCox ----------------------------------------------------------------
+# -- LandmarkCox -------------------------------------------------------------
 
 
 def test_landmark_bootstrap_draws_units_and_refits_the_landmark_model():
@@ -220,7 +220,7 @@ def test_landmark_bootstrap_draws_units_and_refits_the_landmark_model():
     np.testing.assert_allclose(got, _percentile(draws), rtol=1e-10)
 
 
-# -- the recurrent Cox models -------------------------------------------------
+# -- the recurrent Cox models ------------------------------------------------
 
 X_R = [5, 9, 12, 3, 6, 8, 12, 7, 12, 2, 4, 9, 12]
 I_R = [1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 4, 4]
@@ -305,7 +305,7 @@ def test_cause_specific_total_draws_the_same_items_for_every_type():
     assert one.shape == (3, 2)
 
 
-# -- refusals -------------------------------------------------------------------
+# -- refusals ----------------------------------------------------------------
 
 
 def test_refusals():
@@ -340,3 +340,87 @@ def test_refusals():
         ca.param_cb(method="lr")
     with pytest.raises(ValueError, match="random_state is for"):
         ca.param_cb(random_state=1)
+
+
+def test_review_cases():
+    x, c, df = _rossi()
+    Z = df[["fin", "prio"]].values.astype(float)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        weighted = CoxPH.fit(x, Z, c=c, w=np.linspace(1, 2, x.size))
+        aalen_w = AalenAdditive.fit(x, Z, c=c, w=np.linspace(1, 2, x.size))
+        strata_pen = CoxPH.fit(
+            x, Z, c=c, strata=df["age"].values > 25, penalizer=0.1
+        )
+    # The default (None) is the Wald bound, which a weighted fit has.
+    assert weighted.cb(T, [1, 3], method=None).shape == (3, 2)
+    assert aalen_w.cb(T, [1, 3], method=None).shape == (3, 2)
+    # A penalised fit is refused for its penalty, not as a restored model.
+    with pytest.raises(ValueError, match="penalised fit is not built"):
+        strata_pen.cb(T, [1, 3], stratum=True, method="bootstrap")
+    # Times and covariate rows of different counts: the paired-rows refusal.
+    cox = CoxPH.fit(x, Z, c=c)
+    with pytest.raises(ValueError, match="3 covariate rows for 2 times"):
+        cox.cb([10.0, 20.0], [[1, 3], [0, 2], [1, 1]], method="bootstrap")
+
+
+def test_a_column_the_model_itself_cannot_estimate_is_taken_as_0():
+    # The model predicts with an aliased column as 0, and so does every
+    # refit: the bootstrap is not missing there, and nothing is counted.
+    x, c, df = _rossi()
+    Z = df[["fin", "prio"]].values.astype(float)
+    Z2 = np.column_stack([Z, 2 * Z[:, 0]])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CoxPH.fit(x, Z2, c=c)
+    assert np.isnan(model.params[2])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        got = model.cb(
+            30.0, [1, 3, 2], method="bootstrap", n_boot=30, random_state=1
+        )
+    assert np.all(np.isfinite(got))
+
+
+def test_wlw_event_number_no_item_drawn_reached_is_missing():
+    from surpyval.recurrent import WeiLinWeissfeld
+
+    x, i, c, Z = _recurrent(10)
+    # One item with a fifth event: the event numbers run to 5.
+    x = np.r_[x, 13.0, 14.0]
+    i = np.r_[i, 1, 1]
+    c = np.r_[c, 0, 1]
+    Z = np.r_[Z, 0.0, 0.0]
+    c[2] = 0
+    order = np.lexsort((x, i))
+    x, i, c, Z = x[order], i[order], c[order], Z[order]
+    model = WeiLinWeissfeld.fit(x, Z, i=i, c=c)
+    k = max(model.strata)
+
+    def value(drawn):
+        rows, new = _rows_of(i, drawn)
+        try:
+            fit = WeiLinWeissfeld.fit(x[rows], Z[rows], i=new, c=c[rows])
+        except ValueError:
+            return np.nan
+        if k not in fit.strata:
+            return np.nan
+        if 12.0 > x[rows].max():
+            return np.nan
+        return fit.cif(12.0, [1], k)
+
+    from surpyval.univariate.regression.proportional_hazards import (
+        _cox_bootstrap,
+    )
+
+    rs = _cox_bootstrap.cox_resampling(
+        model.cox, np.unique(model._cluster, return_inverse=True)[1].ravel()
+    )
+    draws = np.asarray(_hand(model, rs, 3, 40, value), dtype=float)
+    assert np.isnan(draws).sum() > 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        got = model.cif_cb(
+            12.0, [1], stratum=k, method="bootstrap", n_boot=40, random_state=3
+        )
+    np.testing.assert_allclose(got, _percentile(draws[:, None])[0], rtol=1e-10)

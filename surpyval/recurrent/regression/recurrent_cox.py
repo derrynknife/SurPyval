@@ -913,6 +913,9 @@ class RecurrentCoxModel(SerialisableMixin):
                 n_boot,
                 random_state,
                 units=np.unique(cluster, return_inverse=True)[1].ravel(),
+                # A WLW event number is one some item reached: a resample
+                # whose items all have fewer events has no such stratum.
+                eventless_missing=self.kind == WLW and self.max_events is None,
             )
         aliased = np.flatnonzero(np.isnan(self.params))
         if aliased.size:

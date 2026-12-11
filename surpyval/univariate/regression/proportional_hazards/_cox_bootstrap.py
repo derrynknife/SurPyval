@@ -42,12 +42,6 @@ def bootstrap_reason(model: Any) -> tuple[str, str] | None:
     """Why ``model``'s curves have no bootstrap here, with what to use,
     or ``None`` where they have one. (A weighted fit is refused before,
     with the package's weighted refusal.)"""
-    if not getattr(model, "_fit_data", None):
-        return (
-            "the bootstrap refits the data the model was fitted to, which "
-            "a model restored by from_dict does not keep",
-            "a refit of the model to its data",
-        )
     if model.is_tvc:
         return (
             "a bootstrap of a fit to time-varying covariates is not built "
@@ -63,6 +57,12 @@ def bootstrap_reason(model: Any) -> tuple[str, str] | None:
         return (
             "a bootstrap of a Firth fit is not built",
             "method='wald' (the default)",
+        )
+    if not getattr(model, "_fit_data", None):
+        return (
+            "the bootstrap refits the data the model was fitted to, which "
+            "a model restored by from_dict does not keep",
+            "a refit of the model to its data",
         )
     return None
 
@@ -127,6 +127,7 @@ def curve_draws(
     aliased: Callable[[Any], npt.NDArray],
     last: Callable[[Any], float],
     names: list | None = None,
+    known: npt.NDArray | None = None,
 ) -> npt.NDArray:
     """The refits' ``on`` (``"sf"``, ``"ff"`` or ``"Hf"``) at the times
     ``q``, one refit a row, a value a refit does not have ``nan`` (see the
@@ -134,12 +135,21 @@ def curve_draws(
     covariate rows paired with them), ``nan`` where the refit has none;
     ``aliased(fit)`` which coefficients it could not estimate, ``uses``
     (one row per time) which coefficients each time's covariates use,
-    and ``last(fit)`` its last observed time."""
+    and ``last(fit)`` its last observed time. ``known`` marks the
+    coefficients the model itself could not estimate: its own prediction
+    takes them as 0, as each refit's does, so they are not missing, and
+    not counted."""
+    known = (
+        np.zeros(uses.shape[1], dtype=bool)
+        if known is None
+        else np.asarray(known, dtype=bool)
+    )
+    uses = uses & ~known
     counts = np.zeros(uses.shape[1], dtype=int)
 
     def value(fit: Any) -> npt.NDArray:
         out = on_scale(np.asarray(curve(fit), dtype=float), on)
-        off = np.asarray(aliased(fit), dtype=bool)
+        off = np.asarray(aliased(fit), dtype=bool) & ~known
         counts[off] += 1
         out = np.where(np.any(uses[:, off], axis=1), np.nan, out)
         return np.where(q > last(fit), np.nan, out)
@@ -174,7 +184,8 @@ def warn_unestimated(
     ]
     warnings.warn(
         f"Of the {kept} bootstrap refits, some could not estimate a "
-        "coefficient (its covariate did not vary in the resample): by "
+        "coefficient the model estimates (in the resample its covariate "
+        "does not vary, or repeats others): by "
         f"coefficient, with the count of such refits, {', '.join(which)}. "
         "Those refits are kept, and are missing (left out of the bounds) "
         "only for that coefficient and the curves at covariates that use "

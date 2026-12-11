@@ -14,8 +14,9 @@ v0.33 (unreleased)
   drawn with replacement and the model refitted to each resample. A
   refit's value is missing where it has none (a stratum or coefficient
   the resample cannot estimate, where the curve uses it, counted in one
-  warning; a time past its own data). A weighted, penalised, Firth or
-  time-varying CoxPH fit refuses it, naming ``'wald'`` (#1637).
+  warning; a time past its own data). A weighted CoxPH or Aalen fit
+  refuses it, naming ``'wald'``; a penalised, Firth or time-varying CoxPH
+  fit refuses it too, saying what to use (#1637).
 - ``CompetingRisks.cb`` (every ``on``) and ``rmtl``, ``MultiState.cb``
   and ``RelativeSurvival.cb`` take ``method='bootstrap'``, with
   ``n_boot`` (default 200) and ``random_state``: the case bootstrap's
