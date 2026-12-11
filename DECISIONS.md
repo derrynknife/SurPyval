@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### An offset fit with an unbounded likelihood refuses its likelihood-ratio bounds (11 Dec 2026, #1689)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| An offset model's likelihood-ratio bounds refuse (`ValueError`) where the fit is not a maximum because the likelihood is unbounded at the first failure (`ExtendedLikelihoodRatio._lr_unbounded_fit`): its own likelihood is not finite; or it rises towards the first failure (the deviance with the offset moved half its gap there, the rest held, below 0, or no double between) and the base density at its origin is not finite and positive (Smith 1985; the corner's criterion, `_lr_corner`). The refusal names `how='MPS'` (maximum product of spacings, Cheng and Amin 1983) with `method='bootstrap'`, and a fixed offset. | maintainer (via the coordinator, 11 Dec 2026: option 1 of 3; the message's route by the coordinator) | There is no maximum-likelihood estimate, so no likelihood region. Ten failures with a shape below 1: the Weibull's offset deviance from the fit is 8.0 at 1e-8 below the first failure, 1.3 at 1e-10, -5.5 at 1e-12 (the fit 7e-14 below it), and 20 to 71 from 1e-4 below out to -1e4; the LogNormal's the same, the Gamma's fit not finite. The bounds were `nan`, with warnings that blamed a flat profile. A bootstrap of the same fit would refit to the first failure too; an MPS fit has an estimate and bootstrap bounds on every bound (#1699). An Exponential's density at its origin is its rate: its maximum on the first failure is genuine, and keeps its interval. Rejected: a degenerate interval at the first failure (where the optimiser stopped), and a reworded warning alone. | done |
+
 ### The empirical likelihood of a Kaplan-Meier mean (11 Dec 2026, #1649)
 
 | Decision | By | Reason | Status |

@@ -665,6 +665,66 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
         # (the model's, which it made available)
         return None
 
+    # -- an offset fit on the first failure ---------------------------------
+    def _lr_unbounded_fit(self) -> bool:
+        """Whether the offset fit is not a maximum because the likelihood
+        is unbounded as the offset approaches the first failure: its own
+        likelihood is not finite; or it rises towards the first failure
+        (the deviance with the offset moved half its gap there, the other
+        parameters held, is below 0, or no double lies between) and the
+        base density at its origin is not finite and positive, so that
+        it rises without bound (infinite for a Weibull, Gamma or
+        LogLogistic shape below 1; the LogNormal's along a path; Smith,
+        1985; Cheng and Amin, 1983, as at the corner, ``_lr_corner``).
+        There is then no maximum-likelihood estimate. An Exponential's
+        density is finite and positive at its origin: its likelihood
+        rises to a genuine maximum on the first failure."""
+        j = self._gamma_idx
+        if j is None or j in self._held:
+            return False
+        hi = self._bounds[j][1]
+        if hi is None:
+            return False
+        theta = onp.asarray(self.params, dtype=float)
+        with np.errstate(all="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            nll_hat = float(self._lr_raw_neg_ll(theta))
+            if not onp.isfinite(nll_hat):
+                return True
+            origin = onp.ravel(
+                onp.asarray(
+                    self.dist.df(onp.array([0.0]), *theta[self._core_idx]),
+                    float,
+                )
+            )[0]
+            if onp.isfinite(origin) and origin > 0:
+                return False
+            half = theta.copy()
+            half[j] = theta[j] + 0.5 * (float(hi) - theta[j])
+            if half[j] in (theta[j], float(hi)):
+                return True
+            nll_half = float(self._lr_raw_neg_ll(half))
+        return bool(onp.isfinite(nll_half) and nll_half < nll_hat)
+
+    def _refuse_unbounded_fit(self) -> None:
+        """A likelihood-ratio bound of an offset fit whose likelihood is
+        unbounded at the first failure (``_lr_unbounded_fit``) is
+        refused: the interval is defined from the maximum, and there is
+        none."""
+        if not self._lr_unbounded_fit():
+            return
+        hi = float(self._bounds[self._gamma_idx][1])
+        raise ValueError(
+            "method='lr': the likelihood of this offset fit is unbounded "
+            f"as the offset approaches the first failure ({hi:.6g}; the "
+            "density at the offset is infinite, or grows without bound, "
+            "as a shape below 1 makes it), so there is no "
+            "maximum-likelihood estimate and no likelihood-ratio interval "
+            "(Smith 1985). Fit with how='MPS' (maximum product of "
+            "spacings, Cheng and Amin 1983) and use method='bootstrap', or "
+            "fix the offset with fixed={'gamma': value}."
+        )
+
     # -- the offset's corner ------------------------------------------------
     def _lr_corner(self, crit: float) -> bool:
         """Whether the likelihood region at ``crit`` reaches the corner of
