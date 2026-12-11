@@ -38,6 +38,12 @@ Design decisions made while working on the open issues, with the reason for each
 | A weighted `CompetingRisks` refuses the bootstrap (`WeightedRefusal`, naming `'wald'`, whose variance is the robust one), as a weighted Kaplan-Meier does (#1718). A model restored by `from_dict` (no rows) refuses it through `check_bound_method`, naming `'wald'` or a refit. The rows are not serialised. | proposed | A weighted case bootstrap of the estimate is not built; a restored model cannot be resampled. | done |
 | `MultiState` with no transition in its data (which raised `IndexError`) keeps every unit in its starting state. | proposed | A bootstrap resample can have none; the estimate is then the starting distribution, by the product integral of no increments. | done |
 
+### Disconnected likelihood-ratio sets (11 Dec 2026, #1733, #1739)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where the values a likelihood-ratio test does not reject are not one interval (a profile with several minima), the bound reports the whole set where it is known exactly (Jelinski-Moranda's enumeration over whole `N`, reported as its hull); otherwise the connected piece that holds the estimate, found by the first crossing on each side, as R's `profile` / `confint` report it (principle 16). The documentation says so (`profile_bounds`, the module's definition, and the `param_cb` `"lr"` items): "a profile with several minima can have values outside this interval that the test does not reject". | parent (11 Dec) | Found in #1733: a Kijima-II fit's `alpha` (the conformance case `GeneralizedRenewal[kijima ii]`) has a second minimum of the profile, D = 1.72 at `alpha` 4.28, as `q` grows without bound and `beta` tends to 1; its 90% set is [2.8, 6.9] and [11.25, 17.92], and the bound is [11.2462352, 17.92]. Finding every piece needs a global search of the profile, which the walk does not do. #1739 holds the case. | done (documented) |
+
 ### Degradation bounds (11 Dec 2026, #1633 part c1)
 
 | Decision | By | Reason | Status |
