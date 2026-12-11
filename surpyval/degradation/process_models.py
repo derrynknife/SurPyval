@@ -39,6 +39,9 @@ acceleration factor is the Arrhenius relationship.
 
 from __future__ import annotations
 
+import functools
+import inspect
+import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -321,6 +324,24 @@ def _minimise(
             "the process fit did not converge to a finite likelihood"
         )
     return best
+
+
+def _records_fit(method: Callable) -> Callable:
+    """Keep on the fitted model the call that fitted it (``_fit_call``:
+    the fitter and its arguments), which its bootstrap repeats on each
+    resample of the paths, and from which an unpickled model rebuilds its
+    likelihood."""
+    signature = inspect.signature(method)
+
+    @functools.wraps(method)
+    def wrapper(cls: Any, *args: Any, **kwargs: Any) -> Any:
+        model = method(cls, *args, **kwargs)
+        call = dict(signature.bind(cls, *args, **kwargs).arguments)
+        call.pop("cls")
+        model._fit_call = (cls, call)
+        return model
+
+    return wrapper
 
 
 def _covariance_of(
@@ -1330,6 +1351,46 @@ class FirstPassageProcessModel(
         # signature exists so ``from_dict`` type-checks against the base.
         raise NotImplementedError
 
+    #: The likelihood the fit maximised, ``(neg_ll, scale)`` (see
+    #: :meth:`_to_search`), and the call that fitted the model, for its
+    #: likelihood-ratio and bootstrap bounds; ``None`` for a model built
+    #: from its parameters or restored, which offers the Wald bounds alone.
+    _likelihood: tuple | None = None
+    _fit_call: tuple | None = None
+
+    @property
+    def _fit_data(self) -> tuple | None:
+        # what ``offered_without_data`` reads: the data the bounds refit
+        return self._fit_call
+
+    def _to_search(
+        self, theta: npt.NDArray, scale: npt.NDArray | None
+    ) -> npt.NDArray:
+        """The parameters ``theta`` (in the order of
+        :attr:`covariance_names`) in the coordinates ``v`` the fit's
+        likelihood takes (``gamma = g / scale``)."""
+        raise NotImplementedError
+
+    def _fit_likelihood(self) -> tuple | None:
+        """The likelihood the fit maximised (``_likelihood``); an
+        unpickled model, which keeps the fit's call but not the closure,
+        rebuilds it by repeating the call."""
+        if self._likelihood is None and self._fit_call is not None:
+            fitter, call = self._fit_call
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                self._likelihood = fitter.fit(**call)._likelihood
+        return self._likelihood
+
+    def __getstate__(self) -> dict:
+        # the fit's likelihood is a closure over its data, and the
+        # bounds' searches and refits are kept results: the data stay (in
+        # the fit's call), and these are rebuilt from them
+        state = dict(self.__dict__)
+        for key in ("_likelihood", "_lr_search", "_refit_bounds"):
+            state.pop(key, None)
+        return state
+
     def __setstate__(self, state: dict) -> None:
         # A model pickled before ``y0`` existed (0.22) starts at 0, as its
         # model did and as ``from_dict`` reads a dict saved without it;
@@ -1567,6 +1628,8 @@ class FirstPassageProcessModel(
         k = len(self.parameter_names)
         model = type(self).__new__(type(self))
         model.__dict__.update(self.__dict__)
+        model.__dict__.pop("_lr_search", None)
+        model.__dict__.pop("_refit_bounds", None)
         for name, value in zip(self.parameter_names, values[:k]):
             setattr(model, name, float(value))
         model.params = np.asarray(values[:k], dtype=float)
@@ -1630,20 +1693,57 @@ class FirstPassageProcessModel(
         """
         return standard_errors_of(self.covariance())
 
+    #: The bound methods a fitted model's ``param_cb`` and ``cb`` offer.
+    _bound_methods = ("wald", "lr", "bootstrap", "bca")
+
+    def _check_method(self, name: str, method: Any) -> str:
+        """``method`` as offered (:func:`check_bound_method`): a model
+        without its data (built from its parameters or restored) offers
+        the Wald bound alone, from its stored covariance."""
+        from surpyval.univariate.regression._inference import (
+            offered_without_data,
+        )
+
+        offered, reasons = offered_without_data(
+            self, name, self._bound_methods
+        )
+        return check_bound_method(self, name, method, offered, **reasons)
+
     def param_cb(
         self,
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
-        The Wald confidence bound on one fitted parameter, from
-        :meth:`standard_errors`, on a scale that keeps it in the
-        parameter's support: the log of a positive parameter (the drift
-        ``mu`` and diffusion ``sigma``, or ``alpha`` and ``beta``) and the
-        natural scale of a stress coefficient. Where the variance is not
-        positive the bound is ``nan``, with a warning saying why.
+        A confidence bound on one fitted parameter.
+
+        ``method="wald"`` (the default): from :meth:`standard_errors`, on
+        a scale that keeps it in the parameter's support: the log of a
+        positive parameter (the drift ``mu`` and diffusion ``sigma``, or
+        ``alpha`` and ``beta``) and the natural scale of a stress
+        coefficient. Where the variance is not positive the bound is
+        ``nan``, with a warning saying why.
+
+        ``method="lr"``: the profile-likelihood interval, ``{value :
+        2[l_hat - l_profile(value)] <= c}`` with ``c`` the chi-squared
+        critical value with one degree of freedom (Meeker & Escobar 1998,
+        section 8.3 and Appendix B), over the likelihood of the increments
+        the fit maximised.
+
+        ``method="bootstrap"`` and ``"bca"``: the percentile and BCa
+        intervals of the path bootstrap, the units' paths drawn with
+        replacement, each with all its readings (a path drawn twice is two
+        units), and the model refitted to each as it was fitted (``n_boot``
+        refits, seeded by ``random_state``; Davison & Hinkley 1997,
+        sections 3.8 and 5.3).
+
+        A model built from its parameters, or restored from a dict, keeps
+        no data, and offers the Wald bound alone (from a stored
+        covariance).
 
         Parameters
         ----------
@@ -1654,24 +1754,53 @@ class FirstPassageProcessModel(
             bound.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are returned as ``[lower, upper]``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound, as above. Default ``'wald'``.
+        n_boot : int, optional
+            The number of bootstrap refits. Default 200.
+        random_state : int or numpy.random.Generator, optional
+            The seed or generator of the resampling.
 
         Returns
         -------
         numpy.ndarray
             The bound(s) on the parameter.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.degradation import WienerProcess
+        >>> rng = np.random.default_rng(1)
+        >>> t = np.tile(np.arange(0, 110, 10.0), 5)
+        >>> i = np.repeat(np.arange(5), 11)
+        >>> steps = rng.normal(0.5 * 10, 1.0 * np.sqrt(10), size=(5, 10))
+        >>> y = np.hstack([np.r_[0.0, np.cumsum(s)] for s in steps])
+        >>> model = WienerProcess.fit(t, y, i, threshold=100)
+        >>> model.param_cb("mu", method="lr").round(4)
+        array([0.4099, 0.5673])
         """
-        check_bound_method(self, "param_cb", method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         names = self.covariance_names
         check_option("name", name, names)
+        method = self._check_method("param_cb", method)
         idx = names.index(name)
+        if method == "lr":
+            from . import _process_bounds as bounds_of
+
+            return bounds_of.lr_param_cb(self, name, alpha_ci, bound)
+        if method != "wald":
+            from . import _process_bounds as bounds_of
+
+            return bounds_of.boot(
+                self,
+                method,
+                lambda fit: fit._estimates()[idx],
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
         var = float(self.covariance()[idx, idx])
         positive = idx < len(self.parameter_names)
         return wald_bound_on_support(
@@ -1694,13 +1823,24 @@ class FirstPassageProcessModel(
         *,
         y0: float | None = None,
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
-        Wald confidence bounds on the first-passage ``sf``, ``ff`` or
-        ``Hf`` at times ``x``, by the delta method from
+        Confidence bounds on the first-passage ``sf``, ``ff`` or ``Hf`` at
+        times ``x``. The starting level ``y0`` is held fixed.
+
+        ``method="wald"`` (the default): by the delta method from
         :meth:`covariance`, formed on the logit of ``ff`` so they stay in
-        [0, 1] (as the univariate models' Wald bands). The starting level
-        ``y0`` is held fixed.
+        [0, 1] (as the univariate models' Wald bands).
+
+        ``method="lr"``: the likelihood-ratio bound, the extreme of ``Hf``
+        at each time over the region ``{deviance <= c}``, ``c`` the
+        chi-squared critical value with one degree of freedom (Meeker &
+        Escobar 1998, section 8.3.2), mapped to ``sf`` and ``ff``.
+
+        ``method="bootstrap"`` and ``"bca"``: the percentile and BCa
+        intervals of the path bootstrap (see :meth:`param_cb`).
 
         Parameters
         ----------
@@ -1718,12 +1858,12 @@ class FirstPassageProcessModel(
             ``alpha_ci / 2`` in each tail. Default ``'two-sided'``.
         y0 : float, optional
             The starting level, as for :meth:`ff`.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound, as above. Default ``'wald'``.
+        n_boot : int, optional
+            The number of bootstrap refits. Default 200.
+        random_state : int or numpy.random.Generator, optional
+            The seed or generator of the resampling.
 
         Returns
         -------
@@ -1731,14 +1871,41 @@ class FirstPassageProcessModel(
             The bound(s), the shape of ``x`` (with a last axis of 2 for
             two-sided bounds).
         """
-        check_bound_method(self, "cb", method)
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        cov = self.covariance()
+        method = self._check_method("cb", method)
         x_arr = np.asarray(x, dtype=float)
         flat = np.atleast_1d(x_arr).ravel()
+        shape = x_arr.shape + ((2,) if bound == "two-sided" else ())
+        # the starting level is held fixed, the refits' included
+        y0 = self.y0 if y0 is None else y0
+        if method != "wald":
+            from . import _process_bounds as bounds_of
+
+            # a missing time has a missing bound
+            out = np.full(
+                (flat.size, 2 if bound == "two-sided" else 1), np.nan
+            )
+            at = flat[~np.isnan(flat)]
+            if at.size == 0:
+                return out.reshape(shape)
+            if method == "lr":
+                cb = bounds_of.lr_cb(self, at, Z, y0, on, alpha_ci, bound)
+            else:
+                cb = bounds_of.boot(
+                    self,
+                    method,
+                    lambda fit: getattr(fit, on)(at, Z, y0=y0),
+                    alpha_ci,
+                    bound,
+                    n_boot,
+                    random_state,
+                )
+            out[~np.isnan(flat)] = np.reshape(cb, (at.size, -1))
+            return out.reshape(shape)
+        cov = self.covariance()
         sf_hat = np.atleast_1d(self.sf(flat, Z, y0=y0))
         ff_hat = np.atleast_1d(self.ff(flat, Z, y0=y0))
 
@@ -1762,7 +1929,6 @@ class FirstPassageProcessModel(
         out = sf_link_bound(
             sf_hat, se, alpha_ci, bound, "logit", ff_hat=ff_hat, on=on
         )
-        shape = x_arr.shape + ((2,) if bound == "two-sided" else ())
         return out.reshape(shape)
 
     # -- information criteria (#711) ----------------------------------------
@@ -2674,6 +2840,13 @@ class WienerProcessModel(FirstPassageProcessModel):
     parameter_names = ["mu", "sigma"]
     _process_bounds: tuple = ((None, None), (0, None))
 
+    def _to_search(
+        self, theta: npt.NDArray, scale: npt.NDArray | None
+    ) -> npt.NDArray:
+        # v = [mu, log sigma, g] (:func:`_wiener_neg_ll`)
+        g = theta[2:] if scale is None else theta[2:] * scale
+        return np.concatenate([[theta[0], np.log(theta[1])], g])
+
     def __init__(
         self,
         mu: float,
@@ -2869,6 +3042,7 @@ class WienerProcess:
     @classmethod
     @takes_unit
     @takes_readings
+    @_records_fit
     def fit(
         cls,
         x: Any,
@@ -3006,6 +3180,7 @@ class WienerProcess:
             model._set_fit_stats(
                 neg_ll(np.array([mu, np.log(sigma)])), dy.size
             )
+            model._likelihood = (neg_ll, None)
             return model
 
         dt, dy, z_int = _increments_and_stress(x, y, i, Z)
@@ -3051,6 +3226,7 @@ class WienerProcess:
             np.concatenate([[1.0, np.sqrt(sigma2)], 1.0 / scale]),
         )
         model._set_fit_stats(neg_ll(v_hat), dy.size)
+        model._likelihood = (neg_ll, scale)
         return model
 
     @classmethod
@@ -3287,6 +3463,13 @@ class GammaProcessModel(FirstPassageProcessModel):
     parameter_names = ["alpha", "beta"]
     _process_bounds: tuple = ((0, None), (0, None))
 
+    def _to_search(
+        self, theta: npt.NDArray, scale: npt.NDArray | None
+    ) -> npt.NDArray:
+        # v = [log alpha, log beta, g] (:func:`_gamma_neg_ll`)
+        g = theta[2:] if scale is None else theta[2:] * scale
+        return np.concatenate([np.log(theta[:2]), g])
+
     def __init__(
         self,
         alpha: float,
@@ -3430,6 +3613,7 @@ class GammaProcess:
     @classmethod
     @takes_unit
     @takes_readings
+    @_records_fit
     def fit(
         cls,
         x: Any,
@@ -3680,6 +3864,7 @@ class GammaProcess:
                 maximum,
                 covariance=cov,
                 fit_stats=(neg_ll(np.log([alpha, beta])), dy.size),
+                likelihood=(neg_ll, None),
             )
         return cls._stress_fit(data, threshold, stress_ref, resolution, y0)
 
@@ -3719,6 +3904,7 @@ class GammaProcess:
                     full_neg_ll(np.r_[np.log([alpha, beta]), g]),
                     dy.size,
                 ),
+                likelihood=(full_neg_ll, scale),
             )
         sum_dy = dy.sum()
         log_dy = np.log(dy)
@@ -3764,6 +3950,7 @@ class GammaProcess:
                 full_neg_ll(np.r_[np.log([alpha, beta]), v[1:]]),
                 dy.size,
             ),
+            likelihood=(full_neg_ll, scale),
         )
 
     #: The subject of the warning that a fit did not reach a verified
@@ -3782,12 +3969,16 @@ class GammaProcess:
         z_ref: npt.NDArray | None = None,
         covariance: npt.NDArray | None = None,
         fit_stats: tuple[float, int] | None = None,
+        likelihood: tuple | None = None,
     ) -> GammaProcessModel:
         """The fitted model, its ``y0`` as given or estimated from the
         ``data`` ``(x, y, i, Z)`` at the mean rate ``alpha / beta``, the
-        ``maximum`` the fit reached, the parameter ``covariance`` and the
-        ``fit_stats``: the negative log-likelihood at the estimates and
-        the number of increments."""
+        ``maximum`` the fit reached, the parameter ``covariance``, the
+        ``fit_stats`` (the negative log-likelihood at the estimates and
+        the number of increments) and the ``likelihood`` the fit
+        maximised, ``(neg_ll, scale)``: ``neg_ll`` of ``v = [log alpha,
+        log beta, g]`` and the stress scale ``gamma = g / scale``
+        (``None`` without stress), for the likelihood-ratio bounds."""
         x, y, i, Z = data
         start = _fitted_y0(y0, x, y, i, alpha / beta, gamma, z_ref, Z)
         model = GammaProcessModel(
@@ -3799,6 +3990,7 @@ class GammaProcess:
             model._covariance = covariance
         if fit_stats is not None:
             model._set_fit_stats(*fit_stats)
+        model._likelihood = likelihood
         return model
 
     @classmethod
@@ -4173,6 +4365,10 @@ class GammaProcess:
             step=1e-4 * np.maximum(np.abs(v), 1.0),
         )
         fit_stats = (len(dt) * neg_ll(v), len(dt))
+
+        def full_neg_ll(u: npt.NDArray) -> float:
+            return len(dt) * neg_ll(u)
+
         if s is None:
             return cls._model(
                 alpha,
@@ -4183,6 +4379,7 @@ class GammaProcess:
                 maximum,
                 covariance=cov,
                 fit_stats=fit_stats,
+                likelihood=(full_neg_ll, None),
             )
         return cls._model(
             alpha,
@@ -4195,6 +4392,7 @@ class GammaProcess:
             z_ref,
             covariance=cov,
             fit_stats=fit_stats,
+            likelihood=(full_neg_ll, scale),
         )
 
     @staticmethod
