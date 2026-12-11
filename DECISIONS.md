@@ -15,6 +15,16 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### Copula profile-likelihood bounds (11 Dec 2026, #1636)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The copula models' `param_cb`, `cb` (joint `sf` and `ff`), `kendall_tau_cb` and `spearman_rho_cb` take `method='lr'`: the profile likelihood over the joint likelihood in every entry of the parameter layout (`ParameterLayout`: the copula's and the margins' parameters), copula and margins profiled jointly, through `profile_bounds` (#1629's front door, no new search). A parameter walks its profile; a joint probability is profiled on its logit and a measure of a family with two parameters (the Student-t) on Fisher's z, each as the extreme over the likelihood region; a one-parameter family's measure is its parameter's interval carried through, as the Wald bound's is (the profile interval is invariant under a monotone map). Held, as the Wald covariance holds them: a margin's offset, a parameter fixed at fit time, a margin given already fitted. | maintainer (#1636) | Cox and Hinkley 1974 §9.3; Meeker and Escobar 1998 §8.3; Joe 2014, ch. 5. Checked against closed forms: the Gaussian copula with normal margins by joint MLE is the bivariate normal, whose profile deviance in rho is n[2 log(1 - rho r) - log(1 - rho^2) - log(1 - r^2)]; with known margins, the bivariate normal of the scores; the independence copula with exponential margins (the joint sf's profile by Lagrange's condition); the Student-t tau and a Gaussian vine's pair parameters by the profile's invariance. | done |
+| An IFM fit that estimated a margin refuses `method='lr'`, saying why and to use its Wald (Godambe) bound or refit with `how='MLE'`. An IFM fit whose margins were all given already fitted, and the independence copula's (no copula parameter: the likelihood is the margins' product, and IFM's estimate its maximum), have it. | proposed | The two-stage estimate does not maximise the joint likelihood, so the likelihood-ratio statistic about it is not chi-squared (Joe 2005). Profiling the joint likelihood would centre the interval on another estimate (the joint MLE) than the fit's. | done |
+| A fit with a non-parametric margin refuses `method='lr'`, naming the bootstrap. | maintainer (#1636) | It maximises a pseudo-likelihood of the ranks, whose likelihood-ratio statistic is not chi-squared (Genest, Ghoudi and Rivest 1995). | done |
+| A vine's `param_cb(method='lr')` is the one inherited from `CopulaModel` (its `_rows_loglik` in the joint likelihood), with nothing of its own, so it rebases onto #1616 (censoring in any series) unchanged. | proposed (coordinator, 11 Dec 2026) | #1616 is parked; the vine's copula stage is one joint search over every pair's parameter (the sequential fit is only its start), so its estimate is the maximum the profile needs. | done |
+| No coverage cells added; the copula calibration studies are not run on the branch. Their `MODULES` cover `copula_model.py`, so the release run re-runs them. | maintainer (11 Dec 2026, coverage does not gate a bounds merge) | The bounds are checked against their textbook definition. | done |
+
 ### Coverage studies do not gate a bounds merge (11 Dec 2026)
 
 | Decision | By | Reason | Status |

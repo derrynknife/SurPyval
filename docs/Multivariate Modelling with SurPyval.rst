@@ -1213,6 +1213,33 @@ keeps the covariance of its fit and how it was worked out
 (``"covariance_method"`` in its dictionary), but no data, so it has no
 bootstrap.
 
+**Profile-likelihood bounds.** ``method="lr"`` on ``param_cb``, ``cb``,
+``kendall_tau_cb`` and ``spearman_rho_cb`` gives the likelihood-ratio
+interval: the values of the quantity whose profile deviance, with every
+other parameter of the joint likelihood maximised out -- the copula's and
+the margins' together (Joe 2014, ch. 5) -- stays below the chi-squared
+critical value. A bound on a parameter walks its profile out to that
+value; a bound on a joint probability or a rank correlation is the
+quantity's extreme over the likelihood region (Meeker and Escobar 1998,
+§8.3). A parameter whose deviance stays below it up to the edge of its
+space (an AMH ``theta`` of 1) has that edge as its bound. The bound needs
+a fit that maximised the joint likelihood: ``how="MLE"``, an ``IFM`` fit
+whose margins were all given already fitted (they are then known) or the
+independence copula. An ``IFM`` fit that estimated a margin refuses it,
+saying why (the two-stage estimate is not the joint maximum, so the
+statistic about it is not chi-squared, Joe 2005) and to use its Wald
+bound or refit with ``how="MLE"``; so does a fit with a non-parametric
+margin (a pseudo-likelihood of the ranks, [GenestGhoudiRivest1995mv]_),
+naming the bootstrap.
+
+.. jupyter-execute::
+
+    joint = Clayton.fit([x1[:300], x2[:300]],
+                        margins=[surv.Weibull, surv.LogNormal], how="MLE")
+    print("theta 95%, Wald:", joint.param_cb("theta").round(3))
+    print("theta 95%, LR  :", joint.param_cb("theta", method="lr").round(3))
+    print("joint sf 95%, LR:", joint.cb([5.0, 12.0], method="lr").round(4))
+
 .. jupyter-execute::
     :hide-code:
     :hide-output:

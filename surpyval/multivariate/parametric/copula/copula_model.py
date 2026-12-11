@@ -8,6 +8,8 @@ import numpy as onp
 import numpy.typing as npt
 
 from surpyval._bootstrap import check_n_boot
+from surpyval._likelihood_ratio.profile import profile_bounds
+from surpyval._likelihood_ratio.search import _FLOAT_MAX
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.distribution import MultivariateDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
@@ -36,18 +38,20 @@ from surpyval.utils.warnings import warn_no_covariance
 from . import _bootstrap
 from ._inference import (
     ParameterLayout,
+    _copula_rows,
     jacobian,
     joint_covariance,
     pseudo_likelihood_covariance,
     rank_pseudo_observations,
 )
 
-#: The advice of a copula model's undefined Wald bound: the bootstrap
-#: (the copula models have no profile-likelihood bound).
-_NO_OTHER_BOUND = (
-    "use the case bootstrap, `method='bootstrap'` (the copula models "
-    "have no profile-likelihood bound)"
+#: The advice of a copula model's undefined Wald bound: the
+#: profile-likelihood bound where the model has one, and the bootstrap.
+_LR_OR_BOOT = (
+    "use the profile-likelihood bound, `method='lr'`, or the case "
+    "bootstrap, `method='bootstrap'`"
 )
+_BOOT_ONLY = "use the case bootstrap, `method='bootstrap'`"
 
 # Margin probabilities are kept strictly inside (0, 1), as in copula.py.
 _U_CLIP = 1e-10
@@ -55,8 +59,9 @@ _U_CLIP = 1e-10
 # and 'ff', as for the univariate models).
 _CB_ON = ("sf", "R", "ff", "F")
 # The bounds' methods: the Wald (delta-method) bound from the covariance,
-# and the percentile interval of the case bootstrap.
-_CB_METHODS = ("wald", "bootstrap")
+# the profile-likelihood (likelihood-ratio) bound and the percentile
+# interval of the case bootstrap.
+_CB_METHODS = ("wald", "lr", "bootstrap")
 _BOOT = "method='bootstrap'"
 # The dependence measures with a bound.
 _MEASURES = {"kendall_tau": "Kendall's tau", "spearman_rho": "Spearman's rho"}
@@ -430,6 +435,134 @@ class CopulaModel(
         fits.warn()
         return fits
 
+    # -- the profile likelihood (#1636) -------------------------------------
+    def _lr_refusal(self) -> tuple[str, str] | None:
+        """``(why, use)`` where the model has no likelihood-ratio bound,
+        else ``None``.
+
+        The bound is the profile likelihood's (Cox and Hinkley 1974
+        §9.3; Meeker and Escobar 1998 §8.3), over the joint likelihood
+        of the copula and the margins (Joe 2014, ch. 5): it needs the
+        data and a fit that maximised that likelihood. A fit with a
+        non-parametric margin maximises a pseudo-likelihood of the
+        ranks, whose likelihood-ratio statistic is not chi-squared
+        (Genest, Ghoudi and Rivest 1995), and a two-stage (IFM) fit
+        that estimated a margin does not maximise the joint likelihood
+        (Joe 2005). An IFM fit whose margins were all given already
+        fitted has the bound: its margins are known, and its copula
+        stage is then the whole likelihood. So does the independence
+        copula's: with no copula parameter the likelihood is the
+        margins' product, and IFM's estimate is its maximum."""
+        if self.k is None:
+            return (
+                "a model built from its parameters with `from_params` has "
+                "no data, so no likelihood to profile",
+                "a fit to data, `fit`, for it",
+            )
+        if self.data is None:
+            return (
+                "a model restored from a dictionary keeps no data, so no "
+                "likelihood to profile",
+                "a fit to the data for it",
+            )
+        if any(not hasattr(m, "dist") for m in self.margins):
+            return (
+                "with a non-parametric margin the fit maximises a "
+                "pseudo-likelihood of the ranks, not a likelihood, and its "
+                "likelihood-ratio statistic is not chi-squared (Genest, "
+                "Ghoudi and Rivest 1995)",
+                _BOOT,
+            )
+        if (
+            self.method == "IFM"
+            and self.params.size
+            and any(self._margins_estimated)
+        ):
+            return (
+                "the two-stage (IFM) estimate does not maximise the joint "
+                "likelihood of the copula and the margins it estimated, so "
+                "the likelihood-ratio statistic about it is not "
+                "chi-squared (Joe 2005)",
+                "method='wald' (its Godambe covariance), or refit with "
+                "how='MLE' for the likelihood-ratio bound",
+            )
+        return None
+
+    def _check_method(self, name: str, method: Any, **refusals: Any) -> str:
+        """``check_bound_method`` of a bound method with ``_CB_METHODS``,
+        ``'lr'`` refused where the model has no profile likelihood
+        (``_lr_refusal``) and ``refusals`` its other refusals."""
+        no_lr = self._lr_refusal()
+        if no_lr is None:
+            return check_bound_method(
+                self, name, method, _CB_METHODS, **refusals
+            )
+        offered = tuple(m for m in _CB_METHODS if m != "lr")
+        return check_bound_method(
+            self, name, method, offered, lr=no_lr, **refusals
+        )
+
+    def _no_wald_advice(self) -> str:
+        """What to use where the Wald bound is undefined."""
+        return _BOOT_ONLY if self._lr_refusal() else _LR_OR_BOOT
+
+    def _lr_region(self) -> Any:
+        """The likelihood the profile-likelihood bounds search (a
+        ``LikelihoodRegion``, built once): the joint negative
+        log-likelihood of the data in every entry of the parameter
+        layout, the copula's and the margins' (``ParameterLayout``),
+        with those the fit did not estimate held (a parameter fixed at
+        fit time, a margin given already fitted, an offset) and the
+        covariance as the searches' starting scale."""
+        kept = self.__dict__.get("_lr_region_kept")
+        if kept is not None:
+            return kept
+        from surpyval.univariate.regression._likelihood_ratio import (
+            LikelihoodRegion,
+        )
+
+        layout = self._parameter_layout()
+        data = self.data
+        weights = onp.asarray(data.n, dtype=float)
+
+        def neg_ll(vector: npt.NDArray) -> float:
+            value = -float(
+                onp.sum(weights * _copula_rows(layout, data, vector))
+            )
+            return value if onp.isfinite(value) else onp.inf
+
+        try:
+            cov: npt.NDArray | None = self._joint_covariance()
+        except ValueError:
+            cov = None
+        region = LikelihoodRegion(
+            neg_ll,
+            layout.values,
+            layout.names,
+            layout.bounds,
+            set(onp.flatnonzero(~layout.estimated).tolist()),
+            cov,
+        )
+        self.__dict__["_lr_region_kept"] = region
+        return region
+
+    def _lr_psi_bounds(
+        self,
+        psi: Any,
+        at_estimate: float,
+        alpha_ci: float,
+        bound: str,
+        ends: tuple[float, float],
+    ) -> npt.NDArray:
+        """The profile-likelihood bounds on the function ``psi`` of the
+        full parameter vector (on its search scale, increasing in the
+        quantity), ``at_estimate`` its value at the estimate: the
+        estimate itself where every parameter is known."""
+        region = self._lr_region()
+        if not region._free():
+            return onp.full(2 if bound == "two-sided" else 1, at_estimate)
+        return profile_bounds(region, psi, alpha_ci, bound, ends=ends)
+
     def covariance(
         self,
         margins: bool = False,
@@ -610,6 +743,19 @@ class CopulaModel(
         bound of its space, or its variance is not positive -- it is
         ``nan``, with a warning.
 
+        ``method="lr"`` gives the profile-likelihood (likelihood-ratio)
+        interval: the values of the parameter whose profile deviance, with
+        every other parameter of the joint likelihood maximised out (the
+        copula's and the margins'), is below the chi-squared critical
+        value (Cox and Hinkley 1974 §9.3; Meeker and Escobar 1998 §8.3;
+        Joe 2014, ch. 5). Where the deviance stays below it up to a bound
+        of the parameter's space, that bound is the end. It needs a fit
+        that maximised the joint likelihood: ``how="MLE"``, an IFM fit
+        whose margins were all given already fitted, or the independence
+        copula. An IFM fit that estimated a margin, a fit with a
+        non-parametric margin (a pseudo-likelihood) and a model with no
+        data refuse it, saying why and what to use.
+
         ``method="bootstrap"`` gives the percentile interval of the
         parameter over the fits to ``n_boot`` resamples of the units (the
         case bootstrap: margins and copula fitted again on each). It
@@ -626,7 +772,7 @@ class CopulaModel(
         bound : str, optional
             ``"two-sided"`` (the default), ``"upper"`` or ``"lower"``.
         method : str, optional
-            ``"wald"`` (the default) or ``"bootstrap"``.
+            ``"wald"`` (the default), ``"lr"`` or ``"bootstrap"``.
         n_boot : int, optional
             The number of bootstrap resamples. Default 200.
         random_state : int or numpy Generator, optional
@@ -649,9 +795,15 @@ class CopulaModel(
         >>> model = Clayton.fit(X, margins=[Weibull, Weibull])
         >>> model.param_cb("theta").round(3)
         array([1.896, 2.774])
+
+        The profile-likelihood interval of the joint fit:
+
+        >>> joint = Clayton.fit(X, margins=[Weibull, Weibull], how="MLE")
+        >>> joint.param_cb("theta", method="lr").round(3)
+        array([1.885, 2.757])
         """
         check_alpha_ci(alpha_ci)
-        method = check_bound_method(self, "param_cb", method, _CB_METHODS)
+        method = self._check_method("param_cb", method)
         check_option("bound", bound, BOUNDS)
         names = self.parameter_names
         if name not in names:
@@ -661,6 +813,8 @@ class CopulaModel(
                 )
             )
         i = names.index(name)
+        if method == "lr":
+            return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         if method == "bootstrap":
             fits = self._refits(n_boot, random_state)
             return onp.atleast_1d(
@@ -672,9 +826,7 @@ class CopulaModel(
             # bound: the warning says so.
             var = 0.0
         lower, upper = self.copula.bounds[i]
-        # The copula models have no profile-likelihood bound (#664): the
-        # advice is the bootstrap.
-        advice = _NO_OTHER_BOUND
+        advice = self._no_wald_advice()
         if self.copula._at_independence(self.params)[i]:
             advice += (
                 f"; {name} = {float(self.params[i]):.6g} is the independence "
@@ -719,6 +871,11 @@ class CopulaModel(
         not positive definite, or a parameter is on a bound of its space)
         the bound is ``nan``, with a warning.
 
+        ``method="lr"`` gives the profile-likelihood bound: the extremes
+        of the probability over the likelihood region of every parameter,
+        the copula's and the margins' (Meeker and Escobar 1998 §8.3.2),
+        for the fits :meth:`param_cb` gives it for.
+
         ``method="bootstrap"`` gives the percentile interval of the
         probability over the fits to ``n_boot`` resamples of the units
         (the case bootstrap: margins and copula fitted again on each). A
@@ -739,8 +896,9 @@ class CopulaModel(
             The significance level: 0.05 (the default) gives a 95% bound.
         bound : {'two-sided', 'upper', 'lower'}, optional
             Defaults to two-sided.
-        method : {'wald', 'bootstrap'}, optional
-            The delta method (the default) or the case bootstrap.
+        method : {'wald', 'lr', 'bootstrap'}, optional
+            The delta method (the default), the profile likelihood or the
+            case bootstrap.
         n_boot : int, optional
             The number of bootstrap resamples. Default 200.
         random_state : int or numpy Generator, optional
@@ -776,16 +934,9 @@ class CopulaModel(
         stepped = self.k is not None and any(
             not hasattr(m, "dist") for m in self.margins
         )
-        method = check_bound_method(
-            self,
+        method = self._check_method(
             "cb",
             method,
-            _CB_METHODS,
-            lr=(
-                ("a likelihood-ratio search is not built for it", _BOOT)
-                if stepped
-                else None
-            ),
             bca=(
                 (f"method='bca' is offered by {BCA_OFFERED}", _BOOT)
                 if stepped
@@ -817,6 +968,8 @@ class CopulaModel(
                 ]
             ).reshape(len(fits.models), x.shape[0])
             return onp.asarray(percentile_bounds(draws, alpha_ci, bound))
+        if method == "lr":
+            return self._cb_lr(x, joint, alpha_ci, bound)
         if self.k is not None and any(
             not hasattr(m, "dist") for m in self.margins
         ):
@@ -861,7 +1014,7 @@ class CopulaModel(
                 "likelihood is not regular there)",
                 # cb -> the query-shape wrapper -> the caller
                 stacklevel=3,
-                advice=_NO_OTHER_BOUND,
+                advice=self._no_wald_advice(),
             )
         with onp.errstate(invalid="ignore"):
             se = onp.sqrt(onp.where(var >= 0, var, onp.nan))
@@ -873,6 +1026,46 @@ class CopulaModel(
         return sf_link_bound(
             complement, se, alpha_ci, bound, "logit", p_hat, on="ff"
         )
+
+    def _cb_lr(
+        self, x: npt.NDArray, joint: str, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """The profile-likelihood bounds on the joint ``sf`` or ``ff`` at
+        each point of ``x``: the extremes of the probability over the
+        likelihood region of every parameter, the copula's and the
+        margins' (Meeker and Escobar 1998 §8.3.2; ``profile_bounds``),
+        searched on its logit (from the probability and its complement,
+        as the Wald bound forms it), which the bounds do not depend on."""
+        layout = self._parameter_layout()
+
+        def logit_at(point: npt.NDArray, parts: tuple) -> float:
+            params, margins = parts
+            p, q = self._joint_at(point, joint, params, margins, True)
+            assert q is not None  # (asked for)
+            with onp.errstate(all="ignore"):
+                return float(onp.log(p[0]) - onp.log(q[0]))
+
+        rows = []
+        for point in x:
+            point = point[None, :]
+
+            def psi(vector: npt.NDArray, at: npt.NDArray = point) -> float:
+                parts = layout.build(vector)
+                return onp.nan if parts is None else logit_at(at, parts)
+
+            estimate = logit_at(point, (self.params, self.margins))
+            rows.append(
+                self._lr_psi_bounds(
+                    psi,
+                    estimate,
+                    alpha_ci,
+                    bound,
+                    (-_FLOAT_MAX, _FLOAT_MAX),
+                )
+            )
+        with onp.errstate(over="ignore"):
+            out = 1.0 / (1.0 + onp.exp(-onp.array(rows, dtype=float)))
+        return out if bound == "two-sided" else out[:, 0]
 
     def _joint_at(
         self,
@@ -924,9 +1117,12 @@ class CopulaModel(
         carried through the measure: it stays in the family's range of
         the measure. For a family with more (the Student-t) the Wald
         bound is the delta method's from :meth:`covariance`, formed on
-        Fisher's z, which keeps it in ``(-1, 1)``, and
-        ``method="bootstrap"`` gives the percentile interval of the
-        measure over the case bootstrap's refits. A model with no
+        Fisher's z, which keeps it in ``(-1, 1)``,
+        ``method="lr"`` gives the profile-likelihood bound (the measure's
+        extremes over the likelihood region, for the fits
+        :meth:`param_cb` gives it for) and ``method="bootstrap"`` the
+        percentile interval of the measure over the case bootstrap's
+        refits. A model with no
         dependence parameter (the independence copula) has the measure
         itself as its bound.
 
@@ -937,7 +1133,7 @@ class CopulaModel(
         bound : str, optional
             ``"two-sided"`` (the default), ``"upper"`` or ``"lower"``.
         method : str, optional
-            ``"wald"`` (the default) or ``"bootstrap"``.
+            ``"wald"`` (the default), ``"lr"`` or ``"bootstrap"``.
         n_boot : int, optional
             The number of bootstrap resamples. Default 200.
         random_state : int or numpy Generator, optional
@@ -1024,7 +1220,7 @@ class CopulaModel(
     ) -> npt.NDArray:
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        method = check_bound_method(self, measure + "_cb", method, _CB_METHODS)
+        method = self._check_method(measure + "_cb", method)
         at = getattr(self.copula, measure)
         value = onp.asarray(at(*self.params), dtype=float)
         if value.ndim:
@@ -1069,8 +1265,22 @@ class CopulaModel(
             fits = self._refits(n_boot, random_state)
             draws = onp.array([float(at(*m.params)) for m in fits.models])
             return onp.atleast_1d(percentile_bounds(draws, alpha_ci, bound))
-        cov = self._joint_covariance()
         n_cop = self.params.size
+        if method == "lr":
+            # Its extremes over the likelihood region, searched on
+            # Fisher's z (the bounds do not depend on the scale).
+            def psi(vector: npt.NDArray) -> float:
+                with onp.errstate(all="ignore"):
+                    return float(onp.arctanh(float(at(*vector[:n_cop]))))
+
+            with onp.errstate(all="ignore"):
+                z_hat = float(onp.arctanh(estimate))
+            return onp.tanh(
+                self._lr_psi_bounds(
+                    psi, z_hat, alpha_ci, bound, (-_FLOAT_MAX, _FLOAT_MAX)
+                )
+            )
+        cov = self._joint_covariance()
         layout = self._parameter_layout()
         entries = onp.flatnonzero(onp.diag(cov)[:n_cop] != 0)
         with onp.errstate(all="ignore"):
@@ -1089,7 +1299,7 @@ class CopulaModel(
             alpha_ci,
             bound,
             _MEASURES[measure],
-            advice=_NO_OTHER_BOUND,
+            advice=self._no_wald_advice(),
         )
 
     # -- serialisation ----------------------------------------------------
