@@ -833,6 +833,13 @@ def fit_shared_frailty(
 # ---------------------------------------------------------------------------
 # The fitted model
 # ---------------------------------------------------------------------------
+
+
+def _coefficients(model: Any) -> npt.NDArray:
+    """The model's coefficients, ``nan`` where aliased."""
+    return np.asarray(model.coeffs, dtype=float)
+
+
 class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     """
     A fitted shared-frailty Poisson process: the result of
@@ -853,14 +860,15 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     are the expected number of events by an age (the same function here,
     where nothing stops the events), :meth:`iif` its rate.
 
-    Uncertainty: :meth:`cif_cb`, :meth:`iif_cb` and :meth:`mcf_cb` are
-    delta-method bounds; :meth:`param_cb` gives Wald bounds (``theta`` on
-    the log scale) and profile-likelihood ones (``method="lr"``);
+    Uncertainty: :meth:`cif_cb`, :meth:`iif_cb`, :meth:`mcf_cb` and
+    :meth:`param_cb` give delta-method (Wald) bounds (``theta`` on the log
+    scale), likelihood-ratio ones (``method="lr"``) and the cluster
+    bootstrap's (``method="bootstrap"`` or ``"bca"``);
     :meth:`frailty_test` is the likelihood-ratio test of ``theta = 0``;
     :meth:`forecast` gives the count of failures ahead with intervals
-    that carry the frailty. Not offered: bootstrap bounds and
-    ``diagnose()``; the plain fits' residual diagnostics assume Poisson
-    counts, which is what this model drops (compare the fits with
+    that carry the frailty. Not offered: ``diagnose()``; the plain fits'
+    residual diagnostics assume Poisson counts, which is what this model
+    drops (compare the fits with
     :meth:`frailty_test`, ``aic()`` and :meth:`frailties`).
 
     Attributes
@@ -1224,6 +1232,151 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         return self._evaluate("cif", x, Z, frailty)
 
     # -- bounds -------------------------------------------------------------
+    # -- the likelihood ratio and the bootstrap ------------------------------
+    def _bound_kind(self, name: str, method: Any) -> str:
+        """The ``method`` of the bound method ``name``, checked: the
+        delta method, the likelihood ratio and the cluster bootstrap. The
+        two last need the data, which a model restored from a dict does
+        not keep."""
+        method = check_bound_method(
+            self, name, method, ("wald", "lr", "bootstrap", "bca")
+        )
+        if method != "wald" and getattr(self, "_lik", None) is None:
+            raise ValueError(
+                f"method={method!r} needs the data the model was fitted "
+                "to, which a model restored from a dict does not keep: "
+                "refit the model to its data. Use method='wald' with the "
+                "restored model."
+            )
+        return method
+
+    def _region(self) -> Any:
+        """The likelihood-ratio region over the parameters: ``theta`` on
+        its range, from 0 (estimated at 0 or not), an aliased coefficient
+        held at 0, as the fit holds it."""
+        from surpyval.univariate.regression._likelihood_ratio import (
+            LikelihoodRegion,
+        )
+
+        region = getattr(self, "_lr_region", None)
+        if region is None:
+            held = set(
+                (self._k + 1 + np.flatnonzero(np.isnan(self.coeffs))).tolist()
+            )
+            cov, _ = self._covariance_matrix()
+            region = LikelihoodRegion(
+                _FloatLikelihood(self._lik),
+                self._p(),
+                list(self.parameter_names),
+                self._parameter_bounds(),
+                held,
+                cov,
+            )
+            self._lr_region = region
+        return region
+
+    def _resampling(self) -> Any:
+        """The cluster bootstrap: the clusters (each item its own, by
+        default) drawn with replacement, each with every row of its items,
+        and each copy a cluster of its own, with a frailty of its own; the
+        model refitted to each resample as it was fitted."""
+        from surpyval.recurrent.parametric import _bounds as _prm
+        from surpyval.recurrent.regression import _bounds as _pi
+        from surpyval.utils.model_data import event_data
+
+        data = event_data(self)
+        ids = np.asarray(data.i, dtype=object).reshape(-1)
+        windows = getattr(data, "window_map", None)
+        items = (
+            ids.tolist()
+            if windows is None
+            else [windows[r][0] for r in ids.tolist()]
+        )
+        position = {label: k for k, label in enumerate(self.cluster_ids or [])}
+        units = np.array(
+            [position[self._item_cluster[item]] for item in items], dtype=int
+        )
+        dist, family, regression = self.dist, self.family, self.regression
+
+        def refit(drawn: Any, clusters: dict) -> Any:
+            fit = fit_shared_frailty(
+                dist, drawn, family, cluster=clusters, regression=regression
+            )
+            if not regression:
+                return fit
+            return _pi.checked(self, fit, drawn.Z, _coefficients)
+
+        return _prm.resampling(self, refit, units)
+
+    def _at_point(
+        self, name: str, Zr: npt.NDArray, u: npt.NDArray | None, j: int
+    ) -> Any:
+        """``name`` as a function of the time and the parameters, at the
+        ``j``-th row of ``Zr`` (and frailty ``u``)."""
+        z = Zr[j : j + 1]
+        uj = None if u is None else u[j : j + 1]
+
+        def f(t: npt.NDArray, theta: npt.NDArray) -> npt.NDArray:
+            return self._f(name, theta, t, z, uj)
+
+        return f
+
+    def _other_cb(
+        self,
+        name: str,
+        x: Any,
+        Z: Any,
+        alpha_ci: float,
+        bound: str,
+        frailty: Any,
+        method: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """The ``"lr"``, ``"bootstrap"`` or ``"bca"`` bound(s) on the
+        function ``name`` (``"cif"`` or ``"iif"``) at each time with its
+        own row of ``Z`` (and frailty)."""
+        from surpyval.recurrent.parametric import _bounds as _prm
+
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        xs, Zr = self._paired(x, Z)
+        u = self._frailty(frailty, xs.size)
+        if method == "lr":
+            region = self._region()
+            return np.concatenate(
+                [
+                    _prm.lr_function_cb(
+                        self,
+                        self._at_point(name, Zr, u, j),
+                        xs[j : j + 1],
+                        alpha_ci,
+                        bound,
+                        zero=(
+                            (lambda at: at <= 0)
+                            if name == "cif"
+                            else (lambda at: False)
+                        ),
+                        region=region,
+                    )
+                    for j in range(xs.size)
+                ]
+            )
+        from surpyval.recurrent.regression import _bounds as _pi
+
+        return _prm.interval(
+            self._resampling(),
+            lambda fit: _pi.defined(
+                self, fit, fit._f(name, fit._p(), xs, Zr, u), Zr, _coefficients
+            ),
+            self,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            method == "bca",
+        )
+
     def _delta_cb(
         self,
         name: str,
@@ -1284,6 +1437,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         bound: str = "two-sided",
         frailty: Any = None,
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> Any:
         """
         Confidence bounds on :meth:`cif` by the delta method on its log,
@@ -1302,12 +1457,22 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             Two-sided bounds add a last ``[lower, upper]`` axis.
         frailty : float, optional
             As for :meth:`cif`.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound. ``'wald'`` (the default) is the delta-method
+            (normal-approximation) interval described above. ``'lr'``: the
+            extreme of the function over the likelihood-ratio region of the
+            parameters, ``theta`` on its range (Cox and Hinkley 1974,
+            section 9.3), one search per time. ``'bootstrap'`` and
+            ``'bca'``: the percentile and BCa intervals of the function of
+            the model refitted to resamples of the clusters, each copy a
+            cluster with a frailty of its own (Davison and Hinkley 1997,
+            section 3.8). The three last need the data, which a model
+            restored from a dict does not keep.
+        n_boot : int, optional
+            The bootstrap's refits (``'bootstrap'`` and ``'bca'`` only).
+            Default 1000.
+        random_state : optional
+            The bootstrap's seed (see the conventions on seeds).
 
         Returns
         -------
@@ -1330,8 +1495,20 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         True
         """
         self._check_inference()
-        check_bound_method(self, "cif_cb", method)
-        return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
+        method = self._bound_kind("cif_cb", method)
+        if method == "wald":
+            return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
+        return self._other_cb(
+            "cif",
+            x,
+            Z,
+            alpha_ci,
+            bound,
+            frailty,
+            method,
+            n_boot,
+            random_state,
+        )
 
     @keeps_query_shape
     def iif_cb(
@@ -1342,6 +1519,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         bound: str = "two-sided",
         frailty: Any = None,
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> Any:
         """
         Confidence bounds on :meth:`iif`, as :meth:`cif_cb`.
@@ -1358,12 +1537,22 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             Two-sided bounds add a last ``[lower, upper]`` axis.
         frailty : float, optional
             As for :meth:`cif`.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound. ``'wald'`` (the default) is the delta-method
+            (normal-approximation) interval described above. ``'lr'``: the
+            extreme of the function over the likelihood-ratio region of the
+            parameters, ``theta`` on its range (Cox and Hinkley 1974,
+            section 9.3), one search per time. ``'bootstrap'`` and
+            ``'bca'``: the percentile and BCa intervals of the function of
+            the model refitted to resamples of the clusters, each copy a
+            cluster with a frailty of its own (Davison and Hinkley 1997,
+            section 3.8). The three last need the data, which a model
+            restored from a dict does not keep.
+        n_boot : int, optional
+            The bootstrap's refits (``'bootstrap'`` and ``'bca'`` only).
+            Default 1000.
+        random_state : optional
+            The bootstrap's seed (see the conventions on seeds).
 
         Returns
         -------
@@ -1385,8 +1574,20 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         (2, 2)
         """
         self._check_inference()
-        check_bound_method(self, "iif_cb", method)
-        return self._delta_cb("iif", x, Z, alpha_ci, bound, frailty)
+        method = self._bound_kind("iif_cb", method)
+        if method == "wald":
+            return self._delta_cb("iif", x, Z, alpha_ci, bound, frailty)
+        return self._other_cb(
+            "iif",
+            x,
+            Z,
+            alpha_ci,
+            bound,
+            frailty,
+            method,
+            n_boot,
+            random_state,
+        )
 
     @keeps_query_shape
     def mcf_cb(
@@ -1397,6 +1598,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         bound: str = "two-sided",
         frailty: Any = None,
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> Any:
         """
         Confidence bounds on :meth:`mcf`, as :meth:`cif_cb`.
@@ -1413,12 +1616,22 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             Two-sided bounds add a last ``[lower, upper]`` axis.
         frailty : float, optional
             As for :meth:`cif`.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound. ``'wald'`` (the default) is the delta-method
+            (normal-approximation) interval described above. ``'lr'``: the
+            extreme of the function over the likelihood-ratio region of the
+            parameters, ``theta`` on its range (Cox and Hinkley 1974,
+            section 9.3), one search per time. ``'bootstrap'`` and
+            ``'bca'``: the percentile and BCa intervals of the function of
+            the model refitted to resamples of the clusters, each copy a
+            cluster with a frailty of its own (Davison and Hinkley 1997,
+            section 3.8). The three last need the data, which a model
+            restored from a dict does not keep.
+        n_boot : int, optional
+            The bootstrap's refits (``'bootstrap'`` and ``'bca'`` only).
+            Default 1000.
+        random_state : optional
+            The bootstrap's seed (see the conventions on seeds).
 
         Returns
         -------
@@ -1440,8 +1653,20 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         True
         """
         self._check_inference()
-        check_bound_method(self, "mcf_cb", method)
-        return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
+        method = self._bound_kind("mcf_cb", method)
+        if method == "wald":
+            return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
+        return self._other_cb(
+            "cif",
+            x,
+            Z,
+            alpha_ci,
+            bound,
+            frailty,
+            method,
+            n_boot,
+            random_state,
+        )
 
     # -- parameters ----------------------------------------------------------
     def _covariance_matrix(self) -> tuple[npt.NDArray, bool]:
@@ -1487,6 +1712,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
         Confidence bound(s) on a named parameter.
@@ -1507,6 +1734,15 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
           end is 0 where the deviance at 0 is at most
           :math:`\\chi^2_1(1 - \\alpha)`, and 0 itself is in the set
           where it is at most :math:`\\chi^2_1(1 - 2\\alpha)`.
+          The region holds ``theta`` on its range from 0, estimated at 0 or
+          not.
+        - ``"bootstrap"`` and ``"bca"`` -- the percentile and BCa
+          intervals of the parameter refitted to resamples of the
+          clusters, each copy a cluster with a frailty of its own
+          (Davison and Hinkley 1997, section 3.8); BCa's acceleration from
+          the jackknife over the clusters. A refit in which the parameter
+          is not determined (a coefficient aliased in the resample) is
+          left out and counted.
 
         Parameters
         ----------
@@ -1516,8 +1752,13 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             Total tail probability. Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are ``[lower, upper]``.
-        method : {'wald', 'lr'}, optional
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             As above.
+        n_boot : int, optional
+            The bootstrap's refits (``'bootstrap'`` and ``'bca'`` only).
+            Default 1000.
+        random_state : optional
+            The bootstrap's seed (see the conventions on seeds).
 
         Returns
         -------
@@ -1539,16 +1780,14 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         >>> bool(lo < model.params[1] < hi)
         True
         """
+        from surpyval.recurrent.parametric import _bounds as _prm
         from surpyval.univariate.regression._likelihood_ratio import (
-            LikelihoodRegion,
-            is_lr,
             profile_bounds,
         )
 
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         names = self.parameter_names
-        method = check_bound_method(self, "param_cb", method, ("wald", "lr"))
         if name not in names:
             raise ValueError(
                 "Unknown parameter {!r}; expected one of {}".format(
@@ -1556,34 +1795,34 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
                 )
             )
         idx = names.index(name)
-        if not is_lr(self, "param_cb", method):
+        method = self._bound_kind("param_cb", method)
+        if method == "wald":
             self._check_inference()
             if not self._estimated()[idx]:
                 return np.array(
                     [np.nan, np.nan] if bound == "two-sided" else [np.nan]
                 )
             return super().param_cb(name, alpha_ci, bound)
-        lik = getattr(self, "_lik", None)
-        if lik is None:
-            raise ValueError(
-                "Likelihood-ratio bounds need the data the model was fitted "
-                "to, which a model restored from a dict does not keep; use "
-                "method='wald'."
-            )
-        region = getattr(self, "_lr_region", None)
-        if region is None:
-            held = set(np.flatnonzero(~self._estimated()).tolist())
-            cov, _ = self._covariance_matrix()
-            region = LikelihoodRegion(
-                _FloatLikelihood(lik),
-                self._p(),
-                list(names),
-                self._parameter_bounds(),
-                held,
-                cov,
-            )
-            self._lr_region = region
-        return profile_bounds(region, name, alpha_ci, bound)
+        if method == "lr":
+            return profile_bounds(self._region(), name, alpha_ci, bound)
+        if np.isnan(self.params[idx]):
+            # not determined by the fit itself, as by every method
+            return np.full(2 if bound == "two-sided" else 1, np.nan)
+
+        def value(fit: Any) -> npt.NDArray:
+            # (nan in a refit that does not determine it)
+            return np.asarray(fit.params, dtype=float)[idx : idx + 1]
+
+        return _prm.interval(
+            self._resampling(),
+            value,
+            self,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            method == "bca",
+        ).reshape(-1)
 
     def frailty_test(self) -> Any:
         """

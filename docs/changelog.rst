@@ -62,6 +62,18 @@ v0.33 (unreleased)
   time-varying covariates by its start-stop rows; a cause-specific model
   every type refitted to the same resamples). One system refuses the
   bootstrap.
+- Likelihood-ratio and bootstrap bounds on the recurrence models with a
+  frailty (#1634, part 4). A shared-frailty fit's (``frailty=``)
+  ``cif_cb``, ``iif_cb`` and ``mcf_cb``, and ``JointFrailty``'s and its
+  ``sf_cb``, take ``method="lr"`` (the function's extreme over the
+  likelihood-ratio region, one search per time), and these and
+  ``param_cb`` take ``"bootstrap"`` and ``"bca"`` (the clusters, or the
+  joint model's units, resampled, each copy with a frailty of its own,
+  and the model refitted; ``n_boot``, ``random_state``). The
+  likelihood-ratio region now holds ``theta`` on ``[0, inf)`` where it is
+  estimated at 0, so ``param_cb("theta", method="lr")`` is ``[0, upper]``
+  there (it was ``nan``), and the joint model's ``alpha``, undetermined
+  there, the whole line.
 - ``CoxPH.cb`` (the curve at ``Z``), ``CoxAalen.cb`` and ``param_cb``,
   ``AalenAdditive.cb``, ``LandmarkCox.cb``, the recurrent Cox models'
   ``cif_cb`` and ``CauseSpecificAndersenGill``'s ``cif_cb`` and
@@ -1014,6 +1026,22 @@ v0.33 (unreleased)
   ``param_cb``, ``quantile_cb`` and ``cb`` refuse ``'wald'`` with the
   reason: the asymptotic covariance needs the conditional density
   (Peng and Huang 2008; Portnoy 2003). (#1637)
+- ``ParametricPanelMultiState`` and its regression report a hazard that
+  runs to 0 as ``maximum == "no finite maximum"``, with a warning that
+  names the transition. Before, such a fit was labelled ``"verified"`` or
+  ``"unverified"``, depending on where the search stopped. The fit
+  checks each transition with its hazard at 0 (the model without it, the
+  others at the fit). Where the likelihood there is at least the fit's,
+  the maximum over hazards ``>= 0`` is on that edge (the first-order
+  condition at a boundary, Self and Liang 1987). The transition's
+  variances are then ``nan``, and the others' are conditional on it, as
+  under right truncation. A well-posed fit is unchanged, bit for bit. A
+  panel bootstrap refit so flagged enters the bound at that limit, the
+  model without the transition, and is counted as having no finite
+  maximum (#1710).
+- A multi-state model's Wald ``cb`` on an occupation probability is
+  ``nan`` where its delta-method variance is undefined, as its warning
+  says. It was the estimate at both ends (#1710).
 - The refusal of ``method='lr'`` on a Nelson-Aalen or Fleming-Harrington
   ``mean_cb`` or ``rmst`` says to fit a ``KaplanMeier`` to the same data
   and use its ``method='lr'``, in words a reader (and the conformance

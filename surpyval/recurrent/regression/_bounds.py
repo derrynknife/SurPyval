@@ -96,16 +96,31 @@ def one_system(model: Any) -> bool:
     return int(systems(model).max()) == 0
 
 
-def lost(model: Any, fit: Any) -> npt.NDArray:
+def _coefficients(model: Any) -> npt.NDArray:
+    """A proportional-intensity fit's coefficients (``nan`` where
+    aliased)."""
+    return np.asarray(model._mle, dtype=float)[len(model.params) :]
+
+
+def lost(
+    model: Any,
+    fit: Any,
+    coefficients: Callable[[Any], npt.NDArray] = _coefficients,
+) -> npt.NDArray:
     """The coefficients (their columns of ``Z``) the fit estimates and the
-    refit ``fit`` does not."""
-    k = len(model.params)
-    full = np.asarray(model._mle, dtype=float)[k:]
-    part = np.asarray(fit._mle, dtype=float)[k:]
+    refit ``fit`` does not; ``coefficients`` reads a model's, ``nan``
+    where aliased."""
+    full = np.asarray(coefficients(model), dtype=float)
+    part = np.asarray(coefficients(fit), dtype=float)
     return np.isnan(part) & ~np.isnan(full)
 
 
-def checked(model: Any, fit: Any, Z: Any) -> Any:
+def checked(
+    model: Any,
+    fit: Any,
+    Z: Any,
+    coefficients: Callable[[Any], npt.NDArray] = _coefficients,
+) -> Any:
     """The refit ``fit`` to resampled rows with covariates ``Z``, where a
     coefficient the fit estimates is undetermined in it: kept where its
     column is all 0 (the coefficient is absent from the resample's
@@ -114,7 +129,7 @@ def checked(model: Any, fit: Any, Z: Any) -> Any:
     ``ValueError``, counted) where the column is constant but not 0, or a
     combination of the others (the other parameters then absorb its
     effect)."""
-    gone = lost(model, fit)
+    gone = lost(model, fit, coefficients)
     if gone.any():
         rows = np.asarray(Z, dtype=float).reshape(len(Z), -1)
         if np.any(rows[:, gone] != 0):
@@ -125,12 +140,18 @@ def checked(model: Any, fit: Any, Z: Any) -> Any:
     return fit
 
 
-def defined(model: Any, fit: Any, value: Any, Z: Any) -> npt.NDArray:
+def defined(
+    model: Any,
+    fit: Any,
+    value: Any,
+    Z: Any,
+    coefficients: Callable[[Any], npt.NDArray] = _coefficients,
+) -> npt.NDArray:
     """``value`` (one per row of ``Z``) of the refit ``fit``, ``nan`` at a
     row with a nonzero value of a covariate whose coefficient the refit
     does not estimate (the refit does not define the value there)."""
     out = np.array(value, dtype=float).reshape(-1)
-    gone = lost(model, fit)
+    gone = lost(model, fit, coefficients)
     if gone.any():
         rows = np.asarray(Z, dtype=float).reshape(-1, gone.size)
         rows = np.broadcast_to(rows, (out.size, gone.size))
