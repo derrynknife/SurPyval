@@ -2433,3 +2433,219 @@ def test_option_convention(key):
         sigs = [s for s in sigs if s[1] in _TIME_FUNCTIONS + ("mcf_cb",)]
     offenders = check(sigs)
     assert not offenders, f"{what}; not so in: {offenders}"
+
+
+# ---------------------------------------------------------------------------
+# Refusals name the fitter called, and a model without its data offers only
+# the bounds it can run (#1693)
+# ---------------------------------------------------------------------------
+def _refusal(call):
+    with pytest.raises(ValueError) as error:
+        call()
+    return str(error.value)
+
+
+def _regression_data():
+    import surpyval as sp
+
+    rng = np.random.default_rng(1)
+    x = sp.Weibull.random(60, 10, 2, random_state=rng)
+    Z = rng.standard_normal((60, 1))
+    return x, Z, np.repeat(np.arange(12), 5)
+
+
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        "WeibullFrailty",
+        "CoxFrailty",
+        "BuckleyJames",
+        "RankAFT",
+        "QuantileRegression",
+        "ProportionalOdds",
+        "IntervalCoxPH",
+    ],
+)
+def test_issue_1693_a_regression_refusal_names_the_fitter(fitter):
+    import pickle
+
+    import surpyval as sp
+
+    x, Z, groups = _regression_data()
+    kwargs = {"groups": groups} if "Frailty" in fitter else {}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(sp, fitter).fit(x=x, Z=Z, **kwargs)
+    for each in (model, pickle.loads(pickle.dumps(model))):
+        assert each._bound_label == fitter
+        if fitter == "QuantileRegression":
+            call = lambda: each.cb(5.0, Z[:1], method="exact")  # noqa: E731
+            name = "cb"
+        else:
+            first = (
+                list(each.parameter_names)[0]
+                if hasattr(each, "parameter_names")
+                else 0
+            )
+            call = lambda: each.param_cb(first, method="exact")  # noqa: E731
+            name = "param_cb"
+        message = _refusal(call)
+        assert f"{fitter}.{name} has no exact bound" in message
+        assert "Model." not in message
+
+
+def _no_data_models():
+    import surpyval as sp
+
+    X = np.array([30.0, 49, 82, 90, 96, 125, 151, 172, 199, 236])
+    return {
+        "restored MLE": sp.Parametric.from_dict(sp.Weibull.fit(X).to_dict()),
+        "restored MPP": sp.Parametric.from_dict(
+            sp.Weibull.fit(X, how="MPP").to_dict()
+        ),
+        "from_params": sp.Weibull.from_params([100.0, 2.0]),
+    }
+
+
+def test_issue_1693_a_parametric_model_without_data_offers_what_it_runs():
+    models = _no_data_models()
+    restored = models["restored MLE"]
+    # The Wald bound, from the stored covariance, is the one it runs ...
+    for name, args in (
+        ("param_cb", ("beta",)),
+        ("cb", (100.0,)),
+        ("quantile_cb", (0.1,)),
+    ):
+        method = getattr(restored, name)
+        assert np.all(np.isfinite(method(*args, method="wald")))
+        assert _refusal(lambda: method(*args, method="nonsense")).endswith(
+            f"Weibull.{name} offers 'wald'."
+        )
+        # ... and every bound computed from the data is refused, saying so
+        for kind in ("lr", "bootstrap", "bca", "exact"):
+            message = _refusal(lambda: method(*args, method=kind))
+            assert message.startswith(
+                f"'method' must be 'wald'; got {kind!r}."
+            )
+            assert "restored from a dict saved without its data" in message
+            assert message.endswith(
+                "Use method='wald' (the default), from the stored covariance."
+            )
+    # With no covariance either, no method runs, and each call says so
+    # and what to do (fit to the data, or save with the data).
+    for label in ("restored MPP", "from_params"):
+        model = models[label]
+        for method in (None, "wald", "lr", "bootstrap", "nonsense"):
+            message = _refusal(lambda: model.param_cb("beta", method=method))
+            assert "has no bound here" in message
+            assert "Weibull.fit(x)" in message
+            # (saving the data gives a probability-plotting fit its
+            # bounds; a model built from parameters has no data to save)
+            assert ("to_dict(with_data=True)" in message) == (
+                label == "restored MPP"
+            )
+        for name, args in (("cb", (100.0,)), ("quantile_cb", (0.1,))):
+            message = _refusal(lambda: getattr(model, name)(*args))
+            assert "Weibull.fit(x)" in message
+            assert "pivotal" not in message
+
+
+def test_issue_1693_a_regression_without_data_offers_what_it_runs():
+    import surpyval as sp
+
+    x, Z, _ = _regression_data()
+    for fitter in (sp.WeibullPH, sp.WeibullMixtureCure):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = fitter.fit(x=x, Z=Z)
+        name = list(model.parameter_names)[-1]
+        label = model._bound_label
+        # with_params: no likelihood or covariance, so every method is
+        # refused by one message naming the fix (it was an AttributeError
+        # for the mixture cure's Wald bound).
+        bare = model.with_params(model.params)
+        for method in ("wald", "lr", "bootstrap", "bca", "nonsense"):
+            message = _refusal(lambda: bare.param_cb(name, method=method))
+            assert "built from parameters" in message
+            assert f"{label}.fit(...)" in message
+        # restored from a dict: the Wald bound from the stored covariance
+        restored = type(model).from_dict(model.to_dict())
+        wald_problem = getattr(restored, "_wald_problem", lambda: None)()
+        for kind in ("lr", "bootstrap", "bca", "nonsense"):
+            message = _refusal(lambda: restored.param_cb(name, method=kind))
+            if wald_problem is not None:
+                # (here the mixture's share that can fail is at its limit:
+                # no bound runs, and it says so, not "use the Wald")
+                assert "has no bound here: its Wald bound is refused" in (
+                    message
+                )
+                assert "Refit the model to its data" in message
+            elif kind == "nonsense":
+                assert message.endswith(f"{label}.param_cb offers 'wald'.")
+            else:
+                assert "a model restored from a dict does not keep" in message
+
+
+def test_issue_1693_fitted_models_still_offer_their_bounds():
+    # The data check must not take a fitted model for one without data:
+    # the recurrent frailty models have no ``res``, and keep 'lr'.
+    import surpyval as sp
+    from surpyval.recurrent import JointFrailty
+
+    truth = JointFrailty.from_params((10.0, 1.2), (20.0, 1.5), 0.5, 1.0)
+    joint = JointFrailty.fit(**truth.random(150, end=15.0, random_state=3))
+    assert np.all(np.isfinite(joint.param_cb("alpha", method="lr")))
+    x, Z, _ = _regression_data()
+    model = sp.WeibullPH.fit(x=x, Z=Z)
+    name = list(model.parameter_names)[-1]
+    for kwargs in (
+        dict(method="lr"),
+        dict(method="bootstrap", n_boot=5, random_state=0),
+    ):
+        assert np.all(np.isfinite(model.param_cb(name, **kwargs)))
+
+
+def test_issue_1693_refusals_without_data_name_a_fix_that_works():
+    import surpyval as sp
+
+    X = np.array([30.0, 49, 82, 90, 96, 125, 151, 172, 199, 236])
+    # A weibayes model is itself the bound: it says so, not "refit".
+    weibayes = sp.weibayes([30.0, 49, 82], [1, 1, 1], beta=2)
+    message = _refusal(lambda: weibayes.param_cb("alpha"))
+    assert "weibayes model is itself the bound" in message
+    # A least-squares fit restored without its data: its case bootstrap
+    # (#1699) needs them, so saving them is a fix, as fitting by maximum
+    # likelihood is; a model built from parameters has no data to save.
+    mse = sp.Parametric.from_dict(sp.Weibull.fit(X, how="MSE").to_dict())
+    for refused in (lambda: mse.param_cb("alpha"), lambda: mse.cb(100.0)):
+        message = _refusal(refused)
+        assert "by maximum likelihood, Weibull.fit(x)" in message
+        assert "to_dict(with_data=True)" in message
+    saved = sp.Parametric.from_dict(
+        sp.Weibull.fit(X, how="MSE").to_dict(with_data=True)
+    )
+    assert np.all(
+        np.isfinite(
+            saved.param_cb(
+                "alpha", method="bootstrap", n_boot=5, random_state=0
+            )
+        )
+    )
+    built = sp.Weibull.from_params([100.0, 2.0])
+    assert "to_dict(with_data=True)" not in _refusal(
+        lambda: built.param_cb("alpha")
+    )
+
+
+def test_issue_1693_frailty_label_is_the_fitter_called():
+    import surpyval as sp
+
+    x, Z, groups = _regression_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Frailty(sp.Weibull, family="lognormal").fit(
+            x=x, Z=Z, groups=groups
+        )
+    assert model._bound_label == "Frailty(Weibull, family='lognormal')"
+    message = _refusal(lambda: model.param_cb("alpha", method="exact"))
+    assert "Frailty(Weibull, family='lognormal').param_cb" in message

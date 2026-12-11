@@ -609,6 +609,10 @@ def test_issue_1657_a_bound_refusal_names_the_fitter(fitter):
             with pytest.raises(ValueError) as error:
                 getattr(each, name)(*args, method="exact")
             message = str(error.value)
-            assert f"{fitter}.{name} has no exact bound" in message
+            # (a restored cure model whose Wald bound is refused has no
+            # bound at all, and says so first, #1693)
+            assert f"{fitter}.{name} has no exact bound" in message or (
+                f"{fitter}.{name} has no bound here" in message
+            )
             assert "RegressionModel" not in message
             assert "CureModel" not in message
