@@ -1620,13 +1620,11 @@ class LikelihoodRatioSearches:
         SLSQP stopped just outside it), which makes a Weibull band at 20
         times on 1000 units 2.4 s rather than 9.4 s (#519). The region is
         found once per level, for every band and summary bound at that
-        level; a band's times are searched in order, each side's search
-        starting from where the neighbouring time's bound was found when
-        that is as far out as the trace; and the searches run in the
-        coordinates scaled by the Wald standard errors (``_wald_sd``),
-        the check beyond each answer starting beside it. That takes a
-        two-parameter band from about 250 likelihood evaluations a time
-        to about 100 (#587).
+        level; each time's searches start from that region alone, never
+        from another time's bound, so a bound does not depend on what was
+        asked before it; and the searches run in the coordinates scaled
+        by the Wald standard errors (``_wald_sd``), the check beyond each
+        answer starting beside it.
 
         A search for the extreme from a warm start alone would stop
         wherever it first meets the region's boundary: ExpoWeibull and
@@ -1862,9 +1860,10 @@ class LikelihoodRatioSearches:
         A bound is solved once per function (``kind``), query (by
         ``key_of``), level and side, and kept: the sf, ff and Hf bands
         are one band, and a one-sided bound at alpha is an end of the
-        two-sided one at 2 alpha. Each side's search starts from where
-        the query before it found its bound (``hints``; see
-        ``_cb_lr``)."""
+        two-sided one at 2 alpha. Each side's search starts from the
+        level's region alone (``_lr_region``), never from another query's
+        bound, so a bound is the same whatever was asked before it, in
+        this call or an earlier one."""
         want_lower, want_upper = want
         cache = self.__dict__.setdefault("_lr_bands", {})
         # The keys of the bounds whose search did not converge
@@ -1874,7 +1873,6 @@ class LikelihoodRatioSearches:
         upper = np.full(n, np.nan)
         failed: list[int] = []
         unsettled_at: list[tuple[int, float]] = []
-        hints: dict[float, npt.NDArray] = {}
         with np.errstate(all="ignore"):
             for i in order:
                 q = queries[i]
@@ -1890,7 +1888,6 @@ class LikelihoodRatioSearches:
                         ends,
                         (key_lo, key_hi),
                         (need_lo, need_hi),
-                        hints,
                     )
                 lo = cache[key_lo] if want_lower else np.nan
                 hi = cache[key_hi] if want_upper else np.nan
@@ -1913,7 +1910,6 @@ class LikelihoodRatioSearches:
         ends: tuple[float, float],
         keys: tuple[tuple, tuple],
         needs: tuple[bool, bool],
-        hints: dict[float, npt.NDArray],
     ) -> None:
         """The sides ``needs`` (lower, upper) of one time of ``_cb_lr``'s
         band, kept under ``keys`` in the model's band cache, and in
@@ -1932,7 +1928,6 @@ class LikelihoodRatioSearches:
             box,
             seeds,
             trace,
-            hints=hints,
             unsettled=sides,
         )
         for key, need, value, side in zip(keys, needs, found, (-1.0, 1.0)):
@@ -2245,7 +2240,6 @@ class LikelihoodRatioSearches:
         box: list[tuple[Any, Any]],
         seeds: list[list[npt.NDArray]],
         trace: list[npt.NDArray] | None = None,
-        hints: dict[float, npt.NDArray] | None = None,
         unsettled: set[float] | None = None,
     ) -> tuple[float, float]:
         """The likelihood-ratio bounds on a function ``psi_of(theta)`` of
@@ -2256,11 +2250,7 @@ class LikelihoodRatioSearches:
         upper) whose search did not converge are added to
         ``unsettled``."""
         search = self._psi_search_class(self, psi_of, free, crit, ends, box)
-        if hints is not None:
-            search.hints = dict(hints)
         out = search.run(want_lower, want_upper, seeds, trace)
-        if hints is not None:
-            hints.update(search.answers)
         if unsettled is not None:
             unsettled.update(search.unsettled_sides)
         return out
