@@ -15,6 +15,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### Joint model likelihood-ratio bounds on and near an edge (11 Dec 2026, #1746, #1772)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The joint model's likelihood-ratio region places every item's nodes (adaptive Gauss-Hermite, or Laplace's stencils) at each point of the search, not once at the estimate (Rizopoulos's pseudo-adaptive rule, which #1756 used): the integrated likelihood itself. The held nodes were accurate near the estimate only, and wrong where a spread's profile walks toward 0 (150 items, sd_b estimated 2.06e-4: the held-node deviance at sd_b = 1e-5 was 387 where the integral's is 3.23; the lower end at alpha 0.10 was 0 where the deviance at 0, 3.10 from the fit with b common, puts it at 4.9e-5). | coordinator and parent (option A of three, 11 Dec 2026; B, re-placing past a threshold, rejected for its threshold; C, mixed nodes on every spread, for its accuracy at the estimate) | The textbook likelihood, with no tuning. Away from an edge the ends move by under 1e-7 relative (table in #1746's PR); each bound takes about five times as long, a speed-up filed as a follow-up. | done |
+| On a fit held on an edge (a spread of 0, a correlation of +-1) every reported parameter is free in its range (a spread on [0, inf), a correlation on [-1, 1]); at a point on an edge the integral is the model's on it, the spread's dimension dropped or one parameter a multiple of the other (`JointModel._model_at`), which is the whole model's there. The likelihood-ratio refusal on an edge is gone, Laplace's approximation included (its stencils are placed at each point too). | #1746 (the methods); proposed (how) | The textbook profile ranges over the edge parameter's whole domain. | done |
+| The edge parameter's interval inverts the Self and Liang (1987; Stram and Lee 1994) test: its end is the edge where the deviance there is at most `chi2_1(1 - alpha)`, and the edge is in the set where it is at most `chi2_1(1 - 2 alpha)`; no number changes against the profile within the parameter's range (as for the frailty `theta`). Tested on one fit off the edge whose deviance at the edge (from the public fit with the parameter common to all items) is 3.10, at alpha 0.025, 0.05 and 0.10, one level in each band. | #1746; proposed (one fit, three levels) | The rule compares one number of the fit with the level's critical values; three levels test the three bands as three fits would. | done |
+| The check of the rule: at an interval's end, the deviance with 11 nodes in place of 7 is within 0.05 of the critical value, a tolerance fixed before the first run (as #1756's). | coordinator (11 Dec 2026) | The rule's accuracy where the interval is. | done |
+
 ### The cumulative incidence at one point: `quad` and the formulas (11 Dec 2026, #1695)
 
 | Decision | By | Reason | Status |

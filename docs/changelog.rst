@@ -5,6 +5,11 @@ v0.33 (unreleased)
 
 **Added.**
 
+- A joint model held on an edge (a spread of 0, ``spreads_at_zero``; a
+  correlation of +-1, ``perfect_correlations``) has likelihood-ratio
+  ``param_cb`` and ``cb``, the edge parameter free in its range; its
+  interval reaches the edge by Self and Liang's (1987) rule. They were
+  refused (#1746).
 - ``NonParametricCounting.mcf_cb`` and ``CauseSpecificMCF.mcf_cb`` take
   ``method='bootstrap'`` (with ``n_boot``, 200, and ``random_state``): the
   case bootstrap's percentile interval of the MCF, the items drawn with
@@ -1060,6 +1065,13 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- The joint model's likelihood-ratio bounds place each item's nodes at
+  every point of the search, not once at the estimate: the held nodes
+  were accurate near the estimate only, and a spread's interval reaching
+  toward 0 was wrong (on 150 items, a deviance of 387 at a spread of
+  1e-5 where the integral's is 3.2, so a lower end of 0 where it is
+  4.9e-5). Away from an edge the ends move by under 1e-7 relative; each
+  bound takes about five times as long (#1772).
 - A bootstrap bound of a fit with an estimated offset warns, once, that
   the case bootstrap is inconsistent at a threshold (Bickel and Freedman,
   1981, §6), with how many refits put the offset beyond the data's first

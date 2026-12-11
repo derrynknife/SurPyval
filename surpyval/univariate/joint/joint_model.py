@@ -933,35 +933,30 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         # The kept region and refits hold closures over the data; they
         # are rebuilt where asked for.
         state = dict(self.__dict__)
-        for name in ("_lr_region", "_refit_bounds"):
+        for name in ("_lr_region", "_lr_models", "_refit_bounds"):
             state.pop(name, None)
         return state
 
     def __setstate__(self, state: dict) -> None:
         self.__dict__.update(state)
 
-    def _bound_method(self, name: str, method: Any, held: list) -> str:
+    def _bound_method(self, name: str, method: Any) -> str:
         """``method`` checked for the bound method ``name``: the Wald,
         likelihood-ratio, bootstrap and BCa bounds of a fit; the Wald
         alone without its data. The likelihood ratio is refused for a
-        two-stage fit, and where ``held`` names parameters the bound
-        needs that the fit holds on the edge of their range."""
+        two-stage fit."""
         from surpyval.univariate.regression._inference import (
             offered_without_data,
         )
 
-        from ._bounds import LR_USE, TWO_STAGE_USE, TWO_STAGE_WHY, edge_why
+        from ._bounds import TWO_STAGE_USE, TWO_STAGE_WHY
 
         offered, reasons = offered_without_data(
             self, name, self._BOUND_METHODS
         )
-        if "lr" in offered and (self.how == "two-stage" or held):
+        if "lr" in offered and self.how == "two-stage":
             offered = tuple(k for k in offered if k != "lr")
-            reasons["lr"] = (
-                (TWO_STAGE_WHY, TWO_STAGE_USE)
-                if self.how == "two-stage"
-                else (edge_why(held), LR_USE)
-            )
+            reasons["lr"] = (TWO_STAGE_WHY, TWO_STAGE_USE)
         return check_bound_method(self, name, method, offered, **reasons)
 
     @property
@@ -1085,26 +1080,36 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
 
     @property
     def _layout(self) -> Layout:
+        return self._sub_layout(tuple(self.spreads_at_zero), self._pair())
+
+    def _pair(self) -> tuple | None:
+        """The fit's varying parameter held as a multiple of another,
+        ``(k, j, sign)``, or ``None``."""
+        if self._proportional is None:
+            return None
+        k, j = self._proportional
+        params = np.asarray(self.params, dtype=float)
+        corr = params[
+            list(self.parameter_names).index(self.perfect_correlations[0])
+        ]
+        return (k, j, float(np.sign(corr)))
+
+    def _sub_layout(self, held: tuple, pair: tuple | None) -> Layout:
+        """The layout of the model with the varying parameters ``held``
+        common to all items (a spread of 0) and, with ``pair`` ``(k, j,
+        sign)``, ``k`` a multiple of ``j`` (a correlation of ``sign``):
+        the model on those edges (#1746)."""
         names = list(self.path_model.parameter_names)
         kept = [self.feature_names[k] for k in self._kept]
         shifts, hazard = self._covariate_parts()
-        varying = self._varying_fitted
+        varying = [v for v in self.varying if v not in held]
         loaded = None
-        if self._proportional is not None:
+        if pair is not None:
             # one varying parameter a multiple of another
-            k, j = self._proportional
+            k, j, sign = pair
             full = list(varying)
             varying = [v for v in full if v != k]
-            params = np.asarray(self.params, dtype=float)
-            corr = params[
-                list(self.parameter_names).index(self.perfect_correlations[0])
-            ]
-            loaded = (
-                names.index(k),
-                varying.index(j),
-                full.index(k),
-                float(np.sign(corr)),
-            )
+            loaded = (names.index(k), varying.index(j), full.index(k), sign)
         return Layout(
             len(names),
             len(kept),
@@ -1164,10 +1169,13 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             )
         )
 
-    def _likelihood_model(self) -> Model:
+    def _likelihood_model(self, layout: Layout | None = None) -> Model:
+        """The likelihood's model: the fit's, or that of another
+        ``layout`` of the same path and survival (:meth:`_sub_layout`)."""
+        layout = self._layout if layout is None else layout
         if self.markers is not None:
             return Model(
-                self._layout,
+                layout,
                 MarkerPaths(
                     self.path_model,
                     tuple(self.link),
@@ -1179,7 +1187,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                 self.integration,
             )
         return Model(
-            self._layout,
+            layout,
             PathFunction(
                 self.path_model, tuple(self.link), self.lag, self.weight
             ),
@@ -1187,13 +1195,72 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             self.integration,
         )
 
+    def _edges_at(self, theta: npt.NDArray) -> tuple:
+        """What of the spread is on an edge at the reported parameters
+        ``theta``: ``(held, pair)``, the varying parameters with a spread
+        of 0, and ``(k, j, sign)`` where a correlation is ``sign`` (+-1),
+        ``k`` (the later) a multiple of ``j``; there the model is the one
+        on those edges (#1746)."""
+        names = list(self.parameter_names)
+        varying = list(self.varying)
+        held = tuple(
+            v
+            for v in varying
+            if f"sd_{v}" in names and theta[names.index(f"sd_{v}")] == 0
+        )
+        pair = None
+        for k, name in enumerate(names):
+            if name.startswith("corr_") and abs(theta[k]) == 1:
+                a, b = sorted(_pair(name, varying), key=varying.index)
+                if a not in held and b not in held:
+                    pair = (b, a, float(np.sign(theta[k])))
+                    break
+        return held, pair
+
+    def _model_and_theta(self, at: npt.NDArray | None) -> tuple:
+        """The likelihood's model and internal parameters: the fit's, or,
+        at the reported parameters ``at`` (all of them), the model there
+        (:meth:`_model_at`)."""
+        if at is None:
+            return self._likelihood_model(), self._theta()
+        model, mask = self._model_at(at)
+        with np.errstate(all="ignore"):
+            theta = internal_theta(
+                np.asarray(at, dtype=float)[mask], model.layout, self._refs
+            )
+        return model, theta
+
+    def _model_at(self, theta: npt.NDArray) -> tuple:
+        """``(model, mask)``: the likelihood's model at the reported
+        parameters ``theta`` (the whole model, or the one on the edges
+        it is on, :meth:`_edges_at`) and the entries of ``theta`` it
+        takes; kept by edge (not pickled)."""
+        held, pair = self._edges_at(theta)
+        key = (held, pair)
+        kept = self.__dict__.setdefault("_lr_models", {})
+        if key not in kept:
+            kept[key] = (
+                self._likelihood_model(self._sub_layout(held, pair)),
+                self._estimated_of(held, None if pair is None else pair[0]),
+            )
+        return kept[key]
+
     @property
     def _estimated(self) -> npt.NDArray:
         """The entries of ``params`` that are estimated (not aliased,
         and not the spread of a parameter held at 0,
         :attr:`spreads_at_zero`)."""
+        pair = self._pair()
+        return self._estimated_of(
+            tuple(self.spreads_at_zero), None if pair is None else pair[0]
+        )
+
+    def _estimated_of(self, held: tuple, multiple: str | None) -> npt.NDArray:
+        """The entries of ``params`` of the model with the varying
+        parameters ``held`` at a spread of 0 and ``multiple`` a multiple
+        of another (:meth:`_sub_layout`): not aliased, not those spreads,
+        nor the correlations they fix."""
         out = ~np.isnan(np.asarray(self.params, dtype=float))
-        held = set(self.spreads_at_zero)
         if held:
             varying = list(self.varying)
             label = block_labels(self.random_effects_structure, varying)
@@ -1201,17 +1268,16 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                 f"corr_{a}_{b}"
                 for i, a in enumerate(varying)
                 for j, b in enumerate(varying)
-                if j > i and label[i] == label[j] and {a, b} & held
+                if j > i and label[i] == label[j] and {a, b} & set(held)
             }
             for k, name in enumerate(self.parameter_names):
                 if name in dropped:
                     out[k] = False
-        if self._proportional is not None:
+        if multiple is not None:
             # the held parameter's correlations: +-1 with the one it is a
             # multiple of, and those with the others follow from its
-            held_k = self._proportional[0]
             for k, name in enumerate(self.parameter_names):
-                if name.startswith("corr_") and held_k in _pair(
+                if name.startswith("corr_") and multiple in _pair(
                     name, list(self.varying)
                 ):
                     out[k] = False
@@ -2004,18 +2070,18 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         - ``method="lr"``: the profile-likelihood interval, the values
           whose profile deviance (every other parameter refitted) is at
           most the :math:`\\chi^2_1` critical value (Cox and Hinkley
-          1974, section 9.3). Each item's integral over its path is by the
-          adaptive nodes placed at the estimate and held there, the
-          pseudo-adaptive rule of Rizopoulos (2012, *Computational
-          Statistics and Data Analysis* 56, 491-501), accurate near the
-          estimate, where the interval is; the Wald bound's covariance is
-          that likelihood's. Refused for a two-stage fit, which has no
-          likelihood of the whole model, and for a parameter the fit
-          holds a parameter on the edge of its range
-          (:attr:`spreads_at_zero`, :attr:`perfect_correlations`): that
-          parameter's interval would be the chi-bar-squared one of Self
-          and Liang (1987), and the others' profiles would range over it
-          off the edge, where the fit's nodes are not placed.
+          1974, section 9.3). Each item's integral is by adaptive nodes
+          placed at each point of the search (the integrated likelihood
+          itself, accurate on and off an edge of the spread; #1772). On a
+          fit that holds a parameter on the edge of its range
+          (:attr:`spreads_at_zero`, :attr:`perfect_correlations`) every
+          parameter is free in its range, and the edge parameter's own
+          interval inverts the likelihood-ratio test of Self and Liang
+          (1987; Stram and Lee 1994): its end is the edge where the
+          deviance there is at most the :math:`\\chi^2_1` critical value
+          (and the edge is in the set where it is at most the critical
+          value at twice ``alpha_ci``). Refused for a two-stage fit,
+          which has no likelihood of the whole model.
         - ``method="bootstrap"`` and ``"bca"``: the percentile and BCa
           intervals of the case bootstrap of the items (``n_boot`` refits,
           seeded by ``random_state``): each item drawn with all its
@@ -2072,16 +2138,16 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         >>> bool(lo < model.params[-1] < hi)
         True
         """
-        from ._bounds import boot_param_cb, held_on_edge, lr_param_cb
+        from ._bounds import boot_param_cb, lr_param_cb
 
         names = list(self.parameter_names)
         if name not in names:
             raise ValueError(
                 f"Unknown parameter {name!r}; 'name' is one of {names}."
             )
-        # a profile with a parameter held on its edge is that of the model
-        # on the edge: refused for every parameter
-        method = self._bound_method("param_cb", method, held_on_edge(self))
+        # on a fit held on an edge too: the region is the whole model's,
+        # its nodes placed at each point (#1746)
+        method = self._bound_method("param_cb", method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         if method == "lr":
@@ -2790,7 +2856,12 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         return DynamicPrediction(self, Z, markers, given)
 
     def _log_sf_function(
-        self, x: npt.NDArray, Z: Any, markers: Any, given: Any
+        self,
+        x: npt.NDArray,
+        Z: Any,
+        markers: Any,
+        given: Any,
+        at: npt.NDArray | None = None,
     ) -> Any:
         """``(f, after, missing)``: ``f(params)``, the log of the item's
         survival to each age of ``x`` after ``given`` (``u``), as a
@@ -2811,8 +2882,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         times = np.concatenate([[u], x[after]])
         M = times.size
         many = self._item_arrays(times, zc, ages, values)
-        model = self._likelihood_model()
-        theta = self._theta()
+        model, theta = self._model_and_theta(at)
         mode, root = continued_modes(
             theta, model.layout, model.path, many, times, model.centre
         )
@@ -2849,7 +2919,12 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         return names.index(str(mode))
 
     def _log_cif_function(
-        self, x: npt.NDArray, Z: Any, markers: Any, given: Any
+        self,
+        x: npt.NDArray,
+        Z: Any,
+        markers: Any,
+        given: Any,
+        at: npt.NDArray | None = None,
     ) -> tuple:
         """``(f, after, missing)``: ``f(params)``, the log of the item's
         chance of failing by each mode by each age of ``x`` after
@@ -2875,7 +2950,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         ``1 - sf(x)`` whatever the rule's error, which moves only the
         split between them. The nodes are held at the fitted parameters
         while differentiating."""
-        f_sf, after, missing = self._log_sf_function(x, Z, markers, given)
+        f_sf, after, missing = self._log_sf_function(x, Z, markers, given, at)
         if missing:
             return None, after, True
         n_modes = len(self.causes or [])
@@ -2886,8 +2961,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         zc = (z[kept] - self._zbar).reshape(1, -1)
         xs = np.asarray(x, dtype=float)[after]
         n = xs.size
-        model = self._likelihood_model()
-        theta = self._theta()
+        model, theta = self._model_and_theta(at)
         at_u = self._item_arrays(np.array([u]), zc, ages, values)
         mode, root = continued_modes(
             theta, model.layout, model.path, at_u, np.array([u]), model.centre
@@ -3201,9 +3275,8 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             chance) over the parameters whose deviance is at most the
             :math:`\\chi^2_1` critical value (Cox and Hinkley 1974, section
             9.3; Meeker and Escobar 1998, section 8.3.2), by the likelihood
-            of :meth:`param_cb`'s ``'lr'`` (the adaptive nodes held at the
-            estimate, Rizopoulos 2012); refused for a two-stage fit and for
-            a fit that holds a parameter on the edge of its range.
+            of :meth:`param_cb`'s ``'lr'`` (each item's nodes placed at
+            each point of the search); refused for a two-stage fit.
             ``'bootstrap'`` and ``'bca'`` are the percentile and BCa
             intervals of each refit's own prediction for the item over the
             case bootstrap of the items (``n_boot`` refits, seeded by
@@ -3235,9 +3308,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         >>> model.cb([20, 60], markers={0: 2.0}, given=40).shape
         (2, 2)
         """
-        from ._bounds import held_on_edge
-
-        method = self._bound_method("cb", method, held_on_edge(self))
+        method = self._bound_method("cb", method)
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
@@ -3382,16 +3453,21 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         hazard of what ``on`` asks for (:func:`._bounds.lr_cb`)."""
         from ._bounds import lr_cb
 
-        if on == "cif":
-            g, after, missing = self._log_cif_function(x, Z, markers, given)
+        # The function of the reported parameters is the item's
+        # prediction by the model at them, its nodes placed there (fully
+        # adaptive, as the region's likelihood: #1746).
+        build = (
+            self._log_cif_function if on == "cif" else self._log_sf_function
+        )
+        _, after, missing = build(x, Z, markers, given)
 
-            def f(params: Any) -> Any:
-                return g(params)[k]
+        def f(theta: Any) -> Any:
+            theta = np.asarray(theta, dtype=float)
+            g, _, _ = build(x, Z, markers, given, theta)
+            value = g(theta[self._model_at(theta)[1]])
+            return value[k] if on == "cif" else value
 
-            fill = 0.0
-        else:
-            f, after, missing = self._log_sf_function(x, Z, markers, given)
-            fill = 0.0 if on in ("ff", "F") else 1.0
+        fill = 0.0 if on in ("cif", "ff", "F") else 1.0
         width = 2 if bound == "two-sided" else 1
         out = np.full(x.shape + (width,), fill)
         out[np.isnan(x)] = np.nan
