@@ -1196,6 +1196,18 @@ _NEEDS_DATA = (
 )
 
 
+def _data_bounds(offered: tuple[str, ...]) -> str:
+    """ "The likelihood-ratio and bootstrap bounds are computed from the
+    data", naming only the kinds the bound has (``offered``)."""
+    names = {"lr": "likelihood-ratio", "bootstrap": "bootstrap"}
+    kinds = [names[k] for k in ("lr", "bootstrap") if k in offered]
+    if not kinds:
+        return "Its other bounds are computed from the data"
+    if len(kinds) == 1:
+        return f"Its {kinds[0]} bound is computed from the data"
+    return f"Its {kinds[0]} and {kinds[1]} bounds are computed from the data"
+
+
 def offered_without_data(
     owner: Any, name: str, offered: tuple[str, ...]
 ) -> tuple[tuple[str, ...], dict]:
@@ -1227,23 +1239,20 @@ def offered_without_data(
         try:
             owner.covariance()
         except ValueError as error:
-            why = str(error).rstrip(".")
             raise ValueError(
-                f"{bound_owner(owner)}.{name} has no bound here: "
-                f"{why[:1].lower() + why[1:]}; and the likelihood-ratio and "
-                "bootstrap bounds are computed from the data, which a model "
-                "restored from a dict, or built with with_params, does not "
-                "keep. Refit the model to its data for them."
+                f"{bound_owner(owner)}.{name} has no bound here. "
+                f"{str(error).rstrip('.')}. {_data_bounds(offered)}, which "
+                "a model restored from a dict, or built with with_params, "
+                "does not keep: refit the model to its data."
             ) from None
     wald_problem = getattr(owner, "_wald_problem", None)
     why_not_wald = wald_problem() if callable(wald_problem) else None
     if why_not_wald is not None:
         raise ValueError(
             f"{bound_owner(owner)}.{name} has no bound here: its Wald bound "
-            f"is refused ({why_not_wald}), and the likelihood-ratio and "
-            "bootstrap bounds are computed from the data, which a model "
-            "restored from a dict does not keep. Refit the model to its "
-            "data for them."
+            f"is refused ({why_not_wald}). {_data_bounds(offered)}, which a "
+            "model restored from a dict does not keep: refit the model to "
+            "its data."
         )
     use = "method='wald' (the default), from the stored covariance"
     reasons: dict = {

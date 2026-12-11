@@ -728,14 +728,16 @@ v0.33 (unreleased)
 
 **Fixed.**
 
-- A restored ``IntervalCoxPH``, ``ProportionalOdds`` or parametric
-  frailty model lists only ``method='wald'``, which it runs from its
-  stored covariance, and refuses the likelihood-ratio and bootstrap bounds
-  for want of the data; built with ``with_params`` (no covariance either),
-  it refuses every bound, saying why. A bound such a model has not even
-  when fitted (the proportional odds and frailty bootstrap) keeps its own
-  reason. No call that ran is refused, or the reverse: only the listing
-  and the wording change (follow-up to #1693).
+- A restored ``IntervalCoxPH``, ``ProportionalOdds``, parametric frailty
+  or interval-data ``CoxPH`` (``CoxNPMLE``) model lists only
+  ``method='wald'``, which it runs from its stored covariance, and refuses
+  the likelihood-ratio and bootstrap bounds for want of the data. One with
+  no covariance either (built with ``with_params``, or restored from a fit
+  that had none) refuses every bound, saying why and naming only the
+  bounds the model has; a bound it lacks even when fitted (the
+  proportional odds and frailty bootstrap) keeps its own reason. No call
+  that ran is refused, or the reverse: only the listing and the wording
+  change (follow-up to #1693).
 - Bound refusals of models without their data, and of seven more
   regressions, say what the user called and what can run (#1693). The
   parametric frailty (``WeibullFrailty``, ``Frailty(Weibull,
