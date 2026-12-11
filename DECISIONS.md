@@ -23,6 +23,12 @@ Design decisions made while working on the open issues, with the reason for each
 | The bootstrap refits keep the fit's intervals (`ExcessHazard`) and knots and scale (`RoystonParmar`), rather than placing them again on each resample. | proposed | The parameters are each interval's rate and each knot's spline coefficient: placed again, a refit's `rate_0` or `gamma_1` would be another quantity. The curves would allow either; one rule for both. | done |
 | Both models keep their data (`_data`; not in `to_dict`), and `ExcessHazard.fit` runs its fit through `_fit_checked`, which a refit calls on a resample (a pure split of `fit`). LR and bootstrap refuse a model without data, and an `ExcessHazard` fit with no finite maximum, saying what to do. | proposed | A refit needs the data; the split leaves `fit` as it was (its doctests unchanged). | done |
 
+### A profile search that meets a zero likelihood (11 Dec 2026, #1697)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where a profile's L-BFGS-B search over the other parameters meets a point where the likelihood is 0 (an infinite objective), a Nelder-Mead search, within the same bounds, goes on from where it stopped, and is kept where it is lower (`_profile_neg_ll`). | Claude (proposed) | A gradient search cannot step past an infinite objective: its line search stops where it was. An ARI fit with `rho` at 1: at `alpha` 0.9732 the profile's minimum is at `rho` 1, `beta` 1.4522, deviance 0.783 (L-BFGS-B on the natural scale from 30 starts); the search's first step in `log beta` (unscaled, with no Wald standard error at an edge fit) fell where the likelihood is 0, and it read 3.84 where it began. The 95% lower bound on `alpha` was 0.9732; it is 0.63493, the first crossing. The derivative-free search only rejects such points. It runs only where a zero was met. | done |
+
 ### The likelihood-ratio cost test holds work, not seconds (11 Dec 2026, #1701)
 
 | Decision | By | Reason | Status |
