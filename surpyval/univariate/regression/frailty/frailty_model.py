@@ -783,6 +783,15 @@ class FrailtyModel(_SharedFrailty):
     array([0.7226, 0.2821])
     """
 
+    @property
+    def _bound_label(self) -> str:
+        """The name a refusal of a bound gives this model: the fitter
+        that returns it, ``<distribution>Frailty`` (``WeibullFrailty``;
+        #1693), as ``FrailtyFitter.create`` names it."""
+        dist = getattr(self, "dist", None)
+        name = getattr(dist, "name", None)
+        return f"{name}Frailty" if isinstance(name, str) else "FrailtyModel"
+
     #: The rows fitted, ``{"x", "c", "w", "Z", "inv"}`` (``Z`` the columns
     #: whose coefficients were estimated, ``inv`` each row's group), for
     #: ``param_cb(method="lr")``; not saved by :meth:`to_dict`.

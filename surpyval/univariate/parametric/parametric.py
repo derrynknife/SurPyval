@@ -227,6 +227,11 @@ _QUANTILE_BLOCK = 2**10 - 1
 #: The bound methods that take ``method="pivotal"`` on a fit that has
 #: it (:meth:`Parametric._offers_pivotal`).
 _PIVOTAL_BOUNDS = ("param_cb", "cb", "quantile_cb")
+# How a model without its data came to be, in a refusal.
+_WITHOUT_DATA = (
+    "was built from parameters, or restored from a dict saved without its "
+    "data"
+)
 # Why a probability-plotting fit has no Wald bound.
 _MPP_NO_COVARIANCE = (
     "a probability-plotting fit (how='MPP') carries no parameter covariance"
@@ -2092,7 +2097,7 @@ class Parametric(
         asked = method
         if method is None:
             method = "wald"
-        if asked is None and self.method == "MPP":
+        if asked is None and self.method == "MPP" and self.data is not None:
             # (the default, method='wald', is the bound refused)
             use = _use_methods(self._mpp_offered("param_cb"))
             raise ValueError(
@@ -5024,6 +5029,8 @@ class Parametric(
         bound method ``name``."""
         from . import _exact
 
+        if self.data is None:
+            return self._bound_kind_without_data(name, method, bootstrap)
         if self.method == "MPP" and bootstrap:
             # A probability-plotting fit has the bootstrap's bounds and,
             # where it applies, the pivotal one: not the Wald or the
@@ -5071,6 +5078,40 @@ class Parametric(
             exact = (why, "a maximum-likelihood fit to the data, fit(x)")
         return check_bound_method(
             str(self.dist.name), name, method, offered, exact=exact
+        )
+
+    def _bound_kind_without_data(
+        self, name: str, method: Any, bootstrap: bool
+    ) -> str:
+        """:meth:`_bound_kind` for a model without its data (built from
+        parameters, or restored from a dict saved without them): the Wald
+        bound, where it carries a covariance, is the only one it can
+        compute; every other kind is refused by name, and with no
+        covariance every call is (#1693)."""
+        what = f"{self.dist.name}.{name}"
+        if not self._has_core_covariance():
+            raise ValueError(
+                f"{what} has no bound here: this model {_WITHOUT_DATA} and "
+                "carries no parameter covariance, so neither the Wald bound "
+                "nor any bound computed from the data is available. Fit it "
+                f"to the data, {self.dist.name}.fit(x), or save a fitted "
+                "model with to_dict(with_data=True)."
+            )
+        use = "method='wald' (the default), from the stored covariance"
+        why = f"it is computed from the data, and this model {_WITHOUT_DATA}"
+        return check_bound_method(
+            str(self.dist.name),
+            name,
+            method,
+            ("wald",),
+            lr=(why, use),
+            bootstrap=(why, use),
+            exact=(why, use),
+            bca=(
+                f"method='bca' resamples the data, and this model "
+                f"{_WITHOUT_DATA}",
+                use,
+            ),
         )
 
     def _quantile_cb_exact(
@@ -5132,7 +5173,7 @@ class Parametric(
         are the bound, so asking ``cb`` for one is a misunderstanding the
         bare "Only MLE" message does not clear up."""
         message = "Only MLE has confidence bounds"
-        if self.method == "MPP":
+        if self.method == "MPP" and self.data is not None:
             message += (
                 ", except the pivotal bounds of a probability-plotting fit: "
                 "cb, quantile_cb and param_cb with method='pivotal' (for "
@@ -5142,6 +5183,12 @@ class Parametric(
             )
         if self._weibayes_alpha_ci is not None:
             message += ": " + self._weibayes_note()
+        elif self.data is None:
+            message += (
+                f"; this model {_WITHOUT_DATA}. Fit it to the data, "
+                f"{self.dist.name}.fit(x), or save a fitted model with "
+                "to_dict(with_data=True)"
+            )
         return ValueError(message)
 
     def _no_covariance_error(self) -> ValueError:

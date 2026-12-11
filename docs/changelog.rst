@@ -663,6 +663,19 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- Bound refusals of models without their data, and of seven more
+  regressions, say what the user called and what can run (#1693). The
+  ``WeibullFrailty``-type, ``CoxFrailty``, ``BuckleyJames``, ``RankAFT``,
+  ``QuantileRegression``, ``ProportionalOdds`` and ``IntervalCoxPH``
+  refusals name the fitter, not the model class. A parametric model or
+  regression restored from a dict without its data offers only
+  ``method='wald'``, from the stored covariance, and refuses ``'lr'``,
+  the bootstrap and ``'exact'`` saying they need the data; one with no
+  covariance either (built from parameters, or a probability-plotting fit
+  restored) refuses every bound, naming ``fit`` and
+  ``to_dict(with_data=True)``. ``WeibullMixtureCure.with_params(...)
+  .param_cb(method='wald')`` refuses that way, where it raised an
+  ``AttributeError``.
 - Three bound refusals now say what the user called and why (#1657). A
   parametric regression's refusal names its fitter (``WeibullPH.param_cb
   has no exact bound``), not ``ParametricRegressionModel``, also after
