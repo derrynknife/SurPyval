@@ -249,10 +249,11 @@ class NonParametric(
     # The sample size of ``band`` as ``to_dict`` stored it ("band_n"), for
     # a model restored without its data; see ``_band_sample_size``.
     _band_n: float | None = None
-    # The number of a Turnbull fit's interval- or left-censored rows as
-    # ``to_dict`` stored it ("interval_or_left_rows"), for a model restored
-    # without its data: its bands refuse where it is not 0 (#1682).
-    _interval_rows: int | None = None
+    # A Turnbull fit's interval- or left-censored and right-truncated
+    # units as ``to_dict`` stored them ("interval_or_left_units",
+    # "right_truncated_units"), for a model restored without its data: its
+    # bands refuse where either is not 0 (#1682).
+    _band_excluded: tuple[int, int] | None = None
     # The printout's "Data" line of a model restored without its data
     # (#508).
     _data_summary: str | None = None
@@ -2733,8 +2734,9 @@ class NonParametric(
             :meth:`band` (``"band_n"``, the number of items fitted) where
             it is not the largest risk set, as with left truncated data.
             Either makes the dictionary schema 2. A Turnbull model stores
-            the number of its interval- or left-censored rows
-            (``"interval_or_left_rows"``), so a model restored without its
+            its numbers of interval- or left-censored and of
+            right-truncated units (``"interval_or_left_units"``,
+            ``"right_truncated_units"``), so a model restored without its
             data refuses :meth:`band` as the original does. It is strict
             JSON: the non-finite values (``H`` after the last death, an
             undefined Greenwood term, untruncated bounds in the data) are
@@ -2780,12 +2782,14 @@ class NonParametric(
             if not np.isclose(band_n, np.max(self.r), rtol=1e-9, atol=0):
                 out["band_n"] = band_n
 
-        # A Turnbull fit's interval- or left-censored rows, counted, so a
-        # model restored without its data refuses the bands as the
-        # original does (#1682). A reader without it offers them.
-        rows = self._interval_or_left_rows()
-        if self.model == "Turnbull" and rows is not None:
-            out["interval_or_left_rows"] = rows
+        # A Turnbull fit's interval- or left-censored and right-truncated
+        # units, counted, so a model restored without its data refuses the
+        # bands as the original does (#1682). A reader without them offers
+        # the bands, as it did: the schema is not raised.
+        counts = self._band_excluded_units()
+        if self.model == "Turnbull" and counts is not None:
+            out["interval_or_left_units"] = counts[0]
+            out["right_truncated_units"] = counts[1]
 
         if with_data and getattr(self, "data", None) is not None:
             data_dict: dict[str, Any] = {}
@@ -2877,18 +2881,21 @@ class NonParametric(
                     "{!r}.".format(band_n)
                 )
             out._band_n = float(band_n)
-        rows = model_dict.get("interval_or_left_rows")
-        if rows is not None:
-            if (
-                isinstance(rows, bool)
-                or not isinstance(rows, numbers.Integral)
-                or rows < 0
+        counts: list[Any] = []
+        for key in ("interval_or_left_units", "right_truncated_units"):
+            value = model_dict.get(key)
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, numbers.Integral)
+                or value < 0
             ):
                 raise ValueError(
-                    "The serialised 'interval_or_left_rows' must be a whole "
-                    "number of at least 0; got {!r}.".format(rows)
+                    "The serialised {!r} must be a whole number of at least "
+                    "0; got {!r}.".format(key, value)
                 )
-            out._interval_rows = int(rows)
+            counts.append(value)
+        if None not in counts:
+            out._band_excluded = (int(counts[0]), int(counts[1]))
         out._data_summary = model_dict.get("data_summary")
         if model_dict.get("weighted") is True:
             out.weighted = True

@@ -399,20 +399,24 @@ v0.33 (unreleased)
 
 **Changed.**
 
-- **A Turnbull estimate's bands refuse interval- and left-censored
-  data** (#1682). ``band(method='hall-wellner' | 'nair' |
-  'equal-precision')`` on a Turnbull fit whose data have any interval- or
-  left-censored rows raises a ``ValueError`` (with the count of such
-  rows): the bands rest on the Kaplan-Meier process's Brownian-bridge
-  limit, and with such rows the NPMLE converges at ``n^(1/3)`` to a
-  non-Gaussian limit (Groeneboom and Wellner, 1992). It points to the
-  pointwise ``cb``. On exact and right-censored data, where the Turnbull
-  estimate is the Kaplan-Meier, the bands are as before. A Turnbull
-  ``to_dict`` stores the count of such rows (``"interval_or_left_rows"``),
-  so a model restored without its data does the same; one restored from
-  a dictionary written before cannot tell, and refuses, saying to save
-  the fitted model again. Before, these bands were built, with a
-  caveat in the docstring. The bootstrap band was already refused.
+- **A Turnbull estimate's bands refuse interval- and left-censored,
+  and right-truncated, data** (#1682). ``band(method='hall-wellner' |
+  'nair' | 'equal-precision')`` on a Turnbull fit whose data have any
+  interval- or left-censored units raises a ``ValueError`` with their
+  count: the bands rest on the Kaplan-Meier process's Brownian-bridge
+  limit, and with such units the NPMLE converges at ``n^(1/3)`` to a
+  non-Gaussian limit (Groeneboom and Wellner, 1992). So does one of
+  right-truncated data (``tr``), where the Turnbull estimate is not the
+  Kaplan-Meier (which refuses such data). Each points to the pointwise
+  ``cb``. On exact and right-censored data, left truncated or not, the
+  bands are as before (with ``turnbull_estimator='Kaplan-Meier'`` they
+  are the Kaplan-Meier's). A Turnbull ``to_dict`` stores the two counts
+  (``"interval_or_left_units"``, ``"right_truncated_units"``), so a model
+  restored without its data does the same; one restored from a
+  dictionary written before cannot tell, and refuses, saying to refit and
+  save it again. Before, these bands were built, with a caveat in the
+  docstring. The bootstrap band was already refused; its message now
+  also names Kaplan-Meier's bootstrap band for right-censored data.
 - The likelihood-ratio interval on a parameter (``param_cb(...,
   method="lr")``) is found by one search for every model: the profile
   deviance walked out from the estimate to its first crossing of the

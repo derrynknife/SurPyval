@@ -1167,7 +1167,9 @@ def test_one_sided_bootstrap_band_on_ff_and_Hf_is_the_other_sf_side(
 def test_turnbull_band_refuses_interval_and_left_censored_rows(method, bound):
     interval = fit_turnbull_quietly(**TURNBULL_MIXED_CENSORING)
     left = fit_turnbull_quietly(x=[1.0, 2, 3, 4, 5, 6], c=[0, -1, 0, 1, 0, 0])
-    for model, bad in ((interval, "(5 such rows)"), (left, "(1 such rows)")):
+    # Units, each row's n: the fixture's 4 interval-censored rows hold 5
+    # units and its left-censored row 1.
+    for model, bad in ((interval, "(6 units)"), (left, "(1 unit)")):
         with pytest.raises(ValueError) as error:
             model.band(method=method, bound=bound)
         message = str(error.value)
@@ -1175,28 +1177,58 @@ def test_turnbull_band_refuses_interval_and_left_censored_rows(method, bound):
             assert part in message
 
 
+def test_turnbull_band_refuses_right_truncated_data():
+    # With right truncation the Turnbull estimate is not the Kaplan-Meier
+    # (which refuses tr), so no Brownian-bridge band is established.
+    model = fit_turnbull_quietly(
+        x=[1.0, 2, 3, 4, 5, 6], c=[0, 1, 0, 0, 1, 0], tr=[10, 10, 10, 8, 10, 7]
+    )
+    for method in ("hall-wellner", "nair"):
+        with pytest.raises(
+            ValueError, match=r"\(6 units with a finite.*cb\(x\)"
+        ):
+            model.band(method=method)
+
+
 def test_turnbull_band_after_a_round_trip_without_its_data():
-    # to_dict stores the count of interval- or left-censored rows, so a
-    # model restored without its data refuses as the original does, and
-    # keeps the band where it is 0 (principle 20). A dictionary written
-    # before the count was stored cannot tell, and refuses naming the fix.
+    # to_dict stores the counts of interval- or left-censored and of
+    # right-truncated units, so a model restored without its data refuses
+    # as the original does, and keeps the band where both are 0
+    # (principle 20). A dictionary written before the counts were stored
+    # cannot tell, and refuses naming the fix.
     right = fit_turnbull_quietly(x=[1.0, 2, 3, 4], c=[0, 1, 0, 0])
     interval = fit_turnbull_quietly(**TURNBULL_MIXED_CENSORING)
     d = right.to_dict()
-    assert d["interval_or_left_rows"] == 0
+    assert (d["interval_or_left_units"], d["right_truncated_units"]) == (0, 0)
     restored = NonParametric.from_dict(json.loads(json.dumps(d)))
     np.testing.assert_array_equal(restored.band(), right.band())
     d = interval.to_dict()
-    assert d["interval_or_left_rows"] == 5
-    with pytest.raises(ValueError, match=r"\(5 such rows\).*cb\(x\)"):
+    assert d["interval_or_left_units"] == 6
+    with pytest.raises(ValueError, match=r"\(6 units\).*cb\(x\)"):
         NonParametric.from_dict(d).band()
     d = right.to_dict()
-    del d["interval_or_left_rows"]
-    with pytest.raises(ValueError, match=r"cannot tell.*to_dict\(\)"):
+    del d["interval_or_left_units"]
+    with pytest.raises(ValueError, match=r"cannot tell.*save it again"):
         NonParametric.from_dict(d).band()
-    d["interval_or_left_rows"] = -1
-    with pytest.raises(ValueError, match="interval_or_left_rows"):
+    d["interval_or_left_units"] = -1
+    with pytest.raises(ValueError, match="interval_or_left_units"):
         NonParametric.from_dict(d)
+
+
+def test_left_truncated_turnbull_band_is_the_kaplan_meier_band():
+    # Left truncation alone keeps Turnbull the Kaplan-Meier, and the band.
+    x = np.array([4.0, 7, 9, 13, 16, 21, 28, 33, 41, 50])
+    c = np.array([0, 0, 1, 0, 0, 1, 0, 1, 0, 0])
+    tl = np.array([0.0, 2, 0, 5, 0, 10, 0, 0, 20, 0])
+    km = KaplanMeier.fit(x, c=c, tl=tl)
+    turnbull = sp.Turnbull.fit(
+        x, c=c, tl=tl, turnbull_estimator="Kaplan-Meier", tol=1e-13
+    )
+    for method in ("hall-wellner", "nair"):
+        want = km.band(km.x, method=method)
+        got = turnbull.band(km.x, method=method)
+        np.testing.assert_array_equal(np.isnan(got), np.isnan(want))
+        np.testing.assert_allclose(got, want, rtol=0, atol=1e-12)
 
 
 @pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
