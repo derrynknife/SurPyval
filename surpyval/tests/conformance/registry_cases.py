@@ -5406,7 +5406,11 @@ def _nonparametric_bounds(case):
                     label=f"cb[{bound_type},{interp}]",
                 )
             )
-        for method in ("hall-wellner", "nair"):
+        # A Turnbull estimate of this case's interval- and left-censored
+        # rows refuses every band (#1682), so declares none.
+        for method in (
+            ("hall-wellner", "nair") if case.name != "Turnbull" else ()
+        ):
             out.append(
                 Bound(
                     "band",
@@ -5456,8 +5460,8 @@ def _nonparametric_bounds(case):
                     label=f"cb[{bound_type},{interp}]",
                 )
             )
-    # The band's default scale (#390).
-    for method in ("hall-wellner", "nair"):
+    # The band's default scale (#390); none for Turnbull (#1682).
+    for method in ("hall-wellner", "nair") if case.name != "Turnbull" else ():
         out.append(
             Bound(
                 "band",
@@ -5550,6 +5554,31 @@ def _nonparametric_bounds(case):
                 wald=False,
                 nan_ok=True,
                 label="median_cb[lr]",
+            )
+        )
+    if case.name == "KaplanMeier":
+        # The empirical likelihood of the (restricted) mean (#1649), the
+        # Kaplan-Meier's alone; the others refuse it, naming the Wald.
+        out.append(
+            Bound(
+                "mean_cb",
+                kind="summary",
+                sides=False,
+                query=((),),
+                kwargs={"method": "lr"},
+                wald=False,
+                label="mean_cb[lr]",
+            )
+        )
+        out.append(
+            Bound(
+                "rmst",
+                kind="summary",
+                sides=False,
+                query=((6.0,), (12.0,)),
+                kwargs={"method": "lr"},
+                wald=False,
+                label="rmst[lr]",
             )
         )
     return tuple(out)
@@ -5818,20 +5847,32 @@ _HPP_EXACT = (
 )
 
 
-# Jelinski-Moranda: likelihood-ratio sets (of a whole number, for N);
-# Wald and bootstrap bounds are refused with the reason.
+# Jelinski-Moranda: likelihood-ratio sets (of a whole number, for N) and
+# the delta method (#1634); one campaign refuses the bootstrap with the
+# reason (D2).
 _LR_ONLY: dict[str, Any] = {"kwargs": {"method": "lr"}, "wald": False}
-# Littlewood-Verrall: the delta method for each parameter (alpha also
-# has a likelihood-ratio bound, checked in its own tests: the sweep is of
-# one method for every parameter, and the others have none).
+_JM_WALD: dict[str, Any] = {"kwargs": {"method": "wald"}}
+# Littlewood-Verrall: the delta method and the likelihood ratio for each
+# parameter (#1634).
 _LITTLEWOOD_VERRALL_BOUNDS = (
     Bound("param_cb", kind="param", kwargs={"method": "wald"}, in_range=False),
+    Bound("param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY),
 )
-_JELINSKI_MORANDA_BOUNDS = (
-    Bound("param_cb", kind="param", **_LR_ONLY),
-    Bound("remaining_faults_cb", kind="summary", query=((),), **_LR_ONLY),
-    Bound("current_rate_cb", kind="summary", query=((),), **_LR_ONLY),
-    Bound("mtbf_cb", kind="summary", query=((),), **_LR_ONLY),
+_JELINSKI_MORANDA_BOUNDS = tuple(
+    Bound(
+        method,
+        kind=kind,
+        query=((),) if kind == "summary" else (),
+        label=f"{method}[{how}]",
+        **(_LR_ONLY if how == "lr" else _JM_WALD),
+    )
+    for method, kind in (
+        ("param_cb", "param"),
+        ("remaining_faults_cb", "summary"),
+        ("current_rate_cb", "summary"),
+        ("mtbf_cb", "summary"),
+    )
+    for how in ("lr", "wald")
 )
 
 
@@ -6102,7 +6143,29 @@ def _bounds(case):
                 label="cb[wald]",
             ),
         ),
-        "RoystonParmarModel": (Bound("cb", on=_ON_SURVIVAL),),
+        # Wald, the profile likelihood ratio and the case bootstrap on the
+        # linear predictor (#1633); BCa is declared in
+        # registry_bound_methods.
+        "RoystonParmarModel": (
+            Bound("cb", on=_ON_SURVIVAL),
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={"method": "lr"},
+                wald=False,
+                rtol=1e-3,
+                slow=True,
+                label="cb[lr]",
+            ),
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={"method": "bootstrap", **_BOOT},
+                wald=False,
+                slow=True,
+                label="cb[bootstrap]",
+            ),
+        ),
         # Net survival's pointwise bounds on each scale; neither is cut at
         # 1 (net survival can exceed it), nor the "plain" one at 0, where
         # its bound on Hf, -log of it, is NaN (documented).
@@ -6119,7 +6182,39 @@ def _bounds(case):
         ),
         # The delta method on log H, and Wald bounds on each parameter
         # (a baseline rate's on the log scale).
-        "ExcessHazard": (Bound("cb", on=_ON_SURVIVAL), _PARAM_CB),
+        # Wald, the profile likelihood ratio and the case bootstrap
+        # (#1633); BCa is declared in registry_bound_methods.
+        "ExcessHazard": (
+            Bound("cb", on=_ON_SURVIVAL),
+            _PARAM_CB,
+            *(
+                bound
+                for how, extra in (
+                    ("lr", {"rtol": 1e-3}),
+                    ("bootstrap", {"kwargs": _BOOT}),
+                )
+                for bound in (
+                    Bound(
+                        "cb",
+                        on=_ON_SURVIVAL,
+                        kwargs={"method": how, **extra.get("kwargs", {})},
+                        rtol=extra.get("rtol", 1e-8),
+                        wald=False,
+                        slow=True,
+                        label=f"cb[{how}]",
+                    ),
+                    Bound(
+                        "param_cb",
+                        kind="param",
+                        kwargs={"method": how, **extra.get("kwargs", {})},
+                        rtol=extra.get("rtol", 1e-8),
+                        wald=False,
+                        slow=True,
+                        label=f"param_cb[{how}]",
+                    ),
+                )
+            ),
+        ),
         # Robust (clustered) Wald bounds on the dynamic prediction from
         # the landmark s, on each of its scales.
         "LandmarkCox": tuple(
@@ -6665,7 +6760,14 @@ def _bounds(case):
             _PARAM_CB,
         )
     if cls == "RenewalModel":
-        return (_PARAM_CB,)
+        # The delta method and the profile likelihood on every parameter
+        # (#1634). A restoration parameter fitted on the edge of its range
+        # (the fixtures' q of 0, rho of 1; all but the G1's) has no Wald
+        # bound: nan, with a warning naming method='lr'.
+        return (
+            replace(_PARAM_CB, nan_ok=case.name != "GeneralizedOneRenewal"),
+            Bound("param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY),
+        )
     if cls == "NonParametricCounting":
         return _mcf_bounds()
     if cls == "CauseSpecificMCF":

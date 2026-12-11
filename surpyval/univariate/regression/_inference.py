@@ -157,9 +157,14 @@ class InferenceMixin:
                 "model does not keep the data to recompute it."
             )
         if not hasattr(self, "data") or getattr(self, "res", None) is None:
+            from surpyval.utils.validation import bound_owner
+
             raise ValueError(
                 "Confidence bounds are only available for models fit from "
-                "data; from_params models carry no likelihood."
+                "data; this model was built from parameters (with_params or "
+                "from_params) and carries no likelihood or covariance. Fit "
+                f"it to the data with {bound_owner(self)}.fit(...) for its "
+                "bounds."
             )
 
     def _refuse_weighted_method(self, method: str) -> None:
@@ -1182,3 +1187,83 @@ def _same_point(a: tuple, b: tuple) -> bool:
     if centre_a is None or centre_b is None:
         return centre_a is None and centre_b is None
     return bool(np.array_equal(centre_a, centre_b))
+
+
+#: Why a bound computed from the data is refused by a model without them.
+_NEEDS_DATA = (
+    "it is computed from the data, which a model restored from a dict does "
+    "not keep"
+)
+
+
+def _data_bounds(offered: tuple[str, ...]) -> str:
+    """ "The likelihood-ratio and bootstrap bounds are computed from the
+    data", naming only the kinds the bound has (``offered``)."""
+    names = {"lr": "likelihood-ratio", "bootstrap": "bootstrap"}
+    kinds = [names[k] for k in ("lr", "bootstrap") if k in offered]
+    if not kinds:
+        return "Its other bounds are computed from the data"
+    if len(kinds) == 1:
+        return f"Its {kinds[0]} bound is computed from the data"
+    return f"Its {kinds[0]} and {kinds[1]} bounds are computed from the data"
+
+
+def offered_without_data(
+    owner: Any, name: str, offered: tuple[str, ...]
+) -> tuple[tuple[str, ...], dict]:
+    """The bound methods a regression model can run, and the reasons for
+    :func:`~surpyval.utils.validation.check_bound_method` of those it
+    cannot: ``offered`` itself for a model that holds its data. A model
+    without them (restored from a dict, or built from parameters) runs
+    the Wald bound alone, from a stored covariance; one with no
+    covariance either is refused here (by ``_check_inference``, or by its
+    ``covariance``), and one whose Wald bound is refused too
+    (``_wald_problem``) is refused here, saying why and what to do
+    (#1693). A model without its data is one restored, or one with no
+    ``data``; for the semi-parametric models that keep theirs as
+    ``_fit_data`` (interval Cox, proportional odds, frailty), one whose
+    ``_fit_data`` is None. Only the kinds in ``offered`` (those the bound
+    has for a fitted model) are refused for want of the data; the others
+    keep their own reason."""
+    from surpyval.utils.validation import bound_owner
+
+    check = getattr(owner, "_check_inference", None)
+    if check is not None:
+        restored = getattr(owner, "_restored", False)
+        if not restored and getattr(owner, "data", None) is not None:
+            return offered, {}
+        check()
+    else:
+        if getattr(owner, "_fit_data", True) is not None:
+            return offered, {}
+        try:
+            owner.covariance()
+        except ValueError as error:
+            raise ValueError(
+                f"{bound_owner(owner)}.{name} has no bound here. "
+                f"{str(error).rstrip('.')}. {_data_bounds(offered)}, which "
+                "a model restored from a dict, or built with with_params, "
+                "does not keep: refit the model to its data."
+            ) from None
+    wald_problem = getattr(owner, "_wald_problem", None)
+    why_not_wald = wald_problem() if callable(wald_problem) else None
+    if why_not_wald is not None:
+        raise ValueError(
+            f"{bound_owner(owner)}.{name} has no bound here: its Wald bound "
+            f"is refused ({why_not_wald}). {_data_bounds(offered)}, which a "
+            "model restored from a dict does not keep: refit the model to "
+            "its data."
+        )
+    use = "method='wald' (the default), from the stored covariance"
+    reasons: dict = {
+        kind: (_NEEDS_DATA, use)
+        for kind in ("lr", "bootstrap")
+        if kind in offered
+    }
+    if "bca" in offered:
+        reasons["bca"] = (
+            "method='bca' resamples the data, which a model restored from a "
+            "dict does not keep",
+            use,
+        )
+    return ("wald",), reasons

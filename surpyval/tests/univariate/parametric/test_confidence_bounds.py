@@ -387,7 +387,7 @@ def test_lr_handles_right_censoring():
 def test_lr_rejects_deserialised_model(weibull_model):
     # LR bounds need the data; a rehydrated model does not carry it.
     restored = surv.Parametric.from_dict(weibull_model.to_dict())
-    with pytest.raises(ValueError, match="original data"):
+    with pytest.raises(ValueError, match="computed from the data"):
         restored.param_cb("beta", method="lr")
     # Wald still works from the stored covariance.
     restored.param_cb("beta", method="wald")
@@ -489,7 +489,7 @@ def test_lr_cb_ff_is_sf_reflected(weibull_model):
 
 def test_lr_cb_rejects_deserialised(weibull_model):
     restored = surv.Parametric.from_dict(weibull_model.to_dict())
-    with pytest.raises(ValueError, match="original data"):
+    with pytest.raises(ValueError, match="computed from the data"):
         restored.cb(np.array([10.0]), on="sf", method="lr")
 
 

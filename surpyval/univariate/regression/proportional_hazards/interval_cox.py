@@ -481,6 +481,10 @@ class IntervalCoxPHModel(
     array([0.6467, 0.7067])
     """
 
+    #: The name a refusal of a bound gives this model: the fitter that
+    #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
+    _bound_label = "IntervalCoxPH"
+
     feature_names: list[str] | None = None
     _CHECKS_WIDTH = True
     formula: str | None = None
