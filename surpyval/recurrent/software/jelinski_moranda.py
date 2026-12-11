@@ -36,8 +36,6 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy.optimize import brentq
-from scipy.stats import chi2
 
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.serialisation import (
@@ -65,17 +63,19 @@ from surpyval.utils.validation import (
 #: limit: the likelihood there is within 1e-9 of the constant rate's.
 _FAR = 1e15
 
-# Why the Jelinski-Moranda bounds are likelihood-ratio bounds only.
-_NO_WALD = (
-    "the likelihood of the Jelinski-Moranda model is far from quadratic "
-    "in N, a whole number that may have no upper bound, so an estimate "
-    "and a standard error misstate it"
-)
+#: How many whole numbers of faults the likelihood-ratio sets on ``phi``
+#: and the rate take one by one; past that, a geometric grid.
+_WHOLE = 100000
+
+#: Why a single campaign has no bootstrap bound (DECISIONS, D2, 10 Dec
+#: 2026).
 _NO_BOOTSTRAP = (
-    "a refit of a simulated campaign has no finite N a good share of the "
-    "time (the same condition that refuses a fit), so its quantiles are "
-    "not defined",
-    "method='lr' (the default), whose upper bound says when N is unbounded",
+    "one campaign is one series of failures, and the case bootstrap "
+    "resamples independent units, of which a single series has none: its "
+    "failures are one dependent sequence (Efron and Tibshirani 1993, ch. "
+    "8; Davison and Hinkley 1997, section 8.2)",
+    "method='lr' (the default), whose upper bound says when N is "
+    "unbounded, or method='wald'",
 )
 
 
@@ -545,12 +545,14 @@ class JelinskiMorandaModel(SerialisableMixin):
     T : float
         The length of the test (a fitted model only).
 
-    Bounds are by the likelihood ratio (``method="lr"``, the default and
-    the only method): the values whose profile likelihood is within the
-    chi-squared quantile of the maximum. The number of faults is a whole
-    number, so its bounds are whole numbers, and an upper bound of
-    ``inf`` says that the data do not rule out any number of faults,
-    however large (a constant rate fits them nearly as well).
+    Bounds are by the likelihood ratio (``method="lr"``, the default):
+    the values whose profile likelihood is within the chi-squared
+    quantile of the maximum. The number of faults is a whole number, so
+    its bounds are whole numbers, and an upper bound of ``inf`` says that
+    the data do not rule out any number of faults, however large (a
+    constant rate fits them nearly as well). ``method="wald"`` gives the
+    delta method's (:meth:`covariance`); one campaign has no bootstrap
+    bound.
 
     Examples
     --------
@@ -820,24 +822,133 @@ class JelinskiMorandaModel(SerialisableMixin):
 
     def _check_method(self, method: str, what: str) -> str:
         return check_bound_method(
-            self,
-            what,
-            method,
-            ("lr",),
-            wald=_NO_WALD,
-            bootstrap=_NO_BOOTSTRAP,
+            self, what, method, ("lr", "wald"), bootstrap=_NO_BOOTSTRAP
         )
 
-    @staticmethod
-    def _drop(alpha_ci: float, bound: str) -> float:
-        """How far below its maximum the log-likelihood may be inside
-        the bounds."""
+    def covariance(self) -> np.ndarray:
+        """
+        The covariance of ``[N, phi]``: the inverse of the observed
+        information at the estimate, with ``N`` read as a real number in
+        the log-likelihood (``log(N - i + 1)`` summed), as the delta method
+        takes it:
+
+        .. math::
+            I = \\begin{pmatrix} \\sum_{i=1}^{n} (N - i + 1)^{-2} & T \\\\
+            T & n / \\phi^2 \\end{pmatrix}.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+        >>> JelinskiMoranda.fit(x).covariance().round(6)
+        array([[ 3.0513325e+01, -5.7500000e-02],
+               [-5.7500000e-02,  1.2700000e-04]])
+        """
+        return self._covariance("covariance")
+
+    def standard_errors(self) -> np.ndarray:
+        """
+        The standard errors of ``[N, phi]``: the square roots of the
+        diagonal of :meth:`covariance`.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+        >>> JelinskiMoranda.fit(x).standard_errors().round(4)
+        array([5.5239, 0.0113])
+        """
+        with np.errstate(invalid="ignore"):
+            return np.sqrt(np.diag(self._covariance("standard_errors")))
+
+    def _covariance(self, what: str) -> np.ndarray:
+        """:meth:`covariance`, for the method ``what`` (which a model with
+        no data names in its refusal)."""
+        stats = self._stats(what)
+        left = self.N - np.arange(stats.n)
+        info = np.array(
+            [
+                [float(np.sum(1.0 / left**2)), stats.T],
+                [stats.T, stats.n / self.phi**2],
+            ]
+        )
+        det = info[0, 0] * info[1, 1] - info[0, 1] ** 2
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return np.array(
+                [
+                    [info[1, 1], -info[0, 1]],
+                    [-info[1, 0], info[0, 0]],
+                ]
+            ) / float(det)
+
+    def _wald(
+        self,
+        value: float,
+        gradient: Any,
+        lower: float,
+        alpha_ci: float,
+        bound: str,
+        what: tuple[str, str],
+    ) -> np.ndarray:
+        """The delta-method bound(s) on the quantity ``what`` at ``value``,
+        bounded below by ``lower``, with ``gradient`` its gradient in ``[N,
+        phi]``: on the log scale of its distance above ``lower``, so the
+        bounds stay above it (``nan`` with a warning where the estimate is
+        on that edge, or the variance is not positive)."""
+        from surpyval.utils.linalg import (
+            wald_bound_on_support,
+            wald_undefined,
+            warn_wald_undefined,
+        )
+        from surpyval.utils.warnings import caller_stacklevel
+
+        method, quantity = what
+        g = np.asarray(gradient, dtype=float)
+        var = float(g @ self._covariance(method) @ g)
+        reason = wald_undefined(value, var, lower, None)
+        if reason is not None:
+            warn_wald_undefined(
+                quantity,
+                reason,
+                stacklevel=caller_stacklevel(),
+                advice="method='lr' (the default) needs no variance",
+            )
+            return np.full(2 if bound == "two-sided" else 1, np.nan)
+        return wald_bound_on_support(value, var, lower, None, alpha_ci, bound)
+
+    def _wald_N(
+        self, alpha_ci: float, bound: str, what: tuple[str, str]
+    ) -> np.ndarray:
+        """The delta-method bound(s) on ``N``: of the whole numbers ``N``
+        takes, those inside the interval, as its likelihood-ratio set is
+        the whole numbers inside the likelihood-ratio interval."""
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        level = 1.0 - alpha_ci if bound == "two-sided" else 1.0 - 2 * alpha_ci
-        if level <= 0:
-            return 0.0
-        return 0.5 * float(chi2.ppf(level, 1))
+        N = float(self.N)
+        out = self._wald(N, [1.0, 0.0], self.n, alpha_ci, bound, what)
+        # Below the estimate up, above it down, to the whole numbers
+        # inside (a one-sided bound at an alpha_ci above one half is on the
+        # far side of the estimate)
+        return np.where(out < N, np.ceil(out), np.floor(out))
+
+    def _N_lr(self, alpha_ci: float, bound: str, what: str) -> Any:
+        """The likelihood-ratio bound(s) on ``N``: the least and greatest
+        whole numbers in its set (a one-sided bound at an ``alpha_ci``
+        above one half is the other side's at ``1 - alpha_ci``, as every
+        likelihood-ratio bound has it)."""
+        from surpyval._likelihood_ratio.search import (
+            critical_value,
+            signed_side,
+        )
+
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        self._stats(what)
+        level, side = signed_side(alpha_ci, bound)
+        pair = self._N_bounds(0.5 * critical_value(level, side))
+        if bound == "two-sided":
+            return np.array(pair, dtype=float)
+        return float(pair[0] if side == "lower" else pair[1])
 
     def _N_bounds(self, drop: float) -> tuple[float, float]:
         """The least and greatest whole ``N`` whose profile likelihood is
@@ -867,67 +978,99 @@ class JelinskiMorandaModel(SerialisableMixin):
             lo, hi = (mid, hi) if inside(mid) else (lo, mid)
         return lower, lo
 
-    def _phi_profile(self, phi: float, stats: _Campaign) -> float:
-        """The log-likelihood at ``phi``, maximised over whole ``N``. In
-        ``N`` it rises and then falls (its steps ``log((N + 1) / (N + 1 -
-        n)) - phi T`` fall), so the best ``N`` is the first whose step is
-        not positive: ``N + 1 >= n / (1 - exp(-phi T))``."""
-        n = stats.n
-        best = max(float(n), np.ceil(n / -np.expm1(-phi * stats.T)) - 1.0)
-        return float(
-            max(
-                stats.log_likelihood(N, phi)
-                for N in (best, max(float(n), best - 1.0), best + 1.0)
-            )
+    def _lr_hull(
+        self, rate: bool, alpha_ci: float, bound: str, what: str
+    ) -> Any:
+        """The likelihood-ratio bound(s) on ``phi`` (``rate`` false) or on
+        the rate now, ``phi (N - n)`` (``rate`` true).
+
+        With ``N`` a whole number the likelihood-ratio set of either is
+        the union over whole ``N`` of each ``N``'s set: the values at which
+        the log-likelihood at that ``N`` is within half the chi-squared(1)
+        quantile of the maximum (Cox and Hinkley 1974, section 9.3). In
+        ``u``, the log of the quantity, each ``N``'s log-likelihood is
+        ``n u - c exp(u) + d`` (``c = NT - K`` for ``phi``, ``(NT - K) /
+        (N - n)`` for the rate), so its two crossings are closed form, on
+        the two real branches of Lambert's W. Only the ``N`` whose own
+        maximum is within the quantile, the whole numbers of
+        :meth:`param_cb`'s bounds on ``N``, have any. Where those run to
+        ``inf`` the union takes the limit of many faults too: ``phi``
+        falls to 0, and the rate to that of a constant-rate process,
+        ``n log r - r T``. At ``N = n`` the rate is exactly 0.
+
+        The union need not be an interval (the profile over whole ``N`` is
+        a sawtooth, and the rate's point 0 stands apart from its positive
+        values), so its hull is returned: it is monotone in the level."""
+        from scipy.special import lambertw
+
+        from surpyval._likelihood_ratio.search import (
+            critical_value,
+            signed_side,
         )
 
-    def _rate_profile(self, rate: float, stats: _Campaign) -> float:
-        """The log-likelihood where the rate now is ``rate``, maximised
-        over whole ``N > n`` (``phi = rate / (N - n)``) and the limit of
-        many faults (a constant rate)."""
-        n = stats.n
-        left = np.unique(
-            np.concatenate(
-                [
-                    np.arange(1.0, 2001.0),
-                    np.round(np.geomspace(2e3, 1e12, 800)),
-                ]
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        stats = self._stats(what)
+        level, side = signed_side(alpha_ci, bound)
+        crit = critical_value(level, side)
+        best = float(stats.profile(self.N))
+        first, last = self._N_bounds(0.5 * crit)
+        n = float(stats.n)
+        zero = rate and first == n
+        start = n + 1.0 if rate else n
+        low = max(first, start)
+        if last - low <= _WHOLE:
+            N = np.arange(low, last + 1.0)
+        else:
+            # Every whole N to _WHOLE past the first, then a geometric grid
+            # out to the last (where N is unbounded, to where the
+            # likelihood is the limit's, _FAR)
+            near = np.arange(low, low + _WHOLE)
+            far = min(last, _FAR)
+            N = np.unique(
+                np.r_[near, np.round(np.geomspace(near[-1], far, 400))]
             )
-        )
-        N = n + left
-        values = stats.log_likelihood(N, rate / left)
-        constant = n * np.log(rate) - rate * stats.T
-        return float(max(np.max(values), constant))
-
-    @staticmethod
-    def _interval(profile: Any, peak: float, floor: float) -> tuple:
-        """Where ``profile``, greatest at the positive value ``peak``,
-        crosses ``floor`` below and above it, searched outwards by
-        halving and doubling: ``(0, ...)`` where it never does below,
-        and ``(0, 0)`` where even the peak is under the floor."""
-
-        def gap(value: float) -> float:
-            return profile(value) - floor
-
-        if gap(peak) < 0:
-            return 0.0, 0.0
-        lo, lower = peak, 0.0
-        for _ in range(200):
-            lo = lo / 2.0
-            if gap(lo) < 0:
-                lower = brentq(gap, lo, 2.0 * lo, xtol=1e-300, rtol=1e-12)
-                break
-        hi = peak
-        while gap(2.0 * hi) >= 0:
-            hi = 2.0 * hi
-        upper = brentq(gap, hi, 2.0 * hi, xtol=1e-300, rtol=1e-12)
-        return lower, upper
-
-    @staticmethod
-    def _sided(pair: tuple[float, float], bound: str) -> Any:
+        k = N - n if rate else np.ones_like(N)
+        c = stats.exposure(N) / k
+        # (in pieces, so that the n terms of each N are not all held at
+        # once)
+        step = max(1, 2**20 // stats.n)
+        d = np.concatenate(
+            [
+                _log_falling(N[j : j + step], stats.n)
+                for j in range(0, N.size, step)
+            ]
+            or [np.empty(0)]
+        ) - n * np.log(k)
+        if rate and not np.isfinite(last):
+            # The constant rate: n log r - r T
+            c, d, N = np.r_[c, stats.T], np.r_[d, 0.0], np.r_[N, np.inf]
+        floor = best - 0.5 * crit
+        h = floor - d
+        # n u - c e^u = h at v = e^u = -(n / c) W(-(c / n) exp(h / n))
+        with np.errstate(over="ignore", under="ignore"):
+            z = -np.exp(np.log(c / n) + h / n)
+        # (N-hat is always in: its own maximum is the maximum, which the
+        # comparison can miss by a rounding when crit is 0)
+        inside = (n * np.log(n / c) - n + d >= floor) | (N == self.N)
+        z, scale = z[inside], n / c[inside]
+        if z.size:
+            # At the branch point, -1/e (the N whose maximum is on the
+            # floor), both crossings are that maximum, v = n / c (lambertw
+            # gives nan there).
+            peak = z <= -np.exp(-1.0)
+            z = np.where(peak, -0.25, z)
+            lows = np.where(peak, scale, -scale * lambertw(z, 0).real)
+            highs = np.where(peak, scale, -scale * lambertw(z, -1).real)
+            pair = (float(np.min(lows)), float(np.max(highs)))
+            if zero or (not rate and not np.isfinite(last)):
+                pair = (0.0, pair[1])
+        else:
+            # Only the rate's point 0 (N = n) is in the set.
+            pair = (0.0, 0.0)
         if bound == "two-sided":
-            return np.array(pair, dtype=float)
-        return float(pair[0] if bound == "lower" else pair[1])
+            return np.array(pair)
+        return pair[0] if side == "lower" else pair[1]
 
     def param_cb(
         self,
@@ -937,7 +1080,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         method: str = "lr",
     ) -> Any:
         """
-        Likelihood-ratio confidence bounds on ``N`` or ``phi``.
+        Confidence bounds on ``N`` or ``phi``.
 
         Parameters
         ----------
@@ -948,16 +1091,34 @@ class JelinskiMorandaModel(SerialisableMixin):
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are an array ``[lower, upper]``; a one-sided
             bound a number.
-        method : {'lr'}, optional
-            Only the likelihood ratio: ``"wald"`` and ``"bootstrap"`` are
-            refused, saying why.
+        method : {'lr', 'wald'}, optional
+            ``"lr"`` (the default), the likelihood ratio: the values whose
+            profile likelihood is within the chi-squared(1) quantile of
+            the maximum (Cox and Hinkley 1974, section 9.3). For ``N``,
+            a whole number, the whole numbers that are. For ``phi`` the
+            set is the union over whole ``N`` of each ``N``'s set, which
+            need not be an interval: the bounds are its hull, which is
+            monotone in the level.
+
+            ``"wald"``, the delta method: the normal interval from the
+            observed information (:meth:`covariance`, ``N`` read as a
+            real number), on the log scale of ``N - n`` and of ``phi`` so
+            the bounds stay in their ranges; for ``N`` the whole numbers
+            inside the interval. Where every fault has been found (``N =
+            n``, the edge of its range) ``N``'s is ``nan`` with a warning.
+            The likelihood is far from quadratic in ``N``, so the Wald
+            bound misstates it; compare it with ``"lr"``.
+
+            ``"bootstrap"`` is refused: one campaign is one series of
+            failures, with no independent units to resample.
 
         Returns
         -------
         numpy.ndarray or float
-            For ``N`` whole numbers, the upper one ``inf`` where the data
-            do not bound the number of faults; for ``phi`` the lower one
-            0 where they do not bound it away from 0 (the same case).
+            For ``N`` whole numbers, the likelihood ratio's upper one
+            ``inf`` where the data do not bound the number of faults; for
+            ``phi`` its lower one 0 where they do not bound it away from
+            0 (the same case).
 
         Examples
         --------
@@ -970,20 +1131,40 @@ class JelinskiMorandaModel(SerialisableMixin):
         20.0
         >>> model.param_cb("phi").round(5)
         array([0.     , 0.03788])
+        >>> model.param_cb("phi", method="wald").round(5)
+        array([0.0035 , 0.06532])
+
+        On the NTDS data (Jelinski and Moranda 1972), 26 failures and
+        ``N = 31``, the Wald bound on ``N`` is much narrower than the
+        likelihood ratio's:
+
+        >>> ntds = [9, 12, 11, 4, 7, 2, 5, 8, 5, 7, 1, 6, 1, 9, 4, 1, 3, 3,
+        ...         6, 1, 11, 33, 7, 91, 2, 1]
+        >>> model = JelinskiMoranda.fit(ntds, gaps=True)
+        >>> model.param_cb("N", method="wald"), model.param_cb("N")
+        (array([27., 68.]), array([26., 94.]))
         """
         check_option("name", name, ("N", "phi"))
-        self._check_method(method, "param_cb")
-        drop = self._drop(alpha_ci, bound)
-        stats = self._stats("param_cb")
+        method = self._check_method(method, "param_cb")
+        if method == "wald":
+            if name == "N":
+                out = self._wald_N(alpha_ci, bound, ("param_cb", "N"))
+                return self._sided_array(out, bound)
+            check_alpha_ci(alpha_ci)
+            check_option("bound", bound, BOUNDS)
+            out = self._wald(
+                self.phi, [0.0, 1.0], 0.0, alpha_ci, bound, ("param_cb", "phi")
+            )
+            return self._sided_array(out, bound)
         if name == "N":
-            return self._sided(self._N_bounds(drop), bound)
-        floor = float(stats.profile(self.N)) - drop
-        pair = self._interval(
-            lambda phi: self._phi_profile(phi, stats), self.phi, floor
-        )
-        if stats.limit >= floor:
-            pair = (0.0, pair[1])
-        return self._sided(pair, bound)
+            return self._N_lr(alpha_ci, bound, "param_cb")
+        return self._lr_hull(False, alpha_ci, bound, "param_cb")
+
+    @staticmethod
+    def _sided_array(out: np.ndarray, bound: str) -> Any:
+        """A Wald bound shaped as the likelihood-ratio ones: an array for
+        two sides, a number for one."""
+        return out if bound == "two-sided" else float(out[0])
 
     def remaining_faults_cb(
         self,
@@ -992,10 +1173,10 @@ class JelinskiMorandaModel(SerialisableMixin):
         method: str = "lr",
     ) -> Any:
         """
-        Likelihood-ratio confidence bounds on the faults left, ``N - n``:
-        the bounds on ``N`` less the failures found. The upper bound is
-        ``inf`` where the data do not bound the number of faults. See
-        :meth:`param_cb` for the arguments.
+        Confidence bounds on the faults left, ``N - n``: the bounds on
+        ``N`` less the failures found (by either method). The likelihood
+        ratio's upper bound is ``inf`` where the data do not bound the
+        number of faults. See :meth:`param_cb` for the arguments.
 
         Examples
         --------
@@ -1004,10 +1185,16 @@ class JelinskiMorandaModel(SerialisableMixin):
         >>> JelinskiMoranda.fit(x).remaining_faults_cb()
         array([ 0., inf])
         """
-        self._check_method(method, "remaining_faults_cb")
-        drop = self._drop(alpha_ci, bound)
-        lower, upper = self._N_bounds(drop)
-        return self._sided((lower - self.n, upper - self.n), bound)
+        method = self._check_method(method, "remaining_faults_cb")
+        if method == "wald":
+            return self._sided_array(
+                self._wald_N(
+                    alpha_ci, bound, ("remaining_faults_cb", "the faults left")
+                )
+                - self.n,
+                bound,
+            )
+        return self._N_lr(alpha_ci, bound, "remaining_faults_cb") - self.n
 
     def current_rate_cb(
         self,
@@ -1016,12 +1203,19 @@ class JelinskiMorandaModel(SerialisableMixin):
         method: str = "lr",
     ) -> Any:
         """
-        Likelihood-ratio confidence bounds on the failure rate now,
-        ``phi (N - n)``: the rates whose profile likelihood (over the
-        whole numbers of faults left, and their limit, a constant rate)
-        is within the chi-squared quantile of the maximum. The lower
-        bound is 0 where ``N = n``, no fault left, is inside the bounds
-        on ``N``. See :meth:`param_cb` for the arguments.
+        Confidence bounds on the failure rate now, ``phi (N - n)``.
+
+        By the likelihood ratio (the default): the rates whose likelihood
+        at some whole number of faults (or at their limit, a constant
+        rate) is within the chi-squared quantile of the maximum. That set
+        is the union over ``N`` of each ``N``'s set, and need not be an
+        interval, so the bounds are its hull, which is monotone in the
+        level. The lower bound is 0 where ``N = n``, no fault left (a
+        rate of exactly 0), is inside the bounds on ``N``. By the delta
+        method (``"wald"``): on the log scale, from :meth:`covariance`;
+        ``nan`` with a warning where every fault has been found, a rate
+        of 0 on the edge of its range. See :meth:`param_cb` for the
+        arguments.
 
         Examples
         --------
@@ -1029,22 +1223,36 @@ class JelinskiMorandaModel(SerialisableMixin):
         >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
         >>> JelinskiMoranda.fit(x).current_rate_cb().round(4)
         array([0.    , 0.1709])
+
+        On the NTDS data at ``alpha_ci=0.4`` the set is not an interval:
+        it is the rates from 0.0162 to about 0.019 (at ``N = 28``) and,
+        past a gap, from about 0.0209 to 0.0606 around the estimate,
+        0.0347 (a brute force over every ``N`` finds the same). The hull
+        is returned:
+
+        >>> ntds = [9, 12, 11, 4, 7, 2, 5, 8, 5, 7, 1, 6, 1, 9, 4, 1, 3, 3,
+        ...         6, 1, 11, 33, 7, 91, 2, 1]
+        >>> JelinskiMoranda.fit(ntds, gaps=True).current_rate_cb(0.4).round(4)
+        array([0.0162, 0.0606])
         """
-        self._check_method(method, "current_rate_cb")
-        drop = self._drop(alpha_ci, bound)
-        stats = self._stats("current_rate_cb")
-        floor = float(stats.profile(self.N)) - drop
-        # Of the positive rates, the likeliest is at the best N with a
-        # fault left
-        most = max(self.N, self.n + 1)
-        peak = float(stats.phi_given(most)) * (most - self.n)
-        pair = self._interval(
-            lambda rate: self._rate_profile(rate, stats), peak, floor
+        method = self._check_method(method, "current_rate_cb")
+        if method == "wald":
+            what = ("current_rate_cb", "the failure rate now")
+            return self._sided_array(
+                self._rate_wald(alpha_ci, bound, what), bound
+            )
+        return self._lr_hull(True, alpha_ci, bound, "current_rate_cb")
+
+    def _rate_wald(
+        self, alpha_ci: float, bound: str, what: tuple[str, str]
+    ) -> np.ndarray:
+        """The delta-method bound(s) on the rate now, ``phi (N - n)``."""
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        left = float(self.N - self.n)
+        return self._wald(
+            self.phi * left, [self.phi, left], 0.0, alpha_ci, bound, what
         )
-        # No fault left (N = n, a rate of exactly 0) is one of the values
-        if float(stats.profile(self.n)) >= floor:
-            pair = (0.0, pair[1])
-        return self._sided(pair, bound)
 
     def mtbf_cb(
         self,
@@ -1053,10 +1261,10 @@ class JelinskiMorandaModel(SerialisableMixin):
         method: str = "lr",
     ) -> Any:
         """
-        Likelihood-ratio confidence bounds on the mean time to the next
-        failure: the reciprocals of :meth:`current_rate_cb`'s, so a lower
-        bound here is an upper bound on the rate, and the upper bound is
-        ``inf`` where no fault left is inside the bounds.
+        Confidence bounds on the mean time to the next failure: the
+        reciprocals of :meth:`current_rate_cb`'s (by either method), so a
+        lower bound here is an upper bound on the rate, and the upper
+        bound is ``inf`` where no fault left is inside the bounds.
 
         Examples
         --------
@@ -1065,16 +1273,23 @@ class JelinskiMorandaModel(SerialisableMixin):
         >>> JelinskiMoranda.fit(x).mtbf_cb(bound="lower").round(2)
         np.float64(6.78)
         """
-        self._check_method(method, "mtbf_cb")
+        method = self._check_method(method, "mtbf_cb")
         opposite = {
             "two-sided": "two-sided",
             "lower": "upper",
             "upper": "lower",
         }
         check_option("bound", bound, BOUNDS)
-        rate = np.asarray(
-            self.current_rate_cb(alpha_ci, opposite[bound]), dtype=float
-        )
-        with np.errstate(divide="ignore"):
+        if method == "wald":
+            what = ("mtbf_cb", "the mean time to the next failure")
+            rate = self._rate_wald(alpha_ci, opposite[bound], what)
+            if bound != "two-sided":
+                rate = rate[0]
+        else:
+            rate = np.asarray(
+                self.current_rate_cb(alpha_ci, opposite[bound], method),
+                dtype=float,
+            )
+        with np.errstate(divide="ignore", invalid="ignore"):
             out = 1.0 / rate
         return out[::-1] if bound == "two-sided" else out

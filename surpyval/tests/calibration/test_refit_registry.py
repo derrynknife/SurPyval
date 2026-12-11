@@ -1873,6 +1873,13 @@ EXCLUDED: dict[str, str] = {
     "checked. Its coefficients' coverage on simulated interval-censored "
     "data with causes and delayed entry is "
     "calibration/test_coverage_cox_npmle.py's",
+    "CoxPH[right-truncated]": "its fixture is right truncated with no "
+    "estimated coefficient and fitted by the full likelihood "
+    "(CoxNPMLEModel), and the regression plans draw untruncated times, "
+    "which CoxPH fits by its partial likelihood: the route would not be "
+    "checked. Its estimate is the product-limit estimator in reversed "
+    "time, checked in closed form and against R survival in "
+    "tests/univariate/regression/test_cox_npmle_wald.py",
     "FineGray[strata]": "the competing-risks simulator draws every unit "
     "from one baseline and one censoring distribution; recovery and "
     "coverage of the stratified fit are checked by its own study "
