@@ -99,6 +99,21 @@ v0.33 (unreleased)
   hazard of 0, and counted in the warning). The parametric panel models
   take ``method='lr'`` (over the likelihood of the visits); their
   bootstrap follows (#1635).
+- ``cb(method="lr")`` of a ``CoxPH`` full-likelihood fit
+  (``CoxNPMLEModel``): the profile likelihood-ratio interval on the
+  curve, offered only where its chi-square limit is proved: exact and
+  right-censored rows, one cause, no covariate estimated and no
+  truncation term, where it is Thomas and Grunkemeier's (1975)
+  Kaplan-Meier interval within the data (such rows reach this model only
+  with a truncation time, so in practice one past every time). Elsewhere
+  it refuses with the reason, naming the bootstrap: with an estimated
+  covariate, a truncation term or several causes no limit theorem for
+  the baseline at a point is confirmed; with current-status data
+  the limit D is proved without covariates only (Banerjee and Wellner
+  2001) and conjectured for the Cox model (Banerjee 2007); with other
+  interval censoring none is published. The constrained NPMLE behind it
+  (the curve held at a point) is built and tested, for this bound and
+  for the Wald bound of #1650.
 - ``band`` of the non-parametric estimates takes ``bound='lower'`` or
   ``'upper'``, the one-sided Hall-Wellner and equal precision bands
   (Hall and Wellner, 1980), with the one-sided supremum's critical value
