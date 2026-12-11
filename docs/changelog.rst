@@ -5,6 +5,28 @@ v0.33 (unreleased)
 
 **Added.**
 
+- A bootstrap resample with no unit at a dummy's level (its column all 0)
+  is kept for every other parameter of ``ExcessHazard``, the frailty and
+  mixed-effects models and ``ProportionalOdds``: that coefficient is
+  absent from its likelihood, so the other parameters' refit is their
+  maximum. That coefficient is read from the refits that estimate it,
+  with one warning giving the count (#1711 left such resamples out
+  altogether). A column constant but not 0 still leaves the refit out
+  (#1633).
+- ``param_cb(method="bootstrap")`` and ``method="bca"`` on the frailty
+  models (``WeibullFrailty`` and the others), ``CoxFrailty`` and
+  ``CoxMixedEffects`` (the cluster bootstrap: the groups drawn with
+  replacement, each with all its rows, a group drawn twice being two
+  groups; crossed random-effects terms are refused), and on
+  ``ProportionalOdds`` (the case bootstrap), with ``n_boot`` and
+  ``random_state``. ``CoxFrailty.param_cb("theta", method="lr")`` is the
+  profile-likelihood interval of the frailty variance (its integrated
+  likelihood, the coefficients and frailties maximised at each value),
+  through ``profile_bounds``; on a coefficient it is refused, naming the
+  bootstrap. ``CoxMixedEffects.param_cb`` refuses ``method="lr"`` through
+  ``check_bound_method``, saying why and naming ``variance_cb()`` and the
+  bootstrap. The docstrings of every variance's likelihood-ratio interval
+  say how it treats ``theta = 0`` (Self and Liang, 1987) (#1633).
 - Recurrent-event likelihood bounds on the one profile-likelihood search
   (#1634, part 1). A renewal model (``GeneralizedRenewal``,
   ``GeneralizedOneRenewal``, ``ARA``, ``ARI``) has
