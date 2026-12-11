@@ -2153,6 +2153,7 @@ def lognormal_cox_frailty(
         # the groups and the fit's options, for the cluster bootstrap
         "inv": inv,
         "theta": theta,
+        "center": center,
     }
     # The negative integrated log-likelihood at a theta, beta profiled out
     # (Laplace), for the likelihood-ratio bound on theta (not saved, nor

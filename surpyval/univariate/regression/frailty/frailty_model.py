@@ -937,19 +937,17 @@ class FrailtyModel(_SharedFrailty):
         from .frailty_fitter import FrailtyFitter
 
         data = self._fit_rows()
-        k = self.k_dist
         Z = np.zeros((data["x"].size, self.beta.size))
         Z[:, np.setdiff1d(np.arange(self.beta.size), self.aliased)] = data["Z"]
         fitter = FrailtyFitter.create(self.dist, self.family)
-        init = np.nan_to_num(self._param_vector(), nan=0.0)
-        init[k + self.aliased] = 0.0
+        # From the fit's own start, as the model was fitted: a start at an
+        # estimate of theta on its edge (0) keeps a refit there.
         return fitter.fit(
             data["x"][rows],
             Z[rows] if self.beta.size else None,
             data["c"][rows],
             data["w"][rows],
             groups=labels,
-            init=init,
         )
 
     def _quantiles(

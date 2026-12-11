@@ -426,6 +426,7 @@ def laplace_cox_frailty(
         # the groups and the fit's options, for the cluster bootstrap
         "inv": inv,
         "theta": theta,
+        "center": center,
     }
     # The negative marginal log-likelihood at a theta, beta and the
     # frailties profiled out (EM), for the likelihood-ratio bound on theta

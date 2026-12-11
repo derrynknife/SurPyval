@@ -1041,6 +1041,7 @@ class CoxFrailtyFitter(FitterRepr):
             # the groups and the fit's options, for the cluster bootstrap
             "inv": inv,
             "theta": theta,
+            "center": center,
         }
         # The negative integrated log-likelihood at a theta, beta and the
         # frailties profiled out (EM), for the likelihood-ratio bound on theta
@@ -1234,7 +1235,9 @@ class CoxFrailtyModel(_SharedFrailty):
         at 0 and ``chi2_1`` (Self & Liang 1987); the deviance being
         continuous at 0, the lower end is 0 where the deviance at 0 is at
         most ``chi2_1(1 - alpha)``, and 0 itself is in the set where it is
-        at most ``chi2_1(1 - 2 alpha)``."""
+        at most ``chi2_1(1 - 2 alpha)``. A ``theta`` given at fit time is
+        known: its likelihood-ratio and bootstrap intervals are its value
+        (its Wald bound is ``nan``: it has no standard error)."""
         from .._likelihood_ratio import LikelihoodRegion, profile_bounds
 
         if name != "theta":
@@ -1281,14 +1284,21 @@ class CoxFrailtyModel(_SharedFrailty):
 
     def _refit(self, rows: np.ndarray, labels: np.ndarray) -> Any:
         data = self._fit_rows()
+        # The Laplace families' likelihood is Breslow's (a fit with Efron's
+        # ties is one with none, where the two are the same); a resample
+        # drawing a cluster twice has ties.
+        ties = (
+            "breslow" if self.family in LAPLACE_FAMILIES else self.tie_method
+        )
         return CoxFrailty.fit(
             data["x"][rows],
             Z=data["Z"][rows] if data["Z"].shape[1] else None,
             c=data["c"][rows],
             n=data["n"][rows],
             groups=labels,
-            tie_method=self.tie_method,
+            tie_method=ties,
             theta=data.get("theta"),
+            center=bool(data.get("center", False)),
             family=self.family,
         )
 

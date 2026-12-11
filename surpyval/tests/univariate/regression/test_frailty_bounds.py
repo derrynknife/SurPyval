@@ -210,3 +210,72 @@ def test_refusals_say_why_and_what_to_do():
     )
     with pytest.raises(ValueError, match="crossed.*McCullagh"):
         crossed.param_cb("coef_0", method="bootstrap")
+
+
+def test_laplace_families_bootstrap_on_their_own_ties():
+    # An inverse Gaussian frailty is fitted on Breslow's ties (with no
+    # ties, Efron's are the same): a resample drawing a cluster twice has
+    # ties, and is refitted on Breslow's, not refused.
+    x, Z, c, g = _clustered(3)
+    model = sp.CoxFrailty.fit(x, Z=Z, c=c, groups=g, family="inverse_gaussian")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        lo, hi = model.param_cb(
+            "theta", method="bootstrap", n_boot=20, random_state=1
+        )
+    assert np.isfinite(hi) and hi > model.theta
+    assert not any("failed" in str(w.message) for w in caught)
+
+
+def test_refits_keep_the_fits_center():
+    # Covariates far from 0, fitted with center=True: the refits are too
+    # (refitted without it, each refused its baseline at Z = 0).
+    x, Z, c, g = _clustered(3)
+    far = Z + 2000.0
+    from surpyval import ProportionalOdds
+
+    for model in (
+        sp.CoxFrailty.fit(x, Z=far, c=c, groups=g, center=True),
+        ProportionalOdds.fit(x, far, c=c, center=True),
+    ):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            lo, hi = model.param_cb(
+                "coef_0", method="bootstrap", n_boot=15, random_state=1
+            )
+        assert lo < model.params[0] < hi
+        assert not any("failed" in str(w.message) for w in caught)
+
+
+def test_refits_start_where_the_fit_did():
+    # theta estimated on its edge (no frailty in the data): a refit
+    # started there stays there; from the fit's own start it does not.
+    rng = np.random.default_rng(0)
+    g = np.repeat(np.arange(30), 4)
+    z = rng.normal(size=120)
+    x = rng.weibull(1.5, 120) * np.exp(-0.3 * z)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullFrailty.fit(x, Z=z[:, None], groups=g)
+        assert model.theta < 1e-6
+        lo, hi = model.param_cb(
+            "theta", method="bootstrap", n_boot=30, random_state=1
+        )
+    assert hi > 0.05
+
+
+def test_a_resample_that_cannot_estimate_a_coefficient_is_left_out():
+    # coef_0's covariate is non-zero in one cluster only: a resample that
+    # leaves it out cannot estimate coef_0, and is left out and counted.
+    rng = np.random.default_rng(2)
+    g = np.repeat(np.arange(20), 4)
+    z = (g == 0).astype(float)
+    z2 = rng.normal(size=80)
+    u = rng.gamma(2, 0.5, 20)[g]
+    x = rng.weibull(1.5, 80) / (u * np.exp(0.3 * z2)) ** (1 / 1.5)
+    model = sp.WeibullFrailty.fit(x, Z=np.column_stack([z, z2]), groups=g)
+    with pytest.warns(UserWarning, match=r"of the 30 bootstrap refits"):
+        lo, hi = model.param_cb(
+            "coef_1", method="bootstrap", n_boot=30, random_state=0
+        )
+    assert lo < model.beta[1] < hi

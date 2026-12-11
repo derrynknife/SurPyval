@@ -1244,6 +1244,8 @@ class ProportionalOddsModel(
                         c=c[keep],
                         n=resample.counts[keep],
                         tl=None if tl is None else np.asarray(tl)[keep],
+                        tol=data.get("tol", 1e-9),
+                        center=bool(data.get("center", False)),
                     )
 
                 return Resampling(n, refit)
@@ -1627,7 +1629,16 @@ class ProportionalOdds_(FitterRepr):
         model.log_likelihood = float(der["value"])
         model.n_iter = int(n_iter)
         model.maximum = maximum
-        model._fit_data = {"x": x, "c": c, "n": n, "Z": Z, "tl": tl}
+        model._fit_data = {
+            "x": x,
+            "c": c,
+            "n": n,
+            "Z": Z,
+            "tl": tl,
+            # the fit's options, for the bootstrap's refits
+            "center": center,
+            "tol": tol,
+        }
         return model
 
     fit_penalised = penalised_entry(
@@ -1799,7 +1810,16 @@ class ProportionalOdds_(FitterRepr):
         model.log_likelihood = float(der["value"])
         model.maximum = "verified" if res.verified else "unverified"
         model.penalty = fit.penalty
-        model._fit_data = {"x": x, "c": c, "n": n, "Z": Z, "tl": tl}
+        model._fit_data = {
+            "x": x,
+            "c": c,
+            "n": n,
+            "Z": Z,
+            "tl": tl,
+            # the fit's options, for the bootstrap's refits
+            "center": center,
+            "tol": tol,
+        }
         return model
 
     @takes_unit

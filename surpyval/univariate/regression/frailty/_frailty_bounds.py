@@ -26,11 +26,12 @@ from surpyval.univariate._refit_bounds import RefitBounds
 
 
 def cluster_rows(
-    inv: npt.NDArray, drawn: npt.NDArray
+    inv: npt.NDArray, drawn: npt.NDArray, members: list | None = None
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """The rows of the clusters ``drawn`` (codes into ``inv``, the
     cluster of each row), in the order drawn, and each row's new cluster:
     the position of its draw, so that a cluster drawn twice is two.
+    ``members`` is each cluster's rows, where already found.
 
     Examples
     --------
@@ -43,10 +44,18 @@ def cluster_rows(
     >>> rows.tolist(), labels.tolist()
     ([0, 1, 0, 1, 3], [0, 0, 1, 1, 2])
     """
-    members = [np.flatnonzero(inv == g) for g in range(int(inv.max()) + 1)]
+    if members is None:
+        members = _members(inv)
     rows = [members[int(g)] for g in drawn]
     labels = [np.full(r.size, k) for k, r in enumerate(rows)]
     return np.concatenate(rows), np.concatenate(labels)
+
+
+def _members(inv: npt.NDArray) -> list:
+    """Each cluster's rows, in one pass."""
+    order = np.argsort(inv, kind="stable")
+    ends = np.cumsum(np.bincount(inv, minlength=int(inv.max()) + 1))
+    return np.split(order, ends[:-1])
 
 
 def refit_bounds(
@@ -64,9 +73,21 @@ def refit_bounds(
     if held is not None and held.point == point.tobytes():
         return held
 
+    members = _members(inv)
+    estimated = ~np.isnan(np.asarray(model._param_vector(), dtype=float))
+
     def resampling() -> Resampling:
         def refit(resample: Resample) -> Any:
-            return refit_rows(*cluster_rows(inv, resample.drawn))
+            fit = refit_rows(*cluster_rows(inv, resample.drawn, members))
+            own = ~np.isnan(np.asarray(fit._param_vector(), dtype=float))
+            if not np.array_equal(own, estimated):
+                # A parameter the fit estimates has no estimate in this
+                # resample (a covariate constant in it, say): the resample
+                # cannot be fitted, and is left out and counted.
+                raise ValueError(
+                    "the resample cannot estimate the fit's parameters"
+                )
+            return fit
 
         return Resampling(counts, refit, units=inv)
 
