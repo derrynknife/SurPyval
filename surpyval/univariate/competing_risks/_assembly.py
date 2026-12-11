@@ -103,9 +103,11 @@ def incidence_on_probability_scale(
     upper = np.asarray(upper, dtype=float)
     s_end = [0.0] * len(others) if ends is None else list(ends)
 
-    def integrand(u: float) -> npt.NDArray:
+    def survivals(p: npt.NDArray) -> npt.NDArray:
+        """The integrand on the probability scale, prod_j S_j(F_k^-1(p)),
+        at one probability per point."""
         with np.errstate(all="ignore"):
-            s = np.asarray(quantile(u * upper), dtype=float).ravel()
+            s = np.asarray(quantile(p), dtype=float).ravel()
             val = np.ones_like(s)
             far = np.isposinf(s)
             for survival, end in zip(others, s_end):
@@ -114,6 +116,21 @@ def incidence_on_probability_scale(
         # Below a model's support its survival formula can give NaN; it
         # is 1 there.
         return np.where(np.isfinite(val), val, 1.0)
+
+    # The integrand does not increase in p (each S_j falls as the time
+    # F_k^-1(p) grows). Where it is already exactly 0 at the upper limit,
+    # the other causes have ended (in double precision) before F_k(t),
+    # and all of the incidence lies below the probability at which they
+    # do; an integrator sampling [0, F_k(t)] could find only zeros there
+    # and return 0 (#1766). The limit is then brought down to the first
+    # probability at which the integrand is exactly 0 (to 1e-12
+    # relative), by bisecting on log p: the part cut
+    # off is exactly 0, so the integral is unchanged. Where it is
+    # positive at the limit, nothing changes.
+    upper = _last_mass(survivals, upper)
+
+    def integrand(u: float) -> npt.NDArray:
+        return survivals(u * upper)
 
     integral, _ = quad_vec(
         integrand,
@@ -125,6 +142,46 @@ def incidence_on_probability_scale(
         limit=2000,
     )
     return upper * np.asarray(integral, dtype=float)
+
+
+def _last_mass(
+    survivals: Callable[[npt.NDArray], npt.NDArray], upper: npt.NDArray
+) -> npt.NDArray:
+    """``upper``, where ``survivals`` (non-increasing in its argument) is
+    positive there; elsewhere a probability ``p`` in ``(0, upper]`` with
+    ``survivals(p) == 0`` and ``survivals(p (1 - 1e-12)) > 0`` (or ``p``
+    the smallest positive double), so that ``survivals`` is exactly 0 on
+    ``[p, upper]``. Bisection on ``log p``: about fifty evaluations, and
+    none where the integrand is positive at ``upper``."""
+    zero = survivals(upper) == 0
+    if not zero.any():
+        return upper
+
+    def dead(log_p: npt.NDArray) -> npt.NDArray:
+        # (every point evaluated, each at its own probability: the
+        # quantile can be a different function at each point, a
+        # regression's at its covariates)
+        p = upper.copy()
+        p[zero] = np.exp(log_p)
+        return survivals(p)[zero] == 0
+
+    hi = np.log(upper[zero])
+    lo = np.full(hi.shape, np.log(np.finfo(float).smallest_subnormal))
+    # An invariant: the integrand is 0 at exp(hi). Where it is 0 at the
+    # smallest positive probability too, that probability is the limit.
+    hi = np.where(dead(lo), lo, hi)
+    # To 1e-12 relative, about fifty halvings: the first probability
+    # with a zero integrand is then the end of the range, and a kink
+    # there (the end of a bounded support) costs the integrator no
+    # accuracy, where a cut within a factor of 2 left it inside.
+    while np.any(hi - lo > 1e-12):
+        mid = (hi + lo) / 2
+        at_mid = dead(mid)
+        hi = np.where(at_mid, mid, hi)
+        lo = np.where(at_mid, lo, mid)
+    out = upper.copy()
+    out[zero] = np.exp(hi)
+    return out
 
 
 def aalen_johansen_steps(increments: npt.ArrayLike) -> npt.NDArray:

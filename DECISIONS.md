@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### A cause's incidence where the other causes have ended (11 Dec 2026, #1766)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `incidence_on_probability_scale` keeps its integral (`quad_vec`, the same tolerances) and brings its upper limit, where the integrand prod_j S_j(F_k^-1(p)) is exactly 0 at `F_k(t)`, down to the first probability at which it is exactly 0, to 1e-12 relative, by bisection on log p (`_last_mass`; about fifty evaluations, and none where the integrand is positive at `F_k(t)`, which are unchanged bit for bit). The integrand does not increase in p, so the part cut off is exactly 0 in double precision. | proposed | The textbook integral, over the range that carries it: the adaptive rule sampled only zeros where the others had ended and returned 0 (Weibull(100,3) with Weibull(1,3): cif(100) = 0, cif(5) = 1e-6), and the result even depended on which other times were asked at once. A cut within a factor of 2 (first built) left a bounded support's kink inside the range, where the integrator lost 7e-10 (Uniform(0.5,6) at t = 25); cut at the end it is exact. Reference: mpmath at 40 digits on the time scale (a different formula and integrator), on the issue's example, causes 1e4 apart, a bounded support and a Gumbel tail: within 4.4e-14; non-decreasing in t over 120 times from 0.05 to 1e6. | done |
+
 ### Profile-likelihood bounds on the Cox frailty and mixed-effects coefficients (11 Dec 2026, #1726)
 
 | Decision | By | Reason | Status |
