@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numbers
+import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -8,7 +9,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval import plotting
-from surpyval._bootstrap import check_n_boot
+from surpyval._bootstrap import check_n_boot, percentile_interval
 from surpyval.distribution import NonParametricDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
 from surpyval.utils.data_summary import data_summary
@@ -25,6 +26,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_outside_unit_interval,
 )
+from surpyval.utils.warnings import caller_stacklevel
 
 from ._bands import BandsMixin
 from ._scales import SCALES, survival_bound
@@ -68,7 +70,34 @@ _UNIT_BOUND_TYPES = ("log-log", "log", "logit", "arcsine", "rothman")
 _EL_MODELS = ("Kaplan-Meier", "Nelson-Aalen", "Fleming-Harrington")
 
 # Why a bound with no empirical-likelihood form refuses ``method='lr'``.
-_EL_NOT_BUILT = "its empirical-likelihood bound is not built"
+
+
+def _refit_quantile(fit: tuple, p: npt.NDArray) -> npt.NDArray:
+    """The quantiles at ``p`` of a refit's step survival ``(x, R)``, by
+    the rule of ``qf``: the first time at which ``F = 1 - R`` reaches
+    ``p`` (up to round-off), and ``inf`` where it never does (the
+    infimum of an empty set)."""
+    x_b, R_b = fit
+    target = np.maximum(p - _QF_TOL, np.finfo(float).tiny)
+    idx = np.searchsorted(1.0 - np.asarray(R_b), target, side="left")
+    x_padded = np.hstack([np.asarray(x_b, dtype=float), [np.inf]])
+    return x_padded[np.minimum(idx, len(x_b))]
+
+
+def _refit_area(fit: tuple, tau: float) -> float:
+    """The area under a refit's step survival ``(x, R)`` from 0 to
+    ``tau``, as ``mean(tau)`` computes it; NaN where ``tau`` is past the
+    refit's last time and its estimate there is above zero, where the area
+    is not estimable (as ``mean`` refuses it)."""
+    x_b, R_b = fit
+    x_b = np.asarray(x_b, dtype=float)
+    R_b = np.asarray(R_b, dtype=float)
+    if tau > x_b[-1] and R_b[-1] > 0:
+        return np.nan
+    xs = x_b[x_b < tau]
+    times = np.hstack([[0.0], xs, [tau]])
+    surv = np.hstack([[1.0], R_b[: xs.size]])
+    return float(np.sum(np.diff(times) * surv))
 
 
 def _current_status(data: dict) -> bool:
@@ -317,17 +346,22 @@ class NonParametric(
                 "a weighted Turnbull estimate has no variance formula "
                 "(Greenwood's would read the weights as units seen, and "
                 "no robust variance of the weighted EM is built)",
-                self._weighted_bootstrap_advice(),
+                self._weighted_bootstrap_advice(what),
             )
 
-    def _weighted_bootstrap_advice(self) -> str:
-        """What a weighted Turnbull estimate's refusals say to use: the
-        weighted case bootstrap, which refits the data, so a model that
-        does not carry them is told how to get them back."""
-        advice = (
-            "cb(x, method='bootstrap', random_state=seed), the weighted "
-            "case bootstrap, for its confidence bounds"
-        )
+    def _weighted_bootstrap_advice(self, what: str = "cb") -> str:
+        """What a weighted Turnbull estimate's refusals of ``what`` say to
+        use: its weighted case bootstrap (``what``'s own where it has one,
+        else ``cb``'s), which refits the data, so a model that does not
+        carry them is told how to get them back."""
+        call = {
+            "quantile_cb": "quantile_cb(p, method='bootstrap', "
+            "random_state=seed)",
+            "median_cb": "median_cb(method='bootstrap', random_state=seed)",
+            "mean_cb": "mean_cb(tau, method='bootstrap', random_state=seed)",
+            "rmst": "rmst(tau, method='bootstrap', random_state=seed)",
+        }.get(what, "cb(x, method='bootstrap', random_state=seed)")
+        advice = call + ", the weighted case bootstrap, for its bounds"
         if getattr(self, "data", None) is None or "x" not in self.data:
             return (
                 "Its bounds are " + advice + ", which refits the data the "
@@ -335,25 +369,6 @@ class NonParametric(
                 "to_dict(with_data=True)."
             )
         return "Use " + advice + "."
-
-    def _check_wald_method(self, name: str, method: Any) -> None:
-        """The ``method`` check of a bound that is Wald only. A refusal
-        names ``method='wald'``, so the state in which that is refused
-        too (a weighted estimate with no variance) is refused first, in
-        its own words."""
-        if canonical_bound_method(method, ("wald",)) != "wald":
-            self._refuse_weighted_without_variance(name)
-        check_bound_method(self, name, method, lr=_EL_NOT_BUILT)
-
-    def _check_mean_method(self, name: str, method: Any) -> str:
-        """The ``method`` check of ``mean_cb`` and ``rmst``: returns
-        ``'wald'`` or ``'lr'``, the empirical likelihood of the mean where
-        the estimate has it (:meth:`_mean_lr_unavailable`)."""
-        if canonical_bound_method(method, ("wald", "lr")) != "wald":
-            self._refuse_weighted_without_variance(name)
-        why = self._mean_lr_unavailable(name)
-        offered = ("wald",) if why else ("wald", "lr")
-        return check_bound_method(self, name, method, offered, lr=why)
 
     def _lr_unavailable(self) -> tuple[str, str] | None:
         """Why this estimate has no empirical-likelihood (``method='lr'``)
@@ -383,8 +398,8 @@ class NonParametric(
                     "as left (c=-1) and right (c=1) censored rows with no "
                     "truncation; for other interval-censored data the "
                     "statistic's limit is not known. The bootstrap is "
-                    "offered for the survival function, though it is known "
-                    "to be inconsistent for this estimator",
+                    "offered, though it is known to be inconsistent for "
+                    "this estimator",
                     "method='bootstrap'",
                 )
             return None
@@ -403,20 +418,6 @@ class NonParametric(
                 "method='wald' (the default)",
             )
         return None
-
-    def _check_lr_method(self, name: str, method: Any) -> str:
-        """The ``method`` check of a bound that is Wald or empirical
-        likelihood (``cb``'s own is ``_check_cb_method``): returns
-        ``'wald'`` or ``'lr'``."""
-        if canonical_bound_method(method, ("wald", "lr")) == "wald":
-            return "wald"
-        self._refuse_weighted_without_variance(name)
-        why = self._lr_unavailable()
-        if why is not None:
-            # (the bootstrap is cb's, of the survival function)
-            why = (why[0], "method='wald' (the default)")
-        offered = ("wald",) if why else ("wald", "lr")
-        return check_bound_method(self, name, method, offered, lr=why)
 
     def _mean_lr_unavailable(self, name: str) -> tuple[str, str] | None:
         """Why this estimate has no empirical-likelihood bound of its
@@ -535,36 +536,33 @@ class NonParametric(
             )
         return lower, upper
 
-    def _check_cb_method(self, method: Any, on: str) -> str:
-        """The ``method`` check of ``cb``: returns ``'wald'``, ``'lr'``
-        or ``'bootstrap'``. The bootstrap of the estimate (the case
-        bootstrap, :meth:`_bootstrap_survival_cb`) is offered where it
-        can be run: on a model that carries its data and (unless a
-        Turnbull estimate) no weights."""
-        if canonical_bound_method(method, ("wald",)) == "wald":
-            return "wald"
-        bootstrap: str | tuple[str, str] | None = None
-        if canonical_bound_method(method, ("wald", "lr")) == "lr":
-            # A weighted Turnbull estimate: the bootstrap is its only
-            # bound, and 'lr' (as 'wald') is refused in its own words.
-            self._refuse_weighted_without_variance("cb")
+    def _bootstrap_unavailable(
+        self, name: str, method: Any
+    ) -> tuple[str, str] | None:
+        """Why this estimate has no case-bootstrap bound (``name`` with
+        ``method='bootstrap'``), and what to use instead; None where it
+        has one: a model that carries its data and (unless a Turnbull
+        estimate) no weights. Asked for on a weighted Kaplan-Meier,
+        Nelson-Aalen or Fleming-Harrington estimate, it is refused here
+        as every bound of a weighted fit that is not built is
+        (``WeightedRefusal``)."""
         if self.weighted and self.model != "Turnbull":
             if canonical_bound_method(method, ("bootstrap",)) == "bootstrap":
                 from surpyval.utils.weights import refuse_weighted
 
                 raise refuse_weighted(
-                    "cb(method='bootstrap')",
+                    f"{name}(method='bootstrap')",
                     "a weighted bootstrap of the estimate is not built yet",
                     "Use method='wald' (the default), whose variance is the "
                     "robust one.",
                 )
-            bootstrap = (
+            return (
                 "a weighted bootstrap of the estimate is not built yet",
                 "method='wald' (the default), whose variance is the robust "
                 "one",
             )
-        elif getattr(self, "data", None) is None or "x" not in self.data:
-            bootstrap = (
+        if getattr(self, "data", None) is None or "x" not in self.data:
+            return (
                 "the bootstrap refits the data the model was fitted to, "
                 "which this model does not carry (from_xrd, fit_from_ecdf, "
                 "or from_dict of a dictionary written without "
@@ -576,12 +574,32 @@ class NonParametric(
                     else "method='wald' (the default)"
                 ),
             )
-        why = self._lr_unavailable()
+        return None
+
+    def _check_method(self, name: str, method: Any, lr: str = "curve") -> str:
+        """The ``method`` check of the bounds of the estimate (``cb``,
+        ``quantile_cb``, ``median_cb``, ``mean_cb``, ``rmst``): returns
+        ``'wald'``, ``'lr'`` or ``'bootstrap'``. The empirical likelihood
+        is offered where the estimate has one, of its curve or, with
+        ``lr='mean'``, of its restricted mean; the case
+        bootstrap where it can be run. A weighted Turnbull estimate, with
+        no variance, has the bootstrap alone, and refuses the others in
+        its own words, naming its own bootstrap."""
+        if canonical_bound_method(method, ("wald", "lr")) in ("wald", "lr"):
+            self._refuse_weighted_without_variance(name)
+        if canonical_bound_method(method, ("wald",)) == "wald":
+            return "wald"
+        bootstrap = self._bootstrap_unavailable(name, method)
+        why: str | tuple[str, str] | None = (
+            self._mean_lr_unavailable(name)
+            if lr == "mean"
+            else self._lr_unavailable()
+        )
         offered: tuple[str, ...] = ("wald",) if why else ("wald", "lr")
         if bootstrap is None:
             offered += ("bootstrap",)
         return check_bound_method(
-            self, "cb", method, offered, lr=why, bootstrap=bootstrap
+            self, name, method, offered, lr=why, bootstrap=bootstrap
         )
 
     def _lr_survival_bounds(
@@ -1460,7 +1478,7 @@ class NonParametric(
         )
         _check_bound(bound)
         _check_interp(interp)
-        method = self._check_cb_method(method, on)
+        method = self._check_method("cb", method)
         if method == "bootstrap":
             # bound_type and dist are the Wald interval's; still checked
             check_option("bound_type", bound_type, POINTWISE_BOUND_TYPES)
@@ -1866,6 +1884,8 @@ class NonParametric(
         dist: str = "z",
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         r"""
         Confidence interval of the quantile at each probability p using
@@ -1893,7 +1913,7 @@ class NonParametric(
             The two-sided interval (default), or one one-sided bound at
             ``alpha_ci``: the end of the two-sided interval at
             ``2 alpha_ci``.
-        method : ('wald', 'lr'), str, optional
+        method : ('wald', 'lr', 'bootstrap'), str, optional
             The kind of bound. ``'wald'`` (the default) is the
             Brookmeyer-Crowley interval described above, from the pointwise
             normal-approximation bounds on the survival function. ``'lr'``
@@ -1902,9 +1922,25 @@ class NonParametric(
             likelihood ratio interval of the survival function contains
             ``1 - p`` (for a current-status Turnbull estimate, Banerjee and
             Wellner's 2005 interval of the quantile). ``bound_type`` does
-            not apply to it. ``'bootstrap'`` (a bootstrap is not built for
-            it) is refused, with a ``ValueError`` that says what to use
-            instead.
+            not apply to it. ``'bootstrap'`` is the case bootstrap's
+            percentile interval of the quantile (Efron 1981, for the
+            Kaplan-Meier median; Efron and Tibshirani 1993, ch. 13): the
+            units are drawn with replacement ``n_boot`` times, the
+            estimate refitted to each, and the bounds are the
+            ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels of the
+            refits' quantiles, each the ``(n_boot + 1) p``-th smallest. A
+            refit whose estimate never reaches ``p`` has quantile ``inf``
+            (the infimum of an empty set); an end at ``inf`` is the
+            interval open on that side, NaN as for the other kinds.
+            ``bound_type`` and ``dist`` do not apply to it. It is refused,
+            naming ``'wald'``, by a weighted Kaplan-Meier, Nelson-Aalen or
+            Fleming-Harrington estimate and by a model without its data,
+            as ``cb``'s is.
+        n_boot : int, optional
+            The number of bootstrap resamples, with ``method='bootstrap'``
+            (200).
+        random_state : int or numpy.random.Generator, optional
+            The seed of the resampling, with ``method='bootstrap'``.
 
         Returns
         -------
@@ -1935,7 +1971,7 @@ class NonParametric(
         current status data", *Scandinavian Journal of Statistics*, 32(3),
         405-424.
         """
-        method = self._check_lr_method("quantile_cb", method)
+        method = self._check_method("quantile_cb", method)
         bound_type = self._scale_name("quantile_cb", bound_type)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
@@ -1946,6 +1982,27 @@ class NonParametric(
             )
         p = np.atleast_1d(p).astype(float)
         outside = warn_outside_unit_interval(p, "quantile_cb")
+        if method == "bootstrap":
+            check_option("bound_type", bound_type, POINTWISE_BOUND_TYPES)
+            check_option("dist", dist, ("z",))
+            n_boot = check_n_boot(n_boot)
+            undefined = outside | np.isnan(p)
+            if p.size == 0:
+                return np.empty((0, 2) if bound == "two-sided" else (0,))
+            at = np.where(undefined, 0.5, p)
+            fits = self._bootstrap_refits(
+                lambda fit: _refit_quantile(fit, at), n_boot, random_state
+            )
+            fits.warn(likelihood=False, advice="treat the bounds as rough")
+            draws = fits.values.reshape(-1, p.size)
+            got = np.asarray(
+                percentile_interval(draws, alpha_ci, bound), dtype=float
+            )
+            # An end at inf (the refits beyond it never reach p) is the
+            # interval open on that side: NaN, as the other kinds give.
+            got = np.where(np.isinf(got), np.nan, got)
+            mask = undefined[:, None] if bound == "two-sided" else undefined
+            return np.where(mask, np.nan, got)
 
         bounds = self.cb(
             self.x,
@@ -1985,6 +2042,8 @@ class NonParametric(
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray | float:
         r"""
         Confidence interval of the median survival time, :attr:`median`:
@@ -2008,12 +2067,16 @@ class NonParametric(
             The scale of the pointwise survival bounds, any of
             :meth:`cb`'s; the default ``'log-log'`` is R's
             ``conf.type = "log-log"``, ``'log'`` R's default.
-        method : ('wald', 'lr'), str, optional
+        method : ('wald', 'lr', 'bootstrap'), str, optional
             The kind of bound. ``'wald'`` (the default) is the
             Brookmeyer-Crowley interval of :meth:`quantile_cb`; ``'lr'`` its
-            empirical-likelihood form (see :meth:`quantile_cb`).
-            ``'bootstrap'`` (a bootstrap is not built for it) is refused,
-            with a ``ValueError`` that says what to use instead.
+            empirical-likelihood form; ``'bootstrap'`` the percentile
+            interval of the refits' medians (see :meth:`quantile_cb`).
+        n_boot : int, optional
+            The number of bootstrap resamples, with ``method='bootstrap'``
+            (200).
+        random_state : int or numpy.random.Generator, optional
+            The seed of the resampling, with ``method='bootstrap'``.
 
         Returns
         -------
@@ -2047,13 +2110,15 @@ class NonParametric(
         Brookmeyer, R. and Crowley, J. (1982), "A confidence interval for
         the median survival time", Biometrics 38, 29-41.
         """
-        method = self._check_lr_method("median_cb", method)
+        method = self._check_method("median_cb", method)
         out = self.quantile_cb(
             0.5,
             alpha_ci=alpha_ci,
             bound_type=bound_type,
             bound=bound,
             method=method,
+            n_boot=n_boot,
+            random_state=random_state,
         )
         out = np.asarray(out, dtype=float)
         return out if bound == "two-sided" else float(np.ravel(out)[0])
@@ -2195,11 +2260,38 @@ class NonParametric(
         surv = np.hstack([[1.0], self.R[: xs.size]])
         return float(np.sum(np.diff(times) * surv))
 
+    def _check_bootstrap_tau(self, name: str, tau: float | None) -> None:
+        """Refuse the bootstrap of the restricted mean to ``tau`` unless
+        ``tau`` is strictly inside the data (the maintainer's ruling, 11
+        Dec 2026): at or past the largest time, every resample that does
+        not draw the units at the end has no restricted mean to ``tau``
+        (as ``mean`` refuses it), a large share of them."""
+        last = float(np.max(self.x))
+        if tau is not None and tau < last:
+            return
+        got = (
+            "no tau (the default is the largest time)"
+            if tau is None
+            else (f"tau = {tau:g}")
+        )
+        raise ValueError(
+            f"The bootstrap bound of {name} needs 'tau' strictly inside "
+            f"the data, below the largest time {last:g}; got {got}. A "
+            "resample "
+            "that does not draw the units at the end of the data has no "
+            "restricted mean to such a tau, so the bootstrap is not "
+            f"defined there. Pass a tau below {last:g} (as survRM2 "
+            "requires of its tau); method='wald' (and, for a Kaplan-Meier "
+            "estimate, method='lr') takes tau up to the largest time."
+        )
+
     def mean_cb(
         self,
         tau: float | None = None,
         alpha_ci: float = 0.05,
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         r"""
         Two-sided confidence interval of the (restricted) mean survival
@@ -2226,12 +2318,12 @@ class NonParametric(
         alpha_ci : scalar, optional
             The level of significance at which the interval will be
             computed. Defaults to 0.05.
-        method : ('wald', 'lr'), str, optional
-            The kind of bound. ``'wald'`` (the default) is the delta-method
-            (normal-approximation) interval described above. ``'lr'``, for a
-            Kaplan-Meier estimate of right-censored data with no truncation
-            or weights (fitted here, with its data), is the empirical
-            likelihood interval: the values :math:`\theta` of
+        method : ('wald', 'lr', 'bootstrap'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the
+            delta-method (normal-approximation) interval described above.
+            ``'lr'``, for a Kaplan-Meier estimate of right-censored data
+            with no truncation or weights (fitted here, with its data), is
+            the empirical likelihood interval: the values :math:`\theta` of
             :math:`\int_0^\infty \min(t, \tau)\, dF(t)` whose censored-data
             empirical likelihood ratio :math:`-2 \log R(\theta)` is at most
             the chi-squared (1) quantile. :math:`R(\theta)` is the
@@ -2243,16 +2335,36 @@ class NonParametric(
             several means", University of Kentucky technical note, undated,
             ms.uky.edu/~mai/research/Note3.1.pdf), which assumes, as the
             Wald interval does, that the Kaplan-Meier mean's asymptotic
-            variance is finite (Akritas' 2000 condition,
-            :math:`\int g^2 / (1 - G)\, dF < \infty`, with :math:`g(t) = t`
-            for the mean of a curve that reaches 0). Units
-            censored after the last event are the mass past it, at
-            :math:`g = \tau`, as emplik takes the largest observation to be
-            an event. Where the statistic stays below the critical value to
-            the end of the values the data can give, that end is the bound,
-            with a warning. Another estimate refuses ``'lr'``, and every
-            estimate refuses ``'bootstrap'`` (a bootstrap is not built for
-            it), with a ``ValueError`` that says what to use instead.
+            variance is finite (Akritas' 2000 condition, :math:`\int g^2 /
+            (1 - G)\, dF < \infty`, with :math:`g(t) = t` for the mean of a
+            curve that reaches 0). Units censored after the last event are
+            the mass past it, at :math:`g = \tau`, as emplik takes the
+            largest observation to be an event. Where the statistic stays
+            below the critical value to the end of the values the data can
+            give, that end is the bound, with a warning. Another estimate
+            refuses ``'lr'``, with a ``ValueError`` that says what to use
+            instead.
+            ``'bootstrap'`` is the case bootstrap's percentile interval of
+            the restricted mean (Efron and Tibshirani 1993, ch. 13): the
+            units are drawn with replacement ``n_boot`` times, the
+            estimate refitted to each, and the bounds are the
+            ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels of the
+            refits' areas to ``tau``. A resample whose data end before
+            ``tau`` with its estimate above 0 has no area to ``tau`` (as
+            ``mean`` refuses it); so ``tau`` must be strictly inside the
+            data, below the largest time (as survRM2 requires; the default,
+            the largest time, is refused, naming a ``tau`` to pass). A
+            resample that still ends before ``tau`` with its estimate
+            above 0 is left out, counted in a ``BootstrapRefitWarning``,
+            and the bounds are those of the resamples that reach ``tau``.
+            It is refused,
+            naming ``'wald'``, by a weighted Kaplan-Meier, Nelson-Aalen or
+            Fleming-Harrington estimate and by a model without its data.
+        n_boot : int, optional
+            The number of bootstrap resamples, with ``method='bootstrap'``
+            (200).
+        random_state : int or numpy.random.Generator, optional
+            The seed of the resampling, with ``method='bootstrap'``.
 
         Returns
         -------
@@ -2268,13 +2380,21 @@ class NonParametric(
         >>> model.mean_cb(tau=6)
         array([3.36776153, 5.92390514])
         """
-        method = self._check_mean_method("mean_cb", method)
+        method = self._check_method("mean_cb", method, lr="mean")
         check_alpha_ci(alpha_ci)
+        if method == "bootstrap":
+            self._check_bootstrap_tau("mean_cb", tau)
         if tau is None:
             # warned here, as mean() warns: rmst() names its horizon
             self._warn_restricted_default("mean_cb()")
             tau = float(np.max(self.x))
-        r = self.rmst(tau=tau, alpha_ci=alpha_ci, method=method)
+        r = self.rmst(
+            tau=tau,
+            alpha_ci=alpha_ci,
+            method=method,
+            n_boot=n_boot,
+            random_state=random_state,
+        )
         return np.array([r["lower"], r["upper"]])
 
     def _rmst_variance(self, tau: float) -> float:
@@ -2337,6 +2457,8 @@ class NonParametric(
         tau: float | None = None,
         alpha_ci: float = 0.05,
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> dict:
         r"""
         Restricted mean survival time up to ``tau`` with inference.
@@ -2363,12 +2485,12 @@ class NonParametric(
             is above zero, as ``mean`` refuses it.
         alpha_ci : scalar, optional
             Significance level for the interval (default 0.05).
-        method : ('wald', 'lr'), str, optional
-            The kind of bound. ``'wald'`` (the default) is the delta-method
-            (normal-approximation) interval described above. ``'lr'``, for a
-            Kaplan-Meier estimate of right-censored data with no truncation
-            or weights (fitted here, with its data), is the empirical
-            likelihood interval: the values :math:`\theta` of
+        method : ('wald', 'lr', 'bootstrap'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the
+            delta-method (normal-approximation) interval described above.
+            ``'lr'``, for a Kaplan-Meier estimate of right-censored data
+            with no truncation or weights (fitted here, with its data), is
+            the empirical likelihood interval: the values :math:`\theta` of
             :math:`\int_0^\infty \min(t, \tau)\, dF(t)` whose censored-data
             empirical likelihood ratio :math:`-2 \log R(\theta)` is at most
             the chi-squared (1) quantile. :math:`R(\theta)` is the
@@ -2380,21 +2502,44 @@ class NonParametric(
             several means", University of Kentucky technical note, undated,
             ms.uky.edu/~mai/research/Note3.1.pdf), which assumes, as the
             Wald interval does, that the Kaplan-Meier mean's asymptotic
-            variance is finite (Akritas' 2000 condition,
-            :math:`\int g^2 / (1 - G)\, dF < \infty`, with :math:`g(t) = t`
-            for the mean of a curve that reaches 0). Units
-            censored after the last event are the mass past it, at
-            :math:`g = \tau`, as emplik takes the largest observation to be
-            an event. Where the statistic stays below the critical value to
-            the end of the values the data can give, that end is the bound,
-            with a warning. Another estimate refuses ``'lr'``, and every
-            estimate refuses ``'bootstrap'`` (a bootstrap is not built for
-            it), with a ``ValueError`` that says what to use instead.
+            variance is finite (Akritas' 2000 condition, :math:`\int g^2 /
+            (1 - G)\, dF < \infty`, with :math:`g(t) = t` for the mean of a
+            curve that reaches 0). Units censored after the last event are
+            the mass past it, at :math:`g = \tau`, as emplik takes the
+            largest observation to be an event. Where the statistic stays
+            below the critical value to the end of the values the data can
+            give, that end is the bound, with a warning. Another estimate
+            refuses ``'lr'``, with a ``ValueError`` that says what to use
+            instead.
+            ``'bootstrap'`` is the case bootstrap's percentile interval of
+            the restricted mean (Efron and Tibshirani 1993, ch. 13): the
+            units are drawn with replacement ``n_boot`` times, the
+            estimate refitted to each, and the bounds are the
+            ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels of the
+            refits' areas to ``tau``. A resample whose data end before
+            ``tau`` with its estimate above 0 has no area to ``tau`` (as
+            ``mean`` refuses it); so ``tau`` must be strictly inside the
+            data, below the largest time (as survRM2 requires; the default,
+            the largest time, is refused, naming a ``tau`` to pass). A
+            resample that still ends before ``tau`` with its estimate
+            above 0 is left out, counted in a ``BootstrapRefitWarning``,
+            and the bounds are those of the resamples that reach ``tau``.
+            It is refused,
+            naming ``'wald'``, by a weighted Kaplan-Meier, Nelson-Aalen or
+            Fleming-Harrington estimate and by a model without its data.
+        n_boot : int, optional
+            The number of bootstrap resamples, with ``method='bootstrap'``
+            (200).
+        random_state : int or numpy.random.Generator, optional
+            The seed of the resampling, with ``method='bootstrap'``.
 
         Returns
         -------
         dict
-            ``{"rmst", "se", "lower", "upper", "tau"}``.
+            ``{"rmst", "se", "lower", "upper", "tau"}``. With
+            ``method='bootstrap'``, ``se`` is the bootstrap standard error,
+            the refits' standard deviation (Efron and Tibshirani 1993,
+            ch. 6).
 
         Examples
         --------
@@ -2409,13 +2554,54 @@ class NonParametric(
         --------
         surpyval.rmst_diff : compare the RMST of two groups.
         """
-        method = self._check_mean_method("rmst", method)
+        method = self._check_method("rmst", method, lr="mean")
         check_alpha_ci(alpha_ci)
         from scipy.stats import norm
 
+        if method == "bootstrap":
+            self._check_bootstrap_tau("rmst", tau)
         if tau is None:
             tau = float(np.max(self.x))
         mu = self.mean(tau=tau)
+        if method == "bootstrap":
+            n_boot = check_n_boot(n_boot)
+            t = float(tau)
+            fits = self._bootstrap_refits(
+                lambda fit: _refit_area(fit, t), n_boot, random_state
+            )
+            fits.warn(likelihood=False, advice="treat the bounds as rough")
+            areas = fits.values.reshape(-1)
+            short = int(np.isnan(areas).sum())
+            if short:
+                # A resample whose data end before tau, with its estimate
+                # above 0 there, has no restricted mean to tau (as mean()
+                # refuses it): left out and counted (the maintainer's
+                # residual rule, 11 Dec 2026).
+                from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+                warnings.warn(
+                    BootstrapRefitWarning(
+                        f"{short} of the {areas.size} bootstrap resamples "
+                        f"end before tau = {t:g} with their estimate above "
+                        "0, where the restricted mean to tau is not "
+                        "estimable; they are left out, so the bounds are "
+                        f"from the other {areas.size - short}, which reach "
+                        "tau. Use a smaller tau to leave fewer out.",
+                        n_boot=n_boot,
+                        failed=short,
+                    ),
+                    stacklevel=caller_stacklevel(),
+                )
+            draws = areas[~np.isnan(areas)]
+            lower, upper = percentile_interval(draws, alpha_ci)
+            se = float(np.std(draws, ddof=1)) if draws.size >= 2 else np.nan
+            return {
+                "rmst": mu,
+                "se": se,
+                "lower": float(lower),
+                "upper": float(upper),
+                "tau": t,
+            }
         se = float(np.sqrt(self._rmst_variance(tau)))
         if method == "lr":
             lower, upper = self._rmst_lr(float(tau), alpha_ci)

@@ -5619,6 +5619,51 @@ def _nonparametric_bounds(case):
     out.append(
         Bound("rmst", kind="summary", sides=False, query=((6.0,), (12.0,)))
     )
+    # The case bootstrap's percentile intervals of the summaries (#1637):
+    # the quantiles (NaN where the interval is open), the median and the
+    # restricted mean to a tau inside every resample's data.
+    boot = {"method": "bootstrap", "n_boot": 40, "random_state": 1}
+    out += [
+        Bound(
+            "quantile_cb",
+            point="qf",
+            kwargs=boot,
+            wald=False,
+            nan_ok=True,
+            slow=case.name == "Turnbull",
+            label="quantile_cb[bootstrap]",
+        ),
+        Bound(
+            "median_cb",
+            kind="summary",
+            query=((),),
+            kwargs=boot,
+            wald=False,
+            nan_ok=True,
+            slow=case.name == "Turnbull",
+            label="median_cb[bootstrap]",
+        ),
+        Bound(
+            "mean_cb",
+            kind="summary",
+            sides=False,
+            query=((6.0,),),
+            kwargs=boot,
+            wald=False,
+            slow=case.name == "Turnbull",
+            label="mean_cb[bootstrap]",
+        ),
+        Bound(
+            "rmst",
+            kind="summary",
+            sides=False,
+            query=((6.0,),),
+            kwargs=boot,
+            wald=False,
+            slow=case.name == "Turnbull",
+            label="rmst[bootstrap]",
+        ),
+    ]
     if case.name != "Turnbull":
         # The empirical-likelihood bounds (#1638). Turnbull's is for
         # current-status data alone, and this fixture is not that: it

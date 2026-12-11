@@ -242,6 +242,12 @@ pin a median down.
 ``median_cb()`` is the same interval for the median alone, ``quantile_cb(0.5)``; both take
 ``bound="lower"`` or ``"upper"`` for a one-sided bound.
 
+With ``method='bootstrap'`` (and ``n_boot``, ``random_state``) both are the case bootstrap's
+percentile interval of the quantile instead: the units are drawn with replacement, the estimate is
+refitted to each resample, and the interval is read from the refits' quantiles (Efron, 1981). A
+refit whose curve never reaches the probability has no quantile in the data, so an end that falls
+among those is ``nan`` (open), as above.
+
 .. jupyter-execute::
     :hide-code:
     :hide-output:
@@ -1984,7 +1990,12 @@ estimate with its standard error and confidence interval:
 
 The returned dictionary has keys ``'rmst'``, ``'se'``, ``'lower'``, ``'upper'`` and ``'tau'``;
 ``alpha_ci`` sets the interval's level. ``mean(tau)`` returns just the point estimate and
-``mean_cb(tau, alpha_ci)`` just the interval. If ``tau`` is omitted it defaults to the largest
+``mean_cb(tau, alpha_ci)`` just the interval. With ``method='bootstrap'`` (and ``n_boot``,
+``random_state``) the interval is the percentile interval of the refits' restricted means and
+``'se'`` their standard deviation. It needs a ``tau`` strictly inside the data, below the largest
+time, as survRM2 requires (a resample that misses the last units has no area to the largest time,
+so that ``tau``, the default, is refused); a resample that still ends before ``tau`` with its curve
+above 0 is left out, with a warning giving the count. If ``tau`` is omitted it defaults to the largest
 observed value, where the curve (with no censoring here) has reached zero, so the RMST is then the
 ordinary mean:
 
