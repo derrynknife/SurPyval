@@ -745,9 +745,7 @@ v0.33 (unreleased)
   ``param_cb``, ``kendall_tau_cb`` and ``spearman_rho_cb``; ``iif_cb``
   and ``mtbf_cb`` of the recurrent models; ``band``; the degradation
   path model's ``cb`` (``"wald"`` names ``method="analytic"``, its
-  delta-method bound); ``PanelCountRegression.param_cb``
-  (``"bootstrap"`` names ``method="percentile"``, the percentile
-  bootstrap); ``param_cb`` of the renewal, frailty, Littlewood-Verrall,
+  delta-method bound); ``param_cb`` of the renewal, frailty, Littlewood-Verrall,
   equivalence, mixture and probability models;
   ``CauseSpecificAndersenGill.cif_cb``; Dabrowska's ``cb``; the
   equivalent-scale models' ``cb``. They name the model as it was
@@ -802,6 +800,13 @@ v0.33 (unreleased)
   numbers change.
 
 **Deprecated.**
+
+- ``PanelCountRegression.param_cb`` takes ``method="bootstrap"`` (the
+  default), the percentile bootstrap, as the other bootstrap bounds are
+  named (#1637, D3). ``method="percentile"``, its old name, gives the
+  same bound and ``method="normal"`` (the estimate plus or minus z
+  bootstrap standard errors) is dropped; each warns with a
+  ``FutureWarning`` and is removed in v0.34.
 
 - ``method="crow"`` on ``mtbf_cb`` and ``iif_cb`` (``CrowAMSAA`` and the
   other growth models, ``CauseSpecificNHPP``) warns with a

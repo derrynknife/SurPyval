@@ -5759,8 +5759,9 @@ def _multistate_bounds(variances):
 
 
 def _panel_count_bounds(regression):
-    # Percentile bootstraps of refits to resampled units (and, on the
-    # coefficients, the normal interval from the bootstrap's spread)
+    # Percentile bootstraps of refits to resampled units. (The normal
+    # interval on the coefficients, method='normal', is deprecated in
+    # v0.33 and not swept: D3.)
     out = tuple(
         Bound(
             "mcf_cb",
@@ -5780,14 +5781,7 @@ def _panel_count_bounds(regression):
             kind="param",
             kwargs=_BOOT,
             wald=False,
-            label="param_cb[percentile]",
-        ),
-        Bound(
-            "param_cb",
-            kind="param",
-            kwargs={"method": "normal", **_BOOT},
-            in_range=False,
-            label="param_cb[normal]",
+            label="param_cb[bootstrap]",
         ),
     )
 
