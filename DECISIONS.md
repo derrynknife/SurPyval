@@ -15,6 +15,21 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### The empirical likelihood of a Kaplan-Meier mean (11 Dec 2026, #1649)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `mean_cb` and `rmst` take `method='lr'` on a Kaplan-Meier estimate: the values of `int min(t, tau) dF` whose censored-data empirical likelihood ratio (the likelihood `prod dF^d S^c` over the distributions on the event times, as emplik's `el.cen.EM2`) is at most the chi-squared (1) quantile. No adjusted or scaled statistic. `tau` as the Wald's: left out, the largest time (with `mean_cb`'s warning where the estimate there is above 0); past the data, refused. Units censored after the last event are the mass past it at `g = tau`, as emplik takes the largest observation to be an event. | proposed (coordinator, 11 Dec 2026) | Zhou, "A Wilks theorem for the censored empirical likelihood of several means" (University of Kentucky technical note, undated, ms.uky.edu/~mai/research/Note3.1.pdf), Theorem 1: chi-squared (1), for unbounded `g` such as the mean too, where the Kaplan-Meier mean's asymptotic variance is finite (Akritas 2000); an assumption, as the Wald's. The weighted chi-squared limits (Wang and Jing 2001, and others) are of other empirical likelihoods (He, Liang, Shen and Yang, arXiv:1203.5955, 2012, section 1). | done |
+| No calibration cell, though the issue asked for one. | proposed (coordinator, 11 Dec 2026) | "Coverage studies do not gate a bounds merge" (11 Dec 2026): the statistic is checked against emplik and Owen's closed form; its coverage is a property of the textbook definition. | done |
+| The constrained maximum is found from the stationarity conditions, `w = 1 / (n - lam (g - theta) - sum 1/S)` in time order, solving for the `lam` at which the masses sum to 1 (which implies the constraint), not the root of `sum w (g - theta)`. | proposed (coordinator informed, 11 Dec 2026) | The likelihood is concave and the constraints linear, so the maximum is the one point meeting the stationarity conditions and both constraints. The root of `sum w (g - theta)` alone (emplik's `el.cen.kmc1d`) can have masses that do not sum to 1, far from the estimate (0.83 at theta = 1.5 in `test_far_from_the_estimate_it_is_the_constrained_maximum`); summing to 1 gives the constraint by the identity in `_mean_multiplier`'s docstring. Checked against `el.cen.EM2` run to convergence. | done |
+| Nelson-Aalen and Fleming-Harrington estimates, truncated or weighted data, and a model without its data refuse `method='lr'` on the mean, naming the Wald. | proposed | The empirical likelihood of a mean is of the masses of a distribution, maximised by the Kaplan-Meier; the right-censored statistic is not that of truncated data (emplik's `el.ltrc.EM` is another), and a weighted one is not defined. | done |
+
+### A profile search that meets a zero likelihood (11 Dec 2026, #1697)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where a profile's L-BFGS-B search over the other parameters meets a point where the likelihood is 0 (an infinite objective), a Nelder-Mead search, within the same bounds, goes on from where it stopped, and is kept where it is lower (`_profile_neg_ll`). | Claude (proposed) | A gradient search cannot step past an infinite objective: its line search stops where it was. An ARI fit with `rho` at 1: at `alpha` 0.9732 the profile's minimum is at `rho` 1, `beta` 1.4522, deviance 0.783 (L-BFGS-B on the natural scale from 30 starts); the search's first step in `log beta` (unscaled, with no Wald standard error at an edge fit) fell where the likelihood is 0, and it read 3.84 where it began. The 95% lower bound on `alpha` was 0.9732; it is 0.63493, the first crossing. The derivative-free search only rejects such points. It runs only where a zero was met. | done |
+
 ### The likelihood-ratio cost test holds work, not seconds (11 Dec 2026, #1701)
 
 | Decision | By | Reason | Status |
