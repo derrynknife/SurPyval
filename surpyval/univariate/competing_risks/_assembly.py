@@ -32,7 +32,7 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy.integrate import quad, quad_vec
+from scipy.integrate import quad_vec
 from scipy.special import ndtri
 
 from surpyval.utils.linalg import bound_signs, warn_wald_undefined
@@ -54,9 +54,8 @@ def incidence_on_probability_scale(
         = F_k \int_0^1 \prod_{j \neq k} S_j\left(F_k^{-1}(u F_k)\right) du,
 
     the integral of :math:`h_k S` over time after the substitution
-    :math:`p = F_k(t)`, by one adaptive quadrature over every point
-    (``quad_vec``; ``quad`` for a single point, which is cheaper there),
-    to a relative accuracy of about :math:`10^{-10}`. The integrand is
+    :math:`p = F_k(t)`, by one adaptive quadrature over every point (to a
+    relative accuracy of about :math:`10^{-10}`). The integrand is
     bounded by 1 and monotone, so the result is as accurate where the
     cause's density is infinite (a Weibull shape below 1) or heavy-tailed
     as anywhere else.
@@ -105,55 +104,28 @@ def incidence_on_probability_scale(
     s_end = [0.0] * len(others) if ends is None else list(ends)
 
     def integrand(u: float) -> npt.NDArray:
-        with np.errstate(all="ignore"):
-            s = np.asarray(quantile(u * upper), dtype=float).ravel()
-            val = np.ones_like(s)
-            far = np.isposinf(s)
-            for survival, end in zip(others, s_end):
-                sj = np.asarray(survival(s), dtype=float).ravel()
-                val = val * np.where(far, end, sj)
+        # (under the errstate of the whole integral, below: one context,
+        # not one per node, #1695)
+        s = np.asarray(quantile(u * upper), dtype=float).ravel()
+        val = np.ones_like(s)
+        far = np.isposinf(s)
+        for survival, end in zip(others, s_end):
+            sj = np.asarray(survival(s), dtype=float).ravel()
+            val = val * np.where(far, end, sj)
         # Below a model's support its survival formula can give NaN; it
         # is 1 there.
         return np.where(np.isfinite(val), val, 1.0)
 
-    if upper.size == 1:
-        # One point (each step of a likelihood-ratio search): QUADPACK's
-        # quad, to the same tolerances, is cheaper than quad_vec's
-        # vector machinery. Measured (#1695), two Weibull causes, 1 s of
-        # repeats each: 3.0 to 10.3 ms for quad against 5.5 to 17.1 ms
-        # for quad_vec at one point (t from 0.5 to 60), and at 2, 5 and
-        # 20 points 13.7, 22.1 and 78.0 ms one point at a time against
-        # 12.4, 15.0 and 11.5 ms for quad_vec at once: quad for one
-        # point, quad_vec from two. The two agree to about 1e-15
-        # relative (tested to 1e-12).
-        top = upper.reshape(1)
-        pairs = list(zip(others, s_end))
-
-        def at(u: float) -> float:
-            # ``integrand`` at one point, on floats: the same arithmetic.
-            s = float(np.ravel(quantile(u * top))[0])
-            val = 1.0
-            for survival, end in pairs:
-                if s == np.inf:
-                    val *= end
-                else:
-                    val *= float(np.ravel(survival(np.array([s])))[0])
-            return val if np.isfinite(val) else 1.0
-
-        with np.errstate(all="ignore"):
-            value, _ = quad(
-                at, 0.0, 1.0, epsabs=1e-13, epsrel=1e-11, limit=2000
-            )
-        return upper * value
-    integral, _ = quad_vec(
-        integrand,
-        0.0,
-        1.0,
-        epsabs=1e-13,
-        epsrel=1e-11,
-        norm="max",
-        limit=2000,
-    )
+    with np.errstate(all="ignore"):
+        integral, _ = quad_vec(
+            integrand,
+            0.0,
+            1.0,
+            epsabs=1e-13,
+            epsrel=1e-11,
+            norm="max",
+            limit=2000,
+        )
     return upper * np.asarray(integral, dtype=float)
 
 

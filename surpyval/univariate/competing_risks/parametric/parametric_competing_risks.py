@@ -235,17 +235,24 @@ def _formula(model: Any, name: str) -> Callable[[npt.NDArray], Any]:
         return method
     if not model._plain() or getattr(model.dist, "discrete", False):
         return method
-    formula = getattr(
-        getattr(type(model.dist), name, None), "_unchecked", (None, None)
-    )[1]
-    if formula is None or name in getattr(model.dist, "__dict__", ()):
+    wrapper = getattr(type(model.dist), name, None)
+    pair = getattr(wrapper, "_unchecked", None)
+    # The pair must be this class's own wrapper's, as ``_unchecked_qf``
+    # requires: a subclass that decorates its parent's function copies
+    # the parent's pair, whose formula skips the decorator.
+    if (
+        pair is None
+        or pair[0] is not wrapper
+        or name in getattr(model.dist, "__dict__", ())
+    ):
         return method
+    formula = pair[1]
     dist, params = model.dist, tuple(model.params)
 
     def call(v: npt.NDArray) -> Any:
-        # (+ 0.0: a -0.0 is 0.0, as the model's own functions give it)
-        with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
-            return formula(dist, v, *params) + 0.0
+        # (+ 0.0: a -0.0 is 0.0, as the model's own functions give it;
+        # the integral runs under np.errstate(all="ignore"))
+        return formula(dist, v, *params) + 0.0
 
     return call
 
