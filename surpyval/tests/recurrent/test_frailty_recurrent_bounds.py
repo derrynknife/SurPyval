@@ -265,7 +265,13 @@ def test_shared_bootstrap_theta_refits_each_copy_as_a_cluster():
 
 
 # The joint frailty model: 60 units to 15 (the class's example, smaller)
-JF_TRUTH = JointFrailty.from_params((10.0, 1.2), (20.0, 1.5), 0.5, 1.0)
+
+
+def _jf_truth():
+    return JointFrailty.from_params((10.0, 1.2), (20.0, 1.5), 0.5, 1.0)
+
+
+JF_TRUTH = _jf_truth()
 JF_ROWS = JF_TRUTH.random(60, end=15.0, random_state=3)
 
 
