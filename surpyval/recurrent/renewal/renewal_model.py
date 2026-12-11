@@ -2593,6 +2593,8 @@ class RenewalModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bound(s) on a fitted parameter.
@@ -2637,9 +2639,23 @@ class RenewalModel(
             The total tail probability of the bound(s). Default is 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are returned as ``[lower, upper]``.
-        method : {'wald', 'lr'}, optional
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             ``"wald"`` (the default), the delta method, or ``"lr"``, the
-            profile-likelihood interval, as above.
+            profile-likelihood interval, as above. ``"bootstrap"``: the
+            percentile interval of the parameter refitted (by the same
+            family, lifetime distribution, Kijima type and memory) to
+            resamples of the systems, each drawn with all its failures
+            (Cook and Lawless 2007, section 3.6); ``"bca"``: the BCa
+            interval of the same refits, the acceleration from the
+            jackknife over the systems. A refit whose restoration
+            parameter is on the edge of its range is kept there, as it is
+            a draw of the estimator. One system has no bootstrap bound:
+            its failures are one series, with no independent units to
+            resample.
+        n_boot : int, optional
+            The bootstrap's refits. Default 1000.
+        random_state : optional
+            The bootstrap's seed.
 
         Returns
         -------
@@ -2662,14 +2678,22 @@ class RenewalModel(
         >>> model.param_cb("alpha").round(3)
         array([1.898, 3.033])
         """
+        from surpyval.recurrent.parametric._bounds import (
+            ONE_SYSTEM,
+            ONE_SYSTEM_BCA,
+            bootstrap_cb,
+            one_system,
+        )
+        from surpyval.utils.model_data import event_data
+
+        one = event_data(self) is not None and one_system(self)
         method = check_bound_method(
             self,
             "param_cb",
             method,
-            ("wald", "lr"),
-            bootstrap=(
-                "a bootstrap is not built for it",
-                "method='wald' (the default) or method='lr'",
+            ("wald", "lr") + (() if one else ("bootstrap", "bca")),
+            **(
+                {"bootstrap": ONE_SYSTEM, "bca": ONE_SYSTEM_BCA} if one else {}
             ),
         )
         self._check_inference()
@@ -2703,6 +2727,20 @@ class RenewalModel(
                 advice="method='lr' gives its profile-likelihood interval",
             )
         self._check_fitted()
+        if method in ("bootstrap", "bca"):
+            out = bootstrap_cb(
+                self,
+                lambda model: np.asarray(model.params, dtype=float)[
+                    idx : idx + 1
+                ],
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                method == "bca",
+                refit=self._refit,
+            )
+            return np.atleast_1d(out[0])
         if idx == 0 and edge is not None:
             # TODO(#1687): move to profile_bounds once its walk handles an
             # estimate on a finite end of a log coordinate (a Kijima-II q
@@ -2711,6 +2749,25 @@ class RenewalModel(
         from surpyval._likelihood_ratio.profile import profile_bounds
 
         return profile_bounds(self._lr_region(), name, alpha_ci, bound)
+
+    def _refit(self, data: Any) -> "RenewalModel":
+        """The model refitted to ``data`` (an ``EventHistoryData``) by its
+        family, with the same lifetime distribution (or ARI baseline),
+        Kijima type and memory: a bootstrap refit."""
+        import surpyval.recurrent as recurrent
+
+        family = self._family()
+        fitter = getattr(recurrent, family)
+        options: dict[str, Any] = (
+            {"baseline": self.model.dist}
+            if family == "ARI"
+            else {"dist": self.model.dist}
+        )
+        if family == "GeneralizedRenewal":
+            options["kijima"] = self.kijima_type
+        if family in ("ARA", "ARI"):
+            options["m"] = self.m
+        return fitter.fit(data, **options)
 
     def _lr_region(self) -> Any:
         """The likelihood-ratio searches over every parameter of the fit
