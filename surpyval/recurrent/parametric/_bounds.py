@@ -265,35 +265,71 @@ def interval(
     bca: bool,
 ) -> npt.NDArray:
     """The percentile (or BCa) bootstrap bound(s) on ``g`` of the fit
-    ``model``, from the refits of ``rs``."""
+    ``model``, from the refits of ``rs``. A value a refit does not
+    determine (``nan`` in its ``g``: a coefficient absent from its
+    resample) is read from the refits that do, value by value, and the
+    count said in one warning; BCa's acceleration, value by value, from
+    the leave-one-out refits that determine it."""
     estimate = np.asarray(g(model), dtype=float).reshape(-1)
     fits = bootstrap_draws(rs, g, n_boot, random_state)
     fits.warn()
     draws = fits.values.reshape(len(fits.fits), -1)
+    missing = np.isnan(draws)
     if not bca:
-        return percentile_interval(draws, alpha_ci, bound, estimate)
-    return bca_interval(
-        draws, estimate, acceleration(rs, g, model), alpha_ci, bound
-    )
-
-
-def acceleration(
-    rs: Resampling, g: Callable[[Any], Any], rs_fit: Any
-) -> npt.NDArray:
-    """BCa's acceleration from the jackknife over the systems; a
-    leave-one-out refit with no estimate (``g`` raises a ``ValueError``:
-    a coefficient whose covariate is constant over the systems left) is
-    left out, as a refit that fails is.
-    ``rs_fit`` is the fitted model, whose ``g`` gives the shape."""
+        _warn_undetermined(missing, None)
+        return percentile_interval(
+            draws, alpha_ci, bound, estimate, nan_skip=bool(missing.any())
+        )
 
     def or_nan(fit: Any) -> Any:
         try:
             return g(fit)
         except ValueError:
-            # (of the same shape as the estimate)
-            return np.full(np.shape(g(rs_fit)), np.nan)
+            # (a leave-one-out refit left out, as a refit that fails is)
+            return np.full(estimate.shape, np.nan)
 
-    values, weights = jackknife_draws(rs, or_nan)
-    values = values.reshape(len(values), -1)
-    keep = ~np.any(np.isnan(values), axis=1)
-    return jackknife_acceleration(values[keep], weights[keep])
+    jack, weights = jackknife_draws(rs, or_nan)
+    jack = jack.reshape(len(jack), -1)
+    _warn_undetermined(missing, np.isnan(jack))
+    out = []
+    for j in range(estimate.size):
+        d, jk = ~missing[:, j], ~np.isnan(jack[:, j])
+        a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
+        out.append(
+            bca_interval(draws[d, j], estimate[j], a[0], alpha_ci, bound)
+        )
+    return np.array(out, dtype=float)
+
+
+def _warn_undetermined(
+    missing: npt.NDArray, jack_missing: npt.NDArray | None
+) -> None:
+    """One warning counting the refits (and leave-one-out refits) that do
+    not determine a value of the bound."""
+    k = int(missing.sum(axis=0).max()) if missing.size else 0
+    m = (
+        0
+        if jack_missing is None or not jack_missing.size
+        else int(jack_missing.sum(axis=0).max())
+    )
+    if not (k or m):
+        return
+    parts = []
+    if k:
+        parts.append(f"{k} of the {missing.shape[0]} bootstrap refits")
+    if m and jack_missing is not None:
+        parts.append(
+            f"{m} of the {jack_missing.shape[0]} leave-one-out refits "
+            "(BCa's acceleration)"
+        )
+    warnings.warn(
+        f"{' and '.join(parts)} do not determine the bound's value at "
+        "some point (at most that many at any one): a coefficient absent "
+        "from their resample (no system in it has a nonzero value of its "
+        "covariate), or a parameter its fit leaves undetermined. Each "
+        "value's bounds are from the refits that determine it, "
+        "conditional on its being determined; use method='lr', which "
+        "needs no refits.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )

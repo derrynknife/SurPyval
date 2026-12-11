@@ -10,6 +10,8 @@ and cause-specific recurrence models (#1634, part 3).
   (D2), and a restored model says to refit.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy.optimize import brentq
@@ -160,8 +162,12 @@ def _rows(i, drawn):
 
 
 def test_pi_bootstrap_refits_the_resampled_systems():
-    # Three systems; a resample whose systems share one covariate value
-    # has no estimate of the coefficient, and is left out and counted.
+    # Three systems, Z = 0, 1, 1. A resample of the two Z = 1 systems has
+    # its covariate constant, not 0: the baseline absorbs its effect, so
+    # the refit is left out and counted. A resample of the Z = 0 system
+    # alone has the column all 0: the coefficient is absent from its
+    # likelihood, so the refit is kept for the rate and the coefficient
+    # is missing from it, counted.
     from surpyval._bootstrap import percentile_interval
 
     x = np.array(PI_X + [2, 7, 14, 18, 20])
@@ -169,26 +175,67 @@ def test_pi_bootstrap_refits_the_resampled_systems():
     c = np.array(PI_C + [0, 0, 0, 0, 1])
     Z = np.array(PI_Z + [[1.0]] * 5)
     model = ProportionalIntensityHPP.fit(x, Z, i, c)
-    rates, coefs = [], []
-    for drawn in _draws(3, 30, 9):
+    rates, coefs, ones, zeros = [], [], 0, 0
+    for drawn in _draws(3, 100, 9):
+        if np.all(drawn > 0):
+            ones += 1
+            continue
         rows, ids = _rows(i, drawn)
-        refit = ProportionalIntensityHPP.fit(x[rows], Z[rows], ids, c[rows])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            refit = ProportionalIntensityHPP.fit(
+                x[rows], Z[rows], ids, c[rows]
+            )
         rates.append(refit._mle[0])
-        coefs.append(refit._mle[1])
-    coefs = np.array(coefs)
-    kw = {"method": "bootstrap", "n_boot": 30, "random_state": 9}
+        if np.all(drawn == 0):
+            zeros += 1
+        else:
+            coefs.append(refit._mle[1])
+    assert ones > 0 and zeros > 0
+    kw = {"method": "bootstrap", "n_boot": 100, "random_state": 9}
+    with pytest.warns(UserWarning, match=f"{ones} failed"):
+        got = model.param_cb("lambda", **kw)
     np.testing.assert_allclose(
-        model.param_cb("lambda", **kw),
-        percentile_interval(np.array(rates), 0.05),
-        rtol=1e-6,
+        got, percentile_interval(np.array(rates), 0.05), rtol=1e-6
     )
-    left_out = int(np.sum(np.isnan(coefs)))
-    assert left_out > 0
-    with pytest.warns(UserWarning, match=f"{left_out} failed"):
+    with pytest.warns(UserWarning, match=f"{zeros} of the {100 - ones} boot"):
         got = model.param_cb("coef_0", **kw)
     np.testing.assert_allclose(
-        got, percentile_interval(coefs[~np.isnan(coefs)], 0.05), rtol=1e-6
+        got, percentile_interval(np.array(coefs), 0.05), rtol=1e-6
     )
+    # The rate at Z = 1 is not defined by a refit without the
+    # coefficient; at Z = 0 it is
+    at = {0.0: [], 1.0: []}
+    for drawn in _draws(3, 100, 9):
+        if np.all(drawn > 0):
+            continue
+        rows, ids = _rows(i, drawn)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            refit = ProportionalIntensityHPP.fit(
+                x[rows], Z[rows], ids, c[rows]
+            )
+        for z in at:
+            if z == 0.0 or not np.all(drawn == 0):
+                at[z].append(float(refit.iif(10.0, [z])))
+    for z, values in at.items():
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            got = model.iif_cb(10.0, [z], **kw)
+        np.testing.assert_allclose(
+            got, percentile_interval(np.array(values), 0.05), rtol=1e-6
+        )
+
+
+def test_pi_bootstrap_of_a_coefficient_aliased_in_the_fit_is_nan():
+    x, i, c = np.array(PI_X), np.array(PI_I), np.array(PI_C)
+    Z = np.column_stack([np.array(PI_Z), 2 * np.array(PI_Z)])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ProportionalIntensityHPP.fit(x, Z, i, c)
+    for method in ("lr", "bootstrap", "bca"):
+        got = model.param_cb("coef_1", method=method, n_boot=5)
+        assert got.shape == (2,) and np.all(np.isnan(got))
 
 
 def test_pi_tvc_bootstrap_refits_the_resampled_rows():
@@ -216,6 +263,10 @@ def test_pi_tvc_bootstrap_refits_the_resampled_rows():
 
 
 def test_cause_specific_pi_total_bootstrap_refits_the_whole_model():
+    # Systems 1-2 have Z = 0, 3-4 Z = 1. A resample of Z = 1 systems alone
+    # is left out (its covariate constant, not 0); one of Z = 0 systems
+    # alone has no coefficient, so it defines the total at Z = 0 and not
+    # at Z = 1. A type with no event in a resample adds 0.
     from surpyval._bootstrap import percentile_interval
 
     model = CauseSpecificProportionalIntensity.fit(
@@ -223,18 +274,49 @@ def test_cause_specific_pi_total_bootstrap_refits_the_whole_model():
     )
     x, i, c = map(np.asarray, (CS_X, CS_I, CS_C))
     e, Z = np.asarray(CS_E, dtype=object), np.asarray(CS_Z)
-    totals = []
+    totals = {0.0: [], 1.0: []}
     for drawn in _draws(4, 25, 4):
+        if np.all(drawn >= 2):
+            continue
         rows, ids = _rows(i, drawn)
-        refit = CauseSpecificProportionalIntensity.fit(
-            x[rows], Z[rows], i=ids, c=c[rows], e=e[rows], baseline=HPP
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            refit = CauseSpecificProportionalIntensity.fit(
+                x[rows], Z[rows], i=ids, c=c[rows], e=e[rows], baseline=HPP
+            )
+        for z in totals:
+            if z == 0.0 or np.any(drawn >= 2):
+                totals[z].append(float(refit.total_iif(30.0, [z])))
+    for z, values in totals.items():
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            got = model.total_iif_cb(
+                30.0, [z], method="bootstrap", n_boot=25, random_state=4
+            )
+        np.testing.assert_allclose(
+            got, percentile_interval(np.array(values), 0.05), rtol=1e-6
         )
-        totals.append(float(refit.total_iif(30.0, [1.0])))
-    got = model.total_iif_cb(
-        30.0, [1.0], method="bootstrap", n_boot=25, random_state=4
-    )
+
+
+def test_cause_specific_total_bootstrap_is_the_resampled_pooled_rate():
+    # HPP causes, three systems to 60: each refit's total intensity is
+    # its resample's events over its exposure (a type it has no event of
+    # adds 0, its rate's estimate)
+    from surpyval._bootstrap import percentile_interval
+
+    x = [3, 9, 20, 35, 56, 60, 4, 11, 25, 44, 60, 30, 60]
+    i = [1] * 6 + [2] * 5 + [3] * 2
+    c = [0] * 5 + [1] + [0] * 4 + [1] + [0, 1]
+    e = ["a", "b", "a", "b", "a", None, "b", "a", "b", "a", None, "b", None]
+    model = CauseSpecificNHPP.fit(x, i=i, c=c, e=e, dist=HPP)
+    events = np.array([5, 4, 1])
+    rates = [events[d].sum() / 180.0 for d in _draws(3, 40, 6)]
     np.testing.assert_allclose(
-        got, percentile_interval(np.array(totals), 0.05), rtol=1e-6
+        model.total_iif_cb(
+            30.0, method="bootstrap", n_boot=40, random_state=6
+        ),
+        percentile_interval(np.array(rates), 0.05),
+        rtol=1e-6,
     )
 
 

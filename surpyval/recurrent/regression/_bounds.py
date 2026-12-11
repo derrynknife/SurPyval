@@ -34,6 +34,18 @@ def region(model: Any) -> Any:
     return _prm.lr_region(model, model._mle_values(), held)
 
 
+def _at_row(
+    g: Callable[[npt.NDArray, npt.NDArray, npt.NDArray], npt.NDArray],
+    z: npt.NDArray,
+) -> Callable[[npt.NDArray, npt.NDArray], npt.NDArray]:
+    """``g`` with its row of covariates given."""
+
+    def f(t: npt.NDArray, theta: npt.NDArray) -> npt.NDArray:
+        return g(t, theta, z)
+
+    return f
+
+
 def lr_paired_cb(
     model: Any,
     g: Callable[[npt.NDArray, npt.NDArray, npt.NDArray], npt.NDArray],
@@ -57,7 +69,7 @@ def lr_paired_cb(
         [
             _prm.lr_function_cb(
                 model,
-                lambda t, theta, z=z: g(t, theta, z),
+                _at_row(g, z),
                 x[j : j + 1],
                 alpha_ci,
                 bound,
@@ -84,6 +96,48 @@ def one_system(model: Any) -> bool:
     return int(systems(model).max()) == 0
 
 
+def lost(model: Any, fit: Any) -> npt.NDArray:
+    """The coefficients (their columns of ``Z``) the fit estimates and the
+    refit ``fit`` does not."""
+    k = len(model.params)
+    full = np.asarray(model._mle, dtype=float)[k:]
+    part = np.asarray(fit._mle, dtype=float)[k:]
+    return np.isnan(part) & ~np.isnan(full)
+
+
+def checked(model: Any, fit: Any, Z: Any) -> Any:
+    """The refit ``fit`` to resampled rows with covariates ``Z``, where a
+    coefficient the fit estimates is undetermined in it: kept where its
+    column is all 0 (the coefficient is absent from the resample's
+    likelihood, which is then that of the rest: the coefficient is
+    missing from the refit, the others are kept); left out (a
+    ``ValueError``, counted) where the column is constant but not 0, or a
+    combination of the others (the other parameters then absorb its
+    effect)."""
+    gone = lost(model, fit)
+    if gone.any():
+        rows = np.asarray(Z, dtype=float).reshape(len(Z), -1)
+        if np.any(rows[:, gone] != 0):
+            raise ValueError(
+                "a covariate the fit estimates is constant, not 0, or "
+                "aliased in the resample"
+            )
+    return fit
+
+
+def defined(model: Any, fit: Any, value: Any, Z: Any) -> npt.NDArray:
+    """``value`` (one per row of ``Z``) of the refit ``fit``, ``nan`` at a
+    row with a nonzero value of a covariate whose coefficient the refit
+    does not estimate (the refit does not define the value there)."""
+    out = np.array(value, dtype=float).reshape(-1)
+    gone = lost(model, fit)
+    if gone.any():
+        rows = np.asarray(Z, dtype=float).reshape(-1, gone.size)
+        rows = np.broadcast_to(rows, (out.size, gone.size))
+        out[np.any(rows[:, gone] != 0, axis=1)] = np.nan
+    return out
+
+
 def _refit(model: Any) -> Callable[[Any], Any]:
     """The model's fitter, refitting resampled data as the model was
     fitted (the same baseline)."""
@@ -91,21 +145,26 @@ def _refit(model: Any) -> Callable[[Any], Any]:
     options = {"baseline": model._fitter_dist} if model.kind == "NHPP" else {}
 
     def refit(data: Any) -> Any:
-        return fitter.fit(
-            data.x,
-            np.asarray(data.Z),
-            data.i,
-            data.c,
-            data.n,
-            tl=data.tl,
-            tr=data.tr,
-            **options,
+        Z = np.asarray(data.Z)
+        return checked(
+            model,
+            fitter.fit(
+                data.x,
+                Z,
+                data.i,
+                data.c,
+                data.n,
+                tl=data.tl,
+                tr=data.tr,
+                **options,
+            ),
+            Z,
         )
 
     return refit
 
 
-def _tvc_resampling(model: Any) -> Resampling:
+def _tvc_resampling(model: Any, empty: bool = False) -> Resampling:
     """The case bootstrap of a fit to time-varying covariates: its
     systems drawn with replacement, each with all its start-stop rows (a
     copy a system of its own), refitted by ``fit_tvc``."""
@@ -120,15 +179,22 @@ def _tvc_resampling(model: Any) -> Resampling:
         ids = np.concatenate(
             [np.full(rows_of[k].size, j) for j, k in enumerate(resample.drawn)]
         )
+        if empty and not np.any(np.asarray(rows["c"])[pick] == 0):
+            return None
         n = rows.get("n")
-        return fitter.fit_tvc(
-            ids,
-            np.asarray(rows["xl"])[pick],
-            np.asarray(rows["xr"])[pick],
-            np.asarray(rows["c"])[pick],
-            np.asarray(rows["Z"])[pick],
-            None if n is None else np.asarray(n)[pick],
-            **options,
+        Z = np.asarray(rows["Z"])[pick]
+        return checked(
+            model,
+            fitter.fit_tvc(
+                ids,
+                np.asarray(rows["xl"])[pick],
+                np.asarray(rows["xr"])[pick],
+                np.asarray(rows["c"])[pick],
+                Z,
+                None if n is None else np.asarray(n)[pick],
+                **options,
+            ),
+            Z,
         )
 
     return Resampling(np.ones(codes.size, dtype=int), refit, units=codes)
@@ -168,19 +234,33 @@ def bootstrap_cb(
     )
 
 
+def _or_none(refit: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """``refit``, or ``None`` for resampled data with no event."""
+
+    def out(data: Any) -> Any:
+        if not np.any(np.asarray(data.c) == 0):
+            return None
+        return refit(data)
+
+    return out
+
+
 def cause_resampling(models: dict) -> Resampling:
     """The case bootstrap of a model of several event types, each type's
     model fitted to its own rows of the same systems: the systems drawn
     once, every type's model refitted to its rows of the same draw (the
     types' likelihoods are separate, so this refits the whole model). A
-    refit is the dict of the types' refits."""
+    refit is the dict of the types' refits: ``None`` for a type with no
+    event in the resample, whose intensity's estimate is then 0 (the
+    limit its likelihood is maximised at), as a model of several types
+    refitted whole has none of it."""
     per_type = {}
     count = None
     for cause, model in models.items():
         rs = (
-            _tvc_resampling(model)
+            _tvc_resampling(model, empty=True)
             if getattr(model, "is_tvc", False)
-            else _prm.resampling(model, _refit(model))
+            else _prm.resampling(model, _or_none(_refit(model)))
         )
         k = int(systems(model).max()) + 1
         if count is not None and k != count:
