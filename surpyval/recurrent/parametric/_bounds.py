@@ -24,6 +24,7 @@ bootstrap is refused (DECISIONS, D2).
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -39,6 +40,7 @@ from surpyval._bootstrap import (
     jackknife_draws,
     percentile_interval,
 )
+from surpyval.utils.warnings import caller_stacklevel
 
 #: Why one system has no bootstrap bound, and what to use (D2).
 ONE_SYSTEM = (
@@ -105,66 +107,96 @@ def lr_function_cb(
     x: npt.NDArray,
     alpha_ci: float,
     bound: str,
+    zero: Callable[[float], bool] = lambda at: False,
 ) -> npt.NDArray:
     """The likelihood-ratio bound(s) on ``f(x, theta)``, positive, at each
     of ``x``: the extreme of ``log f`` over the region, its exponential
     returned. Two-sided bounds are ``(len(x), 2)``; one side has the shape
-    of ``x``. Where ``f`` is 0 or not finite at the estimate (the
-    cumulative intensity at 0), the bound is that value: there is no
-    spread to bound."""
+    of ``x``. Where ``f`` is 0 at ``x`` for every parameter (``zero``:
+    the cumulative intensity at 0) the bound is 0. Elsewhere, where ``f``
+    is 0 or not finite at the estimate (a power law's intensity at 0),
+    its log has no value to search from, and the bound is ``nan``, with a
+    warning, as the Wald bound is."""
     from surpyval._likelihood_ratio.profile import profile_bounds
 
     region = lr_region(model)
     x = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
     width = 2 if bound == "two-sided" else 1
     out = np.empty((x.size, width))
+    missing: list[float] = []
     for k, at in enumerate(x):
 
         def psi(theta: npt.NDArray, at: float = at) -> float:
             with np.errstate(all="ignore"):
                 return float(np.log(f(np.array([at]), theta)[0]))
 
-        here = psi(region.params)
-        if not np.isfinite(here):
-            out[k] = np.exp(here)
+        if zero(at):
+            out[k] = 0.0
+            continue
+        if not np.isfinite(psi(region.params)):
+            missing.append(at)
+            out[k] = np.nan
             continue
         out[k] = np.exp(profile_bounds(region, psi, alpha_ci, bound))
+    if missing:
+        warnings.warn(
+            f"The likelihood-ratio bound is nan at {len(missing)} of the "
+            f"{x.size} times ({missing[:5]}): the function is 0 or "
+            "infinite there at the estimate, so its log has no value to "
+            "search from. Ask at a time inside the data's range.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
     return out if bound == "two-sided" else out[:, 0]
 
 
 # -- the bootstrap ---------------------------------------------------------
 
 
-def _systems(model: Any) -> tuple[Any, npt.NDArray]:
-    """The fit's data (as the fit worked on it) and each row's system,
-    coded 0 to K - 1."""
+def _systems(model: Any) -> tuple[Any, npt.NDArray, npt.NDArray]:
+    """The fit's data (as the fit worked on it), each row's system coded
+    0 to K - 1, and each row's window coded 0 to W - 1. A system observed
+    in several windows (``windows=``) has a row id per window, which
+    ``window_map`` maps to the system: the system is the unit."""
     from surpyval.utils.model_data import event_data
 
     data = event_data(model)
-    _, codes = np.unique(np.asarray(data.i), return_inverse=True)
-    return data, codes.reshape(-1)
+    ids = np.asarray(data.i).reshape(-1)
+    windows = getattr(data, "window_map", None)
+    system = (
+        ids
+        if windows is None
+        else np.array([windows[i][0] for i in ids.tolist()])
+    )
+    _, codes = np.unique(system, return_inverse=True)
+    _, window = np.unique(ids, return_inverse=True)
+    return data, codes.reshape(-1), window.reshape(-1)
 
 
 def one_system(model: Any) -> bool:
     """Whether the fit is of one system."""
-    from surpyval.utils.model_data import event_data
-
-    return len(np.unique(np.asarray(event_data(model).i))) == 1
+    _, codes, _ = _systems(model)
+    return int(codes.max()) == 0
 
 
 def resampling(model: Any, refit: Callable[[Any], Any]) -> Resampling:
     """The case bootstrap of the fit's systems: each drawn with all its
-    rows, each copy a system of its own, and the model refitted to the
-    resampled data (an ``EventHistoryData``) by ``refit``."""
+    rows (all its windows), each copy a system of its own (its windows
+    each an id of their own), and the model refitted to the resampled
+    data (an ``EventHistoryData``) by ``refit``."""
     from surpyval.utils.event_history_data import EventHistoryData
 
-    data, codes = _systems(model)
+    data, codes, window = _systems(model)
     rows_of = [np.flatnonzero(codes == k) for k in range(codes.max() + 1)]
+    n_windows = int(window.max()) + 1
 
     def refit_drawn(resample: Resample) -> Any:
         rows = np.concatenate([rows_of[k] for k in resample.drawn])
         ids = np.concatenate(
-            [np.full(rows_of[k].size, j) for j, k in enumerate(resample.drawn)]
+            [
+                j * n_windows + window[rows_of[k]]
+                for j, k in enumerate(resample.drawn)
+            ]
         )
         drawn = EventHistoryData(
             data.x[rows],
@@ -196,8 +228,7 @@ def bootstrap_cb(
     resampled systems (two-sided bounds on a last axis of 2). ``refit``
     refits the model to resampled data; by default its fitter's ``fit``,
     by maximum likelihood (the fitters' default), as the model was
-    fitted (a ChangePoint holds its tau where the fit set it, as every
-    bound of the model does)."""
+    fitted."""
     if refit is None:
         refit = model.dist.fit
     rs = resampling(model, refit)

@@ -385,3 +385,68 @@ def test_change_point_bounds_hold_an_estimated_tau():
     )
     with pytest.raises(ValueError, match="one system"):
         estimated.param_cb("ratio", method="bootstrap")
+
+
+#: Three systems observed in windows (gaps between): 1 and 3 twice.
+GAPPED_X = [3, 9, 20, 35, 56.0, 4, 11, 25, 44, 5, 18, 30, 50]
+GAPPED_I = [1] * 5 + [2] * 4 + [3] * 4
+GAPPED_W = {1: [(0, 25), (30, 60)], 2: [(0, 60)], 3: [(0, 20), (25, 60)]}
+
+
+def test_bootstrap_resamples_systems_not_windows():
+    # A system seen in several windows is one unit: drawn with all its
+    # windows. The refits equal the fits of the drawn systems (each copy
+    # a system of its own, with its windows), drawn as the engine draws.
+    from surpyval._bootstrap import percentile_interval
+    from surpyval.utils.rng import as_generator
+
+    model = CrowAMSAA.fit(GAPPED_X, i=GAPPED_I, windows=GAPPED_W)
+    x, i = np.asarray(GAPPED_X), np.asarray(GAPPED_I)
+    rng = as_generator(6)
+    betas = []
+    for _ in range(15):
+        drawn = rng.integers(0, 3, size=3) + 1
+        xs, ids, windows = [], [], {}
+        for j, k in enumerate(drawn):
+            xs += list(x[i == k])
+            ids += [j + 1] * int(np.sum(i == k))
+            windows[j + 1] = GAPPED_W[int(k)]
+        betas.append(CrowAMSAA.fit(xs, i=ids, windows=windows).params[1])
+    got = model.param_cb("beta", method="bootstrap", n_boot=15, random_state=6)
+    np.testing.assert_allclose(
+        got, percentile_interval(betas, 0.05), rtol=1e-6
+    )
+    # One system in two windows is one system: refused (D2).
+    one = CrowAMSAA.fit([3, 9, 20, 35, 56.0], windows={1: [(0, 25), (30, 60)]})
+    with pytest.raises(ValueError, match="one system"):
+        one.param_cb("beta", method="bootstrap")
+
+
+def test_a_restored_model_says_to_refit():
+    # A model restored from a dict keeps its covariance (Wald) but not its
+    # likelihood or data: the likelihood ratio and the bootstrap say so.
+    model = CrowAMSAA.fit(FLEET_X, FLEET_I, FLEET_C)
+    restored = type(model).from_dict(model.to_dict())
+    np.testing.assert_allclose(
+        restored.param_cb("beta"), model.param_cb("beta")
+    )
+    for how in ("lr", "bootstrap", "bca"):
+        for call in (
+            lambda: restored.param_cb("beta", method=how),
+            lambda: restored.cif_cb(10.0, method=how),
+        ):
+            with pytest.raises(ValueError, match="from_dict"):
+                call()
+
+
+def test_functions_at_zero():
+    # The cumulative intensity is 0 at 0 for every parameter: its bound is
+    # 0. A power law's intensity at 0 is 0 or infinite by its shape, and
+    # its log has no value at the estimate: nan with a warning, as Wald.
+    model = CrowAMSAA.fit(FLEET_X, FLEET_I, FLEET_C)
+    np.testing.assert_array_equal(
+        model.cif_cb([0.0], method="lr"), [[0.0, 0.0]]
+    )
+    with pytest.warns(RuntimeWarning, match="1 of the 2 times"):
+        out = model.iif_cb([0.0, 10.0], method="lr")
+    assert np.isnan(out[0]).all() and np.isfinite(out[1]).all()

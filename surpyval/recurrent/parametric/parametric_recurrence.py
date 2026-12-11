@@ -833,6 +833,18 @@ class ParametricRecurrenceModel(
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         x = np.atleast_1d(np.asarray(x, dtype=float))
+        if method == "lr":
+            # (the cumulative intensity is 0 at 0 for every parameter)
+            from . import _bounds
+
+            return _bounds.lr_function_cb(
+                self,
+                lambda t, params: self.dist.cif(t, *params),
+                x.reshape(-1),
+                alpha_ci,
+                bound,
+                zero=lambda at: at == 0,
+            )
         if method != "wald":
             return self._function_cb(
                 lambda t, params: self.dist.cif(t, *params),
@@ -1138,7 +1150,23 @@ class ParametricRecurrenceModel(
         (D2)."""
         from ._bounds import ONE_SYSTEM, ONE_SYSTEM_BCA, one_system
 
-        one = self.how == "MLE" and hasattr(self, "data") and one_system(self)
+        from surpyval.utils.model_data import event_data
+
+        one = (
+            self.how == "MLE"
+            and event_data(self) is not None
+            and one_system(self)
+        )
+        if canonical_bound_method(method, base + ("lr",)) == "lr" or (
+            not one
+            and canonical_bound_method(
+                method, base + ("lr", "bootstrap", "bca")
+            )
+            in ("bootstrap", "bca")
+        ):
+            # The likelihood or the data, which a model restored from a
+            # dict does not keep: refused, saying to refit
+            self._check_fitted()
         offered = base + ("lr",) + (() if one else ("bootstrap", "bca"))
         refusals: dict[str, Any] = {}
         if "exact" not in base:
