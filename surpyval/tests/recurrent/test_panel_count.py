@@ -687,30 +687,29 @@ def test_issue_1614_regression_refuses_a_fractional_count():
 
 
 def test_issue_1658_coefficient_wald_refusal_gives_the_reason():
-    # Root-n normal (Wellner and Zhang 2007, Theorem 3.3), but no published
-    # estimator of the variance for these step-function estimators: the
-    # authors bootstrap, and Lu, Zhang and Huang's (2009) sandwich is for
-    # spline sieve estimators. The refusal says so and names the bootstrap.
+    # Root-n normal (Wellner and Zhang 2007, Theorem 3.3), but no estimator
+    # of the variance for these step-function estimators: the refusal says
+    # so, citing the theorem, and names the bootstrap.
     model = _thirty_units()
     with pytest.raises(ValueError) as error:
-        model.param_cb("coef_0", method="wald", n_boot=10)
+        model.param_cb("coef_0", method="wald")
     message = str(error.value)
     assert "PanelCountRegression.param_cb has no Wald bound" in message
-    assert "root-n normal (Wellner and Zhang 2007, Theorem 3.3)" in message
-    assert "Lu, Zhang and Huang's (2009) sandwich is for spline" in message
+    assert "Wellner and Zhang 2007, Theorem 3.3" in message
     assert message.endswith("Use method='bootstrap' (the default).")
 
 
 @pytest.mark.parametrize("which", ["mcf", "regression"])
 def test_issue_1658_mean_function_wald_refusal_gives_the_reason(which):
-    # The isotonic mean function converges at n^(1/3) to a non-normal
-    # limit with continuous inspection times (Wellner and Zhang 2000).
+    # Slower than root-n (Wellner and Zhang 2000; 2007, Theorem 3.2), with a
+    # non-normal limit where it is known: the refusal says so, and names
+    # the bootstrap with its caveat.
     model = PanelCountMCF.fit(X, N, i=I) if which == "mcf" else _thirty_units()
     args = ([5.0],) if which == "mcf" else ([5.0], [0.0])
     with pytest.raises(ValueError) as error:
         model.mcf_cb(*args, method="wald")
     message = str(error.value)
     assert "mcf_cb has no Wald bound" in message
-    assert "n^(1/3) to a non-normal limit" in message
     assert "Wellner and Zhang 2000" in message
-    assert "Use method='bootstrap'" in message
+    assert "Use method='bootstrap' (the default;" in message
+    assert "Kosorok 2008" in message

@@ -100,18 +100,21 @@ _ALT_MAXITER = 2000
 #: normal, with no variance estimator for these step-function estimators.
 _COEF_NO_WALD = (
     "the coefficients are root-n normal (Wellner and Zhang 2007, Theorem "
-    "3.3), but their variance has no closed form (it holds a least "
-    "favourable projection) and no consistent estimator of it is "
-    "published for these step-function estimators: the authors use the "
-    "bootstrap, and Lu, Zhang and Huang's (2009) sandwich is for spline "
-    "sieve estimators"
+    "3.3), but their variance has no closed form and no estimator of it "
+    "is given for these step-function estimators: Wellner and Zhang use "
+    "the bootstrap, and Lu, Zhang and Huang's (2009) sandwich is for "
+    "spline sieve estimators"
 )
-#: Why the mean function has no Wald bound (#1658).
+#: Why the mean function has no Wald bound, and what to use (#1658).
 _MCF_NO_WALD = (
-    "the mean function is an isotonic estimate, which converges at the "
-    "rate n^(1/3) to a non-normal limit when the inspection times are "
-    "continuously distributed (Wellner and Zhang 2000), so it has no Wald "
-    "interval"
+    "the mean function converges more slowly than root-n (at n^(1/3) in "
+    "L2: Wellner and Zhang 2000, and 2007, Theorem 3.2, with covariates), "
+    "and where its limit at a point is known (the pseudo-likelihood "
+    "estimate without covariates, Wellner and Zhang 2000) it is not "
+    "normal; with a finite set of inspection times it is root-n at them, "
+    "but no variance estimator of it is built",
+    "method='bootstrap' (the default; with continuously distributed "
+    "inspection times its validity is not established, Kosorok 2008)",
 )
 
 
@@ -1424,11 +1427,11 @@ class PanelCountMCF(SerialisableMixin):
         method : ('bootstrap',), str, optional
             The kind of bound. ``'bootstrap'`` (the default, and the one
             offered) is the percentile bootstrap described above. ``'wald'``
-            (the isotonic estimate converges at the rate n^(1/3) to a
-            non-normal limit with continuously distributed inspection times,
-            Wellner and Zhang 2000) and ``'lr'`` (the estimate is
-            non-parametric, with no likelihood to profile) are refused, with
-            a ``ValueError`` that says what to use instead.
+            (the estimate converges more slowly than root-n, Wellner and
+            Zhang 2000, and its limit at a point is not normal where it is
+            known) and ``'lr'`` (the estimate is non-parametric, with no
+            likelihood to profile) are refused, with a ``ValueError`` that
+            says what to use instead.
 
         Returns
         -------
@@ -1916,14 +1919,12 @@ class PanelCountRegression(SerialisableMixin):
             ``"bootstrap"`` (the default, and the one offered): the
             percentile bootstrap, the quantiles of the refits to
             resamples of the units (Efron and Tibshirani, 1993, ch. 13).
-            ``"wald"`` (the coefficients are root-n normal, Wellner and
-            Zhang 2007, Theorem 3.3, but no estimator of their variance is
-            published for these step-function estimators; the authors
-            bootstrap, and Lu, Zhang and Huang's 2009 sandwich is for spline
-            sieve estimators; :meth:`standard_errors` are the bootstrap's)
-            and
-            ``"lr"`` (the estimator has no likelihood to profile) are
-            refused, saying what to use instead. Deprecated in v0.33 and
+            ``"wald"`` is refused: the coefficients are root-n normal
+            (Wellner and Zhang 2007, Theorem 3.3), but no estimator of their
+            variance is given for these step-function estimators
+            (:meth:`standard_errors` are the bootstrap's); ``"lr"`` is
+            refused too (the estimator has no likelihood to profile). Each
+            refusal says what to use instead. Deprecated in v0.33 and
             removed in v0.34, each with a ``FutureWarning``:
             ``"percentile"``, the old name of ``"bootstrap"`` (the same
             bound); and ``"normal"``, the estimate plus or minus the
@@ -2025,10 +2026,10 @@ class PanelCountRegression(SerialisableMixin):
 
         ``method`` is the kind of bound. ``'bootstrap'`` (the default, and the
         one offered) is the percentile bootstrap described above. ``'wald'``
-        (the baseline converges at the rate n^(1/3) to a non-normal limit
-        with continuously distributed inspection times, Wellner and Zhang
-        2000) and ``'lr'`` (the estimator has no likelihood to profile) are
-        refused, with a ``ValueError`` that says what to use instead.
+        (the baseline converges more slowly than root-n, Wellner and Zhang
+        2007, Theorem 3.2) and ``'lr'`` (the estimator has no likelihood to
+        profile) are refused, with a ``ValueError`` that says what to use
+        instead.
         """
         check_bound_method(
             self,
