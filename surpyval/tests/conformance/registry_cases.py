@@ -6716,6 +6716,25 @@ def _bounds(case):
             Bound("total_cif_cb", point="total_cif"),
             Bound("total_iif_cb", point="total_iif"),
             Bound("total_mtbf_cb", point="total_mtbf"),
+            # The likelihood ratio (#1634): of a cause, its model's; of
+            # the total, over every cause's parameters together
+            Bound(
+                "cif_cb",
+                point="cif",
+                per_cause=True,
+                query=(10.0, 50.0),
+                label="cif_cb[lr]",
+                rtol=1e-6,
+                **_LR_ONLY,
+            ),
+            Bound(
+                "total_cif_cb",
+                point="total_cif",
+                query=(10.0, 50.0),
+                label="total_cif_cb[lr]",
+                rtol=1e-6,
+                **_LR_ONLY,
+            ),
         ),
         "CauseSpecificNHPP[HPP]": (
             Bound("cif_cb", point="cif", per_cause=True),
@@ -6737,6 +6756,15 @@ def _bounds(case):
             Bound("iif_cb", point="iif", per_cause=True),
             Bound("total_cif_cb", point="total_cif"),
             Bound("total_iif_cb", point="total_iif"),
+            # The likelihood ratio over every cause's parameters (#1634)
+            Bound(
+                "total_cif_cb",
+                point="total_cif",
+                query=(10.0, 50.0),
+                label="total_cif_cb[lr]",
+                rtol=1e-6,
+                **_LR_ONLY,
+            ),
         ),
         # Each cause's robust bounds (its AndersenGill model's), and the
         # total's from the items' summed influences, on both scales.
@@ -7023,10 +7051,30 @@ def _bounds(case):
             *(_PRM_BOOTSTRAP if case.name == "CrowAMSAA" else ()),
         )
     if cls == "ProportionalIntensityModel":
+        # The likelihood ratio swept on the NHPP baseline's (#1634); the
+        # HPP's, and the bootstrap, declared in registry_bound_methods.py
+        lr = (
+            (
+                Bound(
+                    "cif_cb",
+                    point="cif",
+                    query=(10.0, 50.0),
+                    label="cif_cb[lr]",
+                    rtol=1e-6,
+                    **_LR_ONLY,
+                ),
+                Bound(
+                    "param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY
+                ),
+            )
+            if case.name == "ProportionalIntensityNHPP"
+            else ()
+        )
         return (
             Bound("cif_cb", point="cif"),
             Bound("iif_cb", point="iif"),
             _PARAM_CB,
+            *lr,
         )
     if cls == "RenewalModel":
         # The delta method and the profile likelihood on every parameter

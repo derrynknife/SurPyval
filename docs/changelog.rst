@@ -51,6 +51,17 @@ v0.33 (unreleased)
   One system refuses the bootstrap, saying why and to use ``"wald"`` or
   ``"lr"``. A ``ChangePoint`` with an estimated ``tau`` holds it, as its
   other bounds do.
+- Likelihood-ratio and bootstrap bounds on the recurrent regression and
+  cause-specific models (#1634, part 3). ``ProportionalIntensityModel``'s
+  (``ProportionalIntensityHPP``, ``ProportionalIntensityNHPP``)
+  ``param_cb``, ``cif_cb`` and ``iif_cb``, ``CauseSpecificNHPP``'s and
+  ``CauseSpecificProportionalIntensity``'s per-type ``cif_cb``, ``iif_cb``
+  (and ``mtbf_cb``) and their ``total_*`` bounds take ``method="lr"``
+  (over every type's parameters together for a total) and
+  ``"bootstrap"`` and ``"bca"`` (the systems resampled; a fit to
+  time-varying covariates by its start-stop rows; a cause-specific model
+  every type refitted to the same resamples). One system refuses the
+  bootstrap.
 - ``CoxPH.cb`` (the curve at ``Z``), ``CoxAalen.cb`` and ``param_cb``,
   ``AalenAdditive.cb``, ``LandmarkCox.cb``, the recurrent Cox models'
   ``cif_cb`` and ``CauseSpecificAndersenGill``'s ``cif_cb`` and
