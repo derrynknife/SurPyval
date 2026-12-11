@@ -551,9 +551,7 @@ v0.33 (unreleased)
   ``param_cb``, ``kendall_tau_cb`` and ``spearman_rho_cb``; ``iif_cb``
   and ``mtbf_cb`` of the recurrent models; ``band``; the degradation
   path model's ``cb`` (``"wald"`` names ``method="analytic"``, its
-  delta-method bound); ``PanelCountRegression.param_cb``
-  (``"bootstrap"`` names ``method="percentile"``, the percentile
-  bootstrap); ``param_cb`` of the renewal, frailty, Littlewood-Verrall,
+  delta-method bound); ``param_cb`` of the renewal, frailty, Littlewood-Verrall,
   equivalence, mixture and probability models;
   ``CauseSpecificAndersenGill.cif_cb``; Dabrowska's ``cb``; the
   equivalent-scale models' ``cb``. They name the model as it was

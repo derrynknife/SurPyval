@@ -1890,7 +1890,8 @@ class PanelCountRegression(SerialisableMixin):
             ``"bootstrap"`` (the default, and the one offered): the
             percentile bootstrap, the quantiles of the refits to
             resamples of the units (Efron and Tibshirani, 1993, ch. 13).
-            ``"wald"`` (no variance of the coefficients is built) and
+            ``"wald"`` (no model-based variance of the coefficients is
+            built; :meth:`standard_errors` are the bootstrap's) and
             ``"lr"`` (the estimator has no likelihood to profile) are
             refused, saying what to use instead. Deprecated in v0.33 and
             removed in v0.34, each with a ``DeprecationWarning``:
@@ -1919,6 +1920,7 @@ class PanelCountRegression(SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        check_option("name", name, tuple(self.parameter_names))
         where = "PanelCountRegression.param_cb"
         normal = isinstance(method, str) and method.lower() == "normal"
         if normal:
@@ -1948,10 +1950,13 @@ class PanelCountRegression(SerialisableMixin):
                 "param_cb",
                 method,
                 ("bootstrap",),
-                wald="no variance of the coefficients is built for it",
+                wald=(
+                    "no model-based (information) variance of the "
+                    "coefficients is built; the standard errors are the "
+                    "bootstrap's"
+                ),
                 lr="the estimator has no likelihood to profile",
             )
-        check_option("name", name, tuple(self.parameter_names))
         k = self.parameter_names.index(name)
         betas, _ = self.bootstrap(n_boot, random_state)
         col = betas[:, k]

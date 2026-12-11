@@ -448,9 +448,10 @@ def test_param_cb_normal_is_deprecated_and_still_given_one_release():
 @pytest.mark.parametrize(
     "method, why",
     [
-        ("wald", "no variance of the coefficients is built"),
+        ("wald", "no model-based"),
         ("lr", "no likelihood to profile"),
-        ("exact", "exact"),
+        ("exact", "no exact bound"),
+        ("bca", "no BCa bound"),
     ],
 )
 def test_param_cb_refuses_the_kinds_it_does_not_offer(method, why):
@@ -460,10 +461,30 @@ def test_param_cb_refuses_the_kinds_it_does_not_offer(method, why):
     assert "method='bootstrap'" in str(info.value)
 
 
-def test_param_cb_refuses_an_unknown_method_naming_bootstrap():
+@pytest.mark.parametrize("method", ["basic", 1, "bootstrap "])
+def test_param_cb_refuses_an_unknown_method_naming_bootstrap(method):
     model = _thirty_units()
     with pytest.raises(ValueError, match="offers 'bootstrap'"):
-        model.param_cb("coef_0", method="basic", n_boot=10)
+        model.param_cb("coef_0", method=method, n_boot=10)
+
+
+@pytest.mark.parametrize("method", [None, "BOOTSTRAP"])
+def test_param_cb_default_spellings_give_the_bootstrap(method):
+    model = _thirty_units()
+    new = _quiet(model.param_cb, "coef_0", n_boot=50, random_state=3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        got = _quiet(
+            model.param_cb, "coef_0", method=method, n_boot=50, random_state=3
+        )
+    np.testing.assert_array_equal(got, new)
+
+
+def test_param_cb_normal_warning_points_at_the_caller():
+    model = _thirty_units()
+    with pytest.warns(DeprecationWarning) as caught:
+        _quiet(model.param_cb, "coef_0", method="NORMAL", n_boot=20)
+    assert caught[0].filename == __file__
 
 
 def test_column_names_from_a_data_frame():

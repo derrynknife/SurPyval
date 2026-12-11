@@ -265,12 +265,12 @@ def renamed_value(
 ) -> Any:
     """
     ``value`` of the option ``argument``, with an old spelling (a key of
-    ``renames``) replaced by its new one and a ``FutureWarning`` that names
-    it, pointing at the user's line. Any other value is returned as it is,
-    for the option's own check. ``same`` says what the two spellings
-    share (``"the same bound"`` for ``method="crow"``, the old name of
-    ``method="exact"`` on the growth models' ``mtbf_cb`` and ``iif_cb``,
-    deprecated in v0.33). ``category`` is the warning: a
+    ``renames``) replaced by its new one and a warning (of ``category``)
+    that names it, pointing at the user's line. Any other value is returned
+    as it is, for the option's own check. ``same`` says what the two
+    spellings share (``"the same bound"`` for ``method="crow"``, the old
+    name of ``method="exact"`` on the growth models' ``mtbf_cb`` and
+    ``iif_cb``, deprecated in v0.33). ``category`` is the warning: a
     ``FutureWarning`` (the default), or a ``DeprecationWarning``
     (``method="percentile"`` on ``PanelCountRegression.param_cb``,
     deprecated in v0.33 for ``"bootstrap"``).
