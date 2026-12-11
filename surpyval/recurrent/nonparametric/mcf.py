@@ -137,6 +137,8 @@ def _bootstrap_mcf_bounds(
     time (its MCF is NaN there): it is left out at those times only, as
     the Cox NPMLE curves' refits are (``nan_skip``)."""
     q = np.atleast_1d(np.asarray(x, dtype=float))
+    if q.size == 0:
+        return np.empty((0, 2) if bound == "two-sided" else (0,))
     fits = bootstrap_draws(
         _item_resampling(data, curve),
         lambda fit: fit._mcf(q, interp),
@@ -545,7 +547,9 @@ class NonParametricCounting(
         ValueError
             If the model carries no variance (an MCF built from simulated
             data), or ``bound``, ``interp``, ``bound_type`` or ``dist`` is
-            not one of its values.
+            not one of its values; with ``method='bootstrap'``, if the model
+            does not carry its data or ``n_boot`` is not an integer of at
+            least 2.
         """
         # Up front, as unknown values: 'both' used to fail as an
         # UnboundLocalError ('stat'), and an unknown interp returned the

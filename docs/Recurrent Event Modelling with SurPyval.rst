@@ -2681,7 +2681,8 @@ the information criteria, profile-likelihood intervals, diagnostics, the
 repair test and ``plot`` -- needs a re-fit. What needs only the estimates and
 their covariance works on a reloaded model: the Wald bounds of the
 Poisson-process, renewal and proportional-intensity models, a non-parametric
-MCF's ``mcf_cb`` (it keeps its variance), and a ``CauseSpecificNHPP``'s Wald
+MCF's Wald ``mcf_cb`` (it keeps its variance; its bootstrap refits the
+data, and needs a re-fit), and a ``CauseSpecificNHPP``'s Wald
 bounds, ``growth()`` and ``summary()``.
 
 References

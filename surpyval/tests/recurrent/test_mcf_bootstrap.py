@@ -183,16 +183,46 @@ def test_linear_reads_the_refits_linear_mcf():
 
 
 def test_a_gapped_item_is_resampled_with_all_its_windows():
+    # Item "u1" is observed over (0, 10] and (15, 30]: one unit, drawn
+    # with both windows. The ideal bootstrap of the MCF at 25 over the
+    # 3^3 draws of the items (one, u3 alone, ends before 25 and is left
+    # out) has the CDF 0.0385, 0.1538, 0.3846, 0.6538, 0.8846, 1 at 1,
+    # 4/3, 5/3, 2, 13/6, 7/3: its 0.2 and 0.8 quantiles are 5/3 and 13/6.
+    # Drawing each window as a unit of its own would give 1.5 and 13/6.
+    windows = {"u1": [(0, 10), (15, 30)], "u2": [(0, 30)], "u3": [(0, 8)]}
+    events = {"u1": [3, 20], "u2": [11], "u3": [5]}
+
+    def mcf(drawn, t):
+        if t > max(b for k in drawn for _, b in windows[k]):
+            return None
+        M = Fraction(0)
+        times = sorted({u for k in drawn for u in events[k]})
+        for u in (u for u in times if u <= t):
+            r = sum(1 for k in drawn if any(a < u <= b for a, b in windows[k]))
+            M += Fraction(sum(events[k].count(u) for k in drawn), r)
+        return M
+
+    G = Counter(mcf(d, 25) for d in itertools.product(windows, repeat=3))
+    G.pop(None)
+    total = sum(G.values())
+    cdf = np.cumsum([G[v] for v in sorted(G)]) / total
+    np.testing.assert_allclose(
+        cdf, np.array([1, 4, 10, 17, 23, 26]) / 26, rtol=1e-12
+    )
+    assert [G[v] for v in sorted(G)][:3] == [1, 3, 6]
     model = NonParametricCounting.fit(
-        [3, 9, 20, 11, 25, 5],
-        i=[1, 1, 1, 2, 2, 3],
-        windows={1: [(0, 10), (15, 30)], 2: [(0, 30)], 3: [(0, 8)]},
+        [3, 20, 11, 5], i=["u1", "u1", "u2", "u3"], windows=windows
     )
     got = model.mcf_cb(
-        [5, 12, 25], method="bootstrap", n_boot=40, random_state=2
+        25, alpha_ci=0.4, method="bootstrap", n_boot=B, random_state=33
     )
-    est = model.mcf([5, 12, 25])
-    assert np.all(got[:, 0] <= est) and np.all(est <= got[:, 1])
+    np.testing.assert_allclose(got, [5 / 3, 13 / 6], rtol=1e-14, atol=0)
+
+
+def test_an_empty_query_is_empty():
+    model = NonParametricCounting.fit(X, i=I, c=C)
+    got = model.mcf_cb([], method="bootstrap", n_boot=10, random_state=1)
+    assert np.shape(got) == np.shape(model.mcf_cb([]))
 
 
 def test_a_seed_repeats():
