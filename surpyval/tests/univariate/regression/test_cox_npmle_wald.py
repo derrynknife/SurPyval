@@ -311,3 +311,59 @@ def test_a_restored_model_refuses_and_says_why():
     model = type(_fit(T, R)).from_dict(_fit(T, R).to_dict())
     with pytest.raises(ValueError, match="keeps no data rows"):
         model.cb(2.0, [0], method="wald")
+
+
+def test_nan_where_the_curve_is_nan():
+    # Past the last determined time (max R) the curve is nan, and at a row
+    # with a nan covariate: so is the bound, as the bootstrap's.
+    model = _fit(T, R)
+    out = model.cb(np.array([14.0, np.inf]), [0], on="ff", method="wald")
+    assert np.all(np.isnan(out))
+    assert np.all(np.isnan(model.cb(1.0, [np.nan], method="wald")))
+
+
+def test_at_an_event_time_it_is_the_fitted_npmle():
+    # F(t) = P(T <= t) includes the mass at t: the closed form at the event
+    # times is the fitted NPMLE's (to the solver's tolerance).
+    model = _fit(T_TIES, R)
+    s = np.unique(T_TIES)
+    F_hat, _ = model._keiding_gill(s)
+    assert_allclose(F_hat, np.ravel(model.ff(s, [0])), rtol=1e-6)
+
+
+def test_a_left_truncation_time_below_every_event_truncates_nothing():
+    # tl = 0 (a common encoding of none) fits as no left truncation, and
+    # keeps the Wald bound.
+    plain = _fit(T, R)
+    zero = _fit(T, R, tl=np.zeros(T.size))
+    assert zero._curve_wald_regime() == "keiding-gill"
+    np.testing.assert_array_equal(
+        zero.cb(3.0, [0], method="wald"), plain.cb(3.0, [0], method="wald")
+    )
+
+
+def test_several_causes_and_the_untruncated_route_refuse_with_the_reason():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        causes = sp.CoxPH.fit(
+            T,
+            np.zeros((T.size, 1)),
+            e=np.where(np.arange(T.size) % 2 == 0, "a", "b"),
+            tr=R,
+        )
+        c = (np.arange(T.size) % 5 == 0).astype(int)
+        masked = sp.CoxPH.fit(
+            T,
+            np.zeros((T.size, 1)),
+            c=c,
+            e=[None if k else "a" for k in c],
+            masked="include",
+        )
+    with pytest.raises(ValueError, match="several causes"):
+        causes.cb(2.0, [0], method="wald")
+    # Masked causes, right-censored rows, no truncation: it is the
+    # Kaplan-Meier estimate, and the refusal says so (not "truncation").
+    with pytest.raises(ValueError) as error:
+        masked.cb(2.0, [0], method="wald")
+    assert "no truncation this fit is the Kaplan-Meier" in str(error.value)
+    assert "under right truncation" not in str(error.value)

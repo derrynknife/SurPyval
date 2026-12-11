@@ -741,7 +741,8 @@ _CURVE_WALD_REFUSAL = {
     "covariate": (
         "with an estimated covariate and truncation the estimate of the "
         "baseline is root-n normal (Rennert and Xie 2022, Theorem 2), but "
-        "no estimator of its variance is published (they bootstrap)",
+        "no estimator of its variance is published (theirs, by the "
+        "bootstrap, is for the coefficients)",
         "method='bootstrap' (the default); param_cb(method='wald') for the "
         "coefficients, or a parametric fit (e.g. WeibullPH) for Wald "
         "bounds on the curves",
@@ -753,6 +754,20 @@ _CURVE_WALD_REFUSAL = {
         "Lagakos, Barraj and De Gruttola (1988), whose product-limit "
         "theory is for exact times",
         "method='bootstrap' (the default)",
+    ),
+    "covariate-untruncated": (
+        "with an estimated covariate this fit's likelihood (with masked "
+        "causes, or several causes) is not the partial likelihood, and no "
+        "variance of its baseline at a point is built",
+        "method='bootstrap' (the default); param_cb(method='wald') for the "
+        "coefficients",
+    ),
+    "censored-untruncated": (
+        "with right-censored rows and no truncation this fit is the "
+        "Kaplan-Meier estimate, whose Greenwood (Wald) bound is "
+        "KaplanMeier.fit(...).cb(); it is not built on this model",
+        "method='lr' (Thomas and Grunkemeier's interval, where offered) "
+        "or method='bootstrap' (the default)",
     ),
     "double": (
         "with both left and right truncation (double truncation) the "
@@ -1717,17 +1732,20 @@ class CoxNPMLEModel(
         exact = rows.xl == rows.xr
         if not np.all(exact | np.isinf(rows.xr)) or np.any(rows.cause < -1):
             return "interval"
+        events = rows.xl[exact & (rows.cause >= 0)]
+        first = events.min() if events.size else np.inf
+        # (a left truncation time below every event time cannot bind: the
+        # NPMLE puts no mass there, so it truncates nothing)
+        left = bool(np.any(np.isfinite(rows.tl) & (rows.tl >= first)))
+        truncated = left or bool(np.isfinite(rows.tr).any())
+        covariate = np.isfinite(np.asarray(self.betas, dtype=float)).any()
+        if covariate:
+            return "covariate" if truncated else "covariate-untruncated"
         if not np.all(exact):
-            # (right-censored rows: without truncation the fit is the
-            # partial likelihood's, so they come here with it)
-            if np.isfinite(np.asarray(self.betas, dtype=float)).any():
-                return "covariate"
-            return "censored"
+            return "censored" if truncated else "censored-untruncated"
         if np.shape(self.betas)[0] != 1:
             return "causes"
-        if np.isfinite(np.asarray(self.betas, dtype=float)).any():
-            return "covariate"
-        if np.isfinite(rows.tl).any():
+        if left:
             return "double"
         return "keiding-gill"
 
@@ -1765,7 +1783,9 @@ class CoxNPMLEModel(
         survival ``F`` (as Kalbfleisch and Prentice's interval of a
         survival curve, R's ``conf.type="log-log"``), from
         :meth:`_keiding_gill`, mapped to ``on``. ``F`` of 0 (before the
-        first event) or 1 (at and after the last) is its own bound."""
+        first event) or 1 (from the last up to the last determined time)
+        is its own bound; where the curve is ``nan`` (past that time, or a
+        ``nan`` covariate) so is the bound."""
         point = np.asarray(self.ff(x, Z), dtype=float)
         t = np.broadcast_to(np.asarray(x, dtype=float), point.shape)
         F, var = self._keiding_gill(t)
@@ -1777,7 +1797,9 @@ class CoxNPMLEModel(
         edge = (F <= 0.0) | (F >= 1.0)
         lo = np.where(edge, F, lo)
         hi = np.where(edge, F, hi)
-        nan = np.isnan(t)
+        # (nan where the curve is: past its last determined time, or at a
+        # row with a nan covariate)
+        nan = np.isnan(t) | np.isnan(point)
         lo = np.where(nan, np.nan, lo)
         hi = np.where(nan, np.nan, hi)
         if on == "sf":
@@ -1835,7 +1857,10 @@ class CoxNPMLEModel(
         Gruttola 1988). The interval is the delta method's on the log-log
         scale of :math:`\hat F` (R's ``conf.type="log-log"`` for the
         reversed-time curve), mapped to ``on``; before the first event
-        time :math:`\hat F` is 0 and after the last 1, each its own bound.
+        time :math:`\hat F` is 0 and from the last up to the last
+        determined time 1, each its own bound, and where the curve is
+        ``nan`` so is the bound. A left truncation time below every event
+        time truncates nothing and is allowed.
         (Keiding and Gill's "empty inner risk set", ``N_j = d_j`` within
         the data, has no maximum, and ``fit`` refuses it.) Elsewhere it is
         refused, naming the bootstrap:
