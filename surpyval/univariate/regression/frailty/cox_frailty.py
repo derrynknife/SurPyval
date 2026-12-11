@@ -655,13 +655,15 @@ class _CoxFrailtyEM:
         indicators[np.arange(self.x.shape[0]), self.inv] = 1.0
         _, jac_hess = self.generator(
             self.x,
-            np.column_stack([self.Z, indicators]),
+            np.column_stack([self.Z, indicators, self.fixed]),
             self.c,
             self.w,
             self.tl,
         )
         with np.errstate(all="ignore"):
-            info = np.array(jac_hess(np.r_[beta, log_u])[1], dtype=float)
+            info = np.array(jac_hess(np.r_[beta, log_u, 1.0])[1], dtype=float)[
+                : self.p + self.G, : self.p + self.G
+            ]
         idx = np.arange(self.p, self.p + self.G)
         info[idx, idx] += np.exp(log_u) / theta
         try:

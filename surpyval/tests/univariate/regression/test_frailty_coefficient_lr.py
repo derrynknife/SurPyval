@@ -9,13 +9,18 @@ Palmgren 2000), and the interval is ``{b : D(b) <= chi2_1(1 - alpha)}``.
   model fitted with ``offset(b * x_j)``: ``survival::coxph(... +
   frailty(id, dist = "gamma"))``'s I-likelihood (``history[[1]]$c.loglik``)
   and ``coxme``'s "Integrated" log-likelihood, recorded below as constants
-  (R 4.3.3, survival 3.5.8, coxme 2.2.22, tolerances at 1e-12; the kidney
-  data, ``female = sex == 2``).
+  (R 4.3.3, survival 3.5.8, coxme 2.2.22, fitted with convergence
+  tolerances of 1e-12, compared to 1e-6; the kidney data, ``female = sex
+  == 2``).
 - At ``b = 0`` the profile is the public fit without the column.
-- At each end of the interval the deviance is the critical value. (R's
-  deviance at these ends, from its own offset fits, is also the critical
-  value, to 1e-8.)
+- At each end of the interval the deviance from the profile's maximum is
+  the critical value. (R's deviance at these ends, from its own offset
+  fits, is also the critical value, to 1e-8.) For the EM families the
+  maximum is at the estimate.
 """
+
+import warnings
+from collections import Counter
 
 import numpy as np
 import pytest
@@ -39,6 +44,8 @@ R_HELD = {
     ("coxme", 0, 0.03): -183.8578259249,
     ("coxme", 1, -2.4): -183.8360538768,
     ("coxme", 1, -0.5): -183.9273086492,
+    # the profile's maximum, away from the estimate (-1.35560)
+    ("coxme", 1, -1.380594): -181.90282255,
 }
 R_FULL = {"gamma": -181.6386265262, "coxme": -181.9045189781}
 
@@ -65,10 +72,16 @@ def fits():
     return _fits()
 
 
-def _profile(model, j):
+def _profile(model, j, troubles=None):
+    troubles = Counter() if troubles is None else troubles
     if isinstance(model, CoxMixedEffectsModel):
-        return cp.cox_me_profile(model, j)
-    return cp.cox_frailty_profile(model, j)
+        return cp.cox_me_profile(model, j, troubles)
+    return cp.cox_frailty_profile(model, j, troubles)
+
+
+def _top(model, name):
+    # the profile's maximum the bound is measured from
+    return float(model._lr_coefficients[name][1].params[0])
 
 
 @pytest.mark.parametrize("key", sorted(R_HELD))
@@ -76,7 +89,9 @@ def test_the_profile_is_r_s_offset_fit(fits, key):
     kind, j, b = key
     model = fits[kind]
     assert model.log_likelihood == pytest.approx(R_FULL[kind], abs=1e-6)
-    assert -_profile(model, j)(b) == pytest.approx(R_HELD[key], abs=1e-6)
+    assert -_profile(model, j, Counter())(b) == pytest.approx(
+        R_HELD[key], abs=1e-6
+    )
     if kind == "coxme":
         # the log-normal frailty is the same model, by another fitter
         lognormal = _profile(fits["lognormal"], j)(b)
@@ -93,7 +108,7 @@ def test_at_zero_the_profile_is_the_fit_without_the_column(fits, kind):
             without = sp.CoxMixedEffects.fit(x, Z=other, c=c, groups=g)
         else:
             without = sp.CoxFrailty.fit(x, Z=other, c=c, groups=g, family=kind)
-        assert -_profile(model, j)(0.0) == pytest.approx(
+        assert -_profile(model, j, Counter())(0.0) == pytest.approx(
             without.log_likelihood, abs=1e-8
         )
 
@@ -103,9 +118,16 @@ def test_the_ends_are_where_the_deviance_is_critical(fits, kind):
     model = fits[kind]
     for j, name in enumerate(model.parameter_names[:2]):
         held = _profile(model, j)
-        top = held(float(model.beta[j]))
         lo, hi = model.param_cb(name, method="lr")
         assert lo < model.beta[j] < hi
+        peak = _top(model, name)
+        top = held(peak)
+        # the maximum: no higher at the estimate, nor just beside it
+        assert top <= held(float(model.beta[j])) + 1e-12
+        for step in (-1e-3, 1e-3):
+            assert top <= held(peak + step) + 1e-9
+        if kind == "gamma":
+            assert peak == pytest.approx(model.beta[j], abs=1e-5)
         for end in (lo, hi):
             assert 2 * (held(end) - top) == pytest.approx(CRIT, abs=1e-4)
         # one side at alpha is the two-sided end at 2 alpha
@@ -119,9 +141,9 @@ def test_the_gamma_profile_peaks_at_the_fit():
     # EM's likelihood: the profile at the estimate is the fit's maximum
     model = _fits()["gamma"]
     for j in (0, 1):
-        assert -_profile(model, j)(float(model.beta[j])) == pytest.approx(
-            model.log_likelihood, abs=1e-8
-        )
+        assert -_profile(model, j, Counter())(
+            float(model.beta[j])
+        ) == pytest.approx(model.log_likelihood, abs=1e-8)
 
 
 def test_a_fixed_theta_is_held():
@@ -129,7 +151,7 @@ def test_a_fixed_theta_is_held():
     model = sp.CoxFrailty.fit(x, Z=Z, c=c, groups=g, theta=0.5)
     held = _profile(model, 1)
     lo, hi = model.param_cb("coef_1", method="lr")
-    top = held(float(model.beta[1]))
+    top = held(_top(model, "coef_1"))
     assert top == pytest.approx(-model.log_likelihood, abs=1e-8)
     for end in (lo, hi):
         assert 2 * (held(end) - top) == pytest.approx(CRIT, abs=1e-4)
@@ -155,3 +177,35 @@ def test_a_model_without_its_data_refuses():
     mixed = sp.CoxMixedEffects.fit(x, Z=Z, c=c, groups=g)
     with pytest.raises(ValueError, match="method='wald'"):
         type(mixed).from_dict(mixed.to_dict()).param_cb("coef_0", method="lr")
+
+
+@pytest.mark.parametrize("family", ["inverse_gaussian", "positive_stable"])
+def test_the_laplace_families(family):
+    x, Z, c, g = _kidney()
+    with warnings.catch_warnings():
+        # (the positive stable's theta is at its boundary 0 here, as it
+        # warns: the coefficient's profile is then the Cox model's)
+        warnings.simplefilter("ignore")
+        model = sp.CoxFrailty.fit(
+            x, Z=Z, c=c, groups=g, family=family, tie_method="breslow"
+        )
+    held = _profile(model, 1)
+    lo, hi = model.param_cb("coef_1", method="lr")
+    top = held(_top(model, "coef_1"))
+    assert top == pytest.approx(-model.log_likelihood, abs=1e-6)
+    for end in (lo, hi):
+        assert 2 * (held(end) - top) == pytest.approx(CRIT, abs=1e-4)
+
+
+def test_an_aliased_column_is_nan_and_the_others_are_unchanged():
+    x, Z, c, g = _kidney()
+    aliased = np.column_stack([Z[:, 0], 2 * Z[:, 0], Z[:, 1]])
+    with pytest.warns(UserWarning):
+        model = sp.CoxFrailty.fit(x, Z=aliased, c=c, groups=g)
+    assert np.isnan(model.param_cb("coef_1", method="lr")).all()
+    plain = sp.CoxFrailty.fit(x, Z=Z, c=c, groups=g)
+    np.testing.assert_allclose(
+        model.param_cb("coef_2", method="lr"),
+        plain.param_cb("coef_1", method="lr"),
+        rtol=1e-6,
+    )

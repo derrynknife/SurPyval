@@ -179,7 +179,7 @@ def _information(
     K = t.size
     kidx = np.searchsorted(t, x, side="right") - 1
     ok = kidx >= 0
-    risk = w * np.exp(Z @ beta)
+    risk = w * np.exp(em._lin(beta))
     H0x = np.where(ok, np.cumsum(h)[np.maximum(kidx, 0)], 0.0)
     A = np.bincount(inv, weights=risk * H0x, minlength=G)
     psi_a, psi_aa, psi_at, psi_tt = _psi_derivatives(family, em.D, A, theta)
