@@ -182,7 +182,7 @@ def test_bootstrap_cb_is_deprecated_for_cb(name, bound):
         n_boot=30,
         random_state=2,
     )
-    with pytest.warns(DeprecationWarning) as caught:
+    with pytest.warns(FutureWarning) as caught:
         old = model.bootstrap_cb(
             [5, 15, 30], bound=bound, n_boot=30, random_state=2
         )
@@ -449,7 +449,7 @@ def test_bootstrap_cb_wald_on_a_weighted_turnbull_does_not_name_cb():
     left = [0.0, 1, 2, 3, 4, 5]
     xi = np.c_[left, np.array(left) + 2]
     model = fit_turnbull_quietly(x=xi, w=[1.0, 2, 1, 0.5, 1, 1])
-    with pytest.warns(DeprecationWarning):
+    with pytest.warns(FutureWarning):
         with pytest.raises(ValueError, match="no variance formula") as info:
             model.bootstrap_cb([2], method="wald")
     assert "normal-approximation" not in str(info.value)

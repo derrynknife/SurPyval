@@ -6990,8 +6990,8 @@ def _bounds(case):
             Bound(
                 "cb",
                 on=_ON_SURVIVAL,
-                kwargs={"method": "analytic"},
-                label="cb[analytic]",
+                kwargs={"method": "wald"},
+                label="cb[wald]",
             ),
             Bound(
                 "cb",
@@ -7026,7 +7026,8 @@ def _bounds(case):
             ),
         )
     if cls == "DestructiveDegradationModel":
-        # Every call refits the model n_boot times.
+        # Every bootstrap call refits the model n_boot times; the Wald and
+        # likelihood-ratio bounds are on z(t) (#1633).
         return (
             Bound(
                 "cb",
@@ -7034,6 +7035,20 @@ def _bounds(case):
                 kwargs={"n_boot": 10, "random_state": 1},
                 wald=False,
                 slow=True,
+            ),
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={"method": "wald"},
+                label="cb[wald]",
+            ),
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={"method": "lr"},
+                wald=False,
+                rtol=1e-3,
+                label="cb[lr]",
             ),
         )
     if cls in ("WienerProcessModel", "GammaProcessModel"):
