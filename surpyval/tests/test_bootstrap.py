@@ -355,3 +355,100 @@ def test_1632_the_jackknife_acceleration_counts_units_not_rows():
     np.testing.assert_allclose(a_grouped, [closed], rtol=1e-12)
     # Fewer than 3 units have no acceleration
     assert jackknife_acceleration([[1.0], [2.0]], [1, 1])[0] == 0
+
+
+# -- the past-half rule (#1752) ----------------------------------------------
+
+
+def test_past_half_keeps_exactly_half_and_refuses_one_more():
+    from surpyval._bootstrap import past_half
+
+    # Exactly half (an even count) or the larger minority (an odd one) is
+    # kept; the next count up is refused.
+    for kept in range(1, 12):
+        assert not past_half([kept // 2], kept)[0]
+        assert past_half([kept // 2 + 1], kept)[0]
+
+
+@pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
+def test_a_value_past_half_missing_is_refused_and_the_others_kept(bound):
+    # Six refits; column 0 misses 3 (exactly half: kept, its bound that of
+    # the other 3), column 1 misses 4 (one more: refused, nan), column 2
+    # misses none.
+    from surpyval._bootstrap import percentile_interval
+
+    nan = np.nan
+    draws = np.array(
+        [
+            [1.0, 5.0, 0.1],
+            [2.0, 6.0, 0.2],
+            [3.0, nan, 0.3],
+            [nan, nan, 0.4],
+            [nan, nan, 0.5],
+            [nan, nan, 0.6],
+        ]
+    )
+    with pytest.warns(UserWarning) as caught:
+        got = percentile_interval(
+            draws, 0.5, bound, nan_skip=True, instead="method='wald'"
+        )
+    refusal = [str(w.message) for w in caught if "refused" in str(w.message)]
+    assert refusal == [
+        "The bootstrap bounds of 1 of the 3 values are refused (nan), each "
+        "lacking in more than half of the 6 kept refits: index 1 (4 of 6). "
+        "A percentile end read from the others would come from a minority "
+        "of the resamples. Use method='wald'."
+    ]
+    assert np.isnan(got[1]).all()
+    np.testing.assert_array_equal(
+        got[0], percentile_interval(draws[:3, :1], 0.5, bound)[0]
+    )
+    np.testing.assert_array_equal(
+        got[2], percentile_interval(draws[:, 2:], 0.5, bound)[0]
+    )
+
+
+def test_below_half_nothing_is_refused_and_nothing_said():
+    from surpyval._bootstrap import percentile_interval
+
+    draws = np.array([[1.0], [2.0], [3.0], [np.nan]])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = percentile_interval(draws, 0.5, nan_skip=True)
+    np.testing.assert_array_equal(got, percentile_interval(draws[:3], 0.5))
+
+
+def test_the_refusal_names_each_value_with_its_count():
+    from surpyval._bootstrap import NAMED, warn_past_half
+    from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+    with pytest.warns(BootstrapRefitWarning) as caught:
+        warn_past_half([4, 5], 7, 5, names=["t=3", "t=4"])
+    message = str(caught[0].message)
+    assert "2 of the 5 values" in message
+    assert "t=3 (4 of 7), t=4 (5 of 7)." in message
+    assert caught[0].message.n_boot == 7
+    with pytest.warns(
+        BootstrapRefitWarning,
+        match=r"^The bootstrap bound "
+        r"on alpha is refused \(nan\): 4 of the 7 kept refits",
+    ):
+        warn_past_half([4], 7, 1, names="alpha")
+    # A long list names the first NAMED and counts the rest
+    with pytest.warns(
+        BootstrapRefitWarning, match=r"index 19 \(4 of 7\), " r"and 5 more\."
+    ):
+        warn_past_half([4] * (NAMED + 5), 7, 100)
+
+
+def test_a_refused_value_is_not_also_said_to_be_one_sided():
+    # Column 1's two values are both above its estimate, but its bound is
+    # refused, so the one-sided warning does not count it.
+    from surpyval._bootstrap import percentile_interval
+
+    draws = np.array(
+        [[1.0, 5.0], [2.0, 6.0], [3.0, np.nan]] + [[2.5, np.nan]] * 2
+    )
+    with pytest.warns(UserWarning) as caught:
+        percentile_interval(draws, 0.5, estimate=[2.0, 0.0], nan_skip=True)
+    assert not [w for w in caught if "strictly on one side" in str(w.message)]

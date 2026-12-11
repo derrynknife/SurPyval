@@ -933,6 +933,7 @@ class CompetingRisks(SerialisableMixin):
                 bound,
                 _table_value(own, on, k, self.how, q),
                 nan_skip=True,
+                instead="method='wald'",
             )
 
         first, last = float(self.x[0]), float(self.x[-1])

@@ -359,3 +359,28 @@ def test_restored_model_refuses_the_bootstrap_naming_wald():
     )
     with pytest.raises(ValueError, match="does not carry"):
         model.rmtl("a", tau=6, method="bootstrap")
+
+
+def test_a_time_more_than_half_the_refits_miss_is_refused(monkeypatch):
+    # The engine's past-half rule (#1752), on resamples given, not drawn:
+    # 4 of 7 leave out unit 12 (the last, cause b), so have no value at
+    # 12, more than half: its bound is refused (nan). At 6 every refit
+    # has a value, and its bound is the hand refits' percentiles.
+    from surpyval.tests._helpers import script_resamples, without
+
+    model = CompetingRisks.fit(X, E)
+    q = np.array([6.0, 12.0])
+    resamples = without(11, len(X), n_with=3, n_without=4)
+    script_resamples(monkeypatch, resamples)
+    draws = _hand_draws(
+        model,
+        lambda m: _within_data(m, q, lambda m, q: _cif(m, q, "b")),
+        seed=0,
+        n_boot=7,
+    )
+    np.testing.assert_array_equal(np.isnan(draws).sum(axis=0), [0, 4])
+    script_resamples(monkeypatch, resamples)
+    with pytest.warns(UserWarning, match="4 of 7"):
+        got = model.cb(q, "b", method="bootstrap", n_boot=7, random_state=0)
+    assert np.all(np.isnan(got[1]))
+    np.testing.assert_allclose(got[0], _percentile(draws, 0.05)[0], rtol=1e-13)

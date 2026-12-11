@@ -1959,6 +1959,7 @@ class CoxNPMLEModel(
             bound,
             estimate=point,
             nan_skip=True,
+            instead="method='wald' or method='lr'",
         )
         nan = np.isnan(point)
         if bound == "two-sided":

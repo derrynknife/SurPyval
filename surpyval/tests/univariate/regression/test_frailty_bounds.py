@@ -322,3 +322,36 @@ def test_proportional_odds_keeps_a_refit_with_a_level_absent():
     assert fits.failed == 0 and len(fits.fits) == 40
     with pytest.warns(UserWarning, match=r"no unit at the level of 'coef_1'"):
         model.param_cb("coef_1", method="bootstrap", n_boot=40, random_state=1)
+
+
+@pytest.mark.parametrize("method", ["bootstrap", "bca"])
+def test_a_coefficient_more_than_half_the_refits_miss_is_refused(
+    monkeypatch, method
+):
+    # The engine's past-half rule (#1752) on the absent-level rule, on
+    # resamples given, not drawn: 4 of 7 leave out cluster 0, the one
+    # where coef_0's covariate is not 0, more than half, so coef_0's
+    # bound is refused (nan), for the percentile and the BCa interval
+    # alike; coef_1, which every refit estimates, keeps its bound.
+    from surpyval.tests._helpers import script_resamples, without
+
+    rng = np.random.default_rng(2)
+    g = np.repeat(np.arange(20), 4)
+    z = (g == 0).astype(float)
+    z2 = rng.normal(size=80)
+    u = rng.gamma(2, 0.5, 20)[g]
+    x = rng.weibull(1.5, 80) / (u * np.exp(0.3 * z2)) ** (1 / 1.5)
+    model = sp.WeibullFrailty.fit(x, Z=np.column_stack([z, z2]), groups=g)
+    kw = dict(method=method, n_boot=7, random_state=0)
+    resamples = without(0, 20, n_with=3, n_without=4)
+    script_resamples(monkeypatch, resamples)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lo, hi = model.param_cb("coef_1", **kw)
+    assert np.isfinite(lo) and np.isfinite(hi)
+    fits = model._refit_bounds.refits(7, 0)
+    assert fits.failed == 0
+    assert sum(np.isnan(f.beta[0]) for f in fits.fits) == 4
+    with pytest.warns(UserWarning, match="bound on coef_0 is refused.*4 of "):
+        coef0 = model.param_cb("coef_0", **kw)
+    assert np.all(np.isnan(coef0))

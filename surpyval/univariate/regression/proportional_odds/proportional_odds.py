@@ -1305,6 +1305,7 @@ class ProportionalOddsModel(
             n_boot,
             random_state,
             fits,
+            names=[self.parameter_names[idx]],
         )
         return np.atleast_1d(cb[0])
 
