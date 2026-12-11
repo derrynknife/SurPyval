@@ -44,8 +44,9 @@ def test_from_xrd_supports_confidence_bounds_but_not_bootstrap():
     )
     assert model.greenwood is not None
     assert model.cb([2.0, 3.0]).shape == (2, 2)
-    with pytest.raises(ValueError, match="Bootstrap requires the data"):
+    with pytest.raises(ValueError, match="does not carry") as info:
         model.cb([2.0, 3.0], method="bootstrap")
+    assert "method='wald'" in str(info.value)
 
 
 def test_from_xrd_rejected_for_turnbull():
