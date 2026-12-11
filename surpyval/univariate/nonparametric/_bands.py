@@ -4,13 +4,14 @@ non-parametric estimates.
 ``BandsMixin``, which
 :class:`~surpyval.univariate.nonparametric.nonparametric.NonParametric`
 inherits, holds ``band`` (the Hall-Wellner and equal precision bands) and
-its critical values, and ``bootstrap_cb`` (the percentile bounds of the
-refitted resamples).
+its critical values, and the percentile bounds of the refitted resamples
+(``cb(method='bootstrap')``, and ``bootstrap_cb``, deprecated).
 """
 
 from __future__ import annotations
 
 import functools
+import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -25,7 +26,6 @@ from surpyval._bootstrap import (
     check_n_boot,
     percentile_interval,
 )
-from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
@@ -419,6 +419,23 @@ class BandsMixin:
         data: dict[str, Any]
         _band_n: float | None
         _band_excluded: tuple[int, int] | None
+        weighted: bool
+
+        def _display_name(self) -> str: ...
+
+        def cb(
+            self,
+            x: npt.ArrayLike,
+            on: str = "sf",
+            alpha_ci: float = 0.05,
+            bound: str = "two-sided",
+            interp: str = "step",
+            bound_type: str = "log-log",
+            dist: str = "z",
+            method: str = "wald",
+            n_boot: int = 200,
+            random_state: Any = None,
+        ) -> npt.NDArray: ...
 
         def _scale_name(self, method: str, bound_type: Any) -> Any: ...
 
@@ -598,9 +615,9 @@ class BandsMixin:
         return float(percentile_interval(draws, alpha_ci, "upper"))
 
     def _bootstrap_lr_reason(self) -> str:
-        """Why ``bootstrap_cb`` refuses ``method='lr'``: it is the
-        bootstrap, and the likelihood-ratio bound, where there is one, is
-        ``cb``'s."""
+        """Why the deprecated ``bootstrap_cb`` refuses ``method='lr'``: it
+        is the bootstrap, and the likelihood-ratio bound, where there is
+        one, is ``cb``'s."""
         why = self._lr_unavailable()
         if why is not None:
             return why[0]
@@ -1160,77 +1177,15 @@ class BandsMixin:
         method: str = "bootstrap",
     ) -> npt.NDArray:
         r"""
-        Confidence bounds of the survival function computed with a
-        non-parametric bootstrap: the data are resampled with
-        replacement, the model is refitted with the same estimator, and
-        the percentile interval across the refits is taken at each x.
+        The case bootstrap's percentile bounds of the survival function:
+        ``cb(x, bound=bound, alpha_ci=alpha_ci, method='bootstrap',
+        n_boot=n_boot, random_state=random_state)``, which gives the same
+        bounds (see there).
 
-        This is the recommended way to compute bounds for the Turnbull
-        estimator. The Greenwood-style bounds from ``cb()`` treat the
-        expected (fractional) at risk and death counts from the
-        Turnbull EM as if they were observed counts, which ignores the
-        uncertainty in the EM allocation itself; the bootstrap does
-        not.
-
-        For a Turnbull estimate fitted with weights ``w`` these are its
-        only bounds (``cb`` refuses): the weighted case bootstrap, which
-        draws the units (a row with ``n = k`` is ``k`` units) i.i.d. with
-        replacement, each with its weight, and refits the weighted
-        estimate. The units are drawn by position, so a seed gives the
-        same bounds at any scale of the weights. The other weighted
-        estimates (Kaplan-Meier, Nelson-Aalen, Fleming-Harrington)
-        refuse it and point to ``cb``, whose robust variance they have.
-
-        Note that the Turnbull NPMLE only identifies the probability
-        mass within each Turnbull interval, not how it is distributed
-        inside one. Point estimates and bounds evaluated strictly
-        inside an interval therefore reflect the step convention rather
-        than an estimate of the underlying continuous survival
-        function, and are best evaluated at the interval bounds.
-
-        Parameters
-        ----------
-
-        x : array like or scalar
-            The values at which the confidence bounds will be
-            calculated.
-        bound : ('two-sided', 'upper', 'lower'), str, optional
-            Compute either the two-sided, upper or lower confidence
-            bound(s). Defaults to two-sided.
-        alpha_ci : scalar, optional
-            The level of significance at which the bound will be
-            computed. Defaults to 0.05.
-        n_boot : int, optional
-            The number of bootstrap resamples. Defaults to 200. Larger
-            values give smoother bounds at a linear cost in runtime;
-            note that refitting the Turnbull estimator is relatively
-            expensive. A Turnbull model refits each resample with its own
-            ``turnbull_estimator``, ``tol``, ``max_iter`` and
-            ``turnbull_algorithm``.
-        random_state : int or numpy.random.Generator, optional
-            Seed or generator for reproducible resampling. ``None`` (the
-            default) seeds from numpy's global RNG, so ``np.random.seed``
-            controls it.
-        method : ('bootstrap',), str, optional
-            The kind of bound. ``'bootstrap'`` (the default, and the one
-            offered) is the percentile bootstrap described above. ``'wald'``
-            (this method is the bootstrap of the estimate; use ``cb(x)``, the
-            normal-approximation bounds) and ``'lr'`` (the estimate is
-            non-parametric, with no likelihood to profile) are refused, with
-            a ``ValueError`` that says what to use instead.
-
-        Returns
-        -------
-
-        cb : numpy array
-            For two-sided bounds an array of shape (len(x), 2) with
-            ``[lower, upper]`` columns; otherwise an array of the
-            requested bound at each x. As for ``cb``, the bounds are 1
-            below the first observed value, NaN (with a warning) above the
-            last, and NaN at a missing x; with a support set (see
-            ``set_support``) they are 1
-            from ``lower`` to the first value, the bounds at the last
-            value from there to ``upper``, and NaN outside them.
+        .. deprecated:: 0.33
+           Use ``cb(x, method='bootstrap')`` (D3 of the bounds plan:
+           every bootstrap bound is ``method='bootstrap'``). Removed in
+           v0.34.
 
         Raises
         ------
@@ -1238,21 +1193,23 @@ class BandsMixin:
         ValueError
             If the model does not hold the data it was fitted with: a
             model from ``from_xrd`` or ``fit_from_ecdf``, or one restored
-            from a dictionary written without ``with_data=True``. Also if
-            ``bound`` is unknown or ``n_boot`` is not a positive integer.
-
-        Examples
-        --------
-        >>> from surpyval import KaplanMeier
-        >>> model = KaplanMeier.fit([1, 2, 3, 4, 5, 6, 7, 8],
-        ...                         c=[0, 1, 0, 0, 1, 0, 0, 1])
-        >>> model.bootstrap_cb([2, 4, 6], n_boot=100, random_state=1)
-        array([[0.625    , 1.       ],
-               [0.1815625, 0.934375 ],
-               [0.       , 0.75     ]])
+            from a dictionary written without ``with_data=True``; if it is
+            a weighted Kaplan-Meier, Nelson-Aalen or Fleming-Harrington
+            estimate (use ``cb``, whose variance is the robust one); or
+            if ``method`` is not ``'bootstrap'``, ``bound`` is unknown or
+            ``n_boot`` is not a positive integer.
         """
-        weighted = bool(getattr(self, "weighted", False))
-        if weighted and self.model != "Turnbull":
+        from surpyval.utils.deprecation import REMOVED_IN_NEXT
+        from surpyval.utils.warnings import caller_stacklevel
+
+        warnings.warn(
+            f"{self._display_name()}.bootstrap_cb is deprecated and will be "
+            f"removed in v{REMOVED_IN_NEXT}; use cb(x, method='bootstrap', "
+            "n_boot=..., random_state=...), the same bounds.",
+            FutureWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        if self.weighted and self.model != "Turnbull":
             from surpyval.utils.weights import refuse_weighted
 
             raise refuse_weighted(
@@ -1264,7 +1221,7 @@ class BandsMixin:
         check_alpha_ci(alpha_ci)
         self._check_resamplable()
         # (after the checks of the model's state, so that what a refusal
-        # names is there: a weighted Turnbull estimate has no cb)
+        # names is there: a weighted Turnbull estimate has no Wald cb)
         wald: str | tuple[str, str] = (
             "this method is the bootstrap of the estimate",
             "cb(x), the normal-approximation bounds",
@@ -1279,28 +1236,84 @@ class BandsMixin:
             wald=wald,
             lr=self._bootstrap_lr_reason(),
         )
-        # Imported here as nonparametric.py imports this module.
-        from .nonparametric import _check_bound
+        return self.cb(
+            x,
+            bound=bound,
+            alpha_ci=alpha_ci,
+            method="bootstrap",
+            n_boot=n_boot,
+            random_state=random_state,
+        )
 
-        _check_bound(bound)
-        n_boot = check_n_boot(n_boot)
+    def _bootstrap_survival_cb(
+        self,
+        x: npt.ArrayLike,
+        bound: str,
+        interp: str,
+        alpha_ci: float,
+        n_boot: int,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """The percentile bootstrap bounds of the survival function,
+        ``[upper, lower]`` when two-sided (as ``_survival_cb`` gives
+        them), within the support: ``cb(method='bootstrap')``.
+
+        The units are drawn with replacement ``n_boot`` times and the
+        estimate refitted to each (:meth:`_case_resampling`); the bound at
+        each time is the percentile interval of the refits' survival
+        there (Efron 1981; Efron and Tibshirani 1993, ch. 13; Davison and
+        Hinkley 1997, section 5.2 and 3.5). With ``interp='step'`` the
+        refits are read at ``x`` itself; otherwise at the estimate's own
+        times, and the bounds interpolated between them as the Wald and
+        likelihood-ratio bounds are."""
+        weighted = bool(getattr(self, "weighted", False))
         rs = self._case_resampling(weighted)
         rng = as_generator(random_state)
 
-        def resampled(x: npt.ArrayLike) -> npt.NDArray:
-            x_eval = np.atleast_1d(x).astype(float)
+        def resampled(q: npt.ArrayLike) -> npt.NDArray:
+            x_eval = np.atleast_1d(q).astype(float)
+            at = x_eval if interp == "step" else self.x.astype(float)
 
             def at_x(fit: tuple) -> npt.NDArray:
-                return _step_value(fit, x_eval)
+                return _step_value(fit, at)
 
             fits = bootstrap_draws(rs, at_x, n_boot, rng)
             fits.warn(likelihood=False, advice="treat the bounds as rough")
-            R_boot = fits.values
-            return percentile_bounds(R_boot, alpha_ci, bound)
+            draws = fits.values.reshape(-1, at.size)
+            out = percentile_interval(draws, alpha_ci, bound)
+            if interp != "step" and draws.shape[0] < 2:
+                # No interval at the estimate's times (fewer than 2
+                # refits, said by percentile_interval): none between them.
+                out = np.full(
+                    x_eval.shape + ((2,) if bound == "two-sided" else ()),
+                    np.nan,
+                )
+            elif interp != "step":
+                from ._support import interp_bound
 
-        # NaN outside the data or, with a support set, 1 before the first
-        # value and the bounds at the last value carried to ``upper``, as
-        # ``cb`` gives.
-        return self._bounds_within_support(
-            x, resampled, 1.0, method="bootstrap_cb"
-        )
+                every = np.ones(len(self.x), dtype=bool)
+                R = np.asarray(self.R, dtype=float)
+                if bound == "two-sided":
+                    out = np.stack(
+                        [
+                            interp_bound(
+                                self.x,
+                                R,
+                                out[:, k],
+                                every,
+                                x_eval,
+                                interp,
+                                True,
+                            )
+                            for k in (0, 1)
+                        ],
+                        axis=-1,
+                    )
+                else:
+                    out = interp_bound(
+                        self.x, R, out, every, x_eval, interp, True
+                    )
+            # [lower, upper] to the [upper, lower] of ``_survival_cb``
+            return out[:, ::-1] if bound == "two-sided" else out
+
+        return self._bounds_within_support(x, resampled, 1.0, interp, "cb")

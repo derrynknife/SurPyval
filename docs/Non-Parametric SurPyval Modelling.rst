@@ -190,7 +190,7 @@ The survival function ``sf``, failure function ``ff`` and cumulative hazard ``Hf
 
 ``interp='linear'`` (or ``'cubic'``, a shape-preserving interpolant) joins the estimates at the observed values instead; it is ``nan`` outside the observed range because there is nothing to interpolate between. Interpolation can make a plot easier to read but is not part of the estimate: the data say nothing about the shape of the curve between observations.
 
-Outside the data, then, what the estimate gives is a convention, and the step function's (1 before the first value, the last value held however far beyond it) is not always right. When you know the range the variable can take -- nothing can have failed before ``lower``, and the curve is to be held flat up to ``upper`` -- give the model that range with ``set_support(lower, upper)``. For every function and every ``interp``, the estimate is then at its start (``sf`` 1; ``ff``, ``Hf``, ``hf`` and ``df`` 0) from ``lower`` to the first observed value, holds its value at the last observed value up to ``upper``, and is ``nan`` outside ``[lower, upper]``; the confidence bounds from ``cb`` and ``bootstrap_cb`` follow the same rule (without a support they are the step estimate's start before the first value and ``nan`` past the last, see `Confidence bounds`_). The bounds must contain the data. ``lower`` may be negative (the variable need not be time) and either bound may be infinite. ``set_support`` returns the model, so it can follow ``fit``, and ``to_dict`` saves the bounds with the model. Without it (``model.support`` is ``None``) nothing changes.
+Outside the data, then, what the estimate gives is a convention, and the step function's (1 before the first value, the last value held however far beyond it) is not always right. When you know the range the variable can take -- nothing can have failed before ``lower``, and the curve is to be held flat up to ``upper`` -- give the model that range with ``set_support(lower, upper)``. For every function and every ``interp``, the estimate is then at its start (``sf`` 1; ``ff``, ``Hf``, ``hf`` and ``df`` 0) from ``lower`` to the first observed value, holds its value at the last observed value up to ``upper``, and is ``nan`` outside ``[lower, upper]``; the confidence bounds from ``cb`` (every ``method``) follow the same rule (without a support they are the step estimate's start before the first value and ``nan`` past the last, see `Confidence bounds`_). The bounds must contain the data. ``lower`` may be negative (the variable need not be time) and either bound may be infinite. ``set_support`` returns the model, so it can follow ``fit``, and ``to_dict`` saves the bounds with the model. Without it (``model.support`` is ``None``) nothing changes.
 
 .. jupyter-execute::
 
@@ -294,7 +294,7 @@ on ``Hf`` are :math:`-\ln` of them. The ``'plain'`` interval at 6 runs below zer
 
     print('past last:    ', model.cb(9))
 
-The formulas are in the section *From a variance to confidence bounds* of :doc:`Non-Parametric Estimation`. (``cb()`` also takes ``dist``, but only its default ``'z'`` is accepted; for small samples use ``bootstrap_cb()``, below.)
+The formulas are in the section *From a variance to confidence bounds* of :doc:`Non-Parametric Estimation`. (``cb()`` also takes ``dist``, but only its default ``'z'`` is accepted; for small samples use ``cb(method='bootstrap')``, below.)
 
 Likelihood-ratio (empirical-likelihood) bounds
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -444,18 +444,18 @@ A fitted model can be written to a plain dictionary (or a JSON file) and read ba
 
     # Keep the data too, so the restored model can bootstrap
     with_data = surv.from_dict(json.loads(json.dumps(model.to_dict(with_data=True))))
-    print(with_data.bootstrap_cb([3], n_boot=50, random_state=0),
-          model.bootstrap_cb([3], n_boot=50, random_state=0))
+    print(with_data.cb([3], method='bootstrap', n_boot=50, random_state=0),
+          model.cb([3], method='bootstrap', n_boot=50, random_state=0))
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
     assert np.array_equal(restored.sf([1.5, 3]), model.sf([1.5, 3]))
-    assert np.allclose(with_data.bootstrap_cb([3], n_boot=50, random_state=0),
-                       model.bootstrap_cb([3], n_boot=50, random_state=0))
+    assert np.allclose(with_data.cb([3], method='bootstrap', n_boot=50, random_state=0),
+                       model.cb([3], method='bootstrap', n_boot=50, random_state=0))
 
-``model.to_json(path)`` and ``surv.from_json(path)`` do the same through a file. By default the raw data are not stored; pass ``with_data=True`` to ``to_dict`` if the restored model needs to call ``bootstrap_cb`` (which refits the data). Without the data a restored model's ``plot()`` draws the curve and bounds but not the censoring ticks. ``model.to_json(path, with_data=True)`` keeps the data in a file, to be read back with ``surv.from_json``. The sample size of ``band()`` (the number of items fitted) is stored where it differs from the largest risk set, as it does for left truncated data, so the band of a restored model is the original's (such a dictionary, like one with a support, is schema 2). For Turnbull models the estimator name, ``tol``, ``max_iter`` and (when it is not the EM) the ``turnbull_algorithm`` are stored (so a restored model's ``bootstrap_cb`` refits as the original did), but the fitting diagnostics (``converged``, ``degenerate`` and so on) and the ``bounds``, ``R_upper`` and ``R_lower`` arrays are not.
+``model.to_json(path)`` and ``surv.from_json(path)`` do the same through a file. By default the raw data are not stored; pass ``with_data=True`` to ``to_dict`` if the restored model needs to call ``cb(method='bootstrap')`` (which refits the data). Without the data a restored model's ``plot()`` draws the curve and bounds but not the censoring ticks. ``model.to_json(path, with_data=True)`` keeps the data in a file, to be read back with ``surv.from_json``. The sample size of ``band()`` (the number of items fitted) is stored where it differs from the largest risk set, as it does for left truncated data, so the band of a restored model is the original's (such a dictionary, like one with a support, is schema 2). For Turnbull models the estimator name, ``tol``, ``max_iter`` and (when it is not the EM) the ``turnbull_algorithm`` are stored (so a restored model's ``cb(method='bootstrap')`` refits as the original did), but the fitting diagnostics (``converged``, ``degenerate`` and so on) and the ``bounds``, ``R_upper`` and ``R_lower`` arrays are not.
 
 
 Right Censored Data
@@ -556,7 +556,7 @@ Pointwise bounds, simultaneous bands and the bootstrap
 ``cb()`` gives *pointwise* bounds: correct at any one time, but the whole true curve escapes
 them somewhere more often than 5% of the time. To ask whether a whole curve (say, a fitted
 Weibull) is consistent with the data, use the simultaneous band from ``band()``. For small
-samples, or when you distrust the asymptotic formulas, ``bootstrap_cb()`` refits the estimator
+samples, or when you distrust the asymptotic formulas, ``cb(method='bootstrap')`` refits the estimator
 to resampled data. Here is a simulated sample of 60 items with random right censoring:
 
 .. jupyter-execute::
@@ -572,7 +572,7 @@ to resampled data. Here is a simulated sample of 60 items with random right cens
     print('pointwise:\n', km.cb(t).round(3))
     print('Hall-Wellner band:\n', km.band(t).round(3))
     print('bootstrap band:\n', km.band(t, method='bootstrap', random_state=1).round(3))
-    print('bootstrap:\n', km.bootstrap_cb(t, n_boot=200, random_state=1).round(3))
+    print('bootstrap:\n', km.cb(t, method='bootstrap', n_boot=200, random_state=1).round(3))
 
 The band is wider than the pointwise bounds, as it must be, and the bootstrap interval is close
 to the pointwise one here, a sign that the asymptotic formula is adequate for this sample. ``band()`` takes
@@ -595,9 +595,10 @@ failure probability or of the cumulative hazard (the survival band mapped throug
 ``on='Hf'`` takes the ``'arcsine'`` and ``'log-log'`` scales, Bie, Borgan and Liestøl's bands of
 the cumulative hazard). ``method='bootstrap'`` is the Hall-Wellner band with a bootstrap critical
 value (Akritas, 1986): ``n_boot`` resamples (1000 by default) and ``random_state``, the rest as
-above; for the equal-precision shape use ``method='nair'``, as the bootstrap is not offered with it. ``bootstrap_cb()`` takes ``n_boot`` (200 resamples), ``random_state``, ``alpha_ci`` and a
-one-sided ``bound``; it always bounds the survival function and, like ``cb()``, is ``nan``
-outside the range of the data unless the model has a support (``set_support``).
+above; for the equal-precision shape use ``method='nair'``, as the bootstrap is not offered with it. ``cb(method='bootstrap')`` takes ``n_boot`` (200 resamples), ``random_state``, ``alpha_ci``, a
+one-sided ``bound``, ``on`` (the bounds on ``'ff'`` and ``'Hf'`` are those on ``'sf'`` mapped,
+as the percentile interval respects monotone maps) and ``interp``; like the Wald bounds it is
+``nan`` outside the range of the data unless the model has a support (``set_support``).
 
 .. jupyter-execute::
     :hide-code:
@@ -605,7 +606,7 @@ outside the range of the data unless the model has a support (``set_support``).
 
     _pw, _hw = km.cb(t), km.band(t)
     assert np.all(_hw[:, 0] < _pw[:, 0]) and np.all(_hw[:, 1] > _pw[:, 1])
-    _bs = km.bootstrap_cb(t, n_boot=200, random_state=1)
+    _bs = km.cb(t, method='bootstrap', n_boot=200, random_state=1)
     assert np.max(np.abs(_bs - _pw)) < 0.05, _bs - _pw
 
 .. jupyter-execute::
@@ -614,7 +615,7 @@ outside the range of the data unless the model has a support (``set_support``).
     print('Hall-Wellner, plain type:\n', km.band(t, bound_type='plain').round(3))
     print('Hall-Wellner, one-sided lower:', km.band(t, bound='lower').round(3))
     print('Hall-Wellner band of the cumulative hazard:\n', km.band(t, on='Hf').round(3))
-    print('bootstrap 95% lower:', km.bootstrap_cb(t, bound='lower', n_boot=200, random_state=1).round(3))
+    print('bootstrap 95% lower:', km.cb(t, method='bootstrap', bound='lower', n_boot=200, random_state=1).round(3))
 
 .. jupyter-execute::
     :hide-code:
@@ -1014,7 +1015,7 @@ way to put bounds on such an estimate:
     model = TB.fit(x=x, c=c, n=n, turnbull_estimator='Kaplan-Meier')
     t = [6, 8, 9]
     print('from cb():\n', model.cb(t).round(3))
-    print('bootstrap:\n', model.bootstrap_cb(t, n_boot=100, random_state=1).round(3))
+    print('bootstrap:\n', model.cb(t, method='bootstrap', n_boot=100, random_state=1).round(3))
 
 The bootstrap interval at 8 is much wider than the one from ``cb()``: six of the 17 items were
 interval or left censored, and the formula-based bound does not know how uncertain their failure times
@@ -1036,7 +1037,7 @@ quantile. The interval is that of the nonparametric maximum likelihood estimate 
 isotonic regression of the data), not of the curve the model reports, which is its
 ``turnbull_estimator`` applied to the EM's counts and can differ from it. Below the first inspection
 time the bounds are ``[1, 1]``, as for every estimate before its first value, though :math:`F` is not
-identified there. For any other data ``method='lr'`` is refused, naming ``bootstrap_cb``:
+identified there. For any other data ``method='lr'`` is refused, naming ``cb(method='bootstrap')``:
 
 .. jupyter-execute::
 
@@ -1050,7 +1051,7 @@ identified there. For any other data ``method='lr'`` is refused, naming ``bootst
     :hide-code:
     :hide-output:
 
-    _cb, _bs = model.cb(t), model.bootstrap_cb(t, n_boot=100, random_state=1)
+    _cb, _bs = model.cb(t), model.cb(t, method='bootstrap', n_boot=100, random_state=1)
     assert _bs[1, 1] - _bs[1, 0] > 1.4 * (_cb[1, 1] - _cb[1, 0])
     _n = np.array(n)
     assert _n[np.isin(c, [-1, 2])].sum() == 6 and _n.sum() == 17
