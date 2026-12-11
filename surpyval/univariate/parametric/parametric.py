@@ -227,6 +227,23 @@ _QUANTILE_BLOCK = 2**10 - 1
 #: The bound methods that take ``method="pivotal"`` on a fit that has
 #: it (:meth:`Parametric._offers_pivotal`).
 _PIVOTAL_BOUNDS = ("param_cb", "cb", "quantile_cb")
+# Why a probability-plotting fit has no Wald bound.
+_MPP_NO_COVARIANCE = (
+    "a probability-plotting fit (how='MPP') carries no parameter covariance"
+)
+
+
+def _use_methods(offered: tuple[str, ...]) -> str:
+    """``method='a'``, ``method='a' or 'b'``, ``method='a', 'b' or 'c'``:
+    the methods a refusal names.
+
+    >>> _use_methods(("bootstrap", "bca", "pivotal"))
+    "method='bootstrap', 'bca' or 'pivotal'"
+    """
+    names = [repr(m) for m in offered]
+    if len(names) > 1:
+        names = [", ".join(names[:-1]) + " or " + names[-1]]
+    return "method=" + names[0]
 
 
 def _offset_upper(data: dict, zi: bool) -> float:
@@ -2075,6 +2092,14 @@ class Parametric(
         asked = method
         if method is None:
             method = "wald"
+        if asked is None and self.method == "MPP":
+            # (the default, method='wald', is the bound refused)
+            use = _use_methods(self._mpp_offered("param_cb"))
+            raise ValueError(
+                f"{self.dist.name}.param_cb has no default bound here: "
+                "the default, method='wald', is refused, as "
+                f"{_MPP_NO_COVARIANCE}. Use {use}."
+            )
         if self._is_pivotal(method):
             check_option("bound", bound, BOUNDS)
             from . import _pivotal
@@ -2102,32 +2127,6 @@ class Parametric(
                 self, name, alpha_ci, bound, n_boot, random_state, kind
             )
 
-        if self.method == "MPP":
-            # A probability-plotting fit has no Wald bound: name the
-            # bounds its parameters do have (it said only that the model
-            # carries no covariance).
-            offered: tuple[str, ...] = ("bootstrap",)
-            if self._offers_pivotal():
-                offered += ("pivotal",)
-            use = " or ".join(f"method={m!r}" for m in offered)
-            why = (
-                "a probability-plotting fit (how='MPP') carries no "
-                "parameter covariance"
-            )
-            if asked is None:
-                # (the default, method='wald', is the bound refused)
-                raise ValueError(
-                    f"{self.dist.name}.param_cb has no default bound here: "
-                    f"the default, method='wald', is refused, as {why}. "
-                    f"Use {use}."
-                )
-            check_bound_method(
-                str(self.dist.name),
-                "param_cb",
-                asked,
-                offered,
-                wald=(why, use),
-            )
         is_core, idx = self._resolve_param_name(name)
         if is_core:
             self._warn_offset_wald("param_cb")
@@ -4970,17 +4969,38 @@ class Parametric(
     def _offers_pivotal(self) -> bool:
         """Whether this fit has the pivotal bound (``_pivotal``): a plain
         probability-plotting fit of a location-scale family, with every
-        parameter estimated. A refusal of ``method`` lists ``'pivotal'``
+        parameter estimated, that keeps its data, exact or right censored
+        and not truncated. A refusal of ``method`` lists ``'pivotal'``
         only where this holds (#1657)."""
         from ._pivotal import PIVOTAL_FAMILIES
 
-        return (
+        if not (
             self.method == "MPP"
             and self.dist.canonical_name in PIVOTAL_FAMILIES
             and not self.offset
             and not (self.lfp or self.zi or getattr(self, "weighted", False))
             and not self._user_fixed_idx()
+        ):
+            return False
+        # (and the data _pivotal._units takes: kept, exact or right
+        # censored, not truncated)
+        data = getattr(self, "data", None)
+        if data is None:
+            return False
+        c = np.asarray(data["c"])
+        t = data.get("t")
+        return bool(np.all((c == 0) | (c == 1))) and not (
+            t is not None and np.isfinite(np.asarray(t, dtype=float)).any()
         )
+
+    def _mpp_offered(self, name: str) -> tuple[str, ...]:
+        """The bounds ``name`` gives a probability-plotting fit: the
+        bootstrap's, and the pivotal bound where :meth:`_offers_pivotal`
+        (#1657)."""
+        offered: tuple[str, ...] = ("bootstrap", "bca")
+        if name in _PIVOTAL_BOUNDS and self._offers_pivotal():
+            offered += ("pivotal",)
+        return offered
 
     def _is_lr(self, name: str, method: Any, bootstrap: bool = False) -> bool:
         """Whether ``method`` asks the bound method ``name`` for the
@@ -5004,13 +5024,32 @@ class Parametric(
         bound method ``name``."""
         from . import _exact
 
+        if self.method == "MPP" and bootstrap:
+            # A probability-plotting fit has the bootstrap's bounds and,
+            # where it applies, the pivotal one: not the Wald or the
+            # likelihood-ratio bound, as it carries no covariance and is
+            # not a maximum of the likelihood (#1657).
+            mpp = self._mpp_offered(name)
+            use = _use_methods(mpp)
+            return check_bound_method(
+                str(self.dist.name),
+                name,
+                method,
+                mpp,
+                wald=(_MPP_NO_COVARIANCE, use),
+                lr=(
+                    "a probability-plotting fit (how='MPP') is not a "
+                    "maximum of the likelihood, which the likelihood-ratio "
+                    "bound profiles",
+                    use,
+                ),
+                exact=(_exact.refusal(self), use),
+            )
         offered: tuple[str, ...] = ("wald", "lr")
         if bootstrap:
             offered += ("bootstrap", "bca")
         if _exact.offers(self):
             offered += ("exact",)
-        if name in _PIVOTAL_BOUNDS and self._offers_pivotal():
-            offered += ("pivotal",)
         # (the alternative an 'exact' refusal names is one this fit has)
         why = _exact.refusal(self)
         exact: Any = why
