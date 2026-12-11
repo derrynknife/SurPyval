@@ -389,8 +389,8 @@ class NonParametric(
                     "as left (c=-1) and right (c=1) censored rows with no "
                     "truncation; for other interval-censored data the "
                     "statistic's limit is not known. The bootstrap is "
-                    "offered for the survival function, though it is known "
-                    "to be inconsistent for this estimator",
+                    "offered, though it is known to be inconsistent for "
+                    "this estimator",
                     "method='bootstrap'",
                 )
             return None
