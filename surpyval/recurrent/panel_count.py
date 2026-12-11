@@ -96,6 +96,25 @@ _ICM_FIRST = 20
 _ALT_MAXITER = 2000
 
 
+#: Why the coefficients have no Wald bound (#1658): they are root-n
+#: normal, with no variance estimator for these step-function estimators.
+_COEF_NO_WALD = (
+    "the coefficients are root-n normal (Wellner and Zhang 2007, Theorem "
+    "3.3), but their variance has no closed form (it holds a least "
+    "favourable projection) and no consistent estimator of it is "
+    "published for these step-function estimators: the authors use the "
+    "bootstrap, and Lu, Zhang and Huang's (2009) sandwich is for spline "
+    "sieve estimators"
+)
+#: Why the mean function has no Wald bound (#1658).
+_MCF_NO_WALD = (
+    "the mean function is an isotonic estimate, which converges at the "
+    "rate n^(1/3) to a non-normal limit when the inspection times are "
+    "continuously distributed (Wellner and Zhang 2000), so it has no Wald "
+    "interval"
+)
+
+
 class PanelCountConvergenceWarning(UserWarning):
     """The likelihood estimator's iteration stopped before converging."""
 
@@ -1404,10 +1423,12 @@ class PanelCountMCF(SerialisableMixin):
             The seed of the resampling.
         method : ('bootstrap',), str, optional
             The kind of bound. ``'bootstrap'`` (the default, and the one
-            offered) is the percentile bootstrap described above. ``'wald'`` (a
-            variance of the estimate is not built for it) and ``'lr'`` (the
-            estimate is non-parametric, with no likelihood to profile) are
-            refused, with a ``ValueError`` that says what to use instead.
+            offered) is the percentile bootstrap described above. ``'wald'``
+            (the isotonic estimate converges at the rate n^(1/3) to a
+            non-normal limit with continuously distributed inspection times,
+            Wellner and Zhang 2000) and ``'lr'`` (the estimate is
+            non-parametric, with no likelihood to profile) are refused, with
+            a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -1425,7 +1446,12 @@ class PanelCountMCF(SerialisableMixin):
         (1, 2)
         """
         check_bound_method(
-            self, "mcf_cb", method, ("bootstrap",), lr=NO_LIKELIHOOD
+            self,
+            "mcf_cb",
+            method,
+            ("bootstrap",),
+            wald=_MCF_NO_WALD,
+            lr=NO_LIKELIHOOD,
         )
         check_option("bound", bound, BOUNDS)
         check_option("interp", interp, _INTERP)
@@ -1890,8 +1916,12 @@ class PanelCountRegression(SerialisableMixin):
             ``"bootstrap"`` (the default, and the one offered): the
             percentile bootstrap, the quantiles of the refits to
             resamples of the units (Efron and Tibshirani, 1993, ch. 13).
-            ``"wald"`` (no model-based variance of the coefficients is
-            built; :meth:`standard_errors` are the bootstrap's) and
+            ``"wald"`` (the coefficients are root-n normal, Wellner and
+            Zhang 2007, Theorem 3.3, but no estimator of their variance is
+            published for these step-function estimators; the authors
+            bootstrap, and Lu, Zhang and Huang's 2009 sandwich is for spline
+            sieve estimators; :meth:`standard_errors` are the bootstrap's)
+            and
             ``"lr"`` (the estimator has no likelihood to profile) are
             refused, saying what to use instead. Deprecated in v0.33 and
             removed in v0.34, each with a ``FutureWarning``:
@@ -1949,11 +1979,7 @@ class PanelCountRegression(SerialisableMixin):
                 "param_cb",
                 method,
                 ("bootstrap",),
-                wald=(
-                    "no model-based (information) variance of the "
-                    "coefficients is built; the standard errors are the "
-                    "bootstrap's"
-                ),
+                wald=_COEF_NO_WALD,
                 lr="the estimator has no likelihood to profile",
             )
         k = self.parameter_names.index(name)
@@ -1998,16 +2024,18 @@ class PanelCountRegression(SerialisableMixin):
         for :meth:`PanelCountMCF.mcf_cb`.
 
         ``method`` is the kind of bound. ``'bootstrap'`` (the default, and the
-        one offered) is the percentile bootstrap described above. ``'wald'`` (a
-        variance of the estimate is not built for it) and ``'lr'`` (the
-        estimator has no likelihood to profile) are refused, with a
-        ``ValueError`` that says what to use instead.
+        one offered) is the percentile bootstrap described above. ``'wald'``
+        (the baseline converges at the rate n^(1/3) to a non-normal limit
+        with continuously distributed inspection times, Wellner and Zhang
+        2000) and ``'lr'`` (the estimator has no likelihood to profile) are
+        refused, with a ``ValueError`` that says what to use instead.
         """
         check_bound_method(
             self,
             "mcf_cb",
             method,
             ("bootstrap",),
+            wald=_MCF_NO_WALD,
             lr="the estimator has no likelihood to profile",
         )
         check_option("bound", bound, BOUNDS)

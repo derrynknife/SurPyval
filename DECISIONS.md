@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### No Wald bound of the panel-count coefficients or mean function (11 Dec 2026, #1658)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `PanelCountRegression.param_cb(method="wald")` stays refused, now with the real reason: the coefficients are root-n normal (Wellner and Zhang 2007, *Ann. Statist.* 35, Theorem 3.3), but their variance `A^{-1} B A^{-T}` holds a least favourable projection with no closed form, and no consistent estimator of it is published for these step-function estimators (the isotonic pseudo-likelihood and the step-function likelihood). Wellner and Zhang use the bootstrap ("the asymptotic variances are difficult to estimate", Section 4). Lu, Zhang and Huang's (2009, *JASA* 104(487), 1060-1070; #1658 cited *Biometrika*) sandwich is for their monotone B-spline sieve estimators, and R spef offers only the bootstrap for these methods. The refusal names `method='bootstrap'`. | proposed (coordinator, 11 Dec 2026, by the maintainer's "only where proven" rule) | No variance is derived here. Lu, Zhang and Huang's sandwich could be revisited if the maintainer confirms it applies to the step-function estimators (their paper could not be read here). | gap |
+| `PanelCountMCF.mcf_cb` and `PanelCountRegression.mcf_cb` with `method="wald"` are refused with the reason: the isotonic mean function converges at the rate n^(1/3) to a non-normal limit when the inspection times are continuously distributed (Wellner and Zhang 2000), so it has no Wald interval. | proposed (coordinator, 11 Dec 2026) | The refusal said only that a variance "is not built". | done |
+
 ### `PanelCountRegression.param_cb`: `method='bootstrap'` (11 Dec 2026, #1637, D3)
 
 | Decision | By | Reason | Status |
