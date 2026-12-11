@@ -2037,7 +2037,9 @@ class Parametric(
         method : str, optional
             ``"wald"`` (the default), ``"lr"``, ``"bootstrap"``, ``"bca"``,
             ``"pivotal"`` or ``"exact"``, as above; ``"exact"`` (the
-            default), ``"wald"`` or ``"lr"`` for the probability models.
+            default), ``"wald"``, ``"lr"``, ``"jeffreys"``, ``"bootstrap"``
+            or ``"bca"`` for the probability models (the bootstrap
+            resamples their trials).
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
             or ``"bca"``. Defaults to 200.
@@ -2068,7 +2070,9 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         probability_cb = getattr(self.dist, "_probability_cb", None)
         if probability_cb is not None:
-            return probability_cb(self, name, alpha_ci, bound, method)
+            return probability_cb(
+                self, name, alpha_ci, bound, method, n_boot, random_state
+            )
         asked = method
         if method is None:
             method = "wald"
@@ -3021,6 +3025,8 @@ class Parametric(
         bound: str = "two-sided",
         on: str = "sf",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         r"""
         Confidence bounds on the conditional survival :meth:`cs`, or on
@@ -3055,7 +3061,7 @@ class Parametric(
             ``'sf'`` (the default) bounds the conditional survival,
             ``'ff'`` the conditional failure probability ``1 - cs``,
             ``'Hf'`` the cumulative hazard over the window.
-        method : ('wald', 'lr', 'exact'), str, optional
+        method : ('wald', 'lr', 'bootstrap', 'bca', 'exact'), str, optional
             ``"wald"`` (default) is the delta method on the log of
             :math:`\Delta H`, from its gradient in the parameters (with a
             limited failure population's and zero inflation's) and their
@@ -3063,11 +3069,18 @@ class Parametric(
             hazard; an offset is held at its estimate, with a warning, as
             there. ``"lr"`` is the likelihood-ratio bound: the extreme of
             :math:`\Delta H` over the parameters' likelihood region (an
-            offset's included). There is no bootstrap of it: use
-            ``method='lr'``, or ``bootstrap()`` and each refit's ``cs``.
+            offset's included). ``"bootstrap"`` and ``"bca"`` are the case
+            bootstrap's percentile and BCa intervals of the refits'
+            :math:`\Delta H` (the refits of :meth:`cb`'s bootstrap, the
+            offset's included), carried through the same maps.
             ``"exact"``, for the families and data of
             :meth:`param_cb`'s ``"exact"``: the conditional survival at
             the ends of the parameter's exact interval.
+        n_boot : int, optional
+            The number of bootstrap refits, with ``method="bootstrap"``
+            or ``"bca"``. Defaults to 200.
+        random_state : int or numpy Generator, optional
+            The seed of the bootstrap's resamples.
 
         Returns
         -------
@@ -3094,13 +3107,12 @@ class Parametric(
         array([0.3043, 0.5533])
         """
         check_alpha_ci(alpha_ci)
-        self._check_summary_cb(alpha_ci, bound, "cs_cb")
+        self._check_summary_cb(alpha_ci, bound, "cs_cb", method)
         check_option("on", on, ("sf", "ff", "Hf"))
-        self._refuse_bootstrap_summary("cs_cb", method, "cs(x, given)")
         self._refuse_hr_bound("cs_cb", method)
-        self._refuse_weighted_method(method)
+        self._refuse_weighted_method(method, bootstrap=True)
         # (the name is checked whether or not any bound is searched for)
-        self._is_lr("cs_cb", method)
+        self._is_lr("cs_cb", method, bootstrap=True)
         xs, gs = np.broadcast_arrays(
             np.asarray(x, dtype=float), np.asarray(given, dtype=float)
         )
@@ -3111,7 +3123,7 @@ class Parametric(
                 "cs_cb: a window x must be at or above 0 (the time after "
                 f"given); got {xs[xs < 0].tolist()}."
             )
-        if self._is_exact("cs_cb", method):
+        if self._is_exact("cs_cb", method, bootstrap=True):
             from . import _exact
 
             def window(m: Parametric) -> Any:
@@ -3137,8 +3149,14 @@ class Parametric(
             side = "upper" if bound == "lower" else "lower"
         if inside.any():
             xi, gi = xs[inside], gs[inside]
-            if self._is_lr("cs_cb", method):
+            if self._is_lr("cs_cb", method, bootstrap=True):
                 found = self._cs_cb_lr(xi, gi, alpha_ci, side)
+            elif kind := self._boot_kind(method):
+                from . import _bootstrap
+
+                found = _bootstrap.cs_cb_bootstrap(
+                    self, xi, gi, alpha_ci, side, n_boot, random_state, kind
+                )
             else:
                 found = self._cs_cb_wald(xi, gi, alpha_ci, side)
             Hd[inside] = np.reshape(found, (-1, n_out))
@@ -3908,8 +3926,7 @@ class Parametric(
             return _pivotal.cb_pivotal(
                 self, t, on, alpha_ci, bound, n_sim, random_state
             )
-        if self.method != "MLE":
-            raise self._no_bounds_error()
+        self._refuse_unbounded_fit(method)
         self._refuse_probability_model("cb")
         if self._is_exact("cb", method, bootstrap=True):
             check_option("bound", bound, BOUNDS)
@@ -4088,7 +4105,7 @@ class Parametric(
         if pivotal:
             check_option("bound", bound, BOUNDS)
         else:
-            self._check_summary_cb(alpha_ci, bound, "quantile_cb")
+            self._check_summary_cb(alpha_ci, bound, "quantile_cb", method)
         if probs.size == 0:
             return np.empty((0, 2) if bound == "two-sided" else (0,))
         # As qf (#611): NaN, with one warning, where p is outside (0, 1),
@@ -4152,6 +4169,8 @@ class Parametric(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> Any:
         r"""
         Confidence bounds on the mean, :meth:`mean`.
@@ -4165,7 +4184,7 @@ class Parametric(
         bound : ('two-sided', 'upper', 'lower'), str, optional
             Compute either the two-sided, upper or lower confidence bound(s).
             Defaults to two-sided.
-        method : ('wald', 'lr', 'exact'), str, optional
+        method : ('wald', 'lr', 'bootstrap', 'bca', 'exact'), str, optional
             ``"wald"`` (default) is the delta method on the log of the mean
             above the support's start (on the mean itself for a
             distribution on the whole line); ``"lr"`` is the
@@ -4173,9 +4192,11 @@ class Parametric(
             parameters' likelihood region (with an offset, a limited
             failure population or zero inflation, over every fitted
             parameter; a limited failure population's upper bound is
-            ``inf``). There is no bootstrap of it: use ``method='lr'``,
-            or ``bootstrap()`` and the percentiles of each refit's
-            ``mean()``.
+            ``inf``). ``"bootstrap"`` and ``"bca"`` are the case
+            bootstrap's percentile and BCa intervals of the refits'
+            ``mean()`` (the refits of :meth:`cb`'s bootstrap); a refit
+            with a limited failure population (``p < 1``) has an infinite
+            mean and enters the interval at ``inf``.
             ``"exact"``, for the families and data of
             :meth:`param_cb`'s ``"exact"``: the mean at the ends of the
             parameter's exact interval.
@@ -4190,6 +4211,11 @@ class Parametric(
             ``method="lr"`` 0.970. Use ``method="lr"`` for
             a heavy-tailed fit whose mean exists on only part of the
             parameter space.
+        n_boot : int, optional
+            The number of bootstrap refits, with ``method="bootstrap"``
+            or ``"bca"``. Defaults to 200.
+        random_state : int or numpy Generator, optional
+            The seed of the bootstrap's resamples.
 
         Returns
         -------
@@ -4217,20 +4243,25 @@ class Parametric(
         mean; :meth:`quantile_cb` bounds a quantile.
         """
         check_alpha_ci(alpha_ci)
-        self._check_summary_cb(alpha_ci, bound, "mean_cb")
-        self._refuse_bootstrap_summary("mean_cb", method, "mean()")
-        if self._is_exact("mean_cb", method):
+        self._check_summary_cb(alpha_ci, bound, "mean_cb", method)
+        if self._is_exact("mean_cb", method, bootstrap=True):
             from . import _exact
 
             return _exact.mean_cb(self, alpha_ci, bound)
         # (the name is checked before the infinite mean returns)
-        self._is_lr("mean_cb", method)
+        self._is_lr("mean_cb", method, bootstrap=True)
         if self.lfp_p < 1:
             # A fraction 1 - p never fails: E[T] is infinite (#404).
             inf = np.inf
             return np.array([inf, inf]) if bound == "two-sided" else inf
-        self._refuse_weighted_method(method)
-        if self._is_lr("mean_cb", method):
+        self._refuse_weighted_method(method, bootstrap=True)
+        if kind := self._boot_kind(method):
+            from . import _bootstrap
+
+            return _bootstrap.mean_cb_bootstrap(
+                self, alpha_ci, bound, n_boot, random_state, kind
+            )
+        if self._is_lr("mean_cb", method, bootstrap=True):
             out = self._lr_summary("mean", [None], alpha_ci, bound)
             return out[0]
         ctx = self._cb_context()
@@ -4381,7 +4412,7 @@ class Parametric(
         array([3.316, 5.375])
         """
         check_alpha_ci(alpha_ci)
-        self._check_summary_cb(alpha_ci, bound, "mrl_cb")
+        self._check_summary_cb(alpha_ci, bound, "mrl_cb", method)
         # (the name is checked whether or not any bound is finite)
         self._is_lr("mrl_cb", method, bootstrap=True)
         t = np.atleast_1d(np.asarray(x, dtype=float))
@@ -4722,7 +4753,7 @@ class Parametric(
         array([5.906, 7.178])
         """
         check_alpha_ci(alpha_ci)
-        self._check_summary_cb(alpha_ci, bound, "rmst_cb")
+        self._check_summary_cb(alpha_ci, bound, "rmst_cb", method)
         if tau is None:
             tau = self._rmst_default_tau("rmst_cb")
         t = self._rmst_taus(tau, "rmst_cb")
@@ -4923,35 +4954,6 @@ class Parametric(
             "use method='wald', 'lr' or 'bootstrap', which hold hr fixed."
         )
 
-    def _refuse_bootstrap_summary(
-        self, what: str, method: Any, call: str
-    ) -> None:
-        """Refuse ``method="bootstrap"`` on a bound that has none, saying
-        which methods it has and how to get the interval from the model's
-        own refits."""
-        if isinstance(method, str) and method.lower() in ("bootstrap", "bca"):
-            use = "method='wald' (the default) or method='lr'"
-            if self.dist.name == "Uniform":
-                # No covariance, so no Wald bound either (#460)
-                use = "method='lr' (a Uniform has no Wald bounds)"
-            elif self.weighted:
-                # (weights make the likelihood-ratio bound invalid)
-                use = "method='wald' (the default)"
-            asked = method.lower()
-            from surpyval.utils.validation import BCA_OFFERED
-
-            where = (
-                f"BCa bound (method='bca' is offered by {BCA_OFFERED})"
-                if asked == "bca"
-                else "bootstrap bound (method='bootstrap')"
-            )
-            raise ValueError(
-                f"{what} has no {where}: "
-                f"use {use}. For a bootstrap interval, refit with boot = "
-                "model.bootstrap(n_boot, random_state) and take the "
-                f"percentiles of [m.{call} for m in boot.models]."
-            )
-
     @staticmethod
     def _boot_kind(method: Any) -> str | None:
         """The bootstrap interval ``method`` asks for: ``"bootstrap"`` (the
@@ -5042,10 +5044,13 @@ class Parametric(
         )
 
     def _check_summary_cb(
-        self, alpha_ci: float, bound: str, what: str = "this bound"
+        self,
+        alpha_ci: float,
+        bound: str,
+        what: str = "this bound",
+        method: Any = None,
     ) -> None:
-        if self.method != "MLE":
-            raise self._no_bounds_error()
+        self._refuse_unbounded_fit(method)
         self._refuse_probability_model(what)
         check_option("bound", bound, BOUNDS)
         if not 0 < alpha_ci < 1:
@@ -5063,21 +5068,44 @@ class Parametric(
             "confidence level."
         )
 
+    def _refuse_unbounded_fit(self, method: Any) -> None:
+        """Refuse a bound of a model not fitted by maximum likelihood,
+        except the case bootstrap of a fit to data by a method a refit
+        repeats (:data:`._bootstrap.REFIT_METHODS`): the bootstrap is the
+        sampling law of the estimator, whatever it is (Efron 1979; Efron &
+        Tibshirani 1993, ch. 6), so it needs no likelihood."""
+        if self.method == "MLE":
+            return
+        from ._bootstrap import REFIT_METHODS
+
+        if self._boot_kind(method) and self.method in REFIT_METHODS:
+            return
+        raise self._no_bounds_error()
+
     def _no_bounds_error(self) -> ValueError:
         """The refusal of a bound on a model that was not fitted by MLE.
 
         A Weibayes model gets its own explanation: its parameters already
         are the bound, so asking ``cb`` for one is a misunderstanding the
         bare "Only MLE" message does not clear up."""
+        from ._bootstrap import REFIT_METHODS
+
         message = "Only MLE has confidence bounds"
+        if self.method in REFIT_METHODS:
+            message += (
+                f", except the case bootstrap of a fit by {self.method} "
+                "(method='bootstrap' or 'bca'), which refits by the same "
+                "method"
+            )
         if self.method == "MPP":
             message += (
-                ", except the pivotal bounds of a probability-plotting fit: "
+                ", and the pivotal bounds of a probability-plotting fit: "
                 "cb, quantile_cb and param_cb with method='pivotal' (for "
                 "the Weibull, LogNormal, LogLogistic, Normal, Logistic, "
-                "Gumbel, GumbelLEV and Exponential). For other bounds "
-                "refit with how='MLE'"
+                "Gumbel, GumbelLEV and Exponential)"
             )
+        if self.method in REFIT_METHODS:
+            message += ". For other bounds refit with how='MLE'"
         if self._weibayes_alpha_ci is not None:
             message += ": " + self._weibayes_note()
         return ValueError(message)

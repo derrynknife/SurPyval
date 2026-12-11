@@ -15,6 +15,16 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### The parametric models' missing bound kinds (11 Dec 2026, #1632)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The discrete, L/IC and probability-model bootstraps use case resampling with the percentile interval. | maintainer (D1, 10 Dec 2026) | The textbook bootstrap (Efron 1981; Efron & Tibshirani 1993, ch. 13; Davison & Hinkley 1997, sections 3.5 and 5.2). | done |
+| A parametric distribution's `cs_cb` and `mean_cb` take `method="bootstrap"` and `"bca"`: the percentile and BCa intervals of the refits' window hazard `Hf(given + x) - Hf(given)` and `mean()`, over the refits of `cb`'s bootstrap (`_bootstrap._bounds`), the window's carried through `exp(-.)` and `1 - exp(-.)` as `cb`'s is. A refit with `lfp_p < 1` has an infinite mean and enters at `inf`. | proposed | The definition of both intervals applied to the two summaries the engine already refits for; the refusals that pointed to `bootstrap()` and the refits' percentiles described the same interval by hand. | done |
+| A fit by MPP, MPS, MSE or the method of moments (`_bootstrap.REFIT_METHODS`) has `method="bootstrap"` and `"bca"` on every bound, its refits by its own method; its Wald and likelihood-ratio bounds stay refused (no likelihood maximised, no covariance), the refusal naming the bootstrap. | proposed | The case bootstrap is the sampling law of the estimator, whatever it is (Efron 1979; Efron & Tibshirani 1993, ch. 6), and the refits already repeated the model's method (`param_cb`'s bootstrap had it). | done |
+| `Bernoulli`, `Binomial` and `FixedEventProbability` take `param_cb("p", method="bootstrap")` and `"bca"` by resampling the trials (`probability_bootstrap`, on the engine's `Resampling`): the refits are `Binomial(N, p_hat) / N`. At `k = 0` or `k = N` every resample is the sample, so the interval is the point `p_hat`, with a warning naming `method="exact"`; not refused, as the textbook interval is that point. | proposed | Efron & Tibshirani 1993, ch. 6 (the bootstrap of a proportion); the degenerate end is the definition's, documented and warned rather than altered. | done |
+| `rmst_cb(method="lr")` of a parametric or distributional regression: the extreme of the restricted mean over the likelihood region (`RegressionLikelihoodRatio.rmsts` on the engine's `_lr_band`), searched on the logit of `rmst / tau`, the Wald bound's scale; at `rmst = 0` or `tau` the bound is the value. | proposed | Cox & Hinkley 1974, section 9.3; Meeker & Escobar 1998, section 8.3 and Appendix B, as the regression's `mean_cb` and `cs_cb` likelihood-ratio bounds. | done |
+
 ### Coverage studies do not gate a bounds merge (11 Dec 2026)
 
 | Decision | By | Reason | Status |

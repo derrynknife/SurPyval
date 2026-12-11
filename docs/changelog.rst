@@ -5,6 +5,23 @@ v0.33 (unreleased)
 
 **Added.**
 
+- The missing bound kinds of the parametric models (#1632).
+  ``cs_cb`` and ``mean_cb`` of a parametric distribution take
+  ``method="bootstrap"`` and ``"bca"``: the case bootstrap's percentile
+  and BCa intervals of the refits' window hazard and mean, the refits of
+  ``cb``'s bootstrap (they refused before). A fit by rank regression
+  (``how="MPP"``), MPS, MSE or the method of moments has the bootstrap on
+  every bound (``cb``, ``quantile_cb``, ``cs_cb``, ``mean_cb``,
+  ``mrl_cb``, ``rmst_cb``; ``param_cb`` had it), refitting each resample
+  by its own method; its Wald and likelihood-ratio bounds stay refused,
+  naming the bootstrap. ``Bernoulli``, ``Binomial`` and
+  ``FixedEventProbability`` take ``param_cb("p", method="bootstrap")``
+  and ``"bca"``, the trials resampled; with no events (or all events)
+  every resample is the sample, and the interval is the point estimate,
+  with a warning naming ``method="exact"``. ``rmst_cb(method="lr")`` of a
+  parametric or distributional regression is the extreme of the
+  restricted mean over the likelihood region, searched on the logit of
+  ``rmst / tau`` (it refused before).
 - ``band`` of the non-parametric estimates takes ``bound='lower'`` or
   ``'upper'``, the one-sided Hall-Wellner and equal precision bands
   (Hall and Wellner, 1980), with the one-sided supremum's critical value

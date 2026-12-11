@@ -1,6 +1,6 @@
 """The bootstrap bounds of a fitted univariate model (``method="bootstrap"``
-and ``method="bca"`` on ``cb``, ``quantile_cb``, ``mrl_cb``, ``rmst_cb`` and
-``param_cb``) and ``Parametric.bootstrap``.
+and ``method="bca"`` on ``cb``, ``cs_cb``, ``quantile_cb``, ``mean_cb``,
+``mrl_cb``, ``rmst_cb`` and ``param_cb``) and ``Parametric.bootstrap``.
 
 The bootstrap is the case (unit) bootstrap, the textbook one (Efron 1979;
 Efron 1981, "Censored data and the bootstrap", JASA 76; Efron &
@@ -66,6 +66,11 @@ REFITS_INSTEAD = (
     "parameter vectors from covariance() and rebuild a model from each "
     "with with_params."
 )
+
+#: The fitting methods (``how=``) a refit repeats: a fit by one of them
+#: has the bootstrap bounds (its refits by the same method), and a fit by
+#: maximum likelihood has them too.
+REFIT_METHODS = ("MPP", "MPS", "MSE", "MOM")
 
 #: The bootstrap intervals, by ``method``.
 KINDS = ("bootstrap", "bca")
@@ -188,7 +193,7 @@ def _method_options(model: Any) -> dict:
     out: dict[str, Any] = {}
     if getattr(model, "hr", 1.0) != 1:
         out["hr"] = model.hr
-    if how not in ("MPP", "MPS", "MSE", "MOM"):
+    if how not in REFIT_METHODS:
         return out
     out["how"] = how
     info = getattr(model, "fitting_info", None) or {}
@@ -527,6 +532,55 @@ def rmst_cb_bootstrap(
         n_boot,
         random_state,
     )
+
+
+def cs_cb_bootstrap(
+    model: Any,
+    x: npt.NDArray,
+    given: npt.NDArray,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+    kind: str = "bootstrap",
+) -> npt.NDArray:
+    """``cs_cb(method=kind)``: the bounds of the refits' cumulative hazard
+    over each window, ``Hf(given + x) - Hf(given)``, as ``(len(x), k)``
+    rows (``k`` is 2 two-sided, else 1). The conditional survival and
+    failure probability are monotone in it, so their intervals are its
+    own carried through ``exp(-.)`` and ``1 - exp(-.)``, as
+    :func:`cb_bootstrap` carries the cumulative hazard's."""
+    ends = np.concatenate([given, given + x])
+
+    def window(m: Any) -> npt.NDArray:
+        H = np.asarray(m.Hf(ends), dtype=float)
+        return H[x.size :] - H[: x.size]
+
+    out = _bounds(model, kind, window, alpha_ci, bound, n_boot, random_state)
+    return np.reshape(out, (x.size, -1))
+
+
+def mean_cb_bootstrap(
+    model: Any,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+    kind: str = "bootstrap",
+) -> Any:
+    """``mean_cb(method=kind)``: the bounds of the refits' means. A refit
+    with a limited failure population (``lfp_p < 1``) has an infinite
+    mean, its value in that resample, and enters at ``inf``."""
+    out = _bounds(
+        model,
+        kind,
+        lambda m: [m.mean()],
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+    )
+    return out[0]
 
 
 def param_cb_bootstrap(

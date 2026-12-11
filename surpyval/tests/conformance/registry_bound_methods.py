@@ -36,7 +36,7 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "mean_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("lr", "bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
-        "rmst_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("lr", "bootstrap", "bca"),
     },
     "EquivalenceModel": {
         "cb": ("wald",),
@@ -48,8 +48,8 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "Parametric": {
         "cb": ("lr", "bootstrap", "bca"),
-        "cs_cb": ("lr",),
-        "mean_cb": ("lr",),
+        "cs_cb": ("lr", "bootstrap", "bca"),
+        "mean_cb": ("lr", "bootstrap", "bca"),
         "mrl_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("lr", "bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
@@ -61,13 +61,13 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "mean_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("lr", "bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
-        "rmst_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("lr", "bootstrap", "bca"),
     },
 }
 
 ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "Bernoulli": {
-        "param_cb": (),
+        "param_cb": ("bootstrap", "bca"),
     },
     "BetaGeometric": {
         "cb": ("lr", "bootstrap", "bca"),
@@ -76,7 +76,7 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("lr", "bootstrap", "bca"),
     },
     "Binomial": {
-        "param_cb": (),
+        "param_cb": ("bootstrap", "bca"),
     },
     "Dabrowska": {
         "cb": ("wald",),
@@ -95,46 +95,46 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "ExpoWeibull": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
     "Exponential[lfp]": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
     "Exponential[offset]": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
     "Exponential[zi]": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
     "FixedEventProbability": {
-        "param_cb": (),
+        "param_cb": ("bootstrap", "bca"),
     },
     "Gamma[lfp]": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
     "Gamma[offset]": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
     "Gamma[zi]": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
@@ -157,21 +157,21 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "cs_cb": ("bootstrap", "bca"),
     },
     "LogNormal[MPP]": {
-        "cb": (),
+        "cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
-        "quantile_cb": (),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "LogNormal[lfp]": {
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
     },
     "LogNormal[offset]": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
     "LogNormal[zi]": {
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
     },
     "LogisticAH": {
         "mean_cb": ("bootstrap", "bca"),
@@ -193,8 +193,8 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "Rayleigh": {
         "cb": ("bootstrap", "bca"),
-        "cs_cb": (),
-        "mean_cb": (),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
         "mrl_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
@@ -202,8 +202,8 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "Uniform": {
         "cb": ("bootstrap", "bca"),
-        "cs_cb": ("wald",),
-        "mean_cb": (),
+        "cs_cb": ("wald", "bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
         "mrl_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
@@ -214,8 +214,8 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "Weibull": {
         "cb": ("bootstrap", "bca"),
-        "cs_cb": (),
-        "mean_cb": (),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
         "mrl_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
@@ -246,9 +246,9 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "cs_cb": ("bootstrap", "bca"),
     },
     "Weibull[MPP]": {
-        "cb": (),
+        "cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
-        "quantile_cb": (),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "Weibull[lfp-counts]": {
         "cb": ("lr", "bootstrap", "bca"),
@@ -257,15 +257,15 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "rmst_cb": ("lr", "bootstrap", "bca"),
     },
     "Weibull[lfp]": {
-        "cs_cb": (),
-        "mean_cb": (),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
         "mrl_cb": ("bootstrap", "bca"),
         "rmst_cb": ("bootstrap", "bca"),
     },
     "Weibull[offset]": {
         "cb": ("bootstrap", "bca"),
-        "cs_cb": (),
-        "mean_cb": (),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
         "mrl_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
@@ -279,8 +279,8 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "rmst_cb": ("lr", "bootstrap", "bca"),
     },
     "Weibull[zi]": {
-        "cs_cb": (),
-        "mean_cb": (),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
         "mrl_cb": ("bootstrap", "bca"),
         "rmst_cb": ("bootstrap", "bca"),
     },

@@ -135,26 +135,142 @@ def test_1630_interval_censored_data_are_resampled_as_they_are():
         assert lo <= m.params[0] <= hi
 
 
-def test_645_bootstrap_is_refused_where_not_offered():
+def _bootstrap_law_of_the_mean(x):
+    """Every resample of the units ``x`` (n^n draws, each of probability
+    n^-n): the exact bootstrap law of the sample mean, {mean: probability},
+    in exact arithmetic."""
+    from fractions import Fraction
+    from itertools import product
+
+    n = len(x)
+    law: dict = {}
+    for draw in product(x, repeat=n):
+        v = Fraction(sum(draw), n)
+        law[v] = law.get(v, 0) + Fraction(1, n**n)
+    return law
+
+
+def _law_quantile(law, p, n_boot):
+    """The ``p`` quantile of ``law``, asserting that ``p`` lies at least
+    5 standard errors of a proportion at ``n_boot`` from both ends of the
+    quantile's jump, so that a percentile interval of ``n_boot`` refits
+    reads that value."""
+    below = 0
+    for value in sorted(law):
+        if below + law[value] >= p:
+            break
+        below += law[value]
+    se = np.sqrt(p * (1 - p) / n_boot)
+    assert p - float(below) > 5 * se
+    assert float(below + law[value]) - p > 5 * se
+    return float(value)
+
+
+def test_1632_mean_and_cs_bootstrap_are_the_exact_bootstrap_quantiles():
+    # An Exponential's maximum-likelihood mean is the sample mean, so the
+    # case bootstrap's law of the refits' mean is the bootstrap law of the
+    # sample mean (Efron & Tibshirani 1993, ch. 6 and 13), enumerated here
+    # over all 3125 resamples in exact arithmetic. The percentile interval
+    # (Efron & Tibshirani 1993, section 13.3) at alpha 0.2 is its 0.1 and
+    # 0.9 quantiles: 1 and 23/5. The window's cumulative hazard is x / mean,
+    # falling in the mean, so its interval is [x / 4.6, x / 1].
+    x = [1, 1, 1, 1, 10]
+    law = _bootstrap_law_of_the_mean(x)
+    lo, hi = (_law_quantile(law, p, 4000) for p in (0.1, 0.9))
+    assert (lo, hi) == (1.0, 4.6)
+    m = surv.Exponential.fit(np.array(x, dtype=float))
+    kw = dict(alpha_ci=0.2, n_boot=4000, random_state=7)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        mean = m.mean_cb(method="bootstrap", **kw)
+        H = m.cs_cb(2.0, 3.0, on="Hf", method="bootstrap", **kw)
+        sf = m.cs_cb(2.0, 3.0, method="bootstrap", **kw)
+        ff_lower = m.cs_cb(
+            2.0, 3.0, on="ff", bound="lower", method="bootstrap", **kw
+        )
+    np.testing.assert_allclose(mean, [lo, hi], rtol=1e-9)
+    np.testing.assert_allclose(H, [2 / hi, 2 / lo], rtol=1e-9)
+    # R = exp(-H) and F = 1 - exp(-H) carry the interval through (the
+    # survival's ends swap; the failure probability's lower end is H's)
+    np.testing.assert_allclose(sf, np.exp([-2 / lo, -2 / hi]), rtol=1e-9)
+    H_lower = m.cs_cb(
+        2.0, 3.0, on="Hf", bound="lower", method="bootstrap", **kw
+    )
+    np.testing.assert_allclose(ff_lower, -np.expm1(-H_lower), rtol=1e-12)
+
+
+def test_1632_mean_and_cs_bootstrap_are_the_intervals_of_the_refits():
+    # The definition, on the model's own refits: the percentile interval
+    # (Davison & Hinkley 1997, section 5.2.2) and the BCa interval with
+    # the jackknife on the units (section 5.3.2) of each refit's mean and
+    # window cumulative hazard.
+    from surpyval._bootstrap import (
+        bca_interval,
+        jackknife_acceleration,
+        jackknife_draws,
+        percentile_interval,
+    )
+    from surpyval.univariate.parametric import _bootstrap as boot
+
+    m = _fit(W, *_lfp_data(1))
+    mean = _boot(m.mean_cb, random_state=3)
+    H = _boot(m.cs_cb, [1.0, 2.0], 5.0, on="Hf", random_state=3)
+    fits = m._bootstrap_refits[(40, 3)][1].fits
+    means = np.array([[f.model.mean()] for f in fits])
+    np.testing.assert_array_equal(mean, percentile_interval(means, 0.05)[0])
+    dH = np.array(
+        [f.model.Hf([6.0, 7.0]) - f.model.Hf([5.0, 5.0]) for f in fits]
+    )
+    np.testing.assert_allclose(H, percentile_interval(dH, 0.05), rtol=1e-12)
+    bca = _boot(m.mean_cb, method="bca", random_state=3)
+    jv, weights = jackknife_draws(
+        boot.resampling(m), lambda f: [f.model.mean()]
+    )
+    a = jackknife_acceleration(jv, weights)
+    np.testing.assert_allclose(
+        bca, bca_interval(means, [m.mean()], a, 0.05)[0], rtol=1e-12
+    )
+
+
+def test_1632_cs_bootstrap_at_age_0_is_the_cb_bootstrap():
+    # At given = 0 the window's hazard is H(x): the same refits, so the
+    # same bounds as cb's, on each scale and side.
     m = W.fit(W.random(30, 10, 3, random_state=5))
-    # The refusal says why, what to use instead, and how to get the
-    # interval from the model's own refits (principles 2 and 22).
-    for call, value in (
-        (lambda: m.mean_cb(method="bootstrap"), "mean()"),
-        (lambda: m.cs_cb(1.0, 8.0, method="Bootstrap"), "cs(x, given)"),
-    ):
-        with pytest.raises(ValueError) as refusal:
-            call()
-        message = str(refusal.value)
-        assert "has no bootstrap bound" in message
-        assert "method='wald'" in message and "method='lr'" in message
-        assert "model.bootstrap(n_boot, random_state)" in message
-        assert f"m.{value} for m in boot.models" in message
-    # ... and what it points to works
-    boot = m.bootstrap(20, random_state=1)
-    means = [refit.mean() for refit in boot.models]
-    assert len(means) == 20 and np.all(np.isfinite(means))
-    assert np.all(np.isfinite([r.cs(1.0, 8.0) for r in boot.models]))
+    for on in ("sf", "ff", "Hf"):
+        for bound in ("two-sided", "lower", "upper"):
+            kw = dict(on=on, bound=bound, random_state=2)
+            np.testing.assert_allclose(
+                _boot(m.cs_cb, [2.0, 9.0], 0.0, **kw),
+                _boot(m.cb, [2.0, 9.0], **kw),
+                rtol=1e-12,
+            )
+
+
+def test_1632_cs_bootstrap_of_an_empty_window_is_its_value():
+    # Nothing can happen in a window of length 0: the bound is cs = 1.
+    m = W.fit(W.random(30, 10, 3, random_state=5))
+    out = _boot(m.cs_cb, [0.0, 2.0], 8.0, random_state=2)
+    np.testing.assert_array_equal(out[0], [1.0, 1.0])
+    assert np.all(out[1] < 1)
+
+
+@pytest.mark.parametrize("method", ["bootstrap", "bca"])
+def test_1632_mean_and_cs_bootstrap_of_other_fits(method):
+    # Weighted, discrete and interval-censored fits are resampled by case
+    # too; each interval holds its estimate.
+    x = np.linspace(1.0, 20.0, 30)
+    weighted = W.fit(x, w=np.linspace(0.5, 1.5, 30))
+    poisson = surv.Poisson.fit(np.array([0, 1, 1, 2, 2, 3, 3, 3, 4, 6]))
+    interval = W.fit(
+        xl=[1, 2, 3, 5, 2, 3, 6, 4],
+        xr=[2, 3, 4, 6, 3, 4, 7, 5],
+        c=[2, 2, 2, 2, 2, 2, 2, 2],
+    )
+    for m in (weighted, poisson, interval):
+        lo, hi = _boot(m.mean_cb, method=method, random_state=1)
+        assert lo <= m.mean() <= hi
+        lo, hi = _boot(m.cs_cb, 1.0, 2.0, method=method, random_state=1)
+        assert lo <= m.cs(1.0, 2.0) <= hi
 
 
 def test_645_gamma_wald_refusal_points_at_the_bootstrap(offset_model):
@@ -379,12 +495,6 @@ def test_no_covariance_refusal_says_which_bounds_to_use():
         # ... and says that bound is short of its level on a Uniform
         assert "covers less than its level" in message
     assert np.all(np.isfinite(m.cb([5.0], method="lr")))
-    # A bound with no bootstrap does not send a Uniform to its Wald
-    # bound, which it does not have.
-    with pytest.raises(ValueError) as refusal:
-        m.mean_cb(method="bootstrap")
-    assert "method='wald'" not in str(refusal.value)
-    assert "method='lr'" in str(refusal.value)
     assert np.all(np.isfinite(m.mean_cb(method="lr")))
     # A model built from its parameters has no data to bound with, and
     # keeps the plain refusal.
@@ -408,6 +518,8 @@ def test_1630_a_uniform_bootstrap_warns_it_is_inconsistent(method):
         lambda: m.quantile_cb([0.5], **more),
         lambda: m.mrl_cb(5.0, **more),
         lambda: m.rmst_cb(10.0, **more),
+        lambda: m.mean_cb(**more),
+        lambda: m.cs_cb(2.0, 5.0, **more),
     ):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -462,20 +574,6 @@ def test_1630_a_discrete_fit_is_bootstrapped_by_case():
         )
 
 
-def test_1630_refusals_of_bca_and_bootstrap_name_what_works():
-    """A weighted fit's mean_cb refusal names Wald, not the
-    likelihood-ratio bound weights refuse. (The other refusals' named
-    alternative is followed for every model by test_options' cb_method
-    property.)"""
-    x = np.linspace(1.0, 20.0, 30)
-    w = surv.Weibull.fit(x, w=np.linspace(0.5, 1.5, 30))
-    for method in ("bootstrap", "bca"):
-        with pytest.raises(ValueError) as refusal:
-            w.mean_cb(method=method)
-        assert "method='lr'" not in str(refusal.value)
-        assert np.all(np.isfinite(w.mean_cb(method="wald")))
-
-
 def test_no_covariance_refusal_of_a_weighted_fit_names_what_it_takes():
     """A weighted fit refuses the likelihood-ratio bounds, so with no
     covariance its refusal names the bootstrap alone, which works."""
@@ -515,3 +613,47 @@ def test_1630_no_usable_refit_gives_nan_with_a_warning(monkeypatch):
     with pytest.warns(UserWarning, match="Only 0 bootstrap refits"):
         out = m.param_cb("beta", method="bootstrap", n_boot=5, random_state=0)
     assert out.shape == (2,) and np.all(np.isnan(out))
+
+
+def test_1632_a_probability_plotting_fit_is_bootstrapped_by_mpp_refits():
+    # The case bootstrap is the sampling law of the estimator, whatever it
+    # is (Efron 1979; Efron & Tibshirani 1993, ch. 6): an MPP fit's refits
+    # are MPP fits of the resamples, and its cb and quantile_cb are the
+    # percentile intervals of those refits' values.
+    from surpyval._bootstrap import percentile_interval
+
+    x = W.random(25, 10, 2.5, random_state=4)
+    m = W.fit(x, how="MPP")
+    cb = _boot(m.cb, [6.0, 12.0], on="Hf", random_state=8)
+    q = _boot(m.quantile_cb, [0.1, 0.5], random_state=8)
+    fits = m._bootstrap_refits[(40, 8)][1].fits
+    for f in fits[:5]:
+        data = f.model.data
+        again = W.fit(np.asarray(data["x"]), n=data["n"], how="MPP")
+        np.testing.assert_allclose(f.model.params, again.params, rtol=1e-8)
+        mle = W.fit(np.asarray(data["x"]), n=data["n"])
+        assert not np.allclose(f.model.params, mle.params, rtol=1e-4)
+    H = np.array([f.model.Hf([6.0, 12.0]) for f in fits])
+    np.testing.assert_allclose(cb, percentile_interval(H, 0.05), rtol=1e-12)
+    Q = np.array([f.model.qf([0.1, 0.5]) for f in fits])
+    np.testing.assert_allclose(q, percentile_interval(Q, 0.05), rtol=1e-12)
+    for method in ("bootstrap", "bca"):
+        lo, hi = _boot(m.cb, [6.0], method=method, random_state=8)[0]
+        assert lo <= m.sf(6.0) <= hi
+
+
+def test_1632_a_probability_plotting_fit_refuses_bounds_that_need_mle():
+    # Wald and likelihood-ratio bounds need the likelihood the MPP fit
+    # did not maximise: refused, naming the bounds it has.
+    m = W.fit(W.random(25, 10, 2.5, random_state=4), how="MPP")
+    for call in (
+        lambda: m.cb([6.0]),
+        lambda: m.cb([6.0], method="lr"),
+        lambda: m.quantile_cb(0.5, method="wald"),
+        lambda: m.mean_cb(),
+    ):
+        with pytest.raises(ValueError) as refusal:
+            call()
+        message = str(refusal.value)
+        assert "method='bootstrap' or 'bca'" in message
+        assert "method='pivotal'" in message and "how='MLE'" in message
