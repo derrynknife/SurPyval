@@ -61,6 +61,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
+from . import _mixture_bounds
 from .probability_plotting import (
     adjust_heuristic,
     draw_probability_plot,
@@ -286,6 +287,17 @@ class MixtureModel(
         self.maximum: str = "unknown"
 
     # -- model comparison (#572) --------------------------------------------
+
+    def __getstate__(self) -> dict:
+        # The kept likelihood-ratio searches and bootstrap refits hold
+        # closures over the model; they are rebuilt where asked for.
+        state = dict(self.__dict__)
+        state.pop("_lr_search", None)
+        state.pop("_refit_bounds", None)
+        return state
+
+    def __setstate__(self, state: dict) -> None:
+        self.__dict__.update(state)
 
     def _ic_k(self) -> int:
         """The number of free parameters: ``k`` per component and the
@@ -1561,7 +1573,14 @@ class MixtureModel(
         self._em_method = em
         # A refit in place: the criteria are recomputed from the new fit
         self._ic_n = None
-        for name in ("_aic", "_aic_c", "_bic", "_theta_cov"):
+        for name in (
+            "_aic",
+            "_aic_c",
+            "_bic",
+            "_theta_cov",
+            "_lr_search",
+            "_refit_bounds",
+        ):
             self.__dict__.pop(name, None)
         self._truncated = bool(np.isfinite(data.t).any())
         self._resp = np.ones(shape=(self.m, len(self.data.x))) / self.m
@@ -2431,19 +2450,14 @@ class MixtureModel(
         """
         return standard_errors_of(self.covariance())
 
-    def _check_wald(self, name: str, method: str | None, bound: str) -> None:
-        """A mixture has Wald (delta-method) bounds only."""
-        check_bound_method(
-            self,
-            name,
-            method,
-            ("wald",),
-            lr="a mixture has Wald (delta-method) bounds only, and a "
-            "likelihood-ratio search is not built for it",
-            bootstrap="a mixture has Wald (delta-method) bounds only, and a "
-            "bootstrap is not built for it",
-        )
+    def _bound_method(self, name: str, method: str | None, bound: str) -> str:
+        """The bound a mixture's ``name`` is asked for: Wald (the
+        default), likelihood-ratio, or the bootstrap's percentile or BCa
+        interval (``_mixture_bounds``)."""
         check_option("bound", bound, BOUNDS)
+        return check_bound_method(
+            self, name, method, ("wald", "lr", "bootstrap", "bca")
+        )
 
     def param_cb(
         self,
@@ -2451,16 +2465,33 @@ class MixtureModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
-        The Wald confidence bound on one component's parameter or weight.
+        The confidence bound on one component's parameter or weight.
 
-        As ``Parametric.param_cb``'s Wald bound: from the standard error
-        of :meth:`standard_errors`, on a scale chosen from the
-        parameter's support so the interval stays in it -- the log of a
-        positive parameter, the logit of a weight -- or its own scale
-        for an unbounded one. Where the variance is not positive the
-        bound is ``nan``, with a warning saying why.
+        ``method="wald"`` (the default) is as ``Parametric.param_cb``'s
+        Wald bound: from the standard error of :meth:`standard_errors`,
+        on a scale chosen from the parameter's support so the interval
+        stays in it -- the log of a positive parameter, the logit of a
+        weight -- or its own scale for an unbounded one. Where the
+        variance is not positive the bound is ``nan``, with a warning
+        saying why.
+
+        ``method="lr"`` is the profile-likelihood bound: a component's
+        parameter by its profile, a weight by the extreme of its logit
+        over the likelihood-ratio region. As the likelihood does not
+        change when the components are relabelled, where the data do not
+        tell two components apart at that level the profile runs on into
+        the other component's estimate, and the interval says so.
+
+        ``method="bootstrap"`` and ``method="bca"`` are the percentile
+        and BCa intervals of the case bootstrap: the units resampled
+        ``n_boot`` times (seeded by ``random_state``) and the mixture
+        refitted to each, each refit's components put in the order of
+        the fit's (the permutation closest to them) before they are read
+        (McLachlan & Peel 2000, section 2.16).
 
         Parameters
         ----------
@@ -2473,8 +2504,13 @@ class MixtureModel(
         bound : str, optional
             ``"two-sided"`` (the default), ``"upper"`` or ``"lower"``.
         method : str, optional
-            ``"wald"``, the only bound a mixture has (``None``, the
-            default, is it).
+            ``"wald"`` (``None``, the default, is it), ``"lr"``,
+            ``"bootstrap"`` or ``"bca"``.
+        n_boot : int, optional
+            The number of bootstrap refits (``"bootstrap"`` and
+            ``"bca"``). Defaults to 200.
+        random_state : int or numpy Generator, optional
+            The seed of the bootstrap's resamples.
 
         Returns
         -------
@@ -2492,10 +2528,16 @@ class MixtureModel(
         array([0.375])
         """
         check_alpha_ci(alpha_ci)
-        self._check_wald("param_cb", method, bound)
+        method = self._bound_method("param_cb", method, bound)
         names = self.covariance_names
         if name not in names:
             raise option_error("name", name, names)
+        if method == "lr":
+            return _mixture_bounds.lr_param_cb(self, name, alpha_ci, bound)
+        if method != "wald":
+            return _mixture_bounds.boot_param_cb(
+                self, name, method, alpha_ci, bound, n_boot, random_state
+            )
         idx = names.index(name)
         n_params = self.m * self.dist.k
         lower: float | None
@@ -2648,15 +2690,26 @@ class MixtureModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         r"""
-        Wald confidence bounds of the ``on`` function at ``x``, by the
-        delta method from :meth:`covariance`.
+        Confidence bounds of the ``on`` function at ``x``.
 
-        As ``Parametric.cb``'s Wald bounds: those on ``sf``, ``ff`` and
-        ``Hf`` are one bound on the log cumulative hazard, ``log(-log
-        sf)`` (the "log-log" scale), which keeps them within their range;
-        those on ``hf`` and ``df`` are on the log scale. Each ``x``'s
+        ``method="lr"`` is the profile-likelihood bound, each ``x``'s the
+        extreme of the function over the likelihood-ratio region: those
+        on ``sf``, ``ff`` and ``Hf`` are one bound, on ``log Hf``; those on
+        ``hf`` and ``df`` are on their logs. ``method="bootstrap"`` and
+        ``method="bca"`` are the percentile and BCa intervals of the case
+        bootstrap (``n_boot`` refits, seeded by ``random_state``), those
+        on ``sf``, ``ff`` and ``Hf`` one interval on ``Hf``.
+
+        ``method="wald"`` (the default) is by the delta method from
+        :meth:`covariance`, as ``Parametric.cb``'s Wald bounds: those on
+        ``sf``, ``ff`` and ``Hf`` are one bound on the log cumulative
+        hazard, ``log(-log sf)`` (the "log-log" scale), which keeps them
+        within their range; those on ``hf`` and ``df`` are on the log
+        scale. Each ``x``'s
         bound is computed on its own. Where the delta-method variance is
         negative (the covariance is not positive definite) a bound is
         ``nan``, with a warning; where the function's derivatives overflow
@@ -2677,8 +2730,12 @@ class MixtureModel(
             The significance level: 0.05 (the default) gives a 95% bound.
         bound : ('two-sided', 'upper', 'lower'), optional
             Defaults to two-sided.
-        method : 'wald', optional
-            The only bound a mixture has.
+        method : ('wald', 'lr', 'bootstrap', 'bca'), optional
+            Defaults to ``'wald'``.
+        n_boot : int, optional
+            The number of bootstrap refits. Defaults to 200.
+        random_state : int or numpy Generator, optional
+            The seed of the bootstrap's resamples.
 
         Returns
         -------
@@ -2696,12 +2753,18 @@ class MixtureModel(
                [0.1344, 0.5354]])
         """
         check_alpha_ci(alpha_ci)
-        self._check_wald("cb", method, bound)
+        method = self._bound_method("cb", method, bound)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("on", on, CB_ON)
         t = np.atleast_1d(np.asarray(x, dtype=float))
         if t.size == 0:
             return np.empty((0, 2) if bound == "two-sided" else (0,))
+        if method == "lr":
+            return _mixture_bounds.lr_cb(self, t, on, alpha_ci, bound)
+        if method != "wald":
+            return _mixture_bounds.boot_cb(
+                self, t, on, method, alpha_ci, bound, n_boot, random_state
+            )
         theta = self._pack(self.w, self.params)
         alpha, signs = bound_signs(alpha_ci, bound)
         k = signs * z(1 - alpha)
@@ -2780,12 +2843,22 @@ class MixtureModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         r"""
-        Wald confidence bounds on the quantile ``qf(p)``, the B-life at
-        ``p`` (the B10 life is ``p = 0.1``).
+        Confidence bounds on the quantile ``qf(p)``, the B-life at ``p``
+        (the B10 life is ``p = 0.1``).
 
-        As ``Parametric.quantile_cb``'s Wald bound: the delta method on
+        ``method="lr"`` is the profile-likelihood bound, the extreme of
+        the quantile over the likelihood-ratio region, found on its log
+        above the support's start. ``method="bootstrap"`` and
+        ``method="bca"`` are the percentile and BCa intervals of the
+        refits' quantiles (``n_boot`` refits, seeded by
+        ``random_state``).
+
+        ``method="wald"`` (the default) is as ``Parametric.quantile_cb``'s
+        Wald bound: the delta method on
         the log of the quantile above the support's start (the quantile
         itself for a distribution on the whole line), with the
         quantile's gradient implicit from ``ff(t) = p``, ``dt/dtheta =
@@ -2800,8 +2873,12 @@ class MixtureModel(
             The significance level: 0.05 (the default) gives a 95% bound.
         bound : ('two-sided', 'upper', 'lower'), optional
             Defaults to two-sided.
-        method : 'wald', optional
-            The only bound a mixture has.
+        method : ('wald', 'lr', 'bootstrap', 'bca'), optional
+            Defaults to ``'wald'``.
+        n_boot : int, optional
+            The number of bootstrap refits. Defaults to 200.
+        random_state : int or numpy Generator, optional
+            The seed of the bootstrap's resamples.
 
         Returns
         -------
@@ -2818,7 +2895,7 @@ class MixtureModel(
         array([1.203, 4.997])
         """
         check_alpha_ci(alpha_ci)
-        self._check_wald("quantile_cb", method, bound)
+        method = self._bound_method("quantile_cb", method, bound)
         probs = np.atleast_1d(np.asarray(p, dtype=float))
         if probs.size == 0:
             return np.empty((0, 2) if bound == "two-sided" else (0,))
@@ -2832,8 +2909,16 @@ class MixtureModel(
                 probs.shape + ((2,) if bound == "two-sided" else ()), np.nan
             )
             if ok.any():
-                out[ok] = self.quantile_cb(probs[ok], alpha_ci, bound, method)
+                out[ok] = self.quantile_cb(
+                    probs[ok], alpha_ci, bound, method, n_boot, random_state
+                )
             return out
+        if method == "lr":
+            return _mixture_bounds.lr_quantile_cb(self, probs, alpha_ci, bound)
+        if method != "wald":
+            return _mixture_bounds.boot_quantile_cb(
+                self, probs, method, alpha_ci, bound, n_boot, random_state
+            )
         t = np.asarray(self.qf(probs), dtype=float)
         dens = np.asarray(self.df(t), dtype=float)
         # The variance of F(t) at the fixed t, over f(t)^2: that of t.
