@@ -15,6 +15,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### A Turnbull estimate's bands (11 Dec 2026, #1682)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `band(method='hall-wellner' / 'nair' / 'equal-precision')` refuses on a Turnbull fit whose data have any interval- or left-censored rows, giving the count, the reason and the citation, and naming the pointwise `cb(x)`; on exact and right-censored data, where Turnbull is the Kaplan-Meier, the bands are kept. The bootstrap band stays refused (#1685). | maintainer (11 Dec 2026) | Hall and Wellner (1980) and Nair (1984) rest on the Kaplan-Meier process's Brownian-bridge limit; with interval- or left-censored rows the NPMLE converges at n^(1/3) to a non-Gaussian limit (Groeneboom and Wellner 1992), so no Brownian-bridge band is the textbook answer. A change of behaviour: these bands were built before, with a docstring caveat. | done |
+| A Turnbull `to_dict` stores the count of its interval- or left-censored rows (`"interval_or_left_rows"`), so a model restored without its data refuses the bands as the original does, and keeps them where the count is 0. A dictionary written before this (no count, no data) cannot tell and refuses, saying to save the fitted model again or use `cb(x)`. The key does not raise the schema: an older reader ignores it and offers the bands, as it did. | proposed | Principle 20 (the same predictions after a round trip; `test_band_round_trips_with_truncation[Turnbull]`), and a refusal where the answer cannot be established, rather than parsing the printed data summary. | done |
+| The conformance registry declares no band for the Turnbull case (its data have every censoring type); `cb_declared` excuses `band` there only where a call refuses with the reason and `cb(x)`, and `test_set_support` checks the band where a case declares one. | proposed | "An interval-censored Turnbull declares no band" (#1682), with the refusal checked rather than assumed. | done |
+| Turnbull's default `turnbull_estimator='Fleming-Harrington'` is not the `FlemingHarrington` model on right-censored data (0.7001 against 0.7019 after the first censoring, in the test data): the EM's expected death counts are fractional there, and the Fleming-Harrington tie correction of fractional counts differs; the band follows the curve. | proposed (reported, not changed) | A property of the Turnbull estimate, not of the band; outside #1682. The Kaplan-Meier and Nelson-Aalen products are equal to their models' (the bands to 4e-15 with the EM run to 1e-13). | open: reported |
+
 ### Mixture and equivalent-scale bounds onto the engines (11 Dec 2026, #1633 part a)
 
 | Decision | By | Reason | Status |

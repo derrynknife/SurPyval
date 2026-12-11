@@ -249,6 +249,10 @@ class NonParametric(
     # The sample size of ``band`` as ``to_dict`` stored it ("band_n"), for
     # a model restored without its data; see ``_band_sample_size``.
     _band_n: float | None = None
+    # The number of a Turnbull fit's interval- or left-censored rows as
+    # ``to_dict`` stored it ("interval_or_left_rows"), for a model restored
+    # without its data: its bands refuse where it is not 0 (#1682).
+    _interval_rows: int | None = None
     # The printout's "Data" line of a model restored without its data
     # (#508).
     _data_summary: str | None = None
@@ -2728,9 +2732,13 @@ class NonParametric(
             :meth:`set_support` is, when set, and so is the sample size of
             :meth:`band` (``"band_n"``, the number of items fitted) where
             it is not the largest risk set, as with left truncated data.
-            Either makes the dictionary schema 2. It is strict JSON: the
-            non-finite values (``H`` after the last death, an undefined
-            Greenwood term, untruncated bounds in the data) are ``None``,
+            Either makes the dictionary schema 2. A Turnbull model stores
+            the number of its interval- or left-censored rows
+            (``"interval_or_left_rows"``), so a model restored without its
+            data refuses :meth:`band` as the original does. It is strict
+            JSON: the non-finite values (``H`` after the last death, an
+            undefined Greenwood term, untruncated bounds in the data) are
+            ``None``,
             recorded under ``"non_finite"`` and restored by
             :meth:`from_dict` (see :doc:`/surpyval.serialisation`).
 
@@ -2771,6 +2779,13 @@ class NonParametric(
             band_n = self._band_sample_size()
             if not np.isclose(band_n, np.max(self.r), rtol=1e-9, atol=0):
                 out["band_n"] = band_n
+
+        # A Turnbull fit's interval- or left-censored rows, counted, so a
+        # model restored without its data refuses the bands as the
+        # original does (#1682). A reader without it offers them.
+        rows = self._interval_or_left_rows()
+        if self.model == "Turnbull" and rows is not None:
+            out["interval_or_left_rows"] = rows
 
         if with_data and getattr(self, "data", None) is not None:
             data_dict: dict[str, Any] = {}
@@ -2862,6 +2877,18 @@ class NonParametric(
                     "{!r}.".format(band_n)
                 )
             out._band_n = float(band_n)
+        rows = model_dict.get("interval_or_left_rows")
+        if rows is not None:
+            if (
+                isinstance(rows, bool)
+                or not isinstance(rows, numbers.Integral)
+                or rows < 0
+            ):
+                raise ValueError(
+                    "The serialised 'interval_or_left_rows' must be a whole "
+                    "number of at least 0; got {!r}.".format(rows)
+                )
+            out._interval_rows = int(rows)
         out._data_summary = model_dict.get("data_summary")
         if model_dict.get("weighted") is True:
             out.weighted = True
