@@ -68,7 +68,7 @@ def test_cb_in_the_old_positional_order_fails():
     with pytest.raises(ValueError, match="no covariates"):
         model.cb(T, "ff")
     with pytest.raises(ValueError, match="'on' must be one of"):
-        model.cb(T, "ff", 0.1, "lower", "analytic", 200, None, None)
+        model.cb(T, "ff", 0.1, "lower", "wald", 200, None, None)
 
 
 # -- the process models' random: (size, Z, random_state) --------------------

@@ -24,9 +24,28 @@ v0.33 (unreleased)
   its spells) drawn with replacement and the estimate refitted to each
   resample. A refit has no value past its own last time unless no unit
   is left event-free there, and is left out where it has none.
-  ``rmtl``'s bootstrap needs a ``tau`` inside the data. A ``CompetingRisks`` fitted with weights, or restored by
-  ``from_dict``, refuses it, naming ``'wald'``. ``MultiState`` with no
+  ``rmtl``'s bootstrap needs a ``tau`` inside the data. A
+  ``CompetingRisks`` fitted with weights, or restored by ``from_dict``,
+  refuses it, naming ``'wald'``. ``MultiState`` with no
   transition in its data no longer raises ``IndexError`` (#1637).
+- ``DegradationModel.cb`` and ``life_parameter_covariance`` call their
+  delta-method bound ``method="wald"``; ``"analytic"``, its old name, is
+  deprecated (a ``FutureWarning`` that names ``"wald"``; the bound is the
+  same) and is removed in v0.34 (D3). ``method="lr"`` is refused,
+  saying why: the life model is fitted to pseudo failure times, a
+  two-stage estimator with no joint likelihood (#1633).
+- ``DestructiveDegradationModel.cb`` takes ``method="wald"`` and
+  ``method="lr"``, each a bound on the standardised distance to the
+  threshold mapped through the distribution (Meeker and Escobar 1998,
+  sections 21.3 and 21.5), for a location-scale response; the bootstrap
+  stays the default. Its ``sf`` and ``Hf`` are now exact far into the
+  tails (from the distribution's own survival and log survival): ``sf``
+  was ``1 - ff``, which rounds to 0 where ``ff`` rounds to 1, and ``Hf``
+  stopped at 708.4 (#1633).
+- A conformance case, ``CoxPH[right-truncated]``: CoxPH's NPMLE fitted to
+  right-truncated exact times with no estimated coefficient, so that the
+  option sweeps cover its Wald bound (#1650) and its bootstrap on every
+  curve.
 - A bootstrap resample with no unit at a dummy's level (its column all 0)
   is kept for every other parameter of ``ExcessHazard``, the frailty and
   mixed-effects models and ``ProportionalOdds``: that coefficient is
@@ -182,6 +201,19 @@ v0.33 (unreleased)
   visits and with every transition (one with no move seen between two
   visits can still be made unseen, so it is refitted, not left out)
   (#1635).
+- ``PanelMultiState`` and ``PanelMultiStateRegression``: ``param_cb``,
+  ``cb`` and ``sojourn_cb`` take ``method='lr'`` (the profile likelihood
+  of the visits over every parameter, through ``profile_bounds``,
+  checked against R ``msm``'s likelihood with the parameter held) and
+  ``method='bootstrap'`` (the percentile interval over refits to the
+  subjects drawn with all their visits; a covariate level no drawn
+  subject has leaves that coefficient to the other refits, with a
+  warning), with ``n_boot`` and ``random_state``; they were Wald only
+  (#1635). On a model with periods (``pci``) and a shared covariate,
+  ``param_cb(method='lr')`` is also tested against a profile of the
+  likelihood written out by hand (gaps across the cut, a covariate that
+  changes between visits), and the bootstrap of ``param_cb`` and ``cb``
+  against refits by hand.
 - ``cb(method="lr")`` of a ``CoxPH`` full-likelihood fit
   (``CoxNPMLEModel``): the profile likelihood-ratio interval on the
   curve, offered only where its chi-square limit is proved: exact and
@@ -872,6 +904,15 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``PanelCountRegression.param_cb(method="wald")`` and the panel-count
+  ``mcf_cb(method="wald")`` refuse with the real reason (#1658): the
+  coefficients are root-n normal (Wellner and Zhang 2007, Theorem 3.3) but
+  no estimator of their variance is given for these step-function
+  estimators, and the mean function converges more slowly than root-n,
+  with a non-normal limit at a point where that is known (Wellner and Zhang
+  2000). Each names ``method='bootstrap'``, the mean function's with the
+  caveat that its validity is not established with continuously
+  distributed inspection times.
 - A likelihood-ratio bound (``param_cb``, ``cb``, ``quantile_cb``, ...) of an
   offset fit whose likelihood is unbounded at the first failure (a
   Weibull, Gamma or LogLogistic shape below 1, or a LogNormal run up to

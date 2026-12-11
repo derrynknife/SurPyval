@@ -12,7 +12,8 @@ narrow.
 
 Two ways to fix this are provided:
 
-* **analytic** (default) -- a delta-method / generated-regressor correction.
+* **wald** (default; ``'analytic'`` before v0.33) -- a delta-method /
+  generated-regressor correction.
   Each pseudo failure time ``t_i`` carries a variance ``v_i`` propagated from
   the per-unit path-fit covariance through ``inv_path``. Perturbing ``t_i``
   moves the life-model MLE by ``dphi/dt_i = H^{-1} d(score)/dt_i`` (implicit
@@ -27,7 +28,7 @@ Two ways to fix this are provided:
 
 * **bootstrap** -- resample units with replacement, rerun the whole pipeline,
   and take percentiles. Slower but assumption-light; a good robustness check on
-  the analytic bounds, especially with few units or heavy extrapolation where
+  the Wald bounds, especially with few units or heavy extrapolation where
   the first-order approximation is weakest.
 """
 
@@ -185,7 +186,8 @@ def _generated_regressor_term(
 def _check_plain_life_model(lm: Any) -> None:
     if getattr(lm, "lfp_p", 1.0) != 1.0 or getattr(lm, "f0", 0.0) != 0.0:
         raise ValueError(
-            "The analytic correction is implemented for a plain life model "
+            "The Wald (two-stage) correction is implemented for a plain life "
+            "model "
             "(no limited-failure-population or zero-inflation component); use "
             "method='bootstrap'."
         )
@@ -200,13 +202,30 @@ def _plain_information_inverse(model: Any, phi: npt.NDArray) -> npt.NDArray:
     return safe_inv(H)
 
 
-def life_parameter_covariance(
-    model: Any, method: str = "analytic"
-) -> npt.NDArray:
+def wald_method(where: str, method: Any) -> Any:
+    """``method`` with ``'analytic'``, the delta-method bound's name before
+    v0.33, read as ``'wald'``, with a FutureWarning that names it (D3, 10
+    Dec 2026; the package's renamed values warn so, by the parent's ruling
+    of 11 Dec 2026); any other value as it is."""
+    from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
+
+    if isinstance(method, str):
+        method = method.lower() if method.lower() == "analytic" else method
+    return renamed_value(
+        where,
+        "method",
+        method,
+        {"analytic": "wald"},
+        removed_in=REMOVED_IN_NEXT,
+        same="the same bound",
+    )
+
+
+def life_parameter_covariance(model: Any, method: str = "wald") -> npt.NDArray:
     """
     Covariance of the fitted life-model parameters.
 
-    ``method='analytic'`` returns the two-stage-corrected covariance
+    ``method='wald'`` returns the two-stage-corrected covariance
     ``H^{-1} + sum_i v_i (dphi/dt_i)(dphi/dt_i)'``; the first term alone is the
     ordinary MLE covariance that treats the pseudo failure times as exact.
     An accelerated (covariate) model gets the same correction on its
@@ -214,9 +233,11 @@ def life_parameter_covariance(
     step-stress model the joint one of its life parameters and its clock
     (:func:`clock_parameter_covariance`).
     """
-    if method != "analytic":
+    method = wald_method("life_parameter_covariance", method)
+    if method != "wald":
         raise ValueError(
-            "life_parameter_covariance supports method='analytic'"
+            "life_parameter_covariance supports method='wald' (the "
+            f"two-stage-corrected delta method); got {method!r}"
         )
     if getattr(model, "acceleration", None) == "clock":
         return clock_parameter_covariance(model)
@@ -303,7 +324,7 @@ def _regression_free_covariance(
     if not np.isfinite(Hinv).all():
         raise ValueError(
             "The regression life fit has no usable covariance (its "
-            "information matrix could not be inverted), so the analytic "
+            "information matrix could not be inverted), so the Wald "
             "two-stage bound cannot be formed; use method='bootstrap'."
         )
     t = np.asarray(model.pseudo_failure_times, dtype=float)
@@ -426,7 +447,7 @@ def clock_first_stage(
     """
     if model.population_method != "moments":
         raise NotImplementedError(
-            "The analytic two-stage bound of a step-stress "
+            "The Wald two-stage bound of a step-stress "
             "(acceleration='clock') model is derived for the clock "
             "estimated by profile least squares "
             "(population_method='moments'); this model's clock is the "
@@ -565,7 +586,7 @@ def analytic_cb(
     elif model.is_accelerated:
         sf_hat, se, link = _regression_curve(model, x, Z)
     else:
-        cov = life_parameter_covariance(model, method="analytic")
+        cov = life_parameter_covariance(model, method="wald")
         lm = model.life_model
         phi = np.asarray(lm.params, dtype=float)
         offset = float(getattr(lm, "gamma", 0.0) or 0.0)
