@@ -158,3 +158,31 @@ def test_refusals_say_why_and_what_to_do(two_groups):
     runaway.maximum = "no finite maximum"
     with pytest.raises(ValueError, match="finite maximum.*refit"):
         runaway.cb([1.0], [0], method="lr")
+
+
+def test_a_resample_that_cannot_estimate_a_coefficient_is_left_out():
+    # Two units with z = 1: in a resample that draws neither, z is
+    # constant and coef_0 has no estimate. Such a resample is left out
+    # and counted, not read as coef_0 = 0 (its curves at z = 1 would be
+    # the baseline's).
+    rng = np.random.default_rng(4)
+    n = 60
+    z = np.zeros(n)
+    z[:2] = 1
+    Z = np.column_stack([z, rng.normal(size=n)])
+    t = rng.exponential(5, n)
+    x = np.minimum(t, 6.0)
+    c = (t > 6.0).astype(int)
+    c[:2] = 0
+    table = sp.RateTable([0.01, 0.03], ages=[0, 70])
+    model = sp.ExcessHazard.fit(
+        x, Z, c=c, rate_table=table, age=np.full(n, 50.0), breaks=4
+    )
+    with pytest.warns(UserWarning, match=r"of the 100 bootstrap refits"):
+        lo, hi = model.param_cb(
+            "coef_0", method="bootstrap", n_boot=100, random_state=1
+        )
+    assert lo < model.params[4] < hi
+    fits = model._refit_bounds.refits(100, 1)
+    assert fits.failed > 0
+    assert all(np.all(np.isfinite(f.coef)) for f in fits.fits)

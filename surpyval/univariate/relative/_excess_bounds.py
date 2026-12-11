@@ -23,8 +23,9 @@ ch. 13; Davison & Hinkley 1997, section 3.5) through
 time, censoring, covariates and its population's rates (age, year and
 stratum), and the model refitted to each resample on the fit's
 intervals (the parameters are each interval's rate, so the intervals
-are the fit's). A resample with an interval with no events cannot be
-fitted, and is left out and counted.
+are the fit's). A resample with an interval with no events, or in which
+a covariate the fit estimates is constant (its coefficient has no
+estimate there), cannot be fitted, and is left out and counted.
 """
 
 from __future__ import annotations
@@ -180,9 +181,18 @@ def _resampling(model: ExcessHazard) -> Resampling:
         }
         rows["n"] = resample.counts[keep].astype(float)
         sample = dataclasses.replace(data, **rows)
-        return cls._fit_checked(
+        refit = cls._fit_checked(
             sample, model.breaks, table, init, model.feature_names
         )
+        if not np.array_equal(np.isnan(refit.coef), np.isnan(model.coef)):
+            # A column the fit estimates is constant in this resample (or
+            # the reverse): its coefficient has no estimate here, so the
+            # resample is left out and counted, as one that cannot be
+            # fitted.
+            raise ValueError(
+                "the resample cannot estimate the fit's coefficients"
+            )
+        return refit
 
     return Resampling(data.n, refit)
 
