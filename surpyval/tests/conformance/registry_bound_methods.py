@@ -81,6 +81,16 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     "MultiState": {
         "cb": ("bootstrap",),
     },
+    "PanelMultiState": {
+        "cb": ("lr", "bootstrap"),
+        "param_cb": ("lr", "bootstrap"),
+        "sojourn_cb": ("lr", "bootstrap"),
+    },
+    "PanelMultiStateRegression": {
+        "cb": ("lr", "bootstrap"),
+        "param_cb": ("lr", "bootstrap"),
+        "sojourn_cb": ("lr", "bootstrap"),
+    },
     "ParametricCompetingRisks": {
         "cb": ("lr", "bootstrap"),
         "rmtl": ("lr", "bootstrap"),
@@ -126,6 +136,12 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "Binomial": {
         "param_cb": ("bootstrap", "bca"),
+    },
+    # (CoxPH's NPMLE with no estimated coefficient: param_cb has no
+    # parameter to bound, and answers lr and the bootstrap with an empty
+    # result, as the class does with coefficients)
+    "CoxPH[right-truncated]": {
+        "param_cb": ("lr", "bootstrap"),
     },
     "Dabrowska": {
         "cb": ("wald",),

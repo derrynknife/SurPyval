@@ -448,7 +448,7 @@ def test_param_cb_normal_is_deprecated_and_still_given_one_release():
 @pytest.mark.parametrize(
     "method, why",
     [
-        ("wald", "no model-based"),
+        ("wald", "Wellner and Zhang 2007, Theorem 3.3"),
         ("lr", "no likelihood to profile"),
         ("exact", "no exact bound"),
         ("bca", "no BCa bound"),
@@ -684,3 +684,32 @@ def test_issue_1614_regression_refuses_a_fractional_count():
     with pytest.raises(ValueError, match="'n' must contain integer values"):
         PanelCountRegression.fit(x, Z, n=[1, 2, 1, 1.5, 0, 3], i=i)
     PanelCountRegression.fit(x, Z, n=[1, 2, 1, 1, 0, 3], i=i)
+
+
+def test_issue_1658_coefficient_wald_refusal_gives_the_reason():
+    # Root-n normal (Wellner and Zhang 2007, Theorem 3.3), but no estimator
+    # of the variance for these step-function estimators: the refusal says
+    # so, citing the theorem, and names the bootstrap.
+    model = _thirty_units()
+    with pytest.raises(ValueError) as error:
+        model.param_cb("coef_0", method="wald")
+    message = str(error.value)
+    assert "PanelCountRegression.param_cb has no Wald bound" in message
+    assert "Wellner and Zhang 2007, Theorem 3.3" in message
+    assert message.endswith("Use method='bootstrap' (the default).")
+
+
+@pytest.mark.parametrize("which", ["mcf", "regression"])
+def test_issue_1658_mean_function_wald_refusal_gives_the_reason(which):
+    # Slower than root-n (Wellner and Zhang 2000; 2007, Theorem 3.2), with a
+    # non-normal limit where it is known: the refusal says so, and names
+    # the bootstrap with its caveat.
+    model = PanelCountMCF.fit(X, N, i=I) if which == "mcf" else _thirty_units()
+    args = ([5.0],) if which == "mcf" else ([5.0], [0.0])
+    with pytest.raises(ValueError) as error:
+        model.mcf_cb(*args, method="wald")
+    message = str(error.value)
+    assert "mcf_cb has no Wald bound" in message
+    assert "Wellner and Zhang 2000" in message
+    assert "Use method='bootstrap' (the default;" in message
+    assert "Kosorok 2008" in message

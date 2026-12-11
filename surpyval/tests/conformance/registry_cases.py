@@ -850,6 +850,94 @@ def _competing_risks():
             intercept=True,
         )
     )
+
+    def cox_right_truncated_data():
+        # Right-truncated exact times with no covariate (a zero column):
+        # the NPMLE is the product-limit estimator in reversed time, with
+        # its Wald bound (#1650). A unit is seen only if T <= R.
+        T = [2.291, 2.114, 0.666, 1.684, 0.145, 0.556, 0.071, 3.612, 6.455]
+        T += [7.201, 4.33, 8.163, 2.942, 4.157, 0.262, 0.393, 2.126, 1.082]
+        T += [3.39, 1.213, 6.289, 0.806, 1.936, 0.311, 1.212, 0.258, 1.863]
+        T += [7.781, 4.148, 5.964]
+        R = [7.145, 7.025, 1.2, 1.72, 5.563, 6.623, 13.544, 7.429, 12.187]
+        R += [8.565, 8.048, 10.914, 9.352, 12.741, 13.841, 1.83, 2.665]
+        R += [3.088, 11.236, 11.217, 13.906, 13.998, 3.191, 10.334, 13.628]
+        R += [2.454, 9.221, 13.659, 11.504, 9.468]
+        # and five units not truncated (every row truncated would leave the
+        # tail past the last truncation time undetermined, with a warning)
+        T += [1.5, 3.3, 5.1, 6.8, 9.2]
+        R += [np.inf] * 5
+        n = len(T)
+        return {
+            "x": np.array(T),
+            # (a zero column: aliased, so no coefficient is estimated)
+            "Z": np.zeros((n, 1)),
+            "c": np.zeros(n, dtype=int),
+            # (a few counts above one, for the counts property)
+            "n": np.where(np.arange(n) % 7 == 0, 2, 1),
+            "tr": np.array(R),
+        }
+
+    def cox_right_truncated_from_df(d):
+        df = pd.DataFrame(
+            {
+                "x": d["x"],
+                "z0": d["Z"][:, 0],
+                "c": d["c"],
+                "n": d["n"],
+                "tr": d["tr"],
+            }
+        )
+        return sp.CoxPH.fit_from_df(
+            df, x_col="x", Z_cols=["z0"], c_col="c", n_col="n", tr_col="tr"
+        )
+
+    out.append(
+        Case(
+            name="CoxPH[right-truncated]",
+            fitters=(),
+            model_class="surpyval.univariate.regression.CoxNPMLEModel",
+            interface=REGRESSION,
+            data=cox_right_truncated_data,
+            fit=_fit(sp.CoxPH),
+            functions=("sf", "ff", "Hf"),
+            # (within the window: below the last event and the last
+            # truncation time, where the curve is determined)
+            x=np.array([0.2, 0.7, 1.5, 2.5, 3.5, 5.0, 6.0, 7.5]),
+            Z=np.zeros((8, 1)),
+            rows=("x", "Z", "c", "n", "tr"),
+            times=("x", "tr"),
+            covariates="Z",
+            paths={"fit_from_df": cox_right_truncated_from_df},
+            rtol=1e-6,
+            coefficients=lambda m: m.betas,
+            intercept=True,
+            exclude={
+                **{
+                    key: "the only covariate is a zero column, aliased by "
+                    "design: the Wald bound's regime has no estimated "
+                    "coefficient (CoxPH[interval, causes] sweeps the "
+                    "covariate properties)"
+                    for key in ("aliasing", "aliasing_constant")
+                },
+                **{
+                    key: "no parameter is estimated (the covariate is "
+                    "aliased and the baseline is the NPMLE's increments), "
+                    "so there is nothing to verify; the NPMLE is checked "
+                    "against its closed form, the product-limit estimator "
+                    "in reversed time, in test_cox_npmle_wald.py"
+                    for key in (
+                        "maximum",
+                        "maximum[small-scale]",
+                        "maximum[large-scale]",
+                    )
+                },
+                "comparison": "no parameter is estimated (the covariate is "
+                "aliased and the baseline is nonparametric), so its "
+                "parameter count is 0",
+            },
+        )
+    )
     for how in ("Cox", "Fine-Gray"):
         out.append(
             Case(
@@ -5999,6 +6087,29 @@ def _bounds(case):
     # Models whose bounds are a fixed set, whatever the case
     fixed = {
         "BayesianParametric": _BAYES_BOUNDS,
+        # CoxPH's NPMLE on right-truncated exact times with no covariate:
+        # the Wald bound (Keiding and Gill 1990, #1650) on each curve, and
+        # the case bootstrap.
+        "CoxPH[right-truncated]": (
+            # (no coefficient to bound: param_cb has nothing to sweep)
+            _PARAM_CB,
+            # (the bootstrap, the default, first: a probe of method=None
+            # takes the first spec's n_boot and seed)
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs=_BOOT,
+                label="cb[bootstrap]",
+                wald=False,
+                slow=True,
+            ),
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={"method": "wald"},
+                label="cb[wald]",
+            ),
+        ),
         # The sandwich (Wald) bound and the case bootstrap, on the
         # coefficients.
         "RankAFTModel": (
@@ -6824,8 +6935,8 @@ def _bounds(case):
             Bound(
                 "cb",
                 on=_ON_SURVIVAL,
-                kwargs={"method": "analytic"},
-                label="cb[analytic]",
+                kwargs={"method": "wald"},
+                label="cb[wald]",
             ),
             Bound(
                 "cb",
@@ -6860,7 +6971,8 @@ def _bounds(case):
             ),
         )
     if cls == "DestructiveDegradationModel":
-        # Every call refits the model n_boot times.
+        # Every bootstrap call refits the model n_boot times; the Wald and
+        # likelihood-ratio bounds are on z(t) (#1633).
         return (
             Bound(
                 "cb",
@@ -6868,6 +6980,20 @@ def _bounds(case):
                 kwargs={"n_boot": 10, "random_state": 1},
                 wald=False,
                 slow=True,
+            ),
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={"method": "wald"},
+                label="cb[wald]",
+            ),
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={"method": "lr"},
+                wald=False,
+                rtol=1e-3,
+                label="cb[lr]",
             ),
         )
     if cls in ("WienerProcessModel", "GammaProcessModel"):
