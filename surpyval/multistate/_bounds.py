@@ -36,8 +36,8 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate.competing_risks.parametric._bounds import (
-    no_data_error,
     joint_region,
+    no_data_error,
 )
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
