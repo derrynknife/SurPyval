@@ -370,10 +370,13 @@ def _lr_slowed(ws: list[float], ds: list[float]) -> bool:
     crossing 3.84 at 0.1406, #1687), or one rising too little to tell
     (``c q^k`` walked from 1e-5 by steps of 0.05: rises of 4e-7, 7e-7,
     1.5e-6), is consistent with levelling off and with any rise beyond
-    it."""
+    it. The change is read between the points walked, not from the
+    estimate's: the first step's includes the fit's own shortfall (a
+    profile that beats a fit stuck on its edge by 1e-6, then level),
+    which says nothing about the profile approaching a limit."""
     with np.errstate(all="ignore"):
-        h = np.abs(np.diff(ws))
-        rate = np.abs(np.diff(ds)) / h
+        h = np.abs(np.diff(ws[1:]))
+        rate = np.abs(np.diff(ds[1:])) / h
         return bool(np.any(rate[1:] + _LR_NOISE / h[1:] < rate[:-1]))
 
 
@@ -387,7 +390,7 @@ def _lr_walk(
     stop: float | None = None,
     d_hat: float = 0.0,
     max_steps: int = 80,
-    unbounded: bool = False,
+    leaves_edge: bool = False,
 ) -> tuple[str, float]:
     """Walk out from ``w_hat`` to where ``deviance`` first reaches ``crit``.
 
@@ -426,16 +429,19 @@ def _lr_walk(
     and the walk finds it there. The one profile the test misreads is one
     that falls for three steps and later climbs back above ``crit`` (a
     second, lower mode of the likelihood further out); the bound is then
-    the edge, wider than it need be, never narrower. On a side whose
-    parameter runs to an infinite edge (``unbounded``), levelling off
-    (and converging in noise) is read only once the walk has shown the
-    deviance slowing beyond the noise (``_lr_slowed``): readings that
+    the edge, wider than it need be, never narrower. On a side that
+    leaves a finite edge of the parameter's space (``leaves_edge``: the
+    walk goes away from 0, or from 1), levelling off (and converging in
+    noise) is read only once the walk has shown the deviance approaching
+    a limit beyond the noise (``_lr_slowed``). The coordinate stretches
+    the space near that edge, and an estimate near it (a restoration
+    factor ``q`` of 3e-16, a probability of 1e-16) starts the walk deep
+    in the stretch, where its steps barely move the model: readings that
     have not moved, or rises too small to tell, are consistent with any
-    profile beyond (a restoration factor ``q`` at 3e-16, walked up from
-    the finite end of its coordinate, #1687). On the way to a finite
-    edge (a GeneralizedF's ``P`` to 0, level at 0.721 from 1e-44 on) the
-    profile tends to the deviance of the model at that edge, and level
-    readings there are that limit.
+    profile beyond (#1687). On a side running towards such an edge (a
+    GeneralizedF's ``P`` to 0, level at 0.721 from 1e-44 on) the steps
+    close in on the edge, and the profile tends to the deviance of the
+    model there: level readings are that limit.
 
     The walk stops after ``max_steps`` steps (``"steps"``): a deviance
     still below ``crit`` there, rising however slowly (a joint frailty
@@ -478,7 +484,7 @@ def _lr_walk(
         return (_LR_UNREACHABLE if d == np.inf else d) - crit
 
     def levels_off() -> bool:
-        return _lr_levels_off(ws, ds, end, crit, unbounded)
+        return _lr_levels_off(ws, ds, end, crit, leaves_edge)
 
     def edge_or_unresolved() -> tuple[str, float]:
         # Levelling off is read from the last points: they must be ones
@@ -486,7 +492,7 @@ def _lr_walk(
         slope = abs(ds[-1] - ds[-2]) / abs(ws[-1] - ws[-2])
         if _lr_steady(dev_at, ws[-1], ds[-1], slope):
             return "edge", float(end)
-        return _lr_in_noise(ws, ds, crit, end, ws[-2], unbounded)
+        return _lr_in_noise(ws, ds, crit, end, ws[-2], leaves_edge)
 
     for _ in range(max_steps):
         w = ws[-1] + direction * step
@@ -516,7 +522,7 @@ def _lr_walk(
                     slope = abs(f(b) - f(a)) / (b - a)
                     if not _lr_steady(f, float(root), 0.0, slope):
                         return _lr_in_noise(
-                            ws, ds, crit, end, ws[-1], unbounded
+                            ws, ds, crit, end, ws[-1], leaves_edge
                         )
                     return "root", float(root)
                 if not np.isfinite(dev):

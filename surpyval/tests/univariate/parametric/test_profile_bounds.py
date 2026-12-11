@@ -373,10 +373,56 @@ def test_a_walk_from_a_small_estimate_finds_its_crossing(
         1.0,
         crit,
         np.log(np.finfo(float).max),
-        unbounded=True,
+        leaves_edge=True,
     )
     assert status == "root"
     assert np.exp(w) == pytest.approx(q_cross, rel=1e-6)
+
+
+def test_a_probability_walked_up_from_its_finite_end_finds_its_crossing():
+    # A probability of 1e-16 on its logit coordinate, walking up towards
+    # 1 (a finite edge): its first steps barely move it, and read as
+    # levelling off before (the edge, 1). The deviance crit q / 0.1406
+    # crosses at 0.1406.
+    from scipy.special import expit, logit
+
+    crit = critical_value(0.05, "two-sided")
+
+    def deviance(w):
+        return crit * expit(w) / 0.1406
+
+    status, w = search._lr_walk(
+        deviance, logit(1e-16), 1.0, 1.0, crit, 36.04, leaves_edge=True
+    )
+    assert status == "root"
+    assert expit(w) == pytest.approx(0.1406, rel=1e-8)
+
+
+@pytest.mark.parametrize("dip", [1e-6, 1e-4, 1e-2])
+def test_a_profile_dipping_below_the_fit_finds_its_crossing(dip):
+    # The profile beats a fit stuck on its edge by a little (its nuisance
+    # parameters re-optimised), then stays level for the walk's first
+    # steps: the dip is the fit's own shortfall, not the profile
+    # approaching a limit, and is no evidence of levelling off. The
+    # deviance -dip + c (q - q_hat) crosses crit at q_hat + (crit + dip)
+    # / c.
+    crit = critical_value(0.05, "two-sided")
+    q_hat, c = 1e-16, crit / 0.1406
+
+    def deviance(w):
+        return -dip + c * (np.exp(w) - q_hat)
+
+    status, w = search._lr_walk(
+        deviance,
+        np.log(q_hat),
+        1.0,
+        1.0,
+        crit,
+        np.log(np.finfo(float).max),
+        leaves_edge=True,
+    )
+    assert status == "root"
+    assert np.exp(w) == pytest.approx(q_hat + (crit + dip) / c, rel=1e-8)
 
 
 def test_a_walk_level_to_the_bit_at_first_finds_its_crossing():
@@ -396,7 +442,7 @@ def test_a_walk_level_to_the_bit_at_first_finds_its_crossing():
         1.0,
         crit,
         np.log(np.finfo(float).max),
-        unbounded=True,
+        leaves_edge=True,
     )
     assert status == "root"
     assert np.exp(w) == pytest.approx(0.1406, rel=1e-8)
