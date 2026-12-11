@@ -5965,6 +5965,40 @@ _MULTISTATE_BOOTSTRAP = Bound(
 )
 
 
+def _cox_frailty_bounds(cls):
+    """The bounds of a Cox frailty or mixed-effects model."""
+    # (CoxMixedEffectsModel's variance_cb, a table, is not swept: see
+    # test_options.NOT_SWEPT.) The cluster bootstrap (#1633); a Cox
+    # frailty model's likelihood-ratio bound is on theta alone.
+    out = [
+        _PARAM_CB,
+        Bound(
+            "param_cb",
+            kind="param",
+            kwargs={"method": "bootstrap", **_BOOT},
+            label="param_cb[bootstrap]",
+            wald=False,
+            nan_ok=True,
+            slow=True,
+        ),
+    ]
+    if cls == "CoxFrailtyModel":
+        out.append(
+            Bound(
+                "param_cb",
+                kind="summary",
+                kwargs={"method": "lr"},
+                query=(("theta",),),
+                wald=False,
+                nan_ok=True,
+                rtol=1e-3,
+                label="param_cb[lr, theta]",
+                slow=True,
+            )
+        )
+    return tuple(out)
+
+
 def _bounds(case):
     """The uncertainty methods of ``case``'s model (see :class:`Bound`)."""
     cls = case.model_class.rsplit(".", 1)[-1]
@@ -6725,11 +6759,21 @@ def _bounds(case):
             rtol=1e-3,
             slow=True,
         )
-        return (_PARAM_CB, lr)
+        # The bootstrap (#1633): the cluster bootstrap of a frailty model,
+        # the case bootstrap of the proportional odds; BCa is declared in
+        # registry_bound_methods.
+        boot = Bound(
+            "param_cb",
+            kind="param",
+            kwargs={"method": "bootstrap", **_BOOT},
+            label="param_cb[bootstrap]",
+            wald=False,
+            nan_ok=True,
+            slow=True,
+        )
+        return (_PARAM_CB, lr, boot)
     if cls in ("CoxFrailtyModel", "CoxMixedEffectsModel"):
-        # (CoxMixedEffectsModel's variance_cb, a table, is not swept: see
-        # test_options.NOT_SWEPT)
-        return (_PARAM_CB,)
+        return _cox_frailty_bounds(cls)
     if cls == "BuckleyJamesModel":
         # The percentile bootstrap (the default) and Buckley and James's
         # (1979) Wald bound.

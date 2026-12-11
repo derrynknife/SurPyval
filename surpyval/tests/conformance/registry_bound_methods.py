@@ -25,10 +25,16 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "spearman_rho_cb": ("bootstrap",),
     },
     "CoxFrailtyModel": {
-        "param_cb": ("wald",),
+        "param_cb": ("wald", "bca"),
     },
     "CoxMixedEffectsModel": {
-        "param_cb": ("wald",),
+        "param_cb": ("wald", "bca"),
+    },
+    "FrailtyModel": {
+        "param_cb": ("bca",),
+    },
+    "ProportionalOddsModel": {
+        "param_cb": ("bca",),
     },
     "DistributionalRegressionModel": {
         "cb": ("lr", "bootstrap", "bca"),
