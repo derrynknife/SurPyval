@@ -266,23 +266,171 @@ def test_no_fault_left():
     assert model.remaining_faults_cb()[0] == 0.0
 
 
-@pytest.mark.parametrize("method", ["wald", "bootstrap"])
-def test_other_bound_methods_are_refused_with_the_reason(method):
+def test_bootstrap_is_refused_one_campaign_is_one_series():
+    # D2 (maintainer, 10 Dec 2026): one campaign has no independent
+    # units to resample; the refusal says so and points to Wald and LR.
     model = JelinskiMoranda.fit(NTDS, gaps=True)
     for call in (
-        lambda: model.param_cb("N", method=method),
-        lambda: model.remaining_faults_cb(method=method),
-        lambda: model.current_rate_cb(method=method),
-        lambda: model.mtbf_cb(method=method),
+        lambda m: model.param_cb("N", method=m),
+        lambda m: model.param_cb("phi", method=m),
+        lambda m: model.remaining_faults_cb(method=m),
+        lambda m: model.current_rate_cb(method=m),
+        lambda m: model.mtbf_cb(method=m),
     ):
-        with pytest.raises(ValueError, match="Use method='lr'"):
-            call()
-    with pytest.raises(ValueError, match="method"):
-        model.param_cb("N", method="exact")
+        with pytest.raises(ValueError, match="one series of failures") as e:
+            call("bootstrap")
+        assert "method='lr'" in str(e.value)
+        assert "method='wald'" in str(e.value)
+        with pytest.raises(ValueError, match="method"):
+            call("exact")
     with pytest.raises(ValueError, match="alpha_ci"):
         model.param_cb("N", alpha_ci=1.5)
+    with pytest.raises(ValueError, match="alpha_ci"):
+        model.param_cb("N", alpha_ci=1.5, method="wald")
     with pytest.raises(ValueError, match="name"):
         model.param_cb("a")
+
+
+def _exact_covariance(gaps):
+    """The inverse observed information of ``[N, phi]`` at the fit, in
+    exact arithmetic: ``-d2 l`` is ``sum (N - i + 1)**-2`` in ``N``,
+    ``T`` across and ``n / phi**2`` in ``phi``, with ``phi = n / (N T -
+    K)`` (all rational for whole-number gaps)."""
+    from fractions import Fraction
+
+    model = JelinskiMoranda.fit(gaps, gaps=True)
+    n, N = len(gaps), int(model.N)
+    T = Fraction(sum(gaps))
+    K = Fraction(sum((i - 1) * g for i, g in enumerate(gaps, start=1)))
+    phi = Fraction(n) / (N * T - K)
+    a = sum(Fraction(1, (N - i + 1) ** 2) for i in range(1, n + 1))
+    d = Fraction(n) / phi**2
+    det = a * d - T * T
+    return model, phi, [[d / det, -T / det], [-T / det, a / det]]
+
+
+def test_wald_covariance_is_the_inverse_information_exactly():
+    # #1634: the delta method's covariance, against the closed form in
+    # exact arithmetic (fractions), on the NTDS data (N = 31).
+    model, phi, cov = _exact_covariance(NTDS)
+    assert model.N == 31
+    assert model.phi == pytest.approx(float(phi), rel=1e-15)
+    np.testing.assert_allclose(
+        model.covariance(), np.array(cov, dtype=float), rtol=1e-12
+    )
+
+
+def test_wald_bounds_are_the_delta_method():
+    # On the log scales of N - n, phi and the rate now phi (N - n), with
+    # the variances from the exact covariance; N's read outward onto the
+    # whole numbers, the faults left N's less n, the MTBF the rate's
+    # reciprocals.
+    model, phi, cov = _exact_covariance(NTDS)
+    V = np.array(cov, dtype=float)
+    n, N, phi = 26, 31.0, float(phi)
+    z = 1.959963984540054
+    left = N - n
+    ends_N = n + left * np.exp(np.array([-z, z]) * np.sqrt(V[0, 0]) / left)
+    want_N = [np.floor(ends_N[0]), np.ceil(ends_N[1])]
+    np.testing.assert_array_equal(model.param_cb("N", method="wald"), want_N)
+    np.testing.assert_array_equal(
+        model.remaining_faults_cb(method="wald"), np.array(want_N) - n
+    )
+    np.testing.assert_allclose(
+        model.param_cb("phi", method="wald"),
+        phi * np.exp(np.array([-z, z]) * np.sqrt(V[1, 1]) / phi),
+        rtol=1e-12,
+    )
+    g = np.array([phi, left])
+    rate = phi * left
+    want_rate = rate * np.exp(np.array([-z, z]) * np.sqrt(g @ V @ g) / rate)
+    np.testing.assert_allclose(
+        model.current_rate_cb(method="wald"), want_rate, rtol=1e-12
+    )
+    np.testing.assert_allclose(
+        model.mtbf_cb(method="wald"), 1 / want_rate[::-1], rtol=1e-12
+    )
+    # One side is the end of the two-sided bound at twice the level.
+    two = model.param_cb("phi", alpha_ci=0.1, method="wald")
+    assert model.param_cb("phi", 0.05, "lower", "wald") == pytest.approx(
+        two[0], rel=1e-12
+    )
+    assert model.mtbf_cb(0.05, "upper", "wald") == pytest.approx(
+        1 / model.current_rate_cb(0.1, method="wald")[0], rel=1e-12
+    )
+
+
+def test_wald_with_no_fault_left_is_nan_and_says_to_use_lr():
+    # Every fault found (N = n): N - n and the rate now are 0, on the edge
+    # of their ranges, where the likelihood is not regular; the delta
+    # method gives nan with a warning naming method='lr'. phi has its
+    # bound.
+    model = JelinskiMoranda.fit([2, 5, 9, 14, 20, 27, 35, 46, 59, 75, 98, 130])
+    assert model.N == model.n
+    for call in (
+        lambda: model.param_cb("N", method="wald"),
+        lambda: model.remaining_faults_cb(method="wald"),
+        lambda: model.current_rate_cb(method="wald"),
+    ):
+        with pytest.warns(RuntimeWarning, match="method='lr'"):
+            assert np.isnan(call()).all()
+    with pytest.warns(RuntimeWarning, match="method='lr'"):
+        assert np.isnan(model.mtbf_cb(method="wald")).all()
+    phi = model.param_cb("phi", method="wald")
+    assert 0 < phi[0] < model.phi < phi[1]
+
+
+def _rate_profile_by_brute_force(model, rate):
+    """The log-likelihood at the rate now ``rate``, maximised over
+    every whole number of faults left up to 1e5 and the constant rate,
+    from the likelihood written out (``_direct``)."""
+    gaps = np.diff(np.r_[0.0, model.x])
+    best = model.n * np.log(rate) - rate * model.T
+    for left in range(1, 100001):
+        N = model.n + left
+        phi = rate / left
+        best = max(best, _direct(gaps, N, phi))
+    return best
+
+
+def test_rate_bounds_are_where_the_profile_crosses():
+    # #1634: the rate now's likelihood-ratio bounds, on the one front
+    # door, are where the profile drops by half the chi-squared(1)
+    # quantile from the maximum; that profile is found here by brute
+    # force over the faults left.
+    model = JelinskiMoranda.fit(
+        np.cumsum([2, 2, 3, 3, 4, 4, 5, 6, 7, 8, 10, 12, 15])
+    )
+    assert model.N == model.n + 1
+    gaps = np.diff(np.r_[0.0, model.x])
+    best = _direct(gaps, model.N, model.phi)
+    # At 60% (crit 0.275) no fault left (0.349 below the maximum) is
+    # outside the set; at 50% (crit 0.455) it is in, and the lower bound
+    # is 0.
+    lower, upper = model.current_rate_cb(alpha_ci=0.6)
+    assert 0 < lower < model.current_rate() < upper
+    for end in (lower, upper):
+        drop = best - _rate_profile_by_brute_force(model, end)
+        assert drop == pytest.approx(0.5 * 0.27499589772849, abs=1e-6)
+    assert model.current_rate_cb(alpha_ci=0.5)[0] == 0.0
+
+
+def test_rate_set_with_no_fault_left_is_its_hull_or_zero():
+    # With every fault found the maximum is at a rate of exactly 0 (N =
+    # n), and the profile falls to -inf just above 0: the set is 0 and
+    # the rates around the best positive one within the quantile. Its
+    # lower bound is 0 (the hull); where no positive rate is within the
+    # quantile (crit 0.064 at 80%, the best positive rate 0.226 below
+    # the maximum), the set is {0}.
+    model = JelinskiMoranda.fit([2, 5, 9, 14, 20, 27, 35, 46, 59, 75, 98, 130])
+    gaps = np.diff(np.r_[0.0, model.x])
+    best = _direct(gaps, model.N, model.phi)
+    lower, upper = model.current_rate_cb()
+    assert lower == 0.0
+    drop = best - _rate_profile_by_brute_force(model, upper)
+    assert drop == pytest.approx(0.5 * 3.841458820694124, abs=1e-6)
+    np.testing.assert_array_equal(model.current_rate_cb(0.8), [0.0, 0.0])
+    np.testing.assert_array_equal(model.mtbf_cb(0.8), [np.inf, np.inf])
 
 
 #: (N, phi, end of test): seeds fixed before the results were seen

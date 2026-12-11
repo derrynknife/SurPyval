@@ -2511,7 +2511,9 @@ class RenewalModel(
             var = float(cov[k, k])
             if k == 0 and self._edge_value() is not None:
                 with ignoring_warnings():
-                    cb = self.param_cb(self._restoration_param_name, alpha_ci)
+                    cb = self.param_cb(
+                        self._restoration_param_name, alpha_ci, method="lr"
+                    )
                 rows.append([value, np.nan, cb[0], cb[1]])
                 continue
             if not var > 0:
@@ -2595,29 +2597,33 @@ class RenewalModel(
         """
         Confidence bound(s) on a fitted parameter.
 
-        Wald bounds from the observed information, on a scale chosen from
-        the parameter's range so they stay inside it: log for one bounded
-        below (the Kijima ``q``, a positive scale), logit for one bounded
-        on both sides (``rho`` of ARA and ARI), natural otherwise.
+        ``method="wald"`` (the default) is the delta method: the normal
+        interval from the observed information, on a scale chosen from
+        the parameter's range so it stays inside it (log for one bounded
+        below, such as the Kijima ``q``; logit for one bounded on both
+        sides, ``rho`` of ARA and ARI; natural otherwise). A restoration
+        parameter on the edge of its range (a ``q`` driven to 0; an ARA
+        or ARI ``rho`` at 1 or 0) has no Wald interval: the likelihood is
+        not regular there and its variance is not defined (Self and
+        Liang 1987), so it is ``nan`` with a warning that says to use
+        ``method="lr"``. The other parameters' Wald bounds are then those
+        of the model with the restoration parameter held on the edge (see
+        :meth:`covariance`).
 
-        The Wald interval on the restoration parameter can under-cover in
-        samples of the usual size: for a Kijima-I ``q`` of 0.4 with six
+        ``method="lr"`` is the profile-likelihood interval on any
+        parameter: the values ``psi`` at which twice the drop of the
+        log-likelihood maximised with the parameter held at ``psi``, from
+        its maximum, stays below the chi-squared(1) quantile for the level
+        (Cox and Hinkley 1974, section 9.3; Meeker and Escobar 1998,
+        section 8.3), walked out from the estimate to its first crossing
+        on each side. On the edge of its range the restoration
+        parameter's interval is one-sided, from the edge, so a one-sided
+        bound towards the edge is the edge itself; where the profile never
+        reaches the quantile the bound is the end of the range. The
+        Wald interval on the restoration parameter can under-cover in
+        samples of the usual size (for a Kijima-I ``q`` of 0.4 with six
         units and about 70 failures, a nominal 90% interval covered 83%
-        of the time (#665). ``method="lr"`` gives its profile-likelihood
-        interval instead, as below, from the estimate out on each side.
-
-        A restoration parameter on the edge of its range (a ``q`` driven
-        to 0; an ARA or ARI ``rho`` at 1 or 0) has no Wald interval: the
-        likelihood is not regular there and its variance is not defined.
-        Its interval is then the profile-likelihood one (#461): the values
-        the likelihood-ratio test does not reject, the restricted model
-        refitted at each, as :meth:`repair_test` refits it at the perfect
-        and minimal values. It is one-sided, from the edge to where twice
-        the drop in the profile log-likelihood reaches the chi-squared(1)
-        quantile for the level (the whole range if it never does), so a
-        one-sided bound towards the edge is the edge itself. The other
-        parameters' Wald bounds are those of the model with the
-        restoration parameter held on the edge (see :meth:`covariance`).
+        of the time).
 
         Parameters
         ----------
@@ -2629,11 +2635,8 @@ class RenewalModel(
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are returned as ``[lower, upper]``.
         method : {'wald', 'lr'}, optional
-            ``"wald"`` (the default) or ``"lr"``, the profile-likelihood
-            interval, which is available for the restoration parameter
-            only (the others are refused). On the edge of its range the
-            restoration parameter's interval is the profile-likelihood one
-            either way.
+            ``"wald"`` (the default), the delta method, or ``"lr"``, the
+            profile-likelihood interval, as above.
 
         Returns
         -------
@@ -2649,10 +2652,14 @@ class RenewalModel(
         >>> c = np.array([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1])
         >>> i = np.array([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3])
         >>> model = GeneralizedRenewal.fit(x, i, c)
-        >>> model.param_cb("q").round(3)
+        >>> model.param_cb("q", method="lr").round(3)
         array([0.   , 0.092])
-        >>> model.param_cb("q", bound="lower").round(3)
+        >>> model.param_cb("q", bound="lower", method="lr").round(3)
         array([0.])
+        >>> model.param_cb("alpha").round(3)
+        array([1.898, 3.033])
+        >>> model.param_cb("alpha", method="lr").round(3)
+        array([1.851, 3.102])
         """
         method = check_bound_method(
             self,
@@ -2661,23 +2668,84 @@ class RenewalModel(
             ("wald", "lr"),
             bootstrap=(
                 "a bootstrap is not built for it",
-                "method='wald' (the default), or method='lr' for the "
-                "restoration parameter",
+                "method='wald' (the default) or method='lr'",
             ),
         )
-        restoration = name == self._restoration_param_name
-        if method == "lr" and not restoration and name in self.parameter_names:
+        self._check_inference()
+        check_alpha_ci(alpha_ci)
+        names = self.parameter_names
+        if name not in names:
             raise ValueError(
-                "method='lr' is available for the restoration parameter "
-                "{!r} only; use method='wald' for {!r}.".format(
-                    self._restoration_param_name, name
+                "Unknown parameter {!r}; expected one of {}".format(
+                    name, names
                 )
             )
+        idx = names.index(name)
         edge = self._edge_value()
-        if not restoration or (edge is None and method == "wald"):
-            return super().param_cb(name, alpha_ci, bound)
+        if method == "wald":
+            lower, upper = self._parameter_bounds()[idx]
+            # (an estimate within 1e-6 of an end of its range is on it, as
+            # covariance() has it)
+            on_edge = idx == 0 and edge is not None
+            return wald_bound_on_support(
+                edge if on_edge else float(self._mle[idx]),
+                float(self.covariance()[idx, idx]),
+                lower,
+                upper,
+                alpha_ci,
+                bound,
+                name=name,
+                advice="method='lr' gives its profile-likelihood interval",
+            )
         self._check_fitted()
-        check_alpha_ci(alpha_ci)
+        if idx == 0 and edge is not None:
+            return self._edge_profile_bounds(edge, alpha_ci, bound)
+        from surpyval._likelihood_ratio.profile import profile_bounds
+
+        return profile_bounds(self._lr_region(), name, alpha_ci, bound)
+
+    def _lr_region(self) -> Any:
+        """The likelihood-ratio searches over every parameter of the fit
+        (``LikelihoodRegion``), kept on the model while its parameters
+        are as they are."""
+        from surpyval.univariate.regression._likelihood_ratio import (
+            LikelihoodRegion,
+        )
+
+        point = np.asarray(self._mle, dtype=float).tobytes()
+        kept = self.__dict__.get("_lr_region_kept")
+        if kept is not None and kept.point == point:
+            return kept
+        with ignoring_warnings():
+            cov = self.covariance()
+        neg_ll = self._neg_ll
+        region = LikelihoodRegion(
+            lambda theta: float(neg_ll(theta)),
+            self._mle,
+            list(self.parameter_names),
+            self._parameter_bounds(),
+            set(),
+            cov,
+            point=point,
+        )
+        self.__dict__["_lr_region_kept"] = region
+        return region
+
+    def __getstate__(self) -> dict:
+        """The state to pickle, without the likelihood-ratio searches,
+        which are rebuilt when needed."""
+        state = dict(vars(self))
+        state.pop("_lr_region_kept", None)
+        return state
+
+    def _edge_profile_bounds(
+        self, edge: float, alpha_ci: float, bound: str
+    ) -> np.ndarray:
+        """The profile-likelihood bound(s) on the restoration parameter
+        where its estimate is ``edge``, an end of its range: the edge
+        itself towards it, and away from it where twice the drop of the
+        profile log-likelihood first reaches the chi-squared(1) quantile
+        (the far end of the range if it never does)."""
         from surpyval._likelihood_ratio.search import signed_side
 
         # A one-sided bound beyond one half is the other side's at
@@ -2685,12 +2753,6 @@ class RenewalModel(
         alpha, signs = bound_signs(*signed_side(alpha_ci, bound))
         crit = float(chi2.ppf(1.0 - 2.0 * alpha, 1)) if alpha < 0.5 else 0.0
         lower, upper = self._restoration_bounds
-        if edge is None:
-            # Inside its range (#665): from the estimate out on each side.
-            start = float(self._mle[0])
-            return np.array(
-                [self._profile_end(start, crit, float(s)) for s in signs]
-            )
         # Away from the edge: up from a lower edge, down from an upper one.
         away = 1.0 if edge == lower else -1.0
         out = np.full(signs.shape, edge)

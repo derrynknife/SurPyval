@@ -1,15 +1,15 @@
 """Confidence bounds of a renewal model whose restoration parameter is on
-the edge of its range (#461).
+the edge of its range (#461, #1634).
 
 A Kijima ``q`` driven to 0, or an ARA / ARI ``rho`` to 1, has no Wald
-interval: the numerical Hessian took steps across the edge, gave it a
-negative variance (and the other parameters too: -10.6 for a Weibull
-``alpha``), and ``param_cb`` returned nan with a warning for both. The
-restoration parameter's interval is now the profile-likelihood one --
-the values the likelihood-ratio test does not reject, the restricted model
-refitted at each, as ``repair_test`` refits it -- which is one-sided, from
-the edge; the other parameters' Wald intervals are those of the model
-held on the edge.
+interval: the likelihood is not regular there and the restoration
+parameter has no variance, so its Wald bound is ``nan`` with a warning
+that says to use ``method="lr"`` (it used to return the profile interval
+silently, #1634). Its ``method="lr"`` interval is the profile-likelihood
+one -- the values the likelihood-ratio test does not reject, the
+restricted model refitted at each, as ``repair_test`` refits it -- which
+is one-sided, from the edge; the other parameters' Wald intervals are
+those of the model held on the edge.
 """
 
 import warnings
@@ -34,7 +34,7 @@ I = np.array([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3])
 def test_restoration_on_its_edge_has_a_profile_interval(fitter, name, edge):
     model = fitter.fit(X, I, C)
     assert abs(model.params[0] - edge) < 1e-6
-    two = no_warnings(model.param_cb, name)
+    two = no_warnings(model.param_cb, name, method="lr")
     assert np.all(np.isfinite(two))
     # One-sided, from the edge.
     far = 1 if edge == 0.0 else 0
@@ -47,14 +47,18 @@ def test_restoration_on_its_edge_has_a_profile_interval(fitter, name, edge):
     # A one-sided bound is the end of the two-sided bound at twice the
     # level; towards the edge it is the edge itself.
     toward, away = ("lower", "upper") if edge == 0.0 else ("upper", "lower")
-    two_10 = no_warnings(model.param_cb, name, alpha_ci=0.1)
-    assert no_warnings(model.param_cb, name, bound=toward) == [edge]
+    two_10 = no_warnings(model.param_cb, name, alpha_ci=0.1, method="lr")
+    assert no_warnings(model.param_cb, name, bound=toward, method="lr") == [
+        edge
+    ]
     np.testing.assert_allclose(
-        no_warnings(model.param_cb, name, bound=away), [two_10[far]], rtol=1e-6
+        no_warnings(model.param_cb, name, bound=away, method="lr"),
+        [two_10[far]],
+        rtol=1e-6,
     )
     # A higher level is wider.
     assert abs(two[far] - edge) > abs(two_10[far] - edge)
-    wide = no_warnings(model.param_cb, name, alpha_ci=0.01)
+    wide = no_warnings(model.param_cb, name, alpha_ci=0.01, method="lr")
     assert abs(wide[far] - edge) > abs(two[far] - edge)
 
 
@@ -85,8 +89,11 @@ def test_conformance_fixtures_have_bounds_for_every_parameter(name):
     # param_cb was nan with a warning for the restoration parameter and
     # for alpha.
     model = fitted([c for c in CASES if c.name == name][0])
-    for parameter, value in zip(model.parameter_names, model.params):
-        bounds = no_warnings(model.param_cb, parameter)
+    for k, (parameter, value) in enumerate(
+        zip(model.parameter_names, model.params)
+    ):
+        how = "lr" if k == 0 else "wald"
+        bounds = no_warnings(model.param_cb, parameter, method=how)
         assert np.all(np.isfinite(bounds))
         assert bounds[0] <= value <= bounds[1]
 
@@ -100,7 +107,7 @@ def test_repr_prints_the_profile_interval_and_says_so():
     table = model.summary()
     np.testing.assert_allclose(
         table.loc["q", ["lower 95%", "upper 95%"]].to_numpy(float),
-        model.param_cb("q"),
+        model.param_cb("q", method="lr"),
     )
 
 
@@ -148,7 +155,7 @@ def test_param_cb_at_a_restoration_boundary_is_one_sided():
     # alpha the Wald interval of the model held there, without a warning.
     model = fresh_conformance_fit("GeneralizedRenewal")
     with np.errstate(all="raise"):
-        q = no_warnings(model.param_cb, "q")
+        q = no_warnings(model.param_cb, "q", method="lr")
         alpha = no_warnings(model.param_cb, "alpha")
     assert q[0] == 0 and 0 < q[1] < 1
     assert np.all(np.isfinite(alpha)) and alpha[0] < alpha[1]
@@ -165,6 +172,23 @@ def test_restoration_one_sided_beyond_one_half_is_the_far_side(fitter, name):
         warnings.simplefilter("ignore")
         model = fitter.fit(X, I, C)
         for side, other in (("lower", "upper"), ("upper", "lower")):
-            far = model.param_cb(name, alpha_ci=0.6, bound=side)
-            near = model.param_cb(name, alpha_ci=0.4, bound=other)
+            far = model.param_cb(name, alpha_ci=0.6, bound=side, method="lr")
+            near = model.param_cb(name, alpha_ci=0.4, bound=other, method="lr")
             np.testing.assert_array_equal(far, near)
+
+
+@pytest.mark.parametrize(
+    "fitter, name", [(GeneralizedRenewal, "q"), (ARA, "rho")]
+)
+def test_wald_on_the_edge_is_nan_and_says_to_use_lr(fitter, name):
+    # The delta method needs the variance, which a restoration parameter
+    # on the edge of its range does not have (the likelihood is not
+    # regular there): the Wald bound is nan with a warning naming
+    # method='lr'. It used to be the profile interval, given silently
+    # under method='wald' (#1634).
+    model = fitter.fit(X, I, C)
+    for bound, size in (("two-sided", 2), ("lower", 1), ("upper", 1)):
+        with pytest.warns(RuntimeWarning, match="boundary") as got:
+            out = model.param_cb(name, bound=bound)
+        assert "method='lr'" in str(got[0].message)
+        assert out.shape == (size,) and np.isnan(out).all()
