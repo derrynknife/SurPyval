@@ -870,10 +870,11 @@ class BandsMixin:
                 raise ValueError(
                     "method='bootstrap' is not offered for a Turnbull "
                     "estimate: the bootstrap band's theory (Akritas, 1986) "
-                    "is for right-censored data, and the Turnbull estimate "
-                    "is for interval-censored data, where there is none. "
-                    "Use bootstrap_cb(x) for its pointwise bootstrap "
-                    "bounds."
+                    "is for right-censored data. With interval- or "
+                    "left-censored rows the NPMLE converges at n^(1/3) to "
+                    "a non-Gaussian limit, where the plain bootstrap is "
+                    "not consistent (Groeneboom and Wellner, 1992; "
+                    "Kosorok, 2008). Use cb(x), its pointwise bounds."
                 )
             n_boot = check_n_boot(n_boot)
             self._check_resamplable()

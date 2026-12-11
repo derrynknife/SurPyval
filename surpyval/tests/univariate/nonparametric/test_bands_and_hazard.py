@@ -1081,7 +1081,7 @@ def test_bootstrap_band_refusals_say_what_to_do():
     with pytest.raises(ValueError, match="n_boot"):
         model.band(method="bootstrap", n_boot=1)
     turnbull = fit_turnbull_quietly(**TURNBULL_MIXED_CENSORING)
-    with pytest.raises(ValueError, match="bootstrap_cb"):
+    with pytest.raises(ValueError, match=r"n\^\(1/3\).*Use cb\(x\)"):
         turnbull.band(method="bootstrap")
     restored = surpyval.KaplanMeier.from_xrd(model.x, model.r, model.d)
     with pytest.raises(ValueError, match="with_data=True"):

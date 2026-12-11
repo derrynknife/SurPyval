@@ -23,7 +23,8 @@ v0.33 (unreleased)
   1 - ``alpha_ci`` quantile over ``n_boot`` refits (1000 by default, with
   ``random_state``) of the supremum of the refit's distance from the
   estimate in the band's weight, used on every ``bound_type`` (#1640). A
-  Turnbull estimate refuses it, naming ``bootstrap_cb``.
+  Turnbull estimate refuses it (with interval- or left-censored rows the
+  plain bootstrap of the NPMLE is not consistent), naming ``cb``.
 - ``method="exact"`` where the data give a pivot with a known law
   (#1639, part 1). The ``Exponential``, the ``Rayleigh`` and a
   ``Weibull`` fitted with its shape fixed (``fixed={"beta": b}``), on
