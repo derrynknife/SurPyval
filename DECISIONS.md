@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### The likelihood-ratio cost test holds work, not seconds (11 Dec 2026, #1701)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `test_each_level_searches_within_its_budget` drops its seconds assertion (`total < 2.5 * _SECONDS[fixture]`) and `_SECONDS`. In their place each call's likelihoods evaluated on the full path rather than the lean one (`_lr_full_neg_ll`) are held within 1.5 times `_FULL`, recorded per fixture and level; a plain Weibull's are 0. `test_the_budget_catches_a_lost_lean_path` checks the guard fails with the lean path gone. `_BUDGETS` are unchanged. | proposed (coordinator: work, not seconds, 11 Dec 2026) | A test that depends on the machine's load is not deterministic: `weibull-ph-param` failed on seconds under load while #1699 was tested, and passed alone. The seconds stood for "a search whose likelihoods grow dear"; the deterministic measure of that is which path each likelihood takes (#519: the full path made a 1000-unit Weibull band take 20 s). A count of distribution-function calls was tried and dropped: the lean path calls the unguarded functions directly, so it was 0 on the plain fixtures and twice the full-path count elsewhere, adding nothing. A same-process timing ratio (the issue's fallback) was not used: it still reads the clock. Not held: the work inside one lean likelihood (an O(n) pass), which the lean path's own tests in the file cover by what it evaluates. | done |
+
 ### What "verified" claims (11 Dec 2026, #1702)
 
 | Decision | By | Reason | Status |
