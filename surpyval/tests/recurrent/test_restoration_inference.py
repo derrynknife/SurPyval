@@ -360,12 +360,16 @@ def test_663_restored_models_say_they_carry_no_data():
             ValueError, match="restored with from_dict / from_json"
         ):
             restored.aic()
-    # The Kijima q here is on its edge: its interval is a profile
-    # likelihood's, which needs the data.
-    with pytest.raises(
-        ValueError, match="restored with from_dict / from_json"
-    ):
-        restored.param_cb("q")
+    # The Kijima q here is on its edge: it has no Wald interval (nan,
+    # with a warning naming method='lr'), and its profile-likelihood
+    # interval needs the data.
+    with pytest.warns(RuntimeWarning, match="method='lr'"):
+        assert np.isnan(restored.param_cb("q")).all()
+    for name in ("q", "alpha"):
+        with pytest.raises(
+            ValueError, match="restored with from_dict / from_json"
+        ):
+            restored.param_cb(name, method="lr")
     model = rc.CrowAMSAA.fit(x, i, c)
     restored = type(model).from_dict(model.to_dict())
     np.testing.assert_array_equal(restored.cif_cb(10.0), model.cif_cb(10.0))
@@ -393,8 +397,15 @@ def test_665_profile_interval_for_an_interior_restoration_parameter():
     assert model.param_cb("q", 0.05, "upper", method="lr")[0] == (
         pytest.approx(upper, rel=1e-6)
     )
-    with pytest.raises(ValueError, match="restoration parameter 'q' only"):
-        model.param_cb("alpha", method="lr")
+    # Every parameter has its profile interval (#1634): alpha's ends are
+    # where the likelihood maximised over q and beta with alpha held,
+    # found here by a search of its own, has dropped by the quantile.
+    for name, k in (("alpha", 1), ("beta", 2)):
+        ends = model.param_cb(name, alpha_ci=0.1, method="lr")
+        assert ends[0] < model.params[k] < ends[1]
+        for end in ends:
+            drop = 2 * (model.log_likelihood + _held_maximum(model, k, end))
+            assert drop == pytest.approx(crit, abs=1e-4)
     # "profile" is a name for "lr" (one value rule for every bound method);
     # a value that names no bound is refused.
     np.testing.assert_array_equal(
@@ -402,3 +413,28 @@ def test_665_profile_interval_for_an_interior_restoration_parameter():
     )
     with pytest.raises(ValueError, match="'method' must be one of"):
         model.param_cb("q", method="score")
+
+
+def _held_maximum(model, k, value):
+    """The least negative log-likelihood with parameter ``k`` held at
+    ``value``, over the others on their log scales (each is positive),
+    from the fit's values: a Nelder-Mead search of the test's own."""
+    from scipy.optimize import minimize
+
+    free = [j for j in range(model._mle.size) if j != k]
+
+    def neg_ll(u):
+        theta = np.array(model._mle, dtype=float)
+        theta[k] = value
+        theta[free] = np.exp(u)
+        v = float(model._neg_ll(theta))
+        return v if np.isfinite(v) else 1e300
+
+    start = np.log(np.maximum(np.asarray(model._mle)[free], 1e-3))
+    res = minimize(
+        neg_ll,
+        start,
+        method="Nelder-Mead",
+        options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 10000},
+    )
+    return float(res.fun)

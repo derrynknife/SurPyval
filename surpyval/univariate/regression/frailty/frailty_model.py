@@ -78,6 +78,7 @@ from ..regression_data import (
     restore_covariate_meta,
     serialise_covariate_meta,
 )
+from . import _frailty_bounds
 from .families import (
     LAPLACE_FAMILIES,
     frailty_cv2,
@@ -475,33 +476,60 @@ class _SharedFrailty(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: "str | None" = None,
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> np.ndarray:
-        """Wald confidence bound on a named parameter.
+        """Confidence bound on a named parameter.
 
-        The bound is formed on a scale chosen from the parameter's support (log
-        for the positive baseline parameters and ``theta``, natural for the
-        unbounded coefficients) so the interval stays valid. ``method`` is
-        ``'wald'`` (or ``None``, the default), the only bounds this model
-        has; the likelihood-ratio and bootstrap bounds are refused by name
-        (#662). A parametric frailty model's own ``param_cb`` also takes
-        ``method='lr'``.
+        ``method="wald"`` (or ``None``, the default): formed on a scale
+        chosen from the parameter's support (log for the positive baseline
+        parameters and ``theta``, natural for the unbounded coefficients)
+        so the interval stays valid. ``method="bootstrap"`` and ``"bca"``:
+        the percentile and BCa intervals of the cluster bootstrap, the
+        groups drawn with replacement, each with all its rows (a group
+        drawn twice is two groups), and the model refitted to each
+        (``n_boot`` refits, seeded by ``random_state``; Davison & Hinkley
+        1997, section 3.8). ``method="lr"``, where the model has it, is
+        its own ``param_cb``'s.
         """
         check_alpha_ci(alpha_ci)
-        self._check_wald_method(method)
-        cov = self.covariance()
+        from .._inference import offered_without_data
+
+        offered, reasons = offered_without_data(
+            self, "param_cb", self._param_cb_methods
+        )
+        method = check_bound_method(
+            self, "param_cb", method, offered, **reasons
+        )
+        self._refuse_if_penalised()
         if name not in self.parameter_names:
             raise ValueError(
                 "Unknown parameter {!r}; expected one of {}".format(
                     name, self.parameter_names
                 )
             )
+        check_option("bound", bound, BOUNDS)
+        if method == "lr":
+            return self._lr_param_cb(name, alpha_ci, bound)
+        if method != "wald":
+            out = _frailty_bounds.boot_param_cb(
+                self,
+                self._cluster_bootstrap(),
+                name,
+                method,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
+            return out
+        cov = self.covariance()
         idx = self.parameter_names.index(name)
         est = self._param_vector()[idx]
         se = float(_standard_error(cov[idx, idx]))
         positive = name == "theta" or (
             idx < self.k_dist and self.dist.bounds[idx][0] == 0
         )
-        check_option("bound", bound, BOUNDS)
         if bound == "two-sided":
             q = _z(1 - alpha_ci / 2)
             signs = np.array([-1.0, 1.0])
@@ -534,19 +562,71 @@ class _SharedFrailty(
                 return est * np.exp(signs * q * se / est)
         return est + signs * q * se
 
-    def _check_wald_method(self, method: "str | None") -> None:
-        """Refuse a ``param_cb`` method other than Wald's, naming it."""
-        check_bound_method(
+    #: The kinds of ``param_cb`` bound the model has (``lr`` where a
+    #: subclass gives ``_lr_param_cb``).
+    _param_cb_methods: tuple = ("wald", "lr", "bootstrap", "bca")
+
+    def _lr_param_cb(self, name: str, alpha_ci: float, bound: str) -> Any:
+        raise NotImplementedError
+
+    def _fit_rows(self) -> dict:
+        """The data the model was fitted to, for the bootstrap, or a
+        refusal saying what to do."""
+        data = self.__dict__.get("_fit_data")
+        if data is None or "inv" not in data:
+            raise ValueError(
+                "Bootstrap bounds need the data the model was fitted to, "
+                "which a model restored from a dict does not keep: refit "
+                "it, or use method='wald'."
+            )
+        if self.maximum == "no finite maximum":
+            raise ValueError(
+                "Bootstrap bounds need a finite maximum of the likelihood, "
+                "and this fit has none (as it warned): act on the fit's "
+                "warning and refit, or use method='wald' where it has one."
+            )
+        return data
+
+    def _refit(self, rows: np.ndarray, labels: np.ndarray) -> Any:
+        """The model refitted to the rows ``rows`` of its data, grouped as
+        ``labels`` (a cluster bootstrap resample)."""
+        raise NotImplementedError
+
+    def __getstate__(self) -> dict:
+        # The kept searches, refits and profile hold closures over the
+        # data; they are rebuilt where asked for (or refused, saying to
+        # refit, where the data are needed).
+        state = dict(self.__dict__)
+        for name in ("_lr_search", "_refit_bounds", "_theta_profile"):
+            state.pop(name, None)
+        return state
+
+    def __setstate__(self, state: dict) -> None:
+        self.__dict__.update(state)
+
+    def _cluster_bootstrap(self) -> Any:
+        data = self._fit_rows()
+        return _frailty_bounds.refit_bounds(
             self,
-            "param_cb",
-            method,
-            lr=(
-                "a likelihood-ratio search is not built for it",
-                "method='wald' (the default), or a parametric frailty "
-                "model (WeibullFrailty, ...), which also gives "
-                "likelihood-ratio bounds",
-            ),
+            data["n"] if "n" in data else data["w"],
+            data["inv"],
+            self._refit,
+            self._zero_coefficients,
         )
+
+    def _zero_coefficients(self, rows: np.ndarray) -> np.ndarray:
+        """Which entries of ``_param_vector`` are the coefficients of a
+        column all 0 in the rows ``rows`` of the fit's data (its ``Z``,
+        every column or the columns not aliased)."""
+        data = self._fit_rows()
+        out = np.zeros(self._param_vector().size, dtype=bool)
+        Z = np.asarray(data["Z"], dtype=float)
+        cols = np.arange(self.beta.size)
+        if Z.shape[1] != self.beta.size:
+            cols = np.setdiff1d(cols, self.aliased)
+        if cols.size:
+            out[self.k_dist + cols] = np.all(Z[rows] == 0, axis=0)
+        return out
 
     @property
     def p_values(self) -> np.ndarray:
@@ -804,12 +884,6 @@ class FrailtyModel(_SharedFrailty):
     #: pickled (``__getstate__``).
     _lr_search: Any = None
 
-    def __getstate__(self) -> dict:
-        # The searches' caches are rebuilt where they are needed (#617).
-        state = dict(self.__dict__)
-        state.pop("_lr_search", None)
-        return state
-
     # -- inference ---------------------------------------------------------
 
     def param_cb(
@@ -818,11 +892,12 @@ class FrailtyModel(_SharedFrailty):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: "str | None" = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> np.ndarray:
         """Confidence bound(s) on a named parameter.
 
-        Two methods, as for the parametric regression models; ``"wald"``
-        is the default:
+        Four methods; ``"wald"`` is the default:
 
         - ``"wald"`` -- from the stored covariance, on a scale chosen from
           the parameter's support (log for the positive baseline
@@ -838,12 +913,20 @@ class FrailtyModel(_SharedFrailty):
           detectable frailty), the bound is that edge. A side that cannot
           be found is ``nan``, with a warning. It needs the data the model
           was fitted to, which a model restored from a dict does not keep.
+        - ``"bootstrap"`` and ``"bca"`` -- the percentile and BCa intervals
+          of the cluster bootstrap (``n_boot`` refits, seeded by
+          ``random_state``): the groups drawn with replacement, each with
+          all its rows, a group drawn twice being two groups (Davison and
+          Hinkley 1997, section 3.8).
 
-        ``theta = 0`` is the edge of its space: where the true ``theta`` is
-        0 the deviance of ``theta`` is half a point mass at 0 and half a
-        :math:`\\chi^2_1` (Self and Liang 1987), so the likelihood-ratio
-        interval, which takes the :math:`\\chi^2_1` critical value, is
-        conservative there.
+        ``theta = 0`` is the edge of its space. The likelihood-ratio
+        interval inverts the likelihood-ratio test: a value inside the
+        space against :math:`\\chi^2_1`, and ``theta = 0`` against the
+        even mixture of a point mass at 0 and :math:`\\chi^2_1` (Self and
+        Liang 1987). As the deviance is continuous at 0, the interval's
+        lower end is 0 where the deviance at 0 is at most the
+        :math:`\\chi^2_1(1 - \\alpha)` critical value, and 0 itself is in
+        it where the deviance is at most :math:`\\chi^2_1(1 - 2\\alpha)`.
 
         Parameters
         ----------
@@ -871,23 +954,33 @@ class FrailtyModel(_SharedFrailty):
         >>> model.param_cb("theta", method="lr").round(3)
         array([0.22 , 0.819])
         """
-        check_alpha_ci(alpha_ci)
-        from .._likelihood_ratio import is_lr
-
-        # No bound of either kind on a penalised estimate.
+        # No bound of any kind on a penalised estimate.
         self._refuse_if_penalised()
-        if not is_lr(self, "param_cb", method):
-            return super().param_cb(name, alpha_ci, bound)
+        return super().param_cb(
+            name, alpha_ci, bound, method, n_boot, random_state
+        )
+
+    def _lr_param_cb(self, name: str, alpha_ci: float, bound: str) -> Any:
         from .._likelihood_ratio import profile_bounds
 
-        check_option("bound", bound, BOUNDS)
-        if name not in self.parameter_names:
-            raise ValueError(
-                "Unknown parameter {!r}; expected one of {}".format(
-                    name, self.parameter_names
-                )
-            )
         return profile_bounds(self._lr_region(), name, alpha_ci, bound)
+
+    def _refit(self, rows: np.ndarray, labels: np.ndarray) -> Any:
+        from .frailty_fitter import FrailtyFitter
+
+        data = self._fit_rows()
+        Z = np.zeros((data["x"].size, self.beta.size))
+        Z[:, np.setdiff1d(np.arange(self.beta.size), self.aliased)] = data["Z"]
+        fitter = FrailtyFitter.create(self.dist, self.family)
+        # From the fit's own start, as the model was fitted: a start at an
+        # estimate of theta on its edge (0) keeps a refit there.
+        return fitter.fit(
+            data["x"][rows],
+            Z[rows] if self.beta.size else None,
+            data["c"][rows],
+            data["w"][rows],
+            groups=labels,
+        )
 
     def _quantiles(
         self, cumulative: Any, u: np.ndarray, rows: np.ndarray

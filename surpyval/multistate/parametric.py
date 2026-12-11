@@ -1836,7 +1836,11 @@ class ParametricMultiState(_ParametricMultiStateBase):
             replacement, each with every row it has (a transition no
             drawn subject makes is at its limit, a hazard of 0, and
             counted in the warning; with right-truncated units such a
-            resample is left out). ``bound_type`` is the Wald bound's
+            resample is left out). Fitted to states seen at visits (the
+            panel models), each subject comes with all its visits and
+            every resample is refitted with every transition, as one
+            with no move seen can still be made unseen between visits.
+            ``bound_type`` is the Wald bound's
             alone. A model restored with ``from_dict`` refuses
             ``'bootstrap'``, and ``'lr'`` where it keeps no data.
         n_boot : int, optional

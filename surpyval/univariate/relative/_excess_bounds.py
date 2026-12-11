@@ -25,7 +25,12 @@ stratum), and the model refitted to each resample on the fit's
 intervals (the parameters are each interval's rate, so the intervals
 are the fit's). A resample with an interval with no events, or in which
 a covariate the fit estimates is constant (its coefficient has no
-estimate there), cannot be fitted, and is left out and counted.
+estimate there) cannot be fitted, and is left out and counted. Where
+the constant column is all 0 (no unit at the level a dummy marks), that
+coefficient is absent from the resample's likelihood and the other
+parameters' maximum is the refit without it: the refit is kept for
+them, that coefficient missing in it (counted, in one warning), and a
+curve at that level undefined by it (parent, 11 Dec 2026).
 """
 
 from __future__ import annotations
@@ -38,7 +43,7 @@ import numpy.typing as npt
 
 from surpyval._bootstrap import Resample, Resampling
 from surpyval._likelihood_ratio.profile import profile_bounds
-from surpyval.univariate._refit_bounds import RefitBounds
+from surpyval.univariate._refit_bounds import RefitBounds, warn_absent
 
 if TYPE_CHECKING:
     from .excess_hazard import ExcessHazard
@@ -184,14 +189,20 @@ def _resampling(model: ExcessHazard) -> Resampling:
         refit = cls._fit_checked(
             sample, model.breaks, table, init, model.feature_names
         )
-        if not np.array_equal(np.isnan(refit.coef), np.isnan(model.coef)):
-            # A column the fit estimates is constant in this resample (or
-            # the reverse): its coefficient has no estimate here, so the
-            # resample is left out and counted, as one that cannot be
-            # fitted.
+        lost = np.isnan(refit.coef) & ~np.isnan(model.coef)
+        assert sample.Z is not None
+        if np.any(np.isnan(model.coef) & ~np.isnan(refit.coef)) or np.any(
+            sample.Z[:, lost] != 0
+        ):
+            # A column the fit estimates is constant but not 0 in this
+            # resample (taken by the baseline), or the reverse: the
+            # resample cannot be fitted, and is left out and counted.
             raise ValueError(
                 "the resample cannot estimate the fit's coefficients"
             )
+        # A column that is all 0 (no unit at its level) leaves its
+        # coefficient out of this resample's likelihood: the refit is the
+        # others' maximum, kept, and that coefficient is missing (nan).
         return refit
 
     return Resampling(data.n, refit)
@@ -227,6 +238,10 @@ def boot(
         advice="treat the bounds as rough, and compare them with "
         "method='lr', which needs no refits"
     )
+    names = model.parameter_names[model.n_intervals :]
+    absent = np.sum([np.isnan(f.coef) for f in fits.fits], axis=0)
+    absent = absent - np.isnan(model.coef) * len(fits.fits)
+    warn_absent(dict(zip(names, absent.tolist())), len(fits.fits))
     return rb.interval(
         kind, value, value(model), alpha_ci, bound, n_boot, random_state, fits
     )

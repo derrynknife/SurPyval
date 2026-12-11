@@ -706,6 +706,30 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
             nll_half = float(self._lr_raw_neg_ll(half))
         return bool(onp.isfinite(nll_half) and nll_half < nll_hat)
 
+    def _lr_rises_to_edge(self, theta: npt.NDArray) -> bool:
+        """Whether the likelihood at ``theta`` keeps rising as the offset
+        moves towards the first failure, the rest held, at every halving
+        of its gap down to the last double: unbounded there (a
+        LogNormal's), not a maximum short of it. A likelihood that is not
+        finite at ``theta`` counts as rising."""
+        j = cast(int, self._gamma_idx)
+        hi = float(self._bounds[j][1])
+        with np.errstate(all="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            last = float(self._lr_raw_neg_ll(theta))
+            if not onp.isfinite(last):
+                return True
+            point = theta.copy()
+            while True:
+                nxt = point[j] + 0.5 * (hi - point[j])
+                if nxt in (point[j], hi):
+                    return True
+                point[j] = nxt
+                nll = float(self._lr_raw_neg_ll(point))
+                if not (onp.isfinite(nll) and nll < last):
+                    return False
+                last = nll
+
     def _refuse_unbounded_fit(self) -> None:
         """A likelihood-ratio bound of an offset fit whose likelihood is
         unbounded at the first failure (``_lr_unbounded_fit``) is
@@ -715,6 +739,26 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
         if j is None or not self._lr_unbounded_fit():
             return
         hi = float(self._bounds[j][1])
+        theta = onp.asarray(self.params, dtype=float)
+        with np.errstate(all="ignore"):
+            origin = onp.ravel(
+                onp.asarray(
+                    self.dist.df(onp.array([0.0]), *theta[self._core_idx]),
+                    float,
+                )
+            )[0]
+        if not onp.isposinf(origin) and not self._lr_rises_to_edge(theta):
+            # The density at the offset is 0 (a Weibull shape above 1):
+            # the likelihood rises towards the first failure from the fit
+            # and turns down before it, so the fit is short of a maximum
+            # inside
+            raise ValueError(
+                "method='lr': this offset fit is not the maximum of the "
+                "likelihood, which still rises as the offset moves towards "
+                f"the first failure ({hi:.6g}) and has its maximum short of "
+                "it. Refit (from another start, init=...), or fix the "
+                "offset with fixed={'gamma': value}."
+            )
         raise ValueError(
             "method='lr': the likelihood of this offset fit is unbounded "
             f"as the offset approaches the first failure ({hi:.6g}; the "

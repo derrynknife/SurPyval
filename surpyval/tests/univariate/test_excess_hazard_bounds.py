@@ -160,15 +160,71 @@ def test_refusals_say_why_and_what_to_do(two_groups):
         runaway.cb([1.0], [0], method="lr")
 
 
-def test_a_resample_that_cannot_estimate_a_coefficient_is_left_out():
-    # Two units with z = 1: in a resample that draws neither, z is
-    # constant and coef_0 has no estimate. Such a resample is left out
-    # and counted, not read as coef_0 = 0 (its curves at z = 1 would be
-    # the baseline's).
+def test_a_level_absent_from_a_resample_keeps_the_refit_for_the_others():
+    # The lung data's ECOG 3 is one patient: a resample without it has an
+    # all-0 dummy, whose coefficient is absent from its likelihood. The
+    # refit is the other parameters' maximum, kept for them (parent, 11 Dec
+    # 2026); ECOG 3's coefficient is read from the refits that have it.
+    from surpyval.univariate.relative._excess_bounds import refit_bounds
+
+    lung = sp.datasets.load_lung().dropna(subset=["ph.ecog"])
+    ages = np.arange(0, 121)
+    table = sp.RateTable(5e-5 * np.exp(0.09 * ages), ages=ages)
+    ecog = lung["ph.ecog"].to_numpy()
+    assert np.sum(ecog == 3) == 1
+    Z = np.column_stack([ecog == k for k in (1, 2, 3)]).astype(float)
+    model = sp.ExcessHazard.fit(
+        lung["time"].to_numpy() / 365.25,
+        Z,
+        c=1 - lung["status"].to_numpy(),
+        rate_table=table,
+        age=lung["age"].to_numpy(),
+    )
+    with pytest.warns(UserWarning, match=r"no unit at the level of 'coef_2'"):
+        ecog3 = model.param_cb(
+            "coef_2", method="bootstrap", n_boot=100, random_state=1
+        )
+    fits = refit_bounds(model).refits(100, 1)
+    absent = [np.isnan(f.coef[2]) for f in fits.fits]
+    # every resample is kept: those without the patient for the others
+    assert fits.failed == 0 and len(fits.fits) == 100
+    assert 0 < sum(absent) < 100
+    np.testing.assert_allclose(
+        ecog3,
+        percentile_interval(
+            np.array([f.coef[2] for f in fits.fits])[:, None],
+            0.05,
+            nan_skip=True,
+        )[0],
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ecog1 = model.param_cb(
+            "coef_0", method="bootstrap", n_boot=100, random_state=1
+        )
+    np.testing.assert_allclose(
+        ecog1,
+        percentile_interval(
+            np.array([f.coef[0] for f in fits.fits])[:, None], 0.05
+        )[0],
+    )
+    # the curve of a unit at ECOG 3 is not defined by a refit without it
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        band = model.cb(
+            1.0, [0, 0, 1], method="bootstrap", n_boot=100, random_state=1
+        )
+    assert np.all(np.isfinite(band))
+
+
+def test_a_column_constant_but_not_zero_leaves_the_refit_out():
+    # Two units with z = 1 and the rest z = 0, but the other way round: a
+    # resample of only z = 1 units cannot occur at this size, so the
+    # leave-out is shown on a column that is 1 everywhere but two units.
     rng = np.random.default_rng(4)
     n = 60
-    z = np.zeros(n)
-    z[:2] = 1
+    z = np.ones(n)
+    z[:2] = 0
     Z = np.column_stack([z, rng.normal(size=n)])
     t = rng.exponential(5, n)
     x = np.minimum(t, 6.0)
