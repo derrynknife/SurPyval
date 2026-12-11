@@ -40,7 +40,7 @@ from surpyval.utils.shapes import (
     numeric_array,
 )
 from surpyval.utils.units import label_axes
-from surpyval.utils.validation import check_bound_method
+from surpyval.utils.validation import BOUNDS, check_bound_method, check_option
 
 from ._tvc_evaluation import TVCEvaluationMixin, refuse_schedule
 
@@ -585,6 +585,8 @@ class ProportionalIntensityModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the fitted CIF at ``x`` for covariates ``Z``,
@@ -608,12 +610,20 @@ class ProportionalIntensityModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound. ``'wald'`` (the default) is the delta-method
+            (normal-approximation) interval described above. ``'lr'``: the
+            extreme of the function over the likelihood-ratio region of the
+            base rate's parameters and the coefficients (Cox and Hinkley
+            1974, section 9.3; Meeker and Escobar 1998, section 8.3), on
+            its log scale. ``'bootstrap'`` and ``'bca'``: the percentile
+            and BCa intervals of the function of the model refitted to
+            resamples of the systems, each drawn with all its failures and
+            covariates (Cook and Lawless 2007, section 3.6); one system
+            refuses them. A penalised fit has none of these but the
+            estimate.
+        n_boot, random_state : optional
+            The bootstrap's refits (default 1000) and seed.
 
         Returns
         -------
@@ -622,7 +632,11 @@ class ProportionalIntensityModel(
             The confidence bounds on the CIF.
         """
         self._check_inference()
-        check_bound_method(self, "cif_cb", method)
+        method = self._bound_kind("cif_cb", method)
+        if method != "wald":
+            return self._other_cb(
+                "cif", x, Z, alpha_ci, bound, method, n_boot, random_state
+            )
         return self._delta_cb("cif", x, Z, alpha_ci, bound)
 
     @keeps_query_shape
@@ -633,6 +647,8 @@ class ProportionalIntensityModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the fitted intensity (``iif``) at ``x`` for
@@ -652,12 +668,20 @@ class ProportionalIntensityModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound. ``'wald'`` (the default) is the delta-method
+            (normal-approximation) interval described above. ``'lr'``: the
+            extreme of the function over the likelihood-ratio region of the
+            base rate's parameters and the coefficients (Cox and Hinkley
+            1974, section 9.3; Meeker and Escobar 1998, section 8.3), on
+            its log scale. ``'bootstrap'`` and ``'bca'``: the percentile
+            and BCa intervals of the function of the model refitted to
+            resamples of the systems, each drawn with all its failures and
+            covariates (Cook and Lawless 2007, section 3.6); one system
+            refuses them. A penalised fit has none of these but the
+            estimate.
+        n_boot, random_state : optional
+            The bootstrap's refits (default 1000) and seed.
 
         Returns
         -------
@@ -680,8 +704,180 @@ class ProportionalIntensityModel(
         True
         """
         self._check_inference()
-        check_bound_method(self, "iif_cb", method)
+        method = self._bound_kind("iif_cb", method)
+        if method != "wald":
+            return self._other_cb(
+                "iif", x, Z, alpha_ci, bound, method, n_boot, random_state
+            )
         return self._delta_cb("iif", x, Z, alpha_ci, bound)
+
+    def _bound_kind(self, name: str, method: Any) -> str:
+        """The ``method`` of the bound method ``name``, checked: the delta
+        method, the likelihood ratio and the case bootstrap over the
+        systems (``"bootstrap"``, ``"bca"``), which one system refuses
+        (D2)."""
+        from surpyval.recurrent.parametric._bounds import (
+            ONE_SYSTEM,
+            ONE_SYSTEM_BCA,
+        )
+
+        from ._bounds import one_system
+
+        has_data = event_data(self) is not None or getattr(
+            self, "is_tvc", False
+        )
+        one = has_data and one_system(self)
+        offered = ("wald", "lr") + (() if one else ("bootstrap", "bca"))
+        refusals: dict[str, Any] = (
+            {"bootstrap": ONE_SYSTEM, "bca": ONE_SYSTEM_BCA} if one else {}
+        )
+        method = check_bound_method(self, name, method, offered, **refusals)
+        if method != "wald":
+            # The likelihood and the data, which a model restored from a
+            # dict does not keep (it says to refit); a penalised fit's is
+            # not a likelihood whose ratio has the chi-squared law
+            self._check_fitted()
+            self._refuse_if_penalised()
+        return method
+
+    def _other_cb(
+        self,
+        function: str,
+        x: ArrayLike,
+        Z: ArrayLike,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        n_boot: int,
+        random_state: Any,
+    ) -> np.ndarray:
+        """The ``"lr"``, ``"bootstrap"`` or ``"bca"`` bound(s) on the
+        ``cif`` or the ``iif`` (``function``) at ``x`` for covariates
+        ``Z``."""
+        from surpyval.recurrent.parametric import _bounds as _prm
+
+        from . import _bounds
+
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        x = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
+        Z = np.asarray(named_covariates(Z, self.feature_names), dtype=float)
+        if method == "lr":
+            k = len(self.params)
+            baseline = getattr(self.dist, function)
+
+            def f(t: np.ndarray, theta: np.ndarray) -> np.ndarray:
+                return baseline(t, *theta[:k]) * np.exp(Z @ theta[k:])
+
+            return _prm.lr_function_cb(
+                self,
+                f,
+                x,
+                alpha_ci,
+                bound,
+                zero=(
+                    (lambda at: at == 0)
+                    if function == "cif"
+                    else (lambda at: False)
+                ),
+                region=_bounds.region(self),
+            )
+        return _bounds.bootstrap_cb(
+            self,
+            lambda model: np.asarray(getattr(model, function)(x, Z)),
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            method == "bca",
+        )
+
+    def param_cb(
+        self,
+        name: str,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bound(s) on a fitted parameter: a base rate parameter
+        or a coefficient.
+
+        ``method="wald"`` (the default): the delta method, on the log scale
+        of a positive parameter. ``"lr"``: its profile-likelihood interval
+        (Cox and Hinkley 1974, section 9.3). ``"bootstrap"`` and ``"bca"``:
+        the percentile and BCa intervals of the parameter refitted to
+        resamples of the systems (see :meth:`cif_cb`); one system refuses
+        them. An aliased coefficient's bound is ``nan`` by every method.
+
+        Parameters
+        ----------
+        name : str
+            One of :attr:`parameter_names`.
+        alpha_ci : float, optional
+            The total tail probability of the bound(s). Default 0.05.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            Two-sided bounds are returned as ``[lower, upper]``.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            As above.
+        n_boot, random_state : optional
+            The bootstrap's refits (default 1000) and seed.
+
+        Returns
+        -------
+        numpy array
+            The confidence bound(s) on the parameter.
+        """
+        self._check_inference()
+        method = self._bound_kind("param_cb", method)
+        if method == "wald":
+            return super().param_cb(name, alpha_ci, bound)
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        names = self.parameter_names
+        if name not in names:
+            raise ValueError(
+                "Unknown parameter {!r}; expected one of {}".format(
+                    name, names
+                )
+            )
+        k = names.index(name)
+        from surpyval.recurrent.parametric import _bounds as _prm
+
+        from . import _bounds
+
+        if method == "lr":
+            return _prm.lr_param_cb(
+                self, name, alpha_ci, bound, region=_bounds.region(self)
+            )
+
+        def estimate(model: Any) -> np.ndarray:
+            value = np.asarray(model._mle, dtype=float)[k : k + 1]
+            if np.isnan(value).any():
+                # A resample whose covariate is constant over its systems
+                # has no estimate of the coefficient: left out, and counted
+                raise ValueError(f"{name} is not determined by the resample")
+            return value
+
+        out = _bounds.bootstrap_cb(
+            self,
+            estimate,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            method == "bca",
+        )
+        return np.atleast_1d(out[0])
+
+    def __getstate__(self) -> dict:
+        """The state to pickle, without the likelihood-ratio searches,
+        which are rebuilt when needed."""
+        state = dict(vars(self))
+        state.pop("_lr_region_kept", None)
+        return state
 
     def _delta_cb(
         self,

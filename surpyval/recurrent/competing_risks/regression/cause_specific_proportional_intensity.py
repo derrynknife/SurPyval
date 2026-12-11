@@ -1537,6 +1537,165 @@ class CauseSpecificProportionalIntensity(
 
     # -- inference ---------------------------------------------------------
 
+    def _kind(self, name: str, method: Any) -> str:
+        """The ``method`` of the bound method ``name``, checked: the delta
+        method, the likelihood ratio, and the case bootstrap over the
+        systems, which one system refuses (D2)."""
+        from surpyval.recurrent.parametric._bounds import (
+            ONE_SYSTEM,
+            ONE_SYSTEM_BCA,
+        )
+        from surpyval.recurrent.regression._bounds import one_system
+
+        from surpyval.utils.model_data import event_data
+
+        model = self.models[self.event_types[0]]
+        has_data = event_data(model) is not None or getattr(
+            model, "is_tvc", False
+        )
+        one = has_data and one_system(model)
+        offered = ("wald", "lr") + (() if one else ("bootstrap", "bca"))
+        refusals: dict[str, Any] = (
+            {"bootstrap": ONE_SYSTEM, "bca": ONE_SYSTEM_BCA} if one else {}
+        )
+        method = check_bound_method(self, name, method, offered, **refusals)
+        if method != "wald":
+            # The likelihood and the data, which a model restored from a
+            # dict does not keep: refused, saying to refit
+            for cause in self.event_types:
+                self.models[cause]._check_fitted()
+        return method
+
+    def _total_other_cb(
+        self,
+        fname: str,
+        x: ArrayLike,
+        Z: ArrayLike,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        n_boot: int,
+        random_state: Any,
+    ) -> np.ndarray:
+        """The ``"lr"``, ``"bootstrap"`` or ``"bca"`` bound(s) on the sum
+        over the types of ``fname`` (``"cif"`` or ``"iif"``) at ``x`` for
+        covariates ``Z``. The likelihood ratio: the extreme of the sum's
+        log over the region of every type's parameters together (an
+        aliased coefficient held at 0), whose likelihood is the sum of the
+        types'. The bootstrap: every type's model refitted to its rows of
+        the same resamples of the systems."""
+        from surpyval.recurrent.parametric import _bounds as _prm
+        from surpyval.recurrent.regression import _bounds as _pi
+        from surpyval.univariate.regression.regression_data import (
+            named_covariates,
+        )
+
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        x = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
+        Z = np.asarray(named_covariates(Z, self.feature_names), dtype=float)
+        if method == "lr":
+            region, split = self._joint_region()
+
+            def total(t: np.ndarray, theta: np.ndarray) -> np.ndarray:
+                out = np.zeros(t.shape)
+                for cause, part in zip(self.event_types, split(theta)):
+                    model = self.models[cause]
+                    k = len(model.params)
+                    out = out + getattr(model.dist, fname)(
+                        t, *part[:k]
+                    ) * np.exp(Z @ part[k:])
+                return out
+
+            return _prm.lr_function_cb(
+                self,
+                total,
+                x,
+                alpha_ci,
+                bound,
+                zero=(
+                    (lambda at: at == 0)
+                    if fname == "cif"
+                    else (lambda at: False)
+                ),
+                region=region,
+            )
+        return _prm.interval(
+            _pi.cause_resampling(self.models),
+            lambda fits: np.sum(
+                [
+                    np.asarray(getattr(fits[c], fname)(x, Z), dtype=float)
+                    for c in self.event_types
+                ],
+                axis=0,
+            ),
+            self.models,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            method == "bca",
+        )
+
+    def _joint_region(self) -> tuple[Any, Any]:
+        """The likelihood-ratio searches over every type's parameters
+        together, ``[type a's..., type b's..., ...]`` (each type's aliased
+        coefficients held at 0), whose negative log-likelihood is the sum
+        of the types' (kept); and the function that splits a vector into
+        the types' parts."""
+        from surpyval.univariate.regression._likelihood_ratio import (
+            LikelihoodRegion,
+        )
+        from surpyval.utils.warnings import ignoring_warnings
+
+        models = [self.models[c] for c in self.event_types]
+        sizes = [len(m._mle) for m in models]
+        edges = np.cumsum([0, *sizes])
+
+        def split(theta: np.ndarray) -> list[np.ndarray]:
+            return [
+                np.asarray(theta[a:b], dtype=float)
+                for a, b in zip(edges[:-1], edges[1:])
+            ]
+
+        kept = self.__dict__.get("_lr_joint_kept")
+        if kept is None:
+
+            def neg_ll(theta: np.ndarray) -> float:
+                return float(
+                    sum(m._neg_ll(p) for m, p in zip(models, split(theta)))
+                )
+
+            params = np.concatenate([m._mle_values() for m in models])
+            names = [
+                f"{c}:{name}"
+                for c, m in zip(self.event_types, models)
+                for name in m.parameter_names
+            ]
+            bounds = [b for m in models for b in m._parameter_bounds()]
+            held = {
+                int(a + j)
+                for m, a in zip(models, edges[:-1])
+                for j in np.flatnonzero(~m._estimated())
+            }
+            cov = np.zeros((params.size, params.size))
+            for m, a, b in zip(models, edges[:-1], edges[1:]):
+                with ignoring_warnings():
+                    try:
+                        cov[a:b, a:b] = m.covariance()
+                    except ValueError:
+                        cov[a:b, a:b] = np.nan
+            kept = LikelihoodRegion(neg_ll, params, names, bounds, held, cov)
+            self.__dict__["_lr_joint_kept"] = kept
+        return kept, split
+
+    def __getstate__(self) -> dict:
+        """The state to pickle, without the likelihood-ratio searches,
+        which are rebuilt when needed."""
+        state = dict(vars(self))
+        state.pop("_lr_joint_kept", None)
+        return state
+
     def _has_likelihood(self, cause: Any) -> bool:
         return hasattr(self.models[cause], "_neg_ll")
 
@@ -1712,6 +1871,8 @@ class CauseSpecificProportionalIntensity(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the expected number of events of type
@@ -1758,8 +1919,12 @@ class CauseSpecificProportionalIntensity(
         >>> model.models["a"].cif_cb(60.0, [1]).round(2)
         array([1.04, 6.01])
         """
-        check_bound_method(self, "cif_cb", method)
+        method = self._kind("cif_cb", method)
         self._check_cause(event)
+        if method != "wald":
+            return self.models[event].cif_cb(
+                x, Z, alpha_ci, bound, method, n_boot, random_state
+            )
         if self._has_likelihood(event):
             return self.models[event].cif_cb(x, Z, alpha_ci, bound)
         return self._saved_fixed_cb(x, "cif", Z, event, alpha_ci, bound)
@@ -1772,6 +1937,8 @@ class CauseSpecificProportionalIntensity(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the intensity of events of type ``event``
@@ -1801,8 +1968,12 @@ class CauseSpecificProportionalIntensity(
         >>> model.iif_cb(30.0, [1], "a").round(4)
         array([0.0173, 0.1001])
         """
-        check_bound_method(self, "iif_cb", method)
+        method = self._kind("iif_cb", method)
         self._check_cause(event)
+        if method != "wald":
+            return self.models[event].iif_cb(
+                x, Z, alpha_ci, bound, method, n_boot, random_state
+            )
         if self._has_likelihood(event):
             return self.models[event].iif_cb(x, Z, alpha_ci, bound)
         return self._saved_fixed_cb(x, "iif", Z, event, alpha_ci, bound)
@@ -1883,6 +2054,8 @@ class CauseSpecificProportionalIntensity(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the expected number of events of any type
@@ -1934,7 +2107,11 @@ class CauseSpecificProportionalIntensity(
         >>> model.total_cif_cb(60.0, [1]).round(2)
         array([1.67, 7.34])
         """
-        check_bound_method(self, "total_cif_cb", method)
+        method = self._kind("total_cif_cb", method)
+        if method != "wald":
+            return self._total_other_cb(
+                "cif", x, Z, alpha_ci, bound, method, n_boot, random_state
+            )
         return self._fixed_cb("cif", x, Z, self.event_types, alpha_ci, bound)
 
     @keeps_query_shape
@@ -1945,6 +2122,8 @@ class CauseSpecificProportionalIntensity(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the intensity of events of any type
@@ -1975,7 +2154,11 @@ class CauseSpecificProportionalIntensity(
         >>> model.total_iif_cb(30.0, [1]).round(4)
         array([0.0278, 0.1224])
         """
-        check_bound_method(self, "total_iif_cb", method)
+        method = self._kind("total_iif_cb", method)
+        if method != "wald":
+            return self._total_other_cb(
+                "iif", x, Z, alpha_ci, bound, method, n_boot, random_state
+            )
         return self._fixed_cb("iif", x, Z, self.event_types, alpha_ci, bound)
 
     @keeps_query_shape
