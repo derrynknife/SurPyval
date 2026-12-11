@@ -7,8 +7,9 @@ v0.33 (unreleased)
 
 - The copula models have profile-likelihood bounds, ``method='lr'``, on
   ``param_cb``, ``cb`` (the joint ``sf`` and ``ff``), ``kendall_tau_cb``
-  and ``spearman_rho_cb`` (a vine and a copula of three or more series on
-  ``param_cb``): the profile over the joint likelihood of the copula and
+  and ``spearman_rho_cb`` (a vine on ``param_cb``, a Gaussian or
+  Student-t copula of three or more series on ``param_cb`` and ``cb``):
+  the profile over the joint likelihood of the copula and
   its margins (Joe 2014, ch. 5), through the one front door,
   ``profile_bounds``. It needs a fit that maximised that likelihood
   (``how='MLE'``, an IFM fit whose margins were all given already fitted,

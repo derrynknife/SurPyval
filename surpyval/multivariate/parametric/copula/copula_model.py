@@ -38,7 +38,6 @@ from surpyval.utils.warnings import warn_no_covariance
 from . import _bootstrap
 from ._inference import (
     ParameterLayout,
-    _copula_rows,
     jacobian,
     joint_covariance,
     pseudo_likelihood_covariance,
@@ -435,6 +434,13 @@ class CopulaModel(
         fits.warn()
         return fits
 
+    def __getstate__(self) -> dict:
+        """The state to pickle, without the likelihood-ratio searches'
+        cache (its likelihood is a closure), rebuilt when needed."""
+        state = dict(vars(self))
+        state.pop("_lr_region_kept", None)
+        return state
+
     # -- the profile likelihood (#1636) -------------------------------------
     def _lr_refusal(self) -> tuple[str, str] | None:
         """``(why, use)`` where the model has no likelihood-ratio bound,
@@ -482,9 +488,10 @@ class CopulaModel(
                 "the two-stage (IFM) estimate does not maximise the joint "
                 "likelihood of the copula and the margins it estimated, so "
                 "the likelihood-ratio statistic about it is not "
-                "chi-squared (Joe 2005)",
-                "method='wald' (its Godambe covariance), or refit with "
-                "how='MLE' for the likelihood-ratio bound",
+                "chi-squared (Joe 2005; Joe 2014, ch. 5)",
+                "method='wald' (its Godambe covariance) or "
+                "method='bootstrap', or refit with how='MLE' for the "
+                "likelihood-ratio bound",
             )
         return None
 
@@ -526,9 +533,21 @@ class CopulaModel(
         weights = onp.asarray(data.n, dtype=float)
 
         def neg_ll(vector: npt.NDArray) -> float:
-            value = -float(
-                onp.sum(weights * _copula_rows(layout, data, vector))
-            )
+            # The family's own likelihood, as the fit's: inf outside its
+            # space (a correlation matrix that is not positive definite)
+            parts = layout.build(vector)
+            if parts is None:
+                return onp.inf
+            theta, margins = parts
+            dims = [
+                layout.copula._prepare_dim(margins[d], *data.dimension(d))
+                for d in range(data.D)
+            ]
+            try:
+                with onp.errstate(all="ignore"):
+                    value = layout.copula.neg_ll(theta, dims, weights)
+            except onp.linalg.LinAlgError:
+                return onp.inf
             return value if onp.isfinite(value) else onp.inf
 
         try:
@@ -1047,6 +1066,13 @@ class CopulaModel(
 
         rows = []
         for point in x:
+            if not onp.isfinite(point).all():
+                # (missing there only, without a warning, as the Wald
+                # bound's)
+                rows.append(
+                    onp.full(2 if bound == "two-sided" else 1, onp.nan)
+                )
+                continue
             point = point[None, :]
 
             def psi(vector: npt.NDArray, at: npt.NDArray = point) -> float:

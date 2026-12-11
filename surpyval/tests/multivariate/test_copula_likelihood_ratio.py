@@ -340,3 +340,110 @@ def test_the_refusals_name_why_and_what_to_use():
             "theta", method="bootstrap", n_boot=10, random_state=0
         )
     assert np.isfinite(boot).all()
+
+
+def test_a_model_pickles_after_a_likelihood_ratio_bound(bivariate_normal):
+    import pickle
+
+    bounds = bivariate_normal.param_cb("rho", method="lr")
+    restored = pickle.loads(pickle.dumps(bivariate_normal))
+    np.testing.assert_array_equal(
+        restored.param_cb("rho", method="lr"), bounds
+    )
+
+
+@pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
+def test_joint_cdf_of_independent_exponentials(exponential_pairs, bound):
+    # F = (1 - exp(-l1 x1)) (1 - exp(-l2 x2)); for a given F, l2 follows
+    # from l1, and the profile is the maximum over l1 alone.
+    from scipy.optimize import minimize_scalar
+
+    x, c = exponential_pairs
+    model = mv.Independence.fit(
+        x, c=c, margins=[sp.Exponential, sp.Exponential]
+    )
+    r = (c == 0).sum(axis=0).astype(float)
+    T = x.sum(axis=0)
+    x1, x2 = 2.0, 1.0
+
+    def ll(l1, l2):
+        return r[0] * np.log(l1) - l1 * T[0] + r[1] * np.log(l2) - l2 * T[1]
+
+    l_hat = r / T
+    F_hat = (1 - np.exp(-l_hat[0] * x1)) * (1 - np.exp(-l_hat[1] * x2))
+
+    def profile(F):
+        def neg(log_l1):
+            g1 = -np.expm1(-np.exp(log_l1) * x1)
+            l2 = -np.log1p(-F / g1) / x2
+            return -ll(np.exp(log_l1), l2)
+
+        low = np.log(-np.log1p(-F) / x1) + 1e-12
+        found = minimize_scalar(
+            neg,
+            bounds=(low, low + 12),
+            method="bounded",
+            options={"xatol": 1e-12},
+        )
+        return -found.fun
+
+    def deviance(F):
+        return 2 * (ll(*l_hat) - profile(F))
+
+    want = _roots(deviance, F_hat, 1e-9, 1 - 1e-9, 0.05, bound)
+    got = model.cb([x1, x2], on="ff", method="lr", bound=bound)
+    np.testing.assert_allclose(got, want, rtol=1e-6)
+
+
+def test_a_non_finite_point_is_missing_there_only(bivariate_normal):
+    x = np.array([[np.nan, 20.0], [10.0, 20.0]])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = bivariate_normal.cb(x, method="lr")
+    assert np.isnan(got[0]).all()
+    np.testing.assert_array_equal(
+        got[1], bivariate_normal.cb(x[1], method="lr")
+    )
+
+
+def test_three_series_profile_stays_among_correlation_matrices():
+    # Near-singular data in a small sample: the profile is of the
+    # family's own likelihood, infinite where the correlation matrix is
+    # not positive definite, so each end is a crossing inside (-1, 1).
+    rng = np.random.default_rng(3)
+    R = np.array([[1, 0.95, 0.9], [0.95, 1, 0.95], [0.9, 0.95, 1]])
+    z = rng.multivariate_normal(np.zeros(3), R, size=8) + 5
+    margins = [sp.Normal.fit(z[:, j]) for j in range(3)]
+    model = mv.Gaussian.fit(z, margins=margins)
+    for i, name in enumerate(model.parameter_names):
+        lo, hi = model.param_cb(name, method="lr")
+        assert -1 < lo < model.params[i] < hi < 1, (name, lo, hi)
+    # its joint sf, profiled on the margins' and the copula's parameters
+    sf = model.sf([[5.0, 5.0, 5.0]])
+    lo, hi = model.cb([[5.0, 5.0, 5.0]], method="lr")[0]
+    assert 0 < lo < sf[0] < hi < 1
+
+
+def test_a_rotated_measure_takes_the_parameter_s_ends_in_turn():
+    # Rotated by 90 degrees, tau falls as theta rises: the lower end of
+    # tau is the upper end of theta carried through.
+    margins = [
+        sp.Weibull.from_params([10, 2]),
+        sp.Weibull.from_params([20, 3]),
+    ]
+    rotated = mv.Clayton.rotated(90)
+    x = rotated.from_params([2.0], margins).random(80, random_state=1)
+    model = rotated.fit(x, margins=[sp.Weibull, sp.Weibull], how="MLE")
+    lo, hi = model.param_cb("theta", method="lr")
+    tau = model.kendall_tau_cb(method="lr")
+    np.testing.assert_allclose(
+        tau,
+        [model.copula.kendall_tau(hi), model.copula.kendall_tau(lo)],
+        rtol=1e-12,
+    )
+    # (one side at alpha is an end of the two-sided interval at 2 alpha)
+    np.testing.assert_allclose(
+        model.kendall_tau_cb(bound="lower", method="lr"),
+        model.kendall_tau_cb(alpha_ci=0.1, method="lr")[0],
+        rtol=1e-12,
+    )
