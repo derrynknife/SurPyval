@@ -120,8 +120,9 @@ LR_ALIASES = ("likelihood", "likelihood-ratio", "profile")
 #: bound that does not offer it says so, and names these.
 BCA_OFFERED = (
     "the bootstrap bounds of the parametric distributions (cb, "
-    "param_cb, quantile_cb, mrl_cb, rmst_cb) and of the parametric "
-    "regressions (cb, param_cb, quantile_cb, the mean, restricted-mean "
+    "cs_cb, param_cb, quantile_cb, mean_cb, mrl_cb, rmst_cb) and of the "
+    "parametric regressions (cb, param_cb, quantile_cb, the mean, "
+    "restricted-mean "
     "and window bounds, cb_tvc)"
 )
 

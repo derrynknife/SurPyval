@@ -736,6 +736,60 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             want,
         )
 
+    def rmsts(
+        self,
+        taus: npt.NDArray,
+        rows: npt.NDArray,
+        crit: float,
+        want: tuple[bool, bool],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+        """The likelihood-ratio bounds on the restricted mean to
+        ``taus[i]`` at each covariate row ``rows[i]`` (centred as the
+        searches' are): the extreme of ``_rmst_at``, the integral of
+        ``sf`` from 0 to ``tau``, over the region (Cox & Hinkley 1974,
+        section 9.3; Meeker & Escobar 1998, section 8.3 and Appendix B),
+        searched on the logit of ``rmst / tau``, the scale of the Wald
+        bound, on which it ranges over the whole line. Returned as
+        ``band`` returns its bounds."""
+        fitted = self.fitted
+
+        def psi_of(i: int, theta: npt.NDArray) -> float:
+            with ignoring_warnings():
+                m = float(
+                    fitted._rmst_at(taus[i : i + 1], rows[i : i + 1], theta)[0]
+                )
+            return float(np.log(m) - np.log(taus[i] - m))
+
+        def value_of(i: int) -> Callable[[Any], Any]:
+            return lambda v: taus[i] * expit(v)
+
+        n = rows.shape[0]
+        lower, upper = np.full(n, np.nan), np.full(n, np.nan)
+        failed: list[int] = []
+        unsettled: list[int] = []
+        free = self._free()
+        for i in range(n):
+            if not free:
+                lower[i] = upper[i] = value_of(i)(psi_of(i, self.params))
+                continue
+            # (one query a call: the scale's map back depends on tau)
+            lo, hi, bad, unsure = self._lr_band_rows(
+                np.array([i]),
+                np.array([0]),
+                psi_of,
+                lambda j: (float(taus[j]), rows[j].tobytes()),
+                "rmst",
+                free,
+                crit,
+                (_LN_TINY, -_LN_TINY),
+                value_of(i),
+                want,
+            )
+            lower[i], upper[i] = lo[0], hi[0]
+            failed += [i] if bad else []
+            unsettled += [i] if unsure else []
+        return lower, upper, failed, unsettled
+
 
 def _survival_scale(
     on: str, additive: bool
@@ -1291,6 +1345,56 @@ def mean_cb_lr(
         warnings.warn(
             "The likelihood-ratio bound on the mean could not be found at "
             f"the covariate rows {failed} (the constrained optimiser failed "
+            "from every start); nan is returned there. method='wald' gives "
+            "a bound in its place.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    if bound == "two-sided":
+        return np.column_stack([lower, upper])
+    return lower if bound == "lower" else upper
+
+
+def rmst_cb_lr(
+    model: Any,
+    taus: npt.NDArray,
+    rows: npt.NDArray,
+    alpha_ci: float,
+    bound: str,
+) -> npt.NDArray:
+    """``rmst_cb(method="lr")``: at each pair of horizon ``taus[i]`` and
+    covariate row ``rows[i]`` (as given), the extreme of the restricted
+    mean over the likelihood region (``RegressionLikelihoodRatio.rmsts``).
+    Where the restricted mean at the estimate is 0 (``tau = 0``) or
+    ``tau`` (no failure is possible before ``tau``), every model in the
+    region gives that value too, and the bound is it, as the Wald
+    bound's."""
+    search = lr_search(model, reported=False)
+    rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
+    rows_c = np.ascontiguousarray(rows_c)
+    alpha_ci, bound = signed_side(alpha_ci, bound)
+    want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
+    crit = critical_value(alpha_ci, bound)
+    with ignoring_warnings():
+        at = np.asarray(model._rmst_at(taus, rows_c, search.params), float)
+    lower = np.where(want[0], at, np.nan)
+    upper = np.where(want[1], at, np.nan)
+    inside = np.flatnonzero(np.isfinite(at) & (at > 0) & (at < taus))
+    failed: list[int] = []
+    unsettled: list[int] = []
+    if inside.size:
+        lo, hi, bad, unsure = search.rmsts(
+            taus[inside], rows_c[inside], crit, want
+        )
+        lower[inside], upper[inside] = lo, hi
+        failed = [int(inside[i]) for i in bad]
+        unsettled = [int(inside[i]) for i in unsure]
+    if unsettled:
+        warn_unsettled(f"on the restricted mean at positions {unsettled}")
+    if failed:
+        warnings.warn(
+            "The likelihood-ratio bound on the restricted mean could not be "
+            f"found at positions {failed} (the constrained optimiser failed "
             "from every start); nan is returned there. method='wald' gives "
             "a bound in its place.",
             RuntimeWarning,

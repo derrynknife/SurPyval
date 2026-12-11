@@ -2613,13 +2613,28 @@ def test_issue_1693_refusals_without_data_name_a_fix_that_works():
     weibayes = sp.weibayes([30.0, 49, 82], [1, 1, 1], beta=2)
     message = _refusal(lambda: weibayes.param_cb("alpha"))
     assert "weibayes model is itself the bound" in message
-    # A least-squares fit has no bounds even with its data: the fix is a
-    # maximum-likelihood fit, not saving the data.
+    # A least-squares fit restored without its data: its case bootstrap
+    # (#1699) needs them, so saving them is a fix, as fitting by maximum
+    # likelihood is; a model built from parameters has no data to save.
     mse = sp.Parametric.from_dict(sp.Weibull.fit(X, how="MSE").to_dict())
     for refused in (lambda: mse.param_cb("alpha"), lambda: mse.cb(100.0)):
         message = _refusal(refused)
         assert "by maximum likelihood, Weibull.fit(x)" in message
-        assert "to_dict(with_data=True)" not in message
+        assert "to_dict(with_data=True)" in message
+    saved = sp.Parametric.from_dict(
+        sp.Weibull.fit(X, how="MSE").to_dict(with_data=True)
+    )
+    assert np.all(
+        np.isfinite(
+            saved.param_cb(
+                "alpha", method="bootstrap", n_boot=5, random_state=0
+            )
+        )
+    )
+    built = sp.Weibull.from_params([100.0, 2.0])
+    assert "to_dict(with_data=True)" not in _refusal(
+        lambda: built.param_cb("alpha")
+    )
 
 
 def test_issue_1693_frailty_label_is_the_fitter_called():
