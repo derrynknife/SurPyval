@@ -329,6 +329,16 @@ class NonParametric(
             self._refuse_weighted_without_variance(name)
         check_bound_method(self, name, method, lr=_EL_NOT_BUILT)
 
+    def _check_mean_method(self, name: str, method: Any) -> str:
+        """The ``method`` check of ``mean_cb`` and ``rmst``: returns
+        ``'wald'`` or ``'lr'``, the empirical likelihood of the mean where
+        the estimate has it (:meth:`_mean_lr_unavailable`)."""
+        if canonical_bound_method(method, ("wald", "lr")) != "wald":
+            self._refuse_weighted_without_variance(name)
+        why = self._mean_lr_unavailable(name)
+        offered = ("wald",) if why else ("wald", "lr")
+        return check_bound_method(self, name, method, offered, lr=why)
+
     def _lr_unavailable(self) -> tuple[str, str] | None:
         """Why this estimate has no empirical-likelihood (``method='lr'``)
         bound, and what to use instead; None where it has one: a
@@ -391,6 +401,123 @@ class NonParametric(
             why = (why[0], "method='wald' (the default)")
         offered = ("wald",) if why else ("wald", "lr")
         return check_bound_method(self, name, method, offered, lr=why)
+
+    def _mean_lr_unavailable(self, name: str) -> tuple[str, str] | None:
+        """Why this estimate has no empirical-likelihood bound of its
+        (restricted) mean, and what to use instead; None where it has
+        one: a Kaplan-Meier estimate, unweighted, of right-censored data
+        with no truncation, that carries its data."""
+        why = self._lr_unavailable()
+        if why is not None:
+            return why[0], "method='wald' (the default)"
+        if self.model != "Kaplan-Meier":
+            use = "method='wald' (the default)"
+            if self.model != "Turnbull":
+                # (right-censored data, which a Kaplan-Meier fit takes)
+                use += f", or KaplanMeier.fit(...).{name}(method='lr')"
+            return (
+                "the empirical likelihood of a mean here is of the masses "
+                "of a distribution of right-censored data, whose maximum is "
+                f"the Kaplan-Meier estimate (Zhou, Theorem 1), not the "
+                f"{self.model}",
+                use,
+            )
+        data = getattr(self, "data", None)
+        if data is None or "x" not in data:
+            return (
+                "the empirical likelihood of a mean is computed from the "
+                "data, which this model does not carry",
+                "method='wald' (the default), or refit the model",
+            )
+        t = data.get("t")
+        if t is not None:
+            t = np.asarray(t, dtype=float)
+            if np.any(t[..., 0] > 0) or np.any(np.isfinite(t[..., 1])):
+                return (
+                    "the empirical likelihood of a mean here is for "
+                    "right-censored data, and these data are truncated",
+                    "method='wald' (the default)",
+                )
+        return None
+
+    def _mean_blocks(
+        self, tau: float
+    ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+        """The data as the empirical likelihood of the restricted mean to
+        ``tau`` reads them (:func:`_empirical_likelihood.mean_bounds`):
+        each event time's ``min(t, tau)``, its events, and the units
+        censored at it or after it before the next event time (at a time
+        with both, the events first). Units censored before the first
+        event are left out: every distribution gives them survival 1.
+        Units censored after the last event are the mass past it, a time
+        of its own at ``tau`` (a ``tau`` past the data is refused while
+        such units remain, as ``mean`` refuses it)."""
+        x = np.ravel(np.asarray(self.data["x"], dtype=float))
+        c = np.ravel(np.asarray(self.data["c"]))
+        n = np.ravel(np.asarray(self.data["n"], dtype=float))
+        times = np.unique(x)
+        events = np.bincount(
+            np.searchsorted(times, x[c == 0]),
+            weights=n[c == 0],
+            minlength=times.size,
+        )
+        censored = np.bincount(
+            np.searchsorted(times, x[c == 1]),
+            weights=n[c == 1],
+            minlength=times.size,
+        )
+        g: list[float] = []
+        d: list[float] = []
+        after: list[float] = []
+        for time, e, k in zip(times, events, censored):
+            if e > 0:
+                g.append(min(float(time), tau))
+                d.append(float(e))
+                after.append(0.0)
+            if k > 0 and g:
+                after[-1] += float(k)
+        if after and after[-1] > 0:
+            g.append(float(tau))
+            d.append(after[-1])
+            after[-1] = 0.0
+            after.append(0.0)
+        return np.array(g), np.array(d), np.array(after)
+
+    def _rmst_lr(self, tau: float, alpha_ci: float) -> tuple[float, float]:
+        """The empirical-likelihood interval of the restricted mean to
+        ``tau`` (:func:`_empirical_likelihood.mean_bounds`), warning
+        where a bound is the end of the values the data can give."""
+        import warnings
+
+        from scipy.stats import chi2
+
+        from surpyval.utils.warnings import caller_stacklevel
+
+        from . import _empirical_likelihood as el
+
+        g, d, after = self._mean_blocks(tau)
+        if g.size == 0:
+            # No event: every unit outlives tau's horizon in every
+            # distribution the data allow, so the restricted mean is tau.
+            return float(tau), float(tau)
+        lower, upper, edges = el.mean_bounds(
+            g, d, after, chi2.isf(alpha_ci, 1)
+        )
+        if edges:
+            warnings.warn(
+                "The empirical-likelihood bound of the restricted mean to "
+                f"tau = {tau:g} reached the {' and '.join(edges)} end of "
+                "the values the data can give (the least and greatest "
+                f"min(t, tau) at an event time, {np.min(g):g} and "
+                f"{np.max(g):g}), to the float's precision, with the "
+                "statistic still below the critical value "
+                f"{chi2.isf(alpha_ci, 1):.4g} where it could be computed: "
+                "that end is the bound. Use a larger alpha_ci, or "
+                "method='wald'.",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        return lower, upper
 
     def _check_cb_method(self, method: Any, on: str) -> str:
         """The ``method`` check of ``cb``: returns ``'wald'`` or ``'lr'``.
@@ -2000,13 +2127,33 @@ class NonParametric(
         alpha_ci : scalar, optional
             The level of significance at which the interval will be
             computed. Defaults to 0.05.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (the empirical-likelihood bound of the mean, Owen 2001,
-            Chapter 6, is not built) and ``'bootstrap'`` (a bootstrap is not
-            built for it) are refused, with a ``ValueError`` that says what to
-            use instead.
+        method : ('wald', 'lr'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the delta-method
+            (normal-approximation) interval described above. ``'lr'``, for a
+            Kaplan-Meier estimate of right-censored data with no truncation
+            or weights (fitted here, with its data), is the empirical
+            likelihood interval: the values :math:`\theta` of
+            :math:`\int_0^\infty \min(t, \tau)\, dF(t)` whose censored-data
+            empirical likelihood ratio :math:`-2 \log R(\theta)` is at most
+            the chi-squared (1) quantile. :math:`R(\theta)` is the
+            likelihood :math:`\prod dF(t_i)^{d_i} S(t_i)^{c_i}`, maximised
+            over the distributions on the event times whose restricted mean
+            is :math:`\theta`, over its maximum, the Kaplan-Meier (emplik's
+            ``el.cen.EM2``). Its chi-squared (1) limit is Zhou's Theorem 1
+            ("A Wilks theorem for the censored empirical likelihood of
+            several means", University of Kentucky technical note, undated,
+            ms.uky.edu/~mai/research/Note3.1.pdf), which assumes, as the
+            Wald interval does, that the Kaplan-Meier mean's asymptotic
+            variance is finite (Akritas' 2000 condition,
+            :math:`\int g^2 / (1 - G)\, dF < \infty`, with :math:`g(t) = t`
+            for the mean of a curve that reaches 0). Units
+            censored after the last event are the mass past it, at
+            :math:`g = \tau`, as emplik takes the largest observation to be
+            an event. Where the statistic stays below the critical value to
+            the end of the values the data can give, that end is the bound,
+            with a warning. Another estimate refuses ``'lr'``, and every
+            estimate refuses ``'bootstrap'`` (a bootstrap is not built for
+            it), with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -2022,13 +2169,13 @@ class NonParametric(
         >>> model.mean_cb(tau=6)
         array([3.36776153, 5.92390514])
         """
-        self._check_wald_method("mean_cb", method)
+        method = self._check_mean_method("mean_cb", method)
         check_alpha_ci(alpha_ci)
         if tau is None:
             # warned here, as mean() warns: rmst() names its horizon
             self._warn_restricted_default("mean_cb()")
             tau = float(np.max(self.x))
-        r = self.rmst(tau=tau, alpha_ci=alpha_ci)
+        r = self.rmst(tau=tau, alpha_ci=alpha_ci, method=method)
         return np.array([r["lower"], r["upper"]])
 
     def _rmst_variance(self, tau: float) -> float:
@@ -2117,13 +2264,33 @@ class NonParametric(
             is above zero, as ``mean`` refuses it.
         alpha_ci : scalar, optional
             Significance level for the interval (default 0.05).
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (the empirical-likelihood bound of the mean, Owen 2001,
-            Chapter 6, is not built) and ``'bootstrap'`` (a bootstrap is not
-            built for it) are refused, with a ``ValueError`` that says what to
-            use instead.
+        method : ('wald', 'lr'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the delta-method
+            (normal-approximation) interval described above. ``'lr'``, for a
+            Kaplan-Meier estimate of right-censored data with no truncation
+            or weights (fitted here, with its data), is the empirical
+            likelihood interval: the values :math:`\theta` of
+            :math:`\int_0^\infty \min(t, \tau)\, dF(t)` whose censored-data
+            empirical likelihood ratio :math:`-2 \log R(\theta)` is at most
+            the chi-squared (1) quantile. :math:`R(\theta)` is the
+            likelihood :math:`\prod dF(t_i)^{d_i} S(t_i)^{c_i}`, maximised
+            over the distributions on the event times whose restricted mean
+            is :math:`\theta`, over its maximum, the Kaplan-Meier (emplik's
+            ``el.cen.EM2``). Its chi-squared (1) limit is Zhou's Theorem 1
+            ("A Wilks theorem for the censored empirical likelihood of
+            several means", University of Kentucky technical note, undated,
+            ms.uky.edu/~mai/research/Note3.1.pdf), which assumes, as the
+            Wald interval does, that the Kaplan-Meier mean's asymptotic
+            variance is finite (Akritas' 2000 condition,
+            :math:`\int g^2 / (1 - G)\, dF < \infty`, with :math:`g(t) = t`
+            for the mean of a curve that reaches 0). Units
+            censored after the last event are the mass past it, at
+            :math:`g = \tau`, as emplik takes the largest observation to be
+            an event. Where the statistic stays below the critical value to
+            the end of the values the data can give, that end is the bound,
+            with a warning. Another estimate refuses ``'lr'``, and every
+            estimate refuses ``'bootstrap'`` (a bootstrap is not built for
+            it), with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -2143,7 +2310,7 @@ class NonParametric(
         --------
         surpyval.rmst_diff : compare the RMST of two groups.
         """
-        self._check_wald_method("rmst", method)
+        method = self._check_mean_method("rmst", method)
         check_alpha_ci(alpha_ci)
         from scipy.stats import norm
 
@@ -2151,12 +2318,16 @@ class NonParametric(
             tau = float(np.max(self.x))
         mu = self.mean(tau=tau)
         se = float(np.sqrt(self._rmst_variance(tau)))
-        z = norm.ppf(1 - alpha_ci / 2)
+        if method == "lr":
+            lower, upper = self._rmst_lr(float(tau), alpha_ci)
+        else:
+            z = norm.ppf(1 - alpha_ci / 2)
+            lower, upper = mu - z * se, mu + z * se
         return {
             "rmst": mu,
             "se": se,
-            "lower": mu - z * se,
-            "upper": mu + z * se,
+            "lower": lower,
+            "upper": upper,
             "tau": float(tau),
         }
 
