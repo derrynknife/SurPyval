@@ -1087,7 +1087,7 @@ class ParametricCompetingRisksRegression(
             cov = self.covariance()
         except ValueError:
             cov = None
-        return _bounds.product_region(
+        return _bounds.joint_region(
             list(self.covariance_names), np.concatenate(starts), parts, cov
         )
 

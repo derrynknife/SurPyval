@@ -350,6 +350,9 @@ class _ParametricMultiStateBase(SerialisableMixin):
     #: censored (the likelihood is then not a product of one factor per
     #: transition); ``None`` otherwise.
     _joint: Any = None
+    #: How each transition was fitted, for the bootstrap's refits; ``None``
+    #: for a model restored with ``from_dict``.
+    _fitters: list | None = None
 
     # -- fitting ------------------------------------------------------------
 
@@ -493,12 +496,21 @@ class _ParametricMultiStateBase(SerialisableMixin):
         est = value_all(self)
         span = np.ones(x_arr.size) if what == "P" else x_arr - start
         if method == "bootstrap":
+            p0 = self._p0(start, from_state)[self.transitions.index(state)]
+
+            def value_boot(m: Any) -> npt.NDArray:
+                if m is not None:
+                    return value_all(m)
+                # (no one moves: the state's share of the start, kept)
+                v = p0 * (np.ones(x_arr.size) if what == "P" else span)
+                return np.where(x_arr >= start, v, np.nan)
+
             return _bounds.bootstrap_bounds(
-                self, est, value_all, alpha_ci, bound, n_boot, random_state
+                self, est, value_boot, alpha_ci, bound, n_boot, random_state
             )
         rows = None
         if Z is not None and not _tvc.is_path(Z):
-            rows = self._rows(Z, x_arr.size)
+            rows = self._rows(Z, x_arr.size)  # type: ignore[attr-defined]
 
         def value_at(m: Any, j: int) -> float:
             f = getattr(m, name)

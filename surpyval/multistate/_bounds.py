@@ -37,7 +37,7 @@ import numpy.typing as npt
 
 from surpyval.univariate.competing_risks.parametric._bounds import (
     no_data_error,
-    product_region,
+    joint_region,
 )
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
@@ -60,6 +60,19 @@ def at_params(model: Any, values: npt.NDArray) -> Any:
     out.models = dict(
         zip(model.transitions.transitions, rebuild(model._models(), values))
     )
+    out._cache = {}
+    return out
+
+
+def at_models(model: Any, fitted: Any) -> Any:
+    """``model`` with a refit's transitions and their models (a
+    transition the refit left out, at its limit, is not among them): its
+    predictions from ``model``'s own start and starting distribution,
+    which the bounds take as known, as the Wald and likelihood-ratio
+    bounds do."""
+    out = copy.copy(model)
+    out.transitions = fitted.transitions
+    out.models = dict(fitted.models)
     out._cache = {}
     return out
 
@@ -145,7 +158,7 @@ def likelihood_region(model: Any) -> Any:
             )
         )
         starts.append(np.asarray(search.params, dtype=float))
-    return product_region(names, np.concatenate(starts), parts, cov)
+    return joint_region(names, np.concatenate(starts), parts, cov)
 
 
 def check_rows(model: Any) -> None:
@@ -207,7 +220,8 @@ def refit(model: Any, counts: npt.NDArray) -> Refit:
             )
         kept = [h for h in range(tm.n_transitions) if made[h]]
         if not kept:
-            raise NoFiniteMaximumError("the resample makes no move")
+            # (every hazard at its limit, 0: no one moves)
+            return Refit(None, "no finite maximum")
         # (the same states, so the rows' state codes stay as they are)
         sub = replace(
             sub,
@@ -240,10 +254,15 @@ def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
     if key is not None and key in kept:
         return kept[key]
     data = model._data
+    # (the subjects where they are named; without ``i`` each row stands
+    # for its ``n`` identical units, each drawn on its own)
+    units = (
+        np.unique(data.cluster, return_inverse=True)[1]
+        if data.ids_given
+        else None
+    )
     rs = Resampling(
-        np.asarray(data.n),
-        lambda r: refit(model, r.counts),
-        units=np.unique(data.cluster, return_inverse=True)[1],
+        np.asarray(data.n), lambda r: refit(model, r.counts), units=units
     )
     found = bootstrap_draws(rs, None, n_boot, random_state)
     if key is not None:
@@ -293,8 +312,10 @@ def bootstrap_bounds(
     n_boot: Any,
     random_state: Any,
 ) -> npt.NDArray:
-    """The percentile bound over the refits of ``value_of(m)`` (the values
-    at every point of a refitted model ``m``)."""
+    """The percentile bound over the refits of ``value_of(m)``: the values
+    at every point of ``model`` with a refit's transition models
+    (:func:`at_models`), or ``value_of(None)`` for a refit with no
+    transition (every hazard at 0)."""
     from surpyval._bootstrap import percentile_interval
 
     found = refits(model, n_boot, random_state)
@@ -305,5 +326,6 @@ def bootstrap_bounds(
     draws = np.empty((len(found.fits), est.size))
     with np.errstate(all="ignore"):
         for b, fit in enumerate(found.fits):
-            draws[b] = np.ravel(value_of(fit.model))
+            m = None if fit.model is None else at_models(model, fit.model)
+            draws[b] = np.ravel(value_of(m))
     return np.asarray(percentile_interval(draws, alpha_ci, bound, est))

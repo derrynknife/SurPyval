@@ -257,3 +257,125 @@ def test_where_the_probability_is_certain_the_bound_is_it(illness):
         [0.0], "healthy", s=0.0, from_state="healthy", method="lr"
     )
     np.testing.assert_array_equal(band, [[1.0, 1.0]])
+
+
+def _staggered(n=30, seed=7):
+    rng = np.random.default_rng(seed)
+    tl = np.round(rng.uniform(0, 2, n), 3)
+    x = np.round(tl + rng.exponential(4.0, n), 3)
+    cens = x > tl + 6.0
+    x = np.where(cens, tl + 6.0, x)
+    e = np.where(cens, None, "dead").astype(object)
+    return x, e, tl
+
+
+@pytest.mark.parametrize("clock", ["forward", "reset"])
+def test_bootstrap_reads_every_refit_from_the_fits_own_start(clock):
+    # Staggered entry: a resample without the earliest subject has no one
+    # under observation at the fit's start, but each refit's prediction is
+    # from the fit's own start and starting distribution (taken as known,
+    # as the Wald and likelihood-ratio bounds take them).
+    x, e, tl = _staggered()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricMultiState.fit(
+            x, e, ["alive"] * x.size, tl=tl, i=np.arange(x.size),
+            transitions=TWO, dist=Exponential, clock=clock,
+        )  # fmt: skip
+    t = np.array([3.0, 6.0])
+    band = model.cb(t, "alive", method="bootstrap", n_boot=40, random_state=1)
+    est = model.occupancy(t, "alive")
+    assert np.all((band[:, 0] <= est) & (est <= band[:, 1]))
+
+
+def test_without_ids_each_of_a_rows_n_is_a_unit():
+    # Six rows of ten identical units and the sixty rows written out are
+    # the same units, drawn one by one from the same stream: the same
+    # bootstrap.
+    x = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    e = np.array(["dead", "dead", None, "dead", "dead", None], dtype=object)
+    s = ["alive"] * 6
+    n = np.full(6, 10)
+    short = _fit(x, e, s, n=n, transitions=TWO)
+    long = _fit(
+        np.repeat(x, 10), np.repeat(e, 10), ["alive"] * 60, transitions=TWO
+    )
+    kw = dict(method="bootstrap", n_boot=30, random_state=2)
+    np.testing.assert_allclose(
+        short.cb([3.0], "alive", **kw), long.cb([3.0], "alive", **kw)
+    )
+
+
+def test_interval_censored_moves_profile_the_joint_likelihood():
+    # Two states, deaths found between visits: the likelihood is
+    # sum log(exp(-l xl) - exp(-l x)) - l * (censored times), written out
+    # here; the occupation exp(-l t) is monotone in the one rate, so each
+    # end of its bound is a rate whose deviance is the critical value.
+    from scipy.optimize import minimize_scalar
+
+    xl = np.array([0.0, 1.0, 2.0, 2.0, 3.0, 4.0, 4.0, 6.0, 0.0, 0.0])
+    xr = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 5.0, 9.0])
+    dead = np.array([1, 1, 1, 1, 1, 1, 1, 1, 0, 0], dtype=bool)
+    x = np.column_stack([np.where(dead, xl, xr), xr])
+    e = np.where(dead, "dead", None).astype(object)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricMultiState.fit(
+            x, e, ["alive"] * 10, transitions=TWO, dist=Exponential
+        )
+
+    def nll(rate):
+        inside = np.exp(-rate * xl[dead]) - np.exp(-rate * xr[dead])
+        return -np.sum(np.log(inside)) + rate * xr[~dead].sum()
+
+    best = minimize_scalar(nll, bounds=(1e-6, 5), method="bounded")
+    assert best.x == pytest.approx(float(model.params[0]), rel=1e-4)
+    t = 3.0
+    lo, hi = model.cb(t, "alive", method="lr")
+    for end in (lo, hi):
+        rate = -np.log(end) / t
+        assert 2 * (nll(rate) - best.fun) == pytest.approx(CRIT, abs=1e-3)
+
+
+def test_regression_occupancy_bound_is_where_the_deviance_is_crit():
+    # Two states, an exponential proportional-hazards death rate
+    # l exp(b z): occupation exp(-l exp(b z) t); the log-likelihood
+    # written out, maximised by SLSQP with the occupation held at each end.
+    from surpyval import ExponentialPH
+    from surpyval.multistate import ParametricMultiStateRegression
+
+    rng = np.random.default_rng(11)
+    z = rng.binomial(1, 0.5, 40).astype(float)
+    t_ev = rng.exponential(5.0, 40) * np.exp(-0.7 * z)
+    x = np.round(np.minimum(t_ev, 8.0), 4)
+    e = np.where(t_ev < 8.0, "dead", None).astype(object)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricMultiStateRegression.fit(
+            x, z[:, None], e, ["alive"] * 40, transitions=TWO,
+            model=ExponentialPH,
+        )  # fmt: skip
+    died = e == "dead"
+
+    def nll(v):
+        eta = v[0] + v[1] * z
+        return -np.sum(eta[died]) + np.sum(np.exp(eta) * x)
+
+    v_hat = np.array([np.log(model.params[0]), model.params[1]])
+    nll_hat = nll(v_hat)
+    assert nll_hat == pytest.approx(model.neg_ll(), rel=1e-8)
+    t, zq = 4.0, 1.0
+    lo, hi = model.cb(t, [zq], "alive", method="lr")
+
+    def occ(v):
+        return np.exp(-np.exp(v[0] + v[1] * zq) * t)
+
+    for end in (lo, hi):
+        res = minimize(
+            nll,
+            v_hat,
+            method="SLSQP",
+            constraints=[{"type": "eq", "fun": lambda v: occ(v) / end - 1}],
+            options={"ftol": 1e-13, "maxiter": 500},
+        )
+        assert 2 * (res.fun - nll_hat) == pytest.approx(CRIT, abs=1e-3)

@@ -185,7 +185,7 @@ def likelihood_region(model: ParametricCompetingRisks) -> LikelihoodRegion:
                 held_positions(m),
             )
         )
-    return product_region(names, model._estimates(), parts, cov)
+    return joint_region(names, model._estimates(), parts, cov)
 
 
 def _cause_neg_ll(m: Parametric) -> Any:
@@ -396,13 +396,17 @@ def lr_curve(
     return out if bound == "two-sided" else out[:, 0]
 
 
-def product_region(
+def joint_region(
     names: list, estimates: npt.NDArray, parts: list, cov: Any
 ) -> LikelihoodRegion:
-    """The ``LikelihoodRegion`` of a likelihood that factorises over the
-    causes: ``parts`` one ``(neg_ll, size, bounds, held)`` a cause, in
-    the order of ``names``, its negative log-likelihood a function of its
-    own ``size`` parameters, ``held`` their positions held fixed."""
+    """The joint ``LikelihoodRegion`` over every cause's (or transition's)
+    parameters at once, in the order of ``names``, of a likelihood that
+    factorises: its negative log-likelihood is the sum of the parts',
+    ``parts`` one ``(neg_ll, size, bounds, held)`` a cause, its negative
+    log-likelihood a function of its own ``size`` parameters, ``held``
+    their positions held fixed. A function profiled over it (a
+    cumulative incidence, an occupation probability) depends on every
+    cause's parameters, so the profile is over all of them jointly."""
     from surpyval.univariate.regression._likelihood_ratio import (
         LikelihoodRegion,
     )
