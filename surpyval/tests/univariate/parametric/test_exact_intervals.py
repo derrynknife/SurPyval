@@ -195,7 +195,7 @@ def test_df_offset_and_no_data_refuse():
     with pytest.raises(ValueError, match="offset.*Use method="):
         offset.param_cb("failure_rate", method="exact")
     bare = sp.Exponential.from_params([0.1])
-    with pytest.raises(ValueError, match="does not have.*Use a maximum"):
+    with pytest.raises(ValueError, match="no parameter covariance.*Fit it"):
         bare.param_cb("failure_rate", method="exact")
 
 
@@ -450,5 +450,7 @@ def test_refusals_name_an_alternative_that_works():
             )
         )
     )
-    with pytest.raises(ValueError, match="offers 'wald' and 'exact'"):
+    with pytest.raises(
+        ValueError, match="offers 'wald', 'exact', 'lr', 'bootstrap' and 'bca'"
+    ):
         HPP.fit(HX, i=HI, c=HC).cif_cb(2.0, method="no-such")

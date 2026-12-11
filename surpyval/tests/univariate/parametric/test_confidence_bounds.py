@@ -699,12 +699,17 @@ def test_param_cb_at_the_edge_of_an_interval_support():
     # ARI's fixture fit puts rho at exactly 1.0, the upper end of (0, 1):
     # param_cb('rho') raised ZeroDivisionError (the logit of 1), then gave
     # nan with a warning. Since #461 its interval runs from its one-sided
-    # profile-likelihood bound to the boundary.
+    # profile-likelihood bound to the boundary: method='lr'. The Wald
+    # bound there is nan with one warning naming method='lr' (#1634: on
+    # the edge the information gives no variance, Self and Liang 1987).
     model = fresh_conformance_fit("ARI")
-    two_sided = no_warnings(model.param_cb, "rho")
-    lower = no_warnings(model.param_cb, "rho", bound="lower")
+    two_sided = no_warnings(model.param_cb, "rho", method="lr")
+    lower = no_warnings(model.param_cb, "rho", bound="lower", method="lr")
     assert two_sided[1] == 1 and 0 < two_sided[0] < 1
     assert lower.shape == (1,) and two_sided[0] < lower[0] < 1
+    with pytest.warns(RuntimeWarning, match="'rho' is undefined.*'lr'") as rec:
+        wald = model.param_cb("rho")
+    assert np.all(np.isnan(wald)) and len(rec) == 1
 
 
 def test_parametric_param_cb_with_a_negative_variance_warns():

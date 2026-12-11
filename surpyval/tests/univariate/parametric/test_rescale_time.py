@@ -206,7 +206,9 @@ def test_without_data_the_covariance_comes_but_not_the_likelihood(plain):
     for criterion in (new.neg_ll, new.aic, new.bic):
         with pytest.raises(ValueError, match="No log-likelihood: .*rescale"):
             criterion()
-    with pytest.raises(ValueError, match="need the original data"):
+    with pytest.raises(
+        ValueError, match="restored from a dict saved without its data"
+    ):
         new.cb(T, method="lr")
 
 
