@@ -1546,7 +1546,6 @@ class CauseSpecificProportionalIntensity(
             ONE_SYSTEM_BCA,
         )
         from surpyval.recurrent.regression._bounds import one_system
-
         from surpyval.utils.model_data import event_data
 
         model = self.models[self.event_types[0]]
@@ -1597,20 +1596,25 @@ class CauseSpecificProportionalIntensity(
         if method == "lr":
             region, split = self._joint_region()
 
-            def total(t: np.ndarray, theta: np.ndarray) -> np.ndarray:
+            def total(
+                t: np.ndarray, theta: np.ndarray, z: np.ndarray
+            ) -> np.ndarray:
                 out = np.zeros(t.shape)
                 for cause, part in zip(self.event_types, split(theta)):
                     model = self.models[cause]
                     k = len(model.params)
                     out = out + getattr(model.dist, fname)(
                         t, *part[:k]
-                    ) * np.exp(Z @ part[k:])
+                    ) * np.exp(z @ part[k:])
                 return out
 
-            return _prm.lr_function_cb(
+            first = self.models[self.event_types[0]]
+            return _pi.lr_paired_cb(
                 self,
                 total,
                 x,
+                first._query_rows(x, Z),
+                np.size(first.coeffs),
                 alpha_ci,
                 bound,
                 zero=(
@@ -1893,12 +1897,15 @@ class CauseSpecificProportionalIntensity(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound. ``'wald'`` (the default) is
             the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+            ``'lr'``: the extreme over the likelihood-ratio region of the
+            parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
+            ``'bca'``: the percentile and BCa intervals over refits to
+            resamples of the systems (Efron and Tibshirani 1993, sections 13.3
+            and 14.3), set by ``n_boot`` and ``random_state``; refused for one
+            system.
 
         Examples
         --------
@@ -1947,9 +1954,11 @@ class CauseSpecificProportionalIntensity(
 
         ``method`` is the kind of bound. ``'wald'`` (the default, and the one
         offered) is the delta-method (normal-approximation) interval described
-        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
-        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
-        ``ValueError`` that says what to use instead.
+        above. ``'lr'``: the extreme over the likelihood-ratio region of the
+        parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
+        ``'bca'``: the percentile and BCa intervals over refits to resamples of
+        the systems (Efron and Tibshirani 1993, sections 13.3 and 14.3), set by
+        ``n_boot`` and ``random_state``; refused for one system.
 
         Examples
         --------
@@ -2081,12 +2090,15 @@ class CauseSpecificProportionalIntensity(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound. ``'wald'`` (the default) is
             the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+            ``'lr'``: the extreme over the likelihood-ratio region of the
+            parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
+            ``'bca'``: the percentile and BCa intervals over refits to
+            resamples of the systems (Efron and Tibshirani 1993, sections 13.3
+            and 14.3), set by ``n_boot`` and ``random_state``; refused for one
+            system.
 
         Examples
         --------
@@ -2133,9 +2145,11 @@ class CauseSpecificProportionalIntensity(
 
         ``method`` is the kind of bound. ``'wald'`` (the default, and the one
         offered) is the delta-method (normal-approximation) interval described
-        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
-        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
-        ``ValueError`` that says what to use instead.
+        above. ``'lr'``: the extreme over the likelihood-ratio region of the
+        parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
+        ``'bca'``: the percentile and BCa intervals over refits to resamples of
+        the systems (Efron and Tibshirani 1993, sections 13.3 and 14.3), set by
+        ``n_boot`` and ``random_state``; refused for one system.
 
         Examples
         --------

@@ -754,7 +754,6 @@ class ProportionalIntensityModel(
         """The ``"lr"``, ``"bootstrap"`` or ``"bca"`` bound(s) on the
         ``cif`` or the ``iif`` (``function``) at ``x`` for covariates
         ``Z``."""
-        from surpyval.recurrent.parametric import _bounds as _prm
 
         from . import _bounds
 
@@ -766,13 +765,17 @@ class ProportionalIntensityModel(
             k = len(self.params)
             baseline = getattr(self.dist, function)
 
-            def f(t: np.ndarray, theta: np.ndarray) -> np.ndarray:
-                return baseline(t, *theta[:k]) * np.exp(Z @ theta[k:])
+            def f(
+                t: np.ndarray, theta: np.ndarray, z: np.ndarray
+            ) -> np.ndarray:
+                return baseline(t, *theta[:k]) * np.exp(z @ theta[k:])
 
-            return _prm.lr_function_cb(
+            return _bounds.lr_paired_cb(
                 self,
                 f,
                 x,
+                self._query_rows(x, Z),
+                np.size(self.coeffs),
                 alpha_ci,
                 bound,
                 zero=(

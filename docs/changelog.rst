@@ -19,6 +19,17 @@ v0.33 (unreleased)
   One system refuses the bootstrap, saying why and to use ``"wald"`` or
   ``"lr"``. A ``ChangePoint`` with an estimated ``tau`` holds it, as its
   other bounds do.
+- Likelihood-ratio and bootstrap bounds on the recurrent regression and
+  cause-specific models (#1634, part 3). ``ProportionalIntensityModel``'s
+  (``ProportionalIntensityHPP``, ``ProportionalIntensityNHPP``)
+  ``param_cb``, ``cif_cb`` and ``iif_cb``, ``CauseSpecificNHPP``'s and
+  ``CauseSpecificProportionalIntensity``'s per-type ``cif_cb``, ``iif_cb``
+  (and ``mtbf_cb``) and their ``total_*`` bounds take ``method="lr"``
+  (over every type's parameters together for a total) and
+  ``"bootstrap"`` and ``"bca"`` (the systems resampled; a fit to
+  time-varying covariates by its start-stop rows; a cause-specific model
+  every type refitted to the same resamples). One system refuses the
+  bootstrap.
 - ``DegradationModel.cb`` and ``life_parameter_covariance`` call their
   delta-method bound ``method="wald"``; ``"analytic"``, its old name, is
   deprecated (a ``FutureWarning`` that names ``"wald"``; the bound is the

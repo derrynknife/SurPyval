@@ -34,6 +34,41 @@ def region(model: Any) -> Any:
     return _prm.lr_region(model, model._mle_values(), held)
 
 
+def lr_paired_cb(
+    model: Any,
+    g: Callable[[npt.NDArray, npt.NDArray, npt.NDArray], npt.NDArray],
+    x: npt.NDArray,
+    Z: npt.NDArray,
+    p: int,
+    alpha_ci: float,
+    bound: str,
+    zero: Callable[[float], bool],
+    region: Any,
+) -> npt.NDArray:
+    """The likelihood-ratio bound(s) on ``g(t, theta, z)`` at each time of
+    ``x`` with its own row of ``Z`` (one row is every time's), one search
+    per time, as the predictions pair them."""
+    from surpyval.utils.shapes import covariate_rows
+
+    rows = np.broadcast_to(
+        covariate_rows(np.asarray(Z, dtype=float), p), (x.size, p)
+    )
+    return np.concatenate(
+        [
+            _prm.lr_function_cb(
+                model,
+                lambda t, theta, z=z: g(t, theta, z),
+                x[j : j + 1],
+                alpha_ci,
+                bound,
+                zero=zero,
+                region=region,
+            )
+            for j, z in enumerate(rows)
+        ]
+    )
+
+
 def systems(model: Any) -> npt.NDArray:
     """Each row's system (of the fit's data, or of its start-stop rows
     for a fit to time-varying covariates), coded 0 to K - 1."""

@@ -909,15 +909,17 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald', 'exact'), str, optional
+        method : {'wald', 'lr', 'bootstrap', 'bca', 'exact'}, optional
             The kind of bound. ``'wald'`` (the default) is the
             delta-method (normal-approximation) interval described above.
             ``'exact'``, for an ``HPP`` cause, is ``x`` times the exact
             (Garwood or chi-square) interval of its rate, as the cause's
-            own model's ``cif_cb``; it needs the data. ``'lr'`` (a
-            likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused,
-            with a ``ValueError`` that says what to use instead.
+            own model's ``cif_cb``; it needs the data. ``'lr'``: the extreme
+            over the likelihood-ratio region of the parameters (Cox and Hinkley
+            1974, section 9.3). ``'bootstrap'`` and ``'bca'``: the percentile
+            and BCa intervals over refits to resamples of the systems (Efron
+            and Tibshirani 1993, sections 13.3 and 14.3), set by ``n_boot`` and
+            ``random_state``; refused for one system.
 
         Returns
         -------
@@ -1307,12 +1309,15 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound. ``'wald'`` (the default) is
             the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+            ``'lr'``: the extreme over the likelihood-ratio region of the
+            parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
+            ``'bca'``: the percentile and BCa intervals over refits to
+            resamples of the systems (Efron and Tibshirani 1993, sections 13.3
+            and 14.3), set by ``n_boot`` and ``random_state``; refused for one
+            system.
 
         Returns
         -------
@@ -1375,12 +1380,15 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound. ``'wald'`` (the default) is
             the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+            ``'lr'``: the extreme over the likelihood-ratio region of the
+            parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
+            ``'bca'``: the percentile and BCa intervals over refits to
+            resamples of the systems (Efron and Tibshirani 1993, sections 13.3
+            and 14.3), set by ``n_boot`` and ``random_state``; refused for one
+            system.
 
         Returns
         -------
@@ -1439,12 +1447,15 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound. ``'wald'`` (the default) is
             the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+            ``'lr'``: the extreme over the likelihood-ratio region of the
+            parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
+            ``'bca'``: the percentile and BCa intervals over refits to
+            resamples of the systems (Efron and Tibshirani 1993, sections 13.3
+            and 14.3), set by ``n_boot`` and ``random_state``; refused for one
+            system.
 
         Returns
         -------
