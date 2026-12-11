@@ -89,6 +89,7 @@ from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
+    BCA_OFFERED,
     BOUNDS,
     check_alpha_ci,
     check_bound_method,
@@ -1305,8 +1306,8 @@ class ParametricCompetingRisks(
           every cause's parameters whose deviance from the maximum is
           within the chi-squared critical value (the univariate fits'
           ``z ** 2``; with one cause, the univariate fit's bound), and
-          ``"bootstrap"`` the bias-corrected percentile interval over
-          ``n_boot`` case-bootstrap refits: the units resampled with
+          ``"bootstrap"`` the percentile interval over ``n_boot``
+          case-bootstrap refits: the units resampled with
           replacement, each with its window, cause and entry, and the
           causes fitted together again. A resample with no failure of
           some cause is left out, with a warning counting such
@@ -1342,9 +1343,9 @@ class ParametricCompetingRisks(
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``.
         random_state : int or numpy Generator, optional
-            The seed of the bootstrap's simulations (or resamples, for a
-            joint fit, whose refits are kept on the model for each
-            ``n_boot`` and integer seed and reused at other times).
+            The seed of the bootstrap's resamples (for a joint fit, its
+            refits are kept on the model for each ``n_boot`` and integer
+            seed and reused at other times).
 
         Returns
         -------
@@ -1397,7 +1398,18 @@ class ParametricCompetingRisks(
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
-        method = check_bound_method(self, "cb", method, _CB_METHODS)
+        method = check_bound_method(
+            self,
+            "cb",
+            method,
+            _CB_METHODS,
+            bca=(
+                f"method='bca' is offered by {BCA_OFFERED}",
+                "method='wald' (the default), or method='bootstrap' for one "
+                "cause's net sf, ff or Hf (cb(x, event=k, on='sf', "
+                "method='bootstrap'))",
+            ),
+        )
         if event is not None:
             self._check_event(event)
         on = {"R": "sf", "F": "ff"}.get(on, on)
@@ -1559,10 +1571,10 @@ class ParametricCompetingRisks(
         n_boot: Any,
         random_state: Any,
     ) -> npt.NDArray:
-        """The bias-corrected percentile bound on cause ``event``'s
-        cumulative hazard at each ``t`` over the case-bootstrap refits
-        of the joint fit (:meth:`_joint_bootstrap`)."""
-        from surpyval.univariate.regression._bootstrap import bca_bounds
+        """The percentile bound on cause ``event``'s cumulative hazard at
+        each ``t`` over the case-bootstrap refits of the joint fit
+        (:meth:`_joint_bootstrap`)."""
+        from surpyval._bootstrap import percentile_interval
 
         refits = self._joint_bootstrap(n_boot, random_state)
         model = self.models[event]
@@ -1575,7 +1587,7 @@ class ParametricCompetingRisks(
             for b, theta in enumerate(refits):
                 rebuilt = _rebuild_cause(event, model, theta[start:stop], None)
                 draws[b] = np.asarray(rebuilt.Hf(t), dtype=float)
-        return bca_bounds(draws, est, np.zeros(t.size), alpha_ci, side)
+        return percentile_interval(draws, alpha_ci, side, est)
 
     def _joint_bootstrap(self, n_boot: Any, random_state: Any) -> list:
         """The joint fit's parameters refitted to ``n_boot`` case-bootstrap

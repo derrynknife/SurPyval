@@ -289,7 +289,8 @@ Uncertainty
     likelihood ratio and a few by bootstrap, in
     ``test_coverage_plain_families.py``, which lists what it leaves out;
     the Gamma's and LogNormal's by all three, the bootstrap on all but
-    interval-censored data (which it refuses), in
+    interval-censored data (which the parametric bootstrap it was written
+    for refused; the case bootstrap that replaced it takes them), in
     ``test_coverage_gamma_lognormal.py``;
     the likelihood-ratio bounds of offset, limited-failure and
     zero-inflated models, with ``lfp_p`` on its edge),

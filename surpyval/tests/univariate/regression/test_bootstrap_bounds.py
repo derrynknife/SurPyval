@@ -1,15 +1,14 @@
-"""Parametric bootstrap bounds of the parametric regression models (#617).
+"""Bootstrap bounds of the parametric regression models (#617, #1630).
 
 ``cb``, ``param_cb``, ``quantile_cb`` and ``cb_tvc`` take
-``method="bootstrap"``: each resample simulates every unit from the
-fitted model at its own covariates (and within its truncation window),
-censors it as the unit was censored, and refits; the bounds are the BCa
-intervals of the refits. The tests check what is resampled (the design
-kept, the censoring), the BCa interval and its acceleration, the refits
-shared
-between calls and dropped on pickling, and how failed refits are counted.
-The coverage on #583's accelerated life test is in
-``calibration/test_coverage_regression.py``.
+``method="bootstrap"`` and ``method="bca"``: the case bootstrap, the
+units drawn with replacement, each with its covariates, time, censoring
+and truncation window, and the model refitted to each resample; the
+percentile interval of the refits, or the BCa interval with the
+jackknife's acceleration on the same units. The tests check what is
+resampled, the two intervals, the refits shared between calls and dropped
+on pickling, and how failed refits are counted. The coverage on #583's
+accelerated life test is in ``calibration/test_coverage_regression.py``.
 """
 
 import copy
@@ -18,13 +17,18 @@ import warnings
 
 import numpy as np
 import pytest
-from scipy.stats import norm, skew
+from scipy.stats import norm
 
 import surpyval as sp
 from surpyval import CovariatePath, WeibullAFT, WeibullPH
+from surpyval._bootstrap import (
+    bca_interval,
+    jackknife_acceleration,
+    jackknife_draws,
+    percentile_interval,
+)
 from surpyval.tests._helpers import quietly
 from surpyval.univariate.regression import _bootstrap
-from surpyval.utils.linalg import numerical_gradient
 
 BOOT = {"method": "bootstrap", "n_boot": 40, "random_state": 3}
 
@@ -83,27 +87,18 @@ def _bca(draws, est, a, alpha_ci=0.05):
     return np.quantile(draws, levels, method="weibull")
 
 
-def _least_favourable_skewness(model, fits, grad):
-    """A sixth of the skewness of grad' cov S over the resamples' scores."""
-    L = fits.scores @ (model.covariance() @ grad)
-    return skew(L) / 6
-
-
-def test_617_cb_is_the_bca_interval_of_the_refits(ph):
+def test_1630_cb_is_the_percentile_interval_of_the_refits(ph):
     x = np.array([2.0, 5.0, 10.0, 20.0])
     z = np.array([1, 0.3])
     sf = ph.cb(x, z, **BOOT)
     fits = ph._bootstrap_refits[(40, 3)]
-    assert fits.params.shape == fits.scores.shape == (40, len(ph.params))
-    H = np.array([ph.model.Hf(x, z, *p) for p in fits.params])
+    assert fits.params.shape == (40, len(ph.params))
+    H = np.array(
+        [ph.model.Hf(x, z, *p) for p in fits.params]
+    )  # (no centring: these covariates are the model's own)
     H_hat = ph.Hf(x, z)
-    for j in range(x.size):
-        grad = numerical_gradient(
-            lambda p: ph.model.Hf(x[j], z, *p), np.asarray(ph.params)
-        )
-        a = _least_favourable_skewness(ph, fits, grad)
-        lo, hi = _bca(H[:, j], H_hat[j], a)
-        np.testing.assert_allclose(sf[j], np.exp([-hi, -lo]), rtol=1e-6)
+    expected = percentile_interval(H, 0.05, "two-sided", H_hat)
+    np.testing.assert_allclose(sf, np.exp(-expected[:, ::-1]), rtol=1e-6)
     # sf, ff and Hf are one interval
     ff = ph.cb(x, z, on="ff", **BOOT)
     Hf = ph.cb(x, z, on="Hf", **BOOT)
@@ -119,13 +114,30 @@ def test_617_cb_is_the_bca_interval_of_the_refits(ph):
     assert np.all((hf[:, 0] >= h.min(0)) & (hf[:, 1] <= h.max(0)))
 
 
+def test_1630_bca_is_efrons_with_the_jackknife_on_the_units(ph):
+    kw = {**BOOT, "method": "bca"}
+    fits = _bootstrap.refits(ph, 40, 3)
+    rs = _bootstrap.resampling(ph)
+    jack, weights = jackknife_draws(rs, lambda f: f.params)
+    # one leave-one-out refit per distinct row, weighted by its count
+    assert jack.shape == (len(np.asarray(ph.data.n)), len(ph.params))
+    a = jackknife_acceleration(jack, weights)
+    for i, name in enumerate(ph.parameter_names):
+        np.testing.assert_allclose(
+            ph.param_cb(name, **kw),
+            bca_interval(fits.params[:, i], ph.params[i], a[i], 0.05),
+            rtol=1e-9,
+        )
+        lo, hi = _bca(fits.params[:, i], ph.params[i], a[i])
+        np.testing.assert_allclose(ph.param_cb(name, **kw), [lo, hi])
+
+
 def test_617_param_cb_and_quantile_cb_bootstrap(ph):
     fits = _bootstrap.refits(ph, 40, 3)
     for i, name in enumerate(ph.parameter_names):
-        a = _least_favourable_skewness(ph, fits, np.eye(len(ph.params))[i])
         np.testing.assert_allclose(
             ph.param_cb(name, **BOOT),
-            _bca(fits.params[:, i], ph.params[i], a),
+            np.quantile(fits.params[:, i], [0.025, 0.975], method="weibull"),
             rtol=1e-9,
         )
     upper = ph.param_cb("coef_0", bound="upper", **BOOT)
@@ -146,9 +158,7 @@ def test_617_param_cb_and_quantile_cb_bootstrap(ph):
 def test_617_with_no_skew_or_bias_bca_is_the_percentile_interval():
     draws = np.concatenate([np.arange(1.0, 51.0), -np.arange(1.0, 51.0)])
     np.testing.assert_allclose(
-        _bootstrap.bca_bounds(
-            draws[:, None], np.array([0.0]), 0.0, 0.1, "two-sided"
-        )[0],
+        bca_interval(draws[:, None], np.array([0.0]), 0.0, 0.1)[0],
         np.quantile(draws, [0.05, 0.95], method="weibull"),
         rtol=1e-12,
     )
@@ -160,17 +170,13 @@ def test_bca_bounds_read_each_level_where_the_draws_put_it():
     # 0.05 and 0.95 exactly. The (n - 1) p rule read 0.0545 and 0.9455.
     draws = np.arange(1.0, 200.0) / 200.0
     np.testing.assert_allclose(
-        _bootstrap.bca_bounds(
-            draws[:, None], np.array([0.5]), 0.0, 0.1, "two-sided"
-        )[0],
+        bca_interval(draws[:, None], np.array([0.5]), 0.0, 0.1)[0],
         [0.05, 0.95],
         rtol=1e-12,
     )
     # Beyond the first and last draws, the end draws.
     np.testing.assert_allclose(
-        _bootstrap.bca_bounds(
-            draws[:, None], np.array([0.5]), 0.0, 0.002, "two-sided"
-        )[0],
+        bca_interval(draws[:, None], np.array([0.5]), 0.0, 0.002)[0],
         [draws[0], draws[-1]],
     )
 
@@ -184,27 +190,29 @@ def test_bca_bounds_are_not_pulled_inward_at_200_draws():
     # coverage lost at every sample size.
     rng = np.random.default_rng(20261112)
     draws = rng.uniform(size=(200, 4000))
-    cb = _bootstrap.bca_bounds(
-        draws, np.median(draws, axis=0), np.zeros(4000), 0.05, "two-sided"
-    )
+    cb = bca_interval(draws, np.median(draws, axis=0), np.zeros(4000), 0.05)
     # Monte Carlo standard error of each mean: about 0.0002
     np.testing.assert_allclose(cb.mean(axis=0), [0.025, 0.975], atol=0.001)
 
 
-def test_617_the_acceleration_is_efrons_for_an_exponential_scale():
-    # With the shape held at 1 and a group indicator, alpha is the scale
-    # of an exponential estimated from the n0 units of group 0 alone; the
-    # skewness of its score is 2 / sqrt(n0), so a = 1 / (3 sqrt(n0)) (Efron
-    # 1987, the exponential/gamma example).
+def test_1630_the_jackknife_acceleration_of_an_exponential_scale():
+    # With the shape held at 1 and a group indicator, alpha is the mean of
+    # the n0 = 20 units of group 0 alone. Leaving unit i out moves it by
+    # (x_i - xbar) / (n0 - 1), and leaving a group-1 unit out not at all,
+    # so the jackknife's acceleration is the closed form
+    # sum (x - xbar)^3 / (6 (sum (x - xbar)^2)^(3/2)) over group 0
+    # (Efron & Tibshirani 1993, eq. 14.15).
     rng = np.random.default_rng(5)
     Z = np.repeat([0.0, 1.0], 20)
     x = 10 * rng.exponential(size=40) * np.exp(-0.5 * Z)
     model = quietly(WeibullPH.fit, x, Z, fixed={"beta": 1.0})
-    fits = _bootstrap.refits(model, 800, 0)
-    grad = np.zeros((1, 3))
-    grad[0, 0] = 1.0
-    a = _bootstrap.acceleration(model, fits, grad)[0]
-    assert abs(a - 1 / (3 * np.sqrt(20))) < 0.05, a
+    jack, weights = jackknife_draws(
+        _bootstrap.resampling(model), lambda f: [f.params[0]]
+    )
+    d = x[:20] - x[:20].mean()
+    closed = np.sum(d**3) / (6 * np.sum(d**2) ** 1.5)
+    a = jackknife_acceleration(jack, weights)[0]
+    np.testing.assert_allclose(a, closed, rtol=1e-3)
 
 
 def test_617_the_calls_share_the_refits_per_seed(ph, monkeypatch):
@@ -248,22 +256,22 @@ def test_617_the_seed_rule():
     np.testing.assert_array_equal(d, e)
 
 
-def test_617_resamples_keep_the_design_and_the_censoring(ph, monkeypatch):
-    model = quietly(WeibullPH.fit, *_ph_data()[:1], _ph_data()[2], c=None)
+def test_1630_resamples_are_the_rows_as_they_are(ph, monkeypatch):
+    # The units drawn with replacement: each refit gets rows of the data
+    # (time, censoring and covariates together), with counts that sum to
+    # the units; a row of n = 2 is two units.
     x, c, Z = _ph_data()
-    # Type I: every unit still running at 12 is censored there
     x1, c1 = np.minimum(x, 12.0), (x > 12.0).astype(int)
     model = quietly(WeibullPH.fit, x1, Z, c=c1, n=np.full(len(x), 2))
     calls = _recording(monkeypatch, model)
     model.cb(5.0, [1, 0.0], method="bootstrap", n_boot=20, random_state=0)
-    # (the model keeps its rows in the order the fit ran them, #728)
-    rows = np.asarray(model.data.Z)
-    np.testing.assert_array_equal(rows[np.lexsort(rows.T)], Z[np.lexsort(Z.T)])
+    data = np.column_stack(
+        [np.asarray(model.data.x), np.asarray(model.data.c), model.data.Z]
+    )
     for xs, Zs, kwargs in calls:
-        # each row of n = 2 is two units, at the row's covariates
-        np.testing.assert_array_equal(Zs, np.repeat(rows, 2, axis=0))
-        cs = kwargs["c"]
-        assert np.all(xs[cs == 1] == 12.0) and np.all(xs[cs == 0] <= 12.0)
+        rows = np.column_stack([xs, kwargs["c"], Zs])
+        assert all(any(np.all(r == d) for d in data) for r in rows)
+        assert np.sum(kwargs["n"]) == 2 * len(x)
         np.testing.assert_allclose(kwargs["init"], model.params)
         assert kwargs["t"] is None
 
@@ -362,17 +370,20 @@ def test_617_truncated_resamples_stay_in_their_windows(monkeypatch):
     windows = np.asarray(model.data.t)
     np.testing.assert_array_equal(np.sort(windows[:, 0]), np.sort(tl))
     for xs, _, kwargs in calls:
-        np.testing.assert_array_equal(kwargs["t"], windows)
-        assert np.all(xs > windows[:, 0])
+        # each drawn unit keeps its own window
+        assert all(any(np.all(w == r) for r in windows) for w in kwargs["t"])
+        assert np.all(xs > kwargs["t"][:, 0])
 
 
 def test_617_refuses_what_it_cannot_resample(ph):
     x, c, Z = _ph_data()
     c2 = c.copy()
     c2[:3] = -1
+    # left-censored rows are resampled as they are (#1630)
     left = quietly(WeibullPH.fit, x, Z, c=c2)
-    with pytest.raises(ValueError, match="left- or interval-censored"):
-        left.cb(5.0, [1, 0.0], method="bootstrap", n_boot=5)
+    assert np.isfinite(
+        quietly(left.cb, 5.0, [1, 0.0], method="bootstrap", n_boot=5)
+    ).all()
     restored = type(ph).from_dict(ph.to_dict())
     with pytest.raises(ValueError, match="does not keep"):
         restored.cb(5.0, [1, 0.0], method="bootstrap", n_boot=5)
@@ -406,10 +417,11 @@ def test_617_refits_without_a_maximum_are_kept_counted_and_warned():
             "coef_0", method="bootstrap", n_boot=40, random_state=0
         )
     fits = model._bootstrap_refits[(40, 0)]
-    assert fits.no_maximum > 0.02 * 40 and fits.params.shape[0] == 40
+    no_maximum = fits.draws.no_maximum
+    assert no_maximum > 0.02 * 40 and fits.params.shape[0] == 40
     msgs = [str(w.message) for w in caught]
     assert len(msgs) == 1, msgs
-    assert f"{fits.no_maximum} with no finite maximum" in msgs[0]
+    assert f"{no_maximum} with no finite maximum" in msgs[0]
     assert caught[0].filename == __file__
     assert lo < model.params[2] < hi
 

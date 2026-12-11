@@ -144,10 +144,10 @@ LR_WHY = (
     "not chi-squared"
 )
 BOOT_WHY = (
-    "the parametric bootstrap simulates data from the model without the "
-    "sampling design the weights describe, and the case bootstrap (which "
-    "resamples the units with their weights) is built only for cb, "
-    "param_cb, quantile_cb and mrl_cb"
+    "the case bootstrap, which resamples the units with their weights, is "
+    "built only for the bounds that offer method='bootstrap' (a parametric "
+    "distribution's cb, param_cb, quantile_cb, mrl_cb and rmst_cb, and a "
+    "parametric regression's), and this bound has none"
 )
 
 

@@ -5067,7 +5067,7 @@ _REGRESSION_LR_X = {
 _NO_WALD = {"Uniform"}
 
 
-#: The univariate cases whose parametric bootstrap is swept (#286), at
+#: The univariate cases whose bootstrap is swept (#286), at
 #: these times: the limited-failure and zero-inflated fits of two
 #: families. The calls with one ``n_boot`` and seed share one set of
 #: refits.
@@ -6482,7 +6482,7 @@ def _bounds(case):
                 label="cs_cb[lr]",
                 **lr,
             ),
-            # The parametric bootstrap (#617): the calls with the same
+            # The bootstrap (#617, #1630): the calls with the same
             # n_boot and seed share one set of refits.
             Bound(
                 "cb",

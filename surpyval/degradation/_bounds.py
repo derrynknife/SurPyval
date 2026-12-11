@@ -630,7 +630,8 @@ def bootstrap_cb(
     Refits whose life fit has no finite maximum are kept at the estimate
     they reached and counted, and resamples whose life fit has no
     maximum at all are left out and counted, in one warning
-    (``warn_bootstrap_refits``), as the parametric bootstrap does.
+    (``warn_bootstrap_refits``), as the distributions' bootstrap bounds
+    do.
     """
     from surpyval.univariate.parametric.parametric import Parametric
     from surpyval.utils.refits import DEGRADATION_REFIT

@@ -27,6 +27,7 @@ from surpyval.utils.shapes import (
     keeps_query_shape,
 )
 from surpyval.utils.validation import (
+    BCA_OFFERED,
     canonical_bound_method,
     check_alpha_ci,
     no_covariance_error,
@@ -1440,9 +1441,11 @@ class SemiParametricRegressionModel(
             raise ValueError(
                 "The Cox model's predicted curves have Wald bounds only "
                 "(method='wald'): the baseline has no likelihood for a "
-                "likelihood-ratio bound and no bootstrap is built; refit "
-                "the model to resampled rows for one. Got "
-                "method={!r}.".format(asked)
+                "likelihood-ratio bound and no bootstrap is built (BCa, "
+                "method='bca', is offered by {}); refit the model to "
+                "resampled rows for one. Got method={!r}.".format(
+                    BCA_OFFERED, asked
+                )
             )
         check_alpha_ci(alpha_ci)
         # A missing stratum label predicts nan, as sf does: the bounds of
