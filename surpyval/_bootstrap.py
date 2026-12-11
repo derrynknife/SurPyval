@@ -560,8 +560,10 @@ def jackknife_acceleration(
     leave-one-out estimate a row, each standing for ``weights`` units),
     by the jackknife (Efron & Tibshirani 1993, eq. 14.15):
     ``sum w d^3 / (6 (sum w d^2)^(3/2))``, ``d`` the weighted mean of the
-    estimates less each. 0 where it is not defined: fewer than 3
-    estimates, or none of them apart (no spread).
+    estimates less each. With :func:`jackknife_fits`' weights (each row
+    of count ``n`` one leave-one-unit-out refit, standing for its ``n``
+    units) this is the jackknife over the units. 0 where it is not
+    defined: fewer than 3 units, or no spread among the estimates.
 
     Examples
     --------
@@ -574,7 +576,9 @@ def jackknife_acceleration(
     w = np.asarray(weights, dtype=float).reshape(
         (-1,) + (1,) * (values.ndim - 1)
     )
-    if values.shape[0] < 3:
+    # (the units, not the distinct rows: k events in N trials are two
+    # rows of N units)
+    if values.shape[0] == 0 or np.sum(w) < 3:
         return np.zeros(values.shape[1:])
     with np.errstate(all="ignore"):
         d = np.sum(w * values, axis=0) / np.sum(w) - values
