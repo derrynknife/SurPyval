@@ -47,8 +47,11 @@ from scipy.stats import norm
 from surpyval._bootstrap import (
     Resample,
     Resampling,
+    at_limit,
+    bootstrap_covariance,
     bootstrap_draws,
     check_n_boot,
+    percentile_interval,
 )
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -69,9 +72,8 @@ from surpyval.utils.covariates import (
     check_covariate_rows,
     finite_covariate_mask,
 )
-from surpyval.utils.linalg import percentile_bounds, wald_bound_on_support
+from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_maximum import (
-    NoFiniteMaximumError,
     maximum_entry,
     restored_maximum,
     warn_no_maximum,
@@ -90,7 +92,7 @@ from surpyval.utils.validation import (
     check_option,
     no_covariance_error,
 )
-from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.warnings import caller_stacklevel
 
 from .._aliasing import aliased_columns, constant_columns, warn_aliased
 from .._bootstrap import bound_method
@@ -491,6 +493,28 @@ def _inverse(info: npt.NDArray) -> npt.NDArray:
     return cov
 
 
+def _runaway(fit: _Fit, scale: npt.NDArray) -> npt.NDArray:
+    """The kept coefficients (cause by cause) whose information has
+    fallen below ``1e-4`` of their scale: they have run away, the
+    likelihood still rising as they grow. The information is the profile
+    likelihood's, the baseline profiled out: at a converged maximum the
+    Schur complement of the joint Hessian gives it exactly; where the
+    search stopped short it does not (a run-off whose baseline block is
+    near singular can show a sizeable Schur complement on a profile that
+    is flat), so it is the profile's own curvature there."""
+    info = np.diag(
+        np.atleast_2d(
+            fit.schur()
+            if fit.solution.converged
+            else fit.profile_information()
+        )
+    )
+    d0 = np.asarray(scale, dtype=float)[:, fit.kept].ravel()
+    return np.flatnonzero(
+        (d0 > 0) & ~(np.nan_to_num(info, nan=0.0) > 1e-4 * d0)
+    )
+
+
 def _check_maximum(
     fit: _Fit, scale: npt.NDArray, names: list, warn: bool = True
 ) -> str:
@@ -500,11 +524,7 @@ def _check_maximum(
     sol = fit.solution
     kept = fit.kept
     if kept.size:
-        info = np.diag(np.atleast_2d(fit.schur()))
-        d0 = np.asarray(scale, dtype=float)[:, kept].ravel()
-        collapsed = np.flatnonzero(
-            (d0 > 0) & ~(np.nan_to_num(info, nan=0.0) > 1e-4 * d0)
-        )
+        collapsed = _runaway(fit, scale)
         if collapsed.size:
             if warn:
                 warn_no_maximum(
@@ -631,6 +651,8 @@ def fit_npmle(
     model.log_likelihood = float(fit.solution.value)
     model.n_iter = int(fit.solution.n_iter)
     model.maximum = maximum
+    if maximum == "no finite maximum":
+        model._runaway = flat_kept[_runaway(fit, scale)]
     model._fit_data = rows
     model.tol = float(tol)
     if feature_names is not None:
@@ -743,6 +765,9 @@ class CoxNPMLEModel(
     n_iter: int = 0
     tol: float = 1e-10
     maximum: str = "unknown"
+    #: The coefficients (indices into ``params``) that ran away, where
+    #: ``maximum`` is ``"no finite maximum"``.
+    _runaway: npt.NDArray = np.array([], dtype=int)
     _fit_data: Any = None
     _lr_search: Any = None
     _boot: Any = None
@@ -1223,12 +1248,9 @@ class CoxNPMLEModel(
             P = draws.shape[1]
             cov = np.full((P, P), np.nan)
             kept = np.flatnonzero(np.isfinite(self.params))
-            sub = draws[:, kept]
-            sub = sub[np.all(np.isfinite(sub), axis=1)]
-            if sub.shape[0] > 1:
-                cov[np.ix_(kept, kept)] = np.atleast_2d(
-                    np.cov(sub, rowvar=False)
-                )
+            cov[np.ix_(kept, kept)] = bootstrap_covariance(
+                draws[:, kept], [self.parameter_names[i] for i in kept]
+            )
             return cov
         return self._require_covariance()
 
@@ -1281,13 +1303,12 @@ class CoxNPMLEModel(
             )
 
         def refit(resample: Resample) -> CoxNPMLEModel:
-            fit = _refit(self, rows.subset(resample.counts))
-            if fit.maximum == "no finite maximum":
-                raise NoFiniteMaximumError("the refit ran off")
-            return fit
+            return _refit(self, rows.subset(resample.counts))
 
         rs = Resampling(np.round(counts), refit, multinomial=True)
-        fits = bootstrap_draws(rs, lambda m: m.params, n_boot, random_state)
+        fits = bootstrap_draws(
+            rs, lambda m: at_limit(m.params, m._runaway), n_boot, random_state
+        )
         fits.warn(
             advice="treat the bootstrap as rough, or use method='profile'"
         )
@@ -1345,10 +1366,12 @@ class CoxNPMLEModel(
         idx = names.index(name)
         if method == "bootstrap":
             draws = self._bootstrap(n_boot, random_state)[0][:, idx]
-            draws = draws[np.isfinite(draws)]
-            if draws.size < 2:
-                return np.full(2 if bound == "two-sided" else (), np.nan)
-            return np.asarray(percentile_bounds(draws, alpha_ci, bound))
+            return percentile_interval(
+                draws[~np.isnan(draws)],
+                alpha_ci,
+                bound,
+                estimate=self.params[idx],
+            )
         return wald_bound_on_support(
             float(self.params[idx]),
             float(self.covariance()[idx, idx]),
@@ -1463,7 +1486,8 @@ class CoxNPMLEModel(
                 "not asymptotically normal at a point (Huang 1996; Zeng, "
                 "Mao and Lin 2016 give a variance for the coefficients "
                 "only); with exact and right-censored rows under right "
-                "truncation one exists but is not built yet (#1650)",
+                "truncation one exists (Keiding and Gill 1990) but is "
+                "not built yet",
                 "method='bootstrap' (the default); param_cb(method='wald') "
                 "for the coefficients, or a parametric fit (e.g. WeibullPH) "
                 "for Wald bounds on the curves",
@@ -1492,18 +1516,13 @@ class CoxNPMLEModel(
                     np.asarray(getattr(m, on)(x, Z, event), dtype=float)
                 )
         point = np.asarray(getattr(self, on)(x, Z, event), dtype=float)
-        if len(draws) < 2:
-            shape = point.shape + ((2,) if bound == "two-sided" else ())
-            return np.full(shape, np.nan)
-        arr = np.array(draws)
-        with ignoring_warnings(RuntimeWarning):
-            if bound == "two-sided":
-                lo = np.nanquantile(arr, alpha_ci / 2, axis=0)
-                hi = np.nanquantile(arr, 1 - alpha_ci / 2, axis=0)
-                out = np.stack([lo, hi], axis=-1)
-            else:
-                level = alpha_ci if bound == "lower" else 1 - alpha_ci
-                out = np.nanquantile(arr, level, axis=0)
+        out = percentile_interval(
+            np.reshape(draws, (len(draws),) + point.shape),
+            alpha_ci,
+            bound,
+            estimate=point,
+            nan_skip=True,
+        )
         nan = np.isnan(point)
         if bound == "two-sided":
             nan = nan[..., None]

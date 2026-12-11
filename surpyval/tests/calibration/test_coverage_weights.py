@@ -30,7 +30,9 @@ DECISIONS.md, 2026-10-29):
   conservative: the check is one-sided (coverage at least nominal less
   the tolerance) and the coverage is reported.
 
-- **The case bootstrap** (DECISIONS.md, 2026-11-03). The informative
+- **The case bootstrap** (DECISIONS.md, 2026-11-03; the percentile
+  interval since 10 December 2026, #1630, bias-corrected before). The
+  informative
   sampling design (seed 26104, 200 replicates of 200 refits each): the
   coverage of the 90% case-bootstrap intervals (``method="bootstrap"``)
   of the Weibull ``alpha`` and ``beta`` and of its ``sf`` at the

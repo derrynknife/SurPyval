@@ -382,6 +382,65 @@ v0.33 (unreleased)
   profile levels off below the critical value is the whole line without
   the warning it gave (#1629).
 
+- The bootstrap bounds of the parametric distributions (``Weibull``,
+  ``LogNormal`` and the rest: ``cb``, ``param_cb``, ``quantile_cb``,
+  ``mrl_cb``, ``rmst_cb`` and ``bootstrap()``) and of the parametric
+  regressions (``WeibullPH``, ``LogNormalAFT`` and the rest: ``cb``,
+  ``param_cb``, ``quantile_cb``, the mean, restricted-mean and window
+  bounds, ``cb_tvc``, the distributional models' ``param_cb``) are the
+  case bootstrap, the textbook one (Efron 1981; Efron & Tibshirani 1993,
+  ch. 13; #1630): the units are drawn with replacement, each with its
+  own time or interval, censoring, truncation, covariates and weight,
+  and the model is refitted to each resample. ``method="bootstrap"`` is
+  the percentile interval of the refits. **The bounds change**: they
+  were the parametric (model-simulating) bootstrap with bias-corrected
+  intervals, and BCa ones for limited-failure, zero-inflated and
+  regression models. Nothing is simulated, so left- and
+  interval-censored, truncated, weighted and discrete data now have
+  bootstrap bounds (they were refused), and so does a weighted
+  limited-failure or zero-inflated fit. ``ParametricCompetingRisks``'
+  joint bootstrap bounds are the percentile interval too (they were
+  bias-corrected). A refit that ran off to a limit counts at that end of
+  every bootstrap interval, where the interval was ``nan``.
+- The bootstrap bounds of the Cox models fitted to left- or
+  interval-censored or truncated rows (``CoxPH`` with such rows:
+  ``param_cb``, ``cb``, ``covariance`` and ``standard_errors`` with
+  ``method="bootstrap"``; ``IntervalCoxPH``: the same but ``cb``,
+  which has no bootstrap) keep a refit whose
+  coefficient ran off (its likelihood has no finite maximum, as when a
+  resample has no failures in one group), counted in the one warning
+  (#1630). They left it out, which drew the bounds in from that end. The
+  coefficient that ran off is at its limit, ``inf`` or ``-inf`` on the
+  side it ran to (Heinze & Schemper 2001), not where the search stopped,
+  so a bound's end read among such refits is infinite (open), and the
+  bootstrap variance of that coefficient is ``inf`` (its covariances
+  ``nan``), said in a warning with the count. ``kendall_tau_cb`` says,
+  with the count, the refits it leaves out because the resample leaves
+  Kendall's tau undefined in the region. Their check for a coefficient
+  that ran off (its information, the baseline profiled out, below
+  ``1e-4`` of its scale) reads the profile likelihood's own curvature
+  where the search stopped without converging; it read the joint
+  Hessian's Schur complement, which there can be sizeable on a flat
+  profile, so a fit (or refit) that ran off was called ``"unverified"``
+  and kept at the point its search stopped. The curve
+  bounds of ``CoxPH`` there, the bootstrap bounds of the
+  ``CompetingRisks`` fitted to left- or interval-censored rows, and
+  ``Dabrowska``'s ``cb`` and ``kendall_tau_cb`` read their ends by the
+  ``(n + 1) p`` rule (Davison & Hinkley 1997, section 5.2.2) that every
+  other bootstrap bound uses; they read them by ``np.quantile``'s
+  default, ``(n - 1) p``, so **these bounds change** a little, each end
+  moving outward by less than the gap to the next refit. Each warns, with the count, where
+  every refit is on one side of the estimate. Dabrowska's coverage
+  study, re-run unchanged: the bootstrap bounds cover 88.0% to 92.5% at
+  90% and 94.0% to 96.0% at 95%.
+- ``method="bca"``: the BCa interval (Efron 1987) of the same refits,
+  its acceleration from the jackknife on the same units, on every bound
+  above. Any other bound refuses it, saying where it is offered.
+- A ``Uniform`` fit's bootstrap bounds (``method="bootstrap"`` or
+  ``"bca"``) warn that the case bootstrap is inconsistent at its ends
+  (Bickel and Freedman, 1981): even the median's bounds cover less than
+  their level at any sample size (0.77 at 90% with 100 units). Use
+  ``method="exact"`` or ``method="lr"``.
 - ``ParametricPanelMultiState.fit`` and
   ``ParametricPanelMultiStateRegression.fit`` (and their
   ``fit_from_df``), on either clock, warn when a transition has fewer

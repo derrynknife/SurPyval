@@ -715,18 +715,20 @@ class RestrictedMeanMixin:
             Total tail probability of the bound(s). Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds put ``[lower, upper]`` on the last axis.
-        method : {'wald', 'bootstrap'}, optional
+        method : {'wald', 'bootstrap', 'bca'}, optional
             ``'wald'`` (the default) is the delta method on the logit of
-            ``rmst / tau``; ``'bootstrap'`` the BCa interval of the RMST
-            over the parametric bootstrap refits of :meth:`cb`. There is
+            ``rmst / tau``; ``'bootstrap'`` the percentile interval of the
+            RMST over the case bootstrap refits of :meth:`cb`, and
+            ``'bca'`` the BCa interval of the same refits. There is
             no likelihood-ratio bound on it for a regression model:
             ``'lr'`` is refused.
         n_boot : int, optional
-            The number of bootstrap refits (``method='bootstrap'`` only).
+            The number of bootstrap refits (``method='bootstrap'`` or
+            ``'bca'`` only).
             Default 200.
         random_state : None, int or numpy.random.Generator, optional
-            The seed of the bootstrap (``method='bootstrap'`` only), as for
-            :meth:`cb`.
+            The seed of the bootstrap (``method='bootstrap'`` or
+            ``'bca'`` only), as for :meth:`cb`.
         robust : bool, optional
             ``True`` uses the robust (sandwich) covariance; ``method``
             must be ``"wald"``. Default ``False``.
@@ -761,7 +763,7 @@ class RestrictedMeanMixin:
         from ._inference import check_robust_request
 
         check_alpha_ci(alpha_ci)
-        method = bound_method(self, "rmst_cb", method)
+        method = bound_method(self, "rmst_cb", method, bca=True)
         if method == "lr":
             raise ValueError(
                 "rmst_cb has no likelihood-ratio bound for a regression "
@@ -773,17 +775,18 @@ class RestrictedMeanMixin:
         self._check_inference()
         check_option("bound", bound, BOUNDS)
         t, rows = self._rmst_pairs(tau, Z, "rmst_cb")
-        if method == "bootstrap":
+        if method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 
             fits = refits(self, n_boot, random_state)
-            fits.warn()
 
             def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
                 rows_c = np.asarray(self._centred(rows, center), float)
                 return self._rmst_at(t, rows_c, p)
 
-            return function_bounds(self, fits, value, None, alpha_ci, bound)
+            return function_bounds(
+                self, fits, value, None, alpha_ci, bound, method
+            )
         value_, se = self._rmst_wald(t, rows, robust, cluster)
         return self._rmst_logit_cb(value_, se, t, alpha_ci, bound)
 
@@ -922,14 +925,15 @@ class RestrictedMeanMixin:
             Total tail probability of the bound(s). Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds put ``[lower, upper]`` on the last axis.
-        method : {'wald', 'bootstrap'}, optional
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             ``'wald'`` (the default) is the delta method on the log of the
             mean above the support's start (the mean itself for a baseline
             on the whole line), from its gradient in the parameters
             (central differences of the mean, the integral of
             :meth:`sf`) and their covariance, as the univariate models'
-            ``mean_cb``. ``'bootstrap'`` is the BCa interval of the mean
-            over the parametric bootstrap refits of :meth:`cb`. ``'lr'``
+            ``mean_cb``. ``'bootstrap'`` is the percentile interval of the
+            mean over the case bootstrap refits of :meth:`cb`, and
+            ``'bca'`` the BCa interval of the same refits. ``'lr'``
             is the likelihood-ratio bound: the smallest and largest mean
             over the parameters whose likelihood is within the critical
             value of the best (all the model's free parameters, as
@@ -937,10 +941,12 @@ class RestrictedMeanMixin:
             mean above the support's start; it is slower, and needs the
             data.
         n_boot : int, optional
-            The number of bootstrap refits (``method='bootstrap'`` only).
+            The number of bootstrap refits (``method='bootstrap'`` or
+            ``'bca'`` only).
             Default 200.
         random_state : None, int or numpy.random.Generator, optional
-            The seed of the bootstrap (``method='bootstrap'`` only).
+            The seed of the bootstrap (``method='bootstrap'`` or
+            ``'bca'`` only).
         robust : bool, optional
             ``True`` uses the robust (sandwich) covariance; ``method``
             must be ``"wald"``. Default ``False``.
@@ -981,7 +987,7 @@ class RestrictedMeanMixin:
         from ._inference import check_robust_request
 
         check_alpha_ci(alpha_ci)
-        method = bound_method(self, "mean_cb", method)
+        method = bound_method(self, "mean_cb", method, bca=True)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         self._check_inference()
@@ -1002,17 +1008,18 @@ class RestrictedMeanMixin:
             from ._likelihood_ratio import mean_cb_lr
 
             out = mean_cb_lr(self, rows, alpha_ci, bound)
-        elif method == "bootstrap":
+        elif method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 
             fits = refits(self, n_boot, random_state)
-            fits.warn()
 
             def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
                 rows_c = np.asarray(self._centred(rows, center), float)
                 return self._mean_at(rows_c, p)
 
-            out = function_bounds(self, fits, value, None, alpha_ci, bound)
+            out = function_bounds(
+                self, fits, value, None, alpha_ci, bound, method
+            )
         else:
             params, center, cov = self._wald_state(robust, cluster, "wald")
             rows_c = np.asarray(self._centred(rows, center), dtype=float)
@@ -1191,7 +1198,7 @@ class ConditionalBoundsMixin:
     ``H(given + x | Z) - H(given | Z)``: the delta method on its log
     (on itself for an additive hazards model, whose hazard can be
     negative), the likelihood-ratio extreme over the region, or the
-    parametric bootstrap.
+    case bootstrap (its percentile or BCa interval).
 
     The host provides what ``RestrictedMeanMixin`` lists, and
     ``_is_additive``.
@@ -1304,7 +1311,7 @@ class ConditionalBoundsMixin:
             ``'sf'`` (the default) bounds the conditional survival,
             ``'ff'`` the conditional failure probability ``1 - cs``,
             ``'Hf'`` the cumulative hazard over the window.
-        method : {'wald', 'lr', 'bootstrap'}, optional
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             ``'wald'`` (the default) is the delta method on
             :math:`\log \Delta H` (on :math:`\Delta H` itself for an
             additive hazards model), from its gradient in the parameters
@@ -1312,12 +1319,15 @@ class ConditionalBoundsMixin:
             cumulative hazard. ``'lr'`` is the likelihood-ratio bound, the
             extreme of :math:`\Delta H` over the parameters' likelihood
             region, as :meth:`cb` with ``method='lr'``; it is slower and
-            needs the data. ``'bootstrap'`` is the BCa interval over the
-            parametric bootstrap refits of :meth:`cb`.
+            needs the data. ``'bootstrap'`` is the percentile interval
+            over the case bootstrap refits of :meth:`cb`, and ``'bca'``
+            the BCa interval of the same refits.
         n_boot : int, optional
-            The number of bootstrap refits (``method='bootstrap'`` only).
+            The number of bootstrap refits (``method='bootstrap'`` or
+            ``'bca'`` only).
         random_state : None, int or numpy.random.Generator, optional
-            The seed of the bootstrap (``method='bootstrap'`` only).
+            The seed of the bootstrap (``method='bootstrap'`` or
+            ``'bca'`` only).
         robust : bool, optional
             ``True`` uses the robust (sandwich) covariance; ``method``
             must be ``"wald"``. Default ``False``.
@@ -1362,7 +1372,7 @@ class ConditionalBoundsMixin:
         from ._inference import check_robust_request
 
         check_alpha_ci(alpha_ci)
-        method = bound_method(self, "cs_cb", method)
+        method = bound_method(self, "cs_cb", method, bca=True)
         check_option("on", on, ("sf", "ff", "Hf"))
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
@@ -1384,17 +1394,18 @@ class ConditionalBoundsMixin:
             from ._likelihood_ratio import window_cb_lr
 
             Hd = window_cb_lr(self, xs, gs, rows, alpha_ci, side)
-        elif method == "bootstrap":
+        elif method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 
             fits = refits(self, n_boot, random_state)
-            fits.warn()
 
             def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
                 rows_c = np.asarray(self._centred(rows, center), float)
                 return self._window_H(xs, gs, rows_c, p)
 
-            out = function_bounds(self, fits, value, on, alpha_ci, bound)
+            out = function_bounds(
+                self, fits, value, on, alpha_ci, bound, method
+            )
             return out.reshape(shape + out.shape[1:])
         else:
             from scipy.special import ndtri

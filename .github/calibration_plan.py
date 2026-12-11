@@ -77,6 +77,7 @@ CALIBRATION = "surpyval/tests/calibration"
 SHARED: tuple[str, ...] = (
     "surpyval/__init__.py",
     "surpyval/_autograd_special.py",
+    "surpyval/_bootstrap.py",
     "surpyval/_parameter_bounds.py",
     "surpyval/distribution.py",
     "surpyval/serialisation.py",
@@ -315,6 +316,40 @@ _NAMED: tuple[Group, ...] = (
         workers="3",
         test_timeout=3900,
         job_timeout=70,
+    ),
+    # The BCa interval (#1630): 1000 bootstrap refits a replicate and the
+    # jackknife (n more), each design a group of its own.
+    *(
+        Group(
+            f"plain-bca-{case.lower()}",
+            (_c(f"test_coverage_bootstrap.py::test_bca_coverage[{case}]"),),
+            workers="1",
+            test_timeout=19800,
+            job_timeout=355,
+        )
+        for case in (
+            "Weibull-30",
+            "Weibull-100",
+            "Weibull-300",
+            "LogNormal-30",
+            "LogNormal-100",
+            "LogNormal-300",
+        )
+    ),
+    *(
+        Group(
+            f"extra-parameters-bca-{name.replace('_', '-')}",
+            (
+                _c(
+                    "test_coverage_extra_parameters.py::"
+                    f"test_bca_coverage[{name}]"
+                ),
+            ),
+            workers="0",
+            test_timeout=19800,
+            job_timeout=355,
+        )
+        for name in ("lfp_edge", "lognormal_lfp")
     ),
     # 8 minutes.
     Group(
@@ -683,6 +718,15 @@ _NAMED: tuple[Group, ...] = (
         workers="0",
         test_timeout=4200,
         job_timeout=125,
+    ),
+    # The BCa interval of the designs above whose percentile interval is
+    # outside the rule (#1630): 1000 refits a replicate and the jackknife.
+    Group(
+        "plain-families-bca",
+        (_c("test_coverage_plain_families.py::test_bca_coverage"),),
+        workers="0",
+        test_timeout=19800,
+        job_timeout=355,
     ),
     # The Gamma's and LogNormal's bounds the study above leaves out
     # (test_coverage_gamma_lognormal.py), a family and method a group;

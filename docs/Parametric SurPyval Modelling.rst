@@ -2489,10 +2489,11 @@ corrected, and the coverage studies record them
   parameter, and an end of the support is regular only where its shape is above
   2 (Smith, 1985). A Uniform's end has a deviance of ``n / (n - 1)`` times a
   :math:`\chi^2_2`, so its likelihood-ratio bounds on ``a`` and ``b`` cover 85%
-  at a nominal 95% (74% at 90%, 96% at 99%). Its percentile bootstrap never
-  holds an end (Bickel and Freedman, 1981): use ``method='lr'``, at the level
-  above; on complete data ``method='exact'`` (the order-statistic interval)
-  holds its level.
+  at a nominal 95% (74% at 90%, 96% at 99%). Its bootstrap (percentile or
+  BCa) never holds an end, and undercovers even at the median, at any
+  sample size (Bickel and Freedman, 1981), and warns so: use
+  ``method='lr'``, at the level above; on complete data ``method='exact'``
+  (the order-statistic interval) holds its level.
 - *A Beta4's parameters.* Its ends are regular only for shapes above 2, and the
   Wald bounds on its four parameters covered 0.68 to 0.83 at shapes 2 and 3,
   n = 200, while those on its functions held (0.90 to 0.96). Use those.
@@ -2744,61 +2745,94 @@ on the edge in 82% of them). The calibration studies
 mean residual life of a limited failure population are infinite (a fraction
 never fails), so their bounds are too.
 
-``method="bootstrap"`` bounds a limited-failure or zero-inflated model too,
-``lfp_p`` and ``f0`` included: each refit is of the same model, to data
-drawn from the fit, and a refit whose ``lfp_p`` (``f0``) the data put on its
-edge counts at 1 (0). Where the estimate is on the edge the refits mostly
-are too, so the interval on ``lfp_p`` closes up to 1. The intervals are BCa:
-the bias-corrected percentiles of the refits, moved by an acceleration from
-the jackknife (the model refitted without each unit in turn). On 200
-simulated samples of 100 units each
-(``calibration/test_coverage_extra_parameters.py``), with the default
-``n_boot=200``, its 95% intervals covered 90.5% to 97% of the time (94.0%
-on average over every bound checked) and its 90% ones 84.5% to 93.5%
-(88.8% on average). They hold their level for a limited failure population
-with ``lfp_p`` well below 1 (90% intervals 90.4% on average, Weibull), and
-run one to three points short for a zero-inflated model (87.1%) and for
-the distribution's parameters and functions of time when ``lfp_p`` is 1
-(87.7%); there ``lfp_p`` itself is conservative (99.5%). More refits do
-not change this (``n_boot=500`` on the same samples: 89.0% overall, 87.1%
-and 86.7% for those two designs), so where the level matters use the
-likelihood-ratio bounds (``method="lr"``).
+The bootstrap bounds are the case (unit) bootstrap (Efron, 1981; Efron and
+Tibshirani, 1993, ch. 13; Davison and Hinkley, 1997, section 3.5): the units
+are drawn with replacement, each with its own time or interval, censoring,
+truncation window and weight (a row of count ``n`` is ``n`` units), and the
+model is refitted to each resample with its own options (offset, ``lfp``,
+``zi``, fixed parameters and the estimation method). Nothing is simulated from
+the model, so left- and interval-censored, truncated, weighted and discrete
+data are resampled as they are. ``method="bootstrap"`` is the percentile
+interval of the refits (Davison and Hinkley, 1997, section 5.2.2);
+``method="bca"`` is the BCa interval of the same refits (Efron, 1987; Efron and
+Tibshirani, 1993, ch. 14; Davison and Hinkley, 1997, section 5.3), its
+acceleration from the jackknife (the model refitted without each unit in
+turn). Neither is chosen over the other by its coverage; both are offered. A
+refit with no finite maximum is kept at the estimate it reached, one that
+raises is left out, and one warning counts them.
+
+Both bound a limited-failure or zero-inflated model too, ``lfp_p`` and ``f0``
+included: each refit is of the same model, and a refit whose ``lfp_p``
+(``f0``) costs less than 1e-3 in deviance to move onto its edge counts at 1
+(0). Where the estimate is on the edge the refits mostly are too, so the
+interval on ``lfp_p`` closes up to 1.
 
 .. note::
 
-   **How close the bootstrap intervals come to their level.** A bootstrap
-   interval (``method="bootstrap"``, on ``param_cb``, ``cb`` or
-   ``quantile_cb``) on a plain Weibull or LogNormal fit covers the truth
-   within about a point of its level from 100 units up, and one to two
-   points less with 30 units: a "90%" interval about 88-89% of the time, a
-   "95%" one about 93-95%. The figures come from the package's calibration
-   study (``calibration/test_coverage_bootstrap.py``), each the average
-   over every bound checked (parameters, ``sf`` and quantiles at three
-   points), 200 simulated data sets per design, about 30% right censored,
-   with the default ``n_boot=200``:
+   **How close the bootstrap intervals come to their level.** The coverage of
+   the case bootstrap's intervals, on plain fits and on limited-failure and
+   zero-inflated ones, is measured by the calibration studies
+   (``calibration/test_coverage_bootstrap.py`` and
+   ``calibration/test_coverage_extra_parameters.py``), with the default
+   ``n_boot=200`` (10 December 2026, #1630; each figure the average of a
+   design's ``param_cb``, ``cb`` and ``quantile_cb`` cells, 200 data sets,
+   at 90% and 95%):
 
-   ==================================  ============  ============
-   Design                              90% interval  95% interval
-   ==================================  ============  ============
-   Weibull / LogNormal, 30 units       88.0%         93.0%
-   Weibull / LogNormal, 100 units      89.1%         94.7%
-   Weibull / LogNormal, 300 units      88.8%         94.6%
-   ==================================  ============  ============
+   - Weibull: 0.861 / 0.906 with 30 units, 0.870 / 0.939 with 100 and
+     0.887 / 0.951 with 300. At 30 units four cells are outside the
+     calibration rule (the ``sf`` and the quantile at the 90% quantile,
+     0.825 at 90% and 0.870 at 95%).
+   - LogNormal: 0.832 / 0.906 with 30 units (outside the rule), 0.886 /
+     0.943 with 100 and 0.885 / 0.935 with 300.
+   - Limited-failure Weibull (100 units): 0.894 / 0.954; zero-inflated:
+     0.873 / 0.929. With ``lfp_p`` on its edge (a truth of 1), ``beta``
+     covered 0.810 / 0.890, outside the rule, ``lfp_p`` 1.000 (its target
+     there is ``1 - alpha_ci / 2``) and the other cells 0.855 to 0.955. A limited-failure LogNormal's ``sigma`` covered 0.830 / 0.885
+     (0.885 outside), and its ``cb`` and ``quantile_cb`` at the 10%
+     quantile 0.825 at 90% (outside).
+   - The plain families at 100 units
+     (``calibration/test_coverage_plain_families.py``, 300 data sets,
+     every bound):
+     Exponential 0.907 / 0.943 complete and 0.897 / 0.943 right censored,
+     Rayleigh 0.893 / 0.940, Normal right censored 0.884 / 0.924, Weibull
+     0.868 / 0.927 (``beta`` at 90%, 0.837, just outside the rule). The
+     ``calibration/test_coverage_gamma_lognormal.py`` studies of the
+     Gamma's and LogNormal's other bounds: 0.884 to 0.909 at 90% and 0.931
+     to 0.960 at 95%.
 
-   At 200 data sets a design's average is uncertain by about a point, so
-   these agree with the level from 100 units up. A larger check of the
-   same method, written independently (8,000 data sets of 300 Weibull
-   units, 200 refits each), covered 90.0% and 95.0%. Before version 0.27
-   these intervals were about 2% too narrow and covered about a point
-   less at every sample size, because each bound was read from the
-   refits at a level nearer the middle than asked (see the changelog).
+   The percentile interval runs a point or more under its level at these
+   sizes, and more at 30 units. Those outside the rule are recorded as
+   such in the studies, not corrected. A
+   ``Uniform``'s bootstrap is inconsistent at any size (above).
 
-   The likelihood-ratio bounds (``method="lr"``) hold their level as well
-   or better on the same kinds of data, cost no refits, and are the
+   ``method="bca"`` on the same designs (``test_bca_coverage``,
+   ``n_boot=1000``, 200 data sets, at 90% and 95%), every cell inside the
+   calibration rule:
+
+   - Weibull: 0.879 / 0.929 with 30 units, 0.888 / 0.940 with 100 and
+     0.883 / 0.940 with 300.
+   - LogNormal: 0.868 / 0.931 with 30 units, 0.889 / 0.946 with 100 and
+     0.886 / 0.937 with 300.
+   - Limited-failure Weibull with ``lfp_p`` on its edge: 0.861 / 0.928
+     (``beta`` inside the rule); limited-failure LogNormal: 0.900 / 0.953.
+   - The plain families' Weibull at 100 units (300 data sets, every
+     bound): 0.883 / 0.944, ``beta`` 0.870 / 0.913.
+
+   With 30 units, where the percentile interval falls outside the rule,
+   ``method="bca"`` is the bootstrap to use, on these measurements: it
+   still runs two to three points under its level there, and its
+   acceleration costs ``n`` more refits. For a one-sided bound the theory
+   agrees: the error in coverage of each end shrinks as ``1 / sqrt(n)``
+   for the percentile interval and as ``1 / n`` for BCa (Hall, 1992, ch.
+   3; Efron and Tibshirani, 1993, section 14.3). For the two-sided
+   intervals measured here both shrink as ``1 / n``, the ends' first
+   terms cancelling (Hall, 1992, section 3.5), so the order alone does
+   not explain the gap at 30 units.
+
+   The likelihood-ratio bounds (``method="lr"``) cost no refits and are the
    default choice where they are available. The bootstrap is the choice
    where the likelihood-ratio bound is not available or not regular (an
-   offset with a shape below 2, above), and with 30 units or fewer either
-   method can fall a point or two short.
+   offset with a shape below 2, above).
 
 An offset model's region can reach the offset at the first failure, where its
 likelihood is unbounded (a shape below 1 puts infinite density there; see the
@@ -2815,7 +2849,7 @@ the 95% intervals on the scale, the shape and the offset each covered 95% of
 1,000 simulated samples, and the band on ``sf`` 94% to 95%. With a shape of
 1.5 the region reached the corner in 23% of 500 samples (the band was ``nan``
 there; it covered 94% to 97% of the others), and the interval on the offset covered
-91%: there the bootstrap is the better bound.
+91%: there the bootstrap is the alternative.
 
 B-lives and the mean have their own bounds, ``quantile_cb(p)`` and
 ``mean_cb()`` -- the names the non-parametric models use -- with the same
@@ -2856,8 +2890,8 @@ reading the band from ``cb(t, on='ff')`` across: a pointwise band on
 The expected remaining life of a unit that has survived to an age, the mean
 residual life :math:`E[T - t \mid T > t]`, is ``mrl(t)``; ``mrl(0)`` is the
 mean. "How much longer will a 5,000-hour pump last?" ``mrl_cb(t)`` bounds it,
-with the same ``alpha_ci``, ``bound`` and ``method`` (``"wald"``, ``"lr"`` or
-``"bootstrap"``):
+with the same ``alpha_ci``, ``bound`` and ``method`` (``"wald"``, ``"lr"``,
+``"bootstrap"`` or ``"bca"``):
 
 .. jupyter-execute::
 
@@ -2942,13 +2976,14 @@ say); ``with_params`` refuses it and says so, and such draws are left out or
 the parameter is drawn on the logit scale.
 
 **Bootstrap refits.** ``model.bootstrap(n_boot, random_state)`` refits the
-model to ``n_boot`` data sets simulated like the original one and returns the
+model to ``n_boot`` case-bootstrap resamples of its units and returns the
 refitted models (``boot.models``) and their parameters (``boot.params``, in
 the order of ``covariance_names``). It is slower but makes no normal
 approximation, so it is the one to use with small samples and for an offset
 fit, whose ``gamma`` is not in the covariance (each refit's offset is in
 ``boot.gamma``). The refits are the ones behind the ``method="bootstrap"``
-bounds: the same ``n_boot`` and seed give the same refits.
+and ``method="bca"`` bounds: the same ``n_boot`` and seed give the same
+refits.
 
 .. jupyter-execute::
 

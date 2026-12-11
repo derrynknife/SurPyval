@@ -507,18 +507,57 @@ def bootstrap_quantile(
     """The bootstrap bound at level ``p`` of each column of ``draws`` (one
     refit per row), by :data:`BOOTSTRAP_QUANTILE_METHOD`. ``nan_skip=True``
     leaves ``nan`` refits out (``np.nanquantile``); otherwise a column with
-    a ``nan`` gives ``nan``."""
+    a ``nan`` gives ``nan``.
+
+    A refit that ran off to a limit (``inf`` or ``-inf``) counts at its
+    end: a level read at it, or between it and its neighbour, is that
+    limit (``np.quantile`` alone gives ``nan`` there, from ``inf - inf``).
+    Finite columns are read exactly as ``np.quantile`` reads them.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.utils.linalg import bootstrap_quantile
+    >>> bootstrap_quantile([1.0, 2.0, np.inf, np.inf], [0.5, 0.9])
+    array([inf, inf])
+    """
     quantile = np.nanquantile if nan_skip else np.quantile
-    return quantile(
-        np.asarray(draws),
-        np.asarray(p, dtype=float),
-        axis=0,
-        method=BOOTSTRAP_QUANTILE_METHOD,
-    )
+    draws = np.asarray(draws, dtype=float)
+    p = np.asarray(p, dtype=float)
+    big = np.finfo(float).max
+    with (
+        np.errstate(over="ignore", invalid="ignore"),
+        warnings.catch_warnings(),
+    ):
+        # np.nanquantile warns of an all-nan column, which is nan
+        warnings.simplefilter("ignore", RuntimeWarning)
+        out = quantile(
+            np.clip(draws, -big, big),
+            p,
+            axis=0,
+            method=BOOTSTRAP_QUANTILE_METHOD,
+        )
+    # Where the level touches a refit at a limit, read in step with the
+    # sorted draws: an indicator that sorts as they do (1 at +inf, 0 at
+    # -inf), read at the same level, is off 0 (or 1) only there.
+    for sign in (1.0, -1.0):
+        if not np.any(draws == sign * np.inf):
+            continue
+        marks = (draws == np.inf) if sign > 0 else (draws != -np.inf)
+        marks = np.where(np.isnan(draws), np.nan, marks.astype(float))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            at = quantile(marks, p, axis=0, method=BOOTSTRAP_QUANTILE_METHOD)
+        touched = at > 0 if sign > 0 else at < 1
+        out = np.where(touched, sign * np.inf, out)
+    return out
 
 
 def percentile_bounds(
-    draws: npt.ArrayLike, alpha_ci: float, bound: str = "two-sided"
+    draws: npt.ArrayLike,
+    alpha_ci: float,
+    bound: str = "two-sided",
+    nan_skip: bool = False,
 ) -> npt.NDArray:
     """The percentile bootstrap bound of ``draws`` (one resample per row):
     the ``alpha_ci`` quantile for ``bound="lower"``, the ``1 - alpha_ci``
@@ -526,14 +565,15 @@ def percentile_bounds(
     alpha_ci / 2`` quantiles, stacked on a last axis of 2, each read from
     the resamples by :func:`bootstrap_quantile` (the ``(n + 1) p``-th
     smallest). Shared by the Kaplan-Meier, degradation,
-    destructive-degradation and Buckley-James bootstraps (#351)."""
+    destructive-degradation and Buckley-James bootstraps (#351).
+    ``nan_skip`` is :func:`bootstrap_quantile`'s."""
     draws = np.asarray(draws)
     if bound == "lower":
-        return bootstrap_quantile(draws, alpha_ci)
+        return bootstrap_quantile(draws, alpha_ci, nan_skip)
     if bound == "upper":
-        return bootstrap_quantile(draws, 1.0 - alpha_ci)
-    lo = bootstrap_quantile(draws, alpha_ci / 2.0)
-    hi = bootstrap_quantile(draws, 1.0 - alpha_ci / 2.0)
+        return bootstrap_quantile(draws, 1.0 - alpha_ci, nan_skip)
+    lo = bootstrap_quantile(draws, alpha_ci / 2.0, nan_skip)
+    hi = bootstrap_quantile(draws, 1.0 - alpha_ci / 2.0, nan_skip)
     return np.stack([lo, hi], axis=-1)
 
 

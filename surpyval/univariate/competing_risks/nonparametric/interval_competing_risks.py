@@ -525,7 +525,7 @@ class _IntervalCompetingRisks(CompetingRisks):
         >>> e = ["a", "b", "a", "a", "b", "a", "b", "a", None, None]
         >>> model = CompetingRisks.fit(x, e)
         >>> model.cb(4, "a", n_boot=200, random_state=1).round(2)
-        array([0.1, 0.6])
+        array([0. , 0.6])
         """
         check_bound_method(
             self,
@@ -563,20 +563,25 @@ class _IntervalCompetingRisks(CompetingRisks):
             k = self._cause_index(event)
         else:
             self._all_causes(event)
+        from surpyval._bootstrap import percentile_interval
+
         masses = self._bootstrap(int(n_boot), random_state)
         if on == "cif":
             draws = np.array([self._cif_from(m, k, q) for m in masses])
+            point = self._cif_from(self.atom_mass, k, q)
         else:
             draws = np.array([self._ff_from(m, q) for m in masses])
+            point = self._ff_from(self.atom_mass, q)
         if on == "sf":
-            draws = 1.0 - draws
+            draws, point = 1.0 - draws, 1.0 - point
+        out = percentile_interval(
+            draws.reshape(len(masses), q.size),
+            alpha_ci,
+            bound,
+            point.reshape(q.size),
+        )
         if bound == "two-sided":
-            lo = np.quantile(draws, alpha_ci / 2, axis=0)
-            hi = np.quantile(draws, 1 - alpha_ci / 2, axis=0)
-            out = np.column_stack([lo, hi])
             return out.reshape(np.shape(x) + (2,))
-        level = alpha_ci if bound == "lower" else 1 - alpha_ci
-        out = np.quantile(draws, level, axis=0)
         return out.reshape(np.shape(x))
 
     # -- plotting ------------------------------------------------------------

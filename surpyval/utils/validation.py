@@ -62,6 +62,18 @@ def option_error(
     message = "'{}' must be {}{}; got {!r}".format(
         name, one_of, format_options(accepted), value
     )
+    if (
+        name == "method"
+        and isinstance(value, str)
+        and value.lower() == "bca"
+        and "method='bca'" not in (note or "")
+    ):
+        # The BCa interval, refused where it is not offered: saying where
+        # it is, and what to use here (principles 2 and 22).
+        note = (
+            "This bound has no BCa interval: method='bca' is offered by "
+            f"{BCA_OFFERED}. {_bca_use(tuple(accepted))}"
+        )
     if note:
         message += ". " + note
     return ValueError(message)
@@ -104,6 +116,27 @@ BOUND_METHODS = ("wald", "lr", "bootstrap", "exact")
 #: The other names of ``"lr"``, as the parametric and regression models
 #: have always taken them.
 LR_ALIASES = ("likelihood", "likelihood-ratio", "profile")
+#: Where ``method="bca"``, the BCa bootstrap interval, is offered: a
+#: bound that does not offer it says so, and names these.
+BCA_OFFERED = (
+    "the bootstrap bounds of the parametric distributions (cb, "
+    "param_cb, quantile_cb, mrl_cb, rmst_cb) and of the parametric "
+    "regressions (cb, param_cb, quantile_cb, the mean, restricted-mean "
+    "and window bounds, cb_tvc)"
+)
+
+
+def _bca_use(offered: tuple) -> str:
+    """What a refusal of ``method='bca'`` says to use: the bound's
+    default (``offered[0]``), and its percentile bootstrap where it has
+    that too."""
+    first = offered[0]
+    use = f"Use method={first!r}"
+    if "bootstrap" in offered and first != "bootstrap":
+        use += ", or method='bootstrap' for a percentile bootstrap interval"
+    return use + "."
+
+
 _BOUND_METHOD_NAMES = {
     "wald": "Wald",
     "lr": "likelihood-ratio",
@@ -195,6 +228,7 @@ def check_bound_method(
     lr: str | tuple[str, str] | None = None,
     bootstrap: str | tuple[str, str] | None = None,
     exact: str | tuple[str, str] | None = None,
+    bca: str | tuple[str, str] | None = None,
 ) -> str:
     """The check of a bound method's ``method``: is it one the method
     offers? Returns it as ``offered`` spells it.
@@ -217,8 +251,11 @@ def check_bound_method(
     clause (why), or a ``(why, use)`` pair where the alternative is not
     the default ``method`` (another method, such as ``bootstrap_cb``).
     Left out, the reason is that the bound is not built, and the
-    alternative is the default. Any other value is refused with the
-    kinds a bound comes in and those this method offers.
+    alternative is the default. ``'bca'`` is refused the same way, by
+    ``bca=``: left out, the reason is where BCa is offered and the
+    alternative the default, with the percentile ``'bootstrap'`` where
+    it is offered. Any other value is refused with the kinds a bound
+    comes in and those this method offers.
 
     ``owner`` is the model (named by :func:`bound_owner`) or the name to
     use for it, and ``name`` the bound method's own. Call it after the
@@ -254,6 +291,10 @@ def check_bound_method(
     Traceback (most recent call last):
     ...
     ValueError: 'method' must be 'wald'; got 'no-such'. A bound is 'wald', 'lr', 'bootstrap' or 'exact' (None is the default, and case does not matter); KaplanMeier.cb offers 'wald'.
+    >>> check("BCa")  # doctest: +ELLIPSIS
+    Traceback (most recent call last):
+    ...
+    ValueError: 'method' must be 'wald'; got 'BCa'. KaplanMeier.cb has no BCa bound: method='bca' is offered by the bootstrap bounds of the parametric distributions ... Use method='wald'.
     """  # noqa: E501
     asked = canonical_bound_method(method, offered)
     if isinstance(asked, str) and asked in offered:
@@ -274,6 +315,15 @@ def check_bound_method(
             why, use = given
         note = "{} has no {} bound: {}. Use {}.".format(
             what, _BOUND_METHOD_NAMES[asked], why, use
+        )
+    elif asked == "bca":
+        why, use = f"method='bca' is offered by {BCA_OFFERED}", None
+        if isinstance(bca, str):
+            why = bca
+        elif bca is not None:
+            why, use = bca
+        note = f"{what} has no BCa bound: {why}. " + (
+            _bca_use(offered) if use is None else f"Use {use}."
         )
     else:
         note = (

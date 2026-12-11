@@ -377,7 +377,7 @@ def test_583_cb_coverage_at_an_extrapolated_use_condition():
 
 def _617_bootstrap_bounds(job):
     # One repetition of the #617 study: refit the drawn data set, then the
-    # BCa bootstrap bound at the use condition, with the repetition's seed.
+    # bootstrap bound at the use condition, with the repetition's seed.
     r, (x, c, Z), x_use, z_use = job
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -393,12 +393,14 @@ def _617_bootstrap_bounds(job):
 
 
 def test_617_cb_bootstrap_coverage_at_an_extrapolated_use_condition():
-    # The parametric bootstrap (BCa) bound of the same quantity on the
-    # same test (46 failures on average). A study of 1000 repetitions with
-    # 1000 refits each (#617) found 0.903 for it against 0.880 (Wald),
-    # 0.875 (likelihood ratio) and 0.866 (the percentile interval of the
-    # same refits), the BCa interval's misses balanced (0.048 below, 0.049
-    # above) where the percentile interval's were not (0.035 and 0.099).
+    # The bootstrap bound of the same quantity on the same test (46
+    # failures on average): the percentile interval of the case bootstrap
+    # since 10 December 2026 (#1630). Before, it was the BCa interval of
+    # the parametric bootstrap, for which a study of 1000 repetitions with
+    # 1000 refits each (#617) found 0.903 against 0.880 (Wald), 0.875
+    # (likelihood ratio) and 0.866 (the percentile interval of the same
+    # parametric refits). Its first run with the case bootstrap (10
+    # December 2026, at 2fe25ee): 0.890 (the docs quote it).
     # Each repetition here refits 200 resamples: a smaller check of the
     # same, about 40 minutes on one core (54 on a CI runner). The data
     # sets are drawn in order from the one stream, and each bootstrap has
@@ -412,9 +414,7 @@ def test_617_cb_bootstrap_coverage_at_an_extrapolated_use_condition():
     jobs = [(r, _alt_sample(rng), x_use, z_use) for r in range(reps)]
     with process_pool(max_workers=os.cpu_count()) as pool:
         boot = np.array(list(pool.map(_617_bootstrap_bounds, jobs)))
-    check_coverage(
-        boot[:, 0], boot[:, 1], truth, 0.90, "#617 use, bootstrap (BCa)"
-    )
+    check_coverage(boot[:, 0], boot[:, 1], truth, 0.90, "#617 use, bootstrap")
 
 
 def test_fine_gray_cif_bootstrap_coverage():

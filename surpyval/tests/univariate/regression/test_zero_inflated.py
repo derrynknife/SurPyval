@@ -503,7 +503,7 @@ def test_tests_bootstrap_and_penalised_fit():
     held = sp.WeibullZeroInflated.fit(x, Z, c=c, covariates={"alpha": [0, 1]})
     assert part["df"] == 2
     assert_allclose(part["log_likelihood_null"], -held.neg_ll(), rtol=1e-8)
-    # the parametric bootstrap draws units dead on arrival as 0
+    # the case bootstrap resamples units dead on arrival (at 0) as they are
     row = [1.0, 0.0]
     wald = model.cb([50.0, 150.0], row)
     boot = model.cb(

@@ -282,14 +282,15 @@ class ParametricRegressionModel(
     #: have found, kept while the parameters and data stay as they are;
     #: not pickled (``__getstate__``).
     _lr_searches: list | None = None
-    #: The parametric bootstrap refits of the bounds with
-    #: ``method="bootstrap"`` (``_bootstrap.refits``), by ``(n_boot,
+    #: The case bootstrap refits of the bounds with ``method="bootstrap"``
+    #: and ``method="bca"`` (``_bootstrap.refits``), by ``(n_boot,
     #: random_state)`` for an integer seed, kept while the parameters and
     #: data stay as they are; not pickled (``__getstate__``).
     _bootstrap_refits: dict | None = None
     #: Whether the model was fitted with weights ``w``: its covariance is
-    #: the robust (sandwich) one, and the likelihood-ratio and bootstrap
-    #: bounds and the information criteria refuse.
+    #: the robust (sandwich) one, its bootstrap bounds resample the units
+    #: with their weights, and the likelihood-ratio bounds and the
+    #: information criteria refuse.
     weighted: bool = False
     #: The effective sample size of the weights of a weighted fit.
     effective_n: float | None = None

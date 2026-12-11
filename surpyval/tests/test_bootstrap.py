@@ -293,3 +293,29 @@ def test_every_refit_failing_gives_nan_coefficients(which, monkeypatch):
         with pytest.warns(BootstrapRefitWarning):
             out = model._bootstrap(5, 1)
     assert out.shape == (5, 1) and np.all(np.isnan(out))
+
+
+def test_nan_skip_leaves_out_the_refits_a_column_does_not_define():
+    # A curve past a refit's last determined time is nan in that refit:
+    # with nan_skip the column is read from its other refits, and a column
+    # left with fewer than 2 is nan.
+    full = np.linspace(0.0, 1.0, 21)
+    part = full.copy()
+    part[::2] = np.nan
+    one = np.full(21, np.nan)
+    one[3] = 0.5
+    draws = np.column_stack([full, part, one])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = percentile_interval(
+            draws, 0.2, estimate=[0.5, 0.5, 0.5], nan_skip=True
+        )
+    assert_array_equal(out[0], percentile_interval(full, 0.2))
+    assert_array_equal(out[1], percentile_interval(part[1::2], 0.2))
+    assert np.all(np.isnan(out[2]))
+    assert np.all(np.isnan(percentile_interval(draws, 0.2)[1:]))
+    # The one-sided warning counts a column's defined refits only.
+    with pytest.warns(UserWarning, match="In 1 of 2 values, every one of"):
+        percentile_interval(
+            draws[:, :2], 0.2, estimate=[0.5, -1.0], nan_skip=True
+        )

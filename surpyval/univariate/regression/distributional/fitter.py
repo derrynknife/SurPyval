@@ -558,10 +558,9 @@ class DistributionalFitter(
             counts ``n``. The estimates maximise the weighted
             log-likelihood (each row's term multiplied by ``n * w``) and
             the covariance is always the robust (sandwich) one; the
-            likelihood-ratio bounds and test, the information criteria and
-            the parametric bootstrap are refused (the bootstrap of a
-            weighted fit is the case bootstrap). See "Weighted Data" in
-            the user guide.
+            likelihood-ratio bounds and test and the information criteria
+            are refused; the bootstrap bounds resample the units with
+            their weights. See "Weighted Data" in the user guide.
 
         Returns
         -------

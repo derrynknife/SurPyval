@@ -589,3 +589,26 @@ def test_curve_bounds_other_than_the_bootstrap_are_refused_with_the_reason():
         model.cb(4, [0], method="wald")
     with pytest.raises(ValueError, match=r"Banerjee 2007.*bootstrap"):
         model.cb(4, [0], method="lr")
+
+
+def test_bootstrap_cb_past_the_refits_last_times_warns_only_its_own():
+    # Right truncation gives an NPMLE fit whose curve is nan after its last
+    # determined time tau; a refit's tau can fall before the fit's. Each
+    # time's bound is read from the refits that define it, and numpy's
+    # all-nan warnings stay inside.
+    rng = np.random.default_rng(3)
+    Z = rng.integers(0, 2, 40).astype(float)
+    t = rng.weibull(1.5, 40) * 5 * np.exp(-0.5 * Z)
+    tr = rng.uniform(4, 9, 40)
+    keep = t < tr
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CoxPH.fit(t[keep], Z[keep], tr=tr[keep])
+    x = np.array([1.0, 3.0, model.tau - 0.01, model.tau + 0.5])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        warnings.simplefilter("error", RuntimeWarning)
+        out = model.cb(x, [0], n_boot=60, random_state=1)
+    assert out.shape == (4, 2)
+    assert np.all(np.isfinite(out[:3])) and np.all(np.isnan(out[3]))
+    assert np.all(out[:3, 0] <= out[:3, 1])

@@ -44,8 +44,9 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+from scipy.special import ndtr, ndtri
 
-from surpyval.utils.linalg import percentile_bounds
+from surpyval.utils.linalg import bootstrap_quantile, percentile_bounds
 from surpyval.utils.no_maximum import (
     FAILED_SHARE,
     BootstrapRefitWarning,
@@ -317,11 +318,114 @@ def bootstrap_draws(
     )
 
 
+def at_limit(params: npt.ArrayLike, runaway: npt.ArrayLike) -> npt.NDArray:
+    """``params`` with each coefficient in ``runaway`` at its limit: the
+    infinity on the side it ran to (the sign of the value its search
+    stopped at). Where the likelihood has no finite maximum the estimate
+    is that limit, not the point the search stopped at, which depends on
+    the search's tolerance (Albert & Anderson 1984; Heinze & Schemper
+    2001, for the Cox model).
+
+    Examples
+    --------
+    >>> from surpyval._bootstrap import at_limit
+    >>> at_limit([0.3, -17.2, 16.8], [1, 2])
+    array([ 0.3, -inf,  inf])
+    """
+    out = np.array(params, dtype=float)
+    idx = np.asarray(runaway, dtype=int)
+    out[idx] = np.copysign(np.inf, out[idx])
+    return out
+
+
+def bootstrap_covariance(
+    draws: npt.ArrayLike, names: list | None = None
+) -> npt.NDArray:
+    """The covariance of the refits ``draws`` (one a row; a row of
+    ``nan`` is a refit that failed, left out). A coefficient with a refit
+    at an infinite limit has an infinite bootstrap variance: ``inf`` on
+    the diagonal, ``nan`` off it, said in one warning with the count.
+    Fewer than 2 usable refits give ``nan``.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import bootstrap_covariance
+    >>> draws = np.array([[1.0, 0.0], [2.0, -np.inf], [3.0, 1.0]])
+    >>> with warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore")
+    ...     bootstrap_covariance(draws)
+    array([[ 1., nan],
+           [nan, inf]])
+    """
+    draws = np.atleast_2d(np.asarray(draws, dtype=float))
+    draws = draws[~np.all(np.isnan(draws), axis=1)]
+    p = draws.shape[1]
+    cov = np.full((p, p), np.nan)
+    if draws.shape[0] < 2:
+        return cov
+    off = np.any(np.isinf(draws), axis=0)
+    on = np.flatnonzero(~off)
+    if on.size:
+        cov[np.ix_(on, on)] = np.atleast_2d(np.cov(draws[:, on], rowvar=False))
+    if off.any():
+        cov[off, off] = np.inf
+        rows = int(np.sum(np.any(np.isinf(draws), axis=1)))
+        which = (
+            [names[i] for i in np.flatnonzero(off)]
+            if names is not None
+            else np.flatnonzero(off).tolist()
+        )
+        warnings.warn(
+            f"{rows} of the {draws.shape[0]} bootstrap refits have "
+            f"coefficient(s) {which} at an infinite limit (their likelihood "
+            "has no finite maximum), so the bootstrap variance of those "
+            "coefficients is infinite: inf, with nan covariances. Use "
+            "param_cb(method='bootstrap'), whose percentile ends read those "
+            "refits as limits, or method='profile'.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    return cov
+
+
+def _warn_one_sided(
+    draws: npt.NDArray, estimate: npt.ArrayLike, nan_skip: bool = False
+) -> None:
+    """Warn, with the count, of the columns where every refit is strictly
+    on one side of the estimate: no bootstrap interval of them holds it
+    (the percentile bootstrap of an extreme order statistic is
+    inconsistent: Bickel & Freedman 1981, section 6). With ``nan_skip``,
+    a column's ``nan`` refits are left out, and a column with fewer than 2
+    others (its bound ``nan``) is not counted."""
+    est = np.broadcast_to(np.asarray(estimate, dtype=float), draws.shape[1:])
+    skip = np.isnan(draws) if nan_skip else np.zeros(draws.shape, bool)
+    with np.errstate(invalid="ignore"):
+        sided = np.all((draws > est) | skip, axis=0) | np.all(
+            (draws < est) | skip, axis=0
+        )
+    sided &= np.sum(~skip, axis=0) >= 2
+    count = int(np.sum(sided))
+    if count:
+        warnings.warn(
+            f"In {count} of {est.size} values, every one of the "
+            f"{draws.shape[0]} bootstrap refits is strictly on one side of "
+            "the estimate, so the bootstrap interval does not hold it: the "
+            "bootstrap of this estimate is not reliable there (an estimate "
+            "at the edge of the data, such as an extreme order statistic). "
+            "Use method='lr', or an exact bound where the model has one.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+
 def percentile_interval(
     draws: npt.ArrayLike,
     alpha_ci: float,
     bound: str = "two-sided",
     estimate: npt.ArrayLike | None = None,
+    nan_skip: bool = False,
 ) -> npt.NDArray:
     """The percentile bootstrap interval of ``draws`` (one refit a row):
     the ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels for a two-sided
@@ -332,7 +436,10 @@ def percentile_interval(
     Fewer than 2 refits give ``nan``, with a warning. Given the
     ``estimate`` (one per column), a warning counts the columns where
     every refit is strictly on one side of it, so that the interval
-    cannot hold it.
+    cannot hold it. A column with a ``nan`` refit is ``nan``; with
+    ``nan_skip=True`` its ``nan`` refits are left out instead (a value a
+    refit does not define, such as a curve past the refit's last
+    determined time), and a column left with fewer than 2 is ``nan``.
 
     Examples
     --------
@@ -363,22 +470,185 @@ def percentile_interval(
         ) + ((2,) if bound == "two-sided" else ())
         return np.full(shape, np.nan)
     if estimate is not None:
-        est = np.broadcast_to(
-            np.asarray(estimate, dtype=float), draws.shape[1:]
+        _warn_one_sided(draws, estimate, nan_skip)
+    out = np.asarray(percentile_bounds(draws, alpha_ci, bound, nan_skip))
+    if nan_skip:
+        few = np.sum(~np.isnan(draws), axis=0) < 2
+        out = np.where(
+            few[..., None] if bound == "two-sided" else few, np.nan, out
         )
-        above = np.all(draws > est, axis=0)
-        below = np.all(draws < est, axis=0)
-        sided = int(np.sum(above | below))
-        if sided:
-            warnings.warn(
-                f"In {sided} of {est.size} values, every one of the "
-                f"{draws.shape[0]} bootstrap refits is strictly on one side "
-                "of the estimate, so the percentile interval does not hold "
-                "it: the bootstrap of this estimate is not reliable there "
-                "(an estimate at the edge of the data, such as an extreme "
-                "order statistic). Use method='lr', or an exact bound where "
-                "the model has one.",
-                UserWarning,
-                stacklevel=caller_stacklevel(),
-            )
-    return np.asarray(percentile_bounds(draws, alpha_ci, bound))
+    return out
+
+
+def jackknife_fits(rs: Resampling) -> list:
+    """The model refitted with one unit left out, for each unit the
+    bootstrap draws: ``[(fit, weight), ...]``, one per distinct
+    leave-one-out refit. Without ``units``, each row of count ``n`` stands
+    for its ``n`` units, whose removals are the same refit (weight ``n``);
+    with ``units``, each subject or cluster is left out once (weight 1).
+    A refit that raises (one of ``rs.errors``) is left out, and the count
+    said in one warning."""
+    counts = rs.counts
+    leave: list = []
+    if rs.units is None:
+        for i in np.flatnonzero(counts):
+            n = counts.copy()
+            n[i] -= 1
+            drawn = np.repeat(np.arange(n.size), n)
+            leave.append((Resample(n, drawn), float(counts[i])))
+    else:
+        codes = rs.units
+        k = int(codes.max()) + 1
+        for j in range(k):
+            others = np.setdiff1d(np.arange(k), [j])
+            leave.append((Resample(counts * (codes != j), others), 1.0))
+    out = []
+    for resample, weight in leave:
+        try:
+            with ignoring_warnings(), np.errstate(all="ignore"):
+                out.append((rs.refit(resample), weight))
+        except rs.errors:
+            continue
+    failed = len(leave) - len(out)
+    if failed:
+        warnings.warn(
+            BootstrapRefitWarning(
+                f"{failed} of the {len(leave)} jackknife refits (one unit "
+                f"left out) failed and {'was' if failed == 1 else 'were'} "
+                "left out of the BCa acceleration, which is from the other "
+                f"{len(out)}. Treat the BCa bounds as rough, or use "
+                "method='bootstrap', which needs no jackknife.",
+                n_boot=len(leave),
+                failed=failed,
+            ),
+            stacklevel=caller_stacklevel(),
+        )
+    return out
+
+
+def jackknife_draws(
+    rs: Resampling, g: Callable[[Any], Any], fits: list | None = None
+) -> tuple:
+    """``g`` of the model refitted with one unit left out, for each unit
+    the bootstrap draws (:func:`jackknife_fits`, or ``fits`` already
+    drawn): ``(values, weights)``, one row per leave-one-out refit.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import Resampling, jackknife_draws
+    >>> x = np.array([1.0, 2.0, 6.0])
+    >>> rs = Resampling([1, 2, 1], lambda r: np.repeat(x, r.counts))
+    >>> values, weights = jackknife_draws(rs, np.mean)
+    >>> values.round(4), weights
+    (array([3.3333, 3.    , 1.6667]), array([1., 2., 1.]))
+    """
+    if fits is None:
+        fits = jackknife_fits(rs)
+    values, weights = [], []
+    with ignoring_warnings(), np.errstate(all="ignore"):
+        for fit, weight in fits:
+            values.append(np.asarray(g(fit), dtype=float))
+            weights.append(weight)
+    return np.array(values, dtype=float), np.array(weights, dtype=float)
+
+
+def jackknife_acceleration(
+    values: npt.ArrayLike, weights: npt.ArrayLike
+) -> npt.NDArray:
+    """The BCa acceleration of each column of ``values`` (one
+    leave-one-out estimate a row, each standing for ``weights`` units),
+    by the jackknife (Efron & Tibshirani 1993, eq. 14.15):
+    ``sum w d^3 / (6 (sum w d^2)^(3/2))``, ``d`` the weighted mean of the
+    estimates less each. 0 where it is not defined: fewer than 3
+    estimates, or none of them apart (no spread).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import jackknife_acceleration
+    >>> jackknife_acceleration([[1.0], [2.0], [6.0]], [1, 1, 1]).round(4)
+    array([-0.0573])
+    """
+    values = np.asarray(values, dtype=float)
+    w = np.asarray(weights, dtype=float).reshape(
+        (-1,) + (1,) * (values.ndim - 1)
+    )
+    if values.shape[0] < 3:
+        return np.zeros(values.shape[1:])
+    with np.errstate(all="ignore"):
+        d = np.sum(w * values, axis=0) / np.sum(w) - values
+        m2 = np.sum(w * d**2, axis=0)
+        a = np.sum(w * d**3, axis=0) / (6.0 * m2**1.5)
+    return np.where(np.isfinite(a), a, 0.0)
+
+
+def bca_interval(
+    draws: npt.ArrayLike,
+    estimate: npt.ArrayLike,
+    a: npt.ArrayLike,
+    alpha_ci: float,
+    bound: str = "two-sided",
+) -> npt.NDArray:
+    """The BCa interval (Efron 1987, "Better bootstrap confidence
+    intervals", JASA 82; Efron & Tibshirani 1993, ch. 14; Davison &
+    Hinkley 1997, section 5.3) of each column of ``draws`` (one refit a
+    row) about its ``estimate``, with acceleration ``a``
+    (:func:`jackknife_acceleration`): the refits read at the levels
+    ``Phi(z0 + w / (1 - a w))``, ``w = z0 + z_alpha``, each the
+    ``(n + 1) p``-th smallest refit, read as :func:`percentile_interval`
+    reads its levels (a refit at a limit counts at its end).
+
+    ``z0`` is the normal quantile of the share of refits below the
+    estimate, a refit equal to it counted half. Edges: the share is kept
+    within half a refit of 0 and 1 (where every refit is on one side,
+    ``z0`` would be infinite); where ``1 - a w`` is not positive the level
+    is the end refit on that side; fewer than 2 refits give ``nan``, with
+    a warning; an estimate that is ``nan`` gives ``nan``.
+
+    Examples
+    --------
+    With no bias and no acceleration it is the percentile interval:
+
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import bca_interval
+    >>> draws = np.arange(1.0, 100.0)
+    >>> bca_interval(draws, 50.0, 0.0, 0.1)
+    array([ 5., 95.])
+    """
+    draws = np.asarray(draws, dtype=float)
+    est = np.asarray(estimate, dtype=float)
+    shape = est.shape
+    n = draws.shape[0]
+    if n < 2:
+        return percentile_interval(
+            draws.reshape((n,) + shape), alpha_ci, bound, est
+        )
+    draws = draws.reshape(n, -1)
+    m = draws.shape[1]
+    est = est.reshape(-1)
+    _warn_one_sided(draws, est)
+    a = np.broadcast_to(np.asarray(a, dtype=float), (m,))
+    tails = {
+        "two-sided": [alpha_ci / 2.0, 1.0 - alpha_ci / 2.0],
+        "lower": [alpha_ci],
+        "upper": [1.0 - alpha_ci],
+    }[bound]
+    with np.errstate(invalid="ignore"):
+        below = np.sum(draws < est, axis=0)
+        tied = np.sum(draws == est, axis=0)
+    share = np.clip((below + 0.5 * tied) / n, 0.5 / n, 1.0 - 0.5 / n)
+    z0 = ndtri(share)
+    out = []
+    for tail in tails:
+        w = z0 + ndtri(tail)
+        denom = 1.0 - a * w
+        with np.errstate(divide="ignore", invalid="ignore"):
+            adjusted = np.where(denom > 0, z0 + w / denom, np.sign(w) * np.inf)
+        levels = ndtr(adjusted)
+        v = np.array(
+            [bootstrap_quantile(draws[:, j], levels[j]) for j in range(m)]
+        )
+        out.append(np.where(np.isnan(est), np.nan, v))
+    cb = np.stack(out, axis=-1) if bound == "two-sided" else out[0]
+    return cb.reshape(shape + cb.shape[1:])

@@ -441,7 +441,14 @@ def test_refusals_name_an_alternative_that_works():
         mse.cb(2.0, method="exact")
     with pytest.raises(ValueError, match="param_cb\\('p'\\)"):
         sp.Bernoulli.fit([0, 1, 1]).cb(1, method="exact")
-    with pytest.raises(ValueError, match="continuous distributions"):
-        sp.Geometric.fit([1, 2, 3, 1, 2]).quantile_cb(0.5, method="bootstrap")
+    # (a discrete fit's bootstrap is the case bootstrap, #1630: it answers)
+    geometric = sp.Geometric.fit([1, 2, 3, 1, 2])
+    assert np.all(
+        np.isfinite(
+            geometric.quantile_cb(
+                0.5, method="bootstrap", n_boot=50, random_state=1
+            )
+        )
+    )
     with pytest.raises(ValueError, match="offers 'wald' and 'exact'"):
         HPP.fit(HX, i=HI, c=HC).cif_cb(2.0, method="no-such")

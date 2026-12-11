@@ -19,9 +19,10 @@ beforehand.
 The studies (``STUDIES``, 14) and what each detects
 ---------------------------------------------------
 *Bootstrap* (percentile intervals of 200 refits, at 90% and 95% from
-the same refits), on complete, right-censored and left-truncated data
-(the bootstrap refuses interval-censored data, whose inspection times a
-resample would need, and names ``method="wald"``): every bound the
+the same refits; the case bootstrap since 10 December 2026, #1630, the
+parametric bootstrap before), on complete, right-censored and
+left-truncated data (interval-censored data, which the parametric
+bootstrap refused, are not in the design): every bound the
 bootstrap offers (``param_cb``;
 ``cb`` on ``sf``, ``ff``, ``Hf``, ``hf`` and ``df`` at the true 10%,
 50% and 90% quantiles; ``quantile_cb`` at 10% and 50%; ``rmst_cb``;
