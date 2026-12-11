@@ -6229,8 +6229,7 @@ def _bounds(case):
             ),
         ),
         # CoxPH's full-likelihood route: the coefficients as
-        # IntervalCoxPH's, and the curves by the case bootstrap (and by
-        # the likelihood ratio where the data allow it).
+        # IntervalCoxPH's, and the curves by the case bootstrap.
         "CoxNPMLEModel": (
             _PARAM_CB,
             Bound(
@@ -6273,23 +6272,6 @@ def _bounds(case):
                 ),
             )
             if case.events
-            else ()
-        )
-        # ... and, on exact and right-censored rows under right
-        # truncation, the profile likelihood-ratio bound on the curves
-        + (
-            (
-                Bound(
-                    "cb",
-                    on=_ON_SURVIVAL,
-                    kwargs={"method": "lr"},
-                    label="cb[lr]",
-                    wald=False,
-                    rtol=1e-6,
-                    slow=True,
-                ),
-            )
-            if case.name == "CoxPH[tr]"
             else ()
         ),
         "AalenAdditiveModel": (Bound("cb", on=_ON_SURVIVAL),),

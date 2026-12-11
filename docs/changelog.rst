@@ -6,19 +6,15 @@ v0.33 (unreleased)
 **Added.**
 
 - ``cb(method="lr")`` of a ``CoxPH`` full-likelihood fit
-  (``CoxNPMLEModel``) on exact and right-censored rows with right
-  truncation: the profile likelihood-ratio interval on the curve at each
-  time and covariate row, the baselines and coefficients re-maximised
-  with the cumulative hazard held there (a constrained NPMLE), against
-  chi-square. Without covariates it is Thomas and Grunkemeier's (1975)
-  Kaplan-Meier interval, whose chi-square limit is proved, and a test
-  checks the two agree; with covariates the chi-square limit is assumed,
-  as the docstring says. With current-status data it
-  refuses: the limit of the statistic, Banerjee and Wellner's D, is proved
-  without covariates only (Banerjee and Wellner 2001; Banerjee 2007
-  conjectures it for semiparametric models). With other interval
-  censoring it refuses, no limit being published. ``on="cif"`` with
-  several causes refuses. Each refusal names the bootstrap.
+  (``CoxNPMLEModel``) refuses with the reason for each kind of data:
+  with exact and right-censored rows under right truncation its
+  chi-square limit is proved without covariates only (Thomas and
+  Grunkemeier 1975); with current-status data the limit D is proved
+  without covariates only (Banerjee and Wellner 2001) and conjectured for
+  the Cox model (Banerjee 2007); with other interval censoring none is
+  published. Each refusal names the bootstrap. The constrained NPMLE
+  behind it (the curve held at a point) is built and tested, for the
+  bound and for the Wald bound of #1650.
 - ``band`` of the non-parametric estimates takes ``bound='lower'`` or
   ``'upper'``, the one-sided Hall-Wellner and equal precision bands
   (Hall and Wellner, 1980), with the one-sided supremum's critical value

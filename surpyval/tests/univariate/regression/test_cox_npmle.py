@@ -722,6 +722,13 @@ def test_maximise_on_curve_refuses_what_cannot_be_held():
     assert np.all(lik.split(zero.theta)[1][mask] == 0.0)
 
 
+def _lr(model, x, Z, on="sf", alpha_ci=0.05, bound="two-sided", event=None):
+    """The chi-square profile likelihood-ratio bound, kept as an internal
+    while ``cb(method="lr")`` refuses it for want of a verified limit
+    theorem with covariates (#1641)."""
+    return model._cb_lr(x, Z, event, on, alpha_ci, bound)
+
+
 def test_curve_lr_bound_is_thomas_and_grunkemeier_without_covariates():
     # With a covariate of zeros (aliased) and a truncation time past every
     # time (no truncation term), the fit is the Kaplan-Meier estimate and
@@ -740,7 +747,7 @@ def test_curve_lr_bound_is_thomas_and_grunkemeier_without_covariates():
     np.testing.assert_allclose(model.sf(tq, [0.0]), km.sf(tq), rtol=1e-7)
     for alpha, bound in ((0.05, "two-sided"), (0.1, "lower"), (0.2, "upper")):
         np.testing.assert_allclose(
-            model.cb(tq, [0.0], method="lr", alpha_ci=alpha, bound=bound),
+            _lr(model, tq, [0.0], alpha_ci=alpha, bound=bound),
             km.cb(tq, method="lr", alpha_ci=alpha, bound=bound),
             rtol=1e-6,
         )
@@ -753,22 +760,22 @@ def test_curve_lr_bound_is_where_the_profile_deviance_reaches_chi2():
     z0 = np.array([0.3])
     H, profile = model._curve_profile(2.5, z0, None)
     top = profile(H)
-    two = model.cb(2.5, z0, on="Hf", method="lr")
+    two = _lr(model, 2.5, z0, on="Hf")
     for b in two:
         assert 2 * (top - profile(b)) == pytest.approx(
             chi2.ppf(0.95, 1), abs=1e-6
         )
-    upper = model.cb(2.5, z0, on="Hf", method="lr", bound="upper")
+    upper = _lr(model, 2.5, z0, on="Hf", bound="upper")
     assert 2 * (top - profile(upper)) == pytest.approx(
         norm.ppf(0.95) ** 2, abs=1e-6
     )
     # the scales: sf falls as Lambda rises, ff = 1 - sf
-    sf = model.cb(2.5, z0, method="lr")
+    sf = _lr(model, 2.5, z0)
     np.testing.assert_allclose(sf, np.exp(-two[::-1]), rtol=1e-12)
-    ff = model.cb(2.5, z0, on="ff", method="lr")
+    ff = _lr(model, 2.5, z0, on="ff")
     np.testing.assert_allclose(ff, 1 - sf[::-1], rtol=1e-12)
     np.testing.assert_allclose(
-        model.cb(2.5, z0, method="lr", bound="lower"),
+        _lr(model, 2.5, z0, bound="lower"),
         np.exp(-upper),
         rtol=1e-12,
     )
@@ -782,21 +789,21 @@ def test_curve_lr_bound_with_causes():
     z0 = np.array([0.3])
     for event in ("a", "b"):
         H = model.Hf(2.5, z0, event)
-        bounds = model.cb(2.5, z0, event=event, on="Hf", method="lr")
+        bounds = _lr(model, 2.5, z0, event=event, on="Hf")
         assert bounds[0] < H < bounds[1]
-    sf = model.cb(2.5, z0, method="lr")
+    sf = _lr(model, 2.5, z0)
     assert sf[0] < model.sf(2.5, z0) < sf[1]
     with pytest.raises(ValueError, match="not linear.*bootstrap"):
-        model.cb(2.5, z0, on="cif", event="a", method="lr")
+        _lr(model, 2.5, z0, on="cif", event="a")
 
 
 def test_curve_lr_bound_edges():
     model = _truncated_fit()
     z0 = [0.3]
     # before the first atom every fit has sf 1; nan in, nan out
-    np.testing.assert_array_equal(model.cb(0.0, z0, method="lr"), [1.0, 1.0])
-    assert np.isnan(model.cb(np.nan, z0, method="lr")).all()
-    out = model.cb([0.0, 2.5, np.nan], z0, method="lr")
+    np.testing.assert_array_equal(_lr(model, 0.0, z0), [1.0, 1.0])
+    assert np.isnan(_lr(model, np.nan, z0)).all()
+    out = _lr(model, [0.0, 2.5, np.nan], z0)
     assert out.shape == (3, 2)
     assert np.isnan(out[2]).all() and np.all(out[0] == 1.0)
 
@@ -819,6 +826,10 @@ def test_curve_lr_refusals_say_why_and_what_to_use():
         current = CoxPH.fit(xc, Z, c=cs)
     with pytest.raises(ValueError, match=r"Banerjee 2007.*bootstrap"):
         current.cb(2.0, [0.0], method="lr")
+    # exact and right-censored rows with right truncation: chi-square is
+    # proved without covariates only
+    with pytest.raises(ValueError, match=r"Thomas and Grunkemeier.*bootstrap"):
+        _truncated_fit().cb(2.0, [0.0], method="lr")
     # a restored model has no rows to profile
     restored = type(_truncated_fit()).from_dict(_truncated_fit().to_dict())
     with pytest.raises(ValueError, match="restored from a dict"):

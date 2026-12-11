@@ -691,6 +691,15 @@ def _baseline(
 #: Why ``cb(method="lr")`` is refused on the data of each regime of
 #: :func:`curve_lr_regime` other than ``"root-n"``, and what to use.
 _CURVE_LR_REFUSAL = {
+    "root-n": (
+        "with exact and right-censored rows under right truncation the "
+        "statistic's chi-square limit is proved without covariates "
+        "(Thomas and Grunkemeier 1975, KaplanMeier.cb(method='lr')) but "
+        "no limit theorem for the Cox baseline at a point with "
+        "covariates is verified here",
+        "method='bootstrap' (the default), or param_cb(method='lr') for "
+        "the coefficients",
+    ),
     "current status": (
         "with current-status data the likelihood ratio at a point does "
         "not tend to chi-square; its limit D is proved for a "
@@ -1641,34 +1650,29 @@ class CoxNPMLEModel(
         Lin (2016) give a variance for the coefficients only. With exact
         and right-censored rows under right truncation one exists
         (Keiding and Gill 1990) but is not built yet (#1650).
-        ``method="lr"``, for data whose rows are all exact or right
-        censored (the model comes here for their right truncation): the
-        profile likelihood-ratio interval on the cumulative hazard at
-        each time and covariate row,
+        ``method="lr"`` is refused for every kind of data. The bound would
+        be the profile likelihood-ratio interval on the cumulative hazard
+        at each time and covariate row,
+        :math:`\{a : 2[\hat l - \sup\{l : \Lambda(t \mid z) = a\}]
+        \le c\}`, with the baselines and coefficients re-maximised
+        under the constraint (``_cs_npmle.maximise_on_curve``; the
+        internal ``_cb_lr`` computes it against chi-square). Its critical
+        value ``c`` is the problem:
 
-        .. math::
-            \{a : 2[l(\hat\beta, \hat\Lambda) - \sup\{l(\beta,
-            \Lambda) : \Lambda(t \mid z) = a\}] \le \chi^2_1(1 -
-            \alpha)\},
+        - With exact and right-censored rows under right truncation,
+          chi-square is proved without covariates (Thomas and Grunkemeier
+          1975; it equals ``KaplanMeier.cb(method="lr")`` there), but no
+          limit theorem for the Cox baseline at a point with covariates
+          is verified here.
+        - With current-status data the limit is Banerjee and Wellner's
+          (2001) D without covariates, and only conjectured with them
+          (Banerjee 2007, section 4).
+        - With other interval censoring, or left or interval censoring
+          with truncation, no limit is published.
 
-        the baselines and coefficients re-maximised under the constraint
-        (the constrained NPMLE, ``_cs_npmle.maximise_on_curve``), mapped
-        to ``on``'s scale. What is proved and what is assumed: without
-        covariates this is Thomas and Grunkemeier's (1975) interval for
-        the Kaplan-Meier estimate, whose statistic is chi-square, and it
-        equals ``KaplanMeier.cb(method="lr")`` there; with covariates and
-        right truncation the chi-square limit is assumed (the baseline is
-        root-n estimable there, but no proof for the Cox baseline at a
-        point has been checked for SurPyval).
-        ``on="cif"`` with several causes is refused (the incidence is not
-        a function of one cumulative hazard). With current-status data
-        it is refused: the limit of the statistic is Banerjee and
-        Wellner's (2001) D without covariates and only conjectured with
-        them (Banerjee 2007, section 4). With other interval censoring,
-        or left or interval censoring with truncation, no limit is
-        published, and it is refused. The refusals name the bootstrap
-        and ``param_cb`` for the coefficients; the Wald one also a
-        parametric fit (``WeibullPH``) for Wald bounds on the curves.
+        The refusals name the bootstrap and ``param_cb`` for the
+        coefficients; the Wald one also a parametric fit (``WeibullPH``)
+        for Wald bounds on the curves.
 
         Examples
         --------
@@ -1692,7 +1696,7 @@ class CoxNPMLEModel(
             self,
             "cb",
             method,
-            ("bootstrap", "lr") if regime == "root-n" else ("bootstrap",),
+            ("bootstrap",),
             wald=(
                 "with interval- or left-censored rows there is none, as "
                 "the NPMLE baseline converges at the rate n^(1/3) and is "
