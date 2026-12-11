@@ -419,10 +419,10 @@ def warn_bootstrap_refits(
     parts = []
     if no_maximum:
         parts.append(
-            f"{no_maximum} with no finite maximum, kept (a parameter "
-            "running off to its limit), so that "
+            f"{no_maximum} with no finite maximum, kept, so that "
             + _plural(no_maximum, "it counts", "they count")
-            + f" toward the end of the {what} it ran to"
+            + f" toward the end of the {what} it ran to (a coefficient that "
+            "ran off counts at its infinity)"
         )
     if no_estimate:
         parts.append(

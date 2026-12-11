@@ -21,7 +21,6 @@ from surpyval.univariate.parametric.fitters import (
 )
 from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
-    runaway_limits,
     search_derivatives,
 )
 from surpyval.utils.warnings import ignoring_warnings
@@ -1244,30 +1243,24 @@ def _runaway_names(model: "Parametric", runaway: tuple[int, ...]) -> list:
 
 def _runaway_limits(
     model: "Parametric",
-    fun: Callable[..., Any],
-    args: tuple,
     x: npt.NDArray,
     runaway: tuple[int, ...],
 ) -> dict:
-    """``{name: limit}`` of the parameters at ``runaway`` (positions in
-    the search vector ``x``): each one's limit on the side the likelihood
-    rises along it, the end of the range the search gives it
-    (``runaway_limits``, #1684). One at an edge where the family's
-    likelihood is unbounded at a data point (a Beta4's end on an
-    observation, ``_at_unbounded_edge``), or an offset run onto the first
-    failure, is left out: the fit already sits at that limit."""
+    """``{name: nan}`` of the parameters at ``runaway`` (positions in the
+    search vector ``x``): a distribution's parameter running off has no
+    value in this fit, as no source defines its limit on a run-off
+    (#1684; a regression coefficient's is #1683's, its sign's infinity).
+    One at an edge where the family's likelihood is unbounded at a data
+    point (a Beta4's end on an observation, ``_at_unbounded_edge``), or
+    an offset run onto the first failure, is not a run-off but a limit
+    the fit reaches, and is left out."""
     if not runaway:
         return {}
-    natural, bounds, free, edge, corner = _space(model)
+    _, _, free, edge, corner = _space(model)
     with np.errstate(all="ignore"):
         at_data = set(edge(x)) | set(corner(x))
-    positions = {k: free[k] for k in runaway if k not in at_data}
-    with ignoring_warnings(message="Output seems independent"):
-        limits = runaway_limits(
-            lambda u: fun(u, *args), x, positions, natural, bounds
-        )
     names = sorted(model.param_map, key=model.param_map.__getitem__)
-    return {names[i]: value for i, value in limits.items()}
+    return {names[free[k]]: float("nan") for k in runaway if k not in at_data}
 
 
 def mle(model: "Parametric") -> Any:
@@ -1331,7 +1324,7 @@ def mle(model: "Parametric") -> Any:
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)
         results["_runaway_limits"] = _runaway_limits(
-            model, fun, args, res.x, search.runaway
+            model, res.x, search.runaway
         )
         results["_runaway_by_limit"] = search.by_limit
         results["_off_bound"] = search.off_bound

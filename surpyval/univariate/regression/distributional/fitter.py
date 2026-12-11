@@ -733,18 +733,12 @@ class DistributionalFitter(
             verdict, dict(zip(self.parameter_names, model.params))
         )
         model.maximum = verdict.maximum
-        # What ran off, at its limit, for a bootstrap (#1684). The
-        # baseline's run-offs are judged at the covariate means, where the
-        # search ran: left out where the model reports it at Z = 0.
+        # What ran off, at its limit, for a bootstrap (#1684)
         model._runaway = verdict_limits(
             verdict,
-            fun,
-            list(free),
-            space.to_natural,
-            [*self.dist.bounds, *[(None, None)] * len(coef_names)],
-            {},
+            model.params,
+            {name: k for k, name in enumerate(self.parameter_names)},
             list(model.parameter_names),
-            baseline=not (moves and not center),
         )
 
         if not verdict.no_maximum and verdict.derivatives is not None:

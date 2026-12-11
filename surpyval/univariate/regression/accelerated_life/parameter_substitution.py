@@ -54,7 +54,6 @@ from .._fit_skeleton import (
     finite_start,
     free_baseline,
     free_coefficients,
-    free_parameters,
     keep_information,
     make_objective,
     newton_finish,
@@ -1066,15 +1065,10 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 values=dict(zip(self.param_map, model.params)),
             )
             model.maximum = verdict.maximum
-            # What ran off, at its limit, for a bootstrap (#1684): the
-            # life model's parameters' bounds among them
+            # What ran off, for a bootstrap (#1684): a life model's
+            # parameters are not covariate coefficients, so missing
             model._runaway = verdict_limits(
-                verdict,
-                fun,
-                list(free_parameters(self, fixed, phi_param_map)),
-                lambda u: inv_trans(const(u)),
-                bounds,
-                self.param_map,
+                verdict, model.params, self.param_map, coefficients=False
             )
             # The exact observed information for the covariance, which
             # was a numerical Hessian.

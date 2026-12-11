@@ -393,13 +393,13 @@ UNIFORM_WARNING = (
 
 def missing_note(name: str, missing: int) -> str:
     """The part of the refits' one warning about the refits that have no
-    value of the parameter ``name``: their run-off does not move it, or
-    its side cannot be read (``runaway_limits``, #1684)."""
+    value of the parameter ``name``: their fit found it running off, and
+    no limit is defined for it there (#1684)."""
     return (
-        f"; {missing} of them ran off along a direction {name} does not "
-        f"diverge along (or one whose side cannot be read), so they have "
-        f"no value of {name} and are left out of its bound: for {name}, "
-        "use method='lr', or a penalised fit where the model has one"
+        f". In {missing} of the refits {name} itself ran off, with no "
+        f"limit defined for it, so they have no value of {name} and are "
+        f"left out of its bound: for {name}, use method='lr', or fix it "
+        "(fixed=) where the model allows"
     )
 
 
@@ -410,12 +410,12 @@ def refuse_missing(name: str, missing: int, kept: int) -> None:
     one."""
     if 2 * missing > kept:
         raise ValueError(
-            f"The bootstrap bound on {name} is refused: {missing} of the "
-            f"{kept} kept refits ran off along a direction {name} does not "
-            f"diverge along (or one whose side cannot be read), so they have "
-            f"no value of {name}, and the interval of the others would be "
-            "conditional on a resample having one. Use method='lr', or a "
-            "penalised fit where the model has one."
+            f"The bootstrap bound on {name} is refused: in {missing} of the "
+            f"{kept} kept refits {name} ran off, with no limit defined for "
+            f"it, so they have no value of {name}, and the interval of the "
+            "others would be conditional on a resample having one. Use "
+            "method='lr', or fix the parameter (fixed=) where the model "
+            "allows."
         )
 
 

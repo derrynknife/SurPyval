@@ -484,26 +484,21 @@ v0.33 (unreleased)
 **Changed.**
 
 - A parametric distribution's or regression's bootstrap ``param_cb``
-  reads each refit whose likelihood has no finite maximum with the
-  parameters its fit found running off at their limits, as the Cox
-  bootstraps do since #1683 (Albert and Anderson 1984): the end of the
-  range on the side of the parameter's search coordinate (the
-  coefficient, the log of the distance from a bound, the logit), ``inf``
-  or ``-inf`` where it is open, ``0`` for an inverse power life model's
-  ``a``. **The bounds change** where a resample runs off: a ``WeibullPH``
-  coefficient whose group lost its failures in a resample has an open
-  end, where it had the search's stop value. A parameter is moved only
-  where it is shown to diverge, moving along the run-off (the direction
-  in which the likelihood is flat); one named on a joint run-off that
-  does not move along it, or whose side cannot be read, has no value in
-  that refit and is left out of its bound alone, counted in the one
-  warning, which says to use ``method='lr'``; past half the refits the
-  bound refuses. The functions (``cb`` and the rest) stay of each refit
-  as returned, the public ``bootstrap()`` keeps each refit's own
-  estimates, and a BCa acceleration with a run-off jackknife refit is 0
-  there (the bias-corrected percentile interval). A baseline parameter
-  judged at the covariate means but reported at ``Z = 0`` (a
-  distributional fit's) is not moved (#1684).
+  reads a refit whose likelihood has no finite maximum as the Cox
+  bootstraps do since #1683. A covariate coefficient its fit found
+  running off (separation) enters at the infinity on the side of its
+  sign (Albert and Anderson 1984; Heinze and Schemper 2001), where it
+  entered at the search's stop value: **the bounds change**, a
+  ``WeibullPH`` coefficient whose group lost its failures in a resample
+  has an open end. Any other parameter its fit found running off (a
+  distribution's shape or scale, a regression baseline's, a life
+  model's) has no value in that refit, as no source defines its limit on
+  a run-off: it is left out of that parameter's bound alone, counted in
+  the one warning (which says to use ``method='lr'`` or fix the
+  parameter), and past half the refits the bound is refused. A Beta4
+  end on an observation is not a run-off and is kept. The functions
+  (``cb`` and the rest) stay of each refit as returned, and the public
+  ``bootstrap()`` keeps each refit's own estimates (#1684).
 - The likelihood-ratio interval on a parameter (``param_cb(...,
   method="lr")``) is found by one search for every model: the profile
   deviance walked out from the estimate to its first crossing of the

@@ -33,7 +33,6 @@ from surpyval.univariate.parametric.fitters import (
 from surpyval.univariate.parametric.fitters.runaway import (  # noqa: F401
     LOG_MAX,
     runaway_coefficients,
-    runaway_limits,
     runaways_in_units,
     search_derivatives,
 )
@@ -1593,55 +1592,47 @@ class SearchVerdict(NamedTuple):
 
 def verdict_limits(
     verdict: SearchVerdict,
-    fun: Callable,
-    free: "list[int]",
-    natural: Callable,
-    bounds: "list | tuple",
+    params: npt.ArrayLike,
     param_map: dict,
     names: "list[str] | None" = None,
-    baseline: bool = True,
+    coefficients: bool = True,
 ) -> "dict[int, float]":
     """``{index: limit}`` of the parameters ``verdict`` found running off
-    (#1684), by their index in the model's parameters (the baseline's, in
-    ``param_map``'s order, then the coefficients), each at the limit of
-    its range on the side the likelihood rises along its profile
-    (:func:`runaway_limits`, at the verdict's answer, with ``fun`` the
-    search's objective, ``free`` the parameter index of each search
-    position, ``natural`` the map from the search vector to the
-    parameters and ``bounds`` theirs). A run-off named rather than
-    numbered (the distributional fit's) is found in the model's parameter
-    ``names``; one not shown to diverge is ``nan`` (the refit has no
-    value of it). ``baseline=False`` leaves the
-    baseline's parameters out:
-    for a fit whose run-off verdict on them is of the covariate means,
-    where the search ran, while the model reports them at ``Z = 0``.
-    Empty unless the verdict is "no finite maximum"."""
+    (#1684), by their index in the model's ``params`` (the baseline's, in
+    ``param_map``'s order, then the coefficients). A covariate
+    coefficient's limit is the infinity on the side of its sign
+    (``surpyval._bootstrap.at_limit``, #1683: separation, Albert &
+    Anderson 1984; Heinze & Schemper 2001), which does not depend on the
+    covariate's units; ``nan`` at exactly 0. Every other parameter (the
+    baseline's; a life model's, ``coefficients=False``) is ``nan``: no
+    source defines its limit on a run-off, so that refit has no value of
+    it. A run-off named rather than numbered (the distributional fit's)
+    is found in the model's parameter ``names``. Empty unless the verdict
+    is "no finite maximum"."""
     if not verdict.no_maximum:
         return {}
     k_dist = len(param_map)
     names = list(names or ())
-    named = list(verdict.runaway) + (
-        list(verdict.baseline) if baseline else []
-    )
-    idx = []
-    for j in named:
+    values = np.asarray(params, dtype=float)
+    out: "dict[int, float]" = {}
+    for j in list(verdict.runaway) + list(verdict.baseline):
         if isinstance(j, str):
             if j in param_map:
-                idx.append(int(param_map[j]))
+                i = int(param_map[j])
             elif j in names:
-                idx.append(names.index(j))
+                i = names.index(j)
+            else:
+                continue
         else:
-            idx.append(k_dist + int(j))
-    positions = {free.index(i): i for i in idx if i in free}
-    with ignoring_warnings(message="Output seems independent"):
-        return runaway_limits(
-            fun,
-            verdict.res.x,
-            positions,
-            natural,
-            bounds,
-            verdict.derivatives,
+            i = k_dist + int(j)
+        coefficient = coefficients and i >= k_dist
+        value = float(values[i]) if i < values.size else float("nan")
+        out[i] = (
+            float(np.copysign(np.inf, value))
+            if coefficient and np.isfinite(value) and value != 0
+            else float("nan")
         )
+    return out
 
 
 #: The most log-likelihood a verified maximum may be short of the maximum
@@ -2651,14 +2642,7 @@ def fit_log_linear(
     )
     model.maximum = verdict.maximum
     # What ran off, at its limit, for a bootstrap's refits (#1684)
-    model._runaway = verdict_limits(
-        verdict,
-        fun,
-        list(free_parameters(fitter, fixed, pmap)),
-        lambda u: inv_trans(const(u)),
-        bounds,
-        fitter.param_map,
-    )
+    model._runaway = verdict_limits(verdict, model.params, fitter.param_map)
     # The exact information for the model's covariance (#392).
     keep_information(
         model,
