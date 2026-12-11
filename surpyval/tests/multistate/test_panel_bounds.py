@@ -628,3 +628,120 @@ def test_a_constant_nonzero_column_leaves_the_refit_out():
     found = model._boot_refits[(n_boot, seed)]
     assert found.no_estimate == left_out
     assert len(found.fits) == n_boot - left_out
+
+
+# -- periods (pci) and a shared covariate: the same code path, pinned -------
+#: Not a visit time, so gaps cross it.
+CUT = 2.5
+
+
+def _q_pci(theta, z, late):
+    """``(log q at Z = 0 in the first period, the shared coefficient, the
+    later period's log ratios)``: the intensities of a gap's period."""
+    return np.exp(theta[:3] + theta[3] * z + theta[4:] * late)
+
+
+def _Q_of(q):
+    Q = np.zeros((3, 3))
+    Q[FRM, TO] = q
+    Q[np.arange(3), np.arange(3)] = -Q.sum(axis=1)
+    return Q
+
+
+def _nll_pci(theta, d):
+    """The likelihood of the visits written out with the intensities
+    changing at ``CUT``: a gap across it is the product of the two
+    periods' transition matrices (as msm's ``pci``)."""
+    index = {st: k for k, st in enumerate(ID.states)}
+    out = 0.0
+    for k in range(1, d["x"].size):
+        if d["i"][k] != d["i"][k - 1]:
+            continue
+        t0, t1, z = d["x"][k - 1], d["x"][k], d["Z"][k - 1]
+        P = np.eye(3)
+        if t0 < CUT:
+            P = P @ expm(_Q_of(_q_pci(theta, z, 0)) * (min(t1, CUT) - t0))
+        if t1 > CUT:
+            P = P @ expm(_Q_of(_q_pci(theta, z, 1)) * (t1 - max(t0, CUT)))
+        with np.errstate(divide="ignore"):
+            out -= np.log(P[index[d["s"][k - 1]], index[d["s"][k]]])
+    return out
+
+
+@pytest.fixture(scope="module")
+def pci_shared():
+    d = _simulate(80, 41)
+    # (the covariate changes at the visit at 4, so a gap's covariates are
+    # its first visit's; some gaps cross CUT)
+    d["Z"] = d["Z"] + 0.5 * (d["x"] >= 4)
+    assert np.any((d["x"][:-1] < CUT) & (d["x"][1:] > CUT))
+    kw = dict(transitions=ID, shared=0, pci=[CUT])
+    model = _quiet(lambda: PanelMultiStateRegression.fit(**d, **kw))
+    return model, d, kw
+
+
+def _theta_pci(model):
+    p = model.params
+    return np.r_[np.log(p[:3]), p[3:]]
+
+
+def test_pci_shared_hand_likelihood_is_the_models(pci_shared):
+    model, d, _ = pci_shared
+    assert model.maximum == "verified"
+    assert model.parameter_names[3] == "z0"
+    assert model.parameter_names[4].endswith("period [2.5, inf)")
+    np.testing.assert_allclose(
+        _nll_pci(_theta_pci(model), d), model.neg_ll(), rtol=1e-8
+    )
+
+
+@pytest.mark.parametrize("k", [3, 4])
+def test_pci_shared_lr_bound_is_where_the_deviance_is_crit(pci_shared, k):
+    """The shared coefficient (k = 3) and a later period's log ratio
+    (k = 4): SLSQP on the hand-written likelihood with the parameter held
+    at each end of its bound gives the critical value."""
+    model, d, _ = pci_shared
+    band = model.param_cb(model.parameter_names[k], method="lr")
+    th = _theta_pci(model)
+    nll_hat = _nll_pci(th, d)
+    free = [j for j in range(th.size) if j != k]
+    for end in band:
+
+        def nll(v):
+            full = th.copy()
+            full[free] = v
+            full[k] = end
+            return _nll_pci(full, d)
+
+        res = minimize(
+            nll, th[free], method="SLSQP",
+            options={"ftol": 1e-12, "maxiter": 500},
+        )  # fmt: skip
+        assert res.success, res.message
+        assert 2 * (res.fun - nll_hat) == pytest.approx(CRIT, abs=2e-3)
+
+
+def test_pci_shared_bootstrap_is_the_percentile_of_refits(pci_shared):
+    model, d, kw = pci_shared
+    coef, period, occ = [], [], []
+    for drawn in _draws(80, 8, 9):
+        m = _quiet(
+            lambda: PanelMultiStateRegression.fit(**_rows_of(d, drawn), **kw)
+        )
+        coef.append(m.params[3])
+        period.append(m.params[4])
+        occ.append(m.occupancy([4.0], [1.0], "ill", 0.0, "healthy")[0])
+    boot = dict(method="bootstrap", n_boot=8, random_state=9)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for k, draws in ((3, coef), (4, period)):
+            np.testing.assert_allclose(
+                model.param_cb(model.parameter_names[k], **boot),
+                percentile_interval(np.array(draws), 0.05),
+                rtol=1e-6,
+            )
+        np.testing.assert_allclose(
+            model.cb([4.0], [1.0], "ill", s=0.0, from_state="healthy", **boot),
+            percentile_interval(np.array(occ)[:, None], 0.05),
+            rtol=1e-6,
+        )
