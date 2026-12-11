@@ -6,6 +6,7 @@ time in the state (a semi-Markov model)."""
 from __future__ import annotations
 
 import warnings
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -405,6 +406,25 @@ class _PanelFit:
             models, lik.neg_ll, what, polish=True, central=True, units=units
         )
 
+    def _refit_panel(self, pdata: Any) -> Any:
+        """The model fitted again, as it was, to the visits ``pdata``
+        (for the bootstrap; their covariates coarsened again as ``fit``
+        did, from the values before coarsening)."""
+        names: tuple = ()
+        if self._regression:
+            names = (list(self.covariate_names),)  # type: ignore
+            rule = getattr(self, "_coarsen", None)
+            if rule is not None:
+                pdata = replace(pdata, Z=_coarsen(pdata.Z, *names, rule)[0])
+        return type(self)._fit_panel(  # type: ignore[attr-defined]
+            pdata,
+            self._fitters,  # type: ignore[attr-defined]
+            self.clock,  # type: ignore[attr-defined]
+            *names,
+            self.max_moves,
+            self.truncation_tol,
+        )
+
     def _panel_likelihood(self) -> Any:
         """The likelihood the model was fitted by (on the forward clock,
         its grid planned at the fitted models)."""
@@ -501,9 +521,8 @@ class _PanelFit:
             "on them (cb, length_of_stay_cb) are unreliable with so few; "
             f"in simulation 95% bounds on a transition's parameters covered "
             f"as little as 74% below {FEW_MOVES}, and at least 92% from "
-            f"{FEW_MOVES} up. This model has no likelihood-ratio or "
-            "bootstrap bound: refit to units resampled with replacement "
-            "for a bootstrap, or add units or follow-up.",
+            f"{FEW_MOVES} up. Use method='lr' or method='bootstrap' for "
+            "cb and length_of_stay_cb, or add units or follow-up.",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -652,8 +671,9 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
     parameters covered as little as 74% of the time below that, and at
     least 92% from 15 up. ``cb`` and ``length_of_stay_cb`` also take
     ``method='lr'``, the profile likelihood of the visits over every
-    transition's parameters; the bootstrap of the visits is not built
-    yet.
+    transition's parameters, and ``method='bootstrap'``, the percentile
+    interval over refits to the subjects resampled with all their
+    visits.
 
     Every transition is fitted at once (BFGS on the log of positive
     parameters, from each distribution fitted to the exponential of a
@@ -859,6 +879,9 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
         out._Z = np.zeros((spells.x.size, 0))
         out._joint = joint
         out._panel = pdata
+        # (how each transition was fitted, for the bootstrap's refits; not
+        # saved by to_dict)
+        out._fitters = list(fitters)
         out.max_moves = max_moves
         out.truncation_tol = truncation_tol
         out._setup()
@@ -982,6 +1005,10 @@ class ParametricPanelMultiStateRegression(
     #: ``{name: (distinct values before, after)}`` for each covariate
     #: that ``coarsen`` grouped (empty when nothing was grouped).
     coarsened: dict = {}
+    #: The visits before coarsening, and ``coarsen``, for the bootstrap's
+    #: refits (``None`` for a model restored with ``from_dict``).
+    _raw_panel: Any = None
+    _coarsen: Any = None
 
     @classmethod
     @takes_unit
@@ -1103,7 +1130,8 @@ class ParametricPanelMultiStateRegression(
             x, s, i, Z, obstype, transitions, censored, exact_entry, None
         )
         _, names = _covariates(Z, pdata.x.size)
-        pdata.Z, coarsened = _coarsen(pdata.Z, names, coarsen)
+        raw = pdata.Z
+        pdata.Z, coarsened = _coarsen(raw, names, coarsen)
         fitters = _fitters(
             WeibullPH if model is None else model, pdata.tm, True
         )
@@ -1117,6 +1145,10 @@ class ParametricPanelMultiStateRegression(
             float(truncation_tol),
         )
         out.coarsened = coarsened
+        # (the visits before coarsening and the rule, for the bootstrap,
+        # which coarsens each resample again as fit did)
+        out._raw_panel = replace(pdata, Z=raw)
+        out._coarsen = coarsen
         return out
 
     @classmethod
@@ -1222,6 +1254,9 @@ class ParametricPanelMultiStateRegression(
         out._Z = np.zeros((spells.x.size, len(names)))
         out._joint = joint
         out._panel = pdata
+        # (how each transition was fitted, for the bootstrap's refits; not
+        # saved by to_dict)
+        out._fitters = list(fitters)
         out.max_moves = max_moves
         out.truncation_tol = truncation_tol
         out._setup()

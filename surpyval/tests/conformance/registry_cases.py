@@ -850,6 +850,94 @@ def _competing_risks():
             intercept=True,
         )
     )
+
+    def cox_right_truncated_data():
+        # Right-truncated exact times with no covariate (a zero column):
+        # the NPMLE is the product-limit estimator in reversed time, with
+        # its Wald bound (#1650). A unit is seen only if T <= R.
+        T = [2.291, 2.114, 0.666, 1.684, 0.145, 0.556, 0.071, 3.612, 6.455]
+        T += [7.201, 4.33, 8.163, 2.942, 4.157, 0.262, 0.393, 2.126, 1.082]
+        T += [3.39, 1.213, 6.289, 0.806, 1.936, 0.311, 1.212, 0.258, 1.863]
+        T += [7.781, 4.148, 5.964]
+        R = [7.145, 7.025, 1.2, 1.72, 5.563, 6.623, 13.544, 7.429, 12.187]
+        R += [8.565, 8.048, 10.914, 9.352, 12.741, 13.841, 1.83, 2.665]
+        R += [3.088, 11.236, 11.217, 13.906, 13.998, 3.191, 10.334, 13.628]
+        R += [2.454, 9.221, 13.659, 11.504, 9.468]
+        # and five units not truncated (every row truncated would leave the
+        # tail past the last truncation time undetermined, with a warning)
+        T += [1.5, 3.3, 5.1, 6.8, 9.2]
+        R += [np.inf] * 5
+        n = len(T)
+        return {
+            "x": np.array(T),
+            # (a zero column: aliased, so no coefficient is estimated)
+            "Z": np.zeros((n, 1)),
+            "c": np.zeros(n, dtype=int),
+            # (a few counts above one, for the counts property)
+            "n": np.where(np.arange(n) % 7 == 0, 2, 1),
+            "tr": np.array(R),
+        }
+
+    def cox_right_truncated_from_df(d):
+        df = pd.DataFrame(
+            {
+                "x": d["x"],
+                "z0": d["Z"][:, 0],
+                "c": d["c"],
+                "n": d["n"],
+                "tr": d["tr"],
+            }
+        )
+        return sp.CoxPH.fit_from_df(
+            df, x_col="x", Z_cols=["z0"], c_col="c", n_col="n", tr_col="tr"
+        )
+
+    out.append(
+        Case(
+            name="CoxPH[right-truncated]",
+            fitters=(),
+            model_class="surpyval.univariate.regression.CoxNPMLEModel",
+            interface=REGRESSION,
+            data=cox_right_truncated_data,
+            fit=_fit(sp.CoxPH),
+            functions=("sf", "ff", "Hf"),
+            # (within the window: below the last event and the last
+            # truncation time, where the curve is determined)
+            x=np.array([0.2, 0.7, 1.5, 2.5, 3.5, 5.0, 6.0, 7.5]),
+            Z=np.zeros((8, 1)),
+            rows=("x", "Z", "c", "n", "tr"),
+            times=("x", "tr"),
+            covariates="Z",
+            paths={"fit_from_df": cox_right_truncated_from_df},
+            rtol=1e-6,
+            coefficients=lambda m: m.betas,
+            intercept=True,
+            exclude={
+                **{
+                    key: "the only covariate is a zero column, aliased by "
+                    "design: the Wald bound's regime has no estimated "
+                    "coefficient (CoxPH[interval, causes] sweeps the "
+                    "covariate properties)"
+                    for key in ("aliasing", "aliasing_constant")
+                },
+                **{
+                    key: "no parameter is estimated (the covariate is "
+                    "aliased and the baseline is the NPMLE's increments), "
+                    "so there is nothing to verify; the NPMLE is checked "
+                    "against its closed form, the product-limit estimator "
+                    "in reversed time, in test_cox_npmle_wald.py"
+                    for key in (
+                        "maximum",
+                        "maximum[small-scale]",
+                        "maximum[large-scale]",
+                    )
+                },
+                "comparison": "no parameter is estimated (the covariate is "
+                "aliased and the baseline is nonparametric), so its "
+                "parameter count is 0",
+            },
+        )
+    )
     for how in ("Cox", "Fine-Gray"):
         out.append(
             Case(
@@ -5406,7 +5494,11 @@ def _nonparametric_bounds(case):
                     label=f"cb[{bound_type},{interp}]",
                 )
             )
-        for method in ("hall-wellner", "nair"):
+        # A Turnbull estimate of this case's interval- and left-censored
+        # rows refuses every band (#1682), so declares none.
+        for method in (
+            ("hall-wellner", "nair") if case.name != "Turnbull" else ()
+        ):
             out.append(
                 Bound(
                     "band",
@@ -5456,8 +5548,8 @@ def _nonparametric_bounds(case):
                     label=f"cb[{bound_type},{interp}]",
                 )
             )
-    # The band's default scale (#390).
-    for method in ("hall-wellner", "nair"):
+    # The band's default scale (#390); none for Turnbull (#1682).
+    for method in ("hall-wellner", "nair") if case.name != "Turnbull" else ():
         out.append(
             Bound(
                 "band",
@@ -5810,8 +5902,9 @@ def _multistate_bounds(variances):
 
 
 def _panel_count_bounds(regression):
-    # Percentile bootstraps of refits to resampled units (and, on the
-    # coefficients, the normal interval from the bootstrap's spread)
+    # Percentile bootstraps of refits to resampled units. (The normal
+    # interval on the coefficients, method='normal', is deprecated in
+    # v0.33 and not swept: D3.)
     out = tuple(
         Bound(
             "mcf_cb",
@@ -5831,14 +5924,7 @@ def _panel_count_bounds(regression):
             kind="param",
             kwargs=_BOOT,
             wald=False,
-            label="param_cb[percentile]",
-        ),
-        Bound(
-            "param_cb",
-            kind="param",
-            kwargs={"method": "normal", **_BOOT},
-            in_range=False,
-            label="param_cb[normal]",
+            label="param_cb[bootstrap]",
         ),
     )
 
@@ -5904,20 +5990,32 @@ _HPP_EXACT = (
 )
 
 
-# Jelinski-Moranda: likelihood-ratio sets (of a whole number, for N);
-# Wald and bootstrap bounds are refused with the reason.
+# Jelinski-Moranda: likelihood-ratio sets (of a whole number, for N) and
+# the delta method (#1634); one campaign refuses the bootstrap with the
+# reason (D2).
 _LR_ONLY: dict[str, Any] = {"kwargs": {"method": "lr"}, "wald": False}
-# Littlewood-Verrall: the delta method for each parameter (alpha also
-# has a likelihood-ratio bound, checked in its own tests: the sweep is of
-# one method for every parameter, and the others have none).
+_JM_WALD: dict[str, Any] = {"kwargs": {"method": "wald"}}
+# Littlewood-Verrall: the delta method and the likelihood ratio for each
+# parameter (#1634).
 _LITTLEWOOD_VERRALL_BOUNDS = (
     Bound("param_cb", kind="param", kwargs={"method": "wald"}, in_range=False),
+    Bound("param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY),
 )
-_JELINSKI_MORANDA_BOUNDS = (
-    Bound("param_cb", kind="param", **_LR_ONLY),
-    Bound("remaining_faults_cb", kind="summary", query=((),), **_LR_ONLY),
-    Bound("current_rate_cb", kind="summary", query=((),), **_LR_ONLY),
-    Bound("mtbf_cb", kind="summary", query=((),), **_LR_ONLY),
+_JELINSKI_MORANDA_BOUNDS = tuple(
+    Bound(
+        method,
+        kind=kind,
+        query=((),) if kind == "summary" else (),
+        label=f"{method}[{how}]",
+        **(_LR_ONLY if how == "lr" else _JM_WALD),
+    )
+    for method, kind in (
+        ("param_cb", "param"),
+        ("remaining_faults_cb", "summary"),
+        ("current_rate_cb", "summary"),
+        ("mtbf_cb", "summary"),
+    )
+    for how in ("lr", "wald")
 )
 
 
@@ -6004,12 +6102,69 @@ _MULTISTATE_BOOTSTRAP = Bound(
 )
 
 
+def _cox_frailty_bounds(cls):
+    """The bounds of a Cox frailty or mixed-effects model."""
+    # (CoxMixedEffectsModel's variance_cb, a table, is not swept: see
+    # test_options.NOT_SWEPT.) The cluster bootstrap (#1633); a Cox
+    # frailty model's likelihood-ratio bound is on theta alone.
+    out = [
+        _PARAM_CB,
+        Bound(
+            "param_cb",
+            kind="param",
+            kwargs={"method": "bootstrap", **_BOOT},
+            label="param_cb[bootstrap]",
+            wald=False,
+            nan_ok=True,
+            slow=True,
+        ),
+    ]
+    if cls == "CoxFrailtyModel":
+        out.append(
+            Bound(
+                "param_cb",
+                kind="summary",
+                kwargs={"method": "lr"},
+                query=(("theta",),),
+                wald=False,
+                nan_ok=True,
+                rtol=1e-3,
+                label="param_cb[lr, theta]",
+                slow=True,
+            )
+        )
+    return tuple(out)
+
+
 def _bounds(case):
     """The uncertainty methods of ``case``'s model (see :class:`Bound`)."""
     cls = case.model_class.rsplit(".", 1)[-1]
     # Models whose bounds are a fixed set, whatever the case
     fixed = {
         "BayesianParametric": _BAYES_BOUNDS,
+        # CoxPH's NPMLE on right-truncated exact times with no covariate:
+        # the Wald bound (Keiding and Gill 1990, #1650) on each curve, and
+        # the case bootstrap.
+        "CoxPH[right-truncated]": (
+            # (no coefficient to bound: param_cb has nothing to sweep)
+            _PARAM_CB,
+            # (the bootstrap, the default, first: a probe of method=None
+            # takes the first spec's n_boot and seed)
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs=_BOOT,
+                label="cb[bootstrap]",
+                wald=False,
+                slow=True,
+            ),
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={"method": "wald"},
+                label="cb[wald]",
+            ),
+        ),
         # The sandwich (Wald) bound and the case bootstrap, on the
         # coefficients.
         "RankAFTModel": (
@@ -6764,11 +6919,21 @@ def _bounds(case):
             rtol=1e-3,
             slow=True,
         )
-        return (_PARAM_CB, lr)
+        # The bootstrap (#1633): the cluster bootstrap of a frailty model,
+        # the case bootstrap of the proportional odds; BCa is declared in
+        # registry_bound_methods.
+        boot = Bound(
+            "param_cb",
+            kind="param",
+            kwargs={"method": "bootstrap", **_BOOT},
+            label="param_cb[bootstrap]",
+            wald=False,
+            nan_ok=True,
+            slow=True,
+        )
+        return (_PARAM_CB, lr, boot)
     if cls in ("CoxFrailtyModel", "CoxMixedEffectsModel"):
-        # (CoxMixedEffectsModel's variance_cb, a table, is not swept: see
-        # test_options.NOT_SWEPT)
-        return (_PARAM_CB,)
+        return _cox_frailty_bounds(cls)
     if cls == "BuckleyJamesModel":
         # The percentile bootstrap (the default) and Buckley and James's
         # (1979) Wald bound.
@@ -6805,7 +6970,14 @@ def _bounds(case):
             _PARAM_CB,
         )
     if cls == "RenewalModel":
-        return (_PARAM_CB,)
+        # The delta method and the profile likelihood on every parameter
+        # (#1634). A restoration parameter fitted on the edge of its range
+        # (the fixtures' q of 0, rho of 1; all but the G1's) has no Wald
+        # bound: nan, with a warning naming method='lr'.
+        return (
+            replace(_PARAM_CB, nan_ok=case.name != "GeneralizedOneRenewal"),
+            Bound("param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY),
+        )
     if cls == "NonParametricCounting":
         return _mcf_bounds()
     if cls == "CauseSpecificMCF":
