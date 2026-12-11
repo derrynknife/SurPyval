@@ -692,12 +692,12 @@ def _baseline(
 #: :func:`curve_lr_regime` other than ``"root-n"``, and what to use.
 _CURVE_LR_REFUSAL = {
     "root-n": (
-        "its chi-square limit is proved for the Kaplan-Meier estimate, "
-        "with one cause, no covariates and no truncation (Thomas and "
-        "Grunkemeier 1975), and not for the Cox baseline at a point with "
-        "covariates or right truncation",
-        "method='bootstrap' (the default), or param_cb(method='lr') for "
-        "the coefficients",
+        "its chi-square limit is proved for the Kaplan-Meier estimate "
+        "(one cause, no covariate, no truncation term: Thomas and "
+        "Grunkemeier 1975), and no theorem for the baseline at a point "
+        "with an estimated covariate, a truncation term or several causes "
+        "is confirmed",
+        "method='bootstrap' (the default)",
     ),
     "current status": (
         "with current-status data the likelihood ratio at a point does "
@@ -714,7 +714,7 @@ _CURVE_LR_REFUSAL = {
         "current-status data (case 2 or mixed censoring), or with "
         "truncation, no limit of the "
         "likelihood ratio at a point is published (Banerjee 2007, "
-        "section 3, leaves it open)",
+        "section 3, leaves case 2 open)",
         "method='bootstrap' (the default), or param_cb(method='lr') for "
         "the coefficients",
     ),
@@ -1507,6 +1507,14 @@ class CoxNPMLEModel(
         rows = self._need_data("Likelihood-ratio bounds")
         K, p = np.shape(self.betas)
         kept = np.flatnonzero(~np.isnan(np.asarray(self.betas)[0]))
+        if self._curve_lr_regime() == "proved":
+            # No truncation term: the windows only split the atoms (every
+            # covered piece one, gaps between censorings included), so the
+            # likelihood is taken without them, on the Kaplan-Meier atoms
+            inf = np.full(rows.n.size, np.inf)
+            rows = _Rows(
+                rows.xl, rows.xr, rows.cause, rows.n, -inf, inf, rows.Z
+            )
         fit = self._lr_fit
         if fit is None or fit.kept.size != kept.size:
             fit = self._lr_fit = _Fit(rows, K, kept, 1e-10)
@@ -1551,7 +1559,9 @@ class CoxNPMLEModel(
         profile likelihood-ratio interval on the cumulative hazard there,
         ``{a : 2[l_hat - sup{l : Lambda(t | z) = a}] <= chi2_1(1 -
         alpha_ci)}`` (``profile_bounds``, on ``a >= 0``), mapped to
-        ``on``'s scale. Only for data whose regime is ``"root-n"``."""
+        ``on``'s scale. Offered by ``cb`` only where the regime is
+        ``"proved"`` (:func:`curve_lr_regime`); the tests call it on
+        other data too."""
         from surpyval._likelihood_ratio.profile import profile_bounds
 
         from .._likelihood_ratio import LikelihoodRegion
@@ -1600,7 +1610,11 @@ class CoxNPMLEModel(
             h = 0.05 * H if H > 0 else 1e-3
             curv = -(profile(H + h) - 2.0 * ll + profile(max(H - h, 0.0)))
             curv /= h**2
-            cov = [[1.0 / curv]] if np.isfinite(curv) and curv > 0 else None
+            cov = (
+                np.array([[1.0 / curv]])
+                if np.isfinite(curv) and curv > 0
+                else None
+            )
             region = LikelihoodRegion(
                 lambda v: -profile(float(v[0])),
                 [H],
@@ -1617,8 +1631,8 @@ class CoxNPMLEModel(
                     out = out[:, ::-1]
             elif on in ("ff", "cif"):
                 out = -np.expm1(-out)
-        out = out.reshape(point.shape + ((2,) if width == 2 else ()))
-        return out[()] if out.ndim == 0 else out
+        shaped = out.reshape(point.shape + ((2,) if width == 2 else ()))
+        return shaped[()] if shaped.ndim == 0 else shaped
 
     def _curve_lr_regime(self) -> str:
         """:func:`curve_lr_regime` of the fit's rows (``"restored"`` for
@@ -1686,12 +1700,15 @@ class CoxNPMLEModel(
         exact or right censored, one cause, no covariate the fit
         estimates and no truncation term, where the fit is the
         Kaplan-Meier estimate and the interval is Thomas and
-        Grunkemeier's (1975), ``KaplanMeier.cb(method="lr")``. Elsewhere
-        it is refused:
+        Grunkemeier's (1975), ``KaplanMeier.cb(method="lr")``, within
+        the data. (``CoxPH.fit`` comes here for such rows only with a
+        truncation time, so in practice one past every time; without
+        one it fits the partial likelihood, another model.) Elsewhere it
+        is refused:
 
-        - with covariates or right truncation (exact and right-censored
-          rows), no limit theorem for the Cox baseline at a point is
-          confirmed;
+        - with an estimated covariate, a truncation term or several
+          causes (exact and right-censored rows), no limit theorem for
+          the baseline at a point is confirmed;
         - with current-status data the limit is Banerjee and Wellner's
           (2001) D without covariates, and only conjectured with them
           (Banerjee 2007, section 4);

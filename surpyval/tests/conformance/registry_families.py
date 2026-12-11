@@ -1616,40 +1616,6 @@ def _semi_parametric():
         intercept=True,
     )
 
-    # ... and for right truncation of exact and right-censored rows, where
-    # the curves also have the profile likelihood-ratio bound (#1641).
-    def tr_reg_data():
-        d = reg_data()
-        d["tr"] = np.round(d["x"] + 5.0, 3)
-        return d
-
-    def cox_tr_from_df(d):
-        df = pd.DataFrame(d["Z"], columns=["z0", "z1"])
-        df["x"], df["c"], df["n"], df["tr"] = d["x"], d["c"], d["n"], d["tr"]
-        return sp.CoxPH.fit_from_df(
-            df,
-            x_col="x",
-            Z_cols=["z0", "z1"],
-            c_col="c",
-            n_col="n",
-            tr_col="tr",
-        )
-
-    cox_truncated = regression(
-        "CoxPH[tr]",
-        sp.CoxPH,
-        data=tr_reg_data,
-        fitters=(),
-        model_class="surpyval.univariate.regression.CoxNPMLEModel",
-        paths={"fit_from_df": cox_tr_from_df},
-        rows=("x", "Z", "c", "n", "tr"),
-        times=("x", "tr"),
-        jump_functions=("hf", "df"),
-        exclude={"df_hf_sf": step},
-        rtol=1e-6,
-        coefficients=_beta,
-        intercept=True,
-    )
     # The inverse Gaussian and positive stable frailties (EM on the full
     # likelihood with Breslow's ties).
     laplace_cox = [
@@ -1692,7 +1658,6 @@ def _semi_parametric():
         cox_aalen,
         interval_cox,
         cox_interval,
-        cox_truncated,
     ]
 
 

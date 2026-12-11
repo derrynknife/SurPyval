@@ -796,10 +796,10 @@ def profile(
 class CurveSolution(NamedTuple):
     """:func:`maximise_on_curve`'s answer: ``theta`` and ``value`` as
     :class:`Solution`'s, and ``multiplier`` the Lagrange multiplier of the
-    constraint. Where ``converged`` and ``value > 0`` it is the
-    derivative of the constrained maximum in the held value (``d l /
-    d a``); at ``value = 0`` (every masked increment held) and on a
-    return without convergence it is not, and is 0 or the last
+    constraint. Where ``converged`` and the cumulative hazard is held
+    above 0 it is the derivative of the constrained maximum in the held
+    value (``d l / d a``); held at 0 (every masked increment at 0) and on
+    a return without convergence it is not, and is 0 or the last
     iterate's."""
 
     theta: npt.NDArray
@@ -851,12 +851,18 @@ def maximise_on_curve(
     gives a Wald variance where one exists.
 
     The iteration is :func:`maximise`'s projected Newton with the one
-    equality added: each step solves the Karush-Kuhn-Tucker system of
-    the free variables and the constraint, so it keeps the sum; an
-    increment held at 0 is one within eps of it whose gradient, less the
-    multiplier for the masked ones, points below 0; a step is cut at the
-    first free increment reaching 0 (the ratio test) and halved from
-    there. With ``value`` 0 the masked increments are all held at 0.
+    equality added. Each step solves the Karush-Kuhn-Tucker system of
+    the free variables and the constraint, so it keeps the sum. An
+    increment at 0 whose gradient, less the multiplier for the masked
+    ones, points below 0 is held. One the step would take below 0 at
+    once (within a step of 1e-10) is held where it is for that step,
+    and the step taken again. The full projected step is tried first,
+    then the step to the first free increment reaching 0 (the ratio
+    test), then halving, accepting only a gain; failing that, a gradient
+    step projected onto the constraint. At convergence (or a stall) the
+    held increments are checked against the final multiplier and
+    released where they fail it. With ``value`` 0 the masked increments
+    are all held at 0.
     ``theta``'s masked increments are rescaled to sum to ``value`` first
     (spread evenly where they sum to 0).
 
@@ -947,26 +953,21 @@ def maximise_on_curve(
             held[idx[blocking]] = True
         residual = gF - (multiplier * cF if constrained else 0.0)
         decrement = float(residual @ step)
-        if decrement < tol:
-            # Optimal on the free set: the held increments must point
-            # below 0 at the final multiplier, else they are released
-            gd = g[nb:] - multiplier * c[nb:]
-            wrong = held[nb:] & (gd > np.sqrt(tol)) & ~on[nb:]
-            if value > 0.0:
-                wrong |= held[nb:] & (gd > np.sqrt(tol)) & on[nb:]
-            if not wrong.any():
-                return CurveSolution(
-                    theta, value_now, True, it - 1, multiplier
-                )
-            held[nb:][wrong] = False
-            continue
         history.append(value_now)
-        if (
+        stalled = (
             decrement < STALL_DECREMENT
             and len(history) > STALL_STEPS
             and history[-1] - history[-1 - STALL_STEPS] < STALL_GAIN
-        ):
-            return CurveSolution(theta, value_now, True, it - 1, multiplier)
+        )
+        if decrement < tol or stalled:
+            # Optimal on the free set: the held increments must point
+            # below 0 at the final multiplier, else they are released
+            if not _wrongly_held(g, multiplier, c, held, nb, value, tol).any():
+                return CurveSolution(
+                    theta, value_now, True, it - 1, multiplier
+                )
+            held &= ~_wrongly_held(g, multiplier, c, held, nb, value, tol)
+            continue
         # The full projected step first, then the step to the first free
         # increment reaching 0 (the ratio test), then halving
         moving = idx >= nb
@@ -1011,8 +1012,32 @@ def maximise_on_curve(
                     break
                 t /= 2.0
         if not accepted:
-            return CurveSolution(
-                theta, value_now, decrement < 1e-6, it, multiplier
+            # No step gains: converged only at a KKT point to the
+            # arithmetic's precision
+            done = decrement < np.sqrt(tol) and not (
+                _wrongly_held(g, multiplier, c, held, nb, value, tol).any()
             )
+            return CurveSolution(theta, value_now, done, it, multiplier)
         theta, value_now = new, new_value
     return CurveSolution(theta, value_now, False, max_iter, multiplier)
+
+
+def _wrongly_held(
+    g: npt.NDArray,
+    multiplier: float,
+    c: npt.NDArray,
+    held: npt.NDArray,
+    nb: int,
+    value: float,
+    tol: float,
+) -> npt.NDArray:
+    """The held increments of :func:`maximise_on_curve` whose gradient,
+    less the multiplier for the masked ones, points above 0 (by more
+    than ``sqrt(tol)``): the Karush-Kuhn-Tucker condition they fail. With
+    ``value`` 0 the masked increments are held by the constraint and
+    never count. Positions in ``theta``'s order."""
+    out = np.zeros(g.size, dtype=bool)
+    gd = g[nb:] - multiplier * c[nb:]
+    free_to_rise = ~(c[nb:] > 0) if value == 0.0 else np.ones(gd.size, bool)
+    out[nb:] = held[nb:] & (gd > np.sqrt(tol)) & free_to_rise
+    return out

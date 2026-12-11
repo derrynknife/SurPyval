@@ -87,9 +87,11 @@ v0.33 (unreleased)
   curve, offered only where its chi-square limit is proved: exact and
   right-censored rows, one cause, no covariate estimated and no
   truncation term, where it is Thomas and Grunkemeier's (1975)
-  Kaplan-Meier interval. Elsewhere it refuses with the reason, naming
-  the bootstrap: with covariates or right truncation no limit theorem
-  for the Cox baseline at a point is confirmed; with current-status data
+  Kaplan-Meier interval within the data (such rows reach this model only
+  with a truncation time, so in practice one past every time). Elsewhere
+  it refuses with the reason, naming the bootstrap: with an estimated
+  covariate, a truncation term or several causes no limit theorem for
+  the baseline at a point is confirmed; with current-status data
   the limit D is proved without covariates only (Banerjee and Wellner
   2001) and conjectured for the Cox model (Banerjee 2007); with other
   interval censoring none is published. The constrained NPMLE behind it

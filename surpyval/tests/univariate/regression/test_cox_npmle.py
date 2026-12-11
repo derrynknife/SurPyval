@@ -743,7 +743,9 @@ def test_curve_lr_bound_is_thomas_and_grunkemeier_without_covariates():
         warnings.simplefilter("ignore")
         model = CoxPH.fit(x, np.zeros((40, 1)), c=c, tr=np.full(40, 1e6))
     km = sp.KaplanMeier.fit(x, c=c)
-    tq = np.array([1.0, 3.0, 5.0])
+    # within the data, the tail and the last failure and last time too
+    # (past the last time KaplanMeier gives nan, this model holds its sf)
+    tq = np.r_[1.0, 3.0, 5.0, x[c == 0].max(), x.max()]
     # (the NPMLE is solved to its tolerance on the likelihood: 1e-8 here)
     np.testing.assert_allclose(model.sf(tq, [0.0]), km.sf(tq), rtol=1e-7)
     for alpha, bound in ((0.05, "two-sided"), (0.1, "lower"), (0.2, "upper")):
