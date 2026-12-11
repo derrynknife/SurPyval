@@ -35,6 +35,7 @@ from surpyval.tests.calibration._montecarlo import (
 MODULES = (
     "surpyval/_likelihood_ratio/",
     "surpyval/univariate/equivalence.py",
+    "surpyval/univariate/_equivalence_bounds.py",
 )
 
 N = 300
