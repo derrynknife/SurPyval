@@ -2171,7 +2171,7 @@ class JointFrailtyModel(
                 f"method={method!r} needs the data the model was fitted "
                 "to, which a model restored from a dict (or built from "
                 "parameters) does not keep: refit the model to its data. "
-                "Use method='wald' with this model."
+                "A model restored from a dict offers method='wald'."
             )
         return method
 
@@ -2652,8 +2652,9 @@ class JointFrailtyModel(
           :math:`\\chi^2_1` critical value. Where it stays below it down
           to ``theta = 0`` the lower bound on ``theta`` is 0; where it
           stays below it however far ``alpha`` or a coefficient goes (the
-          profile levels off), that end is ``-inf`` or ``inf``, with a
-          warning. The region holds ``theta`` on ``[0, inf)`` and
+          profile levels off below the critical value), that end is
+          ``-inf`` or ``inf`` (the edge of the space, as for every model).
+          The region holds ``theta`` on ``[0, inf)`` and
           ``alpha`` free, ``theta`` estimated at 0 or not. The interval
           inverts the likelihood-ratio test: a ``theta`` inside the space
           against :math:`\\chi^2_1`, ``theta = 0`` against the even

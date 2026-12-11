@@ -1279,9 +1279,10 @@ Units that share a frailty (the pumps of one site) are named with
 ``cluster``: ``{unit: cluster}``, or one label per row. The fit needs at
 least two clusters and the time of every failure (counts between inspections
 are fitted by ``PanelCountRegression``), without right truncation, by maximum
-likelihood. Bounds are the delta method's (``cif_cb``, ``iif_cb``,
-``mcf_cb``) and, for a parameter, Wald or profile likelihood
-(``param_cb(name, method="lr")``). The plain fits' residual diagnostics and
+likelihood. ``cif_cb``, ``iif_cb``, ``mcf_cb`` and ``param_cb`` give the
+delta method's bounds, the likelihood ratio's (``method="lr"``) and the
+cluster bootstrap's (``method="bootstrap"`` or ``"bca"``: the clusters
+resampled, each copy with a frailty of its own). The plain fits' residual diagnostics and
 ``diagnose()`` assume Poisson counts and are not offered on the frailty fit;
 compare the two fits with ``frailty_test()`` and ``aic()``. The forecast
 interval takes the fitted parameters as exact, as the Poisson one does. See

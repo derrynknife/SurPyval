@@ -860,14 +860,15 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     are the expected number of events by an age (the same function here,
     where nothing stops the events), :meth:`iif` its rate.
 
-    Uncertainty: :meth:`cif_cb`, :meth:`iif_cb` and :meth:`mcf_cb` are
-    delta-method bounds; :meth:`param_cb` gives Wald bounds (``theta`` on
-    the log scale) and profile-likelihood ones (``method="lr"``);
+    Uncertainty: :meth:`cif_cb`, :meth:`iif_cb`, :meth:`mcf_cb` and
+    :meth:`param_cb` give delta-method (Wald) bounds (``theta`` on the log
+    scale), likelihood-ratio ones (``method="lr"``) and the cluster
+    bootstrap's (``method="bootstrap"`` or ``"bca"``);
     :meth:`frailty_test` is the likelihood-ratio test of ``theta = 0``;
     :meth:`forecast` gives the count of failures ahead with intervals
-    that carry the frailty. Not offered: bootstrap bounds and
-    ``diagnose()``; the plain fits' residual diagnostics assume Poisson
-    counts, which is what this model drops (compare the fits with
+    that carry the frailty. Not offered: ``diagnose()``; the plain fits'
+    residual diagnostics assume Poisson counts, which is what this model
+    drops (compare the fits with
     :meth:`frailty_test`, ``aic()`` and :meth:`frailties`).
 
     Attributes
@@ -1251,8 +1252,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
 
     def _region(self) -> Any:
         """The likelihood-ratio region over the parameters: ``theta`` on
-        ``[0, inf)`` (estimated at 0 or not), an aliased coefficient held
-        at 0, as the fit holds it."""
+        its range, from 0 (estimated at 0 or not), an aliased coefficient
+        held at 0, as the fit holds it."""
         from surpyval.univariate.regression._likelihood_ratio import (
             LikelihoodRegion,
         )
@@ -1460,7 +1461,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             The kind of bound. ``'wald'`` (the default) is the delta-method
             (normal-approximation) interval described above. ``'lr'``: the
             extreme of the function over the likelihood-ratio region of the
-            parameters, ``theta`` on ``[0, inf)`` (Cox and Hinkley 1974,
+            parameters, ``theta`` on its range (Cox and Hinkley 1974,
             section 9.3), one search per time. ``'bootstrap'`` and
             ``'bca'``: the percentile and BCa intervals of the function of
             the model refitted to resamples of the clusters, each copy a
@@ -1540,7 +1541,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             The kind of bound. ``'wald'`` (the default) is the delta-method
             (normal-approximation) interval described above. ``'lr'``: the
             extreme of the function over the likelihood-ratio region of the
-            parameters, ``theta`` on ``[0, inf)`` (Cox and Hinkley 1974,
+            parameters, ``theta`` on its range (Cox and Hinkley 1974,
             section 9.3), one search per time. ``'bootstrap'`` and
             ``'bca'``: the percentile and BCa intervals of the function of
             the model refitted to resamples of the clusters, each copy a
@@ -1619,7 +1620,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             The kind of bound. ``'wald'`` (the default) is the delta-method
             (normal-approximation) interval described above. ``'lr'``: the
             extreme of the function over the likelihood-ratio region of the
-            parameters, ``theta`` on ``[0, inf)`` (Cox and Hinkley 1974,
+            parameters, ``theta`` on its range (Cox and Hinkley 1974,
             section 9.3), one search per time. ``'bootstrap'`` and
             ``'bca'``: the percentile and BCa intervals of the function of
             the model refitted to resamples of the clusters, each copy a
@@ -1733,7 +1734,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
           end is 0 where the deviance at 0 is at most
           :math:`\\chi^2_1(1 - \\alpha)`, and 0 itself is in the set
           where it is at most :math:`\\chi^2_1(1 - 2\\alpha)`.
-          The region holds ``theta`` on ``[0, inf)``, estimated at 0 or
+          The region holds ``theta`` on its range from 0, estimated at 0 or
           not.
         - ``"bootstrap"`` and ``"bca"`` -- the percentile and BCa
           intervals of the parameter refitted to resamples of the

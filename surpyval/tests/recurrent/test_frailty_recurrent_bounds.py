@@ -228,6 +228,42 @@ def test_shared_bootstrap_resamples_the_clusters():
     )
 
 
+def test_shared_bootstrap_theta_refits_each_copy_as_a_cluster():
+    # theta (the spread of the clusters' frailties) is what a copy sharing
+    # another's frailty would change: the public fit of the drawn
+    # clusters' rows, each copy a cluster of its own
+    cluster = {1: "a", 2: "a", 3: "b", 4: "b", 5: "c", 6: "c"}
+    model = _fit(COUNTS, cluster=cluster)
+    x, i, c = _fleet(COUNTS)
+    members = {0: (1, 2), 1: (3, 4), 2: (5, 6)}
+    thetas = []
+    for drawn in _draws(3, 15, 8):
+        rows, ids, labels = [], [], {}
+        for j, k in enumerate(drawn):
+            for item in members[k]:
+                pick = np.flatnonzero(i == item)
+                rows.append(pick)
+                ids.append(np.full(pick.size, 10 * j + item))
+                labels[10 * j + item] = j
+        rows = np.concatenate(rows)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            refit = CrowAMSAA.fit(
+                x[rows],
+                np.concatenate(ids),
+                c[rows],
+                frailty="gamma",
+                cluster=labels,
+            )
+        thetas.append(refit.theta)
+    np.testing.assert_allclose(
+        model.param_cb("theta", method="bootstrap", n_boot=15, random_state=8),
+        percentile_interval(np.array(thetas)[:, None], 0.05)[0],
+        rtol=1e-6,
+        atol=1e-9,
+    )
+
+
 # The joint frailty model: 60 units to 15 (the class's example, smaller)
 JF_TRUTH = JointFrailty.from_params((10.0, 1.2), (20.0, 1.5), 0.5, 1.0)
 JF_ROWS = JF_TRUTH.random(60, end=15.0, random_state=3)
@@ -283,6 +319,17 @@ def test_joint_lr_ends_have_the_chi_squared_deviance(name, at):
         np.testing.assert_allclose(
             _constrained_deviance(model, f, end), CRIT, atol=2e-3
         )
+    # The sides: each end is the one-sided bound at half the level (the
+    # same critical value), on its own side of the estimate
+    assert lo < float(f(model._p())) < hi
+    for bound, end in (("lower", lo), ("upper", hi)):
+        np.testing.assert_allclose(
+            getattr(model, f"{name}_cb")(
+                at, alpha_ci=0.025, bound=bound, method="lr"
+            ),
+            end,
+            rtol=1e-6,
+        )
 
 
 def _unit_rows(rows, drawn):
@@ -312,6 +359,34 @@ def test_joint_bootstrap_refits_the_resampled_units():
     np.testing.assert_allclose(
         model.sf_cb(10.0, method="bootstrap", **kw),
         percentile_interval(np.array(sfs)[:, None], 0.05)[0],
+        rtol=1e-6,
+    )
+
+
+def test_joint_bootstrap_with_covariates_on_the_gap_scale():
+    # A covariate per unit and the gap time scale: the refits are the
+    # public fit of the drawn units' rows, as the model was fitted
+    rows = JF_TRUTH.random(40, end=15.0, random_state=11)
+    rows["Z"] = (np.asarray(rows["i"]) % 2).astype(float)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = JointFrailty.fit(**rows, time_scale="gap")
+    values = []
+    for drawn in _draws(40, 5, 12):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            refit = JointFrailty.fit(
+                **_unit_rows(rows, drawn), time_scale="gap"
+            )
+        values.append(refit.params[6])
+    np.testing.assert_allclose(
+        model.param_cb(
+            model.parameter_names[6],
+            method="bootstrap",
+            n_boot=5,
+            random_state=12,
+        ),
+        percentile_interval(np.array(values)[:, None], 0.05)[0],
         rtol=1e-6,
     )
 
