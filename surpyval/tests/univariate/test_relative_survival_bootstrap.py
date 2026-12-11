@@ -135,10 +135,21 @@ def test_bootstrap_is_the_hand_refits_percentiles(method, on):
             age=np.asarray(AGE)[rows],
             method=method,
         )
-        draws.append({"sf": refit.sf, "ff": refit.ff, "Hf": refit.Hf}[on](Q))
+        # Past the model's last time (7) the bounds are those at it; past
+        # a refit's own last time it is missing, unless every unit at risk
+        # then failed.
+        q = np.minimum(Q, 7.0)
+        value = {"sf": refit.sf, "ff": refit.ff, "Hf": refit.Hf}[on](q)
+        if refit.at_risk[-1] != refit.events[-1]:
+            value = np.where(q > refit.x[-1], np.nan, value)
+        draws.append(value)
     draws = np.array(draws)
+    assert np.any(np.isnan(draws))
     want = np.stack(
-        [bootstrap_quantile(draws, 0.025), bootstrap_quantile(draws, 0.975)],
+        [
+            bootstrap_quantile(draws, 0.025, nan_skip=True),
+            bootstrap_quantile(draws, 0.975, nan_skip=True),
+        ],
         axis=-1,
     )
     got = model.cb(Q, on=on, method="bootstrap", n_boot=50, random_state=21)
@@ -178,8 +189,30 @@ def test_resamples_without_events_are_left_out_and_counted():
     assert caught[0].message.failed == none
 
 
+def test_a_row_of_count_n_is_n_units():
+    # The units are drawn one by one, so a row of count 2 and the same
+    # row twice give the same resamples on the same seed.
+    kw = dict(rate_table=TABLE)
+    model = sp.RelativeSurvival.fit(
+        [1.0, 2.0, 3.0], c=[0, 1, 0], n=[3, 2, 4], age=[60, 65, 70], **kw
+    )
+    rows = sp.RelativeSurvival.fit(
+        [1.0] * 3 + [2.0] * 2 + [3.0] * 4,
+        c=[0] * 3 + [1] * 2 + [0] * 4,
+        age=[60] * 3 + [65] * 2 + [70] * 4,
+        **kw,
+    )
+    boot = dict(method="bootstrap", n_boot=40, random_state=3)
+    # (the same refits, up to the order the counts are summed in)
+    np.testing.assert_allclose(
+        model.cb([1.5, 2.5], **boot), rows.cb([1.5, 2.5], **boot), rtol=1e-14
+    )
+
+
 def test_refusals():
     model = sp.RelativeSurvival.fit(X, c=C, rate_table=TABLE, age=AGE)
+    with pytest.raises(ValueError, match="n_boot is for method='bootstrap'"):
+        model.cb(Q, n_boot=5)
     with pytest.raises(ValueError, match="no likelihood-ratio bound"):
         model.cb(Q, method="lr")
     with pytest.raises(ValueError, match="'n_boot' must be"):

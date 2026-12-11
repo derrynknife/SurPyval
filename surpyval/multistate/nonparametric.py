@@ -38,6 +38,7 @@ from surpyval.utils.validation import (
     NO_LIKELIHOOD,
     check_bound_method,
     check_option,
+    refuse_unused_bootstrap_options,
 )
 
 #: The variance estimators of the non-parametric model.
@@ -567,7 +568,7 @@ class MultiState(SerialisableMixin):
         bound_type: str = "log-log",
         variance: str = "greenwood",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int | None = None,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -611,19 +612,21 @@ class MultiState(SerialisableMixin):
             alpha_ci / 2`` levels of the refits' occupancy there, each the
             ``(n_boot + 1) p``-th smallest (Davison and Hinkley 1997,
             section 5.2.2). A refit at an ``x`` past its own last time has
-            no value there (as the model's own bounds have none past its
-            last time) and is left out of that ``x``'s interval.
+            no value there (it is not estimated) unless every unit seen
+            then moved into an absorbing state, which settles it, and is
+            left out of that ``x``'s interval.
             ``bound_type`` and ``variance`` do not apply to it.
 
             ``'lr'`` is refused (the estimate is non-parametric, with no
             likelihood to profile), with a ``ValueError`` that says what
             to use instead.
         n_boot : int, optional
-            The number of bootstrap resamples, with ``method='bootstrap'``.
-            Defaults to 200.
+            The number of bootstrap resamples, with ``method='bootstrap'``
+            (200 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
-            The seed of the resampling, with ``method='bootstrap'``.
-            ``None`` (the default) seeds from numpy's global RNG.
+            The seed of the resampling, with ``method='bootstrap'``
+            (``None`` seeds from numpy's global RNG); refused with the
+            Wald bound.
 
         Returns
         -------
@@ -648,6 +651,8 @@ class MultiState(SerialisableMixin):
         method = check_bound_method(
             self, "cb", method, ("wald", "bootstrap"), lr=NO_LIKELIHOOD
         )
+        if method != "bootstrap":
+            refuse_unused_bootstrap_options(n_boot, random_state, method)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         check_option("variance", variance, _VARIANCES)
         x = np.asarray(x, dtype=float)
@@ -698,21 +703,27 @@ class MultiState(SerialisableMixin):
         pairs = np.column_stack([data.cluster[rows], copy])
         units = np.unique(pairs, axis=0, return_inverse=True)[1].ravel()
         size = n.size
-
-        def subset(value: Any, keep: npt.NDArray) -> Any:
-            if isinstance(value, np.ndarray) and value.shape[:1] == (size,):
-                return value[keep]
-            return value
+        # The fields with one value per row (None where not used).
+        per_row = ("x", "tl", "g", "h", "xl", "tr", "carry")
 
         def refit(resample: Resample) -> MultiState:
             counts = np.bincount(rows, resample.counts, minlength=size)
             keep = counts > 0
             fields = {
-                f.name: subset(getattr(data, f.name), keep)
-                for f in dataclasses.fields(data)
+                name: getattr(data, name)[keep]
+                for name in per_row
+                if getattr(data, name) is not None
             }
-            fields["n"] = counts[keep].astype(float)
-            return MultiState._from_data(dataclasses.replace(data, **fields))
+            codes, cluster = np.unique(data.cluster[keep], return_inverse=True)
+            return MultiState._from_data(
+                dataclasses.replace(
+                    data,
+                    n=counts[keep].astype(float),
+                    cluster=cluster.ravel(),
+                    n_clusters=codes.size,
+                    **fields,
+                )
+            )
 
         return Resampling(np.ones(rows.size), refit, units=units)
 
@@ -730,11 +741,20 @@ class MultiState(SerialisableMixin):
     ) -> npt.NDArray:
         """``cb(method='bootstrap')``: the percentile interval of the
         refits' occupancy at each ``x`` (see :meth:`cb`)."""
-        n_boot = check_n_boot(n_boot)
+        n_boot = check_n_boot(200 if n_boot is None else n_boot)
         q = x.ravel()
+        absorbing = [
+            self.transitions.index(a) for a in self.transitions.absorbing
+        ]
 
         def occupancy(refit: MultiState) -> npt.NDArray:
             value = refit.occupancy(q, state, s, from_state)
+            # Past its last time a refit is settled only where every unit
+            # seen then moved into an absorbing state; otherwise it is
+            # not estimated there.
+            data = refit._data
+            if np.all(np.isin(data.h[data.x == refit.last], absorbing)):
+                return value
             return np.where(q > refit.last, np.nan, value)
 
         fits = bootstrap_draws(

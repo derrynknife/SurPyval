@@ -102,6 +102,7 @@ from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
     check_option,
+    refuse_unused_bootstrap_options,
 )
 
 from ._data import REFUSAL, RelativeData, check_data, expected_on_grid
@@ -481,7 +482,7 @@ class RelativeSurvival(SerialisableMixin):
         bound: str = "two-sided",
         bound_type: str = "log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int | None = None,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -532,21 +533,26 @@ class RelativeSurvival(SerialisableMixin):
             The rate table is taken as known, as for ``'wald'``; the
             refits differ in their expected part as well as their observed
             one, as each resample's units have their own ages. Past a
-            refit's last time it holds its last value, as the estimate
-            does. A resample with no events, which ``fit`` refuses, is
-            left out and counted in one warning. ``bound_type`` does not
-            apply to it. A model restored by ``from_dict`` does not carry
-            its data, and refuses it, naming ``'wald'``.
+            refit's own last time it has no value (it is not estimated)
+            unless every unit at risk then had the event, which settles
+            it, and it is left out of that time's interval; past the
+            model's last time the bounds are those at it, as the estimate
+            holds its last value. A resample with no events, which
+            ``fit`` refuses, is left out and counted in one warning.
+            ``bound_type`` does not apply to it. A model restored by
+            ``from_dict`` does not carry its data, and refuses it, naming
+            ``'wald'``.
 
             ``'lr'`` is refused (the estimate is non-parametric, with no
             likelihood to profile), with a ``ValueError`` that says what
             to use instead.
         n_boot : int, optional
-            The number of bootstrap resamples, with ``method='bootstrap'``.
-            Defaults to 200.
+            The number of bootstrap resamples, with ``method='bootstrap'``
+            (200 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
-            The seed of the resampling, with ``method='bootstrap'``.
-            ``None`` (the default) seeds from numpy's global RNG.
+            The seed of the resampling, with ``method='bootstrap'``
+            (``None`` seeds from numpy's global RNG); refused with the
+            Wald bound.
 
         Returns
         -------
@@ -581,6 +587,8 @@ class RelativeSurvival(SerialisableMixin):
             lr=NO_LIKELIHOOD,
             bootstrap=bootstrap,
         )
+        if method != "bootstrap":
+            refuse_unused_bootstrap_options(n_boot, random_state, method)
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
@@ -653,7 +661,7 @@ class RelativeSurvival(SerialisableMixin):
                 method, _estimate_data(table, rows, method)
             )
 
-        return Resampling(data.n, refit, multinomial=True)
+        return Resampling(data.n, refit)
 
     def _bootstrap_cb(
         self,
@@ -666,21 +674,30 @@ class RelativeSurvival(SerialisableMixin):
     ) -> npt.NDArray:
         """``cb(method='bootstrap')``: the percentile interval of the
         refits' ``on`` at each ``x`` (see :meth:`cb`)."""
-        n_boot = check_n_boot(n_boot)
-        q = x.ravel()
+        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        # Past the last time the estimate holds its value there, and so do
+        # its bounds.
+        q = np.minimum(x.ravel(), self.x[-1])
 
         def value(model: RelativeSurvival) -> npt.NDArray:
             H = model._parts(q)[0]
-            return {"sf": np.exp(-H), "ff": -np.expm1(-H), "Hf": H}[on]
+            out = {"sf": np.exp(-H), "ff": -np.expm1(-H), "Hf": H}[on]
+            if model.at_risk[-1] == model.events[-1]:
+                return out  # every unit at risk at the last time failed
+            return np.where(q > model.x[-1], np.nan, out)
 
         fits = bootstrap_draws(self._resampling(), value, n_boot, random_state)
         fits.warn(
             likelihood=False,
             advice="a resample with no events has no excess hazard to "
-            "estimate; treat the bounds as rough",
+            "estimate. If many are left out, use method='wald'",
         )
         out = percentile_interval(
-            fits.values.reshape(-1, q.size), alpha_ci, bound, value(self)
+            fits.values.reshape(-1, q.size),
+            alpha_ci,
+            bound,
+            value(self),
+            nan_skip=True,
         )
         return out.reshape(x.shape + out.shape[1:])
 

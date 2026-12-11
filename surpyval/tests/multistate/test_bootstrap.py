@@ -84,7 +84,14 @@ def _hand_draws(model, spells, state, seed, n_boot, from_state=None):
             transitions=TM,
         )
         value = refit.occupancy(Q, state, from_state=from_state)
-        out.append(np.where(Q > refit.last, np.nan, value))
+        # Past its last time a refit is settled only where everyone seen
+        # then died.
+        at_last = np.asarray(refit._data.x) == refit.last
+        dead = TM.index("dead")
+        if np.all(np.asarray(refit._data.h)[at_last] == dead):
+            out.append(value)
+        else:
+            out.append(np.where(Q > refit.last, np.nan, value))
     return np.array(out)
 
 
@@ -164,6 +171,12 @@ def test_no_transition_in_the_data_keeps_the_start():
         x=[1, 2], e=[None, None], state=["a", "a"], transitions=[("a", "b")]
     )
     np.testing.assert_array_equal(model.occupancy([0.5, 1.5], "a"), [1, 1])
+
+
+def test_bootstrap_options_without_the_bootstrap_are_refused():
+    model = MultiState.fit(**SPELLS, transitions=TM)
+    with pytest.raises(ValueError, match="n_boot is for method='bootstrap'"):
+        model.cb(Q, "ill", n_boot=7)
 
 
 def test_lr_is_refused():

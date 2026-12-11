@@ -51,8 +51,17 @@ def _percentile(draws, alpha_ci):
     )
 
 
+def _settled(r, d):
+    """No unit left event-free at the end: the product-limit survival
+    reaches 0."""
+    return np.prod(1.0 - np.asarray(d) / np.asarray(r)) <= 1e-12
+
+
 def _within_data(refit, q, f):
-    """``f`` of a refit at ``q``, NaN past its last time."""
+    """``f`` of a refit at ``q``: NaN past its last time, unless no unit
+    was left event-free there."""
+    if _settled(refit.r, refit.d):
+        return f(refit, q)
     return np.where(q > refit.x[-1], np.nan, f(refit, q))
 
 
@@ -99,6 +108,13 @@ def test_single_event_bootstrap_is_the_hand_refits_percentiles(on, event, how):
         )
         single = fitter.fit(refit_x[0], c=cens)
         v = {"sf": single.sf, "ff": single.ff, "Hf": single.Hf}[on](q)
+        if _settled(single.r, single.d):
+            # (the single-event fit's own value past its last time)
+            last = single.x[-1]
+            at_last = {"sf": single.sf, "ff": single.ff, "Hf": single.Hf}[on](
+                last
+            )
+            return np.where(q > last, at_last, v)
         return np.where(q > refit.x[-1], np.nan, v)
 
     rs = model._resampling()
@@ -189,6 +205,48 @@ def test_rmtl_bootstrap_refuses_tau_at_or_past_the_last_time():
         message = str(info.value)
         assert "largest observed time, 12" in message
         assert "method='wald'" in message and "survRM2" in message
+    # Past the data with units still event-free (where the Wald refuses
+    # too), the bootstrap's own refusal is the one given, so that its
+    # advice is one that works for it.
+    censored = CompetingRisks.fit([1, 2, 3, 4, 5], ["a", "b", "a", None, None])
+    with pytest.raises(ValueError, match="strictly inside the data, below 5"):
+        censored.rmtl("a", tau=6, method="bootstrap")
+
+
+def test_a_resample_settled_before_its_last_time_is_kept():
+    # Every unit fails: a resample without unit 5 ends at 4 or before with
+    # no one left event-free, so its incidence at 4.5 is settled and it is
+    # kept (it is not missing).
+    x, e = [1, 2, 3, 4, 5], ["a", "b", "a", "b", "a"]
+    model = CompetingRisks.fit(x, e)
+    draws = _hand_draws(
+        model,
+        lambda m: _within_data(
+            m, np.array([4.5]), lambda m, q: _cif(m, q, "a")
+        ),
+        seed=3,
+        n_boot=60,
+        x=x,
+        e=e,
+    )
+    assert not np.any(np.isnan(draws))
+    got = model.cb(4.5, "a", method="bootstrap", n_boot=60, random_state=3)
+    np.testing.assert_allclose(got, _percentile(draws, 0.05)[0], rtol=1e-13)
+
+
+def test_a_row_of_count_n_is_n_units():
+    # The units are drawn one by one, so a row of count 2 and the same
+    # row twice give the same resamples on the same seed.
+    model = CompetingRisks.fit(
+        [1, 2, 3, 4], ["a", "b", None, "a"], n=[2, 1, 1, 3]
+    )
+    rows = CompetingRisks.fit(
+        [1, 1, 2, 3, 4, 4, 4], ["a", "a", "b", None, "a", "a", "a"]
+    )
+    kw = dict(method="bootstrap", n_boot=40, random_state=2)
+    np.testing.assert_array_equal(
+        model.cb([1.5, 3.5], "a", **kw), rows.cb([1.5, 3.5], "a", **kw)
+    )
 
 
 def test_rmtl_resamples_short_of_tau_are_left_out_and_counted():
@@ -267,6 +325,8 @@ def test_bootstrap_options_without_the_bootstrap_are_refused():
         model.cb(Q, "a", n_boot=100)
     with pytest.raises(ValueError, match="random_state is for"):
         model.cb(Q, "a", random_state=1)
+    with pytest.raises(ValueError, match="n_boot and random_state are"):
+        model.rmtl("a", tau=6, n_boot=5, random_state=3)
 
 
 @pytest.mark.parametrize("n_boot", [1, 2.5, True])

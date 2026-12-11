@@ -77,6 +77,7 @@ from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
     check_option,
+    refuse_unused_bootstrap_options,
 )
 
 # The functions ``cb`` can bound ('R' and 'F' are aliases of 'sf' and 'ff',
@@ -84,31 +85,30 @@ from surpyval.utils.validation import (
 _CB_ON = ("cif", "sf", "ff", "Hf", "R", "F")
 
 
-def _refuse_bootstrap_options(
-    n_boot: Any, random_state: Any, where: str = "plot"
-) -> None:
-    """Refuse the bootstrap's options where no bootstrap is drawn (the
-    Wald bounds, and the Aalen-Johansen plot's bands), rather than
-    ignore them."""
+def _refuse_bootstrap_options(n_boot: Any, random_state: Any) -> None:
+    """The Aalen-Johansen plot's bands are not resampled: refuse the
+    bootstrap's options rather than ignore them."""
     given = [
         name
         for name, value in (("n_boot", n_boot), ("random_state", random_state))
         if value is not None
     ]
     if given:
-        use = (
-            "leave them out, or pass method='bootstrap' for the bootstrap "
-            "bounds"
-            if where == "cb"
-            else "leave them out (cb(method='bootstrap') gives the "
-            "bootstrap bounds)"
-        )
         raise ValueError(
             f"{' and '.join(given)} {'is' if len(given) == 1 else 'are'} "
-            "for the bootstrap bounds (method='bootstrap'), and the "
-            "Aalen-Johansen bounds asked for are from its variance "
-            f"(Aalen's, or Greenwood's for sf): {use}."
+            "for the bootstrap bounds of a CompetingRisks fitted to left- "
+            "or interval-censored rows (estimator 'NPMLE'). This model is "
+            "the Aalen-Johansen estimate, whose plotted bounds are from its "
+            "variance (Aalen's, or Greenwood's for sf): leave them out "
+            "(cb(method='bootstrap') gives its bootstrap bounds)."
         )
+
+
+def _settled(r: npt.NDArray, d: npt.NDArray) -> bool:
+    """Whether an estimate on the events ``d`` (numbers at risk ``r``)
+    is settled past its last time: its product-limit survival reaches 0,
+    so no unit is left to move it there."""
+    return float(np.prod(1.0 - d / r)) <= 1e-12
 
 
 def _aj_table(
@@ -143,13 +143,14 @@ def _table_value(
     (:func:`_aj_table`), at the times ``q``: cause ``k``'s cumulative
     incidence (``on="cif"``), or the all-cause (``k=None``) or cause
     ``k``'s net ``sf``, ``ff`` or ``Hf`` by ``how``. Before the first
-    time it is the start (0, or 1 on ``sf``); past the last it is NaN, as
-    the estimate's own bounds are there (it is not estimated)."""
+    time it is the start (0, or 1 on ``sf``). Past the last time it is
+    held where the estimate is settled there (no unit left event-free,
+    :func:`_settled`), and is NaN otherwise: it is not estimated."""
     ux, r, d, d_e = table
     if on == "cif":
         assert k is not None
         values = np.cumsum(aalen_johansen_iif(km(r, d), d_e / r)[k])
-        start = 0.0
+        start, dd = 0.0, d
     else:
         dd = d if k is None else d_e[k]
         S = km(r, dd) if how == "Kaplan-Meier" else na(r, dd)
@@ -158,6 +159,8 @@ def _table_value(
         start = 1.0 if on == "sf" else 0.0
     idx = np.searchsorted(ux, q, side="right") - 1
     out = np.where(idx < 0, start, values[np.clip(idx, 0, len(ux) - 1)])
+    if _settled(r, dd):
+        return out
     return np.where(q > ux[-1], np.nan, out)
 
 
@@ -698,12 +701,13 @@ class CompetingRisks(SerialisableMixin):
             alpha_ci / 2`` levels of the refits' ``on`` there (for
             ``'sf'``, ``'ff'`` and ``'Hf'``, the single-event estimate by
             the fitted ``how``), each the ``(n_boot + 1) p``-th smallest.
-            A refit past its own last time has no value there (as the
-            model's own bounds have none past its last time), and is left
-            out of that ``x``'s interval. ``bound_type`` does not apply to
-            it. A model fitted with weights ``w`` refuses it (a weighted
-            bootstrap is not built), naming ``'wald'``, as does a model
-            restored by ``from_dict``, which does not carry its rows.
+            A refit past its own last time has no value there (it is not
+            estimated) unless no unit was left event-free, which settles
+            it, and is left out of that ``x``'s interval. ``bound_type``
+            does not apply to it. A model fitted with weights ``w``
+            refuses it (a weighted bootstrap is not built), naming
+            ``'wald'``, as does a model restored by ``from_dict``, which
+            does not carry its rows.
 
             ``'lr'`` is refused (the estimate is non-parametric, with no
             likelihood to profile), with a ``ValueError`` that says what
@@ -775,7 +779,7 @@ class CompetingRisks(SerialisableMixin):
         """
         method = self._check_aj_method("cb", method)
         if method != "bootstrap":
-            _refuse_bootstrap_options(n_boot, random_state, "cb")
+            refuse_unused_bootstrap_options(n_boot, random_state, method)
         check_alpha_ci(alpha_ci)
         check_option(
             "on",
@@ -890,7 +894,7 @@ class CompetingRisks(SerialisableMixin):
                 k,
             )
 
-        return Resampling(n, refit, multinomial=True)
+        return Resampling(n, refit)
 
     def _bootstrap_cb(
         self,
@@ -1011,7 +1015,7 @@ class CompetingRisks(SerialisableMixin):
             )
         last = float(self.x[-1])
         s_last = float(np.prod(1.0 - self.d / self.r))
-        if tau > last and s_last > 1e-12:
+        if tau > last and not _settled(self.r, self.d):
             raise ValueError(
                 "tau = {:g} is past {}'s largest observed time, {:g}, "
                 "where {:.3g} of the units are still event-free: the "
@@ -1031,7 +1035,7 @@ class CompetingRisks(SerialisableMixin):
         tau: float | None = None,
         alpha_ci: float = 0.05,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int | None = None,
         random_state: Any = None,
     ) -> dict:
         r"""
@@ -1086,10 +1090,11 @@ class CompetingRisks(SerialisableMixin):
             estimate is non-parametric, with no likelihood to profile),
             with a ``ValueError`` that says what to use instead.
         n_boot : int, optional
-            The number of bootstrap resamples, with ``method='bootstrap'``.
-            Defaults to 200.
+            The number of bootstrap resamples, with ``method='bootstrap'``
+            (200 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
-            The seed of the resampling, with ``method='bootstrap'``.
+            The seed of the resampling, with ``method='bootstrap'``;
+            refused with the Wald bound.
 
         Returns
         -------
@@ -1131,11 +1136,13 @@ class CompetingRisks(SerialisableMixin):
             groups.
         """
         method = self._check_aj_method("rmtl", method)
+        if method != "bootstrap":
+            refuse_unused_bootstrap_options(n_boot, random_state, method)
         check_alpha_ci(alpha_ci)
         if tau is None:
             tau = self._rmtl_default_tau("rmtl")
-        mu, var = self._rmtl_estimate(event, float(tau))
-        out = rmtl_result(mu, var, float(tau), alpha_ci, "plain")
+        validate_event(self.event_idx_map, event)
+        validate_cif_event(event)
         if method == "bootstrap" and float(tau) >= self.x[-1]:
             raise ValueError(
                 f"tau = {float(tau):g} is at or past the largest observed "
@@ -1146,6 +1153,8 @@ class CompetingRisks(SerialisableMixin):
                 "Pass such a tau, or use method='wald', which takes a tau "
                 "up to the largest time."
             )
+        mu, var = self._rmtl_estimate(event, float(tau))
+        out = rmtl_result(mu, var, float(tau), alpha_ci, "plain")
         if method == "bootstrap":
             out["lower"], out["upper"] = self._bootstrap_rmtl(
                 self.event_idx_map[event],
@@ -1174,13 +1183,14 @@ class CompetingRisks(SerialisableMixin):
         from surpyval.utils.no_maximum import BootstrapRefitWarning
         from surpyval.utils.warnings import caller_stacklevel
 
-        n_boot = check_n_boot(n_boot)
+        n_boot = check_n_boot(200 if n_boot is None else n_boot)
         short = 0
 
         def lost(table: tuple) -> float:
             nonlocal short
             ux, r, d, d_e = table
-            if tau > ux[-1] and np.prod(1.0 - d / r) > 1e-12:
+            # As _rmtl_estimate refuses the full data
+            if tau > ux[-1] and not _settled(r, d):
                 short += 1
                 raise ValueError("tau is past the resample's data")
             return aalen_johansen_rmtl(ux, r, d, d_e[k], tau)[0]

@@ -12,14 +12,16 @@
 # the K units, each of probability 1 / K^K, refitted by R's own
 # Aalen-Johansen estimate (survfit of multi-state data). Each statistic is
 # the estimate at one time t, missing where t is past the resample's last
-# time (as SurPyval's own bounds are NaN there). Printed for each: the
+# time and the estimate is not settled there (a unit seen then was
+# censored, or moved into a state it could leave): it is not estimated.
+# Printed for each: the
 # number of resamples with it missing, and the mean and variance (divisor
 # the number not missing) of the rest.
 #
 # "cr": five units, causes a and b, the second and the last censored
 # (one row each); the cumulative incidence of a at 3.5 and at 4.5.
 # "ms": four units of an illness-death model, a unit's spells resampled
-# together; the probability of being ill at 5 and dead at 6.5.
+# together; the probability of being ill at 5 and 7.5 and dead at 6.5.
 suppressPackageStartupMessages(library(survival))
 cat("R ", R.version$major, ".", R.version$minor, " survival ",
     as.character(packageVersion("survival")), "\n", sep = "")
@@ -39,7 +41,8 @@ resamples <- function(k) {
 x <- c(1, 2, 3, 4, 5)
 e <- c(1, 0, 2, 1, 0)  # 0 censored, 1 = cause a, 2 = cause b
 cif_a <- function(rows, t) {
-  if (t > max(x[rows])) return(NA)
+  last <- x[rows] == max(x[rows])
+  if (t > max(x[rows]) && any(e[rows][last] == 0)) return(NA)
   fit <- survfit(Surv(x[rows], factor(e[rows], 0:2)) ~ 1)
   s <- summary(fit, times = t, extend = TRUE)
   # pstate columns: (s0), 1, 2
@@ -67,7 +70,8 @@ occupancy <- function(units, t, state) {
     s$id <- j  # each drawn copy a unit of its own
     s
   }))
-  if (t > max(rows$stop)) return(NA)
+  last <- rows$stop == max(rows$stop)
+  if (t > max(rows$stop) && any(rows$to[last] != "dead")) return(NA)
   # No transition at all (survfit refuses it): everyone stays healthy.
   if (all(rows$to == "")) return(as.numeric(state == "healthy"))
   rows$status <- factor(ifelse(rows$to == "", "censor", rows$to),
@@ -81,7 +85,7 @@ occupancy <- function(units, t, state) {
   if (state %in% names(p)) p[[state]] else 0
 }
 units <- resamples(4)
-for (q in list(list(5, "ill"), list(6.5, "dead"))) {
+for (q in list(list(5, "ill"), list(6.5, "dead"), list(7.5, "ill"))) {
   values <- apply(units, 1, function(u) occupancy(u, q[[1]], q[[2]]))
   report(sprintf("ms %s(%g)", q[[2]], q[[1]]), values)
 }

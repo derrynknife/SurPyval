@@ -26,10 +26,11 @@ from surpyval.multistate import MultiState
 # Printed by scripts/reference/reference_r_aj_bootstrap.R (R 4.3.3,
 # survival 3.5.8): (missing, mean, variance) of the ideal bootstrap.
 R_VALUES = {
-    ("cr", 3.5): (243, 0.18875780707841777, 0.029325382702755289),
-    ("cr", 4.5): (1024, 0.39076630176106619, 0.046302173371806137),
-    ("ms", "ill", 5.0): (1, 0.50196078431372548, 0.061760861207227992),
-    ("ms", "dead", 6.5): (16, 0.46666666666666667, 0.048888888888888885),
+    ("cr", 3.5): (31, 0.19715578539107953, 0.031071419169825955),
+    ("cr", 4.5): (31, 0.46477052359405302, 0.066632187159583647),
+    ("ms", "ill", 5.0): (0, 0.5, 0.0625),
+    ("ms", "dead", 6.5): (0, 0.5, 0.0625),
+    ("ms", "ill", 7.5): (65, 0.33507853403141363, 0.034319234670102242),
 }
 
 # -- competing risks --------------------------------------------------------
@@ -43,8 +44,10 @@ def _cif_exact(drawn, t):
     (indices into X, with repeats), in exact arithmetic: the sum over the
     event times of the Kaplan-Meier survival just before, times the
     share of the at-risk failing of 'a' (Aalen 1978). None past the
-    resample's last time."""
-    if t > max(X[i] for i in drawn):
+    resample's last time unless every unit there failed (which settles
+    it)."""
+    last = max(X[i] for i in drawn)
+    if t > last and any(E[i] is None for i in drawn if X[i] == last):
         return None
     S, F = Fraction(1), Fraction(0)
     for u in sorted({X[i] for i in drawn if E[i] is not None}):
@@ -106,29 +109,40 @@ def _ideal_quantile(values, p):
     return q, min(abs(cum - p) for _, cum in steps)
 
 
-@pytest.mark.parametrize("t, alpha_ci", [(3.5, 0.3), (4.5, 0.4)])
-def test_competing_risks_percentile_is_the_ideal_quantile(t, alpha_ci):
+@pytest.mark.parametrize(
+    "t, bound, alpha_ci",
+    [(3.5, "two-sided", 0.3), (4.5, "lower", 0.15), (4.5, "upper", 0.3)],
+)
+def test_competing_risks_percentile_is_the_ideal_quantile(t, bound, alpha_ci):
     # With n_boot = 4999 the (B + 1) p-th smallest refit not missing is
     # the ideal bootstrap's p quantile unless p is near one of G's steps:
     # each level here is at least five standard errors from every step
-    # (the missing share is about 1/3 at 4.5, so ~3300 refits are kept).
+    # (31 of the 3125 resamples are missing, so ~4950 refits are kept).
+    levels = {
+        "two-sided": (alpha_ci / 2, 1 - alpha_ci / 2),
+        "lower": (alpha_ci,),
+        "upper": (1 - alpha_ci,),
+    }[bound]
     every = list(itertools.product(range(5), repeat=5))
     exact = [_cif_exact(drawn, t) for drawn in every]
     want = []
-    for p in (alpha_ci / 2, 1 - alpha_ci / 2):
+    for p in levels:
         q, margin = _ideal_quantile(exact, Fraction(p).limit_denominator(100))
-        assert margin >= 5 * np.sqrt(p * (1 - p) / 3000)
+        assert margin >= 5 * np.sqrt(p * (1 - p) / 4900)
         want.append(float(q))
     model = CompetingRisks.fit(X, E)
     got = model.cb(
         t,
         "a",
         alpha_ci=alpha_ci,
+        bound=bound,
         method="bootstrap",
         n_boot=4999,
         random_state=7,
     )
-    np.testing.assert_allclose(got, want, rtol=1e-14, atol=1e-15)
+    np.testing.assert_allclose(
+        np.atleast_1d(got), want, rtol=1e-14, atol=1e-15
+    )
 
 
 # -- multi-state --------------------------------------------------------------
@@ -148,14 +162,16 @@ def _occupancy_exact(units, t, state):
     ``units`` (subject indices 0-3, with repeats; each copy a unit of its
     own), in exact arithmetic: everyone starts healthy, and the product
     integral of the Nelson-Aalen increments moves them (Aalen and
-    Johansen 1978). None past the resample's last time."""
+    Johansen 1978). None past the resample's last time unless every
+    unit seen then died (which settles it)."""
     rows = [
         (SPELLS["tl"][j], SPELLS["x"][j], SPELLS["state"][j], SPELLS["e"][j])
         for u in units
         for j in range(6)
         if SPELLS["i"][j] == u + 1
     ]
-    if t > max(r[1] for r in rows):
+    last = max(r[1] for r in rows)
+    if t > last and any(r[3] != "dead" for r in rows if r[1] == last):
         return None
     p = {s: Fraction(int(s == "healthy")) for s in STATES}
     for time in sorted({r[1] for r in rows if r[3] is not None}):
@@ -176,7 +192,9 @@ def _occupancy_exact(units, t, state):
     return p[state]
 
 
-@pytest.mark.parametrize("state, t", [("ill", 5.0), ("dead", 6.5)])
+@pytest.mark.parametrize(
+    "state, t", [("ill", 5.0), ("dead", 6.5), ("ill", 7.5)]
+)
 def test_multistate_ideal_bootstrap_matches_r(state, t):
     model = MultiState.fit(**SPELLS)
     rs = model._resampling()
@@ -194,6 +212,8 @@ def test_multistate_ideal_bootstrap_matches_r(state, t):
         refit = rs.refit(Resample(times[rs.units], np.asarray(units)))
         got = refit.occupancy(t, state)
         if value is None:
+            data = refit._data
             assert t > refit.last
+            assert np.any(data.h[data.x == refit.last] != STATES.index("dead"))
         else:
             assert got == pytest.approx(float(value), rel=1e-14, abs=1e-15)
