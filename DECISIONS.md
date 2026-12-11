@@ -25,6 +25,18 @@ Design decisions made while working on the open issues, with the reason for each
 | A `ChangePoint` whose `tau` was estimated (from one system, which has no bootstrap) holds `tau` at its estimate in its likelihood-ratio bounds, as its Wald bounds and covariance already do, and says so, pointing to `change_point_cb` for `tau`. | coordinator (11 Dec 2026) | The change point's estimate converges at rate `n`, faster than root `n` (Hinkley 1970, Biometrika 57; Csörgő and Horváth 1997, ch. 1), so the regular parameters' limits, and the chi-squared limit of their profile likelihood ratio, are those with `tau` known. `tau`'s own likelihood ratio is not regular and is not offered here. Test: the bounds equal those of the same data fitted with `tau` given at the estimate. | done |
 | No coverage cells are added (the issue's LR and bootstrap cells in `recurrent`). | maintainer (11 Dec 2026, "Coverage studies do not gate a bounds merge") | The release run reports coverage; these bounds are checked against their definitions. | done |
 
+### Wiener and gamma process bounds onto the engines (11 Dec 2026, #1633 part c2)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `WienerProcessModel` and `GammaProcessModel` `param_cb` and `cb` take `method="lr"`, `"bootstrap"` and `"bca"`. LR is `profile_bounds` over the likelihood the fit maximised (exact, interval-censored zeros, or the quantised gauge likelihood; with stress, the clock's), in the model's parameters (`covariance_names`); a parameter by its profile, `sf`, `ff` and `Hf` at a time by the extreme of `log Hf` over the region. The bootstrap resamples whole paths (a path drawn twice is two units) and repeats the fit's own call on each resample. The starting level `y0` is held fixed in every bound, the refits' included, as in the Wald bound. | #1633 (the methods); proposed (how, and `y0` held fixed) | The textbook definitions (Meeker & Escobar 1998 §8.3, §8.3.2; Davison & Hinkley 1997 §3.8); `y0` is not a parameter of the increments' likelihood. | done |
+
+### Disconnected likelihood-ratio sets (11 Dec 2026, #1733, #1739)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where the values a likelihood-ratio test does not reject are not one interval (a profile with several minima), the bound reports the whole set where it is known exactly (Jelinski-Moranda's enumeration over whole `N`, reported as its hull); otherwise the connected piece that holds the estimate, found by the first crossing on each side, as R's `profile` / `confint` report it (principle 16). The documentation says so (`profile_bounds`, the module's definition, and the `param_cb` `"lr"` items): "a profile with several minima can have values outside this interval that the test does not reject". | parent (11 Dec) | Found in #1733: a Kijima-II fit's `alpha` (the conformance case `GeneralizedRenewal[kijima ii]`) has a second minimum of the profile, D = 1.72 at `alpha` 4.28, as `q` grows without bound and `beta` tends to 1; its 90% set is [2.8, 6.9] and [11.25, 17.92], and the bound is [11.2462352, 17.92]. Finding every piece needs a global search of the profile, which the walk does not do. #1739 holds the case. | done (documented) |
+
 ### Degradation bounds (11 Dec 2026, #1633 part c1)
 
 | Decision | By | Reason | Status |
