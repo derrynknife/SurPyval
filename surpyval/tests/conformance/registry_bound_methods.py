@@ -62,6 +62,9 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cb": ("lr", "bootstrap"),
         "rmtl": ("lr", "bootstrap"),
     },
+    "ParametricCompetingRisksRegression": {
+        "cb": ("lr", "bootstrap"),
+    },
     "ParametricRegressionModel": {
         "cb": ("lr", "bootstrap", "bca"),
         "cs_cb": ("lr", "bootstrap", "bca"),
