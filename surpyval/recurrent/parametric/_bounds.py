@@ -136,28 +136,32 @@ def lr_function_cb(
 
 
 def _systems(model: Any) -> tuple[Any, npt.NDArray]:
-    """The fit's data and each row's system, coded 0 to K - 1."""
-    data = model.data
+    """The fit's data (as the fit worked on it) and each row's system,
+    coded 0 to K - 1."""
+    from surpyval.utils.model_data import event_data
+
+    data = event_data(model)
     _, codes = np.unique(np.asarray(data.i), return_inverse=True)
     return data, codes.reshape(-1)
 
 
 def one_system(model: Any) -> bool:
     """Whether the fit is of one system."""
-    return len(np.unique(np.asarray(model.data.i))) == 1
+    from surpyval.utils.model_data import event_data
+
+    return len(np.unique(np.asarray(event_data(model).i))) == 1
 
 
-def resampling(model: Any) -> Resampling:
+def resampling(model: Any, refit: Callable[[Any], Any]) -> Resampling:
     """The case bootstrap of the fit's systems: each drawn with all its
     rows, each copy a system of its own, and the model refitted to the
-    resample by its own fitter, as it was fitted."""
+    resampled data (an ``EventHistoryData``) by ``refit``."""
     from surpyval.utils.event_history_data import EventHistoryData
 
     data, codes = _systems(model)
     rows_of = [np.flatnonzero(codes == k) for k in range(codes.max() + 1)]
-    how = model.how
 
-    def refit(resample: Resample) -> Any:
+    def refit_drawn(resample: Resample) -> Any:
         rows = np.concatenate([rows_of[k] for k in resample.drawn])
         ids = np.concatenate(
             [np.full(rows_of[k].size, j) for j, k in enumerate(resample.drawn)]
@@ -172,9 +176,9 @@ def resampling(model: Any) -> Resampling:
             tr=data.tr[rows],
             unit=getattr(data, "unit", None),
         )
-        return model.dist.fit(drawn, how=how)
+        return refit(drawn)
 
-    return Resampling(np.ones(codes.size, dtype=int), refit, units=codes)
+    return Resampling(np.ones(codes.size, dtype=int), refit_drawn, units=codes)
 
 
 def bootstrap_cb(
@@ -185,11 +189,18 @@ def bootstrap_cb(
     n_boot: Any,
     random_state: Any,
     bca: bool,
+    refit: Callable[[Any], Any] | None = None,
 ) -> npt.NDArray:
     """The percentile (or, with ``bca``, BCa) bootstrap bound(s) on
     ``g(model)``, a flat array of values, from the refits to the
-    resampled systems (two-sided bounds on a last axis of 2)."""
-    rs = resampling(model)
+    resampled systems (two-sided bounds on a last axis of 2). ``refit``
+    refits the model to resampled data; by default its fitter's ``fit``,
+    by maximum likelihood (the fitters' default), as the model was
+    fitted (a ChangePoint holds its tau where the fit set it, as every
+    bound of the model does)."""
+    if refit is None:
+        refit = model.dist.fit
+    rs = resampling(model, refit)
     estimate = np.asarray(g(model), dtype=float).reshape(-1)
     fits = bootstrap_draws(rs, g, n_boot, random_state)
     fits.warn()
