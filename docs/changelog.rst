@@ -30,6 +30,18 @@ v0.33 (unreleased)
   time-varying covariates by its start-stop rows; a cause-specific model
   every type refitted to the same resamples). One system refuses the
   bootstrap.
+- Likelihood-ratio and bootstrap bounds on the recurrence models with a
+  frailty (#1634, part 4). A shared-frailty fit's (``frailty=``)
+  ``cif_cb``, ``iif_cb`` and ``mcf_cb``, and ``JointFrailty``'s and its
+  ``sf_cb``, take ``method="lr"`` (the function's extreme over the
+  likelihood-ratio region, one search per time), and these and
+  ``param_cb`` take ``"bootstrap"`` and ``"bca"`` (the clusters, or the
+  joint model's units, resampled, each copy with a frailty of its own,
+  and the model refitted; ``n_boot``, ``random_state``). The
+  likelihood-ratio region now holds ``theta`` on ``[0, inf)`` where it is
+  estimated at 0, so ``param_cb("theta", method="lr")`` is ``[0, upper]``
+  there (it was ``nan``), and the joint model's ``alpha``, undetermined
+  there, the whole line.
 - ``DegradationModel.cb`` and ``life_parameter_covariance`` call their
   delta-method bound ``method="wald"``; ``"analytic"``, its old name, is
   deprecated (a ``FutureWarning`` that names ``"wald"``; the bound is the

@@ -677,19 +677,6 @@ def _prepare(
     units = _Units(
         ids, entry, end, delta, Zu, event_times, event_unit, time_scale
     )
-    if units.n_events.sum() == 0:
-        raise ValueError(
-            "There are no recurrent events (rows with c=0), so the "
-            "recurrent part has no maximum: the joint frailty model needs "
-            "both kinds of event."
-        )
-    if delta.sum() == 0:
-        raise ValueError(
-            "No unit had the terminal event (terminal=1), so the terminal "
-            "part has no maximum: fit the recurrent events alone "
-            "(ProportionalIntensityNHPP with the CrowAMSAA baseline), or "
-            "check the 'terminal' flags."
-        )
     return units, p
 
 
@@ -1162,7 +1149,32 @@ class JointFrailty(FitterRepr):
         check_option("family", family, FAMILIES)
         check_option("time_scale", time_scale, TIME_SCALES)
         units, p = _prepare(x, Z, i, c, terminal, tl, time_scale)
-        names = fit_columns()
+        return self._fit_units(units, p, family, init, fit_columns())
+
+    def _fit_units(
+        self,
+        units: _Units,
+        p: int,
+        family: str,
+        init: Any,
+        names: Any,
+    ) -> JointFrailtyModel:
+        """The fit to the histories ``units`` (``p`` covariates, named
+        ``names``): what :meth:`fit` does once it has read the rows, and
+        what the bootstrap refits."""
+        if units.n_events.sum() == 0:
+            raise ValueError(
+                "There are no recurrent events (rows with c=0), so the "
+                "recurrent part has no maximum: the joint frailty model needs "
+                "both kinds of event."
+            )
+        if units.delta.sum() == 0:
+            raise ValueError(
+                "No unit had the terminal event (terminal=1), so the terminal "
+                "part has no maximum: fit the recurrent events alone "
+                "(ProportionalIntensityNHPP with the CrowAMSAA baseline), or "
+                "check the 'terminal' flags."
+            )
         aliased: npt.NDArray = np.asarray(
             alias_covariates(units.Z, intercept=True) if p else [], dtype=int
         )
@@ -1238,7 +1250,7 @@ class JointFrailty(FitterRepr):
         if boundary:
             params[5] = np.nan
         out.family = family
-        out.time_scale = time_scale
+        out.time_scale = units.time_scale
         out.params = params
         out.feature_names = names
         out.n_covariates = p
@@ -2138,6 +2150,152 @@ class JointFrailtyModel(
         return self._evaluate("df", x, Z, frailty)
 
     # -- confidence bounds ---------------------------------------------------
+    # -- the likelihood ratio and the bootstrap ------------------------------
+    def _bound_kind(self, name: str, method: Any) -> str:
+        """The ``method`` of the bound method ``name``, checked: the
+        delta method, the likelihood ratio and the bootstrap over the
+        units. The two last need the data, which a model restored from a
+        dict (or built from parameters) does not keep."""
+        method = check_bound_method(
+            self, name, method, ("wald", "lr", "bootstrap", "bca")
+        )
+        if method != "wald" and getattr(self, "_lik", None) is None:
+            raise ValueError(
+                f"method={method!r} needs the data the model was fitted "
+                "to, which a model restored from a dict (or built from "
+                "parameters) does not keep: refit the model to its data. "
+                "Use method='wald' with this model."
+            )
+        return method
+
+    def _region(self) -> Any:
+        """The likelihood-ratio region over the parameters: ``theta`` on
+        ``[0, inf)`` and ``alpha`` free (from 0 where ``theta`` is
+        estimated at 0, which leaves it undetermined), an aliased
+        coefficient held at 0, as the fit holds it."""
+        from surpyval.univariate.regression._likelihood_ratio import (
+            LikelihoodRegion,
+        )
+
+        region = getattr(self, "_lr_region", None)
+        if region is None:
+            aliased = np.flatnonzero(np.isnan(self.params[6:]))
+            cov, _ = self._covariance_matrix()
+            region = LikelihoodRegion(
+                _FloatLikelihood(self._lik),
+                self._p(),
+                list(self.parameter_names),
+                self._parameter_bounds(),
+                set((6 + aliased).tolist()),
+                cov,
+            )
+            self._lr_region = region
+        return region
+
+    def _resampling(self) -> Any:
+        """The case bootstrap of the units: each drawn with replacement
+        with its whole history, each copy a unit with a frailty of its
+        own, and the model refitted to each resample as it was fitted."""
+        from surpyval._bootstrap import Resampling
+        from surpyval.recurrent import JointFrailty as fitter
+
+        units = self._lik.units
+        m = units.n_units
+        events_of = [np.flatnonzero(units.event_unit == k) for k in range(m)]
+        p, family, names = self.n_covariates, self.family, self.feature_names
+
+        def refit(resample: Any) -> Any:
+            drawn = np.asarray(resample.drawn, dtype=int)
+            rows = np.concatenate([events_of[k] for k in drawn])
+            unit = np.concatenate(
+                [np.full(events_of[k].size, j) for j, k in enumerate(drawn)]
+            )
+            return fitter._fit_units(
+                _Units(
+                    np.arange(drawn.size),
+                    units.entry[drawn],
+                    units.end[drawn],
+                    units.delta[drawn],
+                    units.Z[drawn],
+                    units.event_times[rows],
+                    unit,
+                    units.time_scale,
+                ),
+                p,
+                family,
+                None,
+                names,
+            )
+
+        return Resampling(np.ones(m, dtype=int), refit, units=np.arange(m))
+
+    def _other_cb(
+        self,
+        name: str,
+        x: Any,
+        Z: Any,
+        alpha_ci: float,
+        bound: str,
+        frailty: Any,
+        method: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """The ``"lr"``, ``"bootstrap"`` or ``"bca"`` bound(s) on the
+        function ``name`` at each time with its own row of ``Z`` (and
+        frailty). The likelihood ratio on ``sf`` is that on the
+        cumulative hazard ``-log sf``, mapped back (the set is the same:
+        each is a monotone function of the other)."""
+        from surpyval.recurrent.parametric import _bounds as _prm
+
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        xs, Zr = self._paired(x, Z)
+        u = self._frailty(frailty, xs.size)
+        if method != "lr":
+            return _prm.interval(
+                self._resampling(),
+                lambda fit: np.asarray(fit._f(name, fit._p(), xs, Zr, u)),
+                self,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                method == "bca",
+            )
+        f = "Hf" if name == "sf" else name
+        side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
+        region = self._region()
+        out = np.concatenate(
+            [
+                _prm.lr_function_cb(
+                    self,
+                    lambda t, theta, j=j: self._f(
+                        f,
+                        theta,
+                        t,
+                        Zr[j : j + 1],
+                        None if u is None else u[j : j + 1],
+                    ),
+                    xs[j : j + 1],
+                    alpha_ci,
+                    side if name == "sf" else bound,
+                    zero=(
+                        (lambda at: at <= 0)
+                        if f != "iif"
+                        else (lambda at: False)
+                    ),
+                    region=region,
+                )
+                for j in range(xs.size)
+            ]
+        )
+        if name != "sf":
+            return out
+        return (
+            np.exp(-out[..., ::-1]) if bound == "two-sided" else np.exp(-out)
+        )
+
     def _delta_cb(
         self,
         name: str,
@@ -2208,6 +2366,8 @@ class JointFrailtyModel(
         bound: str = "two-sided",
         frailty: Any = None,
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> Any:
         """
         Confidence bounds on :meth:`cif` by the delta method on its log,
@@ -2225,12 +2385,22 @@ class JointFrailtyModel(
             Two-sided bounds add a last ``[lower, upper]`` axis.
         frailty : float, optional
             As for :meth:`cif`.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound. ``'wald'`` (the default) is the delta-method
+            (normal-approximation) interval described above. ``'lr'``: the
+            extreme of the function over the likelihood-ratio region of the
+            parameters, ``theta`` on ``[0, inf)`` and ``alpha`` free (Cox
+            and Hinkley 1974, section 9.3), one search per time.
+            ``'bootstrap'`` and ``'bca'``: the percentile and BCa intervals
+            of the function of the model refitted to resamples of the
+            units, each copy a unit with a frailty of its own (Davison and
+            Hinkley 1997, section 3.8). The three last need the data, which
+            a model restored from a dict does not keep.
+        n_boot : int, optional
+            The bootstrap's refits (``'bootstrap'`` and ``'bca'`` only).
+            Default 1000.
+        random_state : optional
+            The bootstrap's seed (see the conventions on seeds).
 
         Examples
         --------
@@ -2246,8 +2416,20 @@ class JointFrailtyModel(
         True
         """
         self._check_inference()
-        check_bound_method(self, "cif_cb", method)
-        return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
+        method = self._bound_kind("cif_cb", method)
+        if method == "wald":
+            return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
+        return self._other_cb(
+            "cif",
+            x,
+            Z,
+            alpha_ci,
+            bound,
+            frailty,
+            method,
+            n_boot,
+            random_state,
+        )
 
     @keeps_query_shape
     def iif_cb(
@@ -2258,14 +2440,13 @@ class JointFrailtyModel(
         bound: str = "two-sided",
         frailty: Any = None,
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> Any:
         """Confidence bounds on :meth:`iif`, as :meth:`cif_cb`.
 
-        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
-        offered) is the delta-method (normal-approximation) interval described
-        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
-        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
-        ``ValueError`` that says what to use instead.
+        ``method``, ``n_boot`` and ``random_state`` are as for
+        :meth:`cif_cb`.
 
         Examples
         --------
@@ -2279,8 +2460,20 @@ class JointFrailtyModel(
         (2, 2)
         """
         self._check_inference()
-        check_bound_method(self, "iif_cb", method)
-        return self._delta_cb("iif", x, Z, alpha_ci, bound, frailty)
+        method = self._bound_kind("iif_cb", method)
+        if method == "wald":
+            return self._delta_cb("iif", x, Z, alpha_ci, bound, frailty)
+        return self._other_cb(
+            "iif",
+            x,
+            Z,
+            alpha_ci,
+            bound,
+            frailty,
+            method,
+            n_boot,
+            random_state,
+        )
 
     @keeps_query_shape
     def mcf_cb(
@@ -2291,14 +2484,13 @@ class JointFrailtyModel(
         bound: str = "two-sided",
         frailty: Any = None,
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> Any:
         """Confidence bounds on :meth:`mcf`, as :meth:`cif_cb`.
 
-        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
-        offered) is the delta-method (normal-approximation) interval described
-        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
-        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
-        ``ValueError`` that says what to use instead.
+        ``method``, ``n_boot`` and ``random_state`` are as for
+        :meth:`cif_cb`.
 
         Examples
         --------
@@ -2312,8 +2504,20 @@ class JointFrailtyModel(
         np.True_
         """
         self._check_inference()
-        check_bound_method(self, "mcf_cb", method)
-        return self._delta_cb("mcf", x, Z, alpha_ci, bound, frailty)
+        method = self._bound_kind("mcf_cb", method)
+        if method == "wald":
+            return self._delta_cb("mcf", x, Z, alpha_ci, bound, frailty)
+        return self._other_cb(
+            "mcf",
+            x,
+            Z,
+            alpha_ci,
+            bound,
+            frailty,
+            method,
+            n_boot,
+            random_state,
+        )
 
     @keeps_query_shape
     def sf_cb(
@@ -2324,16 +2528,15 @@ class JointFrailtyModel(
         bound: str = "two-sided",
         frailty: Any = None,
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> Any:
         """Confidence bounds on the terminal event's :meth:`sf`, by the
         delta method on the log of its cumulative hazard, so that they
         stay in [0, 1].
 
-        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
-        offered) is the delta-method (normal-approximation) interval described
-        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
-        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
-        ``ValueError`` that says what to use instead.
+        ``method``, ``n_boot`` and ``random_state`` are as for
+        :meth:`cif_cb`.
 
         Examples
         --------
@@ -2348,8 +2551,20 @@ class JointFrailtyModel(
         True
         """
         self._check_inference()
-        check_bound_method(self, "sf_cb", method)
-        return self._delta_cb("sf", x, Z, alpha_ci, bound, frailty)
+        method = self._bound_kind("sf_cb", method)
+        if method == "wald":
+            return self._delta_cb("sf", x, Z, alpha_ci, bound, frailty)
+        return self._other_cb(
+            "sf",
+            x,
+            Z,
+            alpha_ci,
+            bound,
+            frailty,
+            method,
+            n_boot,
+            random_state,
+        )
 
     # -- parameters ----------------------------------------------------------
     def _covariance_matrix(self) -> tuple[npt.NDArray, bool]:
@@ -2395,6 +2610,8 @@ class JointFrailtyModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
         Confidence bound(s) on a named parameter.
@@ -2409,8 +2626,17 @@ class JointFrailtyModel(
           to ``theta = 0`` the lower bound on ``theta`` is 0; where it
           stays below it however far ``alpha`` or a coefficient goes (the
           profile levels off), that end is ``-inf`` or ``inf``, with a
-          warning. It needs the data, which a model restored from a dict
-          does not keep.
+          warning. The region holds ``theta`` on ``[0, inf)`` and
+          ``alpha`` free, ``theta`` estimated at 0 or not. It needs the
+          data, which a model restored from a dict does not keep.
+        - ``"bootstrap"`` and ``"bca"`` -- the percentile and BCa
+          intervals of the parameter refitted to resamples of the units,
+          each with its whole history and each copy a unit with a frailty
+          of its own (Davison and Hinkley 1997, section 3.8); BCa's
+          acceleration from the jackknife over the units. A refit in
+          which the parameter is not determined (``alpha`` where
+          ``theta`` is estimated at 0, a coefficient aliased in the
+          resample) is left out and counted.
 
         Parameters
         ----------
@@ -2420,8 +2646,13 @@ class JointFrailtyModel(
             Total tail probability. Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are ``[lower, upper]``.
-        method : {'wald', 'lr'}, optional
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             As above.
+        n_boot : int, optional
+            The bootstrap's refits (``'bootstrap'`` and ``'bca'`` only).
+            Default 1000.
+        random_state : optional
+            The bootstrap's seed (see the conventions on seeds).
 
         Examples
         --------
@@ -2436,59 +2667,48 @@ class JointFrailtyModel(
         >>> model.param_cb("alpha", method="lr").round(2)
         array([0.06, 2.57])
         """
+        from surpyval.recurrent.parametric import _bounds as _prm
         from surpyval.univariate.regression._likelihood_ratio import (
-            LikelihoodRegion,
-            is_lr,
             profile_bounds,
         )
 
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        method = check_bound_method(self, "param_cb", method, ("wald", "lr"))
-        if not is_lr(self, "param_cb", method):
-            names = self.parameter_names
-            if name not in names:
-                raise ValueError(
-                    "Unknown parameter {!r}; expected one of {}".format(
-                        name, names
-                    )
+        names = self.parameter_names
+        if name not in names:
+            raise ValueError(
+                "Unknown parameter {!r}; expected one of {}".format(
+                    name, names
                 )
-            idx = names.index(name)
+            )
+        idx = names.index(name)
+        method = self._bound_kind("param_cb", method)
+        if method == "wald":
             if not self._estimated()[idx]:
                 value = float(self.params[idx])
                 return np.array(
                     [value, value] if bound == "two-sided" else [value]
                 )
             return super().param_cb(name, alpha_ci, bound)
-        if name not in self.parameter_names:
-            raise ValueError(
-                "Unknown parameter {!r}; expected one of {}".format(
-                    name, self.parameter_names
-                )
-            )
-        lik = getattr(self, "_lik", None)
-        if lik is None:
-            raise ValueError(
-                "Likelihood-ratio bounds need the data the model was fitted "
-                "to, which a model restored from a dict (or built from "
-                "parameters) does not keep; use method='wald'."
-            )
-        region = getattr(self, "_lr_region", None)
-        if region is None:
-            held = set(np.flatnonzero(~self._estimated()).tolist())
-            cov, _ = self._covariance_matrix()
-            region = LikelihoodRegion(
-                _FloatLikelihood(lik),
-                self._p(),
-                list(self.parameter_names),
-                [(0, None)] * 4
-                + [(0, None), (None, None)]
-                + [(None, None)] * (2 * self.n_covariates),
-                held,
-                cov,
-            )
-            self._lr_region = region
-        return profile_bounds(region, name, alpha_ci, bound)
+        if method == "lr":
+            return profile_bounds(self._region(), name, alpha_ci, bound)
+
+        def value(fit: Any) -> npt.NDArray:
+            out = np.asarray(fit.params, dtype=float)[idx : idx + 1]
+            if not np.isfinite(out[0]):
+                raise ValueError(f"{name} is not determined by the resample")
+            return out
+
+        return _prm.interval(
+            self._resampling(),
+            value,
+            self,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            method == "bca",
+        ).reshape(-1)
 
     def frailty_tests(self) -> Any:
         """
