@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### Disconnected likelihood-ratio sets (11 Dec 2026, #1733, #1739)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where the values a likelihood-ratio test does not reject are not one interval (a profile with several minima), the bound reports the whole set where it is known exactly (Jelinski-Moranda's enumeration over whole `N`, reported as its hull); otherwise the connected piece that holds the estimate, found by the first crossing on each side, as R's `profile` / `confint` report it (principle 16). The documentation says so (`profile_bounds`, the module's definition, and the `param_cb` `"lr"` items): "a profile with several minima can have values outside this interval that the test does not reject". | parent (11 Dec) | Found in #1733: a Kijima-II fit's `alpha` (the conformance case `GeneralizedRenewal[kijima ii]`) has a second minimum of the profile, D = 1.72 at `alpha` 4.28, as `q` grows without bound and `beta` tends to 1; its 90% set is [2.8, 6.9] and [11.25, 17.92], and the bound is [11.2462352, 17.92]. Finding every piece needs a global search of the profile, which the walk does not do. #1739 holds the case. | done (documented) |
+
 ### Degradation bounds (11 Dec 2026, #1633 part c1)
 
 | Decision | By | Reason | Status |
