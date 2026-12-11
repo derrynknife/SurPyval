@@ -508,7 +508,7 @@ def test_an_initial_probability_no_drawn_unit_can_start_in_is_at_zero():
     drawn = np.flatnonzero(~severe)
     refit = _panel_bounds.refit(model, drawn)
     assert name not in refit.parameter_names
-    assert _panel_bounds.param_of(refit, name) == 0.0
+    assert _panel_bounds.param_of(model, refit, name) == 0.0
     by_hand = _quiet(
         lambda: PanelMultiState.fit(
             **_rows_of(dict(x=x, s=s, i=i), drawn), **kw
@@ -621,8 +621,10 @@ def test_a_constant_nonzero_column_leaves_the_refit_out():
     assert left_out > 0
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model.cb([3.0], [1.0], "ill", s=0.0, from_state="healthy",
-                 method="bootstrap", n_boot=n_boot, random_state=seed)  # fmt: skip
+        model.cb(
+            [3.0], [1.0], "ill", s=0.0, from_state="healthy",
+            method="bootstrap", n_boot=n_boot, random_state=seed,
+        )  # fmt: skip
     found = model._boot_refits[(n_boot, seed)]
     assert found.no_estimate == left_out
     assert len(found.fits) == n_boot - left_out
