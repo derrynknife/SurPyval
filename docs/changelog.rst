@@ -5,6 +5,10 @@ v0.33 (unreleased)
 
 **Added.**
 
+- A conformance case, ``CoxPH[right-truncated]``: CoxPH's NPMLE fitted to
+  right-truncated exact times with no estimated coefficient, so that the
+  option sweeps cover its Wald bound (#1650) and its bootstrap on every
+  curve.
 - A bootstrap resample with no unit at a dummy's level (its column all 0)
   is kept for every other parameter of ``ExcessHazard``, the frailty and
   mixed-effects models and ``ProportionalOdds``: that coefficient is
