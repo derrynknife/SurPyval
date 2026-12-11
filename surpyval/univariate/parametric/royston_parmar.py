@@ -3,6 +3,8 @@ import numpy.typing as npt
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.utils.validation import check_bound_method
 
+from . import _royston_bounds
+
 """
 Royston-Parmar flexible parametric survival models.
 
@@ -209,6 +211,14 @@ sf_from_eta = _sf_from_eta
 eta_of_probability = _eta_of_probability
 
 
+def _fill(values: np.ndarray, inside: np.ndarray) -> np.ndarray:
+    """``values`` (one row per point ``inside``) at every point, 0 (to be
+    overwritten) outside."""
+    out = np.zeros((inside.size,) + values.shape[1:])
+    out[inside] = values
+    return out
+
+
 def _lowest_slope(knots: np.ndarray, gamma: np.ndarray) -> tuple[float, float]:
     """The spline's lowest slope in log time over the whole line, and the
     log time where it is. Below the first knot the slope is ``gamma_1``,
@@ -282,6 +292,20 @@ class RoystonParmarModel(
         # The negative log-likelihood of the spline coefficients the fit
         # minimised; not saved.
         self._objective: Any = None
+        # The data of the fit (``fit``), for the likelihood-ratio and
+        # bootstrap bounds; not saved by to_dict.
+        self._data: Any = None
+
+    def __getstate__(self) -> dict:
+        # The kept likelihood-ratio searches and bootstrap refits hold
+        # closures over the model; they are rebuilt where asked for.
+        state = dict(self.__dict__)
+        state.pop("_lr_search", None)
+        state.pop("_refit_bounds", None)
+        return state
+
+    def __setstate__(self, state: dict) -> None:
+        self.__dict__.update(state)
 
     @property
     def parameter_names(self) -> list[str]:
@@ -617,12 +641,20 @@ class RoystonParmarModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> np.ndarray:
         """Confidence bound on a function, via the linear predictor.
 
-        The bound is formed on the (unbounded) linear predictor ``eta`` --
-        whose variance is ``B Sigma B'`` from the covariance -- and then
-        pushed through the link, so ``sf`` / ``ff`` bounds stay in ``(0, 1)``.
+        The bound is formed on the (unbounded) linear predictor ``eta`` and
+        then pushed through the link, so ``sf`` / ``ff`` bounds stay in
+        ``(0, 1)``: by the delta method (``method="wald"``, the default),
+        its variance ``B Sigma B'`` from the covariance; by the profile
+        likelihood ratio (``"lr"``), the extreme of ``eta`` over the
+        likelihood-ratio region (Meeker & Escobar 1998, section 8.3.2); or
+        by the case bootstrap's percentile or BCa interval
+        (``"bootstrap"``, ``"bca"``: ``n_boot`` refits on the fit's knots
+        and scale, seeded by ``random_state``).
         ``S`` is monotone decreasing in ``eta`` on every scale. At and
         before time 0, and at infinity, there is no spline (it is in
         ``log x``): both ends of the band are ``sf`` there, 1 and 0.
@@ -640,16 +672,18 @@ class RoystonParmarModel(
             Two-sided bounds are ``[lower, upper]`` on the last axis; a
             one-sided bound at ``alpha_ci`` is the matching end of the
             two-sided bound at ``2 * alpha_ci``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound, as above. Default ``'wald'``.
+        n_boot : int, optional
+            The number of bootstrap refits. Default 200.
+        random_state : int or numpy Generator, optional
+            The seed of the bootstrap's resamples.
         """
-        check_bound_method(self, "cb", method)
+        method = check_bound_method(
+            self, "cb", method, ("wald", "lr", "bootstrap", "bca")
+        )
         check_alpha_ci(alpha_ci)
-        cov = self.covariance()
+        cov = self.covariance() if method == "wald" else None
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         # An unknown bound (say 'both') used to be taken as 'upper' (#415).
         check_option("bound", bound, BOUNDS)
@@ -666,20 +700,32 @@ class RoystonParmarModel(
         edge = np.where(np.isposinf(x), 0.0, np.where(np.isnan(x), x, 1.0))
         B = rcs_basis(np.log(np.where(inside, x, 1.0)), self.knots)
         eta = fixed_order_dot(B, self.params)
-        var = np.einsum("ij,jk,ik->i", B, cov, B)
-        se = np.sqrt(np.maximum(var, 0.0))
-
-        if bound == "two-sided":
-            z = _ndtri(1.0 - alpha_ci / 2.0)
-            eta_hi = eta + z * se
-            eta_lo = eta - z * se
-            sf_lo = _sf_from_eta(eta_hi, self.scale)  # S decreasing in eta
-            sf_hi = _sf_from_eta(eta_lo, self.scale)
-            band = np.column_stack([sf_lo, sf_hi])
+        # S falls as eta rises on every scale: the lower bound on S is
+        # eta's upper bound, and S's two-sided bound is eta's reversed.
+        side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
+        if method == "wald":
+            assert cov is not None
+            var = np.einsum("ij,jk,ik->i", B, cov, B)
+            se = np.sqrt(np.maximum(var, 0.0))
+            if side == "two-sided":
+                z = _ndtri(1.0 - alpha_ci / 2.0)
+                eta_b = np.column_stack([eta - z * se, eta + z * se])
+            else:
+                z = _ndtri(1.0 - alpha_ci)
+                eta_b = eta + (z if side == "upper" else -z) * se
+        elif method == "lr":
+            eta_b = _royston_bounds.lr_eta(self, B[inside], alpha_ci, side)
+            eta_b = _fill(
+                eta_b if side == "two-sided" else eta_b[:, 0], inside
+            )
         else:
-            z = _ndtri(1.0 - alpha_ci)
-            signed = eta + (z if bound == "lower" else -z) * se
-            band = _sf_from_eta(signed, self.scale)
+            eta_b = _royston_bounds.boot_eta(
+                self, B[inside], method, alpha_ci, side, n_boot, random_state
+            )
+            eta_b = _fill(eta_b, inside)
+        band = _sf_from_eta(eta_b, self.scale)
+        if side == "two-sided":
+            band = band[:, ::-1]
         band[~inside] = (
             edge[~inside, None] if band.ndim == 2 else edge[~inside]
         )
@@ -1152,6 +1198,9 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
         model._ic_n = ic_sample_size(data.c, data.n)
         model.maximum = "verified" if verified else "unverified"
         model._objective = neg_ll
+        # The data, for the likelihood-ratio and bootstrap bounds (not
+        # saved by to_dict)
+        model._data = data
         return model
 
     @takes_unit

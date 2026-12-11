@@ -1196,6 +1196,18 @@ _NEEDS_DATA = (
 )
 
 
+def _data_bounds(offered: tuple[str, ...]) -> str:
+    """ "The likelihood-ratio and bootstrap bounds are computed from the
+    data", naming only the kinds the bound has (``offered``)."""
+    names = {"lr": "likelihood-ratio", "bootstrap": "bootstrap"}
+    kinds = [names[k] for k in ("lr", "bootstrap") if k in offered]
+    if not kinds:
+        return "Its other bounds are computed from the data"
+    if len(kinds) == 1:
+        return f"Its {kinds[0]} bound is computed from the data"
+    return f"Its {kinds[0]} and {kinds[1]} bounds are computed from the data"
+
+
 def offered_without_data(
     owner: Any, name: str, offered: tuple[str, ...]
 ) -> tuple[tuple[str, ...], dict]:
@@ -1204,33 +1216,54 @@ def offered_without_data(
     cannot: ``offered`` itself for a model that holds its data. A model
     without them (restored from a dict, or built from parameters) runs
     the Wald bound alone, from a stored covariance; one with no
-    covariance either is refused here by ``_check_inference``, and one
-    whose Wald bound is refused too (``_wald_problem``) is refused here,
-    saying why and what to do (#1693)."""
-    check = getattr(owner, "_check_inference", None)
-    restored = getattr(owner, "_restored", False)
-    if check is None or (
-        not restored and getattr(owner, "data", None) is not None
-    ):
-        return offered, {}
-    check()
+    covariance either is refused here (by ``_check_inference``, or by its
+    ``covariance``), and one whose Wald bound is refused too
+    (``_wald_problem``) is refused here, saying why and what to do
+    (#1693). A model without its data is one restored, or one with no
+    ``data``; for the semi-parametric models that keep theirs as
+    ``_fit_data`` (interval Cox, proportional odds, frailty), one whose
+    ``_fit_data`` is None. Only the kinds in ``offered`` (those the bound
+    has for a fitted model) are refused for want of the data; the others
+    keep their own reason."""
     from surpyval.utils.validation import bound_owner
 
+    check = getattr(owner, "_check_inference", None)
+    if check is not None:
+        restored = getattr(owner, "_restored", False)
+        if not restored and getattr(owner, "data", None) is not None:
+            return offered, {}
+        check()
+    else:
+        if getattr(owner, "_fit_data", True) is not None:
+            return offered, {}
+        try:
+            owner.covariance()
+        except ValueError as error:
+            raise ValueError(
+                f"{bound_owner(owner)}.{name} has no bound here. "
+                f"{str(error).rstrip('.')}. {_data_bounds(offered)}, which "
+                "a model restored from a dict, or built with with_params, "
+                "does not keep: refit the model to its data."
+            ) from None
     wald_problem = getattr(owner, "_wald_problem", None)
     why_not_wald = wald_problem() if callable(wald_problem) else None
     if why_not_wald is not None:
         raise ValueError(
             f"{bound_owner(owner)}.{name} has no bound here: its Wald bound "
-            f"is refused ({why_not_wald}), and the likelihood-ratio and "
-            "bootstrap bounds are computed from the data, which a model "
-            "restored from a dict does not keep. Refit the model to its "
-            "data for them."
+            f"is refused ({why_not_wald}). {_data_bounds(offered)}, which a "
+            "model restored from a dict does not keep: refit the model to "
+            "its data."
         )
     use = "method='wald' (the default), from the stored covariance"
-    reasons: dict = {kind: (_NEEDS_DATA, use) for kind in ("lr", "bootstrap")}
-    reasons["bca"] = (
-        "method='bca' resamples the data, which a model restored from a "
-        "dict does not keep",
-        use,
-    )
+    reasons: dict = {
+        kind: (_NEEDS_DATA, use)
+        for kind in ("lr", "bootstrap")
+        if kind in offered
+    }
+    if "bca" in offered:
+        reasons["bca"] = (
+            "method='bca' resamples the data, which a model restored from a "
+            "dict does not keep",
+            use,
+        )
     return ("wald",), reasons
