@@ -39,6 +39,7 @@ acceleration factor is the Arrhenius relationship.
 
 from __future__ import annotations
 
+import copy
 import functools
 import inspect
 import warnings
@@ -338,7 +339,8 @@ def _records_fit(method: Callable) -> Callable:
         model = method(cls, *args, **kwargs)
         call = dict(signature.bind(cls, *args, **kwargs).arguments)
         call.pop("cls")
-        model._fit_call = (cls, call)
+        # a copy: the caller's arrays may change after the fit
+        model._fit_call = (cls, copy.deepcopy(call))
         return model
 
     return wrapper

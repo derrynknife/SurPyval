@@ -164,9 +164,14 @@ def _resampling(model: FirstPassageProcessModel) -> Resampling:
         keep = np.concatenate(rows)
         # each draw a unit of its own: a path drawn twice is two paths
         ids = np.concatenate([np.full(r.size, j) for j, r in enumerate(rows)])
+        # the refits are of the model as it is: its threshold, and with
+        # stress its reference stress (the parameters' meaning), not the
+        # mean stress of each resample
         call = dict(args, x=x[keep], y=y[keep], i=ids)
+        call["threshold"] = model.threshold
         if Z is not None:
             call["Z"] = Z[keep]
+            call["stress_ref"] = model.stress_ref
         out = fitter.fit(**call)
         out.Z_cols = model.Z_cols
         return out

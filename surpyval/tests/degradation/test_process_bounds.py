@@ -274,3 +274,46 @@ def test_no_finite_maximum_is_refused():
     for method in ("lr", "bootstrap"):
         with pytest.raises(ValueError, match="finite maximum"):
             model.param_cb("alpha", method=method)
+
+
+def test_a_stressed_refit_keeps_the_reference_stress():
+    # unbalanced stresses: each resample's mean stress differs from the
+    # fit's, and mu is the drift at the fit's reference
+    t, y, i, Z = _stressed()
+    keep = np.isin(i, [0, 2, 3, 4, 5, 5])
+    model = WienerProcess.fit(
+        t[keep], y[keep], i[keep], threshold=100, Z=Z[keep]
+    )
+    fits = pb.refit_bounds(model).refits(10, 1)
+    for fit in fits.fits:
+        np.testing.assert_array_equal(fit.stress_ref, model.stress_ref)
+    rs = pb.refit_bounds(model).resampling()
+    drawn = np.array([0, 0, 1, 2, 3])
+    fit = rs.refit(Resample(np.bincount(drawn, minlength=5), drawn))
+    labels = np.unique(i[keep])
+    rows = np.concatenate(
+        [np.flatnonzero(i[keep] == labels[k]) for k in drawn]
+    )
+    ids = np.concatenate(
+        [np.full((i[keep] == labels[k]).sum(), j) for j, k in enumerate(drawn)]
+    )
+    public = WienerProcess.fit(
+        t[keep][rows],
+        y[keep][rows],
+        ids,
+        threshold=100,
+        Z=Z[keep][rows],
+        stress_ref=model.stress_ref,
+    )
+    np.testing.assert_allclose(
+        fit._estimates(), public._estimates(), rtol=1e-9
+    )
+
+
+def test_the_bounds_use_the_data_as_fitted():
+    y = _wiener()[0].copy()
+    model = WienerProcess.fit(T, y, UNITS, threshold=100)
+    lr = model.param_cb("mu", method="lr")
+    y *= 2.0
+    back = pickle.loads(pickle.dumps(model))
+    np.testing.assert_array_equal(back.param_cb("mu", method="lr"), lr)
