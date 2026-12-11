@@ -395,9 +395,8 @@ def warn_bootstrap_refits(
 ) -> None:
     """One :class:`BootstrapRefitWarning` for the refits of a bootstrap
     that reached no verified maximum of the likelihood: always where any
-    had no finite maximum (``no_maximum`` kept, a parameter that ran off
-    counting at its limit in a bound on it, ``no_estimate`` left out),
-    and where more than
+    had no finite maximum (``no_maximum`` kept at the estimate it
+    reached, ``no_estimate`` left out), and where more than
     :data:`FAILED_SHARE` of the ``n_boot`` stopped at an unverified
     maximum or failed for another reason (``unverified``, kept;
     ``failed``, left out). ``what`` names what the refits make (the
@@ -419,10 +418,11 @@ def warn_bootstrap_refits(
     parts = []
     if no_maximum:
         parts.append(
-            f"{no_maximum} with no finite maximum, kept, so that "
+            f"{no_maximum} with no finite maximum, kept at the estimate "
+            + _plural(no_maximum, "it", "they")
+            + " reached (a parameter running off to its limit), so that "
             + _plural(no_maximum, "it counts", "they count")
-            + f" toward the end of the {what} it ran to (a coefficient that "
-            "ran off counts at its infinity)"
+            + f" toward the end of the {what} it ran to"
         )
     if no_estimate:
         parts.append(

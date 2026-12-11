@@ -995,7 +995,7 @@ turnbull_estimator, hr
             warn_unverified("The maximum-likelihood search", reason)
         # Only maximum likelihood seeks a maximum of the likelihood
         model.maximum = maximum if how == "MLE" else "not applicable"
-        # The parameters the search found running off, at their limits
+        # The parameters the search found running off, each nan
         # (``fitters.mle._runaway_limits``): a bootstrap reads such a
         # refit's parameters there (#1684).
         model._runaway = (

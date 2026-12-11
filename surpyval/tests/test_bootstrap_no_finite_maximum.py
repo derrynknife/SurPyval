@@ -471,6 +471,14 @@ def test_a_bound_with_most_refits_missing_a_parameter_refuses(monkeypatch):
         sp.Weibull.fit(x).param_cb(
             "alpha", method="bootstrap", n_boot=30, random_state=0
         )
+    # Exactly half (15 of 30) is not past half: no refusal
+    monkeypatch.setattr(pb, "_at_limits", missing_every(2))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lo, hi = sp.Weibull.fit(x).param_cb(
+            "alpha", method="bootstrap", n_boot=30, random_state=0
+        )
+    assert np.isfinite([lo, hi]).all()
     monkeypatch.setattr(pb, "_at_limits", missing_every(5))
     with warnings.catch_warnings(record=True) as rec:
         warnings.simplefilter("always")
@@ -649,3 +657,31 @@ def test_univariate_goodness_of_fit_counts_no_maximum():
     total = boot["no_estimate"] + boot["no_maximum"]
     assert note.startswith(f"{total} of the 100 bootstrap refits had no")
     assert no_maximum_note({"n_boot": 10, "failed": 0}) is None
+
+
+def test_a_weighted_fit_is_told_to_use_its_wald_bound():
+    # A weighted fit refuses the likelihood ratio, so the refusal names
+    # its (robust) Wald bound instead.
+    t, Z, c = _separated()
+    w = np.linspace(0.5, 1.5, 30)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullPH.fit(t, Z, c=c, w=w)
+        with pytest.raises(ValueError, match="method='wald'"):
+            model.param_cb(
+                "alpha", method="bootstrap", n_boot=40, random_state=0
+            )
+
+
+def test_an_offset_run_down_is_missing_and_one_on_the_first_failure_kept():
+    # An offset LogNormal on symmetric data runs its offset down without
+    # end: missing. A Weibull offset whose profile rises to the first
+    # failure (#487) stops there, a limit the fit reaches: not marked.
+    rng = np.random.default_rng(0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        down = sp.LogNormal.fit(rng.normal(100, 5, 60), offset=True)
+        corner = sp.Weibull.fit([55, 60, 70, 80, 95, 120, 140], offset=True)
+    assert down.maximum == "no finite maximum"
+    assert set(down._runaway) == {"gamma"} and np.isnan(down._runaway["gamma"])
+    assert corner._runaway == {}

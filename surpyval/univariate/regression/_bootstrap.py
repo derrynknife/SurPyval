@@ -207,14 +207,13 @@ def resampling(model: Any) -> Resampling:
 
 def _at_limits(fit: Any) -> npt.NDArray:
     """``fit``'s parameters (``_eval_params``) with each one its search
-    found running off at its limit, ``fit._runaway`` (the verdict that
-    makes its ``maximum`` "no finite maximum"): the end of its range on
-    the side the likelihood rises along its profile, ``inf`` or ``-inf``
-    where the range is open. Where the likelihood has no finite maximum
-    the estimate is that limit, not the point the search stopped at,
-    which depends on the search's tolerance (Albert & Anderson 1984;
-    ``surpyval._bootstrap.at_limit``, #1683, #1684). The others keep
-    their values."""
+    found running off (``fit._runaway``, the verdict that makes its
+    ``maximum`` "no finite maximum") as its fit recorded it: a covariate
+    coefficient at the infinity on the side of its sign, its estimate
+    under separation (Albert & Anderson 1984; ``surpyval._bootstrap
+    .at_limit``, #1683), any other ``nan``, a refit with no value of it
+    (#1684), not the point the search stopped at, which depends on the
+    search's tolerance. The others keep their values."""
     params = np.array(fit._eval_params(), dtype=float)
     for i, limit in (getattr(fit, "_runaway", None) or {}).items():
         params[i] = limit
@@ -390,7 +389,8 @@ def function_bounds(
     cumulative hazard, and the one interval on it is carried to ``on``
     (``sf`` decreases in it, so its lower end is the hazard's upper).
     With ``at_limits``, each refit's parameters are read with those that
-    ran off at their limits (``_Fit.limits``), and a refit with no value
+    ran off as their fit recorded them (``_Fit.limits``), and a refit
+    with no value
     of the one parameter bounded (``nan``, #1684) left out of it; ``note``
     goes into the refits' warning."""
     fits.warn(note)
@@ -459,7 +459,8 @@ def param_cb_bootstrap(
 
     values = [f.limits[idx] for f in fits.draws.fits if f.limits is not None]
     missing = int(np.sum(np.isnan(values)))
-    refuse_missing(names[idx], missing, len(fits.draws.fits))
+    weighted = bool(getattr(model, "weighted", False))
+    refuse_missing(names[idx], missing, len(fits.draws.fits), weighted)
     cb = function_bounds(
         model,
         fits,
@@ -469,7 +470,7 @@ def param_cb_bootstrap(
         bound,
         kind,
         at_limits=True,
-        note=missing_note(names[idx], missing) if missing else "",
+        note=(missing_note(names[idx], missing, weighted) if missing else ""),
     )
     return np.atleast_1d(cb[0])
 

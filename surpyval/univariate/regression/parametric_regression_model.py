@@ -288,9 +288,10 @@ class ParametricRegressionModel(
     #: data stay as they are; not pickled (``__getstate__``).
     _bootstrap_refits: dict | None = None
     #: The parameters a maximum-likelihood fit with no finite maximum
-    #: found running off, by index (in ``_eval_params``), each at its limit (the end of its
-    #: range on the side the likelihood rises along its profile), which a
-    #: bootstrap's ``param_cb`` reads (#1684); empty otherwise.
+    #: found running off, by index in ``_eval_params``: a covariate
+    #: coefficient at the infinity on the side of its sign (#1683), any
+    #: other ``nan`` (missing), which a bootstrap's ``param_cb`` reads
+    #: (#1684); empty otherwise.
     _runaway: dict = {}
     #: Whether the model was fitted with weights ``w``: its covariance is
     #: the robust (sandwich) one, its bootstrap bounds resample the units

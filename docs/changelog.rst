@@ -507,8 +507,9 @@ v0.33 (unreleased)
   model's) has no value in that refit, as no source defines its limit on
   a run-off: it is left out of that parameter's bound alone, counted in
   the one warning (which says to use ``method='lr'`` or fix the
-  parameter), and past half the refits the bound is refused. A Beta4
-  end on an observation is not a run-off and is kept. The functions
+  parameter; ``method='wald'`` for a weighted fit), and past half the
+  refits the bound is refused. A Beta4 end on an observation and an
+  offset run onto the first failure are not run-offs and are kept. The functions
   (``cb`` and the rest) stay of each refit as returned, and the public
   ``bootstrap()`` keeps each refit's own estimates (#1684).
 - **A Turnbull estimate's bands refuse interval- and left-censored,

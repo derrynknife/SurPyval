@@ -173,14 +173,11 @@ def _at_edges(refit: Any, rows: dict) -> tuple:
 def _at_limits(refit: Any, point: tuple) -> tuple:
     """``point``, ``refit``'s :func:`_point`, with each parameter its fit
     found running off (Newton's test along its profile, the one that
-    makes its ``maximum`` "no finite maximum") at its limit,
-    ``refit._runaway``: the end of its range on the side the likelihood
-    rises along it, ``inf`` or ``-inf`` where the range is open there.
-    Where the likelihood has no finite maximum the estimate is that
-    limit, not the point the search stopped at, which depends on the
-    search's tolerance (Albert & Anderson 1984; the rule of
-    ``surpyval._bootstrap.at_limit``, #1683, #1684). The others keep
-    their values."""
+    makes its ``maximum`` "no finite maximum"; ``refit._runaway``) as
+    ``nan``: no source defines a distribution parameter's limit on a
+    run-off, so that refit has no value of it, rather than the point its
+    search stopped at, which depends on the search's tolerance (#1684).
+    The others keep their values."""
     limits = getattr(refit, "_runaway", None) or {}
     if not limits:
         return point
@@ -391,19 +388,28 @@ UNIFORM_WARNING = (
 )
 
 
-def missing_note(name: str, missing: int) -> str:
+def _instead(weighted: bool) -> str:
+    """What to use for a parameter the bootstrap has too few values of:
+    the likelihood-ratio bound, which a weighted fit refuses (it is not
+    valid under weights), so the robust Wald bound there."""
+    first = "method='wald'" if weighted else "method='lr'"
+    return f"{first}, or fix the parameter (fixed=) where the model allows"
+
+
+def missing_note(name: str, missing: int, weighted: bool = False) -> str:
     """The part of the refits' one warning about the refits that have no
     value of the parameter ``name``: their fit found it running off, and
     no limit is defined for it there (#1684)."""
     return (
         f". In {missing} of the refits {name} itself ran off, with no "
         f"limit defined for it, so they have no value of {name} and are "
-        f"left out of its bound: for {name}, use method='lr', or fix it "
-        "(fixed=) where the model allows"
+        f"left out of its bound: for {name}, use {_instead(weighted)}"
     )
 
 
-def refuse_missing(name: str, missing: int, kept: int) -> None:
+def refuse_missing(
+    name: str, missing: int, kept: int, weighted: bool = False
+) -> None:
     """Refuse a bootstrap bound on the parameter ``name`` when more than
     half of the ``kept`` refits have no value of it (``missing``): the
     interval of the rest would be conditional on the resample having
@@ -414,8 +420,7 @@ def refuse_missing(name: str, missing: int, kept: int) -> None:
             f"{kept} kept refits {name} ran off, with no limit defined for "
             f"it, so they have no value of {name}, and the interval of the "
             "others would be conditional on a resample having one. Use "
-            "method='lr', or fix the parameter (fixed=) where the model "
-            "allows."
+            f"{_instead(weighted)}."
         )
 
 
@@ -678,8 +683,13 @@ def param_cb_bootstrap(
     # A refit whose run-off does not move this parameter has no value of
     # it: left out of its bound alone, counted, and refused past half
     missing = int(np.sum(np.isnan(draws[:, 0])))
-    refuse_missing(name, missing, draws.shape[0])
-    _warn(model, fits, note=missing_note(name, missing) if missing else "")
+    weighted = bool(getattr(model, "weighted", False))
+    refuse_missing(name, missing, draws.shape[0], weighted)
+    _warn(
+        model,
+        fits,
+        note=missing_note(name, missing, weighted) if missing else "",
+    )
     draws = draws[~np.isnan(draws[:, 0])]
     est = np.array([_at_edges(model, _rows(model))[idx]])
     if kind == "bootstrap":
@@ -730,7 +740,7 @@ class ParametricBootstrap:
     no_maximum : int
         The kept refits whose likelihood had no finite maximum (kept with
         their own estimates here; ``param_cb`` reads the parameters
-        their fits found running off at their limits, #1684).
+        their fits found running off as missing, #1684).
     unverified : int
         The kept refits whose search did not reach a verified maximum.
 

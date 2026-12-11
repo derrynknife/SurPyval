@@ -1272,9 +1272,9 @@ class Parametric(
     #: random_state)``; not pickled.
     _bootstrap_refits: dict | None = None
     #: The parameters a maximum-likelihood fit with no finite maximum
-    #: found running off, by name, each at its limit (the end of its
-    #: range on the side the likelihood rises along its profile), which a
-    #: bootstrap's ``param_cb`` reads (#1684); empty otherwise.
+    #: found running off, by name, each ``nan`` (no limit is defined for
+    #: a distribution parameter on a run-off), which a bootstrap's
+    #: ``param_cb`` reads as missing (#1684); empty otherwise.
     _runaway: dict = {}
 
     #: The simulated fits drawn for ``method="pivotal"``
