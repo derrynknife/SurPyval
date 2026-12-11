@@ -74,7 +74,7 @@ def _mle_only_se(model, x):
 
 def test_analytic_covariance_is_wider_than_mle():
     m, _ = _fit(0)
-    cov_corr = m.life_parameter_covariance("analytic")
+    cov_corr = m.life_parameter_covariance("wald")
     phi = np.asarray(m.life_model.params, dtype=float)
     t = m.pseudo_failure_times
     cov_mle = np.linalg.inv(
@@ -111,7 +111,7 @@ def test_exact_fits_give_no_correction():
             distribution=Weibull,
         )
     assert m.measurement_var == 0.0
-    cov_corr = m.life_parameter_covariance("analytic")
+    cov_corr = m.life_parameter_covariance("wald")
     phi = np.asarray(m.life_model.params, dtype=float)
     t = m.pseudo_failure_times
     cov_mle = np.linalg.inv(
@@ -163,7 +163,7 @@ def test_one_sided_bounds_ordered():
 def test_analytic_and_bootstrap_agree():
     m, _ = _fit(5)
     x = np.array([25.0, 40.0])
-    an = m.cb(x, on="sf", method="analytic")
+    an = m.cb(x, on="sf", method="wald")
     bs = m.cb(x, on="sf", method="bootstrap", n_boot=150, random_state=7)
     # Same ballpark: the two 95% intervals overlap substantially at each point.
     for a, b in zip(an, bs):
@@ -187,7 +187,7 @@ def test_coverage_improves_over_mle_only():
     reps = 80
     for s in range(reps):
         m, _ = _fit(1000 + s, n_units=18, noise=3.0, n_points=3, t_max=4.0)
-        an = m.cb([t0], on="sf", method="analytic")[0]
+        an = m.cb([t0], on="sf", method="wald")[0]
         se = _mle_only_se(m, [t0])
         sf_hat = m.sf([t0])
         mlo = sf_link_bound(sf_hat, se, 0.05, "lower", "logit")[0]
@@ -221,7 +221,7 @@ def test_analytic_rejects_lfp_life_model():
     m, _ = _fit(7)
     m.life_model.lfp_p = 0.8  # pretend an LFP was fitted
     with pytest.raises(ValueError, match="limited-failure-population"):
-        m.cb([10.0], on="sf", method="analytic")
+        m.cb([10.0], on="sf", method="wald")
 
 
 # ---------------------------------------------------------------------------
@@ -244,3 +244,21 @@ def test_analytic_two_sided_cb_puts_half_alpha_in_each_tail() -> None:
     assert not np.allclose(
         model.cb(t)[:, 0], model.cb(t, bound="lower", alpha_ci=0.05)
     )
+
+
+def test_analytic_is_the_wald_bound_renamed():
+    # D3 (maintainer, 10 Dec 2026): 'analytic' becomes 'wald', and the old
+    # name is deprecated for one release, with a DeprecationWarning that
+    # names 'wald'; the bound is the same.
+    m, _ = _fit(3)
+    x = [5.0, 10.0]
+    wald = m.cb(x, method="wald")
+    np.testing.assert_array_equal(m.cb(x), wald)
+    with pytest.warns(DeprecationWarning, match="use method='wald'"):
+        old = m.cb(x, method="analytic")
+    np.testing.assert_array_equal(old, wald)
+    with pytest.warns(DeprecationWarning, match="use method='wald'"):
+        cov = m.life_parameter_covariance("analytic")
+    np.testing.assert_array_equal(cov, m.life_parameter_covariance())
+    with pytest.raises(ValueError, match="two-stage estimator"):
+        m.cb(x, method="lr")

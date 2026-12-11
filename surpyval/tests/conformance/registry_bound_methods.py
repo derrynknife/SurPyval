@@ -104,6 +104,19 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
+#: Bound kinds a model does not have yet, though nothing in the method
+#: stops it: refused (as every kind not offered is), each with the issue
+#: that builds it. By model class, bound method and kind. The refusal says
+#: why and what to use, with no issue number in it.
+GAPS: dict[str, dict[str, dict[str, str]]] = {
+    "CoxFrailtyModel": {
+        "param_cb": {"lr": "#1726: a coefficient's profile likelihood"},
+    },
+    "CoxMixedEffectsModel": {
+        "param_cb": {"lr": "#1726: a coefficient's profile likelihood"},
+    },
+}
+
 ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "Bernoulli": {
         "param_cb": ("bootstrap", "bca"),

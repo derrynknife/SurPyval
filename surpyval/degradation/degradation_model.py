@@ -47,6 +47,7 @@ from ._bounds import (
     analytic_cb,
     bootstrap_cb,
     life_parameter_covariance,
+    wald_method,
 )
 from ._clock import (
     HistoryClock,
@@ -1767,16 +1768,15 @@ class DegradationModel(SerialisableMixin):
         sf = np.asarray(self._reg.sf(grid, Z), dtype=float).ravel()
         return float(np.trapezoid(sf, grid))
 
-    def life_parameter_covariance(
-        self, method: str = "analytic"
-    ) -> npt.NDArray:
+    def life_parameter_covariance(self, method: str = "wald") -> npt.NDArray:
         """
         Covariance of the fitted life-model parameters, corrected for the
         first-stage (path-fit and extrapolation) uncertainty that the plain
         life-model MLE ignores.
 
-        See :meth:`cb` for the two-stage rationale; ``method='analytic'`` is
-        the delta-method / generated-regressor correction
+        See :meth:`cb` for the two-stage rationale; ``method='wald'`` is
+        the delta-method / generated-regressor correction (``'analytic'``,
+        its name before v0.33, is deprecated)
         ``H^{-1} + sum_i v_i (dphi/dt_i)(dphi/dt_i)'``.
 
         * A plain model: the life distribution's parameters, ordered as
@@ -1805,7 +1805,7 @@ class DegradationModel(SerialisableMixin):
         on: str = "sf",
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        method: str = "analytic",
+        method: str = "wald",
         n_boot: int = 200,
         random_state: int | None = None,
     ) -> npt.NDArray:
@@ -1819,11 +1819,11 @@ class DegradationModel(SerialisableMixin):
         first-stage (measurement + extrapolation) uncertainty back in.
 
         For an **accelerated-degradation (covariate) model** the bound is
-        evaluated at a stress vector ``Z``. The analytic bound applies the
+        evaluated at a stress vector ``Z``. The Wald bound applies the
         generated-regressor correction to the regression life fit: each
         unit's pseudo-time variance enters through the derivative of the
         regression score at that unit's stress. For a **step-stress**
-        (``acceleration="clock"``) model the analytic bound also carries the
+        (``acceleration="clock"``) model the Wald bound also carries the
         uncertainty of the estimated clock, which every pseudo failure time
         and every prediction under stress depends on (see
         :meth:`life_parameter_covariance`); it is derived for
@@ -1850,9 +1850,10 @@ class DegradationModel(SerialisableMixin):
             ``alpha_ci / 2`` in each tail. Default 0.05 (a 95% band).
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds put ``[lower, upper]`` on the last axis.
-        method : {'analytic', 'bootstrap'}, optional
-            ``'analytic'`` (default) is a fast delta-method correction, in
-            closed form with no refitting; ``'bootstrap'`` resamples units and
+        method : {'wald', 'bootstrap'}, optional
+            ``'wald'`` (default) is a fast delta-method correction, in
+            closed form with no refitting (``'analytic'``, its name before
+            v0.33, is deprecated: it warns and gives the same bound); ``'bootstrap'`` resamples units and
             reruns the whole pipeline (a slower, assumption-light
             cross-check). A step-stress model fitted with
             ``population_method="reml"`` supports ``'bootstrap'`` only.
@@ -1874,12 +1875,16 @@ class DegradationModel(SerialisableMixin):
         method = check_bound_method(
             self,
             "cb",
-            method,
-            ("analytic", "bootstrap"),
-            wald="its delta-method bound is the one called 'analytic' here",
+            wald_method("DegradationModel.cb", method),
+            ("wald", "bootstrap"),
             lr=(
-                "a likelihood-ratio search is not built for it",
-                "method='analytic' (the default) or method='bootstrap'",
+                "the life model is fitted to pseudo failure times, a "
+                "two-stage estimator with no joint likelihood to profile "
+                "(Meeker & Escobar 1998, section 13.6); a likelihood-ratio "
+                "bound of the life fit alone treats them as observed and is "
+                "too narrow",
+                "method='bootstrap', which reruns both stages, or the "
+                "default Wald bound with its two-stage correction",
             ),
         )
         if self._is_clock:
@@ -1887,7 +1892,7 @@ class DegradationModel(SerialisableMixin):
             Z = self._covariates(Z)
         else:
             Z = self._predict_Z(Z)
-        if method == "analytic":
+        if method == "wald":
             return analytic_cb(self, x, on, alpha_ci, bound, Z=Z)
         return bootstrap_cb(
             self, x, on, alpha_ci, bound, n_boot, random_state, Z=Z

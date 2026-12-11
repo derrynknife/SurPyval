@@ -296,14 +296,33 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
 
     @keeps_query_shape
     def sf(self, x: npt.ArrayLike) -> npt.NDArray:
-        """Reliability of the induced lifetime distribution."""
-        return 1.0 - self.ff(x)
+        """Reliability of the induced lifetime distribution, from the
+        distribution's own survival (or failure, for increasing
+        degradation), exact where ``ff`` rounds to 1."""
+        loc = self._loc(x)
+        fn = (
+            self.distribution.sf
+            if self.direction == "decreasing"
+            else self.distribution.ff
+        )
+        return np.asarray(fn(self.threshold, loc, self.sigma), dtype=float)
 
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike) -> npt.NDArray:
-        """Cumulative hazard of the induced lifetime distribution."""
+        """Cumulative hazard of the induced lifetime distribution, ``-log
+        sf`` from the distribution's own log survival (or log failure, for
+        increasing degradation), so it stays exact far into the tail,
+        where ``sf`` underflows."""
+        loc = self._loc(x)
+        log_sf = (
+            self.distribution.log_sf
+            if self.direction == "decreasing"
+            else self.distribution.log_ff
+        )
+        with np.errstate(divide="ignore"):
+            out = np.asarray(log_sf(self.threshold, loc, self.sigma), float)
         # 0.0 - log, not -log: where sf is 1, -log(1) is -0.0 (#746).
-        return 0.0 - np.log(np.maximum(self.sf(x), np.finfo(float).tiny))
+        return 0.0 - out
 
     @keeps_query_shape
     def df(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -499,7 +518,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         """
         return float(super().bic())
 
-    # -- confidence bounds (bootstrap) ------------------------------------
+    # -- confidence bounds ------------------------------------------------
 
     @keeps_query_shape
     def cb(
@@ -513,11 +532,22 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         method: str = "bootstrap",
     ) -> npt.NDArray:
         """
-        Bootstrap confidence bounds on the induced lifetime function ``on``.
+        Confidence bounds on the induced lifetime function ``on``.
 
-        Units are resampled with replacement (each carrying its own
-        ``(x, y, c)``) and the whole fit is rerun, folding the estimation
-        uncertainty into the band. Percentile bounds are returned.
+        ``method="bootstrap"`` (the default): units are resampled with
+        replacement (each carrying its own ``(x, y, c)``) and the whole fit
+        is rerun, folding the estimation uncertainty into the band.
+        Percentile bounds are returned.
+
+        ``method="wald"`` and ``method="lr"``: with a location-scale
+        degradation distribution the failure probability depends on the
+        parameters only through the standardised distance to the threshold,
+        ``z(t) = (h(D_f) - beta0 - beta1 phi(t)) / sigma`` (``h`` the log for
+        a ``LogNormal`` response), so each is a bound on ``z(t)`` mapped
+        through the distribution (Meeker & Escobar 1998, sections 21.3 and
+        21.5): the Wald bound from the inverse observed information by the
+        delta method, the likelihood-ratio bound the extreme of ``z(t)``
+        over the likelihood-ratio region (section 8.3.2).
 
         Parameters
         ----------
@@ -536,21 +566,23 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         random_state : int or numpy.random.Generator, optional
             Seed or generator for the resampling. ``None`` (the default) seeds
             from numpy's global RNG, so ``np.random.seed`` controls it.
-        method : ('bootstrap',), str, optional
-            The kind of bound. ``'bootstrap'`` (the default, and the one
-            offered) is the percentile bootstrap described above. ``'wald'`` (a
-            variance of the estimate is not built for it) and ``'lr'`` (a
-            likelihood-ratio search is not built for it) are refused, with a
-            ``ValueError`` that says what to use instead.
+        method : {'bootstrap', 'wald', 'lr'}, optional
+            The kind of bound, as above. Default ``'bootstrap'``.
         """
         # 'R' and 'F' are the aliases every other ``cb`` takes; they
         # were refused here (#416).
-        check_bound_method(self, "cb", method, ("bootstrap",))
+        method = check_bound_method(
+            self, "cb", method, ("bootstrap", "wald", "lr")
+        )
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         x = np.atleast_1d(np.asarray(x, dtype=float))
+        if method != "bootstrap":
+            from . import _destructive_bounds
+
+            return _destructive_bounds.cb(self, x, on, method, alpha_ci, bound)
         if self.data is None:
             raise ValueError(
                 "Bootstrap bounds need the fit data, which this model "

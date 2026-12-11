@@ -5,6 +5,20 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``DegradationModel.cb`` and ``life_parameter_covariance`` call their
+  delta-method bound ``method="wald"``; ``"analytic"``, its old name, is
+  deprecated (a ``DeprecationWarning`` that names ``"wald"``; the bound is
+  the same) and is removed in v0.34 (D3). ``method="lr"`` is refused,
+  saying why: the life model is fitted to pseudo failure times, a
+  two-stage estimator with no joint likelihood (#1633).
+- ``DestructiveDegradationModel.cb`` takes ``method="wald"`` and
+  ``method="lr"``, each a bound on the standardised distance to the
+  threshold mapped through the distribution (Meeker and Escobar 1998,
+  sections 21.3 and 21.5), for a location-scale response; the bootstrap
+  stays the default. Its ``sf`` and ``Hf`` are now exact far into the
+  tails (from the distribution's own survival and log survival): ``sf``
+  was ``1 - ff``, which rounds to 0 where ``ff`` rounds to 1, and ``Hf``
+  stopped at 708.4 (#1633).
 - A bootstrap resample with no unit at a dummy's level (its column all 0)
   is kept for every other parameter of ``ExcessHazard``, the frailty and
   mixed-effects models and ``ProportionalOdds``: that coefficient is
