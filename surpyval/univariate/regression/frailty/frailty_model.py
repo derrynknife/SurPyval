@@ -843,6 +843,18 @@ class FrailtyModel(_SharedFrailty):
     array([0.7226, 0.2821])
     """
 
+    @property
+    def _bound_label(self) -> str:
+        """The name a refusal of a bound gives this model: the fitter
+        that returns it (#1693), as the frailty diagnostics name it:
+        ``WeibullFrailty`` for a built-in gamma one, else ``Frailty(Weibull,
+        family='lognormal')``."""
+        if getattr(self, "dist", None) is None:
+            return "FrailtyModel"
+        from surpyval.diagnostics.frailty import frailty_fitter_name
+
+        return frailty_fitter_name(self)
+
     #: The rows fitted, ``{"x", "c", "w", "Z", "inv"}`` (``Z`` the columns
     #: whose coefficients were estimated, ``inv`` each row's group), for
     #: ``param_cb(method="lr")``; not saved by :meth:`to_dict`.

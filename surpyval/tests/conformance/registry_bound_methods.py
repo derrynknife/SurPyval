@@ -44,6 +44,13 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("lr", "bootstrap", "bca"),
         "rmst_cb": ("lr", "bootstrap", "bca"),
     },
+    "ExcessHazard": {
+        "cb": ("bca",),
+        "param_cb": ("bca",),
+    },
+    "RoystonParmarModel": {
+        "cb": ("bca",),
+    },
     "EquivalenceModel": {
         "cb": ("wald", "bca"),
         "cb_at_usage": ("wald", "bca"),
@@ -70,6 +77,22 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "ParametricCompetingRisksRegression": {
         "cb": ("lr", "bootstrap"),
+    },
+    "ParametricMultiState": {
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
+    },
+    "ParametricMultiStateRegression": {
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
+    },
+    "ParametricPanelMultiState": {
+        "cb": ("lr",),
+        "length_of_stay_cb": ("lr",),
+    },
+    "ParametricPanelMultiStateRegression": {
+        "cb": ("lr",),
+        "length_of_stay_cb": ("lr",),
     },
     "ParametricRegressionModel": {
         "cb": ("lr", "bootstrap", "bca"),
@@ -163,8 +186,14 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "GumbelAH": {
         "mean_cb": ("bootstrap", "bca"),
     },
+    # (no copula parameter: IFM's estimate is the joint maximum, so the
+    # profile-likelihood bounds are offered, #1636; the other copula
+    # cases are IFM fits that estimated their margins, and refuse them)
     "IndependenceCopula": {
+        "cb": ("lr",),
+        "kendall_tau_cb": ("lr", "bootstrap"),
         "param_cb": ("lr",),
+        "spearman_rho_cb": ("lr", "bootstrap"),
     },
     "LogNormalAFT": {
         "cs_cb": ("bootstrap", "bca"),

@@ -110,7 +110,7 @@ def test_645_a_fixed_parameter_is_its_value(offset_model):
             lambda: surv.Parametric.from_dict(
                 W.fit(W.random(30, 10, 2, random_state=6)).to_dict()
             ),
-            "need the data",
+            "computed from the data",
         ),
     ],
 )
@@ -775,7 +775,7 @@ def test_1632_gamma_wald_needs_a_maximum_likelihood_fit_to_data():
     with pytest.raises(ValueError, match="how='MLE'"):
         mse.param_cb("gamma")
     # (a model built from parameters has no bound: refused, not a crash)
-    with pytest.raises(ValueError, match="Only MLE"):
+    with pytest.raises(ValueError, match="has no bound here"):
         W.from_params([10.0, 4.0], gamma=20.0).param_cb("gamma")
     # A weighted fit is pointed to the bootstrap alone (weights refuse
     # the likelihood-ratio bound)
