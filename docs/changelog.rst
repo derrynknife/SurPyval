@@ -725,6 +725,11 @@ v0.33 (unreleased)
   at 1 was 0.973, where the profile's first crossing is 0.635. The
   search now goes on from there without derivatives (#1697).
 
+- A one-sided likelihood-ratio interval on a parameter at
+  ``alpha_ci=0.5`` (critical value 0) was ``nan``, with a warning that
+  the fit is not the maximum. The region at that level is the fit
+  itself, and the bound is the estimate (#1698).
+
 - Three bound refusals now say what the user called and why (#1657). A
   parametric regression's refusal names its fitter (``WeibullPH.param_cb
   has no exact bound``), not ``ParametricRegressionModel``, also after
