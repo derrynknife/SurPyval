@@ -698,6 +698,13 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``ParametricCompetingRisks.cif`` calls a plain continuous cause's
+  distribution formulas without the model's checks on every node of its
+  quadrature, and the integral runs under one floating-point context: the
+  same values, bit for bit. The likelihood-ratio ``cb`` on a cause's
+  incidence is about twice as fast (two Weibull causes, 60 rows: 17.4 s to
+  8.7 s for two times) (#1695).
+
 - A parametric distribution's or regression's bootstrap ``param_cb``
   reads a refit whose likelihood has no finite maximum by what ran off,
   as its fit's own run-off test names it. Separation, a run-off of the

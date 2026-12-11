@@ -15,6 +15,11 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### The cumulative incidence at one point: `quad` and the formulas (11 Dec 2026, #1695)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `ParametricCompetingRisks.cif` passes a plain continuous `Parametric` cause's distribution formulas (its class's own `_unchecked` pair, the functions `qf`/`sf` reach after their checks) with the parameters bound, and any other cause (a hazard ratio, offset, cure fraction, zero-inflation, a discrete or non-`Parametric` model, a subclass that decorates its parent's functions, functions set on the instance) its own `qf`/`sf`; `incidence_on_probability_scale` runs the whole integral under one `np.errstate`. The values are the same bit for bit. Measured: 17.35 s to 8.69 s for two points (two Weibull causes, 60 rows). `scipy.integrate.quad` for a single point, first built (a further 2x), is backed out: on causes with a kink or flat zero (a bounded support, a Gumbel tail) QUADPACK's extrapolation misjudges its error (Normal(5,4) with Uniform(0.5,6) at 50: 4.9e-9 relative against mpmath, where quad_vec is within 2.6e-14) and warns (`IntegrationWarning`) where quad_vec does not; correct answers first. The engine's search and closed forms are left alone. | proposed (coordinator: build (1)+(2), 11 Dec 2026; (2) backed out after review) | 97% of a likelihood-ratio CIF bound was the quadrature: about 445 incidences per point, each a quad_vec of about 318 integrand calls at about 100 microseconds, of which the formulas took 7; the rest was the models' checks and wrappers. Tests: the incidence bit for bit against the models' own functions on smooth, heavy-tailed, shape < 1, cure, bounded-support, Gumbel and ExpoWeibull causes, at one time and several, with no warning; and each non-plain kind keeps its own functions. | done |
 ### MCF bounds: `mcf_cb(method='bootstrap')` (11 Dec 2026, #1637 part a, D3)
 
 | Decision | By | Reason | Status |
