@@ -22,14 +22,19 @@ Where every move's time is known, or lies in a window with its states
 known, a transition no drawn subject makes has its likelihood highest as
 its hazard runs to 0: the refit is the model without it (its limit), and
 is counted in the warning. With right-truncated units the chance of
-reaching the state depends on that hazard too, so it is not at 0 there:
-the fitter refuses such data, and the resample is left out, and counted.
+reaching the state depends on that hazard too, so it is not at 0 there,
+and the estimator is not defined (the fit itself refuses such data,
+``_truncation.check_events``): the resample is left out and counted as
+having no estimate.
 Where the states are seen at visits (Kalbfleisch & Lawless 1985), each
-drawn subject comes with all its visits, and every resample is refitted
-with every transition: a transition with no move seen between two visits
-can still be made unseen between them, so it is not at a known limit,
-and the fit decides (a hazard it runs to 0 is kept and counted, as the
-engine keeps any refit short of a verified maximum).
+drawn subject comes with all its visits (covariates coarsened again as
+``fit`` did), and every resample is refitted with every transition: a
+transition with no move seen between two visits can still be made
+unseen between them, so it is not at a known limit, and the fit decides.
+Its refit is kept as it returns, a hazard run off towards 0 read at its
+limit (#1683); it is counted in the warning where the fit reports it
+short of a verified maximum (a run-off may be reported as verified or
+unverified there, #1710).
 """
 
 from __future__ import annotations
@@ -221,7 +226,9 @@ def refit(model: Any, counts: npt.NDArray, drawn: npt.NDArray) -> Refit:
     from surpyval.multistate.transitions import TransitionMatrix
 
     if getattr(model, "_panel", None) is not None:
-        fitted = model._refit_panel(panel_resample(model._panel, drawn))
+        raw = getattr(model, "_raw_panel", None)
+        pdata = model._panel if raw is None else raw
+        fitted = model._refit_panel(panel_resample(pdata, drawn))
         return Refit(fitted, fitted.maximum)
 
     data = model._data

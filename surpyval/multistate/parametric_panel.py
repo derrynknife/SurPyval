@@ -6,6 +6,7 @@ time in the state (a semi-Markov model)."""
 from __future__ import annotations
 
 import warnings
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -407,12 +408,14 @@ class _PanelFit:
 
     def _refit_panel(self, pdata: Any) -> Any:
         """The model fitted again, as it was, to the visits ``pdata``
-        (for the bootstrap)."""
-        names = (
-            (list(self.covariate_names),)  # type: ignore[attr-defined]
-            if self._regression
-            else ()
-        )
+        (for the bootstrap; their covariates coarsened again as ``fit``
+        did, from the values before coarsening)."""
+        names: tuple = ()
+        if self._regression:
+            names = (list(self.covariate_names),)  # type: ignore
+            rule = getattr(self, "_coarsen", None)
+            if rule is not None:
+                pdata = replace(pdata, Z=_coarsen(pdata.Z, *names, rule)[0])
         return type(self)._fit_panel(  # type: ignore[attr-defined]
             pdata,
             self._fitters,  # type: ignore[attr-defined]
@@ -1123,7 +1126,8 @@ class ParametricPanelMultiStateRegression(
             x, s, i, Z, obstype, transitions, censored, exact_entry, None
         )
         _, names = _covariates(Z, pdata.x.size)
-        pdata.Z, coarsened = _coarsen(pdata.Z, names, coarsen)
+        raw = pdata.Z
+        pdata.Z, coarsened = _coarsen(raw, names, coarsen)
         fitters = _fitters(
             WeibullPH if model is None else model, pdata.tm, True
         )
@@ -1137,6 +1141,10 @@ class ParametricPanelMultiStateRegression(
             float(truncation_tol),
         )
         out.coarsened = coarsened
+        # (the visits before coarsening and the rule, for the bootstrap,
+        # which coarsens each resample again as fit did)
+        out._raw_panel = replace(pdata, Z=raw)
+        out._coarsen = coarsen
         return out
 
     @classmethod

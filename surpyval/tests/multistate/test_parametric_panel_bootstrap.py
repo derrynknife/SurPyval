@@ -250,3 +250,98 @@ def test_a_restored_model_refuses_the_bootstrap():
         back.cb(2.0, "alive", method="bootstrap")
     with pytest.raises(ValueError, match="method='bootstrap'.*from_dict"):
         back.length_of_stay_cb(2.0, "alive", method="bootstrap")
+
+
+def test_a_runaway_refit_enters_the_bound_at_its_limit():
+    """The 20-unit illness-death fixture with recovery (``_markov_visits(20,
+    7)`` of ``test_parametric_panel_cycles``, constant hazards, on the
+    forward clock): healthy -> dead is seen twice, and about one resample
+    in six (15.8% of 2,000) has no such move; with ``random_state=0``,
+    two of the 12. Each is refitted with every transition and
+    kept; where its hazard runs off towards 0 the refit's occupation is
+    its value in that limit (the hazard at 0, to 1e-9), as #1683 reads a
+    refit at its limit, and the warning counts every refit short of a
+    verified maximum. (The fitter reports such a run-off as
+    'unverified', not 'no finite maximum': #1710.)"""
+    from surpyval.tests.multistate.test_parametric_panel_cycles import (
+        TM as CYCLES,
+    )
+    from surpyval.tests.multistate.test_parametric_panel_cycles import (
+        _markov_visits,
+    )
+
+    d = _markov_visits(20, 7)
+    kw = dict(transitions=CYCLES, dist=Exponential)
+    fit = ParametricPanelMultiState.fit
+    model = _quiet(lambda: fit(**d, **kw))
+    h = CYCLES.transitions.index(("healthy", "dead"))
+    t = np.array([4.0])
+    n_boot, seed = 12, 0
+    draws, short, runaway = [], 0, 0
+    for drawn in _draws(20, n_boot, seed):
+        m = _quiet(lambda: fit(**_rows_of(d, drawn), **kw))
+        value = m.occupancy(t, "dead", 0.0, "healthy")
+        draws.append(value)
+        short += m.maximum != "verified"
+        if observed_moves(m._panel)[h] == 0:
+            rate = m.models[("healthy", "dead")].params[0]
+            if rate < 1e-6:
+                runaway += 1
+                limit = copy_with_rate(m, ("healthy", "dead"), 1e-300)
+                np.testing.assert_allclose(
+                    value, limit.occupancy(t, "dead", 0.0, "healthy"),
+                    atol=1e-9,
+                )  # fmt: skip
+    assert runaway > 0
+    with pytest.warns(UserWarning, match=f"{short} of the {n_boot}"):
+        band = model.cb(
+            t, "dead", s=0.0, from_state="healthy", method="bootstrap",
+            n_boot=n_boot, random_state=seed,
+        )  # fmt: skip
+    found = model._boot_refits[(n_boot, seed)]
+    assert found.no_estimate == 0 and found.failed == 0
+    np.testing.assert_allclose(
+        band, percentile_interval(np.array(draws), 0.05), rtol=1e-6
+    )
+
+
+def copy_with_rate(model, pair, rate):
+    """``model`` with the exponential rate of ``pair`` set to ``rate``."""
+    import copy
+
+    out = copy.copy(model)
+    out.models = dict(model.models)
+    out.models[pair] = model.models[pair].with_params([rate])
+    out._cache = {}
+    return out
+
+
+def test_coarsened_covariates_are_coarsened_again_in_each_resample():
+    """With ``coarsen``, each resample's covariates are coarsened as
+    ``fit`` coarsens them (its own quantile bins and bin means), from the
+    values before coarsening: the refits are ``fit`` on the drawn
+    subjects' raw visits."""
+    d, z = _illness_death(60, 14)
+    d["Z"] = z + np.random.default_rng(5).uniform(0, 1, z.size)
+    fit = ParametricPanelMultiStateRegression.fit
+
+    def fitted(rows):
+        return _quiet(
+            lambda: fit(**rows, transitions=ID, model=ExponentialPH, coarsen=3)
+        )
+
+    model = fitted(d)
+    t = np.array([3.0])
+    draws = [
+        fitted(_rows_of(d, drawn)).occupancy(t, [1.0], "ill", 0.0, "healthy")
+        for drawn in _draws(60, 5, 7)
+    ]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        band = model.cb(
+            t, [1.0], "ill", s=0.0, from_state="healthy",
+            method="bootstrap", n_boot=5, random_state=7,
+        )  # fmt: skip
+    np.testing.assert_allclose(
+        band, percentile_interval(np.array(draws), 0.05), rtol=1e-6
+    )
