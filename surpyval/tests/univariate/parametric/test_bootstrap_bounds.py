@@ -839,3 +839,44 @@ def test_1632_mps_mse_and_mom_fits_are_bootstrapped_by_their_method():
         assert fit.method == how
         with pytest.raises(ValueError, match="method='bootstrap'"):
             m.param_cb("alpha")
+
+
+def test_an_offset_bootstrap_warns_with_the_refits_beyond_the_first_failure():
+    # #1716: the case bootstrap is inconsistent at a threshold (Bickel and
+    # Freedman 1981, section 6). On the #1689 data an MPS fit's refits put
+    # the offset beyond the data's first failure, 10.01 (the percentile
+    # bound's upper end is above it); the bootstrap is kept, unclipped,
+    # and warns once, with the count, as a Uniform's does (#1680).
+    from surpyval.univariate.parametric import _bootstrap
+
+    x = 10 + np.array([0.01, 0.05, 0.2, 0.4, 1.0, 2.5, 6, 15, 40, 90.0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.Weibull.fit(x, how="MPS", offset=True)
+        fits = _bootstrap.refits(model, 200, 1)
+    beyond = sum(1 for f in fits.fits if f.model.gamma > 10.01)
+    assert beyond > 0
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got = model.param_cb("gamma", method="bootstrap", random_state=1)
+    offset = [
+        str(w.message)
+        for w in caught
+        if "inconsistent at an offset" in str(w.message)
+    ]
+    assert len(offset) == 1
+    assert f"{beyond} of the {len(fits.fits)} refits" in offset[0]
+    assert "fixed={'gamma'" in offset[0] and "Bickel" in offset[0]
+    assert got[1] > 10.01
+    # Held fixed, the offset is not bootstrapped, and nothing is said
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fixed = surv.Weibull.fit(
+            x, how="MPS", offset=True, fixed={"gamma": 9.0}
+        )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        fixed.param_cb("beta", method="bootstrap", random_state=1)
+    assert not any(
+        "inconsistent at an offset" in str(w.message) for w in caught
+    )

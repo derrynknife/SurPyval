@@ -6511,6 +6511,14 @@ def _bounds(case):
             Bound("cif_cb", point="cif"),
             Bound("iif_cb", point="iif"),
             Bound("mcf_cb", point="mcf"),
+            # The likelihood ratio (#1634)
+            Bound(
+                "cif_cb",
+                point="cif",
+                label="cif_cb[lr]",
+                rtol=1e-6,
+                **_LR_ONLY,
+            ),
             _PARAM_CB,
             Bound(
                 "param_cb",
@@ -6528,6 +6536,15 @@ def _bounds(case):
             Bound("iif_cb", point="iif"),
             Bound("mcf_cb", point="mcf"),
             Bound("sf_cb", point="sf"),
+            # The likelihood ratio (#1634)
+            Bound(
+                "sf_cb",
+                point="sf",
+                label="sf_cb[lr]",
+                rtol=1e-6,
+                slow=True,
+                **_LR_ONLY,
+            ),
             _PARAM_CB,
             Bound(
                 "param_cb",
@@ -7142,12 +7159,15 @@ def _bounds(case):
             ),
         )
     if cls == "JointModel":
+        # The likelihood-ratio and bootstrap bounds (#1637) are declared
+        # in registry_bound_methods: each searches or refits per call.
         return (
             Bound(
                 "cb",
                 on=("sf", "ff"),
                 kwargs=dict(case.call_kwargs or JOINT_ITEM),
             ),
+            Bound("param_cb", kind="param"),
         )
     if cls == "DestructiveDegradationModel":
         # Every bootstrap call refits the model n_boot times; the Wald and

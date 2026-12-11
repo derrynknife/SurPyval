@@ -1618,7 +1618,12 @@ class SemiParametricRegressionModel(
         )
         estimate = on_scale(onp.asarray(self.Hf(q, rows, stratum)), on)
         return percentile_interval(
-            draws, alpha_ci, bound, estimate, nan_skip=True
+            draws,
+            alpha_ci,
+            bound,
+            estimate,
+            nan_skip=True,
+            instead="method='wald'",
         )
 
     def _curve_parts(self, stratum: Any) -> dict:
