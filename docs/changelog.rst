@@ -11,6 +11,32 @@ v0.33 (unreleased)
   other coefficients and the frailties refitted at each value), through
   the one profile search. It matches R's ``coxph(... + frailty())`` and
   ``coxme`` fitted with ``offset()`` (#1726).
+- ``cb(method='bootstrap')`` of the Kaplan-Meier, Nelson-Aalen,
+  Fleming-Harrington and Turnbull estimates: the case bootstrap's
+  percentile interval (Efron 1981; Efron and Tibshirani 1993, ch. 13),
+  with ``n_boot`` (200) and ``random_state``. On ``'sf'`` it gives the
+  bounds ``bootstrap_cb`` gave, bit for bit; on ``'ff'`` and ``'Hf'`` the
+  same bounds mapped (the percentile interval respects monotone maps);
+  ``interp`` other than ``'step'`` interpolates the bounds at the
+  estimate's times, as for the other kinds. A weighted Kaplan-Meier,
+  Nelson-Aalen or Fleming-Harrington estimate, and a model without its
+  data, refuse it, naming ``method='wald'`` (#1637, D3).
+
+- ``quantile_cb``, ``median_cb``, ``mean_cb`` and ``rmst`` of the
+  non-parametric estimates take ``method='bootstrap'`` (with ``n_boot``,
+  200, and ``random_state``): the case bootstrap's percentile interval
+  of the refitted estimate's quantile or restricted mean (Efron 1981;
+  Efron and Tibshirani 1993, ch. 13). A refit that never reaches ``p``
+  has quantile ``inf``, and an end there is NaN (the interval open). The
+  bootstrap of the restricted mean needs ``tau`` strictly inside the
+  data, below the largest time (as survRM2 requires): the default
+  ``tau``, the largest time, is refused, naming a ``tau`` to pass; a
+  resample that still ends before ``tau`` with its estimate above 0 is
+  left out and counted in a ``BootstrapRefitWarning``. ``rmst``'s
+  ``se`` is then the bootstrap standard error (#1637, D3).
+
+
+
 - Likelihood-ratio and bootstrap bounds on a parametric recurrence model
   (#1634, part 2). ``param_cb``, ``cif_cb``, ``iif_cb``, ``mtbf_cb`` and
   ``remaining_faults_cb`` of ``HPP``, ``CrowAMSAA``, ``Duane``,
@@ -328,7 +354,7 @@ v0.33 (unreleased)
   Banerjee and Wellner's likelihood ratio interval for a Turnbull
   estimate of current-status data, against their tabled quantiles of
   its limit ``D`` (other levels refused). Turnbull with other
-  interval-censored data refuses, naming ``bootstrap_cb``, and the docs
+  interval-censored data refuses, naming ``method='bootstrap'``, and the docs
   now say the bootstrap is inconsistent for that estimator. A weighted
   estimate refuses ``'lr'``; ``mean_cb`` and ``rmst`` still refuse it.
 - ``BuckleyJamesModel.param_cb(method="wald")``: Wald bounds on the
@@ -882,6 +908,12 @@ v0.33 (unreleased)
   numbers change.
 
 **Deprecated.**
+
+- ``bootstrap_cb`` of the non-parametric estimates warns with a
+  ``FutureWarning`` and is removed in v0.34: use
+  ``cb(x, method='bootstrap', n_boot=..., random_state=...)``, which
+  gives the same bounds (#1637, D3). Refusals that named
+  ``bootstrap_cb(x)`` now name ``method='bootstrap'``.
 
 - ``PanelCountRegression.param_cb`` takes ``method="bootstrap"`` (the
   default), the percentile bootstrap, as the other bootstrap bounds are

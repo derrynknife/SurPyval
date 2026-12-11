@@ -165,12 +165,16 @@ def test_bootstrap_is_seeded_and_scale_free():
     a = _interval(W)
     b = _interval(W * 7.3)
     q = [3.0, 7.0, 12.0]
-    first = a.bootstrap_cb(q, n_boot=40, random_state=5)
+    first = a.cb(q, method="bootstrap", n_boot=40, random_state=5)
     assert np.isfinite(first).all()
     assert (first[:, 0] <= a.sf(q)).all() and (a.sf(q) <= first[:, 1]).all()
-    assert_allclose(a.bootstrap_cb(q, n_boot=40, random_state=5), first)
     assert_allclose(
-        b.bootstrap_cb(q, n_boot=40, random_state=5), first, atol=1e-8
+        a.cb(q, method="bootstrap", n_boot=40, random_state=5), first
+    )
+    assert_allclose(
+        b.cb(q, method="bootstrap", n_boot=40, random_state=5),
+        first,
+        atol=1e-8,
     )
     # A row with n = 2 is two units: the same resamples as two rows
     rows = np.r_[np.arange(L.size), [0]]
@@ -200,17 +204,19 @@ def test_bounds_on_the_variance_refuse_and_name_the_bootstrap():
         with pytest.raises(WeightedRefusal) as info:
             call()
         assert "Use" in str(info.value), key
-    assert "bootstrap_cb" in str(pytest.raises(WeightedRefusal, model.cb, 3.0))
+    assert "cb(x, method='bootstrap'" in str(
+        pytest.raises(WeightedRefusal, model.cb, 3.0)
+    )
     # The curve is still drawn, without bounds
     assert model.get_plot_data()["cbs"] is None
-    assert "bounds by bootstrap_cb" in repr(model)
+    assert "bounds by cb(method='bootstrap')" in repr(model)
 
 
 def test_the_other_weighted_estimates_still_refuse_bootstrap_cb():
     data = weighted_reference_data()
     km = sp.KaplanMeier.fit(data["x"], data["c"], w=data["w"])
-    with pytest.raises(WeightedRefusal, match="cb\\(\\)"):
-        km.bootstrap_cb([2.0], random_state=1)
+    with pytest.raises(WeightedRefusal, match="method=.wald."):
+        km.cb([2.0], method="bootstrap", random_state=1)
 
 
 def test_round_trip():
@@ -222,8 +228,8 @@ def test_round_trip():
     for again in (restored, pickle.loads(pickle.dumps(model))):
         assert_allclose(again.sf(q), model.sf(q))
         assert_allclose(
-            again.bootstrap_cb(q, n_boot=10, random_state=2),
-            model.bootstrap_cb(q, n_boot=10, random_state=2),
+            again.cb(q, method="bootstrap", n_boot=10, random_state=2),
+            model.cb(q, method="bootstrap", n_boot=10, random_state=2),
         )
         with pytest.raises(WeightedRefusal):
             again.cb(q)
