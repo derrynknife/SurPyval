@@ -398,7 +398,8 @@ def test_617_cb_bootstrap_coverage_at_an_extrapolated_use_condition():
     # the parametric bootstrap, for which a study of 1000 repetitions with
     # 1000 refits each (#617) found 0.903 against 0.880 (Wald), 0.875
     # (likelihood ratio) and 0.866 (the percentile interval of the same
-    # parametric refits).
+    # parametric refits). Its first run with the case bootstrap (10
+    # December 2026, at 2fe25ee): 0.890 (the docs quote it).
     # Each repetition here refits 200 resamples: a smaller check of the
     # same, about 40 minutes on one core (54 on a CI runner). The data
     # sets are drawn in order from the one stream, and each bootstrap has

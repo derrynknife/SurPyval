@@ -2786,8 +2786,8 @@ interval on ``lfp_p`` closes up to 1.
      0.943 with 100 and 0.885 / 0.935 with 300.
    - Limited-failure Weibull (100 units): 0.894 / 0.954; zero-inflated:
      0.873 / 0.929. With ``lfp_p`` on its edge (a truth of 1), ``beta``
-     covered 0.810 / 0.890, outside the rule, and the other cells 0.855 to
-     0.955. A limited-failure LogNormal's ``sigma`` covered 0.830 / 0.885
+     covered 0.810 / 0.890, outside the rule, ``lfp_p`` 1.000 (its target
+     there is ``1 - alpha_ci / 2``) and the other cells 0.855 to 0.955. A limited-failure LogNormal's ``sigma`` covered 0.830 / 0.885
      (0.885 outside), and its ``cb`` and ``quantile_cb`` at the 10%
      quantile 0.825 at 90% (outside).
    - The plain families at 100 units
@@ -2801,10 +2801,8 @@ interval on ``lfp_p`` closes up to 1.
      to 0.960 at 95%.
 
    The percentile interval runs a point or more under its level at these
-   sizes, and more at 30 units: the error in coverage of each of its ends
-   shrinks as ``1 / sqrt(n)`` (first-order accurate; Hall, 1992, ch. 3;
-   Efron and Tibshirani, 1993, section 14.3). Those outside the rule are
-   recorded as such in the studies, not corrected. A
+   sizes, and more at 30 units. Those outside the rule are recorded as
+   such in the studies, not corrected. A
    ``Uniform``'s bootstrap is inconsistent at any size (above).
 
    ``method="bca"`` on the same designs (``test_bca_coverage``,
@@ -2821,10 +2819,15 @@ interval on ``lfp_p`` closes up to 1.
      bound): 0.883 / 0.944, ``beta`` 0.870 / 0.913.
 
    With 30 units, where the percentile interval falls outside the rule,
-   ``method="bca"`` is the bootstrap to use: the error of each of its ends
-   shrinks as ``1 / n`` (second-order accurate; same references). It still
-   runs one to three points under its level at 30 units, and its
-   acceleration costs ``n`` more refits.
+   ``method="bca"`` is the bootstrap to use, on these measurements: it
+   still runs two to three points under its level there, and its
+   acceleration costs ``n`` more refits. For a one-sided bound the theory
+   agrees: the error in coverage of each end shrinks as ``1 / sqrt(n)``
+   for the percentile interval and as ``1 / n`` for BCa (Hall, 1992, ch.
+   3; Efron and Tibshirani, 1993, section 14.3). For the two-sided
+   intervals measured here both shrink as ``1 / n``, the ends' first
+   terms cancelling (Hall, 1992, section 3.5), so the order alone does
+   not explain the gap at 30 units.
 
    The likelihood-ratio bounds (``method="lr"``) cost no refits and are the
    default choice where they are available. The bootstrap is the choice
