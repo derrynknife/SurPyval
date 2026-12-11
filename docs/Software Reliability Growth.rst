@@ -483,7 +483,11 @@ failure times (or to the times between failures, with ``gaps=True``):
 It estimates 31 faults, so 5 left after the 26 found. (With ``N``
 allowed to be any real number, as most texts fit it, the estimate is
 31.2: the published figure for these data [LXZ2015]_.) Its answers are
-methods of their own, with bounds by the likelihood ratio:
+methods of their own, with bounds by the likelihood ratio (the default;
+``method="wald"`` gives the delta method's, which on ``N`` is much
+narrower, 27 to 68 here, as the likelihood is far from quadratic in
+``N``). One test campaign is one series of failures, so there is no
+bootstrap bound:
 
 .. jupyter-execute::
 
@@ -589,7 +593,10 @@ next failure that allows for not knowing the rate:
 always exists; the *mean* is infinite when ``alpha`` is 1 or less, and
 ``next_failure_mean`` then refuses and points to the median. ``alpha``
 is hard to pin down: ``param_cb("alpha")`` gives its likelihood-ratio
-bounds, whose upper end is often ``inf``. If the times between failures
+bounds, whose upper end is often ``inf``. ``beta0`` and ``beta1`` have
+likelihood-ratio bounds too (``method="lr"``; their default is the
+delta method), which run to an infinite end on the side ``psi`` grows
+towards where ``alpha``'s upper end is ``inf``. If the times between failures
 are no more scattered than a model with exact rates would make them,
 ``alpha`` has no estimate at all and the fit is refused, naming the
 simpler models to use. ``LittlewoodVerrall`` can be given to

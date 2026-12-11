@@ -1,15 +1,15 @@
 """Confidence bounds of a renewal model whose restoration parameter is on
-the edge of its range (#461).
+the edge of its range (#461, #1634).
 
 A Kijima ``q`` driven to 0, or an ARA / ARI ``rho`` to 1, has no Wald
-interval: the numerical Hessian took steps across the edge, gave it a
-negative variance (and the other parameters too: -10.6 for a Weibull
-``alpha``), and ``param_cb`` returned nan with a warning for both. The
-restoration parameter's interval is now the profile-likelihood one --
-the values the likelihood-ratio test does not reject, the restricted model
-refitted at each, as ``repair_test`` refits it -- which is one-sided, from
-the edge; the other parameters' Wald intervals are those of the model
-held on the edge.
+interval: the likelihood is not regular there and the restoration
+parameter has no variance, so its Wald bound is ``nan`` with a warning
+that says to use ``method="lr"`` (it used to return the profile interval
+silently, #1634). Its ``method="lr"`` interval is the profile-likelihood
+one -- the values the likelihood-ratio test does not reject, the
+restricted model refitted at each, as ``repair_test`` refits it -- which
+is one-sided, from the edge; the other parameters' Wald intervals are
+those of the model held on the edge.
 """
 
 import warnings
@@ -19,7 +19,7 @@ import pytest
 from scipy.stats import chi2
 
 import surpyval as sp
-from surpyval.recurrent import ARA, GeneralizedRenewal
+from surpyval.recurrent import ARA, ARI, GeneralizedRenewal
 from surpyval.tests._helpers import fresh_conformance_fit, no_warnings
 from surpyval.tests.conformance.registry import CASES, fitted
 
@@ -34,7 +34,7 @@ I = np.array([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3])
 def test_restoration_on_its_edge_has_a_profile_interval(fitter, name, edge):
     model = fitter.fit(X, I, C)
     assert abs(model.params[0] - edge) < 1e-6
-    two = no_warnings(model.param_cb, name)
+    two = no_warnings(model.param_cb, name, method="lr")
     assert np.all(np.isfinite(two))
     # One-sided, from the edge.
     far = 1 if edge == 0.0 else 0
@@ -47,14 +47,18 @@ def test_restoration_on_its_edge_has_a_profile_interval(fitter, name, edge):
     # A one-sided bound is the end of the two-sided bound at twice the
     # level; towards the edge it is the edge itself.
     toward, away = ("lower", "upper") if edge == 0.0 else ("upper", "lower")
-    two_10 = no_warnings(model.param_cb, name, alpha_ci=0.1)
-    assert no_warnings(model.param_cb, name, bound=toward) == [edge]
+    two_10 = no_warnings(model.param_cb, name, alpha_ci=0.1, method="lr")
+    assert no_warnings(model.param_cb, name, bound=toward, method="lr") == [
+        edge
+    ]
     np.testing.assert_allclose(
-        no_warnings(model.param_cb, name, bound=away), [two_10[far]], rtol=1e-6
+        no_warnings(model.param_cb, name, bound=away, method="lr"),
+        [two_10[far]],
+        rtol=1e-6,
     )
     # A higher level is wider.
     assert abs(two[far] - edge) > abs(two_10[far] - edge)
-    wide = no_warnings(model.param_cb, name, alpha_ci=0.01)
+    wide = no_warnings(model.param_cb, name, alpha_ci=0.01, method="lr")
     assert abs(wide[far] - edge) > abs(two[far] - edge)
 
 
@@ -85,8 +89,11 @@ def test_conformance_fixtures_have_bounds_for_every_parameter(name):
     # param_cb was nan with a warning for the restoration parameter and
     # for alpha.
     model = fitted([c for c in CASES if c.name == name][0])
-    for parameter, value in zip(model.parameter_names, model.params):
-        bounds = no_warnings(model.param_cb, parameter)
+    for k, (parameter, value) in enumerate(
+        zip(model.parameter_names, model.params)
+    ):
+        how = "lr" if k == 0 else "wald"
+        bounds = no_warnings(model.param_cb, parameter, method=how)
         assert np.all(np.isfinite(bounds))
         assert bounds[0] <= value <= bounds[1]
 
@@ -100,7 +107,7 @@ def test_repr_prints_the_profile_interval_and_says_so():
     table = model.summary()
     np.testing.assert_allclose(
         table.loc["q", ["lower 95%", "upper 95%"]].to_numpy(float),
-        model.param_cb("q"),
+        model.param_cb("q", method="lr"),
     )
 
 
@@ -148,7 +155,7 @@ def test_param_cb_at_a_restoration_boundary_is_one_sided():
     # alpha the Wald interval of the model held there, without a warning.
     model = fresh_conformance_fit("GeneralizedRenewal")
     with np.errstate(all="raise"):
-        q = no_warnings(model.param_cb, "q")
+        q = no_warnings(model.param_cb, "q", method="lr")
         alpha = no_warnings(model.param_cb, "alpha")
     assert q[0] == 0 and 0 < q[1] < 1
     assert np.all(np.isfinite(alpha)) and alpha[0] < alpha[1]
@@ -165,6 +172,114 @@ def test_restoration_one_sided_beyond_one_half_is_the_far_side(fitter, name):
         warnings.simplefilter("ignore")
         model = fitter.fit(X, I, C)
         for side, other in (("lower", "upper"), ("upper", "lower")):
-            far = model.param_cb(name, alpha_ci=0.6, bound=side)
-            near = model.param_cb(name, alpha_ci=0.4, bound=other)
+            far = model.param_cb(name, alpha_ci=0.6, bound=side, method="lr")
+            near = model.param_cb(name, alpha_ci=0.4, bound=other, method="lr")
             np.testing.assert_array_equal(far, near)
+
+
+@pytest.mark.parametrize(
+    "fitter, name", [(GeneralizedRenewal, "q"), (ARA, "rho")]
+)
+def test_wald_on_the_edge_is_nan_and_says_to_use_lr(fitter, name):
+    # The delta method needs the variance, which a restoration parameter
+    # on the edge of its range does not have (the likelihood is not
+    # regular there): the Wald bound is nan with a warning naming
+    # method='lr'. It used to be the profile interval, given silently
+    # under method='wald' (#1634).
+    model = fitter.fit(X, I, C)
+    for bound, size in (("two-sided", 2), ("lower", 1), ("upper", 1)):
+        with pytest.warns(RuntimeWarning, match="boundary") as got:
+            out = model.param_cb(name, bound=bound)
+        assert "method='lr'" in str(got[0].message)
+        assert out.shape == (size,) and np.isnan(out).all()
+
+
+def _kijima_ii_on_its_edge():
+    from surpyval.tests.conformance.registry_fixtures import recurrent_data
+
+    d = recurrent_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = GeneralizedRenewal.fit(d["x"], d["i"], d["c"], kijima="ii")
+    assert model.params[0] < 1e-6
+    return model
+
+
+#: The first crossing of the 95% quantile by the Kijima-II q's profile on
+#: the conformance data, from the estimate at 0. The profile is not
+#: monotone: its deviance is 1.42 at q = 0.05, 3.84 at 0.1406, 8.21 at 0.5,
+#: 5.32 at 2, 2.59 at 20 and 2.25 at 100 (an independent Nelder-Mead
+#: profile, 20 starts each).
+KIJIMA_II_Q_UPPER = 0.14065382
+
+
+def test_kijima_ii_q_on_its_edge_stops_at_the_first_crossing():
+    model = _kijima_ii_on_its_edge()
+    lower, upper = model.param_cb("q", method="lr")
+    assert lower == 0.0
+    assert upper == pytest.approx(KIJIMA_II_Q_UPPER, rel=1e-6)
+    restricted, _ = model._restricted_maximum(upper, [model._mle[1:]])
+    drop = 2 * (model.log_likelihood + restricted)
+    assert drop == pytest.approx(chi2.ppf(0.95, 1), abs=1e-5)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="#1687: profile_bounds reads the flat start of a log "
+    "coordinate from an estimate on its end as levelled off (inf)",
+)
+def test_kijima_ii_q_on_its_edge_by_profile_bounds():
+    # When this passes, param_cb moves the edge onto profile_bounds. The
+    # region is built at q = 0 exactly, the edge the fit reached: the fit's
+    # own q (2.8e-16 here) depends on the platform's rounding, and the walk
+    # from it reads the profile right at some such values (1e-12) and wrong
+    # at others (0, 1e-16, 1e-9), so a region at the fit's q could pass by
+    # accident.
+    from surpyval._likelihood_ratio.profile import profile_bounds
+    from surpyval.univariate.regression._likelihood_ratio import (
+        LikelihoodRegion,
+    )
+
+    model = _kijima_ii_on_its_edge()
+    params = np.array(model._mle, dtype=float)
+    params[0] = 0.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        cov = model.covariance()
+    region = LikelihoodRegion(
+        lambda theta: float(model._neg_ll(theta)),
+        params,
+        list(model.parameter_names),
+        model._parameter_bounds(),
+        set(),
+        cov,
+    )
+    out = profile_bounds(region, "q", 0.05, "two-sided")
+    assert out[0] == 0.0
+    assert out[1] == pytest.approx(KIJIMA_II_Q_UPPER, rel=1e-6)
+
+
+#: ARI on the docstring data, rho = 1: the 95% profile-likelihood lower
+#: bound on alpha, from an L-BFGS-B profile of the test's own (rho in
+#: [0, 1], beta free, 30 starts) solved by brentq to 1e-8: the deviance
+#: there is 3.8414588, and at 0.973 (what the profile search gave before
+#: #1697) it is 0.78.
+ARI_ALPHA_LOWER = 0.6349311
+
+
+def test_lr_on_a_lifetime_parameter_of_an_edge_fit():
+    # The profile maximises over the restoration parameter held on the
+    # edge of its range (#1697): ARI's alpha lower bound is the first
+    # crossing, and the others' ends are on the quantile.
+    model = ARI.fit(X, I, C)
+    assert model._edge_value() == 1.0
+    lower, upper = model.param_cb("alpha", method="lr")
+    assert lower == pytest.approx(ARI_ALPHA_LOWER, rel=1e-5)
+    assert lower < model.params[1] < upper
+    for fitter in (GeneralizedRenewal, ARA, ARI):
+        model = fitter.fit(X, I, C)
+        assert model._edge_value() is not None
+        for name in model.parameter_names[1:]:
+            ends = no_warnings(model.param_cb, name, method="lr")
+            assert ends[0] < model.params[model.parameter_names.index(name)]
+            assert np.all(np.isfinite(ends))
