@@ -2701,11 +2701,8 @@ def test_issue_1693_followup_a_restored_model_lists_what_it_runs(fitter):
     assert "computed from the data" in message
     assert message.endswith("from the stored covariance.")
     message = _refusal(lambda: restored.param_cb(name, method="bootstrap"))
-    has_bootstrap = fitter == "IntervalCoxPH"
-    if has_bootstrap:
-        assert "computed from the data" in message
-    else:
-        assert "a bootstrap is not built for it" in message
+    # (each has a bootstrap since #1633: computed from the data)
+    assert "computed from the data" in message
     assert "'method' must be 'wald'" in _refusal(
         lambda: restored.param_cb(name, method="bca")
     )
@@ -2725,7 +2722,7 @@ def test_issue_1693_followup_a_restored_model_lists_what_it_runs(fitter):
             message = _refusal(lambda: each.param_cb(name, method=method))
             assert f"{fitter}.param_cb has no bound here." in message
             assert "refit the model to its data" in message
-            assert ("bootstrap" in message) == has_bootstrap
+            assert "bootstrap" in message
 
 
 def test_issue_1693_followup_restored_rmst_cb_lr_says_it_needs_data():

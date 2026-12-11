@@ -1131,8 +1131,13 @@ class ProportionalOddsModel(
 
         # No bound of any kind on a penalised estimate.
         self._refuse_if_penalised()
+        from .._inference import offered_without_data
+
+        offered, reasons = offered_without_data(
+            self, "param_cb", ("wald", "lr", "bootstrap", "bca")
+        )
         method = check_bound_method(
-            self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
+            self, "param_cb", method, offered, **reasons
         )
         names = self.parameter_names
         if name not in names:

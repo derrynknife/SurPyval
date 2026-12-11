@@ -192,9 +192,9 @@ def test_refusals_say_why_and_what_to_do():
     with pytest.raises(ValueError, match="bounds theta.*bootstrap"):
         model.param_cb("coef_0", method="lr")
     restored = type(model).from_dict(model.to_dict())
-    with pytest.raises(ValueError, match="need the data"):
+    with pytest.raises(ValueError, match="computed from the data"):
         restored.param_cb("theta", method="lr")
-    with pytest.raises(ValueError, match="need the data"):
+    with pytest.raises(ValueError, match="computed from the data"):
         restored.param_cb("coef_0", method="bootstrap")
     mixed = sp.CoxMixedEffects.fit(x, Z=Z, c=c, groups=g)
     with pytest.raises(ValueError, match="variance_cb"):

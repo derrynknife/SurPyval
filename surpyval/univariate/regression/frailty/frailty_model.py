@@ -493,8 +493,13 @@ class _SharedFrailty(
         its own ``param_cb``'s.
         """
         check_alpha_ci(alpha_ci)
+        from .._inference import offered_without_data
+
+        offered, reasons = offered_without_data(
+            self, "param_cb", self._param_cb_methods
+        )
         method = check_bound_method(
-            self, "param_cb", method, self._param_cb_methods
+            self, "param_cb", method, offered, **reasons
         )
         self._refuse_if_penalised()
         if name not in self.parameter_names:
