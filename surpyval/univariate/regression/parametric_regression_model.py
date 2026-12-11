@@ -287,6 +287,13 @@ class ParametricRegressionModel(
     #: random_state)`` for an integer seed, kept while the parameters and
     #: data stay as they are; not pickled (``__getstate__``).
     _bootstrap_refits: dict | None = None
+    #: The parameters a maximum-likelihood fit with no finite maximum
+    #: found running off, by index in ``_eval_params``: under separation
+    #: each coefficient at its sign's infinity (#1683) and the parameter
+    #: the origin moves ``nan``; where any other parameter runs off,
+    #: every one ``nan`` (missing); which a bootstrap's ``param_cb``
+    #: reads (#1684); empty otherwise.
+    _runaway: dict = {}
     #: Whether the model was fitted with weights ``w``: its covariance is
     #: the robust (sandwich) one, its bootstrap bounds resample the units
     #: with their weights, and the likelihood-ratio bounds and the
