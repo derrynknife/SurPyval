@@ -518,7 +518,10 @@ class ParametricCompetingRisksRegression(
             # (no regression family has a cure fraction: every cause's
             # survival falls to 0)
             out[todo] = incidence_on_probability_scale(
-                upper, quantile, [survival(m) for m in others]
+                upper,
+                quantile,
+                [survival(m) for m in others],
+                kinks=_support_kinks(own, others, at),
             )
         return out
 
@@ -1669,3 +1672,30 @@ class ParametricCompetingRisksRegression(
             method=method,
             importance=importance,
         )
+
+
+def _support_kinks(own: Any, others: list[Any], at: npt.NDArray) -> Any:
+    """F_k, at each row's covariates, at the finite ends of the supports
+    where the integrand of the incidence can kink or jump: the cause's
+    own lower end (a mass there, a zero-inflation) and each other cause's
+    two ends. ``None`` where every support is the whole line or from 0
+    with no mass at 0."""
+
+    def support(m: Any) -> tuple[float, float]:
+        lo, hi = getattr(m.dist, "support", (-np.inf, np.inf))
+        shift = float(getattr(m, "gamma", 0.0) or 0.0)
+        return float(lo) + shift, float(hi) + shift
+
+    ends = [support(own)[0]]
+    for m in others:
+        ends.extend(support(m))
+    times = [t for t in ends if np.isfinite(t)]
+    if not times:
+        return None
+    n = len(at)
+    with np.errstate(all="ignore"), ignoring_warnings():
+        columns = [
+            np.asarray(own.ff(np.full(n, t), at), dtype=float).ravel()
+            for t in times
+        ]
+    return np.stack(columns, axis=1)

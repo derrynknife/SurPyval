@@ -999,15 +999,18 @@ v0.33 (unreleased)
 **Fixed.**
 
 - ``ParametricCompetingRisks.cif`` (and the regression's) no longer
-  collapses to 0 for a cause whose mass lies where the other causes have
-  ended: with causes ``Weibull(100, 3)`` and ``Weibull(1, 3)``,
-  ``cif(100, k)`` was 0 while ``cif(5, k)`` was 1e-6. Where the integrand
-  on the probability scale is exactly 0 at ``F_k(t)``, the integral now
-  stops at the first probability where it is (found by bisection; the
-  part cut off is exactly 0), so the integrator cannot miss the mass
-  below it. Checked against mpmath to 1e-11 (about 2e-14 seen), and
-  non-decreasing in ``t``; incidences where the integrand is positive at
-  ``F_k(t)`` are unchanged, bit for bit (#1766).
+  collapses to 0, or falls in ``t``, for a cause whose mass lies far
+  below ``F_k(t)`` on the probability scale: where the other causes have
+  ended (with causes ``Weibull(100, 3)`` and ``Weibull(1, 3)``,
+  ``cif(100, k)`` was 0 while ``cif(5, k)`` was 1e-6), nearly ended (a
+  LogNormal or LogLogistic tail, a cure fraction) or change sharply there.
+  The integral over ``p`` is now taken on ``log p``, split where the
+  integrand can kink (the ends of each cause's support, a zero-inflated
+  cause's ``f0``), with each time held to its own relative accuracy in a
+  vector call. This also fixes errors of up to 5e-7 relative near a
+  zero-inflated cause's ``f0`` and 5e-9 near a bounded support's start.
+  Checked against mpmath (and a closed form) to 1e-11 on fourteen cases,
+  at one time and as a vector, and non-decreasing in ``t`` (#1766).
 
 - The refusal of ``method='lr'`` on a Nelson-Aalen or Fleming-Harrington
   ``mean_cb`` or ``rmst`` says to fit a ``KaplanMeier`` to the same data

@@ -1,98 +1,163 @@
-"""The cumulative incidence of a cause whose mass lies where the other
-causes have ended (#1766): the integrand on the probability scale,
-prod_j S_j(F_k^-1(p)), is exactly 0 in double precision from some p below
-F_k(t), and the integral used to find only zeros there and return 0.
+"""The cumulative incidence of a cause whose mass lies far below F_k(t) on
+the probability scale (#1766): where the other causes have ended, or
+nearly, before the cause's own mass, or change sharply there. The
+integral over [0, F_k(t)] in p could miss that part, returning 0 or less
+than at an earlier time; it is now taken on log p.
 
-The reference is mpmath's quadrature, at 40 digits, of the incidence on
-the time scale, int_0^t f_k(s) prod_j S_j(s) ds: a different formula and
-a different integrator."""
+The references are mpmath's quadrature, at 40 digits, of the incidence on
+the time scale, int_0^t f_k(s) S_o(s) ds: a different formula and a
+different integrator (tanh-sinh, maxdegree 10, breakpoints every 0.05 up
+to the support's busy end, then at decades), recorded here. The LogNormal
+and Gamma causes were also checked with Gauss-Legendre at breakpoints
+every 0.025: the two agree to within 2e-12."""
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 
 import surpyval as sp
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
 
-# The integrator's own target is 1e-11 relative (epsrel); these agree to
-# about 2e-14.
+# The integrator's own target is 1e-11 relative (epsrel); seen: within
+# 2e-12, mostly within 1e-14.
 RTOL = 1e-11
 
+W = sp.Weibull.from_params
 
-def _weibull_f(a, b):
-    return lambda x: (b / a) * (x / a) ** (b - 1) * mp.exp(-((x / a) ** b))
-
-
-def _weibull_S(a, b):
-    return lambda x: mp.exp(-((x / a) ** b))
-
-
-def _uniform_S(a, b):
-    return lambda x: (
-        mp.mpf(1) if x <= a else mp.mpf(0) if x >= b else (b - x) / (b - a)
-    )
-
-
-def _gumbel_S(mu, sigma):
-    return lambda x: mp.exp(-mp.exp((x - mu) / sigma))
-
-
-# (cause k, the other cause, k's density and the other's survival for
-# mpmath, the points where the reference integrand changes fastest, the
-# times)
+# (cause k, the other cause, times, mpmath's incidence of k at each)
 CASES = {
     # The example of #1766: cif(100) was 0, cif(5) about 1e-6.
     "issue": (
-        sp.Weibull.from_params([100.0, 3.0]),
-        sp.Weibull.from_params([1.0, 3.0]),
-        _weibull_f(100, 3),
-        _weibull_S(1, 3),
-        [1, 2, 3, 5],
+        W([100.0, 3.0]),
+        W([1.0, 3.0]),
         [1.0, 5.0, 10.0, 100.0, 1e4],
+        [6.321202945875203e-7] + [9.9999900000099996e-7] * 4,
     ),
     "further apart": (
-        sp.Weibull.from_params([1e4, 3.0]),
-        sp.Weibull.from_params([1.0, 3.0]),
-        _weibull_f(1e4, 3),
-        _weibull_S(1, 3),
-        [1, 2, 3, 5],
+        W([1e4, 3.0]),
+        W([1.0, 3.0]),
         [1.0, 5.0, 100.0, 1e4, 1e6],
+        [6.3212055882829338e-13] + [9.9999999999899991e-13] * 4,
+    ),
+    # A steep cause: its mass decades of p below where the other ends.
+    "shape 10": (
+        W([100.0, 10.0]),
+        W([1.0, 3.0]),
+        [5.0, 8.0, 10.0, 100.0, 1e4],
+        [9.2605282681255479e-20] * 5,
+    ),
+    "lognormal cause": (
+        sp.LogNormal.from_params([5.0, 0.3]),
+        W([1.0, 3.0]),
+        [2.0, 5.0, 10.0, 1e3],
+        [2.9634091458968551e-50] + [2.6351944519342764e-48] * 3,
+    ),
+    "gamma cause": (
+        sp.Gamma.from_params([50.0, 1.0]),
+        W([1.0, 3.0]),
+        [5.0, 10.0, 100.0],
+        [3.6517825852056434e-52] * 3,
     ),
     # The other cause's support ends (at 6).
     "bounded": (
-        sp.Weibull.from_params([10.0, 1.5]),
+        W([10.0, 1.5]),
         sp.Uniform.from_params([0.5, 6.0]),
-        _weibull_f(10, 1.5),
-        _uniform_S(0.5, 6),
-        [0.5, 6],
-        [1.0, 3.0, 6.0, 50.0],
+        [0.5, 0.75, 1.0, 2.31, 3.0, 4.0, 6.0, 50.0],
+        [
+            0.011118072161658003,
+            0.020114044979560033,
+            0.030170329941594357,
+            0.088117974332877268,
+            0.11632688384545405,
+            0.14899069180385563,
+            0.17598119455637165,
+            0.17598119455637165,
+        ],
+    ),
+    # Kinks inside the range, where the other cause's support starts (an
+    # adaptive rule's error estimate can miss one inside an interval; the
+    # range is split there). Times at, just after and well past the start;
+    # "early start" asks a tiny incidence and a large one in one call.
+    "late start": (
+        W([10.0, 1.5]),
+        sp.Uniform.from_params([2.0, 30.0]),
+        [2.0, 2.5, 5.0, 20.0, 40.0],
+        [
+            0.085559356392782977,
+            0.11721428500935333,
+            0.28610461769018384,
+            0.7345293243895588,
+            0.74725531836712138,
+        ],
+    ),
+    "early start": (
+        W([10.0, 1.5]),
+        sp.Uniform.from_params([0.001, 6.0]),
+        [0.0015, 0.002, 0.005, 6.0],
+        [
+            1.837079565590525e-6,
+            2.8282621507042952e-6,
+            1.1176483337427535e-5,
+            0.16171442678213247,
+        ],
     ),
     # The other cause's survival falls double-exponentially.
     "gumbel": (
-        sp.Weibull.from_params([50.0, 2.0]),
+        W([50.0, 2.0]),
         sp.Gumbel.from_params([2.0, 1.0]),
-        _weibull_f(50, 2),
-        _gumbel_S(2, 1),
-        [2, 5, 10],
         [1.0, 3.0, 10.0, 100.0],
+        [
+            0.00030563428468273402,
+            0.0013111882808833087,
+            0.0013594871429263346,
+            0.0013594871429263346,
+        ],
+    ),
+    # Tails that never reach 0 but are tiny where the cause's mass is.
+    "lognormal tail": (
+        W([1e3, 3.0]),
+        sp.LogNormal.from_params([0.0, 0.25]),
+        [10.0, 100.0, 1e3],
+        [1.3247847571887572e-9] * 3,
+    ),
+    "loglogistic tail": (
+        W([1e3, 3.0]),
+        sp.LogLogistic.from_params([1.0, 8.0]),
+        [10.0, 100.0, 1e3],
+        [
+            1.2751572676269959e-9,
+            1.2751632675521229e-9,
+            1.2751632676119751e-9,
+        ],
+    ),
+    # A cure fraction on the other cause: its survival ends at 1 - lfp_p,
+    # a step far below F_k(t). The reference uses lfp_p as the double
+    # 1 - 1e-12 holds (1 - lfp_p = 9.999778782798785e-13), not 1 - 10**-12.
+    "cure near 1": (
+        W([100.0, 3.0]),
+        sp.Weibull.from_params([1.0, 3.0], lfp_p=1 - 1e-12),
+        [10.0, 100.0],
+        [9.9999900099947808e-7, 9.9999963210657526e-7],
+    ),
+    "cure one half": (
+        W([100.0, 3.0]),
+        sp.Weibull.from_params([1.0, 3.0], lfp_p=0.5),
+        [10.0, 100.0],
+        [0.00050025008281250465, 0.31606077941377883],
     ),
 }
 
 
-def _reference(f, S, points, t):
-    mp.mp.dps = 40
-    edges = [0] + [p for p in points if p < t] + [t]
-    return float(mp.quad(lambda x: f(x) * S(x), edges))
+def _model(name):
+    k, other = CASES[name][:2]
+    return ParametricCompetingRisks.from_fitted({"k": k, "o": other})
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_the_incidence_matches_mpmath(name):
-    k, other, f, S, points, times = CASES[name]
-    model = ParametricCompetingRisks.from_fitted({"k": k, "o": other})
-    want = np.array([_reference(f, S, points, t) for t in times])
-    assert np.all(want > 0)
+    times, want = CASES[name][2:]
+    model = _model(name)
     # one time at a time (each step of a likelihood-ratio search), and
     # all at once
     one = np.array([model.cif(t, "k") for t in times])
@@ -105,9 +170,8 @@ def test_the_incidence_matches_mpmath(name):
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_the_incidence_does_not_fall_in_t(name):
     # Non-decreasing, to the integrator's relative accuracy: on a plateau
-    # two times' values can differ in their last digit.
-    k, other = CASES[name][:2]
-    model = ParametricCompetingRisks.from_fitted({"k": k, "o": other})
+    # two times' values can differ in their last digits.
+    model = _model(name)
     t = np.geomspace(0.05, 1e6, 120)
     for values in (
         np.array([model.cif(v, "k") for v in t]),
@@ -117,18 +181,33 @@ def test_the_incidence_does_not_fall_in_t(name):
         assert np.all(np.diff(values) >= -RTOL * values[1:])
 
 
-def test_the_other_cause_and_the_all_cause_sum_still_add_up():
-    # The causes' incidences sum to the all-cause ff.
-    k, other = CASES["issue"][:2]
-    model = ParametricCompetingRisks.from_fitted({"k": k, "o": other})
-    t = np.array([0.5, 1.0, 3.0, 100.0])
+def test_a_zero_inflated_cause_matches_its_closed_form():
+    # A mass f0 = 0.2 of cause k at 0 makes its quantile flat below
+    # p = 0.2, a kink in the integrand there. With Weibull shapes 2 the
+    # incidence is f0 + (1 - f0) l_k / (l_k + l_o) (1 - e^-(l_k + l_o) t^2),
+    # l = alpha^-2.
+    k = sp.Weibull.from_params([10.0, 2.0], f0=0.2)
+    model = ParametricCompetingRisks.from_fitted({"k": k, "o": W([5.0, 2.0])})
+    lk, lo = 1 / 100, 1 / 25
+    t = np.geomspace(1e-3, 100, 200)
+    exact = 0.2 - 0.8 * lk / (lk + lo) * np.expm1(-(lk + lo) * t**2)
+    np.testing.assert_allclose(model.cif(t, "k"), exact, rtol=RTOL)
+    one = np.array([model.cif(v, "k") for v in t])
+    np.testing.assert_allclose(one, exact, rtol=RTOL)
+    assert np.all(np.diff(one) >= -RTOL * one[1:])
+    assert model.cif(np.inf, "k") == pytest.approx(0.36, rel=RTOL)
+
+
+@pytest.mark.parametrize("name", ["issue", "bounded", "cure one half"])
+def test_the_causes_still_sum_to_the_all_cause_ff(name):
+    model = _model(name)
+    t = np.array([0.5, 1.0, 3.0, 10.0, 100.0])
     total = model.cif(t, "k") + model.cif(t, "o")
     np.testing.assert_allclose(total, model.ff(t), rtol=RTOL)
 
 
 def test_no_warning():
-    k, other = CASES["issue"][:2]
-    model = ParametricCompetingRisks.from_fitted({"k": k, "o": other})
+    model = _model("shape 10")
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model.cif(100.0, "k")

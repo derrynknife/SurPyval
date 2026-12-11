@@ -44,21 +44,23 @@ def incidence_on_probability_scale(
     quantile: Callable[[npt.NDArray], npt.ArrayLike],
     others: Sequence[Callable[[npt.NDArray], npt.ArrayLike]],
     ends: Sequence[float] | None = None,
+    kinks: npt.ArrayLike | None = None,
 ) -> npt.NDArray:
     r"""
     The cumulative incidence of one cause at several points at once,
 
     .. math::
-        \mathrm{CIF}_k = \int_0^{F_k} \prod_{j \neq k}
-        S_j\left(F_k^{-1}(p)\right) dp
-        = F_k \int_0^1 \prod_{j \neq k} S_j\left(F_k^{-1}(u F_k)\right) du,
+        \mathrm{CIF}_k = \int_0^{F_k} g(p)\, dp
+        = \int_{-\infty}^{\log F_k} g(e^v)\, e^v\, dv,
+        \qquad g(p) = \prod_{j \neq k} S_j\left(F_k^{-1}(p)\right),
 
     the integral of :math:`h_k S` over time after the substitution
-    :math:`p = F_k(t)`, by one adaptive quadrature over every point (to a
-    relative accuracy of about :math:`10^{-10}`). The integrand is
-    bounded by 1 and monotone, so the result is as accurate where the
-    cause's density is infinite (a Weibull shape below 1) or heavy-tailed
-    as anywhere else.
+    :math:`p = F_k(t)`, taken on :math:`v = \log p` so that every decade
+    of :math:`p` has its own share of the range, split at the
+    probabilities where :math:`g` can have a kink or a jump, by one
+    adaptive quadrature over every point, each to a relative accuracy of
+    about :math:`10^{-11}`. The integrand :math:`g` is in :math:`[0, 1]`
+    and does not increase in :math:`p`.
 
     Parameters
     ----------
@@ -76,6 +78,13 @@ def incidence_on_probability_scale(
         Each other cause's survival at the far end of its support, used
         where the cause's quantile is infinite (a cure fraction). Default
         0 for every cause.
+    kinks : array_like, optional
+        Probabilities at which ``g`` can have a kink or a jump, one row
+        per point (or one row for every point): :math:`F_k` at the ends
+        of each cause's support (the cause's own lower end, where its
+        quantile is flat below a mass at that end, a zero-inflation
+        ``f0``). The range is split there. Values outside ``(0, upper)``
+        and ``nan`` are ignored.
 
     Returns
     -------
@@ -117,31 +126,113 @@ def incidence_on_probability_scale(
         # is 1 there.
         return np.where(np.isfinite(val), val, 1.0)
 
-    # The integrand does not increase in p (each S_j falls as the time
-    # F_k^-1(p) grows). Where it is already exactly 0 at the upper limit,
-    # the other causes have ended (in double precision) before F_k(t),
-    # and all of the incidence lies below the probability at which they
-    # do; an integrator sampling [0, F_k(t)] could find only zeros there
-    # and return 0 (#1766). The limit is then brought down to the first
-    # probability at which the integrand is exactly 0 (to 1e-12
-    # relative), by bisecting on log p: the part cut
-    # off is exactly 0, so the integral is unchanged. Where it is
-    # positive at the limit, nothing changes.
-    upper = _last_mass(survivals, upper)
+    # Where the other causes have ended, or nearly, before F_k(t), or
+    # change sharply far below it, the incidence lies in a part of
+    # [0, F_k(t)] that can be many decades of p below F_k(t), and an
+    # integrator sampling the range in p can miss it, returning 0 or less
+    # than the incidence at an earlier time (#1766). On v = log p each
+    # decade has its own share of the range. Its top is F_k(t), brought
+    # down to the first probability at which g is exactly 0 where it is 0
+    # at F_k(t) (the part cut off is exactly 0). Its bottom is 36 below
+    # log p_h, with g(p_h) >= 1/2: the integral is then at least p_h / 2,
+    # and the part below, between e^v_lo g(e^v_lo) and e^v_lo (g does not
+    # increase), is taken as their mean, within e^v_lo / 2 < 1.2e-16 p_h
+    # of it: below 5e-16 relative.
+    top = _last_mass(survivals, upper)
+    half = _half_mass(survivals, top)
+    lo = np.log(half) - 36.0
+    hi = np.log(top)
+    # The range is split at log p_h and at the given kinks (an adaptive
+    # rule's error estimate can miss a kink inside an interval), each
+    # point's piece s mapped onto u in [s, s + 1], so that the splits are
+    # the same for every point (Piessens et al. 1983, QUADPACK, the
+    # breakpoints of qagp).
+    cuts = [np.log(half)]
+    if kinks is not None:
+        given = np.atleast_2d(np.asarray(kinks, dtype=float))
+        with np.errstate(all="ignore"):
+            cuts += list(np.log(given).T)
+    inner = np.stack(
+        [
+            np.where((c > lo) & (c < hi), c, hi) * np.ones_like(hi)
+            for c in cuts
+        ],
+        axis=0,
+    )
+    knots = np.vstack([lo, np.sort(inner, axis=0), hi])
+    widths = np.diff(knots, axis=0)
+    pieces = widths.shape[0]
 
-    def integrand(u: float) -> npt.NDArray:
-        return survivals(u * upper)
+    def raw(u: float) -> npt.NDArray:
+        s = min(int(u), pieces - 1)
+        v = knots[s] + (u - s) * widths[s]
+        p = np.exp(v)
+        return survivals(p) * p * widths[s]
 
-    integral, _ = quad_vec(
-        integrand,
+    # Each point's integrand is divided by a rough value of its own
+    # integral (Gauss-Legendre, 16 nodes a piece; at least the largest
+    # g(p) p seen, which is no more than the integral, since
+    # int_0^p g >= g(p) p), so that the integrator's one relative
+    # tolerance, on the largest of them, is that tolerance on each point.
+    nodes, weights = np.polynomial.legendre.leggauss(16)
+    rough = np.zeros_like(upper)
+    least = np.zeros_like(upper)
+    for s in range(pieces):
+        for node, weight in zip(nodes, weights):
+            f = raw(s + (node + 1.0) / 2)
+            rough += weight / 2 * f
+            seen = f / np.where(widths[s] > 0, widths[s], 1.0)
+            least = np.maximum(least, seen)
+    scale = np.maximum(rough, least)
+    scale = np.where(scale > 0, scale, 1.0)
+
+    value, _ = quad_vec(
+        lambda u: raw(u) / scale,
         0.0,
-        1.0,
-        epsabs=1e-13,
+        float(pieces),
+        epsabs=0.0,
         epsrel=1e-11,
         norm="max",
         limit=2000,
+        points=list(range(1, pieces)),
     )
-    return upper * np.asarray(integral, dtype=float)
+    floor = np.exp(lo)
+    below = floor * (1.0 + survivals(floor)) / 2
+    return scale * np.asarray(value, dtype=float) + below
+
+
+def _half_mass(
+    survivals: Callable[[npt.NDArray], npt.NDArray], top: npt.NDArray
+) -> npt.NDArray:
+    """``top`` where ``survivals`` (non-increasing) is at least 1/2
+    there; elsewhere a probability ``p`` in ``(0, top)`` with
+    ``survivals(p) >= 1/2`` and ``survivals(2 p) < 1/2`` (or the smallest
+    positive double, where it is below 1/2 even there). Bisection on
+    ``log p`` to a factor of 2: any such point splits the integral
+    exactly; it only has to leave ``survivals`` within [1/2, 1] below
+    it."""
+    below = survivals(top) < 0.5
+    if not below.any():
+        return top
+
+    def under_half(log_p: npt.NDArray) -> npt.NDArray:
+        # (every point evaluated, each at its own probability)
+        p = top.copy()
+        p[below] = np.exp(log_p)
+        return survivals(p)[below] < 0.5
+
+    hi = np.log(top[below])
+    lo = np.full(hi.shape, np.log(np.finfo(float).smallest_subnormal))
+    # Invariant: g(exp(lo)) >= 1/2 > g(exp(hi)), or lo the floor.
+    lo_under = under_half(lo)
+    while np.any((hi - lo > np.log(2.0)) & ~lo_under):
+        mid = (hi + lo) / 2
+        at_mid = under_half(mid)
+        hi = np.where(at_mid & ~lo_under, mid, hi)
+        lo = np.where(at_mid | lo_under, lo, mid)
+    out = top.copy()
+    out[below] = np.exp(lo)
+    return out
 
 
 def _last_mass(
