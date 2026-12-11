@@ -243,7 +243,7 @@ pin a median down.
 ``bound="lower"`` or ``"upper"`` for a one-sided bound.
 
 With ``method='bootstrap'`` (and ``n_boot``, ``random_state``) both are the case bootstrap's
-percentile interval of the quantile instead: the items are drawn with replacement, the estimate is
+percentile interval of the quantile instead: the units are drawn with replacement, the estimate is
 refitted to each resample, and the interval is read from the refits' quantiles (Efron, 1981). A
 refit whose curve never reaches the probability has no quantile in the data, so an end that falls
 among those is ``nan`` (open), as above.

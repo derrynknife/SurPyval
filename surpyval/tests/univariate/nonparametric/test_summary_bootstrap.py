@@ -20,37 +20,41 @@ import pytest
 import surpyval as sp
 from surpyval import KaplanMeier
 
-# Four units, the second censored.
-X4 = [1, 2, 3, 4]
-C4 = [0, 1, 0, 0]
+# Five units in four rows (the time 3 counted twice), the second
+# censored. A row of count 2 is two units: drawing rows would give other
+# intervals (noted at each test).
+ROWS = [(1, 0, 1), (2, 1, 1), (3, 0, 2), (4, 0, 1)]
+UNITS = [(x, c) for x, c, n in ROWS for _ in range(n)]
+X5, C5, N5 = ([r[k] for r in ROWS] for k in range(3))
+X4, C4 = [1, 2, 3, 4], [0, 1, 0, 0]
 B = 4999
 
 
-def _steps(drawn):
-    """The Kaplan-Meier steps (time, survival) of the units ``drawn``
-    (indices into X4, with repeats), in exact arithmetic."""
+def _steps(units):
+    """The Kaplan-Meier steps (time, survival) of ``units``, (x, c)
+    pairs with repeats, in exact arithmetic."""
     S = Fraction(1)
     out = []
-    for u in sorted({X4[i] for i in drawn}):
-        r = sum(1 for i in drawn if X4[i] >= u)
-        d = sum(1 for i in drawn if X4[i] == u and C4[i] == 0)
+    for u in sorted({x for x, _ in units}):
+        r = sum(1 for x, _ in units if x >= u)
+        d = sum(1 for x, c in units if x == u and c == 0)
         S *= Fraction(r - d, r)
         out.append((u, S))
     return out
 
 
-def _quantile(drawn, p):
+def _quantile(units, p):
     """inf{t: F(t) >= p}, inf where the estimate never reaches p."""
-    for u, S in _steps(drawn):
+    for u, S in _steps(units):
         if 1 - S >= p:
             return Fraction(u)
     return math.inf
 
 
-def _area(drawn, tau):
+def _area(units, tau):
     """The area under the estimate to ``tau``; None where ``tau`` is past
     the resample's last time with its estimate above 0 (not estimable)."""
-    steps = _steps(drawn)
+    steps = _steps(units)
     if tau > steps[-1][0] and steps[-1][1] > 0:
         return None
     area, previous, S = Fraction(0), Fraction(0), Fraction(1)
@@ -63,16 +67,17 @@ def _area(drawn, tau):
 
 
 def _ideal(statistic):
-    """The ideal bootstrap distribution of ``statistic`` over all 4^4
-    ordered resamples, each equally likely (Efron and Tibshirani 1993,
-    section 6.2), among those that define it: (value, probability)."""
-    G = Counter()
-    for drawn in itertools.product(range(4), repeat=4):
-        value = statistic(drawn)
-        if value is not None:
-            G[value] += 1
+    """The ideal bootstrap distribution of ``statistic`` over all 5^5
+    ordered draws of the units, each equally likely (Efron and
+    Tibshirani 1993, section 6.2), among those that define it:
+    (value, probability), and the count of those that do not."""
+    G = Counter(
+        statistic([UNITS[k] for k in drawn])
+        for drawn in itertools.product(range(5), repeat=5)
+    )
+    undefined = G.pop(None, 0)
     total = sum(G.values())
-    return sorted((v, Fraction(k, total)) for v, k in G.items())
+    return sorted((v, Fraction(k, total)) for v, k in G.items()), undefined
 
 
 def _ideal_quantile(dist, p):
@@ -87,26 +92,39 @@ def _ideal_quantile(dist, p):
     return q, min(abs(cum - p) for _, cum in steps)
 
 
-def _want(dist, levels):
+def _want(dist, alpha_ci):
     # With B = 4999 resamples the (B + 1) p-th smallest refit is the
     # ideal p quantile unless p is near a step of the CDF: each level
     # here is at least five standard errors of the resamples' empirical
     # CDF from every step.
     out = []
-    for p in levels:
+    for p in (alpha_ci / 2, 1 - alpha_ci / 2):
         q, margin = _ideal_quantile(dist, p)
         assert margin >= 5 * np.sqrt(p * (1 - p) / B)
         out.append(float(q))
     return out
 
 
-@pytest.mark.parametrize("p", [0.25, 0.5])
-def test_quantile_cb_is_the_ideal_bootstraps_percentile_interval(p):
-    dist = _ideal(lambda d: _quantile(d, Fraction(p)))
-    want = _want(dist, (0.1, 0.9))
-    model = KaplanMeier.fit(X4, c=C4)
+@pytest.mark.parametrize(
+    "p, alpha_ci, want, wrong_level",
+    [
+        # The levels alpha_ci and 1 - alpha_ci would give [3, 3]
+        (0.25, 0.3, [1.0, 3.0], [3.0, 3.0]),
+        # ... [3, 3]; drawing rows, [1, 4]
+        (0.5, 0.2, [3.0, 4.0], [3.0, 3.0]),
+    ],
+)
+def test_quantile_cb_is_the_ideal_bootstraps_percentile_interval(
+    p, alpha_ci, want, wrong_level
+):
+    dist, _ = _ideal(lambda units: _quantile(units, Fraction(p)))
+    assert _want(dist, alpha_ci) == want
+    assert [
+        float(_ideal_quantile(dist, q)[0]) for q in (alpha_ci, 1 - alpha_ci)
+    ] == wrong_level
+    model = KaplanMeier.fit(X5, c=C5, n=N5)
     got = model.quantile_cb(
-        p, alpha_ci=0.2, method="bootstrap", n_boot=B, random_state=21
+        p, alpha_ci=alpha_ci, method="bootstrap", n_boot=B, random_state=21
     )
     np.testing.assert_array_equal(got, want)
 
@@ -122,40 +140,55 @@ def test_median_cb_is_quantile_cb_at_one_half():
     )
 
 
-@pytest.mark.parametrize("tau", [3])
-def test_rmst_is_the_ideal_bootstraps_percentile_interval(tau):
-    # Resamples that end before tau with their estimate above 0 (15 of
-    # the 256) have no restricted mean to tau and are left out, with a
-    # warning: the ideal distribution over the other 241.
-    t = Fraction(tau).limit_denominator(10)
-    dist = _ideal(lambda d: _area(d, t))
-    assert (
-        sum(
-            1
-            for d in itertools.product(range(4), repeat=4)
-            if _area(d, t) is None
-        )
-        == 15
-    )
-    want = _want(dist, (0.1, 0.9))
+@pytest.mark.parametrize(
+    "alpha_ci, want",
+    [
+        # Drawing rows would give [2, 3]
+        (0.2, [2.2, 3.0]),
+        # The levels alpha_ci and 1 - alpha_ci would give [2.6, 3]
+        (0.3, [2.2, 3.0]),
+    ],
+)
+def test_rmst_is_the_ideal_bootstraps_percentile_interval(alpha_ci, want):
+    # Resamples that end before tau with their estimate above 0 (31 of
+    # the 3125) have no restricted mean to tau and are left out, with a
+    # warning giving the count: the ideal distribution over the others.
+    dist, undefined = _ideal(lambda units: _area(units, Fraction(3)))
+    assert undefined == 31
+    assert _want(dist, alpha_ci) == want
     mean = sum(v * p for v, p in dist)
     sd = math.sqrt(sum((v - mean) ** 2 * p for v, p in dist))
-    model = KaplanMeier.fit(X4, c=C4)
+    model = KaplanMeier.fit(X5, c=C5, n=N5)
     with pytest.warns(UserWarning, match="before tau") as caught:
         got = model.rmst(
-            tau, alpha_ci=0.2, method="bootstrap", n_boot=B, random_state=22
+            3,
+            alpha_ci=alpha_ci,
+            method="bootstrap",
+            n_boot=B,
+            random_state=22,
         )
     assert caught[0].filename == __file__
+    # The count left out: Binomial(4999, 31/3125), mean 49.6 and standard
+    # deviation 7.0, within five of them (holding each refit flat past its
+    # data instead would leave none out).
+    left_out = int(str(caught[0].message).split(" of the ")[0])
+    assert abs(left_out - B * 31 / 3125) <= 5 * math.sqrt(
+        B * 31 / 3125 * (1 - 31 / 3125)
+    )
     np.testing.assert_array_equal([got["lower"], got["upper"]], want)
-    assert got["rmst"] == model.mean(tau)
-    assert got["tau"] == tau
+    assert got["rmst"] == model.mean(3)
+    assert got["tau"] == 3
     # The bootstrap standard error, the refits' standard deviation:
     # within 5% of the ideal one (its relative standard error at B = 4999
     # is about 1%).
     assert got["se"] == pytest.approx(sd, rel=0.05)
     with pytest.warns(UserWarning, match="before tau"):
         cb = model.mean_cb(
-            tau, alpha_ci=0.2, method="bootstrap", n_boot=B, random_state=22
+            3,
+            alpha_ci=alpha_ci,
+            method="bootstrap",
+            n_boot=B,
+            random_state=22,
         )
     np.testing.assert_array_equal(cb, want)
 
@@ -301,3 +334,65 @@ def test_bca_is_refused_on_the_summaries():
         model.quantile_cb(0.5, method="bca")
     with pytest.raises(ValueError, match="no BCa bound"):
         model.rmst(30, method="bca")
+
+
+def test_an_end_beyond_every_refits_reach_is_open():
+    # X4 at p = 0.75: 1 in 256 of the ideal resamples (unit 2, censored,
+    # drawn four times) never reaches 0.75, so its quantile is inf; about
+    # 19.5 of B = 4999 refits (standard deviation 4.4). The upper level
+    # at alpha_ci = 0.002, the 4995th smallest of them, is among those
+    # unless fewer than 5 were drawn (about 3.5 standard deviations
+    # below): it is inf, the interval open there, NaN.
+    model = KaplanMeier.fit(X4, c=C4)
+    got = model.quantile_cb(
+        0.75, alpha_ci=0.002, method="bootstrap", n_boot=B, random_state=23
+    )
+    assert np.isfinite(got[0]) and np.isnan(got[1])
+
+
+def test_an_empty_query_is_empty():
+    model = KaplanMeier.fit(X10, c=C10)
+    got = model.quantile_cb([], method="bootstrap", n_boot=10, random_state=1)
+    assert np.shape(got) == np.shape(model.quantile_cb([]))
+
+
+def test_with_no_usable_refit_the_summaries_are_nan(monkeypatch):
+    from surpyval._bootstrap import Resampling
+
+    model = KaplanMeier.fit(X10, c=C10)
+
+    def failing(weighted):
+        def refit(resample):
+            raise ValueError("no estimate")
+
+        return Resampling(model.data["n"], refit)
+
+    monkeypatch.setattr(model, "_case_resampling", failing)
+    kw = dict(method="bootstrap", n_boot=5, random_state=1)
+    with pytest.warns(UserWarning, match="5 of the 5 bootstrap refits"):
+        q = model.quantile_cb(0.5, **kw)
+    with pytest.warns(UserWarning, match="5 of the 5 bootstrap refits"):
+        r = model.rmst(30, **kw)
+    assert np.isnan(q).all()
+    assert np.isnan([r["lower"], r["upper"], r["se"]]).all()
+
+
+def test_a_weighted_turnbull_bootstraps_its_summaries_and_names_them():
+    from surpyval.tests._helpers import fit_turnbull_quietly
+
+    left = [0.0, 1, 2, 3, 4, 5]
+    xi = np.c_[left, np.array(left) + 2]
+    model = fit_turnbull_quietly(x=xi, w=[1.0, 2, 1, 0.5, 1, 1])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        q = model.median_cb(method="bootstrap", n_boot=30, random_state=1)
+        r = model.rmst(4, method="bootstrap", n_boot=30, random_state=1)
+    assert np.all(np.isfinite(q)) and r["lower"] <= r["upper"]
+    for call, name in (
+        (lambda: model.median_cb(), "median_cb(method='bootstrap'"),
+        (lambda: model.rmst(4), "rmst(tau, method='bootstrap'"),
+        (lambda: model.quantile_cb(0.5), "quantile_cb(p, method='bootstrap'"),
+    ):
+        with pytest.raises(ValueError, match="no variance formula") as info:
+            call()
+        assert name in str(info.value)

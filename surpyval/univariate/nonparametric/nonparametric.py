@@ -87,14 +87,14 @@ def _refit_quantile(fit: tuple, p: npt.NDArray) -> npt.NDArray:
 
 def _refit_area(fit: tuple, tau: float) -> float:
     """The area under a refit's step survival ``(x, R)`` from 0 to
-    ``tau``, as ``mean(tau)`` computes it; a ``ValueError`` where ``tau``
-    is past the refit's last time and its estimate there is above zero,
-    where the area is not estimable (as ``mean`` refuses it)."""
+    ``tau``, as ``mean(tau)`` computes it; NaN where ``tau`` is past the
+    refit's last time and its estimate there is above zero, where the area
+    is not estimable (as ``mean`` refuses it)."""
     x_b, R_b = fit
     x_b = np.asarray(x_b, dtype=float)
     R_b = np.asarray(R_b, dtype=float)
     if tau > x_b[-1] and R_b[-1] > 0:
-        raise ValueError("tau is past this resample's data")
+        return np.nan
     xs = x_b[x_b < tau]
     times = np.hstack([[0.0], xs, [tau]])
     surv = np.hstack([[1.0], R_b[: xs.size]])
@@ -342,17 +342,22 @@ class NonParametric(
                 "a weighted Turnbull estimate has no variance formula "
                 "(Greenwood's would read the weights as units seen, and "
                 "no robust variance of the weighted EM is built)",
-                self._weighted_bootstrap_advice(),
+                self._weighted_bootstrap_advice(what),
             )
 
-    def _weighted_bootstrap_advice(self) -> str:
-        """What a weighted Turnbull estimate's refusals say to use: the
-        weighted case bootstrap, which refits the data, so a model that
-        does not carry them is told how to get them back."""
-        advice = (
-            "cb(x, method='bootstrap', random_state=seed), the weighted "
-            "case bootstrap, for its confidence bounds"
-        )
+    def _weighted_bootstrap_advice(self, what: str = "cb") -> str:
+        """What a weighted Turnbull estimate's refusals of ``what`` say to
+        use: its weighted case bootstrap (``what``'s own where it has one,
+        else ``cb``'s), which refits the data, so a model that does not
+        carry them is told how to get them back."""
+        call = {
+            "quantile_cb": "quantile_cb(p, method='bootstrap', "
+            "random_state=seed)",
+            "median_cb": "median_cb(method='bootstrap', random_state=seed)",
+            "mean_cb": "mean_cb(tau, method='bootstrap', random_state=seed)",
+            "rmst": "rmst(tau, method='bootstrap', random_state=seed)",
+        }.get(what, "cb(x, method='bootstrap', random_state=seed)")
+        advice = call + ", the weighted case bootstrap, for its bounds"
         if getattr(self, "data", None) is None or "x" not in self.data:
             return (
                 "Its bounds are " + advice + ", which refits the data the "
@@ -457,7 +462,9 @@ class NonParametric(
         is offered where ``lr`` and the estimate has one; the case
         bootstrap where it can be run. A weighted Turnbull estimate, with
         no variance, has the bootstrap alone, and refuses the others in
-        its own words."""
+        its own words, naming its own bootstrap."""
+        if canonical_bound_method(method, ("wald", "lr")) in ("wald", "lr"):
+            self._refuse_weighted_without_variance(name)
         if canonical_bound_method(method, ("wald",)) == "wald":
             return "wald"
         if canonical_bound_method(method, ("wald", "lr")) == "lr":
@@ -1860,6 +1867,8 @@ class NonParametric(
             check_option("dist", dist, ("z",))
             n_boot = check_n_boot(n_boot)
             undefined = outside | np.isnan(p)
+            if p.size == 0:
+                return np.empty((0, 2) if bound == "two-sided" else (0,))
             at = np.where(undefined, 0.5, p)
             fits = self._bootstrap_refits(
                 lambda fit: _refit_quantile(fit, at), n_boot, random_state
@@ -2363,21 +2372,24 @@ class NonParametric(
             fits = self._bootstrap_refits(
                 lambda fit: _refit_area(fit, t), n_boot, random_state
             )
-            if fits.failed:
+            fits.warn(likelihood=False, advice="treat the bounds as rough")
+            areas = fits.values.reshape(-1)
+            short = int(np.isnan(areas).sum())
+            if short:
                 # A resample whose data end before tau, with its estimate
                 # above 0 there, has no restricted mean to tau (as mean()
-                # refuses it): left out, by the engine's rule.
+                # refuses it): left out.
                 warnings.warn(
-                    f"{fits.failed} of the {n_boot} bootstrap resamples end "
+                    f"{short} of the {areas.size} bootstrap resamples end "
                     f"before tau = {t:g} with their estimate above 0, where "
                     "the restricted mean to tau is not estimable; they are "
                     "left out, so the bounds are from the other "
-                    f"{n_boot - fits.failed}, which reach tau. Use a "
-                    "smaller tau for bounds from every resample.",
+                    f"{areas.size - short}, which reach tau. A tau at which "
+                    "fewer units are still at risk leaves fewer out.",
                     UserWarning,
                     stacklevel=caller_stacklevel(),
                 )
-            draws = fits.values
+            draws = areas[~np.isnan(areas)]
             lower, upper = percentile_interval(draws, alpha_ci)
             se = float(np.std(draws, ddof=1)) if draws.size >= 2 else np.nan
             return {
