@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### The bootstrap of an offset warns, as a Uniform's (11 Dec 2026, #1716)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A bootstrap bound (`method='bootstrap'` or `'bca'`) of a fit with an estimated offset is kept, unclipped, and warns once, in the Uniform warning's terms: the case bootstrap is inconsistent at a threshold, whose estimate behaves as the sample's first failure (Bickel and Freedman, 1981, section 6), with the count of refits whose offset is beyond the data's first failure; it names `fixed={'gamma': value}` and `method='lr'` on a maximum-likelihood fit with a maximum (`_offset_warning`). #1714's advice (`how='MPS'` with `method='bootstrap'` where the likelihood is unbounded) is unchanged. | maintainer (via the coordinator, 11 Dec 2026: neither A, refusing, nor B, clipping; following the Uniform ruling, #1680, "keep it with a warning") | On the #1689 data an MPS fit's percentile bound on the offset is [9.60, 10.2], its upper end above the first failure, 10.01: 62 of 200 refits put the offset beyond it (a resample leaves the first failure out in about 37% of draws). A clip would be a clamp on an interval without textbook justification; a refusal would leave the unbounded MLE fit (#1689) no bound at all. | done |
+| A family whose theory has its offset likelihood unbounded for all data declares it (`_offset_unbounded`, the citation): the LogNormal's, along a path (Hill 1963). Its offset fit on the first failure (`_lr_unbounded_fit`) is refused as unbounded, citing it, whatever the halving probe with the other parameters held finds; the probe still decides for the other families (#1717's "not the maximum, refit" for a density 0 at its origin). | parent (11 Dec) | With `mu` and `sigma` held the probe can turn down (an offset 1 below the first failure, `mu` = `sigma` = 1, on the #1689 data), and the LogNormal got "not the maximum, refit", which is wrong for it: no maximum exists. | done |
 ### A panel hazard that runs to 0 (11 Dec 2026, #1710)
 
 | Decision | By | Reason | Status |

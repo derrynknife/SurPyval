@@ -389,6 +389,35 @@ UNIFORM_WARNING = (
 )
 
 
+def _offset_warning(model: Any, fits: Refits) -> str | None:
+    """What a bootstrap of a fit with an estimated offset warns (as a
+    Uniform's, the maintainer, 11 Dec 2026, #1716): the case bootstrap is
+    inconsistent at a threshold, whose estimate behaves as the sample's
+    first failure (Bickel and Freedman, 1981, section 6); with how many
+    refits put the offset beyond the data's first failure. ``None`` for a
+    model without an offset, or with it held fixed."""
+    if not getattr(model, "offset", False) or model._is_fixed_param("gamma"):
+        return None
+    first = model.bounds[model.param_map["gamma"]][1]
+    beyond = sum(
+        1
+        for fit in fits.fits
+        if first is not None and float(fit.model.gamma) > float(first)
+    )
+    return (
+        "The case bootstrap is inconsistent at an offset (Bickel and "
+        "Freedman, 1981, section 6): the offset's estimate behaves as the "
+        "sample's first failure, a resample leaves that failure out in "
+        "about 37% of draws, and "
+        f"{beyond} of the {len(fits.fits)} refits put the offset beyond "
+        f"the data's first failure ({float(first):.6g}), where no offset "
+        "is possible for these data; the bounds, the offset's above all, "
+        "may cover less than their level. Fix the offset with "
+        "fixed={'gamma': value}, or use method='lr' on a "
+        "maximum-likelihood fit that has a maximum."
+    )
+
+
 def _instead(weighted: bool) -> str:
     """What to use for a parameter the bootstrap has too few values of:
     the likelihood-ratio bound, which a weighted fit refuses (it is not
@@ -430,13 +459,17 @@ def _warn(
 ) -> None:
     """One warning about the refits: that the model itself has no finite
     maximum, so its refits gather about a meaningless estimate, or what
-    happened to them (:meth:`Refits.warn`); and, for a Uniform, that the
-    case bootstrap is inconsistent at its ends (:data:`UNIFORM_WARNING`).
+    happened to them (:meth:`Refits.warn`); and, for a Uniform or a fit
+    with an estimated offset, that the case bootstrap is inconsistent at
+    its ends (:data:`UNIFORM_WARNING`, :func:`_offset_warning`).
     """
     if model.dist.name == "Uniform":
         warnings.warn(
             UNIFORM_WARNING, UserWarning, stacklevel=caller_stacklevel()
         )
+    offset = _offset_warning(model, fits)
+    if offset is not None:
+        warnings.warn(offset, UserWarning, stacklevel=caller_stacklevel())
     if model.maximum == "no finite maximum":
         warnings.warn(
             "This model's likelihood has no finite maximum (as its fit "
