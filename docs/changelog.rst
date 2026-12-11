@@ -14,6 +14,15 @@ v0.33 (unreleased)
   time, and is left out there. A model without its data (``from_xrd``,
   ``from_dict``) refuses it, naming ``'wald'`` (#1637, D3).
 
+
+- The Wiener and gamma process models' ``param_cb`` and ``cb`` take
+  ``method="lr"`` (the profile likelihood of the increments the fit
+  maximised; ``sf``, ``ff`` and ``Hf`` bounded as the extreme of ``Hf``
+  over the likelihood-ratio region, Meeker and Escobar 1998, section
+  8.3), and ``"bootstrap"`` and ``"bca"`` (the path bootstrap: each
+  unit's path resampled whole, a path drawn twice being two units, and
+  the model refitted as it was fitted). A model built from its
+  parameters or restored offers the Wald bound alone (#1633).
 - ``DegradationModel.cb`` and ``life_parameter_covariance`` call their
   delta-method bound ``method="wald"``; ``"analytic"``, its old name, is
   deprecated (a ``FutureWarning`` that names ``"wald"``; the bound is the
@@ -890,6 +899,13 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A renewal model's likelihood (``GeneralizedRenewal``, ``ARA``) is nan
+  where a virtual age passes the largest double (a Kijima-II ``q`` of
+  ``exp(150)`` does in five failures), as its gradient already was. It
+  was read at an age of infinity, where a hazard falling with age is 0,
+  and seemed to rise there; a Kijima-II fit's 95% lower profile bound on
+  ``alpha``, 11.2462352, was not found (nan), its check a hair beyond
+  the crossing having met that point (#1733).
 - ``PanelCountRegression.param_cb(method="wald")`` and the panel-count
   ``mcf_cb(method="wald")`` refuse with the real reason (#1658): the
   coefficients are root-n normal (Wellner and Zhang 2007, Theorem 3.3) but
@@ -1162,6 +1178,12 @@ v0.33 (unreleased)
 
 **Documentation.**
 
+- A likelihood-ratio interval is the connected piece of the values the
+  test does not reject that holds the estimate, found by the first
+  crossing on each side, as R's ``profile`` and ``confint`` report it; a
+  profile with several minima can have values outside it that the test
+  does not reject (``profile_bounds`` and the ``param_cb`` ``"lr"``
+  descriptions; #1739).
 - Principle 13 and ``Copula.fit``'s docstring say what a ``"verified"``
   maximum checks: the scaled gradient per observation below
   ``OPTIMUM_GTOL = 1e-4`` in the check's scale, so the log-likelihood is
