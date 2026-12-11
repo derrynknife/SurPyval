@@ -725,6 +725,68 @@ _CURVE_LR_REFUSAL = {
 }
 
 
+#: Why the curve has no Wald bound, and what to use instead, by
+#: :meth:`CoxNPMLEModel._curve_wald_regime` (#1650). Every refusal names
+#: the bootstrap, the default.
+_CURVE_WALD_REFUSAL = {
+    "interval": (
+        "with interval- or left-censored rows there is none, as the NPMLE "
+        "baseline converges at the rate n^(1/3) and is not asymptotically "
+        "normal at a point (Huang 1996; Zeng, Mao and Lin 2016 give a "
+        "variance for the coefficients only)",
+        "method='bootstrap' (the default); param_cb(method='wald') for the "
+        "coefficients, or a parametric fit (e.g. WeibullPH) for Wald "
+        "bounds on the curves",
+    ),
+    "covariate": (
+        "with an estimated covariate and truncation the estimate of the "
+        "baseline is root-n normal (Rennert and Xie 2022, Theorem 2), but "
+        "no estimator of its variance is published (theirs, by the "
+        "bootstrap, is for the coefficients)",
+        "method='bootstrap' (the default); param_cb(method='wald') for the "
+        "coefficients, or a parametric fit (e.g. WeibullPH) for Wald "
+        "bounds on the curves",
+    ),
+    "censored": (
+        "with right-censored rows under right truncation, reversing time "
+        "makes the censoring left censoring, so the NPMLE has no closed "
+        "form and its variance is not given by Keiding and Gill (1990) or "
+        "Lagakos, Barraj and De Gruttola (1988), whose product-limit "
+        "theory is for exact times",
+        "method='bootstrap' (the default)",
+    ),
+    "covariate-untruncated": (
+        "with an estimated covariate this fit's likelihood (with masked "
+        "causes, or several causes) is not the partial likelihood, and no "
+        "variance of its baseline at a point is built",
+        "method='bootstrap' (the default); param_cb(method='wald') for the "
+        "coefficients",
+    ),
+    "censored-untruncated": (
+        "with right-censored rows and no truncation this fit is the "
+        "Kaplan-Meier estimate, whose Greenwood (Wald) bound is "
+        "KaplanMeier.fit(...).cb(); it is not built on this model",
+        "method='lr' (Thomas and Grunkemeier's interval, where offered) "
+        "or method='bootstrap' (the default)",
+    ),
+    "double": (
+        "with both left and right truncation (double truncation) the "
+        "NPMLE has no closed form (Efron and Petrosian 1999) and no "
+        "variance estimator of the curve at a point is built",
+        "method='bootstrap' (the default)",
+    ),
+    "causes": (
+        "with several causes the product-limit form of the NPMLE does not "
+        "hold",
+        "method='bootstrap' (the default)",
+    ),
+    "restored": (
+        "a model restored from a dict keeps no data rows for the variance",
+        "method='bootstrap' on the fitted model, or refit",
+    ),
+}
+
+
 def curve_lr_regime(rows: _Rows, single_curve: bool) -> str:
     """Which limit the likelihood ratio of the curve at a point has on
     these rows. ``"proved"``: every row exact or right censored and
@@ -801,6 +863,10 @@ class CoxNPMLEModel(
     >>> model.cif([4, 9], [0], "wear").round(4)
     array([0.3648, 0.5158])
     """
+
+    #: The name a refusal of a bound gives this model: the fitter that
+    #: returns it, ``CoxPH`` (#1693, #1650).
+    _bound_label = "CoxPH"
 
     #: How the model was fitted: ``"NPMLE"``, the full likelihood with
     #: non-parametric baselines (``CoxPH``'s partial-likelihood fits say
@@ -1652,6 +1718,101 @@ class CoxNPMLEModel(
         )
         return curve_lr_regime(rows, single_curve)
 
+    def _curve_wald_regime(self) -> str:
+        """Which rows have the Wald bound of the curve (#1650):
+        ``"keiding-gill"`` where every row is exact, with one cause, no
+        coefficient estimated and no left truncation, whatever the right
+        truncation, so that the NPMLE is the product-limit estimator of
+        the distribution in reversed time (Lynden-Bell 1971; Keiding and
+        Gill 1990, Section 3); else the key of the refusal in
+        :data:`_CURVE_WALD_REFUSAL`."""
+        rows = self._fit_data
+        if rows is None:
+            return "restored"
+        exact = rows.xl == rows.xr
+        if not np.all(exact | np.isinf(rows.xr)) or np.any(rows.cause < -1):
+            return "interval"
+        events = rows.xl[exact & (rows.cause >= 0)]
+        first = events.min() if events.size else np.inf
+        # (a left truncation time below every event time cannot bind: the
+        # NPMLE puts no mass there, so it truncates nothing)
+        left = bool(np.any(np.isfinite(rows.tl) & (rows.tl >= first)))
+        truncated = left or bool(np.isfinite(rows.tr).any())
+        covariate = np.isfinite(np.asarray(self.betas, dtype=float)).any()
+        if covariate:
+            return "covariate" if truncated else "covariate-untruncated"
+        if not np.all(exact):
+            return "censored" if truncated else "censored-untruncated"
+        if np.shape(self.betas)[0] != 1:
+            return "causes"
+        if left:
+            return "double"
+        return "keiding-gill"
+
+    def _keiding_gill(self, t: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        """The product-limit estimate in reversed time of the
+        distribution function at ``t`` and Greenwood's variance of its
+        log: with ``s_j`` the event times, ``d_j`` the events at each and
+        ``N_j = #{i : T_i <= s_j <= R_i}`` the units whose truncation
+        window covers it (Lynden-Bell 1971),
+        ``F(t) = prod_{s_j > t} (1 - d_j / N_j)`` and
+        ``var log F(t) = sum_{s_j > t} d_j / (N_j (N_j - d_j))``
+        (Keiding and Gill 1990, Section 3a and Theorem 5.1, by reversing
+        time, Section 3b; Lagakos, Barraj and De Gruttola 1988). Below
+        the first event time ``F`` is 0 (``N = d`` there: no mass lies
+        below the least observation) and its variance ``inf``."""
+        rows = self._fit_data
+        assert rows is not None
+        T, R, n = rows.xl, rows.tr, rows.n
+        s = np.unique(T)
+        d = np.array([n[T == u].sum() for u in s])
+        N = np.array([n[(T <= u) & (u <= R)].sum() for u in s])
+        with np.errstate(divide="ignore"):
+            log_step = np.log1p(-d / N)
+            green = d / (N * (N - d))
+        later = s[None, :] > np.ravel(t)[:, None]
+        log_F = np.where(later, log_step[None, :], 0.0).sum(axis=1)
+        var = np.where(later, green[None, :], 0.0).sum(axis=1)
+        return np.exp(log_F).reshape(np.shape(t)), var.reshape(np.shape(t))
+
+    def _cb_wald(
+        self, x: Any, Z: Any, on: str, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """``cb(method="wald")``: the delta-method interval of the
+        distribution function on the log-log scale of the reversed-time
+        survival ``F`` (as Kalbfleisch and Prentice's interval of a
+        survival curve, R's ``conf.type="log-log"``), from
+        :meth:`_keiding_gill`, mapped to ``on``. ``F`` of 0 (before the
+        first event) or 1 (from the last up to the last determined time)
+        is its own bound; where the curve is ``nan`` (past that time, or a
+        ``nan`` covariate) so is the bound."""
+        point = np.asarray(self.ff(x, Z), dtype=float)
+        t = np.broadcast_to(np.asarray(x, dtype=float), point.shape)
+        F, var = self._keiding_gill(t)
+        z = norm.isf(alpha_ci / 2 if bound == "two-sided" else alpha_ci)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            se = np.sqrt(var) / np.abs(np.log(F))
+            lo = F ** np.exp(z * se)
+            hi = F ** np.exp(-z * se)
+        edge = (F <= 0.0) | (F >= 1.0)
+        lo = np.where(edge, F, lo)
+        hi = np.where(edge, F, hi)
+        # (nan where the curve is: past its last determined time, or at a
+        # row with a nan covariate)
+        nan = np.isnan(t) | np.isnan(point)
+        lo = np.where(nan, np.nan, lo)
+        hi = np.where(nan, np.nan, hi)
+        if on == "sf":
+            lo, hi = 1.0 - hi, 1.0 - lo
+        elif on == "Hf":
+            with np.errstate(divide="ignore"):
+                lo, hi = -np.log1p(-lo), -np.log1p(-hi)
+        if bound == "two-sided":
+            out = np.stack([lo, hi], axis=-1)
+        else:
+            out = lo if bound == "lower" else hi
+        return out[()] if out.ndim == 0 else out
+
     def _curve_mask_any(self, t: float, cause: int | None) -> bool:
         """Whether some atom carries hazard of ``cause`` (every cause for
         ``None``) by ``t``."""
@@ -1683,13 +1844,37 @@ class CoxNPMLEModel(
         current-status data the plain bootstrap of it is known not to be
         consistent (Sen, Banerjee and Woodroofe 2010).
 
-        ``method="wald"`` is refused. With interval- or left-censored
-        rows there is no Wald variance of the curve: the NPMLE baseline
-        converges at the rate n^(1/3) and is not asymptotically normal at
-        a point (Huang 1996, for current-status data), and Zeng, Mao and
-        Lin (2016) give a variance for the coefficients only. With exact
-        and right-censored rows under right truncation one exists
-        (Keiding and Gill 1990) but is not built yet (#1650).
+        ``method="wald"`` (#1650) is offered where every row is exact,
+        with one cause, no coefficient estimated and no left truncation,
+        whatever the right truncation: there the NPMLE is the
+        product-limit estimator of the distribution in reversed time
+        (Lynden-Bell 1971), :math:`\hat F(t) = \prod_{s_j > t} (1 -
+        d_j / N_j)` with :math:`N_j = \#\{i : T_i \le s_j \le R_i\}`,
+        root-n normal with Greenwood's variance
+        :math:`\widehat{var} \log \hat F(t) = \sum_{s_j > t} d_j /
+        (N_j (N_j - d_j))` (Keiding and Gill 1990, Section 3a and Theorem
+        5.1, with time reversed as in Section 3b; Lagakos, Barraj and De
+        Gruttola 1988). The interval is the delta method's on the log-log
+        scale of :math:`\hat F` (R's ``conf.type="log-log"`` for the
+        reversed-time curve), mapped to ``on``; before the first event
+        time :math:`\hat F` is 0 and from the last up to the last
+        determined time 1, each its own bound, and where the curve is
+        ``nan`` so is the bound. A left truncation time below every event
+        time truncates nothing and is allowed.
+        (Keiding and Gill's "empty inner risk set", ``N_j = d_j`` within
+        the data, has no maximum, and ``fit`` refuses it.) Elsewhere it is
+        refused, naming the bootstrap:
+
+        - with interval- or left-censored rows the NPMLE baseline
+          converges at the rate n^(1/3) and is not asymptotically normal
+          at a point (Huang 1996), and Zeng, Mao and Lin (2016) give a
+          variance for the coefficients only;
+        - with an estimated covariate and truncation the baseline is root-n
+          normal (Rennert and Xie 2022, Theorem 2), but no estimator of its
+          variance is published;
+        - with right-censored rows under right truncation the censoring is
+          left censoring in reversed time and the NPMLE has no closed form;
+        - with left and right truncation together, or several causes.
         ``method="lr"``: the profile likelihood-ratio interval on the
         cumulative hazard at each time and covariate row,
         :math:`\{a : 2[\hat l - \sup\{l : \Lambda(t \mid z) = a\}]
@@ -1733,23 +1918,18 @@ class CoxNPMLEModel(
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         regime = self._curve_lr_regime()
+        wald_regime = self._curve_wald_regime()
+        offered: tuple[str, ...] = ("bootstrap",)
+        if regime == "proved":
+            offered += ("lr",)
+        if wald_regime == "keiding-gill":
+            offered += ("wald",)
         method = check_bound_method(
             self,
             "cb",
             method,
-            ("bootstrap", "lr") if regime == "proved" else ("bootstrap",),
-            wald=(
-                "with interval- or left-censored rows there is none, as "
-                "the NPMLE baseline converges at the rate n^(1/3) and is "
-                "not asymptotically normal at a point (Huang 1996; Zeng, "
-                "Mao and Lin 2016 give a variance for the coefficients "
-                "only); with exact and right-censored rows under right "
-                "truncation one exists (Keiding and Gill 1990) but is "
-                "not built yet",
-                "method='bootstrap' (the default); param_cb(method='wald') "
-                "for the coefficients, or a parametric fit (e.g. WeibullPH) "
-                "for Wald bounds on the curves",
-            ),
+            offered,
+            wald=_CURVE_WALD_REFUSAL.get(wald_regime),
             lr=_CURVE_LR_REFUSAL.get(regime),
         )
         on = {"R": "sf", "F": "ff"}.get(on, on)
@@ -1761,6 +1941,8 @@ class CoxNPMLEModel(
                 )
         if method == "lr":
             return self._cb_lr(x, Z, event, on, alpha_ci, bound)
+        if method == "wald":
+            return self._cb_wald(x, Z, on, alpha_ci, bound)
         models = self._bootstrap(n_boot, random_state)[1]
         draws = []
         for m in models:
