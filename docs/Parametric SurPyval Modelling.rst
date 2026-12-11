@@ -2801,11 +2801,26 @@ interval on ``lfp_p`` closes up to 1.
      to 0.960 at 95%.
 
    The percentile interval runs a point or more under its level at these
-   sizes, and more at 30 units: its error in coverage shrinks as
-   ``1 / sqrt(n)`` (Hall, 1992, section 3.5). Those outside the rule are
-   recorded as such in the studies, not corrected. ``method="bca"`` on the
-   same designs is measured by the studies' ``test_bca_coverage``. A
+   sizes, and more at 30 units: the error in coverage of each of its ends
+   shrinks as ``1 / sqrt(n)`` (first-order accurate; Hall, 1992, ch. 3;
+   Efron and Tibshirani, 1993, section 14.3). Those outside the rule are
+   recorded as such in the studies, not corrected. A
    ``Uniform``'s bootstrap is inconsistent at any size (above).
+
+   ``method="bca"`` on the same designs (``test_bca_coverage``,
+   ``n_boot=1000``, 200 data sets, at 90% and 95%), every cell inside the
+   calibration rule:
+
+   - Weibull: 0.879 / 0.929 with 30 units, 0.888 / 0.940 with 100 and
+     0.883 / 0.940 with 300.
+   - LogNormal: 0.868 / 0.931 with 30 units, 0.889 / 0.946 with 100 and
+     0.886 / 0.937 with 300.
+
+   With 30 units, where the percentile interval falls outside the rule,
+   ``method="bca"`` is the bootstrap to use: the error of each of its ends
+   shrinks as ``1 / n`` (second-order accurate; same references). It still
+   runs one to three points under its level at 30 units, and its
+   acceleration costs ``n`` more refits.
 
    The likelihood-ratio bounds (``method="lr"``) cost no refits and are the
    default choice where they are available. The bootstrap is the choice
