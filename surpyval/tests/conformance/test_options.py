@@ -1620,7 +1620,10 @@ def test_bounds_are_ordered_and_in_range(case, spec):
 
 
 @pytest.mark.parametrize(
-    "case, spec", _bound_params("cb_sides", where=lambda c, s: s.sides)
+    "case, spec",
+    _bound_params(
+        "cb_sides", where=lambda c, s: s.sides and not s.simultaneous
+    ),
 )
 def test_one_sided_is_an_end_of_two_sided(case, spec):
     for label, fname, event in _sweep(case, spec):
@@ -1635,6 +1638,42 @@ def test_one_sided_is_an_end_of_two_sided(case, spec):
                     atol=1e-12,
                     err_msg=f"{label}: {side} at {alpha} vs two-sided at "
                     f"{2 * alpha}",
+                )
+
+
+@pytest.mark.parametrize(
+    "case, spec",
+    _bound_params("cb_band_sides", where=lambda c, s: s.simultaneous),
+)
+def test_one_sided_band_lies_between_two_sided_bands(case, spec):
+    # P(sup |B| > c) is between P(sup B > c) and twice it, so the one-sided
+    # band at alpha lies inside the two-sided band at alpha and outside
+    # (or on) the two-sided band at 2 alpha. Near the latter it differs
+    # only by the chance of crossing both sides, which can be below the
+    # critical values' own accuracy (about 1e-8 of c). An end moves with c
+    # by its distance from the estimate over c: hence 1e-6 of that
+    # distance.
+    for label, fname, event in _sweep(case, spec):
+        p = estimate(case, spec, fname, event)
+        for alpha in ALPHAS:
+            wide = bounds(case, spec, "two-sided", alpha, fname, event)
+            narrow = bounds(case, spec, "two-sided", 2 * alpha, fname, event)
+            for k, side, sign in ((0, "lower", 1), (1, "upper", -1)):
+                one = bounds(case, spec, side, alpha, fname, event)
+                w, n = wide[..., k], narrow[..., k]
+                both = ~np.isnan(one) & ~np.isnan(w)
+                with np.errstate(invalid="ignore"):
+                    reach = np.nan_to_num(np.abs(one - p), posinf=0.0)
+                    tol = _tol(spec, one) + 1e-6 * reach
+                    out = (one == w) | (sign * (one - w) >= -tol)
+                    inn = (one == n) | (sign * (n - one) >= -tol)
+                assert out[both].all(), (
+                    f"{label} {side} at {alpha}: {one} outside the "
+                    f"two-sided band {w}"
+                )
+                assert inn[both].all(), (
+                    f"{label} {side} at {alpha}: {one} inside the "
+                    f"two-sided band at {2 * alpha}, {n}"
                 )
 
 

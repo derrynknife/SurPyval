@@ -334,7 +334,7 @@ def test_662_cox_frailty_param_cb_takes_method():
     np.testing.assert_array_equal(
         model.param_cb("coef_0", method="wald"), wald
     )
-    with pytest.raises(ValueError, match="Wald bounds only"):
+    with pytest.raises(ValueError, match="no likelihood-ratio bound"):
         model.param_cb("coef_0", method="lr")
     with pytest.raises(ValueError, match="method"):
         model.param_cb("coef_0", method="wold")

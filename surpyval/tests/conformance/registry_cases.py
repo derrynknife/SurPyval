@@ -5409,8 +5409,14 @@ def _nonparametric_bounds(case):
             out.append(
                 Bound(
                     "band",
+                    # -log of the plain band is not a band of H: refused.
+                    on=(
+                        _ON_SURVIVAL
+                        if bound_type == "log-log"
+                        else ("sf", "ff")
+                    ),
                     kwargs={"method": method, "bound_type": bound_type},
-                    sides=False,
+                    simultaneous=True,
                     # Not a Wald interval: a whole path rarely stays inside
                     # a narrow strip, so the critical value does not go to
                     # 0 as alpha_ci -> 1 (0.27 at 1 - 1e-6, Hall-Wellner
@@ -5454,8 +5460,9 @@ def _nonparametric_bounds(case):
         out.append(
             Bound(
                 "band",
+                on=_ON_SURVIVAL,
                 kwargs={"method": method, "bound_type": "arcsine"},
-                sides=False,
+                simultaneous=True,
                 wald=False,
                 nan_ok=True,
                 label=f"band[{method},arcsine]",
