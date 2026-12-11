@@ -430,3 +430,13 @@ def test_restored_models_say_to_refit(method):
     ):
         with pytest.raises(ValueError, match="refit the model to its data"):
             call()
+
+
+def test_a_joint_model_from_parameters_refuses_wald_parameter_bounds():
+    # No data and no covariance: the refusal says why (it raised
+    # AttributeError on _mle in this PR's first form)
+    model = _jf_truth()
+    with pytest.raises(ValueError, match="carry no data"):
+        model.param_cb("theta")
+    with pytest.raises(ValueError, match="carry no data"):
+        model.param_cb("alpha", method="wald", bound="lower")

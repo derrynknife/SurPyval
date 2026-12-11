@@ -2722,6 +2722,7 @@ class JointFrailtyModel(
         idx = names.index(name)
         method = self._bound_kind("param_cb", method)
         if method == "wald":
+            self._check_inference()
             if not self._estimated()[idx]:
                 value = float(self.params[idx])
                 return np.array(
