@@ -418,6 +418,7 @@ class BandsMixin:
         greenwood: npt.NDArray
         data: dict[str, Any]
         _band_n: float | None
+        _band_excluded: tuple[int, int] | None
 
         def _scale_name(self, method: str, bound_type: Any) -> Any: ...
 
@@ -495,6 +496,68 @@ class BandsMixin:
             return x_b, nonp._FIT_FUNCS[self.model](r_b, d_b)
 
         return Resampling(n_data, refit, multinomial=not weighted)
+
+    def _band_excluded_units(self) -> tuple[int, int] | None:
+        """The units of a Turnbull fit its Brownian-bridge bands do not
+        apply to: ``(interval- or left-censored, right-truncated)``,
+        counted (each row's ``n``) from the data or, restored without
+        them, as ``to_dict`` stored them; ``None`` where neither is
+        known."""
+        data = getattr(self, "data", None) or {}
+        if "c" in data:
+            c = np.asarray(data["c"])
+            n = np.asarray(data.get("n", np.ones(c.size)), dtype=float)
+            t = data.get("t")
+            right = (
+                np.zeros(c.size, bool)
+                if t is None
+                else np.isfinite(np.asarray(t, dtype=float)[:, 1])
+            )
+            return int(n[(c == -1) | (c == 2)].sum()), int(n[right].sum())
+        stored = getattr(self, "_band_excluded", None)
+        return None if stored is None else tuple(stored)
+
+    def _refuse_turnbull_band_on_interval_data(self) -> None:
+        """A ``ValueError`` if this Turnbull estimate's data have interval-
+        or left-censored units, or right-truncated ones, or cannot tell:
+        its Brownian-bridge bands are the Kaplan-Meier process's, and
+        there it is not the Kaplan-Meier estimate (#1682)."""
+        counts = self._band_excluded_units()
+        if counts is None:
+            raise ValueError(
+                "band() of a Turnbull estimate needs to know whether its "
+                "data have interval- or left-censored or right-truncated "
+                "units, where the band does not apply, and this model "
+                "cannot tell: it was restored without its data from a "
+                "dictionary written before those counts were stored. "
+                "Refit it and save it again, or restore it from "
+                "to_dict(with_data=True), or use cb(x), its pointwise "
+                "bounds."
+            )
+        interval, right = counts
+        if interval:
+            raise ValueError(
+                f"band() is not offered for a Turnbull estimate of data "
+                f"with interval- or left-censored units ({interval} "
+                f"unit{'s' if interval != 1 else ''}): the Hall-Wellner "
+                "and equal precision bands rest on the Kaplan-Meier "
+                "process's Brownian-bridge limit (Hall and Wellner, 1980; "
+                "Nair, 1984), and with such units the NPMLE converges at "
+                "n^(1/3) to a non-Gaussian limit (Groeneboom and Wellner, "
+                "1992). Use cb(x), its pointwise bounds."
+            )
+        if right:
+            raise ValueError(
+                f"band() is not offered for a Turnbull estimate of "
+                f"right-truncated data ({right} unit"
+                f"{'s' if right != 1 else ''} with a finite truncation "
+                "time 'tr'): the Hall-Wellner and equal precision bands "
+                "rest on the Kaplan-Meier process's Brownian-bridge limit "
+                "(Hall and Wellner, 1980; Nair, 1984), and with right "
+                "truncation the Turnbull estimate is not the Kaplan-Meier "
+                "(which refuses such data), and no such band is "
+                "established for it. Use cb(x), its pointwise bounds."
+            )
 
     def _bootstrap_band_critical_value(
         self,
@@ -718,9 +781,16 @@ class BandsMixin:
         values (:math:`a_L` from 0.02, :math:`a_U` to 0.98; their Table
         C.4 is the Hall-Wellner band's). Outside the band's range NaN is
         returned, whether or not the model has bounds (``set_support``).
-        The asymptotic theory for these bands is for right censored data;
-        for Turnbull models with interval censoring prefer
-        ``bootstrap_cb()``.
+        The theory of these bands is the Kaplan-Meier process's limit,
+        for exact and right-censored data. A Turnbull estimate of data
+        with interval- or left-censored units refuses them: there the
+        NPMLE converges at :math:`n^{1/3}` to a non-Gaussian limit
+        (Groeneboom and Wellner, 1992), and no Brownian-bridge band
+        applies; so does one of right-truncated data (``tr``), where it is
+        not the Kaplan-Meier estimate. Use its pointwise ``cb()``. On
+        exact and right-censored data, left truncated or not, a Turnbull
+        estimate with ``turnbull_estimator='Kaplan-Meier'`` is the
+        Kaplan-Meier estimate, and its bands are kept.
 
         The band is applied on the arcsine-square-root scale by default
         (Klein and Moeschberger's transformed bands; Borgan and Liestøl,
@@ -788,6 +858,11 @@ class BandsMixin:
         ------
 
         ValueError
+            On a Turnbull estimate whose data have interval- or
+            left-censored units, or right-truncated ones (``tr``), or one
+            restored without its data from a dictionary written before
+            those counts were stored, which cannot tell.
+        ValueError
             If ``on`` is not one of the values above, or is 'Hf' with
             ``bound_type='plain'``, or ``bound`` is not one of the values
             above.
@@ -837,6 +912,9 @@ class BandsMixin:
         Klein, J. P. and Moeschberger, M. L. (2003), "Survival
         Analysis", 2nd ed., Section 4.4 and Tables C.3 and C.4.
 
+        Groeneboom, P. and Wellner, J. A. (1992), "Information Bounds and
+        Nonparametric Maximum Likelihood Estimation", Birkhauser.
+
         Akritas, M. G. (1986), "Bootstrapping the Kaplan-Meier
         estimator", Journal of the American Statistical Association 81,
         1032-1038.
@@ -873,6 +951,8 @@ class BandsMixin:
         )
         if method == "equal-precision":
             method = "nair"
+        if method != "bootstrap" and self.model == "Turnbull":
+            self._refuse_turnbull_band_on_interval_data()
         if method != "bootstrap" and (
             n_boot is not None or random_state is not None
         ):
@@ -887,11 +967,13 @@ class BandsMixin:
                 raise ValueError(
                     "method='bootstrap' is not offered for a Turnbull "
                     "estimate: the bootstrap band's theory (Akritas, 1986) "
-                    "is for right-censored data. With interval- or "
+                    "is the Kaplan-Meier's. With interval- or "
                     "left-censored rows the NPMLE converges at n^(1/3) to "
                     "a non-Gaussian limit, where the plain bootstrap is "
                     "not consistent (Groeneboom and Wellner, 1992; "
-                    "Kosorok, 2008). Use cb(x), its pointwise bounds."
+                    "Kosorok, 2008). Use cb(x), its pointwise bounds, or, "
+                    "for exact and right-censored data, the bootstrap band "
+                    "of KaplanMeier.fit, the same estimate."
                 )
             n_boot = check_n_boot(1000 if n_boot is None else n_boot)
             self._check_resamplable()

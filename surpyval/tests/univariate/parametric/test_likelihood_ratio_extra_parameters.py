@@ -764,3 +764,123 @@ def test_a_bound_whose_level_excludes_the_fit_is_nan_with_a_warning():
             "gamma", alpha_ci=0.4, bound="upper", method="lr"
         )[-1]
     assert np.isnan(bound)
+
+
+# ---------------------------------------------------------------------------
+# An offset fit on the first failure, its likelihood unbounded there (#1689)
+# ---------------------------------------------------------------------------
+#: Ten failures whose spread puts a shape below 1 (Weibull 0.08): with an
+#: offset the likelihood grows without bound as it approaches 10.01
+_UNBOUNDED_X = 10 + np.array([0.01, 0.05, 0.2, 0.4, 1.0, 2.5, 6, 15, 40, 90.0])
+
+
+def _offset_fit(family, x):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return getattr(sp, family).fit(x, offset=True)
+
+
+@pytest.mark.parametrize("family", ["Weibull", "Gamma", "LogNormal"])
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda m: m.param_cb("gamma", method="lr"),
+        lambda m: m.cb(20.0, method="lr"),
+        lambda m: m.quantile_cb(0.5, method="lr"),
+    ],
+    ids=["param_cb", "cb", "quantile_cb"],
+)
+def test_an_offset_fit_with_an_unbounded_likelihood_refuses_lr(family, call):
+    # The deviance falls without bound as the offset approaches the first
+    # failure (Weibull: 8.0 at 1e-8 below it, 1.3 at 1e-10, -5.5 at 1e-12;
+    # the Gamma's fit is not finite): there is no maximum-likelihood
+    # estimate and no likelihood region (Smith 1985). The bounds were nan
+    # with warnings blaming a flat profile.
+    model = _offset_fit(family, _UNBOUNDED_X)
+    with pytest.raises(ValueError, match="how='MPS'") as info:
+        call(model)
+    assert "method='bootstrap'" in str(info.value)
+    assert "fixed={'gamma'" in str(info.value)
+
+
+@pytest.mark.parametrize("family", ["Weibull", "Gamma", "LogNormal"])
+def test_the_refusals_route_gives_a_bound(family):
+    # Maximum product of spacings has an estimate where the likelihood has
+    # none (Cheng and Amin 1983), and its bootstrap bounds the offset.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        mps = getattr(sp, family).fit(_UNBOUNDED_X, how="MPS", offset=True)
+        got = mps.param_cb("gamma", method="bootstrap")
+    assert np.all(np.isfinite(got)) and got[0] < mps.gamma
+
+
+def test_the_unbounded_offset_is_detected_from_the_deviance_at_half_the_gap():
+    # The deviance with the offset moved half its gap to the first
+    # failure, the rest held, is below 0: the likelihood still rises
+    # towards the edge, where the base density at its origin is infinite.
+    model = _offset_fit("Weibull", _UNBOUNDED_X)
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        ExtendedLikelihoodRatio,
+    )
+
+    searches = ExtendedLikelihoodRatio(model)
+    j = searches._gamma_idx
+    theta = np.asarray(searches.params, dtype=float)
+    half = theta.copy()
+    half[j] = theta[j] + 0.5 * (_UNBOUNDED_X.min() - theta[j])
+    nll_hat = searches._lr_raw_neg_ll(theta)
+    assert 2.0 * (searches._lr_raw_neg_ll(half) - nll_hat) < 0.0
+    assert searches._lr_unbounded_fit()
+    # A finite likelihood on the edge (the Exponential's density at its
+    # origin is the rate) is a genuine maximum there; and a shape above 1
+    # has its maximum inside
+    exponential = ExtendedLikelihoodRatio(
+        _offset_fit("Exponential", _UNBOUNDED_X)
+    )
+    assert not exponential._lr_unbounded_fit()
+    x, c, n = _small_offset_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        inside = sp.Weibull.fit(x, c=c, n=n, offset=True)
+    assert not ExtendedLikelihoodRatio(inside)._lr_unbounded_fit()
+
+
+def test_an_offset_fit_with_a_bounded_likelihood_keeps_its_lr_bounds():
+    # The Exponential's maximum on the first failure, and the #1417 fits'
+    # inside it, are bounded as before.
+    exponential = _offset_fit("Exponential", _UNBOUNDED_X)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = exponential.param_cb("gamma", method="lr")
+    assert got[1] == pytest.approx(10.01) and got[0] < 10.0
+    x, c, n = _small_offset_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Weibull.fit(x, c=c, n=n, offset=True)
+        got = model.param_cb("gamma", method="lr")
+    assert got[1] == pytest.approx(7.411)
+
+
+def test_an_offset_fit_short_of_an_interior_maximum_is_told_to_refit():
+    # A Weibull shape above 1 has density 0 at its origin: an offset fit
+    # whose likelihood rises towards the first failure, and turns down
+    # before it, is short of a maximum inside, not unbounded (Smith 1985
+    # does not apply). Moved 3 below the fit's offset, the rest held.
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        ExtendedLikelihoodRatio,
+    )
+
+    y = 5 + np.array([2.1, 3.0, 3.6, 4.1, 4.5, 5.0, 5.4, 5.9, 6.5, 7.4])
+    model = _offset_fit("Weibull", y)
+    assert model.params[1] > 1
+    searches = ExtendedLikelihoodRatio(model)
+    searches.params = np.array(searches.params, dtype=float)
+    searches.params[searches._gamma_idx] = model.gamma - 3.0
+    assert searches._lr_unbounded_fit()
+    assert not searches._lr_rises_to_edge(searches.params)
+    with pytest.raises(ValueError, match="not the maximum") as info:
+        searches._refuse_unbounded_fit()
+    assert "Refit" in str(info.value) and "Smith" not in str(info.value)
+    # The unbounded fits keep the unbounded message
+    with pytest.raises(ValueError, match="unbounded"):
+        _offset_fit("LogNormal", _UNBOUNDED_X).param_cb("gamma", method="lr")
