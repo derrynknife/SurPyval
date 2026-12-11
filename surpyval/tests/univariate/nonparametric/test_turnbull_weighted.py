@@ -215,7 +215,7 @@ def test_bounds_on_the_variance_refuse_and_name_the_bootstrap():
 def test_the_other_weighted_estimates_still_refuse_bootstrap_cb():
     data = weighted_reference_data()
     km = sp.KaplanMeier.fit(data["x"], data["c"], w=data["w"])
-    with pytest.raises(WeightedRefusal, match="cb\\(\\)"):
+    with pytest.raises(WeightedRefusal, match="method=.wald."):
         km.cb([2.0], method="bootstrap", random_state=1)
 
 
