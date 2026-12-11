@@ -545,22 +545,24 @@ v0.33 (unreleased)
 **Changed.**
 
 - A parametric distribution's or regression's bootstrap ``param_cb``
-  reads a refit whose likelihood has no finite maximum as the Cox
-  bootstraps do since #1683. A covariate coefficient its fit found
-  running off (separation) enters at the infinity on the side of its
-  sign (Albert and Anderson 1984; Heinze and Schemper 2001), where it
-  entered at the search's stop value: **the bounds change**, a
-  ``WeibullPH`` coefficient whose group lost its failures in a resample
-  has an open end. Any other parameter its fit found running off (a
-  distribution's shape or scale, a regression baseline's, a life
-  model's) has no value in that refit, as no source defines its limit on
-  a run-off: it is left out of that parameter's bound alone, counted in
-  the one warning (which says to use ``method='lr'`` or fix the
-  parameter; ``method='wald'`` for a weighted fit), and past half the
-  refits the bound is refused. A Beta4 end on an observation and an
-  offset run onto the first failure are not run-offs and are kept. The functions
-  (``cb`` and the rest) stay of each refit as returned, and the public
-  ``bootstrap()`` keeps each refit's own estimates (#1684).
+  reads a refit whose likelihood has no finite maximum by what ran off,
+  as its fit's own run-off test names it. Where only covariate
+  coefficients ran off (separation), each enters at the infinity on the
+  side of its sign, as the Cox bootstraps' do since #1683 (Albert and
+  Anderson 1984; Heinze and Schemper 2001), and the other parameters at
+  their refit values; they had the search's stop value: **the bounds
+  change**, a ``WeibullPH`` coefficient whose group lost its failures in
+  a resample has an open end. Where any other parameter ran off (a
+  distribution's shape or scale, an offset, a regression baseline's, a
+  life model's, a distributional fit's shape coefficients), no source
+  defines the limit, and the refit has no value of any parameter: it is
+  left out of each parameter's bound, counted in the one warning (which
+  says to use ``method='lr'``, or ``method='wald'`` for a weighted fit,
+  or to fix the parameter), and past half the refits a bound is refused.
+  A Beta4 end on an observation and an offset run onto the first failure
+  are not run-offs. The functions (``cb`` and the rest) stay of each
+  refit as returned, and the public ``bootstrap()`` keeps each refit's
+  own estimates (#1684).
 - A renewal model's ``param_cb(method="wald")`` on a restoration
   parameter fitted on the edge of its range (a ``q`` of 0, a ``rho`` of
   0 or 1) is ``nan`` with a warning naming ``method="lr"``. It used to

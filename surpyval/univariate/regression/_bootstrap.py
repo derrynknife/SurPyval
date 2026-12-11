@@ -208,12 +208,14 @@ def resampling(model: Any) -> Resampling:
 def _at_limits(fit: Any) -> npt.NDArray:
     """``fit``'s parameters (``_eval_params``) with each one its search
     found running off (``fit._runaway``, the verdict that makes its
-    ``maximum`` "no finite maximum") as its fit recorded it: a covariate
-    coefficient at the infinity on the side of its sign, its estimate
-    under separation (Albert & Anderson 1984; ``surpyval._bootstrap
-    .at_limit``, #1683), any other ``nan``, a refit with no value of it
-    (#1684), not the point the search stopped at, which depends on the
-    search's tolerance. The others keep their values."""
+    ``maximum`` "no finite maximum") as its fit recorded it
+    (``verdict_limits``): under separation, a run-off of covariate
+    coefficients alone, each at the infinity on the side of its sign
+    (Albert & Anderson 1984; ``surpyval._bootstrap.at_limit``, #1683),
+    the others keeping their values; where any other parameter runs off,
+    every parameter ``nan``, a refit with no value of any (#1684). Not
+    the point the search stopped at, which depends on the search's
+    tolerance."""
     params = np.array(fit._eval_params(), dtype=float)
     for i, limit in (getattr(fit, "_runaway", None) or {}).items():
         params[i] = limit

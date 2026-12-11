@@ -174,10 +174,11 @@ def _at_limits(refit: Any, point: tuple) -> tuple:
     """``point``, ``refit``'s :func:`_point`, with each parameter its fit
     found running off (Newton's test along its profile, the one that
     makes its ``maximum`` "no finite maximum"; ``refit._runaway``) as
-    ``nan``: no source defines a distribution parameter's limit on a
-    run-off, so that refit has no value of it, rather than the point its
-    search stopped at, which depends on the search's tolerance (#1684).
-    The others keep their values."""
+    ``nan``: where its fit found any parameter running off, every one
+    (a distribution's parameter is not a covariate coefficient, and no
+    source defines the limit of a run-off along it), so that refit has no
+    value of any, rather than the point its search stopped at, which
+    depends on the search's tolerance (#1684)."""
     limits = getattr(refit, "_runaway", None) or {}
     if not limits:
         return point
@@ -680,8 +681,8 @@ def param_cb_bootstrap(
     fits = refits(model, n_boot, random_state)
     draws = fits.values.reshape(len(fits.fits), len(_point(model)))
     draws = draws[:, idx][:, None]
-    # A refit whose run-off does not move this parameter has no value of
-    # it: left out of its bound alone, counted, and refused past half
+    # A refit with no value of this parameter (its fit ran off, #1684):
+    # left out of its bound alone, counted, and refused past half
     missing = int(np.sum(np.isnan(draws[:, 0])))
     weighted = bool(getattr(model, "weighted", False))
     refuse_missing(name, missing, draws.shape[0], weighted)

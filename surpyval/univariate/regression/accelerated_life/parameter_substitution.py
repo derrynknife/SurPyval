@@ -1068,7 +1068,10 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             # What ran off, for a bootstrap (#1684): a life model's
             # parameters are not covariate coefficients, so missing
             model._runaway = verdict_limits(
-                verdict, model.params, self.param_map, coefficients=False
+                verdict,
+                model.params,
+                self.param_map,
+                is_coefficient=lambda i: False,
             )
             # The exact observed information for the covariance, which
             # was a numerical Hessian.

@@ -2765,11 +2765,11 @@ Tibshirani, 1993, ch. 14; Davison and Hinkley, 1997, section 5.3), its
 acceleration from the jackknife (the model refitted without each unit in
 turn). Neither is chosen over the other by its coverage; both are offered. A
 refit with no finite maximum is kept, one that raises is left out, and one
-warning counts them. In ``param_cb``, a parameter that refit's fit found
-running off has no value in it (no source defines a distribution
-parameter's limit on a run-off): it is left out of that parameter's bound
-and counted, and past half the refits the bound is refused, saying to use
-``method="lr"`` (#1684).
+warning counts them. In ``param_cb``, a refit whose fit found a parameter
+running off has no value of any (no source defines the limit of a run-off
+along a distribution's parameters): it is left out of each parameter's
+bound and counted, and past half the refits the bound is refused, saying
+to use ``method="lr"`` (#1684).
 
 Both bound a limited-failure or zero-inflated model too, ``lfp_p`` and ``f0``
 included: each refit is of the same model, and a refit whose ``lfp_p``

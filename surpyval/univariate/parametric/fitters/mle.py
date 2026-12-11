@@ -1246,21 +1246,23 @@ def _runaway_limits(
     x: npt.NDArray,
     runaway: tuple[int, ...],
 ) -> dict:
-    """``{name: nan}`` of the parameters at ``runaway`` (positions in the
-    search vector ``x``): a distribution's parameter running off has no
-    value in this fit, as no source defines its limit on a run-off
-    (#1684; a regression coefficient's is #1683's, its sign's infinity).
-    One at an edge where the family's likelihood is unbounded at a data
-    point (a Beta4's end on an observation, ``_at_unbounded_edge``), or
-    an offset run onto the first failure, is not a run-off but a limit
-    the fit reaches, and is left out."""
+    """``{name: nan}`` of every parameter, where the search found any
+    running off at ``x`` (``runaway``, positions in the search vector):
+    a distribution's parameter is not a covariate coefficient, and no
+    source defines the limit of a run-off along it, so the fit has no
+    value of any parameter (#1684). One at an edge where the family's
+    likelihood is unbounded at a data point (a Beta4's end on an
+    observation, ``_at_unbounded_edge``), or an offset run onto the first
+    failure, is not a run-off but a limit the fit reaches: with only
+    those, nothing is marked."""
     if not runaway:
         return {}
     _, _, free, edge, corner = _space(model)
     with np.errstate(all="ignore"):
         at_data = set(edge(x)) | set(corner(x))
-    names = sorted(model.param_map, key=model.param_map.__getitem__)
-    return {names[free[k]]: float("nan") for k in runaway if k not in at_data}
+    if all(k in at_data for k in runaway):
+        return {}
+    return {name: float("nan") for name in model.param_map}
 
 
 def mle(model: "Parametric") -> Any:

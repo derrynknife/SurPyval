@@ -7,13 +7,13 @@ same way:
 
 * a refit that returns with ``maximum == "no finite maximum"`` is kept,
   so that it counts toward the end of the bounds it ran to (the rule
-  since #617). In ``param_cb``, a covariate coefficient its fit found
-  running off enters at the infinity on the side of its sign, not at the
-  point the search stopped (Albert & Anderson 1984; #1683 for the Cox
-  models, #1684 for the parametric and regression ones); any other
-  parameter it found running off has no value in that refit (no limit
-  is defined for it), is left out of that parameter's bound and counted,
-  and past half the refits the bound refuses;
+  since #617). In ``param_cb``, where only covariate coefficients ran
+  off (separation), each enters at the infinity on the side of its sign,
+  not at the point the search stopped, and the others at their values
+  (Albert & Anderson 1984; #1683 for the Cox models, #1684 for the
+  parametric and regression ones); where any other parameter ran off,
+  the refit has no value of any (no limit is defined), is left out of
+  each bound and counted, and past half the refits a bound refuses;
 * a resample the fit refuses because its likelihood has no maximum at
   all (``NoFiniteMaximumError``) is left out, as it has no estimate;
 * both are counted, in one ``BootstrapRefitWarning`` that says how many
@@ -299,12 +299,12 @@ def test_a_distribution_parameter_running_off_has_no_value():
         assert all(np.isnan(v) for v in model._runaway.values())
         with pytest.raises(ValueError, match="method='lr'"):
             model.param_cb("mu", method="bootstrap", n_boot=40, random_state=0)
-        # The ExpoWeibull whose profile rises with beta without end (#584)
+        # The ExpoWeibull whose profile rises with beta without end
+        # (#584): mu, which moves with it, is missing too
         x = np.random.default_rng(5).weibull(2, 50) * 100
         expo = sp.ExpoWeibull.fit(x)
-        assert set(expo._runaway) == {"beta"} and np.isnan(
-            expo._runaway["beta"]
-        )
+        assert set(expo._runaway) == {"alpha", "beta", "mu"}
+        assert all(np.isnan(v) for v in expo._runaway.values())
         # A fit with a maximum records none
         assert sp.Weibull.fit(x)._runaway == {}
 
@@ -340,29 +340,27 @@ def _verdict(model):
     }
 
 
-def test_refits_starting_out_on_the_ray_all_enter_at_its_limit():
-    # The model itself has no finite maximum, so each refit starts far out
-    # along the run-off. Every resample also has no Z = 0 failures: all 40
-    # refits run off, and each coefficient enters at +inf, its sign's
-    # infinity (#1683's rule), wherever it started; the baseline's alpha,
-    # also running off, has no value in them.
+def test_a_run_off_beyond_the_coefficients_leaves_the_refit_no_values():
+    # No failures in the Z = 0 group: the baseline at Z = 0 runs off with
+    # the coefficient, so the run-off is not separation alone, and no
+    # source defines its limit: the fit has no value of any parameter.
+    # The model itself, and each of its 40 refits (every resample has no
+    # Z = 0 failures), started out on the ray: all are missing, and each
+    # bootstrap bound refuses, saying what to use.
     t, Z, c = _separated()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = sp.WeibullPH.fit(t, Z, c=c)
-        assert _verdict(model) == {2: np.inf, 0: "nan"}
-        lo, hi = model.param_cb(
-            "coef_0", method="bootstrap", n_boot=40, random_state=0
-        )
-        with pytest.raises(ValueError, match="method='lr'"):
-            model.param_cb(
-                "alpha", method="bootstrap", n_boot=40, random_state=0
-            )
+        assert _verdict(model) == {0: "nan", 1: "nan", 2: "nan"}
+        for name in ("coef_0", "alpha"):
+            with pytest.raises(ValueError, match="method='lr'"):
+                model.param_cb(
+                    name, method="bootstrap", n_boot=40, random_state=0
+                )
     fits = model._bootstrap_refits[(40, 0)]
     runoff = [f for f in fits.draws.fits if f.maximum == "no finite maximum"]
     assert len(runoff) == 40
-    assert all(f.limits[2] == np.inf for f in runoff)
-    assert lo == hi == np.inf
+    assert all(np.isnan(f.limits).all() for f in runoff)
 
 
 def test_the_verdict_does_not_depend_on_units_or_the_start():
@@ -385,7 +383,7 @@ def test_the_verdict_does_not_depend_on_units_or_the_start():
         x = np.random.default_rng(5).weibull(2, 50) * 100
         expo = sp.ExpoWeibull.fit(x)
         far = sp.ExpoWeibull.fit(x, init=[147.7, 1e8, 3e-6])
-    assert set(far._runaway) == set(expo._runaway) == {"beta"}
+    assert set(far._runaway) == set(expo._runaway) == {"alpha", "beta", "mu"}
 
 
 def test_a_life_model_parameter_running_off_is_missing_and_counted():
@@ -422,10 +420,12 @@ def test_a_life_model_parameter_running_off_is_missing_and_counted():
     assert np.isfinite([lo, hi]).all()
 
 
-def test_distributional_coefficients_take_their_sign_and_the_baseline_none():
-    # The Z = 1 group fails all at one time: its Weibull runs to a step.
-    # The named coefficients take their sign's infinity; a baseline
-    # parameter named with them has no value.
+def test_a_coefficient_riding_a_shape_run_off_is_missing():
+    # The Z = 1 group fails all at one time: its Weibull runs to a step,
+    # its shape's coefficient beta_coef_0 to inf. A coefficient on the
+    # shape is not a covariate coefficient of separation, so the run-off
+    # has no defined limit: alpha_coef_0, which rides it, is missing, not
+    # -inf, and so is every other parameter.
     rng = np.random.default_rng(4)
     Z = np.repeat([0.0, 1.0], 20)
     t = 10 * rng.weibull(1.5, 40)
@@ -434,12 +434,8 @@ def test_distributional_coefficients_take_their_sign_and_the_baseline_none():
         warnings.simplefilter("ignore")
         model = sp.WeibullDistributional.fit(t, Z[:, None])
     assert model.maximum == "no finite maximum"
-    k = model.k_dist
-    for i, limit in model._runaway.items():
-        if i >= k:
-            assert limit == np.copysign(np.inf, model.params[i])
-        else:
-            assert np.isnan(limit)
+    assert len(model._runaway) == len(model.params)
+    assert all(np.isnan(v) for v in model._runaway.values())
 
 
 def test_a_bound_with_most_refits_missing_a_parameter_refuses(monkeypatch):
@@ -675,13 +671,15 @@ def test_a_weighted_fit_is_told_to_use_its_wald_bound():
 
 def test_an_offset_run_down_is_missing_and_one_on_the_first_failure_kept():
     # An offset LogNormal on symmetric data runs its offset down without
-    # end: missing. A Weibull offset whose profile rises to the first
-    # failure (#487) stops there, a limit the fit reaches: not marked.
+    # end: every parameter missing. A Weibull offset whose profile rises
+    # to the first failure (#487) stops there, a limit the fit reaches:
+    # not marked.
     rng = np.random.default_rng(0)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         down = sp.LogNormal.fit(rng.normal(100, 5, 60), offset=True)
         corner = sp.Weibull.fit([55, 60, 70, 80, 95, 120, 140], offset=True)
     assert down.maximum == "no finite maximum"
-    assert set(down._runaway) == {"gamma"} and np.isnan(down._runaway["gamma"])
+    assert set(down._runaway) == {"gamma", "mu", "sigma"}
+    assert all(np.isnan(v) for v in down._runaway.values())
     assert corner._runaway == {}

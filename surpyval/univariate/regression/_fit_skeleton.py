@@ -1595,41 +1595,53 @@ def verdict_limits(
     params: npt.ArrayLike,
     param_map: dict,
     names: "list[str] | None" = None,
-    coefficients: bool = True,
+    is_coefficient: "Callable[[int], bool] | None" = None,
 ) -> "dict[int, float]":
-    """``{index: limit}`` of the parameters ``verdict`` found running off
-    (#1684), by their index in the model's ``params`` (the baseline's, in
-    ``param_map``'s order, then the coefficients). A covariate
-    coefficient's limit is the infinity on the side of its sign
-    (``surpyval._bootstrap.at_limit``, #1683: separation, Albert &
-    Anderson 1984; Heinze & Schemper 2001), which does not depend on the
-    covariate's units; ``nan`` at exactly 0. Every other parameter (the
-    baseline's; a life model's, ``coefficients=False``) is ``nan``: no
-    source defines its limit on a run-off, so that refit has no value of
-    it. A run-off named rather than numbered (the distributional fit's)
-    is found in the model's parameter ``names``. Empty unless the verdict
-    is "no finite maximum"."""
+    """``{index: limit}`` of a refit's parameters where ``verdict`` found
+    a run-off (#1684), by their index in the model's ``params`` (the
+    baseline's, in ``param_map``'s order, then the coefficients).
+
+    Where every parameter it names is a covariate coefficient (by
+    default those after the baseline's; ``is_coefficient(index)`` where
+    given), the run-off is separation: each named coefficient's limit is
+    the infinity on the side of its sign (``surpyval._bootstrap
+    .at_limit``, #1683; Albert & Anderson 1984; Heinze & Schemper 2001),
+    which does not depend on the covariate's units (``nan`` at exactly
+    0), and the others keep their values, the limiting model's estimate.
+    Where it names any other parameter (a baseline's shape or scale, a
+    life model's), no source defines the limit of the run-off, so the
+    refit has no value of any parameter: every one is ``nan``. A run-off
+    named rather than numbered (the distributional fit's) is found in the
+    model's parameter ``names``. Empty unless the verdict is "no finite
+    maximum"."""
     if not verdict.no_maximum:
         return {}
     k_dist = len(param_map)
     names = list(names or ())
     values = np.asarray(params, dtype=float)
-    out: "dict[int, float]" = {}
+    named = []
     for j in list(verdict.runaway) + list(verdict.baseline):
         if isinstance(j, str):
             if j in param_map:
-                i = int(param_map[j])
+                named.append(int(param_map[j]))
             elif j in names:
-                i = names.index(j)
-            else:
-                continue
+                named.append(names.index(j))
         else:
-            i = k_dist + int(j)
-        coefficient = coefficients and i >= k_dist
+            named.append(k_dist + int(j))
+    if not named:
+        return {}
+
+    def coefficient(i: int) -> bool:
+        return is_coefficient(i) if is_coefficient else i >= k_dist
+
+    if not all(coefficient(i) for i in named):
+        return {i: float("nan") for i in range(values.size)}
+    out: "dict[int, float]" = {}
+    for i in named:
         value = float(values[i]) if i < values.size else float("nan")
         out[i] = (
             float(np.copysign(np.inf, value))
-            if coefficient and np.isfinite(value) and value != 0
+            if np.isfinite(value) and value != 0
             else float("nan")
         )
     return out

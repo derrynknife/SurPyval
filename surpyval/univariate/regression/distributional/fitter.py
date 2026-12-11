@@ -734,11 +734,18 @@ class DistributionalFitter(
         )
         model.maximum = verdict.maximum
         # What ran off, at its limit, for a bootstrap (#1684)
+        # A covariate coefficient is one on the distribution's first
+        # parameter (its scale or location, where the other regressions
+        # put theirs); a coefficient on another (a shape) runs off with it
+        first = f"{self.parameter_names[0]}_"
+        k_dist = len(self.parameter_names)
         model._runaway = verdict_limits(
             verdict,
             model.params,
             {name: k for k, name in enumerate(self.parameter_names)},
             list(model.parameter_names),
+            is_coefficient=lambda i: i >= k_dist
+            and str(model.parameter_names[i]).startswith(first),
         )
 
         if not verdict.no_maximum and verdict.derivatives is not None:

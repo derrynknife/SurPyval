@@ -613,16 +613,17 @@ class InferenceMixin:
           and for skewness (the acceleration, from the jackknife on the
           same units).
 
-          A refit whose likelihood has no finite maximum is kept. A
-          covariate coefficient its fit found running off (separation)
-          enters at the infinity on the side of its sign, its estimate
-          there (Albert & Anderson 1984; as the Cox bootstraps, #1683);
-          any other parameter its fit found running off (the baseline's,
-          a life model's) has no value in it, as no source defines its
-          limit: it is left out of that parameter's bound and counted in
-          the refits' warning, and past half the refits the bound is
-          refused (#1684). A parameter held at fit time has its value
-          as its interval.
+          A refit whose likelihood has no finite maximum is kept. Where
+          only covariate coefficients run off (separation), each enters
+          at the infinity on the side of its sign, its estimate there,
+          and the others at their refit values (Albert & Anderson 1984;
+          as the Cox bootstraps, #1683). Where any other parameter runs
+          off (the baseline's, a life model's, a distributional fit's
+          shape coefficients), no source defines the limit, and the
+          refit has no value of any parameter: it is left out of each
+          parameter's bound and counted in the refits' warning, and past
+          half the refits a bound is refused (#1684). A parameter held
+          at fit time has its value as its interval.
           Both need the data.
 
         Parameters
