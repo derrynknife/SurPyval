@@ -297,8 +297,9 @@ def test_a_level_stretch_that_turns_up_is_crossed():
 def test_a_last_point_on_the_edge_is_the_edge():
     # The walk's last point below crit is the end of the coordinate
     # itself, where the deviance solved off the path is above crit (a
-    # Gamma[offset]'s offset at its first failure): there is no distance
-    # left to solve the crossing in, and the side is the edge, unsettled.
+    # Gamma[offset]'s offset at its first failure): a search can only
+    # overstate a profile deviance, so the walk's reading below crit
+    # stands, and the side is the edge, settled (no warning).
     coord = _LRCoord(0.0, None)
     w_end = coord.ends[1]
     with warnings.catch_warnings():
@@ -306,7 +307,7 @@ def test_a_last_point_on_the_edge_is_the_edge():
         got = engine.LikelihoodRatioSearches._lr_beyond_steps(
             coord, lambda w: 10.0, w_end, w_end, 1.0, 3.84, False
         )
-    assert got == (np.inf, False)
+    assert got == (np.inf, True)
 
 
 def test_a_known_edge_deviance_above_crit_is_crossed():

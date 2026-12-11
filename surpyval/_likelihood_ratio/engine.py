@@ -1091,9 +1091,16 @@ class LikelihoodRatioSearches:
             # flat for three steps that turns up later, the one shape the
             # walk misreads, ``_lr_walk``: a WeibullAH's 1e-10 lower bound
             # on its shape, flat at 16.2 from 0.5 to 0.05 and 51.5 at
-            # 0.001), and the crossing beyond the last point is solved;
-            # not solved, the side is open, with a warning.
-            value, settled = self._lr_beyond_steps(
+            # 0.001), and the crossing beyond the last point is solved.
+            # Not solved (the profile not solvable on the way out, or a
+            # root in noise), the levelling off stands, the edge with no
+            # warning: a search can only overstate a profile deviance, so
+            # an unconfirmed reading at the end is no evidence against the
+            # solved readings below crit (a Gamma offset model's offset a
+            # hair below the first failure, where the likelihood is
+            # unbounded: not solved 1e-7 below it, 4.8 at it, and 0.02 to
+            # 8 between, #1417). A side out of steps warns (below).
+            value, _ = self._lr_beyond_steps(
                 coord,
                 beyond(),
                 reached[0],
@@ -1103,11 +1110,6 @@ class LikelihoodRatioSearches:
                 False,
                 self._lr_edge_limit(idx, direction, nll_hat),
             )
-            if not settled:
-                self.__dict__.setdefault("_lr_open", {})[key] = (
-                    float(coord.from_u(reached[0])),
-                    reached[1],
-                )
         elif self._lr_limit_inside(idx, crit, direction, nll_hat):
             # The walk lost the profile along the valley to a limit of the
             # family at the edge of this parameter's space, and that limit
@@ -1161,13 +1163,14 @@ class LikelihoodRatioSearches:
         of magnitude) and checked as the walk checks its roots
         (``_lr_steady``); below it,
         the edge. Otherwise (not solved there, or a crossing in noise) the
-        edge too, not settled: the caller marks the side open. Where the
-        family knows the deviance at the edge as a limit (``d_edge``,
-        ``_lr_edge_limit``), that is the deviance there: the likelihood
-        evaluated at the end of the coordinate has lost its digits (an
-        offset LogNormal's offset at -2.6e12 read round-off as a crossing
-        on the way to the Normal). Returns the side, as the parameter, and
-        whether it is settled."""
+        edge too, not settled: the caller marks the side open (a side out
+        of steps) or keeps the levelling off (a side that levelled off).
+        Where the family knows the deviance at the edge as a limit
+        (``d_edge``, ``_lr_edge_limit``), that is the deviance there: the
+        likelihood evaluated at the end of the coordinate has lost its
+        digits (an offset LogNormal's offset at -2.6e12 read round-off as
+        a crossing on the way to the Normal). Returns the side, as the
+        parameter, and whether it is settled."""
         edge = float(coord.edge(direction))
 
         def at(v: float) -> float:
@@ -1181,7 +1184,9 @@ class LikelihoodRatioSearches:
         if not (d_end >= crit and (infinite_above or np.isfinite(d_end))):
             return edge, bool(d_end < crit or not infinite_above)
         if w == w_end:
-            return edge, False
+            # The walk solved the end itself below crit; a search can only
+            # overstate a profile deviance, so the lower reading stands.
+            return edge, True
 
         def out(t: float) -> float:
             return w + direction * float(np.exp(t))
