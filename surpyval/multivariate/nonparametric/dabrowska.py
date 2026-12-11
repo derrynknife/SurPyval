@@ -51,7 +51,12 @@ import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
-from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    percentile_interval,
+)
 from surpyval.multivariate.nonparametric.lin_ying import (
     _LinYingGrid,
     check_common_censoring,
@@ -799,7 +804,8 @@ class BivariateNonParametric(SerialisableMixin):
                 return S if on == "sf" else 1 - S1 - S2 + S
 
             draws = self._bootstrap(grid, stat, n_boot, random_state)
-            out = np.quantile(draws, sides, axis=0).T
+            out = percentile_interval(draws, alpha_ci, bound, value)
+            out = out.reshape(len(flat), len(sides))
         if bound != "two-sided":
             out = out[:, 0]
             return out[0] if single else out.reshape(shape)
@@ -959,17 +965,22 @@ class BivariateNonParametric(SerialisableMixin):
         draws = self._bootstrap(
             grid, lambda e: self._tau(grid, e, a, b), n_boot, random_state
         )
-        draws = draws[np.isfinite(draws)]
-        if not len(draws):
-            return (
-                np.array([np.nan, np.nan])
-                if bound == "two-sided"
-                else float("nan")
+        undefined = int(np.sum(np.isnan(draws)))
+        if undefined:
+            warnings.warn(
+                f"In {undefined} of the {draws.size} bootstrap refits "
+                "Kendall's tau is undefined (the resample puts no mass, or "
+                "at most one unit's, in the region), so they are left out "
+                f"and the bounds are from the other {draws.size - undefined}. "
+                "Use a region the data fill (t1_max, t2_max), or more pairs.",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
             )
-        if bound == "two-sided":
-            return np.quantile(draws, [alpha_ci / 2, 1 - alpha_ci / 2])
-        q = alpha_ci if bound == "lower" else 1 - alpha_ci
-        return float(np.quantile(draws, q))
+        draws = draws[~np.isnan(draws)]
+        out = percentile_interval(
+            draws, alpha_ci, bound, self.kendall_tau(a, b)
+        )
+        return out if bound == "two-sided" else float(out)
 
     # ------------------------------------------------------------------
     # Plotting and saving
