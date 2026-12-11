@@ -490,7 +490,7 @@ Two corrections are available.
 * **Bootstrap.** Resample whole units with replacement, rerun the entire
   pipeline (path fits, pseudo failure times, life fit) on each resample, and
   take percentiles of the resulting curves. Slower, but it makes no
-  first-order approximation, so it is a useful check on the analytic bounds,
+  first-order approximation, so it is a useful check on the Wald bounds,
   especially with long extrapolations. It is not a cure for having few units,
   though: a percentile bootstrap of a dozen units resamples only a dozen
   pseudo failure times, and its band can then be too narrow in the tails (in a
