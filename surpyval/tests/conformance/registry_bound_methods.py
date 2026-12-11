@@ -25,10 +25,16 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "spearman_rho_cb": ("bootstrap",),
     },
     "CoxFrailtyModel": {
-        "param_cb": ("wald",),
+        "param_cb": ("wald", "bca"),
     },
     "CoxMixedEffectsModel": {
-        "param_cb": ("wald",),
+        "param_cb": ("wald", "bca"),
+    },
+    "FrailtyModel": {
+        "param_cb": ("bca",),
+    },
+    "ProportionalOddsModel": {
+        "param_cb": ("bca",),
     },
     "DistributionalRegressionModel": {
         "cb": ("lr", "bootstrap", "bca"),
@@ -81,12 +87,12 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "length_of_stay_cb": ("lr", "bootstrap"),
     },
     "ParametricPanelMultiState": {
-        "cb": ("lr",),
-        "length_of_stay_cb": ("lr",),
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
     },
     "ParametricPanelMultiStateRegression": {
-        "cb": ("lr",),
-        "length_of_stay_cb": ("lr",),
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
     },
     "ParametricRegressionModel": {
         "cb": ("lr", "bootstrap", "bca"),

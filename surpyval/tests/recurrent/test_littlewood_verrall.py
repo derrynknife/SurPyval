@@ -207,6 +207,85 @@ def test_alpha_bound_by_the_likelihood_ratio(gaps, fitted):
     assert fitted.param_cb("alpha", bound="upper") == np.inf
 
 
+def _held_profile(gaps, k, value):
+    """The greatest log-likelihood with parameter ``k`` of ``[alpha,
+    beta0, beta1]`` held at ``value``, ``psi`` kept positive at every
+    failure: a search of the test's own over the other two (the log of
+    alpha; the other beta), from several starts."""
+    n = len(gaps)
+
+    def neg(u, a_start):
+        theta = np.empty(3)
+        theta[k] = value
+        free = [j for j in range(3) if j != k]
+        theta[free] = [np.exp(u[0]), u[1]] if k != 0 else np.exp(u)
+        alpha, beta0, beta1 = theta
+        if min(beta0 + beta1, beta0 + beta1 * (n + 1)) <= 0:
+            return 1e300
+        v = -_direct(gaps, alpha, beta0, beta1)
+        return v if np.isfinite(v) else 1e300
+
+    best = np.inf
+    for a in (1.5, 3.0, 10.0, 100.0):
+        # psi near the mean gap's scale times (alpha - 1)
+        scale = max(a - 1.0, 0.5) * float(np.mean(gaps))
+        if k == 0:
+            starts = [np.log([scale / 2, scale / (2 * n)])]
+        elif k == 1:
+            starts = [[np.log(a), (scale - value) / n], [np.log(a), 0.0]]
+        else:
+            starts = [[np.log(a), scale / 2], [np.log(a), 1.0 - value]]
+        for start in starts:
+            res = minimize(
+                neg,
+                start,
+                args=(a,),
+                method="Nelder-Mead",
+                options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 8000},
+            )
+            best = min(best, res.fun)
+    return -best
+
+
+@pytest.mark.parametrize("name, k", [("beta0", 1), ("beta1", 2)])
+def test_beta_bounds_by_the_likelihood_ratio(gaps, fitted, name, k):
+    # #1634: beta0 and beta1 have the profile-likelihood interval too.
+    # At 50% each end is where the likelihood maximised over the other
+    # two with it held there, found by a search of the test's own, has
+    # dropped by half the chi-squared(1) quantile.
+    lower, upper = fitted.param_cb(name, alpha_ci=0.5, method="lr")
+    assert lower < fitted.params[k] < upper
+    drop = 0.5 * 0.454936423119572  # chi-squared(1) at 0.5
+    best = fitted.log_likelihood
+    for end in (lower, upper):
+        assert best - _held_profile(gaps, k, end) == pytest.approx(
+            drop, abs=1e-4
+        )
+    one = fitted.param_cb(name, alpha_ci=0.25, bound="upper", method="lr")
+    assert one == pytest.approx(upper, rel=1e-6)
+
+
+def test_beta_bounds_run_to_the_limit_of_no_scatter(gaps, fitted):
+    # At 95% the limit of no scatter (alpha growing without bound, psi
+    # growing with it) is inside: psi = alpha m(i), so beta0 and beta1
+    # run to infinity with the signs of the limit's mean line m0 + m1 i.
+    # Along that side the profile levels off at the limit's deviance.
+    ll, first, last = fitted._data.limit_fit()
+    deviance = 2 * (fitted.log_likelihood - ll)
+    assert deviance < 3.841458820694124
+    m = fitted._data.betas(first, last)
+    for name, k, slope in (("beta0", 1, m[0]), ("beta1", 2, m[1])):
+        bounds = fitted.param_cb(name, method="lr")
+        side = 1 if slope > 0 else 0
+        assert bounds[side] == np.sign(slope) * np.inf
+        assert np.isfinite(bounds[1 - side])
+        far = 2 * (
+            fitted.log_likelihood
+            - _held_profile(gaps, k, np.sign(slope) * 1e6)
+        )
+        assert far == pytest.approx(deviance, abs=1e-3)
+
+
 def test_wald_bounds_and_refusals(fitted):
     se = fitted.standard_errors()
     z = 1.959963984540054
@@ -221,10 +300,10 @@ def test_wald_bounds_and_refusals(fitted):
         rtol=1e-12,
     )
     assert fitted.covariance().shape == (3, 3)
-    with pytest.raises(ValueError, match="for alpha only"):
-        fitted.param_cb("beta0", method="lr")
-    with pytest.raises(ValueError, match="method"):
-        fitted.param_cb("alpha", method="bootstrap")
+    # One campaign is one series: no independent units to resample (D2)
+    for name in fitted.parameter_names:
+        with pytest.raises(ValueError, match="one series of failures"):
+            fitted.param_cb(name, method="bootstrap")
     with pytest.raises(ValueError, match="name"):
         fitted.param_cb("psi")
     given = LittlewoodVerrall.from_params(TRUTH, n=20)
@@ -329,3 +408,13 @@ def test_it_takes_part_in_compare_predictions(gaps):
         - (model.alpha + 1) * np.log(psi + result.gaps[k]),
         rel=1e-10,
     )
+
+
+@pytest.mark.parametrize("name", ["alpha", "beta0", "beta1"])
+def test_one_sided_lr_at_one_half_is_the_estimate(fitted, name):
+    # (#1698) The signed root of the deviance is 0 at the estimate alone: the
+    # one-sided bound at alpha_ci = 0.5 is the estimate.
+    k = fitted.parameter_names.index(name)
+    for bound in ("lower", "upper"):
+        got = fitted.param_cb(name, 0.5, bound, method="lr")
+        assert got == pytest.approx(fitted.params[k], rel=1e-6)

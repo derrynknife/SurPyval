@@ -651,7 +651,7 @@ class MixtureCureModel(DistributionalRegressionModel):
             use = (
                 "Refit the model to its data for the likelihood-ratio "
                 "(method='lr') or bootstrap bounds, which a model restored "
-                "from a dict cannot compute (#1693)"
+                "from a dict cannot compute"
             )
         raise ValueError(
             f"No Wald bounds for this {self.distribution.name} fit: {why}, "
