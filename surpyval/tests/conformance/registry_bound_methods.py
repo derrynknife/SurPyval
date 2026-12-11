@@ -39,12 +39,15 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "rmst_cb": ("lr", "bootstrap", "bca"),
     },
     "EquivalenceModel": {
-        "cb": ("wald",),
-        "cb_at_usage": ("wald",),
-        "param_cb": ("wald",),
+        "cb": ("wald", "bca"),
+        "cb_at_usage": ("wald", "bca"),
+        "param_cb": ("wald", "bca"),
+        "quantile_cb_at_usage": ("bca",),
     },
     "MixtureModel": {
-        "param_cb": ("wald",),
+        "cb": ("bca",),
+        "param_cb": ("wald", "bca"),
+        "quantile_cb": ("bca",),
     },
     "Parametric": {
         "cb": ("lr", "bootstrap", "bca"),
@@ -54,6 +57,10 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("lr", "bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
         "rmst_cb": ("lr", "bootstrap", "bca"),
+    },
+    "ParametricCompetingRisks": {
+        "cb": ("lr", "bootstrap"),
+        "rmtl": ("lr", "bootstrap"),
     },
     "ParametricRegressionModel": {
         "cb": ("lr", "bootstrap", "bca"),

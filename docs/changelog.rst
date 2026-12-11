@@ -25,11 +25,37 @@ v0.33 (unreleased)
   model has a Wald bound where the threshold is regular (Smith 1985): a
   Weibull, Gamma or LogLogistic with shape above 2, and a LogNormal;
   ``gamma -+ z se`` from the inverse observed information, an upper end
-  past the smallest observation reported as computed, with a warning.
+  past the offset's limit (the smallest failure) reported as computed,
+  with a warning.
   Elsewhere it refuses, saying why. The jackknife acceleration of the BCa
   bootstrap counts units, not distinct rows: a fit with fewer than three
   distinct rows but three or more units (the probability models' trials)
   had its acceleration set to 0.
+- ``MixtureModel``'s ``cb``, ``param_cb`` and ``quantile_cb`` take
+  ``method="lr"`` (the profile likelihood ratio, through the one front
+  door ``profile_bounds``), ``method="bootstrap"`` and ``method="bca"``
+  (the case bootstrap's percentile and BCa intervals, with ``n_boot`` and
+  ``random_state``); they were Wald only. Each refit's components are put
+  in the fit's order before its parameters or weights are read (label
+  switching; McLachlan and Peel 2000, §2.16). ``EquivalenceModel``'s
+  ``param_cb``, ``cb``, ``cb_at_usage`` and ``quantile_cb_at_usage`` (and
+  ``LifeAtUsage.cb`` / ``quantile_cb``) take the same three; its
+  likelihood-ratio bound, on ``k`` alone before, is on every parameter,
+  and the one on ``k`` moves onto ``profile_bounds`` with its values
+  unchanged (#1633).
+- ``ParametricCompetingRisks.cb`` takes ``method='lr'`` and
+  ``method='bootstrap'`` on a cause's cumulative incidence and on the
+  all-cause ``sf``, ``ff`` and ``Hf`` (they were Wald only), and
+  ``rmtl`` takes them too (#1635). The likelihood-ratio bound is the
+  profile-likelihood interval over every cause's parameters, through the
+  one front door ``profile_bounds``, and the bootstrap the percentile
+  interval of the model refitted to case resamples of the units. A
+  resample with no failure of some cause is kept at its limit (that
+  cause's cumulative incidence 0) and counted in the warning; the joint
+  fit's bootstrap of a cause's net functions used to leave it out, so
+  those bounds can change. A model built from parameters, restored with
+  ``from_dict`` or assembled with ``from_fitted`` (no rows to resample)
+  refuses what it cannot do, naming ``method='wald'``.
 - ``band`` of the non-parametric estimates takes ``bound='lower'`` or
   ``'upper'``, the one-sided Hall-Wellner and equal precision bands
   (Hall and Wellner, 1980), with the one-sided supremum's critical value
@@ -676,6 +702,17 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- Three bound refusals now say what the user called and why (#1657). A
+  parametric regression's refusal names its fitter (``WeibullPH.param_cb
+  has no exact bound``), not ``ParametricRegressionModel``, also after
+  pickling or ``to_dict``. A probability-plotting fit's ``param_cb``
+  refusal lists the methods the fit takes: ``'bootstrap'``, ``'bca'`` and,
+  where the pivotal bound applies (a plain, untruncated, exact or right
+  censored fit that keeps its data), ``'pivotal'``; it no longer lists
+  ``'wald'`` and ``'lr'``, which it refuses (``'lr'`` now with its own
+  reason). ``BivariateNonParametric.kendall_tau_cb(method='wald')``
+  says that no closed-form variance exists for Kendall's tau of the
+  Dabrowska estimate, and names the case bootstrap.
 - ``WeibullFrailty``'s 1e-10 likelihood-ratio upper bound on ``alpha``
   was 55.45: the region's own search stopped short of the profile's
   first crossing (the profile itself was solved correctly). It is now
