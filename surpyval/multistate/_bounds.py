@@ -1,0 +1,309 @@
+"""The likelihood-ratio and bootstrap bounds of the parametric multi-state
+models (:class:`~surpyval.multistate.ParametricMultiState` and its
+regression), on the engines every model shares.
+
+**Likelihood ratio.** The bound on a state occupation probability (or an
+expected length of stay) is the set of its values whose profile deviance
+over every transition's parameters is within the chi-squared critical
+value with one degree of freedom (Cox & Hinkley 1974 §9.3; Meeker &
+Escobar 1998 §8.3), through ``profile_bounds``. The likelihood is the
+model's: the product of one factor per transition where every move's
+time is known (Andersen, Borgan, Gill & Keiding 1993 §II.7 and §VI.2;
+Kalbfleisch & Lawless 1985 for states seen at visits), else the joint
+likelihood the model was fitted by. The search is on the logit of the
+probability (of the fraction of the time spent in the state), which keeps
+the bounds in range; the interval itself does not depend on the scale.
+
+**Bootstrap.** The percentile interval (Efron & Tibshirani 1993 ch. 13;
+Davison & Hinkley 1997 §5.2) over case-bootstrap refits, the unit being
+the subject: each drawn subject comes with every row it has (Davison &
+Hinkley 1997 §3.8, for clustered data), through ``surpyval._bootstrap``.
+Where every move's time is known, or lies in a window with its states
+known, a transition no drawn subject makes has its likelihood highest as
+its hazard runs to 0: the refit is the model without it (its limit), and
+is counted in the warning. With right-truncated units the chance of
+reaching the state depends on that hazard too, so it is not at 0 there:
+the resample is left out, and counted.
+"""
+
+from __future__ import annotations
+
+import copy
+from dataclasses import fields, replace
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval.univariate.competing_risks.parametric._bounds import (
+    no_data_error,
+    product_region,
+)
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+
+def rebuild(models: list, values: npt.NDArray) -> list:
+    """Each transition's model at its part of ``values`` (in the order of
+    the models' ``covariance_names``), by its own ``with_params``."""
+    out, start = [], 0
+    for m in models:
+        size = len(m.covariance_names)
+        out.append(m.with_params(values[start : start + size]))
+        start += size
+    return out
+
+
+def at_params(model: Any, values: npt.NDArray) -> Any:
+    """``model`` with every transition's parameters at ``values``: it
+    predicts (its cache of predictions emptied), and has no fit."""
+    out = copy.copy(model)
+    out.models = dict(
+        zip(model.transitions.transitions, rebuild(model._models(), values))
+    )
+    out._cache = {}
+    return out
+
+
+def likelihood_region(model: Any) -> Any:
+    """The model's likelihood over every transition's parameters, in the
+    order of ``covariance_names``, as a ``LikelihoodRegion``: the joint
+    likelihood of a fit to states seen at visits, interval-censored moves
+    or right-truncated units (``lik.neg_ll(models)``), else the sum of
+    the transitions' own (each transition's model, or its regression's
+    ``lr_search``)."""
+    from surpyval.multistate._joint import Packer, _bounds
+    from surpyval.univariate.parametric.parametric import Parametric
+    from surpyval.univariate.regression._likelihood_ratio import (
+        LikelihoodRegion,
+        lr_search,
+    )
+
+    names = list(model.covariance_names)
+    models = model._models()
+    try:
+        cov = model.covariance()
+    except (ValueError, np.linalg.LinAlgError):
+        cov = None
+    if getattr(model, "_panel", None) is not None:
+        lik = model._panel_likelihood()
+    else:
+        lik = model._interval_likelihood()
+    if lik is not None:
+        packer = Packer.of(models)
+        # (a parameter the fit held, such as an aliased coefficient, nan
+        # in the estimates, is held where its model holds it: 0)
+        est = np.where(np.isnan(packer.est), 0.0, packer.est)
+        held = set(np.flatnonzero(~packer.free).tolist())
+        bounds = [b for m in models for b in _bounds(m)]
+
+        def nll(theta: npt.NDArray) -> float:
+            return float(lik.neg_ll(rebuild(models, theta)))
+
+        return LikelihoodRegion(nll, est, names, bounds, held, cov)
+    from surpyval.univariate.competing_risks.parametric._bounds import (
+        _cause_neg_ll,
+        held_positions,
+    )
+
+    parts, starts = [], []
+    for pair, m in zip(model.transitions.transitions, models):
+        if isinstance(m, Parametric):
+            if getattr(m, "surv_data", None) is None:
+                raise no_data_error(
+                    "lr",
+                    f"the model of {pair!r} has none (a model restored "
+                    "with from_dict keeps no transition's data)",
+                    model,
+                    fix=f"Refit it with {type(model).__name__}.fit",
+                )
+            parts.append(
+                (
+                    _cause_neg_ll(m),
+                    len(m.covariance_names),
+                    list(m.parameter_bounds),
+                    held_positions(m),
+                )
+            )
+            starts.append(np.asarray(m._estimates(), dtype=float))
+            continue
+        try:
+            search = lr_search(m, reported=True)
+        except ValueError as err:
+            raise no_data_error(
+                "lr",
+                f"the model of {pair!r} has none (a model restored with "
+                "from_dict keeps no transition's data)",
+                model,
+                fix=f"Refit it with {type(model).__name__}.fit",
+            ) from err
+        parts.append(
+            (
+                search.neg_ll,
+                len(search.names),
+                list(search._bounds),
+                sorted(search._held_idx),
+            )
+        )
+        starts.append(np.asarray(search.params, dtype=float))
+    return product_region(names, np.concatenate(starts), parts, cov)
+
+
+def check_rows(model: Any) -> None:
+    """Refuse the bootstrap of a model it is not built for."""
+    if getattr(model, "_panel", None) is not None:
+        raise ValueError(
+            "method='bootstrap' is not built for a model fitted to states "
+            "seen at visits yet (its resampling of the subjects' visits is "
+            "#1635 part b2). Use method='wald' or method='lr'."
+        )
+    if getattr(model, "_fitters", None) is None:
+        raise no_data_error(
+            "bootstrap",
+            "this model does not hold how it was fitted (a model restored "
+            "with from_dict)",
+            model,
+            fix=f"Refit it with {type(model).__name__}.fit",
+        )
+
+
+class Refit:
+    """One bootstrap refit: the model fitted to the resample, at the
+    limit of the transitions no drawn subject made (left out of it), and
+    what its fit reached."""
+
+    def __init__(self, model: Any, maximum: str) -> None:
+        self.model = model
+        self.maximum = maximum
+
+
+def refit(model: Any, counts: npt.NDArray) -> Refit:
+    """``model`` fitted again to its rows with the counts ``counts`` (each
+    drawn subject's rows, as many times as it was drawn)."""
+    from surpyval.multistate.transitions import TransitionMatrix
+
+    data = model._data
+    keep = counts > 0
+    n = data.x.size
+    changes = {}
+    for f in fields(data):
+        value = getattr(data, f.name)
+        if isinstance(value, np.ndarray) and value.shape[:1] == (n,):
+            changes[f.name] = value[keep]
+    changes["n"] = counts[keep].astype(float)
+    sub = replace(data, **changes)
+    tm = data.tm
+    frm, to = tm.from_index(), tm.to_index()
+    made = [
+        bool(np.any((sub.g == frm[h]) & (sub.h == to[h])))
+        for h in range(tm.n_transitions)
+    ]
+    fitters = list(model._fitters)
+    if not all(made):
+        if sub.tr is not None:
+            raise NoFiniteMaximumError(
+                "the resample makes no move of "
+                f"{[p for p, m in zip(tm.transitions, made) if not m]} "
+                "and its units are right truncated"
+            )
+        kept = [h for h in range(tm.n_transitions) if made[h]]
+        if not kept:
+            raise NoFiniteMaximumError("the resample makes no move")
+        # (the same states, so the rows' state codes stay as they are)
+        sub = replace(
+            sub,
+            tm=TransitionMatrix(
+                [tm.transitions[h] for h in kept], states=tm.states
+            ),
+        )
+        fitters = [fitters[h] for h in kept]
+    Z = np.asarray(model._Z, dtype=float)[keep]
+    fitted = model._refit_spells(sub, Z, fitters)
+    state = "no finite maximum" if not all(made) else fitted.maximum
+    return Refit(fitted, state)
+
+
+def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
+    """The case-bootstrap refits of ``model``, the subjects drawn with
+    replacement (``surpyval._bootstrap``). Kept on the model for an
+    integer seed."""
+    from surpyval._bootstrap import Resampling, bootstrap_draws, check_n_boot
+
+    check_rows(model)
+    n_boot = check_n_boot(n_boot)
+    key = (
+        (n_boot, int(random_state))
+        if isinstance(random_state, (int, np.integer))
+        and not isinstance(random_state, bool)
+        else None
+    )
+    kept = model.__dict__.setdefault("_boot_refits", {})
+    if key is not None and key in kept:
+        return kept[key]
+    data = model._data
+    rs = Resampling(
+        np.asarray(data.n),
+        lambda r: refit(model, r.counts),
+        units=np.unique(data.cluster, return_inverse=True)[1],
+    )
+    found = bootstrap_draws(rs, None, n_boot, random_state)
+    if key is not None:
+        kept[key] = found
+    return found
+
+
+def logit_bounds(
+    rebuild_at: Any,
+    region: Any,
+    est: npt.NDArray,
+    span: npt.NDArray,
+    value_at: Any,
+    alpha_ci: float,
+    bound: str,
+) -> npt.NDArray:
+    """The likelihood-ratio bound at each point ``j`` on a value between 0
+    and ``span[j]`` (``value_at(m, j)`` of a model ``m``), searched on the
+    logit of its share of the span; where the estimate is not strictly
+    inside, both bounds are it."""
+    from scipy.special import expit
+
+    from surpyval.univariate.competing_risks.parametric._bounds import profile
+
+    width = 2 if bound == "two-sided" else 1
+    out = np.repeat(est[:, None], width, axis=1)
+    for j in range(est.size):
+        if not (np.isfinite(est[j]) and 0 < est[j] < span[j]):
+            continue
+
+        def psi(m: Any, j: int = j) -> float:
+            f = float(value_at(m, j)) / span[j]
+            return float(np.log(f) - np.log1p(-f))
+
+        out[j] = span[j] * expit(
+            profile(rebuild_at, region, psi, alpha_ci, bound)
+        )
+    return out if bound == "two-sided" else out[:, 0]
+
+
+def bootstrap_bounds(
+    model: Any,
+    est: npt.NDArray,
+    value_of: Any,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+) -> npt.NDArray:
+    """The percentile bound over the refits of ``value_of(m)`` (the values
+    at every point of a refitted model ``m``)."""
+    from surpyval._bootstrap import percentile_interval
+
+    found = refits(model, n_boot, random_state)
+    found.warn(
+        advice="treat the bounds as rough, or use method='lr' or "
+        "method='wald'"
+    )
+    draws = np.empty((len(found.fits), est.size))
+    with np.errstate(all="ignore"):
+        for b, fit in enumerate(found.fits):
+            draws[b] = np.ravel(value_of(fit.model))
+    return np.asarray(percentile_interval(draws, alpha_ci, bound, est))

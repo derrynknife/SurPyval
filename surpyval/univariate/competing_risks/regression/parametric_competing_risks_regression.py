@@ -1153,7 +1153,14 @@ class ParametricCompetingRisksRegression(
                 return float(np.ravel(m.Hf(t[j : j + 1], rows[j : j + 1]))[0])
 
         return _bounds.lr_curve(
-            self, region, on, est, ceiling, value_at, alpha_ci, bound
+            self.with_params,
+            region,
+            on,
+            est,
+            ceiling,
+            value_at,
+            alpha_ci,
+            bound,
         )
 
     def _cb_bootstrap(

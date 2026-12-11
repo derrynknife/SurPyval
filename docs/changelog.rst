@@ -33,6 +33,15 @@ v0.33 (unreleased)
   ``ParametricCompetingRisksRegression.cb`` takes them too, on the
   cumulative incidence and the all-cause functions at covariates, over
   the product of the causes' regression likelihoods.
+- ``ParametricMultiState`` and ``ParametricMultiStateRegression``:
+  ``cb`` and ``length_of_stay_cb`` take ``method='lr'`` (the profile
+  likelihood over every transition's parameters, through
+  ``profile_bounds``) and ``method='bootstrap'`` (the percentile interval
+  over refits to the subjects drawn with replacement, each with every
+  row it has; a transition no drawn subject makes is at its limit, a
+  hazard of 0, and counted in the warning). The parametric panel models
+  take ``method='lr'`` (over the likelihood of the visits); their
+  bootstrap follows (#1635).
 - ``band`` of the non-parametric estimates takes ``bound='lower'`` or
   ``'upper'``, the one-sided Hall-Wellner and equal precision bands
   (Hall and Wellner, 1980), with the one-sided supremum's critical value

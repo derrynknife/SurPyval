@@ -1,0 +1,259 @@
+"""The likelihood-ratio and bootstrap bounds of the parametric multi-state
+models on the state occupation probability and the expected length of
+stay (#1635), against their textbook definitions:
+
+- the likelihood-ratio bound is the set of values whose profile deviance
+  over every transition's parameters is within the chi-squared critical
+  value (Cox & Hinkley 1974 §9.3). In a two-state model with an
+  exponential hazard the occupation probability is ``exp(-lambda t)`` and
+  the length of stay ``(1 - exp(-lambda t)) / lambda``, both monotone in
+  the one rate, so the bounds are the rate's, whose deviance
+  ``2d(r - 1 - log r)`` (``r`` the rate over its estimate) is solved by
+  the Lambert W function. In an illness-death model with constant
+  hazards the likelihood is ``sum_k d_k log(l_k) - l_k T_k`` (Andersen et
+  al. 1993 §VI.2), written out here, and the occupation probabilities
+  are closed forms; the deviance at each end, found by an independent
+  constrained maximisation, is the critical value;
+- the bootstrap is the percentile interval of the model refitted to the
+  subjects drawn with replacement (Efron & Tibshirani 1993 ch. 13), a
+  transition no drawn subject makes at its limit (left out).
+"""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy.optimize import minimize
+from scipy.special import lambertw
+from scipy.stats import chi2
+
+from surpyval import Exponential
+from surpyval._bootstrap import percentile_interval
+from surpyval.multistate import ParametricMultiState, TransitionMatrix
+from surpyval.utils.rng import as_generator
+
+CRIT = float(chi2.ppf(0.95, 1))
+ID = TransitionMatrix.illness_death()  # healthy, ill, dead
+
+
+def _fit(x, e, state, tl=None, i=None, n=None, transitions=ID):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return ParametricMultiState.fit(
+            x, e, state, tl=tl, i=i, n=n, transitions=transitions,
+            dist=Exponential,
+        )  # fmt: skip
+
+
+# -- two states: the exponential closed form --------------------------------
+TWO = TransitionMatrix([("alive", "dead")])
+X2 = np.array([0.5, 1.2, 2.0, 2.5, 3.1, 4.0, 4.4, 5.0, 6.3, 7.0, 8.0, 9.5])
+E2 = np.array(
+    ["dead", "dead", None, "dead", "dead", None, "dead", "dead", None,
+     "dead", None, "dead"],
+    dtype=object,
+)  # fmt: skip
+
+
+def test_two_states_are_the_exponential_rates_lambert_w_bound():
+    model = _fit(X2, E2, ["alive"] * X2.size, transitions=TWO)
+    d, T = float(np.sum(E2 != None)), float(X2.sum())  # noqa: E711
+    arg = -np.exp(-1.0 - CRIT / (2.0 * d))
+    r = np.array([-lambertw(arg, 0).real, -lambertw(arg, -1).real])
+    rates = d / T * r
+    t = np.array([2.0, 6.0])
+    occ = np.exp(-np.outer(t, rates))
+    np.testing.assert_allclose(
+        model.cb(t, "alive", method="lr"), occ[:, ::-1], rtol=1e-6
+    )
+    los = -np.expm1(-np.outer(t, rates)) / rates
+    np.testing.assert_allclose(
+        model.length_of_stay_cb(t, "alive", method="lr"),
+        los[:, ::-1],
+        rtol=1e-6,
+    )
+    # One side at alpha is the end of the two-sided bound at 2 alpha.
+    np.testing.assert_allclose(
+        model.cb(t, "alive", bound="upper", method="lr"),
+        model.cb(t, "alive", alpha_ci=0.1, method="lr")[:, 1],
+        rtol=1e-6,
+    )
+
+
+# -- illness-death: an independent profile ----------------------------------
+def _illness_death(n=60, seed=3):
+    rng = np.random.default_rng(seed)
+    a, b, c = 0.15, 0.05, 0.2
+    cens = rng.uniform(4, 15, n)
+    x, e, state, tl, ids = [], [], [], [], []
+    for k in range(n):
+        t1 = rng.exponential(1 / (a + b))
+        if t1 >= cens[k]:
+            x.append(cens[k]), e.append(None), state.append("healthy")
+            tl.append(0.0), ids.append(k)
+            continue
+        ill = rng.uniform() < a / (a + b)
+        x.append(t1), e.append("ill" if ill else "dead")
+        state.append("healthy"), tl.append(0.0), ids.append(k)
+        if ill:
+            t2 = t1 + rng.exponential(1 / c)
+            dead = t2 < cens[k]
+            x.append(min(t2, cens[k])), e.append("dead" if dead else None)
+            state.append("ill"), tl.append(t1), ids.append(k)
+    return (
+        np.round(np.array(x), 4),
+        np.array(e, dtype=object),
+        np.array(state, dtype=object),
+        np.round(np.array(tl), 4),
+        np.array(ids),
+    )
+
+
+XI, EI, SI, TLI, II = _illness_death()
+
+
+@pytest.fixture(scope="module")
+def illness():
+    return _fit(XI, EI, SI, tl=TLI, i=II)
+
+
+def _counts():
+    """Each transition's moves and time at risk (healthy -> ill,
+    healthy -> dead, ill -> dead)."""
+    at = {"healthy": 0.0, "ill": 0.0}
+    for x, s, t in zip(XI, SI, TLI):
+        at[s] += x - t
+    d = [
+        np.sum((SI == "healthy") & (EI == "ill")),
+        np.sum((SI == "healthy") & (EI == "dead")),
+        np.sum((SI == "ill") & (EI == "dead")),
+    ]
+    return np.array(d, float), np.array(
+        [at["healthy"], at["healthy"], at["ill"]]
+    )
+
+
+def _nll(v):
+    d, T = _counts()
+    return float(-np.sum(d * v - np.exp(v) * T))
+
+
+def _p_ill(v, t):
+    a, b, c = np.exp(v)
+    return a / (a + b - c) * (np.exp(-c * t) - np.exp(-(a + b) * t))
+
+
+def test_illness_death_occupancy_bound_is_where_the_deviance_is_crit(illness):
+    d, T = _counts()
+    v_hat = np.log(d / T)
+    np.testing.assert_allclose(np.exp(v_hat), illness.params, rtol=1e-6)
+    nll_hat = _nll(v_hat)
+    t = 6.0
+    assert _p_ill(v_hat, t) == pytest.approx(
+        float(illness.occupancy(t, "ill", 0.0, "healthy")), rel=1e-6
+    )
+    lo, hi = illness.cb(t, "ill", s=0.0, from_state="healthy", method="lr")
+    for end in (lo, hi):
+        res = minimize(
+            _nll,
+            v_hat,
+            method="SLSQP",
+            constraints=[
+                {"type": "eq", "fun": lambda v: _p_ill(v, t) / end - 1.0}
+            ],
+            options={"ftol": 1e-13, "maxiter": 500},
+        )
+        assert res.success, res.message
+        assert 2 * (res.fun - nll_hat) == pytest.approx(CRIT, abs=1e-3)
+
+
+# -- the bootstrap ----------------------------------------------------------
+def _by_hand(x, e, state, tl, ids, n_boot, seed, value):
+    """``value`` of the model refitted to each resample of the subjects,
+    drawn as ``surpyval._bootstrap`` draws them: ``K`` subjects of ``K``
+    with replacement, each with every row it has. A transition no drawn
+    subject makes is left out of the refit (its hazard at 0)."""
+    codes = np.unique(ids, return_inverse=True)[1]
+    k = int(codes.max()) + 1
+    rng = as_generator(seed)
+    out = []
+    for _ in range(n_boot):
+        drawn = rng.integers(0, k, size=k)
+        counts = np.bincount(drawn, minlength=k)[codes]
+        keep = counts > 0
+        made = [p for p in ID.transitions if np.any(
+            (state[keep] == p[0]) & (e[keep] == p[1])
+        )]  # fmt: skip
+        tm = TransitionMatrix(made, states=ID.states)
+        m = _fit(
+            x[keep], e[keep], state[keep], tl=tl[keep], i=ids[keep],
+            n=counts[keep], transitions=tm,
+        )  # fmt: skip
+        out.append(value(m))
+    return np.array(out)
+
+
+def test_bootstrap_is_the_percentile_interval_of_subject_refits(illness):
+    t = np.array([3.0, 8.0])
+
+    def occ(m):
+        return m.occupancy(t, "dead", 0.0, "healthy")
+
+    draws = _by_hand(XI, EI, SI, TLI, II, 30, 4, occ)
+    band = illness.cb(
+        t,
+        "dead",
+        s=0.0,
+        from_state="healthy",
+        method="bootstrap",
+        n_boot=30,
+        random_state=4,
+    )
+    np.testing.assert_allclose(
+        band,
+        percentile_interval(draws, 0.05),
+        rtol=1e-6,
+    )
+
+
+def test_a_transition_no_drawn_subject_makes_is_at_its_limit():
+    # One subject falls ill: about a third of the resamples have no
+    # healthy -> ill move, and refit without it (no one is ill there).
+    keep = (SI == "healthy") | (II == II[SI == "ill"][0])
+    x, e, s, tl, ids = XI[keep], EI[keep], SI[keep], TLI[keep], II[keep]
+    first = np.flatnonzero(s == "healthy")
+    ill_ids = set(ids[s == "ill"])
+    e = e.copy()
+    for j in first:
+        if e[j] == "ill" and ids[j] not in ill_ids:
+            e[j] = None
+    model = _fit(x, e, s, tl=tl, i=ids)
+    t = np.array([5.0])
+
+    def occ(m):
+        return m.occupancy(t, "ill", 0.0, "healthy")
+
+    draws = _by_hand(x, e, s, tl, ids, 40, 1, occ)
+    assert 5 < np.sum(draws == 0.0) < 30
+    with pytest.warns(UserWarning, match="no finite maximum"):
+        band = model.cb(
+            t, "ill", s=0.0, from_state="healthy", method="bootstrap",
+            n_boot=40, random_state=1,
+        )  # fmt: skip
+    np.testing.assert_allclose(band, percentile_interval(draws, 0.05))
+    assert band[0, 0] == 0.0
+
+
+# -- refusals and edges -----------------------------------------------------
+def test_a_restored_model_refuses_the_bootstrap(illness):
+    back = ParametricMultiState.from_dict(illness.to_dict())
+    with pytest.raises(ValueError, match="method='bootstrap'.*from_dict"):
+        back.cb(5.0, "ill", method="bootstrap")
+
+
+def test_where_the_probability_is_certain_the_bound_is_it(illness):
+    # At the start, a unit in "healthy" is there for sure.
+    band = illness.cb(
+        [0.0], "healthy", s=0.0, from_state="healthy", method="lr"
+    )
+    np.testing.assert_array_equal(band, [[1.0, 1.0]])

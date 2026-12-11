@@ -336,10 +336,10 @@ def refit_value(fit: Refit, what: str, t: npt.NDArray, event: Any) -> Any:
 
 
 def profile(
-    model: Any, region: Any, psi: Any, alpha_ci: float, side: str
+    rebuild: Any, region: Any, psi: Any, alpha_ci: float, side: str
 ) -> npt.NDArray:
     """The profile-likelihood bound (``profile_bounds``) on ``psi``, a
-    function of ``model`` at other parameters (``model.with_params``, in
+    function of a model at other parameters (``rebuild(theta)``, ``theta`` in
     the order of ``covariance_names``) on the scale it is searched on,
     over the likelihood ``region``: ``[lower, upper]`` or the one
     ``side``."""
@@ -347,13 +347,13 @@ def profile(
 
     def psi_of(theta: npt.NDArray) -> float:
         with np.errstate(all="ignore"), ignoring_warnings():
-            return float(psi(model.with_params(theta)))
+            return float(psi(rebuild(theta)))
 
     return profile_bounds(region, psi_of, alpha_ci, side)
 
 
 def lr_curve(
-    model: Any,
+    rebuild: Any,
     region: Any,
     on: str,
     est: npt.NDArray,
@@ -387,7 +387,7 @@ def lr_curve(
                 return float(np.log(v) - np.log1p(-v))
             return float(np.log(v))
 
-        found = profile(model, region, psi, alpha_ci, side)
+        found = profile(rebuild, region, psi, alpha_ci, side)
         out[j] = expit(found) if on == "cif" else np.exp(found)
     if on == "sf":
         out = np.exp(-(out[:, ::-1] if side == "two-sided" else out))

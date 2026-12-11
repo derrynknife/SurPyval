@@ -32,6 +32,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_bound_method, check_option
 
 _CLOCKS = ("forward", "reset")
+_METHODS = ("wald", "lr", "bootstrap")
 
 
 def _check_clock(clock: str) -> None:
@@ -438,8 +439,83 @@ class _ParametricMultiStateBase(SerialisableMixin):
         out._data = data
         out._Z = Z
         out._joint = joint
+        # (how each transition was fitted, for the bootstrap's refits; not
+        # saved by to_dict)
+        out._fitters = list(fitters)
         out._setup()
         return out
+
+    def _lr_region(self) -> Any:
+        """The model's likelihood (``_bounds.likelihood_region``)."""
+        from surpyval.multistate import _bounds
+
+        return _bounds.likelihood_region(self)
+
+    def _refit_spells(
+        self, data: SpellData, Z: npt.NDArray, fitters: list
+    ) -> Any:
+        """The model fitted again, as it was, to the spells ``data``."""
+        return type(self)._fit(data, Z, fitters, self.clock)
+
+    def _bounds_by(
+        self,
+        method: str,
+        x: Any,
+        Z: Any,
+        state: Any,
+        s: float | None,
+        from_state: Any,
+        what: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``cb`` (``what="P"``) or ``length_of_stay_cb`` (``"los"``) by
+        ``method="lr"`` or ``"bootstrap"`` (:mod:`._bounds`)."""
+        from surpyval.multistate import _bounds
+
+        if method == "lr":
+            # (a model without its likelihood refuses before any time)
+            region = _bounds.likelihood_region(self)
+        else:
+            _bounds.check_rows(self)
+        x_arr = np.ravel(np.asarray(x, dtype=float))
+        start = self._start(s)
+        args = () if Z is None else (Z,)
+        name = "occupancy" if what == "P" else "length_of_stay"
+
+        def value_all(m: Any) -> npt.NDArray:
+            # (from the same start, whatever the refit's own earliest entry)
+            f = getattr(m, name)
+            return np.ravel(f(x_arr, *args, state, start, from_state))
+
+        est = value_all(self)
+        span = np.ones(x_arr.size) if what == "P" else x_arr - start
+        if method == "bootstrap":
+            return _bounds.bootstrap_bounds(
+                self, est, value_all, alpha_ci, bound, n_boot, random_state
+            )
+        rows = None
+        if Z is not None and not _tvc.is_path(Z):
+            rows = self._rows(Z, x_arr.size)
+
+        def value_at(m: Any, j: int) -> float:
+            f = getattr(m, name)
+            z = () if Z is None else (Z if rows is None else rows[j],)
+            return float(
+                np.ravel(f(x_arr[j], *z, state, start, from_state))[0]
+            )
+
+        return _bounds.logit_bounds(
+            lambda theta: _bounds.at_params(self, theta),
+            region,
+            est,
+            span,
+            value_at,
+            alpha_ci,
+            bound,
+        )
 
     @classmethod
     def _fit_transitions(
@@ -1713,6 +1789,8 @@ class ParametricMultiState(_ParametricMultiStateBase):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
         Pointwise confidence bounds on the state occupation probability
@@ -1732,13 +1810,28 @@ class ParametricMultiState(_ParametricMultiStateBase):
             keeps the bounds in (0, 1); ``'plain'`` is the estimate plus
             and minus ``z`` standard errors. (``'exp'`` and ``'normal'``
             until v0.30, still accepted with a warning.)
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the normal-approximation interval on the scale ``bound_type`` gives
-            (``method`` is the kind of bound, ``bound_type`` the scale of this
-            one). ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : ('wald', 'lr', 'bootstrap'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the
+            normal-approximation interval on the scale ``bound_type`` gives
+            (``method`` is the kind of bound, ``bound_type`` the scale of
+            this one). ``'lr'`` is the profile-likelihood interval (Cox &
+            Hinkley 1974 §9.3): the probabilities whose profile deviance
+            over every transition's parameters is within the chi-squared
+            critical value, over the likelihood the model was fitted by
+            (the product of the transitions' own, or the joint one),
+            searched on the logit. ``'bootstrap'`` is the percentile
+            interval over ``n_boot`` refits to the subjects drawn with
+            replacement, each with every row it has (a transition no
+            drawn subject makes is at its limit, a hazard of 0, and
+            counted in the warning; with right-truncated units such a
+            resample is left out). ``bound_type`` is the Wald bound's
+            alone. A model restored with ``from_dict`` refuses
+            ``'bootstrap'``, and ``'lr'`` where it keeps no data.
+        n_boot : int, optional
+            The number of bootstrap refits, with ``method='bootstrap'``.
+        random_state : int or numpy Generator, optional
+            The seed of the bootstrap's resamples (the refits are kept on
+            the model for each ``n_boot`` and integer seed).
 
         Notes
         -----
@@ -1762,8 +1855,22 @@ class ParametricMultiState(_ParametricMultiStateBase):
         >>> model.cb(240, "death").round(3)
         array([0.785, 0.829])
         """
-        check_bound_method(self, "cb", method)
+        method = check_bound_method(self, "cb", method, _METHODS)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
+        if method != "wald":
+            return self._bounds_by(
+                method,
+                x,
+                None,
+                state,
+                s,
+                from_state,
+                "P",
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
         p = self.occupancy(x, state, s, from_state)
         se = self.occupancy_se(x, state, s, from_state)
         return probability_bounds(
@@ -1843,6 +1950,8 @@ class ParametricMultiState(_ParametricMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
         Pointwise confidence bounds on :meth:`length_of_stay`: the Wald
@@ -1851,11 +1960,13 @@ class ParametricMultiState(_ParametricMultiStateBase):
         between 0 and ``x - s`` (as the restricted mean survival time's
         bounds do).
 
-        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
-        offered) is the delta-method (normal-approximation) interval described
-        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
-        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
-        ``ValueError`` that says what to use instead.
+        ``method`` is the kind of bound: ``'wald'`` (the default), the
+        delta-method interval described above; ``'lr'``, the
+        profile-likelihood interval, and ``'bootstrap'``, the percentile
+        interval over refits to the subjects drawn with replacement, as
+        for :meth:`cb` (searched, for ``'lr'``, on the logit of the
+        fraction of ``x - s`` spent in the state). ``n_boot`` and
+        ``random_state`` are the bootstrap's.
 
         Examples
         --------
@@ -1868,8 +1979,24 @@ class ParametricMultiState(_ParametricMultiStateBase):
         >>> model.length_of_stay_cb(240, "mgus").round(1)
         array([105.7, 115. ])
         """
-        check_bound_method(self, "length_of_stay_cb", method)
+        method = check_bound_method(
+            self, "length_of_stay_cb", method, _METHODS
+        )
         check_bound_args(alpha_ci, bound, "log-log")
+        if method != "wald":
+            return self._bounds_by(
+                method,
+                x,
+                None,
+                state,
+                s,
+                from_state,
+                "los",
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
         x_arr = np.ravel(np.asarray(x, dtype=float))
         start = self._start(s)
         value = np.ravel(self.length_of_stay(x_arr, state, s, from_state))
@@ -2239,6 +2366,15 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         out.covariate_names = list(names)
         out._Z = Z
         return out
+
+    def _refit_spells(
+        self, data: SpellData, Z: npt.NDArray, fitters: list
+    ) -> Any:
+        """The model fitted again, as it was, to the spells ``data`` with
+        the covariates ``Z``."""
+        return type(self)._fit_named(
+            data, Z, list(self.covariate_names), fitters, self.clock
+        )
 
     @classmethod
     @takes_unit
@@ -2765,6 +2901,8 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
         Pointwise confidence bounds on the predicted state occupation
@@ -2772,12 +2910,12 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         error of :meth:`occupancy_se`; ``alpha_ci``, ``bound`` and
         ``bound_type`` as for :meth:`ParametricMultiState.cb`.
 
-        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
-        offered) is the normal-approximation interval on the scale
-        ``bound_type`` gives (``method`` is the kind of bound, ``bound_type``
-        the scale of this one). ``'lr'`` (a likelihood-ratio search is not
-        built for it) and ``'bootstrap'`` (a bootstrap is not built for it) are
-        refused, with a ``ValueError`` that says what to use instead.
+        ``method``, ``n_boot`` and ``random_state`` as for
+        :meth:`ParametricMultiState.cb`: ``'wald'`` (the default),
+        ``'lr'`` (the profile-likelihood interval over every
+        transition's parameters and coefficients) or ``'bootstrap'``
+        (refits to the subjects drawn with replacement, with their
+        covariates).
 
         Examples
         --------
@@ -2790,8 +2928,22 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         >>> model.cb(240, [1], "death").round(3)
         array([0.807, 0.86 ])
         """
-        check_bound_method(self, "cb", method)
+        method = check_bound_method(self, "cb", method, _METHODS)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
+        if method != "wald":
+            return self._bounds_by(
+                method,
+                x,
+                Z,
+                state,
+                s,
+                from_state,
+                "P",
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
         p = self.occupancy(x, Z, state, s, from_state)
         se = self.occupancy_se(x, Z, state, s, from_state)
         return probability_bounds(
@@ -2865,19 +3017,39 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """Pointwise confidence bounds on :meth:`length_of_stay`, as
         :meth:`ParametricMultiState.length_of_stay_cb` (the Wald bound on
         the logit of the fraction of ``x - s`` spent in the state).
 
-        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
-        offered) is the delta-method (normal-approximation) interval described
-        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
-        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
-        ``ValueError`` that says what to use instead.
+        ``method`` is the kind of bound: ``'wald'`` (the default), the
+        delta-method interval described above; ``'lr'``, the
+        profile-likelihood interval, and ``'bootstrap'``, the percentile
+        interval over refits to the subjects drawn with replacement, as
+        for :meth:`cb` (searched, for ``'lr'``, on the logit of the
+        fraction of ``x - s`` spent in the state). ``n_boot`` and
+        ``random_state`` are the bootstrap's.
         """
-        check_bound_method(self, "length_of_stay_cb", method)
+        method = check_bound_method(
+            self, "length_of_stay_cb", method, _METHODS
+        )
         check_bound_args(alpha_ci, bound, "log-log")
+        if method != "wald":
+            return self._bounds_by(
+                method,
+                x,
+                Z,
+                state,
+                s,
+                from_state,
+                "los",
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
         x_arr = np.ravel(np.asarray(x, dtype=float))
         start = self._start(s)
         value = np.ravel(self.length_of_stay(x_arr, Z, state, s, from_state))

@@ -65,6 +65,22 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     "ParametricCompetingRisksRegression": {
         "cb": ("lr", "bootstrap"),
     },
+    "ParametricMultiState": {
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
+    },
+    "ParametricMultiStateRegression": {
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
+    },
+    "ParametricPanelMultiState": {
+        "cb": ("lr",),
+        "length_of_stay_cb": ("lr",),
+    },
+    "ParametricPanelMultiStateRegression": {
+        "cb": ("lr",),
+        "length_of_stay_cb": ("lr",),
+    },
     "ParametricRegressionModel": {
         "cb": ("lr", "bootstrap", "bca"),
         "cs_cb": ("lr", "bootstrap", "bca"),
