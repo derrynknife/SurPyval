@@ -609,6 +609,13 @@ v0.33 (unreleased)
 
 **Deprecated.**
 
+- ``PanelCountRegression.param_cb`` takes ``method="bootstrap"`` (the
+  default), the percentile bootstrap, as the other bootstrap bounds are
+  named (#1637, D3). ``method="percentile"``, its old name, gives the
+  same bound and ``method="normal"`` (the estimate plus or minus z
+  bootstrap standard errors) is dropped; each warns with a
+  ``DeprecationWarning`` and is removed in v0.34.
+
 - ``method="crow"`` on ``mtbf_cb`` and ``iif_cb`` (``CrowAMSAA`` and the
   other growth models, ``CauseSpecificNHPP``) warns with a
   ``FutureWarning`` and is removed in v0.34: use ``method="exact"`` (the

@@ -51,6 +51,7 @@ from surpyval.univariate.regression._aliasing import (
     warn_aliased,
 )
 from surpyval.utils.covariates import coefficient_names
+from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.no_maximum import quiet_maximum_warnings, warn_no_maximum
 from surpyval.utils.recurrent_utils import item_label
@@ -1869,7 +1870,7 @@ class PanelCountRegression(SerialisableMixin):
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        method: str = "percentile",
+        method: str = "bootstrap",
         n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
@@ -1886,9 +1887,17 @@ class PanelCountRegression(SerialisableMixin):
             ``"two-sided"`` (``[lower, upper]``), ``"lower"`` or
             ``"upper"``.
         method : str, optional
-            ``"percentile"`` (the default), the quantiles of the refits to
-            resamples of the units; or ``"normal"``, the estimate plus or
-            minus the normal quantile times the bootstrap standard error.
+            ``"bootstrap"`` (the default, and the one offered): the
+            percentile bootstrap, the quantiles of the refits to
+            resamples of the units (Efron and Tibshirani, 1993, ch. 13).
+            ``"wald"`` (no variance of the coefficients is built) and
+            ``"lr"`` (the estimator has no likelihood to profile) are
+            refused, saying what to use instead. Deprecated in v0.33 and
+            removed in v0.34, each with a ``DeprecationWarning``:
+            ``"percentile"``, the old name of ``"bootstrap"`` (the same
+            bound); and ``"normal"``, the estimate plus or minus the
+            normal quantile times the bootstrap standard error, which is
+            dropped (use ``"bootstrap"``).
         n_boot, random_state : optional
             The number of resamples (1000) and their seed.
 
@@ -1910,24 +1919,38 @@ class PanelCountRegression(SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        method = check_bound_method(
-            self,
-            "param_cb",
-            method,
-            ("percentile", "normal"),
-            wald=(
-                "the estimator has no variance formula; its normal "
-                "interval takes the bootstrap's standard error",
-                "method='normal'",
-            ),
-            lr="the estimator has no likelihood to profile",
-            bootstrap=(
-                "both of its bounds are bootstraps, named by how the "
-                "interval is formed",
-                "method='percentile' (the default, the percentile "
-                "bootstrap) or method='normal'",
-            ),
-        )
+        where = "PanelCountRegression.param_cb"
+        normal = isinstance(method, str) and method.lower() == "normal"
+        if normal:
+            warnings.warn(
+                f"{where}: method='normal' is deprecated and will be "
+                f"removed in v{REMOVED_IN_NEXT}; use method='bootstrap' "
+                "(the percentile bootstrap, the default). The normal "
+                "interval from the bootstrap's standard error is dropped "
+                "(DECISIONS.md, D3).",
+                DeprecationWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        else:
+            if isinstance(method, str) and method.lower() == "percentile":
+                method = "percentile"
+            method = renamed_value(
+                where,
+                "method",
+                method,
+                {"percentile": "bootstrap"},
+                removed_in=REMOVED_IN_NEXT,
+                same="the same bound, the percentile bootstrap",
+                category=DeprecationWarning,
+            )
+            check_bound_method(
+                self,
+                "param_cb",
+                method,
+                ("bootstrap",),
+                wald="no variance of the coefficients is built for it",
+                lr="the estimator has no likelihood to profile",
+            )
         check_option("name", name, tuple(self.parameter_names))
         k = self.parameter_names.index(name)
         betas, _ = self.bootstrap(n_boot, random_state)
@@ -1939,7 +1962,7 @@ class PanelCountRegression(SerialisableMixin):
                 if bound == "two-sided"
                 else np.asarray(np.nan)
             )
-        if method == "percentile":
+        if not normal:
             return np.asarray(percentile_bounds(col, alpha_ci, bound))
         from scipy.stats import norm
 

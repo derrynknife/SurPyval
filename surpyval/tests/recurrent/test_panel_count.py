@@ -337,18 +337,133 @@ def test_param_cb_and_standard_errors():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cb = model.param_cb("coef_0", n_boot=200, random_state=2)
-        normal = model.param_cb(
-            "coef_0", method="normal", n_boot=200, random_state=2
-        )
         se = model.standard_errors(n_boot=200, random_state=2)
         betas, _ = model.bootstrap(200, random_state=2)
         mcb = model.mcf_cb([5], [1], n_boot=200, random_state=2)
-    assert cb.shape == (2,) and normal.shape == (2,)
+    assert cb.shape == (2,)
     np.testing.assert_allclose(se, np.nanstd(betas, axis=0, ddof=1))
-    np.testing.assert_allclose(
-        normal, model.params[0] + np.array([-1, 1]) * 1.959963984540054 * se
-    )
     assert mcb.shape == (1, 2)
+
+
+# --- param_cb: method='bootstrap', and the old names (D3) -------------------
+
+
+def _thirty_units():
+    # Thirty units inspected at 3, 6 and 9, half of them treated, with
+    # Poisson counts (rate exp(0.5) times higher when treated): every one
+    # of the 199 refits below has a finite maximum.
+    rng = np.random.default_rng(1)
+    x, n, i, z = [], [], [], []
+    for unit in range(30):
+        treated = unit % 2
+        for t in (3, 6, 9):
+            x.append(t)
+            n.append(int(rng.poisson(np.exp(0.5 * treated))))
+            i.append(unit + 1)
+            z.append(treated)
+    return PanelCountRegression.fit(x, z, n, i=i)
+
+
+def _quiet(f, *args, **kwargs):
+    # The resampling's own warnings (refits with no finite maximum) are
+    # not what these tests are about.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        warnings.simplefilter("ignore", UserWarning)
+        return f(*args, **kwargs)
+
+
+def test_param_cb_bootstrap_is_the_percentile_interval_of_the_refits():
+    # The percentile interval (Efron and Tibshirani 1993, ch. 13), read by
+    # the (B + 1) p rule (Davison and Hinkley 1997, 5.2.2): with B = 199
+    # finite refits and alpha 0.05, the 5th and 195th smallest.
+    model = _thirty_units()
+    betas, _ = _quiet(model.bootstrap, 199, random_state=7)
+    col = betas[:, 0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        cb = _quiet(model.param_cb, "coef_0", n_boot=199, random_state=7)
+        lower = _quiet(
+            model.param_cb,
+            "coef_0",
+            bound="lower",
+            alpha_ci=0.1,
+            n_boot=199,
+            random_state=7,
+        )
+    assert np.isfinite(col).all()
+    ordered = np.sort(col)
+    np.testing.assert_array_equal(cb, [ordered[4], ordered[194]])
+    # One-sided at alpha 0.1: the 20th smallest (200 * 0.1 is 20 up to
+    # rounding, hence the tolerance).
+    np.testing.assert_allclose(lower, ordered[19], rtol=1e-12)
+
+
+def test_param_cb_percentile_is_the_old_name_of_bootstrap():
+    model = _thirty_units()
+    new = _quiet(model.param_cb, "coef_0", n_boot=199, random_state=3)
+    for old in ("percentile", "Percentile"):
+        with pytest.warns(DeprecationWarning) as caught:
+            got = _quiet(
+                model.param_cb,
+                "coef_0",
+                method=old,
+                n_boot=199,
+                random_state=3,
+            )
+        np.testing.assert_array_equal(got, new)
+        message = [
+            str(w.message)
+            for w in caught
+            if issubclass(w.category, DeprecationWarning)
+        ]
+        assert len(message) == 1
+        assert "method='percentile' is deprecated" in message[0]
+        assert "v0.34" in message[0]
+        assert "use method='bootstrap'" in message[0]
+        # It points at the caller's line, not the package's.
+        assert caught[0].filename == __file__
+
+
+def test_param_cb_normal_is_deprecated_and_still_given_one_release():
+    model = _thirty_units()
+    with pytest.warns(DeprecationWarning, match="method='bootstrap'") as w:
+        normal = _quiet(
+            model.param_cb,
+            "coef_0",
+            method="normal",
+            n_boot=199,
+            random_state=2,
+        )
+    assert "method='normal' is deprecated" in str(w[0].message)
+    assert "v0.34" in str(w[0].message)
+    se = _quiet(model.standard_errors, n_boot=199, random_state=2)
+    # est -/+ z_{0.975} se (z_{0.975} = 1.959963984540054)
+    np.testing.assert_allclose(
+        normal,
+        model.params[0] + np.array([-1, 1]) * 1.959963984540054 * se[0],
+    )
+
+
+@pytest.mark.parametrize(
+    "method, why",
+    [
+        ("wald", "no variance of the coefficients is built"),
+        ("lr", "no likelihood to profile"),
+        ("exact", "exact"),
+    ],
+)
+def test_param_cb_refuses_the_kinds_it_does_not_offer(method, why):
+    model = _thirty_units()
+    with pytest.raises(ValueError, match=why) as info:
+        model.param_cb("coef_0", method=method, n_boot=10)
+    assert "method='bootstrap'" in str(info.value)
+
+
+def test_param_cb_refuses_an_unknown_method_naming_bootstrap():
+    model = _thirty_units()
+    with pytest.raises(ValueError, match="offers 'bootstrap'"):
+        model.param_cb("coef_0", method="basic", n_boot=10)
 
 
 def test_column_names_from_a_data_frame():

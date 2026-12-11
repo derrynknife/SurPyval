@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### `PanelCountRegression.param_cb`: `method='bootstrap'` (11 Dec 2026, #1637, D3)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `PanelCountRegression.param_cb` takes `method='bootstrap'` (the default), the percentile bootstrap of the unit-resampled refits, as every other bootstrap bound is named. `'percentile'`, its old name, is read as `'bootstrap'` (the same bound) with a `DeprecationWarning` naming it; `'normal'` (the estimate plus or minus z times the bootstrap standard error) is dropped, still given in v0.33 with a `DeprecationWarning` that says to use `'bootstrap'`. Both are removed in v0.34. This supersedes the row of the `method` refusals (below, "`PanelCountRegression.param_cb` (`'percentile'` and `'normal'` ...)") for this method. | maintainer (D3, 10 Dec 2026) | "`cb(method='bootstrap')` everywhere ... PanelCountRegression 'percentile' becomes 'bootstrap', and 'normal' is dropped. Each old name is deprecated for one release." (#1637) | done |
+| The warning is a `DeprecationWarning`, as D3 says (`renamed_value` takes `category=` for it), where `method='crow'`'s is a `FutureWarning`. | proposed | The brief for #1637 names a DeprecationWarning; `crow` was done before. One of the two should change if the maintainer wants them alike. | done |
+
 ### Coverage studies do not gate a bounds merge (11 Dec 2026)
 
 | Decision | By | Reason | Status |
