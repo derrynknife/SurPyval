@@ -117,6 +117,12 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "Binomial": {
         "param_cb": ("bootstrap", "bca"),
     },
+    # (CoxPH's NPMLE with no estimated coefficient: param_cb has no
+    # parameter to bound, and answers lr and the bootstrap with an empty
+    # result, as the class does with coefficients)
+    "CoxPH[right-truncated]": {
+        "param_cb": ("lr", "bootstrap"),
+    },
     "Dabrowska": {
         "cb": ("wald",),
     },
