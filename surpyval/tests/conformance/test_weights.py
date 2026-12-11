@@ -98,7 +98,9 @@ def _np(fitter):
         },
         refused={
             "band": lambda m: m.band(),
-            "bootstrap_cb": lambda m: m.bootstrap_cb(QUERY, random_state=1),
+            "cb[bootstrap]": lambda m: m.cb(
+                QUERY, method="bootstrap", random_state=1
+            ),
         },
     )
 
@@ -211,8 +213,8 @@ WEIGHTED = [
             "band": lambda m: m.band(),
         },
         bootstrap={
-            "bootstrap_cb": lambda m: m.bootstrap_cb(
-                QUERY, n_boot=8, random_state=1
+            "cb[bootstrap]": lambda m: m.cb(
+                QUERY, method="bootstrap", n_boot=8, random_state=1
             ),
         },
     ),

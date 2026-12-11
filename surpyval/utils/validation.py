@@ -250,7 +250,7 @@ def check_bound_method(
     and the method, why the bound is not there and what to use instead.
     The reason and the alternative are the keyword named after it: a
     clause (why), or a ``(why, use)`` pair where the alternative is not
-    the default ``method`` (another method, such as ``bootstrap_cb``).
+    the default ``method`` (another method, such as ``band``).
     Left out, the reason is that the bound is not built, and the
     alternative is the default. ``'bca'`` is refused the same way, by
     ``bca=``: left out, the reason is where BCa is offered and the

@@ -38,7 +38,7 @@ Some details differ between families:
 - Only the univariate ``Parametric`` and ``NonParametric`` models take
   ``to_dict(with_data=True)``, which stores the fitted data as well so
   that ``plot`` and likelihood-ratio bounds (parametric) or
-  ``bootstrap_cb`` (non-parametric) work after restoring;
+  ``cb(method='bootstrap')`` (non-parametric) work after restoring;
   ``to_json(path, with_data=True)`` writes the same to a file (any
   other model's ``to_json`` refuses ``with_data=True`` with a
   ``TypeError``). The information criteria need no data: a fitted

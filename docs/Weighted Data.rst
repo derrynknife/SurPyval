@@ -211,7 +211,7 @@ What it does not have is a formula for its uncertainty. Greenwood's
 formula would read the weights as units seen, and the robust
 (infinitesimal jackknife) variance of the weighted Turnbull estimate is
 not built. So ``cb``, ``quantile_cb``, the bounds of ``rmst`` and
-``sf_diff`` refuse it, and its bounds come from ``bootstrap_cb``: the
+``sf_diff`` refuse it, and its bounds come from ``cb(method='bootstrap')``: the
 units (a row with ``n = k`` is ``k`` units) are drawn with replacement,
 each keeping its weight, the estimate is refitted, and the bounds are
 the percentiles of the refits. Give a seed (``random_state``) and the
@@ -225,7 +225,7 @@ curve without bounds.
     right = np.where(c == 1, np.inf, left + 2)
     tb = surv.Turnbull.fit(xl=left, xr=right, w=w)
     print(tb.sf([4, 8]))
-    print(tb.bootstrap_cb([4, 8], n_boot=200, random_state=1))
+    print(tb.cb([4, 8], method='bootstrap', n_boot=200, random_state=1))
 
 A probability plot of weighted left or interval censored or truncated
 data uses these weighted Turnbull positions (``heuristic="Turnbull"``).
@@ -468,10 +468,11 @@ saying what to use instead:
   refuse weighted data, since a posterior from the weighted likelihood
   would treat the weights as units seen. Fit by maximum likelihood with
   the weights instead.
-- **Simultaneous bands and** ``bootstrap_cb`` of a Kaplan-Meier,
-  Nelson-Aalen or Fleming-Harrington estimate: use ``cb``. A weighted
-  Turnbull estimate is the other way round: ``cb`` refuses and
-  ``bootstrap_cb`` gives its bounds (above).
+- **Simultaneous bands and** ``cb(method='bootstrap')`` of a Kaplan-Meier,
+  Nelson-Aalen or Fleming-Harrington estimate: use ``cb``'s Wald
+  bounds. A weighted Turnbull estimate is the other way round: its
+  Wald ``cb`` refuses and ``cb(method='bootstrap')`` gives its bounds
+  (above).
 - **Rank-based plotting positions** (Blom, median ranks, ...): a weighted
   model's probability plot uses the weighted Kaplan-Meier, Nelson-Aalen,
   Fleming-Harrington or Turnbull positions.

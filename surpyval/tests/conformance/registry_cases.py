@@ -5472,7 +5472,7 @@ def _nonparametric_bounds(case):
     if case.name != "Turnbull":
         # The bootstrap band (Akritas 1986, #1640): the Hall-Wellner band
         # with a bootstrap critical value. Turnbull's refuses, as it has no
-        # theory for interval-censored data, naming bootstrap_cb.
+        # theory for interval-censored data, naming cb.
         for bound_type, on in (
             ("arcsine", _ON_SURVIVAL),
             ("plain", ("sf", "ff")),
@@ -5495,16 +5495,26 @@ def _nonparametric_bounds(case):
                     label=f"band[bootstrap,{bound_type}]",
                 )
             )
-    out.append(
-        Bound(
-            "bootstrap_cb",
-            kwargs={"n_boot": 40, "random_state": 1},
-            wald=False,
-            nan_ok=True,
-            # Each resample reruns the Turnbull EM.
-            slow=case.name == "Turnbull",
+    # The case bootstrap's percentile bounds (bootstrap_cb's, which is
+    # deprecated: D3, #1637).
+    for interp in ("step", "linear"):
+        out.append(
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={
+                    "method": "bootstrap",
+                    "interp": interp,
+                    "n_boot": 40,
+                    "random_state": 1,
+                },
+                wald=False,
+                nan_ok=True,
+                # Each resample reruns the Turnbull EM.
+                slow=case.name == "Turnbull",
+                label=f"cb[bootstrap,{interp}]",
+            )
         )
-    )
     out.append(Bound("mean_cb", kind="summary", sides=False, query=((),)))
     # Brookmeyer-Crowley: an inversion of the pointwise bounds, a step
     # function of alpha_ci that does not close onto the median; the upper
@@ -5520,7 +5530,7 @@ def _nonparametric_bounds(case):
     if case.name != "Turnbull":
         # The empirical-likelihood bounds (#1638). Turnbull's is for
         # current-status data alone, and this fixture is not that: it
-        # refuses, naming bootstrap_cb.
+        # refuses, naming cb(x, method='bootstrap').
         for interp in ("step", "linear"):
             out.append(
                 Bound(

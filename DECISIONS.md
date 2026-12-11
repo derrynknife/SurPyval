@@ -15,6 +15,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### Non-parametric estimates: `cb(method='bootstrap')` (11 Dec 2026, #1637 part a, D3)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `cb(method='bootstrap')` of the Kaplan-Meier, Nelson-Aalen, Fleming-Harrington and Turnbull estimates is the case bootstrap's percentile interval, on `surpyval._bootstrap` (`_case_resampling`, `bootstrap_draws`, `percentile_interval`); `bootstrap_cb` is deprecated for one release, with a `DeprecationWarning` naming `cb(x, method='bootstrap')`, and gives the same bounds through it. | maintainer (D3, 10 Dec 2026) | "`cb(method='bootstrap')` everywhere; `bootstrap_cb` is deprecated for one release." (#1637) | done |
+| `cb(method='bootstrap')` takes `n_boot=200` (bootstrap_cb's default and the parametric `cb`'s) and `random_state`, so that on `'sf'` it is `bootstrap_cb`'s interval bit for bit (#1637: "gives today's bootstrap_cb interval"). On `'ff'` and `'Hf'` it is the same refits' interval mapped, by the percentile interval's transformation-respecting property (Efron and Tibshirani 1993, section 13.6). With `interp` other than `'step'` the refits are read at the estimate's own times and the bounds interpolated between them (`interp_bound`), as the Wald and EL bounds are. `bound_type` and `dist` do not apply and are still checked. | proposed | The textbook interval, with the conventions the method's other kinds already have. | done |
+| A weighted Kaplan-Meier, Nelson-Aalen or Fleming-Harrington estimate refuses `method='bootstrap'` with the package's weighted refusal (`WeightedRefusal`), naming `method='wald'` (the robust variance); a model without its data refuses it naming `'wald'`. A weighted Turnbull estimate has the bootstrap alone, as `bootstrap_cb` was. A Turnbull estimate of interval-censored data keeps the bootstrap, as `bootstrap_cb` had it, with the docstring's note that it is not consistent there (Groeneboom and Wellner 1992; Sen and Xu 2015), as D3 asks for "today's bootstrap_cb interval". | proposed | Unchanged behaviour of the bound, under its new name. BCa is not offered (refused by `check_bound_method`'s default). | done |
+
 ### The parametric models' missing bound kinds (11 Dec 2026, #1632)
 
 | Decision | By | Reason | Status |

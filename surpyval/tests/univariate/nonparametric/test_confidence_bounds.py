@@ -164,7 +164,7 @@ def test_cb_dist_t_removed():
     # statistic is supported, and 't' now raises an informative error
     # pointing to the principled alternatives.
     model = surpyval.KaplanMeier.fit(np.array([1.0, 2.0, 3.0, 4.0, 5.0]))
-    with pytest.raises(ValueError, match="bootstrap_cb"):
+    with pytest.raises(ValueError, match="method=.bootstrap."):
         model.cb([2.0, 3.0], dist="t")
     with pytest.raises(ValueError, match="'dist' must be 'z'"):
         model._survival_cb([2.0, 3.0], dist="t")

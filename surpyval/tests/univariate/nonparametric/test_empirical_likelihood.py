@@ -336,7 +336,7 @@ def test_turnbull_current_status_cb():
 
 def test_turnbull_general_interval_censoring_refuses_naming_bootstrap():
     model = sp.Turnbull.fit([[1, 2], [2, 4], [3, 3], [1, 5]], c=[2, 2, 0, 2])
-    with pytest.raises(ValueError, match=r"inconsistent.*bootstrap_cb\(x\)"):
+    with pytest.raises(ValueError, match=r"inconsistent.*method='bootstrap'"):
         model.cb([2], method="lr")
     # A quantile has no bootstrap: the refusal names the Wald interval.
     with pytest.raises(ValueError, match=r"current-status.*method='wald'"):

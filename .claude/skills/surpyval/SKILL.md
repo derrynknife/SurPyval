@@ -510,10 +510,10 @@ eh.summary(); eh.sf(5, [1]); eh.observed_sf(5, [1], age=70, stratum="F")
 - **Weights:** `SurpyvalData(..., w=)`, `from_dataframe(..., w_col=)` and
   `fit_from_df(..., w_col=)` (not Cox's yet). Scaling `w` changes nothing.
   Refused with weights: `method="lr"`/`"bootstrap"` bounds, `band`,
-  `bootstrap_cb`, `how` other than MLE, `aic`/`bic`/`aic_c`, `fit_best`,
+  `cb(method='bootstrap')`, `how` other than MLE, `aic`/`bic`/`aic_c`, `fit_best`,
   and for Cox strata, exact ties, residuals and `diagnose()`.
   `Turnbull.fit(..., w=)` is the reverse: its `cb` refuses and its bounds
-  are `bootstrap_cb(x, random_state=seed)` (the weighted case bootstrap).
+  are `cb(x, method='bootstrap', random_state=seed)` (the weighted case bootstrap).
   Weighted models save as schema 4 (0.26 and older refuse them; weighted
   data is schema 3). `hess_inv` (dict key `"hess_inv"`) is the inverse
   Hessian; the robust covariance is `covariance()` (key `"covariance"`).

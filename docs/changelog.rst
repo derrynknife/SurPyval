@@ -5,6 +5,17 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``cb(method='bootstrap')`` of the Kaplan-Meier, Nelson-Aalen,
+  Fleming-Harrington and Turnbull estimates: the case bootstrap's
+  percentile interval (Efron 1981; Efron and Tibshirani 1993, ch. 13),
+  with ``n_boot`` (200) and ``random_state``. On ``'sf'`` it gives the
+  bounds ``bootstrap_cb`` gave, bit for bit; on ``'ff'`` and ``'Hf'`` the
+  same bounds mapped (the percentile interval respects monotone maps);
+  ``interp`` other than ``'step'`` interpolates the bounds at the
+  estimate's times, as for the other kinds. A weighted Kaplan-Meier,
+  Nelson-Aalen or Fleming-Harrington estimate, and a model without its
+  data, refuse it, naming ``method='wald'`` (#1637, D3).
+
 - The missing bound kinds of the parametric models (#1632).
   ``cs_cb`` and ``mean_cb`` of a parametric distribution take
   ``method="bootstrap"`` and ``"bca"``: the case bootstrap's percentile
@@ -662,6 +673,12 @@ v0.33 (unreleased)
   numbers change.
 
 **Deprecated.**
+
+- ``bootstrap_cb`` of the non-parametric estimates warns with a
+  ``DeprecationWarning`` and is removed in v0.34: use
+  ``cb(x, method='bootstrap', n_boot=..., random_state=...)``, which
+  gives the same bounds (#1637, D3). Refusals that named
+  ``bootstrap_cb(x)`` now name ``method='bootstrap'``.
 
 - ``method="crow"`` on ``mtbf_cb`` and ``iif_cb`` (``CrowAMSAA`` and the
   other growth models, ``CauseSpecificNHPP``) warns with a

@@ -395,7 +395,7 @@ def d_quantile(level: float) -> float:
         f"tabled at the levels {sorted(D_QUANTILES)} only; got the level "
         f"{level:g} (1 - alpha_ci two-sided, 1 - 2 alpha_ci one-sided). Use "
         "an alpha_ci that gives one of those, or method='wald' or "
-        "bootstrap_cb(x) for another level."
+        "method='bootstrap' for another level."
     )
 
 
