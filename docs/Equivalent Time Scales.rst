@@ -113,6 +113,15 @@ How to read it:
   data cannot tell starts from no effect, and hours alone may do.
 - ``alpha`` and ``beta`` are the Weibull scale (in equivalent hours) and
   shape on the combined clock.
+- **Bounds.** ``param_cb``, ``cb``, ``cb_at_usage`` and
+  ``quantile_cb_at_usage`` are Wald by default (the delta method over
+  every parameter, :math:`k` included). ``method="lr"`` gives the
+  profile-likelihood bound instead (any parameter by its profile; a
+  function, such as the survival or a life along a usage path, by its
+  extreme over the likelihood-ratio region), and ``method="bootstrap"``
+  or ``"bca"`` the percentile or BCa interval of the case bootstrap
+  (``n_boot`` refits, seeded by ``random_state``), each unit resampled
+  with its readings on both clocks.
 
 The combined age of a unit with 10,000 hours and 400 starts:
 

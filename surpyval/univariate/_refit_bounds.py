@@ -1,0 +1,114 @@
+"""The percentile and BCa bounds of a model whose case bootstrap is a
+:class:`surpyval._bootstrap.Resampling`: the refits drawn once per
+``n_boot`` and integer seed (and the jackknife once) and kept on the model
+while its parameters are as they are, and the interval of any value of
+them read from those refits (``surpyval._bootstrap``: Efron & Tibshirani
+1993, ch. 13-14; Davison & Hinkley 1997, sections 5.2-5.3)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval._bootstrap import (
+    Refits,
+    Resampling,
+    bca_interval,
+    bootstrap_draws,
+    check_n_boot,
+    jackknife_acceleration,
+    jackknife_draws,
+    jackknife_fits,
+    percentile_interval,
+)
+
+#: The bootstrap intervals, by ``method``.
+KINDS = ("bootstrap", "bca")
+
+
+class RefitBounds:
+    """The case bootstrap of one fitted model.
+
+    ``resampling()`` builds the model's :class:`Resampling`; ``point`` is
+    the fit's parameters (the refits kept are dropped when it changes);
+    ``g(fit)`` is the value of a refit the bounds' draws are read from by
+    ``value`` (by default the refit itself)."""
+
+    def __init__(
+        self,
+        resampling: Callable[[], Resampling],
+        point: npt.ArrayLike,
+        g: Callable[[Any], Any] | None = None,
+    ) -> None:
+        self._resampling = resampling
+        self.point = np.asarray(point, dtype=float).tobytes()
+        self.g = g
+        self._kept: dict = {}
+        self._rs: Resampling | None = None
+
+    def resampling(self) -> Resampling:
+        if self._rs is None:
+            self._rs = self._resampling()
+        return self._rs
+
+    def refits(self, n_boot: Any, random_state: Any) -> Refits:
+        """The refits for this ``n_boot`` and ``random_state``: drawn, or
+        those kept for an integer seed (``None`` or a ``Generator`` draws
+        afresh each time, from that stream)."""
+        n_boot = check_n_boot(n_boot)
+        key = None
+        if isinstance(random_state, (int, np.integer)) and not isinstance(
+            random_state, bool
+        ):
+            key = (n_boot, int(random_state))
+            if key in self._kept:
+                return self._kept[key]
+        out = bootstrap_draws(self.resampling(), None, n_boot, random_state)
+        if key is not None:
+            self._kept[key] = out
+        return out
+
+    def jackknife(self) -> list:
+        """The model refitted with each unit left out, kept."""
+        if "jackknife" not in self._kept:
+            self._kept["jackknife"] = jackknife_fits(self.resampling())
+        return self._kept["jackknife"]
+
+    def interval(
+        self,
+        kind: str,
+        value: Callable[[Any], npt.ArrayLike],
+        estimate: npt.ArrayLike,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+        fits: Refits | None = None,
+    ) -> npt.NDArray:
+        """The ``kind`` interval (``"bootstrap"``, the percentile one, or
+        ``"bca"``) of ``value(g(refit))`` over the refits (``fits``, or
+        those of ``n_boot`` and ``random_state``), about ``estimate``,
+        the model's own value (one per query point)."""
+        if fits is None:
+            fits = self.refits(n_boot, random_state)
+        est = np.asarray(estimate, dtype=float)
+        draws = np.empty((len(fits.fits),) + est.shape)
+        with np.errstate(all="ignore"):
+            for i, fit in enumerate(fits.fits):
+                own = fit if self.g is None else self.g(fit)
+                draws[i] = np.reshape(np.asarray(value(own), float), est.shape)
+        if kind == "bootstrap":
+            return percentile_interval(draws, alpha_ci, bound, est)
+
+        def jack_value(fit: Any) -> Any:
+            own = fit if self.g is None else self.g(fit)
+            return np.ravel(value(own))
+
+        jack, weights = jackknife_draws(
+            self.resampling(), jack_value, self.jackknife()
+        )
+        a = jackknife_acceleration(jack, weights)
+        return bca_interval(draws, est, a.reshape(est.shape), alpha_ci, bound)
