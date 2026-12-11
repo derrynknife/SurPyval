@@ -618,7 +618,7 @@ def test_a_refusal_names_an_alternative_that_works_in_the_models_state():
         assert np.all(np.isfinite(got))
     # ... and the deprecated bootstrap_cb names cb(x) for the Wald bound,
     # which is there
-    with pytest.warns(DeprecationWarning):
+    with pytest.warns(FutureWarning):
         message = _raises(lambda: plain.bootstrap_cb(3.0, method="wald"))
     assert "Use cb(x)" in message
     assert np.all(np.isfinite(plain.cb(3.0)))
@@ -635,7 +635,7 @@ def test_a_refusal_names_an_alternative_that_works_in_the_models_state():
     assert message.endswith("Use method='wald' (the default).")
     assert np.all(np.isfinite(restored.cb(3.0)))
     # a weighted fit has no bootstrap_cb, whatever method it is asked for
-    with pytest.warns(DeprecationWarning):
+    with pytest.warns(FutureWarning):
         message = _raises(lambda: weighted.bootstrap_cb(3.0, method="lr"))
     assert "not available for a fit with weights" in message
     assert "Use cb()" in message

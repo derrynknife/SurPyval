@@ -1206,7 +1206,7 @@ class BandsMixin:
             f"{self._display_name()}.bootstrap_cb is deprecated and will be "
             f"removed in v{REMOVED_IN_NEXT}; use cb(x, method='bootstrap', "
             "n_boot=..., random_state=...), the same bounds.",
-            DeprecationWarning,
+            FutureWarning,
             stacklevel=caller_stacklevel(),
         )
         if self.weighted and self.model != "Turnbull":

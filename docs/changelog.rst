@@ -844,7 +844,7 @@ v0.33 (unreleased)
 **Deprecated.**
 
 - ``bootstrap_cb`` of the non-parametric estimates warns with a
-  ``DeprecationWarning`` and is removed in v0.34: use
+  ``FutureWarning`` and is removed in v0.34: use
   ``cb(x, method='bootstrap', n_boot=..., random_state=...)``, which
   gives the same bounds (#1637, D3). Refusals that named
   ``bootstrap_cb(x)`` now name ``method='bootstrap'``.
