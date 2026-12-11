@@ -34,3 +34,6 @@ publish.sh
 
 # raw results of the study scripts (their summaries are kept)
 scripts/studies/joint_recovery/results_*.jsonl
+
+# mypy
+.mypy_cache/
