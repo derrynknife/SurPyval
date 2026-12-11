@@ -1010,6 +1010,14 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``ParametricPanelMultiState`` and its regression: ``cb`` and
+  ``length_of_stay_cb`` with ``method="lr"`` on a fit where a
+  transition's hazard runs to 0 (no finite maximum). For an Exponential
+  transition (as a regression's baseline too), the likelihood-ratio set is
+  searched over the closed space: the rate on ``[0, inf)``, its 0 the
+  model without the transition. Before, the bound raised or was nan. A
+  family whose hazard reaches 0 only as a limit (a Weibull's) refuses
+  ``"lr"``, saying why and to use ``"bootstrap"`` (#1749).
 - ``ParametricPanelMultiState`` and its regression report a hazard that
   runs to 0 as ``maximum == "no finite maximum"``, with a warning that
   names the transition. Before, such a fit was labelled ``"verified"`` or
