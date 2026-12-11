@@ -7,8 +7,8 @@ v0.33 (unreleased)
 
 - ``DegradationModel.cb`` and ``life_parameter_covariance`` call their
   delta-method bound ``method="wald"``; ``"analytic"``, its old name, is
-  deprecated (a ``DeprecationWarning`` that names ``"wald"``; the bound is
-  the same) and is removed in v0.34 (D3). ``method="lr"`` is refused,
+  deprecated (a ``FutureWarning`` that names ``"wald"``; the bound is the
+  same) and is removed in v0.34 (D3). ``method="lr"`` is refused,
   saying why: the life model is fitted to pseudo failure times, a
   two-stage estimator with no joint likelihood (#1633).
 - ``DestructiveDegradationModel.cb`` takes ``method="wald"`` and

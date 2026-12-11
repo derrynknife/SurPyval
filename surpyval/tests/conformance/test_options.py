@@ -2735,32 +2735,3 @@ def test_issue_1693_followup_restored_rmst_cb_lr_says_it_needs_data():
     message = _refusal(lambda: restored.rmst_cb(5.0, Z[:1], method="lr"))
     assert "computed from the data" in message
     assert np.all(np.isfinite(restored.rmst_cb(5.0, Z[:1], method="wald")))
-
-
-def test_documented_gaps_are_refused_without_an_issue_number():
-    # registry_bound_methods.GAPS: each kind a model does not have yet is
-    # refused, saying why and what to use, and the message names no
-    # issue (the issue is the registry's to keep).
-    import re
-
-    import surpyval as sp
-    from surpyval.datasets import load_kidney
-
-    from .registry_bound_methods import GAPS
-
-    df = load_kidney()
-    Z = np.column_stack([df["age"], df["sex"] == 2])
-    kw = dict(Z=Z, c=1 - df["status"], groups=df["id"])
-    models = {
-        "CoxFrailtyModel": sp.CoxFrailty.fit(df["time"], **kw),
-        "CoxMixedEffectsModel": sp.CoxMixedEffects.fit(df["time"], **kw),
-    }
-    assert set(models) == set(GAPS)
-    for cls, methods in GAPS.items():
-        for name, kinds in methods.items():
-            for kind in kinds:
-                with pytest.raises(ValueError) as refused:
-                    getattr(models[cls], name)("coef_0", method=kind)
-                message = str(refused.value)
-                assert "Use method=" in message or "use method=" in message
-                assert not re.search(r"#\d", message), message

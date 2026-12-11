@@ -32,7 +32,6 @@ Two ways to fix this are provided:
   the first-order approximation is weakest.
 """
 
-import warnings
 from types import SimpleNamespace
 from typing import Any
 
@@ -205,21 +204,21 @@ def _plain_information_inverse(model: Any, phi: npt.NDArray) -> npt.NDArray:
 
 def wald_method(where: str, method: Any) -> Any:
     """``method`` with ``'analytic'``, the delta-method bound's name before
-    v0.33, read as ``'wald'``, with a DeprecationWarning that names it
-    (maintainer, D3, 10 Dec 2026); any other value as it is."""
-    if isinstance(method, str) and method.lower() == "analytic":
-        from surpyval.utils.deprecation import REMOVED_IN_NEXT
-        from surpyval.utils.warnings import caller_stacklevel
+    v0.33, read as ``'wald'``, with a FutureWarning that names it (D3, 10
+    Dec 2026; the package's renamed values warn so, by the parent's ruling
+    of 11 Dec 2026); any other value as it is."""
+    from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
 
-        warnings.warn(
-            f"{where}: method='analytic' is deprecated and will be removed "
-            f"in v{REMOVED_IN_NEXT}; use method='wald' (the same bound; the "
-            "result is unchanged).",
-            DeprecationWarning,
-            stacklevel=caller_stacklevel(),
-        )
-        return "wald"
-    return method
+    if isinstance(method, str):
+        method = method.lower() if method.lower() == "analytic" else method
+    return renamed_value(
+        where,
+        "method",
+        method,
+        {"analytic": "wald"},
+        removed_in=REMOVED_IN_NEXT,
+        same="the same bound",
+    )
 
 
 def life_parameter_covariance(model: Any, method: str = "wald") -> npt.NDArray:
