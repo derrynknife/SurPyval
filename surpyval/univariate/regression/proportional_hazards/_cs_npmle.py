@@ -788,3 +788,161 @@ def profile(
     theta = np.array(theta0, dtype=float)
     theta[: lik.n_beta] = np.ravel(beta)
     return maximise(lik, theta, tol=tol, fix_beta=True)
+
+
+# ---------------------------------------------------------------------------
+# The maximum with the curve held at a point
+# ---------------------------------------------------------------------------
+class CurveSolution(NamedTuple):
+    """:func:`maximise_on_curve`'s answer: ``theta`` and ``value`` as
+    :class:`Solution`'s, and ``multiplier`` the Lagrange multiplier of the
+    constraint, the derivative of the constrained maximum in ``value``
+    (``d l / d a``)."""
+
+    theta: npt.NDArray
+    value: float
+    converged: bool
+    n_iter: int
+    multiplier: float
+
+
+def curve_mask(lik: Likelihood, t: float, cause: int | None) -> npt.NDArray:
+    """The increments ``(K, m)`` whose sum is the cumulative hazard at
+    ``t`` at the likelihood's reference covariates (``Z = 0`` of its
+    centred ``Z``): those of the atoms ending at or before ``t``
+    (Turnbull's convention: an atom's mass counts from its right end),
+    of the cause ``cause``, or of every cause for ``None`` (the all-cause
+    cumulative hazard, ``-log S``). The last atom (whose total increment
+    is infinite) is never in it: a ``t`` at or past its right end has an
+    infinite cumulative hazard, which the caller handles."""
+    s = lik.s
+    ends = np.asarray(s.right, dtype=float) <= t
+    ends[lik.m - 1] = False
+    mask = s.allowed & ends[None, :]
+    if cause is not None:
+        keep = np.zeros(lik.K, dtype=bool)
+        keep[cause] = True
+        mask &= keep[:, None]
+    return mask & lik.free
+
+
+def maximise_on_curve(
+    lik: Likelihood,
+    theta: npt.NDArray,
+    mask: npt.NDArray,
+    value: float,
+    tol: float = 1e-10,
+    max_iter: int = MAX_ITER,
+) -> CurveSolution:
+    r"""The maximum of ``lik`` over the coefficients and the increments
+    with the cumulative hazard at a point held: ``sum(d[mask]) = value``
+    (``mask`` from :func:`curve_mask`), ``d >= 0``, from ``theta``.
+
+    This is the constrained NPMLE of the profile likelihood of the curve
+    at a point, :math:`\sup\{l(\beta, \Lambda) : \Lambda(t_0) = a\}`
+    (Murphy and van der Vaart 1997; Banerjee 2007), at the likelihood's
+    reference covariates: centre the covariates at the row ``z0`` the
+    curve is asked at and the constraint is linear in the increments,
+    since there ``Lambda(t_0 | z0) = Lambda_0(t_0)``. The likelihood-ratio
+    bound on the curve walks ``value``; the profile's curvature in it
+    gives a Wald variance where one exists.
+
+    The iteration is :func:`maximise`'s projected Newton with the one
+    equality added: each step solves the Karush-Kuhn-Tucker system of
+    the free variables and the constraint, so it keeps the sum; an
+    increment held at 0 is one within eps of it whose gradient, less the
+    multiplier for the masked ones, points below 0; a step is cut at the
+    first free increment reaching 0 (the ratio test) and halved from
+    there. With ``value`` 0 the masked increments are all held at 0.
+    ``theta``'s masked increments are rescaled to sum to ``value`` first
+    (spread evenly where they sum to 0)."""
+    from ._interval_npmle import _newton_step
+
+    nb = lik.n_beta
+    c = np.zeros(nb + lik.n_free)
+    c[nb:] = mask[lik.free].astype(float)
+    on = c > 0
+    if value < 0 or not np.isfinite(value) or (value > 0 and not on.any()):
+        raise ValueError(
+            f"The cumulative hazard cannot be held at {value}: it must be "
+            "finite and at least 0, and above 0 only where some atom "
+            "carries hazard by then."
+        )
+    theta = np.array(theta, dtype=float)
+    theta[nb:] = np.maximum(theta[nb:], 0.0)
+
+    def feasible(th: npt.NDArray, held: npt.NDArray) -> npt.NDArray:
+        # the masked increments not held, rescaled to sum to value
+        th = th.copy()
+        live = on & ~held
+        total = float(th[live].sum())
+        if value == 0.0:
+            th[on] = 0.0
+        elif total > 0.0:
+            th[live] *= value / total
+        else:
+            th[live] = value / max(int(live.sum()), 1)
+        return th
+
+    no_held = np.zeros(theta.size, dtype=bool)
+    theta = feasible(theta, no_held)
+    value_now = lik.value(theta)
+    multiplier = 0.0
+    for it in range(1, max_iter + 1):
+        der = lik.derivatives(theta)
+        g, H = der.grad, der.hess
+        d, gd = theta[nb:], g[nb:] - multiplier * c[nb:]
+        curv = np.maximum(-np.diag(H)[nb:], 1e-12)
+        width = float(np.linalg.norm(d - np.maximum(d + gd / curv, 0.0)))
+        eps = min(EPS_ACTIVE, width)
+        held = np.zeros(theta.size, dtype=bool)
+        held[nb:] = (d <= eps) & (gd <= 0.0)
+        if value == 0.0:
+            held |= on
+        elif not (on & ~held).any():
+            held &= ~on
+        if np.any(theta[held] > 0.0):
+            theta[held] = 0.0
+            theta = feasible(theta, held)
+            value_now = lik.value(theta)
+            continue
+        idx = np.flatnonzero(~held)
+        gF = g[idx]
+        HF = -H[np.ix_(idx, idx)]
+        if not (np.all(np.isfinite(gF)) and np.all(np.isfinite(HF))):
+            return CurveSolution(theta, value_now, False, it, multiplier)
+        cF = c[idx]
+        constrained = value > 0.0 and cF.any()
+        step = _newton_step(HF, gF)
+        if constrained:
+            along = _newton_step(HF, cF)
+            multiplier = float(cF @ step) / float(cF @ along)
+            step = step - multiplier * along
+        decrement = float((gF - multiplier * cF * constrained) @ step)
+        if decrement < tol:
+            return CurveSolution(theta, value_now, True, it - 1, multiplier)
+        moving = idx >= nb
+        down = moving & (step < 0)
+        t_max = 1.0
+        if down.any():
+            t_max = min(1.0, float(np.min(-theta[idx[down]] / step[down])))
+        t = t_max
+        accepted = False
+        for _ in range(MAX_HALVINGS):
+            new = theta.copy()
+            new[idx] += t * step
+            new[nb:] = np.maximum(new[nb:], 0.0)
+            new = feasible(new, held)
+            new_value = lik.value(new)
+            if new_value >= value_now + 1e-4 * t * min(decrement, 1.0) or (
+                new_value > value_now and t < 1e-3
+            ):
+                accepted = True
+                break
+            t /= 2.0
+        if not accepted:
+            return CurveSolution(
+                theta, value_now, decrement < 1e-6, it, multiplier
+            )
+        theta, value_now = new, new_value
+    return CurveSolution(theta, value_now, False, max_iter, multiplier)
