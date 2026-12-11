@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### Likelihood-ratio bands: no starts carried between queries; the ExpoWeibull Frechet limit as a LimitFit (11 Dec 2026, #1771)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A band's searches no longer start from the previous query's answer (`hints`); each starts from its level's region alone (the parameters' walks, the traced boundary, the estimate). A bound depends only on its function, query, level and side; a test holds the band bit-identical fresh, point by point, reversed and after other `cb`/`param_cb` calls. Chosen over clearing the caches per band, which would discard the level's region and still leave the dependence on the neighbouring query within a band. | coordinator and parent (11 Dec 2026) | The hint was a speed-up only. It made the same bound differ by up to 1.7e-14 (WeibullPH; LogNormal 8e-15) with call order. The order dependence reported in review (19.6813 alone) came from comparing two trees, and was withdrawn. | done |
+| The ExpoWeibull's limit as `mu` grows, the Frechet (`log x` largest extreme value), is a `LimitFit` (`_Frechet`, private, as the NegativeBinomial's `_ShiftedPoisson`) on `mu`'s upper side, with `alpha`'s and `beta`'s lower sides running to it. It replaces the likelihood-only declaration (`_lr_limit_nlls`), so `_lr_widen` takes its members' bounds. | coordinator (11 Dec 2026) | Its members are in the region (deviance 4.2166) and reach further than the members the searches found. Checked by an independent constrained search over the Frechet's two parameters: 99% `hf(13)` lower 0.0706724065 and `qf(0.95)` upper 88.3184408, both equal to the new bounds. The 1e-10 `hf(13)` one-sided lower (0.0814837) does not move and stays unsettled. | done |
+
 ### The profile walk to its first crossing, and the family's limits (11 Dec 2026, #1687, #1690)
 
 | Decision | By | Reason | Status |

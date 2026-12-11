@@ -396,13 +396,15 @@ def test_ew_99_band_contains_the_95_band(ew):
     assert lo[0.025] == pytest.approx(at, rel=1e-4)
     assert hi[0.025] == pytest.approx(40.367, rel=1e-4)
     assert lo[0.005] < lo[0.025] and hi[0.005] > hi[0.025]
-    # At 99% the region runs down the valley to alpha's edge, and the
-    # extremes are approached only there, at the end of alpha's search
-    # coordinate (alpha = 2.2e-308): the hazard's 0.07077, found by
-    # tracing the region's two-parameter slices at 100 values of
-    # log(alpha), and the quantile's extreme over that face (checked in
-    # test_601_99_quantile_bound_is_the_extreme_on_alphas_face).
-    assert 0.07077 <= lo[0.005] < 0.07077 * 1.01
+    # At 99% the region holds the members near the Frechet limit (mu ->
+    # inf with alpha and beta falling; its deviance 4.2166 is below the
+    # critical value), and the hazard's extreme is theirs: 0.0706724065,
+    # the least hf(13) over the Frechet's own region at 6.635 less its
+    # deviance (an independent constrained search over its two
+    # parameters), beyond the 0.07077 the members reach on alpha's edge
+    # (alpha = 2.2e-308), which was the bound before the limit was a
+    # LimitFit (#1771).
+    assert lo[0.005] == pytest.approx(0.0706724065, rel=1e-8)
 
 
 # ---------------------------------------------------------------------------
@@ -535,21 +537,23 @@ def test_601_quantile_bounds_are_the_extremes_down_the_valley(ew):
 
 def test_601_99_quantile_bound_is_the_extreme_on_alphas_face(ew):
     # The 99% qf(0.95) upper bound varied from 80.6 to 86.2 with the BLAS
-    # thread count and CPU: its extreme is on the face of the search box
-    # where alpha is at the end of its coordinate (2.2e-308), and the
-    # region's slices nearer it reach less far (log alpha = -600: 86.83).
+    # thread count and CPU: the members' extreme is on the face of the
+    # search box where alpha is at the end of its coordinate (2.2e-308),
+    # and the region's slices nearer it reach less far (log alpha =
+    # -600: 86.83). The bound reaches past that face, to the members near
+    # the Frechet limit: 88.3184408, the most qf(0.95) over the
+    # Frechet's own region at the critical value less its deviance (an
+    # independent search over its two parameters, #1771).
     upper = ew.quantile_cb(0.95, alpha_ci=0.005, bound="upper", method="lr")
+    assert float(upper) == pytest.approx(88.3184408, rel=1e-8)
 
-    def level(q):
-        return q, 0.95
+    def excess(q, log_alpha):
+        return _ew_level_deviance(ew, q, 0.95, log_alpha=log_alpha) - CRIT_99
 
-    extreme = _ew_check(ew, upper, 1.0, CRIT_99, level, log_alpha=LOG_TINY)
-    nearer = brentq(
-        lambda q: _ew_level_deviance(ew, q, 0.95, log_alpha=-600.0) - CRIT_99,
-        85.0,
-        88.0,
-    )
-    assert nearer < extreme * (1 - 1e-3)
+    face = brentq(lambda q: excess(q, LOG_TINY), 85.0, 88.0)
+    nearer = brentq(lambda q: excess(q, -600.0), 85.0, 88.0)
+    assert nearer < face * (1 - 1e-3)
+    assert face < float(upper)
     # and the 99% bound contains the 95% one
     assert upper > ew.quantile_cb(
         0.95, alpha_ci=0.025, bound="upper", method="lr"
@@ -997,9 +1001,10 @@ def test_one_sided_beyond_one_half_is_the_far_side(case, call, estimate):
 
 
 def _limit_and_crit(searches, alpha_ci, bound):
-    """A model's limit fit (``LimitFit``), its searches, and the critical
-    value its region has within the model's at ``alpha_ci``."""
-    (fit,) = searches._lr_limit_fits()
+    """A model's first limit fit (``LimitFit``; an ExpoWeibull's power
+    law, its Frechet second), its searches, and the critical value its
+    region has within the model's at ``alpha_ci``."""
+    fit = searches._lr_limit_fits()[0]
     theirs = fit.model._lr_searches()
     crit = search.critical_value(alpha_ci, bound)
     d = 2.0 * (theirs._lr_reference_nll() - searches._lr_reference_nll())
@@ -1290,8 +1295,10 @@ def test_expo_weibull_limit_sides_run_along_the_valley():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         searches = model._lr_searches()
-        (fit,) = searches._lr_limit_fits()
+        # the power law; the Frechet (mu's upper side) is the second
+        fit, frechet = searches._lr_limit_fits()
         assert fit.path == (1, 1.0) and fit.sides == ((2, -1.0),)
+        assert frechet.path == (2, 1.0)
         p, _, _, b = fit.model.params
         nll_hat = searches._lr_reference_nll()
         d = 2.0 * (fit.model._lr_searches()._lr_reference_nll() - nll_hat)

@@ -1010,6 +1010,21 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A likelihood-ratio band no longer depends on what was asked before it.
+  Each point's search started from where the previous point of the same
+  call found its bound (for two-parameter families), so the same bound
+  could differ in its last digits (up to 1.7e-14 measured) between a band,
+  the point alone, or after earlier calls. Each search now starts from
+  its level's region alone, and the band is the same to the bit in any
+  order (#1771).
+- ExpoWeibull likelihood-ratio bands take the Frechet limit (``mu`` to
+  infinity, ``alpha`` and ``beta`` to 0), whose members are in the region
+  at 99% and beyond, as a candidate of their own, as the power-law limit
+  already was. Bounds that stopped short of those members now reach them:
+  at 99% the ``hf(13)`` lower bound moves 0.07077 to 0.070672 and the
+  ``qf(0.95)`` upper 87.02 to 88.318; at ``alpha_ci=1e-10`` the
+  ``qf(0.2)`` upper 19.689 to 19.724 and ``qf(0.5)``'s 171.89 to 176.61
+  (#1771).
 - A likelihood-ratio interval on a parameter is its profile's first
   crossing on each side, and the profile walk no longer reads level steps
   as the profile levelling off to the edge: a Kijima-II renewal's ``q``

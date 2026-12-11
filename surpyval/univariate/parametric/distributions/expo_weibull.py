@@ -19,6 +19,8 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .gumbel_lev import GumbelLEV, GumbelLEV_
+
 # ln 2: log(1 - e^-r) is taken as log1p(-e^-r) above it and as
 # log(-expm1(-r)) below it, each exact on its own side.
 _LN2 = float(np.log(2.0))
@@ -485,16 +487,28 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         return alpha, beta
 
     def _lr_limit_fits(self, model: Any) -> list:
-        """The likelihood-ratio searches' limit of the family
-        (``LimitFit``): as ``beta`` grows with ``mu`` falling, ``F`` tends
-        to the power law ``(x/alpha)**(beta mu)`` up to ``alpha``, the
-        four-parameter Beta with its lower end at 0 and its second shape
-        1, fitted to ``model``'s data; ``beta``'s upper side leads to it
-        and ``mu``'s lower side runs to it. None for an offset,
-        limited-failure, zero-inflated or hazard-ratio model, or where no
-        fit of it is a verified maximum. (The other limit, as ``mu``
-        grows, a largest extreme value law of ``x**beta``, is no family
-        of the package's, and is not a candidate.)
+        """The likelihood-ratio searches' limits of the family
+        (``LimitFit``), each fitted to ``model``'s data, so that a band
+        takes their members' values where they are more extreme
+        (``_lr_widen``):
+
+        - As ``beta`` grows with ``mu`` falling, ``F`` tends to the power
+          law ``(x/alpha)**(beta mu)`` up to ``alpha``, the four-parameter
+          Beta with its lower end at 0 and its second shape 1; ``beta``'s
+          upper side leads to it and ``mu``'s lower side runs to it. Left
+          out where no fit of it is a verified maximum.
+        - As ``mu`` grows, with ``alpha`` and ``beta`` falling, ``F``
+          tends to a largest extreme value law of ``log(x)``, a Frechet
+          distribution (``_Frechet``, ``_runaway_advice``); ``mu``'s upper
+          side leads to it and ``alpha``'s and ``beta``'s lower sides run
+          to it. The profile tends to it only as the log of ``mu`` (on the
+          registry's data, 3.85 at ``mu`` = 1e14 and 4.10 at 1e45 against
+          the Frechet's 4.2166), so in doubles the walk reads noise far
+          out (#1687), and the band's searches stop short of the members
+          near it: the walk stops at it, and a band takes its bound.
+
+        None for an offset, limited-failure, zero-inflated or hazard-ratio
+        model, whose likelihood is not the plain one.
 
         Its upper end is fitted at the largest time, the least it can be,
         with its searches free to move it up from there (the power law's
@@ -526,56 +540,20 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
                     continue
                 if fit.maximum == "verified" and onp.isfinite(fit._neg_ll):
                     fits.append(fit)
-        if not fits:
-            return []
-        limit = min(fits, key=lambda fit: float(fit._neg_ll))
-        # The end is free in the searches
-        limit.fitting_info = {**limit.fitting_info, "fixed_idx": [1, 2]}
-        return [LimitFit(limit, (1, 1.0), ((2, -1.0),))]
-
-    def _lr_limit_nlls(
-        self, neg_ll: Any, params: Any, data: Any = None
-    ) -> dict:
-        """The family's other limit, for the likelihood-ratio searches
-        (``_lr_family_limits``): as ``mu`` grows, with ``beta`` and
-        ``alpha`` falling, ``F`` tends to a largest extreme value law of
-        ``log(x)``, a Frechet distribution (``_runaway_advice``), fitted
-        to the logs of the times (``GumbelLEV``), its negative
-        log-likelihood on the times under ``mu``'s upper side and
-        ``alpha``'s and ``beta``'s lower ones, which run to it. The
-        profile tends to it only as the log of ``mu`` (on the registry's
-        data, 3.85 at ``mu`` = 1e14 and 4.10 at 1e45 against the
-        Frechet's 4.2166, to 50 digits), and in doubles the walk read
-        noise as a crossing far out (#1687): where the limit's deviance
-        is below the critical value, the side is the edge. (The power
-        law is fitted as a model, ``_lr_limit_fits``.) None for an
-        offset, limited-failure, zero-inflated or hazard-ratio model,
-        whose likelihood is not the plain one."""
-        from surpyval.utils.no_maximum import quiet_maximum_warnings
-        from surpyval.utils.warnings import ignoring_warnings
-
-        from ._limits import exact_log_jacobian, mapped, plain_likelihood
-
-        if onp.size(params) != 3 or not plain_likelihood(
-            self, neg_ll, params, data
-        ):
-            return {}
-
-        def log(v: Any) -> Any:
-            return onp.log(onp.maximum(v, 0.0))
-
+        out = []
+        if fits:
+            limit = min(fits, key=lambda fit: float(fit._neg_ll))
+            # The end is free in the searches
+            limit.fitting_info = {**limit.fitting_info, "fixed_idx": [1, 2]}
+            out.append(LimitFit(limit, (1, 1.0), ((2, -1.0),)))
         try:
-            logs = mapped(data, log, increasing=True)
             with ignoring_warnings(), quiet_maximum_warnings():
-                limit = para.GumbelLEV._fit_from_surpyval_data(logs)
+                frechet = _Frechet._fit_from_surpyval_data(data)
         except (ValueError, ArithmeticError):
-            return {}
-        nll = float(limit._neg_ll) - exact_log_jacobian(
-            data, lambda v: -onp.log(v)
-        )
-        if not onp.isfinite(nll):
-            return {}
-        return {(0, -1.0): nll, (1, -1.0): nll, (2, 1.0): nll}
+            frechet = None
+        if frechet is not None and onp.isfinite(float(frechet._neg_ll)):
+            out.append(LimitFit(frechet, (2, 1.0), ((0, -1.0), (1, -1.0))))
+        return out
 
     def _runaway_advice(
         self, runaway: list[str], values: dict, offset: bool = False
@@ -1196,3 +1174,82 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
 
 
 ExpoWeibull: ExpoWeibull_ = ExpoWeibull_("ExpoWeibull")
+
+
+class _Frechet_(GumbelLEV_):
+    """The Frechet distribution, ``F(x) = exp(-exp(-(log x - mu) /
+    sigma))`` for ``x > 0``: ``log(x)`` is largest extreme value
+    (``GumbelLEV``) with location ``mu`` and scale ``sigma`` (a Frechet
+    of scale ``e^mu`` and shape ``1 / sigma``). The ExpoWeibull's limit
+    as ``mu`` grows, with ``alpha`` and ``beta`` falling (its
+    ``LimitFit``, ``ExpoWeibull_._lr_limit_fits``). Private: it is no
+    model of the package's. Each function is the GumbelLEV's at
+    ``log(x)``, with the density's Jacobian ``1 / x``."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(name)
+        self.support = (0.0, np.inf)
+
+    def _parameter_initialiser(
+        self, data: SurpyvalData, offset: bool = False
+    ) -> npt.NDArray:
+        # The maximum itself: the GumbelLEV fitted to the logs of the
+        # times (the Jacobian does not depend on the parameters)
+        from ._limits import mapped
+
+        def log(v: Any) -> Any:
+            return onp.log(onp.maximum(v, 0.0))
+
+        logs = mapped(data, log, increasing=True)
+        return onp.asarray(
+            GumbelLEV._fit_from_surpyval_data(logs).params, dtype=float
+        )
+
+    def sf(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
+        return GumbelLEV.sf(np.log(x), mu, sigma)
+
+    def ff(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
+        return GumbelLEV.ff(np.log(x), mu, sigma)
+
+    def df(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
+        return GumbelLEV.df(np.log(x), mu, sigma) / x
+
+    def hf(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
+        return GumbelLEV.hf(np.log(x), mu, sigma) / x
+
+    def Hf(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
+        return GumbelLEV.Hf(np.log(x), mu, sigma)
+
+    def log_sf(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
+        return GumbelLEV.log_sf(np.log(x), mu, sigma)
+
+    def log_ff(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
+        return GumbelLEV.log_ff(np.log(x), mu, sigma)
+
+    def log_df(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
+        log_x = np.log(x)
+        return GumbelLEV.log_df(log_x, mu, sigma) - log_x
+
+    def qf(self, u: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
+        return np.exp(GumbelLEV.qf(u, mu, sigma))
+
+    def isf(self, s: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
+        return np.exp(GumbelLEV.isf(s, mu, sigma))
+
+    def mean(self, mu: Boxable, sigma: Boxable) -> Boxable:
+        return self.moment(1, mu, sigma)
+
+    def moment(self, m: int, mu: Boxable, sigma: Boxable) -> Boxable:
+        """``E[X^m] = e^(m mu) Gamma(1 - m sigma)``, infinite where
+        ``m sigma >= 1``."""
+        from autograd.scipy.special import gamma
+
+        with onp.errstate(all="ignore"):
+            out = np.exp(m * mu) * gamma(1.0 - m * sigma)
+        return np.where(m * sigma < 1.0, out, np.inf)
+
+    def mpp_x_transform(self, x: npt.NDArray) -> Boxable:
+        return np.log(x)
+
+
+_Frechet = _Frechet_("_Frechet")
