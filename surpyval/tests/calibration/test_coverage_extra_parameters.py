@@ -46,6 +46,9 @@ designs whose percentile intervals fell outside the rule on 10 December
 data seeds, bootstrap seeds, replicates, levels, bounds and rule, and
 1000 refits (``BCA_N_BOOT``, the textbook guidance for BCa; the first 200
 are the percentile study's). Fixed and committed before its first run.
+Its first run (11 December 2026, at cd34ab6): every cell inside the rule.
+Means, 90% / 95%: ``lfp_edge`` 0.861 / 0.928 (8 cells),
+``lognormal_lfp`` 0.900 / 0.953 (9 cells).
 """
 
 import os

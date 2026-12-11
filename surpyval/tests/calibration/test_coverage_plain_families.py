@@ -182,7 +182,9 @@ Weibull, complete). The same samples, seeds (the percentile study's),
 targets, truths, levels, 300 replicates and rule; 1000 refits
 (``BCA_N_BOOT``), the textbook guidance for BCa (Efron & Tibshirani
 1993, sections 14.3 and 19.3). Every cell is checked; a known shortfall
-goes in ``BCA_SHORTFALL``, with its numbers.
+goes in ``BCA_SHORTFALL``, with its numbers. Its first run (11 December
+2026, at cd34ab6): every cell inside the rule, 0.883 / 0.944 over 21
+cells at 90% / 95%, ``beta`` 0.870 / 0.913.
 
 Each is a strict expected failure in ``SHORTFALL``, with its numbers.
 Those of #1584 to #1589 are labelled a property of the method: each is

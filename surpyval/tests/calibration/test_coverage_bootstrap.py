@@ -81,6 +81,12 @@ inputs. The first 200 refits at a seed are the percentile study's.
 The design was fixed and committed before its first run (10 December
 2026); its known shortfalls go in ``BCA_SHORTFALL``, with their
 numbers, as they fall.
+
+Its first run (11 December 2026, at cd34ab6): every cell of the six
+designs inside the rule, ``BCA_SHORTFALL`` empty. Means over each
+design's 8 cells, 90% / 95%: Weibull 0.879 / 0.929 (30 units), 0.888 /
+0.940 (100), 0.883 / 0.940 (300); LogNormal 0.868 / 0.931 (30), 0.889 /
+0.946 (100), 0.886 / 0.937 (300).
 """
 
 import warnings

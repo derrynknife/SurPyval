@@ -2815,6 +2815,10 @@ interval on ``lfp_p`` closes up to 1.
      0.883 / 0.940 with 300.
    - LogNormal: 0.868 / 0.931 with 30 units, 0.889 / 0.946 with 100 and
      0.886 / 0.937 with 300.
+   - Limited-failure Weibull with ``lfp_p`` on its edge: 0.861 / 0.928
+     (``beta`` inside the rule); limited-failure LogNormal: 0.900 / 0.953.
+   - The plain families' Weibull at 100 units (300 data sets, every
+     bound): 0.883 / 0.944, ``beta`` 0.870 / 0.913.
 
    With 30 units, where the percentile interval falls outside the rule,
    ``method="bca"`` is the bootstrap to use: the error of each of its ends
