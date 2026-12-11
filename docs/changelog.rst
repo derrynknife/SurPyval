@@ -760,6 +760,16 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A restored ``IntervalCoxPH``, ``ProportionalOdds``, parametric frailty
+  or interval-data ``CoxPH`` (``CoxNPMLE``) model lists only
+  ``method='wald'``, which it runs from its stored covariance, and refuses
+  the likelihood-ratio and bootstrap bounds for want of the data. One with
+  no covariance either (built with ``with_params``, or restored from a fit
+  that had none) refuses every bound, saying why and naming only the
+  bounds the model has; a bound it lacks even when fitted (the
+  proportional odds and frailty bootstrap) keeps its own reason. No call
+  that ran is refused, or the reverse: only the listing and the wording
+  change (follow-up to #1693).
 - A likelihood-ratio bound could stop short where a profile's search for
   the other parameters met a point where the likelihood is 0 and stopped
   where it was: an ``ARI``'s 95% lower bound on ``alpha`` with ``rho``
