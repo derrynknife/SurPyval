@@ -146,6 +146,14 @@ def boot_param_cb(
         return [m._param_vector()[idx]]
 
     cb = rb.interval(
-        kind, value, value(model), alpha_ci, bound, n_boot, random_state, fits
+        kind,
+        value,
+        value(model),
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        fits,
+        names=[name],
     )
     return np.atleast_1d(cb[0])

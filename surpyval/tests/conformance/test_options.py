@@ -320,6 +320,11 @@ def _parameters(model):
         k = len(model.parameter_names)
         supports = [(0, None)] * k + [(None, None)] * (len(names) - k)
         return names, model._estimates(), supports
+    if type(model).__name__ == "JointModel":
+        # the path, spread, noise and survival parameters (#1637)
+        names = list(model.parameter_names)
+        values = np.asarray(model.params, float)
+        return names, values, list(model.parameter_bounds)
     if hasattr(model, "covariance_names") and hasattr(model, "m"):
         # a mixture (#651); a Parametric fit has covariance_names too
         names = list(model.covariance_names)
