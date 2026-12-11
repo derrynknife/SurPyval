@@ -247,6 +247,16 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         # without it (#564).
         self.maximum = "not applicable"
 
+    def __getstate__(self) -> dict:
+        # The kept likelihood-ratio search holds a closure over the data;
+        # it is rebuilt where asked for.
+        state = dict(self.__dict__)
+        state.pop("_lr_search", None)
+        return state
+
+    def __setstate__(self, state: dict) -> None:
+        self.__dict__.update(state)
+
     # -- degradation distribution over time -------------------------------
 
     def _loc(self, t: npt.ArrayLike) -> npt.NDArray:

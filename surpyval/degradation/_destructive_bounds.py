@@ -163,8 +163,9 @@ def z_bounds(
     bound: str,
 ) -> npt.NDArray:
     """The ``method`` bound on ``z`` at each time ``t``: ``[[lower,
-    upper], ...]``, one column for one side; ``nan`` at a time where
-    ``z`` is not finite (a transform undefined there)."""
+    upper], ...]``, one column for one side; ``z`` itself where it is
+    infinite (``phi(t)`` at its limit, as ``log t`` at 0), and ``nan``
+    where it is not defined."""
     _check(model, "Wald" if method == "wald" else "Likelihood-ratio")
     point = _point(model)
     width = 2 if bound == "two-sided" else 1
@@ -173,20 +174,29 @@ def z_bounds(
         z = _z(model, float(ti))
         with np.errstate(all="ignore"):
             z_hat = z(point)
+        if np.isnan(z_hat):
+            continue
         if not np.isfinite(z_hat):
+            # phi(t) at its limit (log or 1/t at t = 0): F is 0 or 1 for
+            # every parameter value, the estimate's
+            out[i] = z_hat
             continue
         if method == "lr":
             out[i] = profile_bounds(_region(model), z, alpha_ci, bound)
             continue
         cov = covariance(model)
-        eps = 1e-6 * np.maximum(np.abs(point), 1.0)
-        g = np.array(
-            [
-                (z(point + e) - z(point - e)) / (2 * e[j])
-                for j, e in enumerate(np.diag(eps))
-            ]
-        )
-        se = float(np.sqrt(max(g @ cov @ g, 0.0)))
+        if not np.all(np.isfinite(cov)):
+            raise ValueError(
+                "The Wald bound needs the inverse observed information, and "
+                "this fit's information matrix is singular (the data do not "
+                "determine every parameter): use method='lr' or "
+                "method='bootstrap'."
+            )
+        # dz / d(beta0, beta1, log sigma), in closed form
+        phi = float(model._phi(np.array([ti]))[0])
+        g = np.array([-1.0, -phi, -z_hat * model.sigma]) / model.sigma
+        with np.errstate(all="ignore"):
+            se = float(np.sqrt(max(g @ cov @ g, 0.0)))
         if bound == "two-sided":
             q = ndtri(1 - alpha_ci / 2)
             out[i] = [z_hat - q * se, z_hat + q * se]

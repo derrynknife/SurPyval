@@ -1881,7 +1881,8 @@ class DegradationModel(SerialisableMixin):
             lr=(
                 "the life model is fitted to pseudo failure times, a "
                 "two-stage estimator with no joint likelihood to profile "
-                "(Meeker & Escobar 1998, section 13.6); a likelihood-ratio "
+                "(Meeker & Escobar 1998, ch. 13, approximate degradation "
+                "analysis); a likelihood-ratio "
                 "bound of the life fit alone treats them as observed and is "
                 "too narrow",
                 "method='bootstrap', which reruns both stages, or the "

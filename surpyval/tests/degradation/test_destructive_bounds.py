@@ -137,3 +137,62 @@ def test_refusals_say_why_and_what_to_do():
         model.cb([40.0], method="lr")
     with pytest.raises(ValueError, match="no exact bound"):
         model.cb([40.0], method="exact")
+
+
+@pytest.mark.parametrize("method", ["wald", "lr"])
+def test_a_lognormal_response_is_the_normal_on_its_log(method):
+    # h = log: a LogNormal response is the Normal fit of its log, with the
+    # threshold's log; the same z, so the same bounds.
+    x, y = _strength()
+    lognormal = DestructiveDegradation.fit(x, y, threshold=20)
+    normal = DestructiveDegradation.fit(
+        x, np.log(y), threshold=np.log(20.0), distribution=Normal
+    )
+    np.testing.assert_allclose(
+        lognormal.cb(T, method=method), normal.cb(T, method=method), rtol=1e-5
+    )
+
+
+@pytest.mark.parametrize("method", ["wald", "lr"])
+def test_increasing_degradation_is_the_mirror_of_decreasing(method):
+    # -y rises to -D_f as y falls to D_f: the same lives, so the same
+    # failure probability and the same bounds on it.
+    x, y = _strength()
+    y = np.log(y)
+    down = DestructiveDegradation.fit(
+        x, y, threshold=np.log(20.0), distribution=Normal
+    )
+    up = DestructiveDegradation.fit(
+        x, -y, threshold=-np.log(20.0), distribution=Normal
+    )
+    assert (down.direction, up.direction) == ("decreasing", "increasing")
+    for on in ("ff", "sf", "Hf"):
+        np.testing.assert_allclose(
+            up.cb(T, on=on, method=method),
+            down.cb(T, on=on, method=method),
+            rtol=1e-5,
+        )
+        np.testing.assert_allclose(
+            up.cb(T, on=on, method=method, bound="lower"),
+            down.cb(T, on=on, method=method, bound="lower"),
+            rtol=1e-5,
+        )
+
+
+def test_a_time_where_the_transform_is_at_its_limit_is_the_estimate():
+    # log(0) is -inf: z is infinite there, and F is the estimate's, 0.
+    x, y = _strength()
+    model = DestructiveDegradation.fit(x, y, threshold=20, transform="log")
+    for method in ("wald", "lr"):
+        band = model.cb([0.0], on="ff", method=method)
+        np.testing.assert_array_equal(band, [[model.ff(0.0), model.ff(0.0)]])
+
+
+def test_the_model_pickles_after_a_likelihood_ratio_bound():
+    import pickle
+
+    x, y = _strength()
+    model = DestructiveDegradation.fit(x, y, threshold=20)
+    lr = model.cb(T, method="lr")
+    back = pickle.loads(pickle.dumps(model))
+    np.testing.assert_allclose(back.cb(T, method="lr"), lr)
