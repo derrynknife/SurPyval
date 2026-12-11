@@ -1,0 +1,308 @@
+"""The likelihood-ratio and bootstrap bounds of a fitted
+:class:`~surpyval.univariate.equivalence.EquivalenceModel`
+(``method="lr"``, ``"bootstrap"`` and ``"bca"`` on ``param_cb``, ``cb``,
+``cb_at_usage`` and ``quantile_cb_at_usage``).
+
+**Likelihood ratio.** The profile-likelihood bound at level ``alpha_ci``
+on a quantity ``psi`` of the parameters ``(theta, k)`` is
+``{psi : 2[l(theta_hat, k_hat) - sup{l : psi(theta, k) = psi}] <= c}``,
+``c`` the chi-squared critical value with one degree of freedom (Cox &
+Hinkley 1974, section 9.3; Meeker & Escobar 1998, section 8.3 and
+Appendix B; Pawitan 2001, section 3.4), found by the one front door,
+:func:`surpyval._likelihood_ratio.profile.profile_bounds`, over the
+model's likelihood. A parameter (``k`` among them) is its profile walked
+out from the estimate to its first crossing of ``c``; ``k >= 0``, and
+where the deviance stays below ``c`` down to ``k = 0`` the bound is 0.
+``sf``, ``ff`` and ``Hf`` at a combined age, or at an age on the first
+clock along a usage path, are one bound on ``log Hf``, and the life
+along a path on its log, each the extreme of the function over the
+region ``{deviance <= c}`` (Meeker & Escobar 1998, section 8.3.2).
+
+**Bootstrap.** The case bootstrap (Efron 1981; Efron & Tibshirani 1993,
+ch. 13; Davison & Hinkley 1997, section 3.5) through
+``surpyval._bootstrap``: the units drawn with replacement, each with its
+readings on both clocks, censoring and entry, and the model refitted to
+each resample from its estimate. The percentile (``"bootstrap"``) and
+BCa (``"bca"``) intervals are read from the refits. A refit in which
+``k`` runs off to infinity (no finite maximum) has ``k`` at that limit,
+``inf`` (``surpyval._bootstrap.at_limit``); its functions are read from
+the refit as returned.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval._bootstrap import Resample, Resampling, at_limit
+from surpyval._likelihood_ratio.profile import profile_bounds
+from surpyval.univariate._refit_bounds import RefitBounds
+
+if TYPE_CHECKING:
+    from surpyval.univariate.equivalence import EquivalenceModel
+
+
+def _data(model: EquivalenceModel, kind: str) -> Any:
+    d = model.__dict__.get("_data")
+    if d is None:
+        raise ValueError(
+            f"{kind} bounds need the data the model was fitted to, which a "
+            "model restored from a dictionary or built from parameters "
+            "does not have: refit it, or use the Wald bound "
+            "(method='wald')."
+        )
+    return d
+
+
+# -- likelihood ratio -----------------------------------------------------
+
+
+def region(model: EquivalenceModel) -> Any:
+    """The likelihood-ratio searches over the model's likelihood in
+    ``(theta, k)`` (``LikelihoodRegion``), kept while its parameters are
+    as they are."""
+    from surpyval.univariate.equivalence import _log_lik
+    from surpyval.univariate.regression._likelihood_ratio import (
+        LikelihoodRegion,
+    )
+
+    d = _data(model, "Likelihood-ratio")
+    params = np.asarray(model.params, dtype=float)
+    point = params.tobytes()
+    kept = model.__dict__.get("_lr_search")
+    if kept is not None and kept.point == point:
+        return kept
+    dist = model.dist
+
+    def neg_ll(phi: npt.NDArray) -> float:
+        return float(-_log_lik(dist, d, list(phi[:-1]), phi[-1]))
+
+    search = LikelihoodRegion(
+        neg_ll,
+        params,
+        list(model.parameter_names),
+        [*dist.bounds, (0, None)],
+        set(),
+        model._covariance,
+        point,
+    )
+    model.__dict__["_lr_search"] = search
+    return search
+
+
+def lr_param_cb(
+    model: EquivalenceModel, name: str, alpha_ci: float, bound: str
+) -> npt.NDArray:
+    """``param_cb(method="lr")``: the parameter's profile."""
+    return profile_bounds(region(model), name, alpha_ci, bound)
+
+
+def _lr_function(
+    model: EquivalenceModel, psi: Any, alpha_ci: float, bound: str
+) -> npt.NDArray:
+    """``profile_bounds`` of ``psi(phi)``; the estimate where it is not
+    finite there (no spread to bound)."""
+    search = region(model)
+    with np.errstate(all="ignore"):
+        at = float(psi(search.params))
+    if not np.isfinite(at):
+        return np.full(2 if bound == "two-sided" else 1, at)
+    return profile_bounds(search, psi, alpha_ci, bound)
+
+
+def lr_sf_band(
+    model: EquivalenceModel,
+    t: npt.NDArray,
+    rate: npt.NDArray | None,
+    on: str,
+    alpha_ci: float,
+    bound: str,
+) -> npt.NDArray:
+    """``cb`` (``rate`` None: ``t`` combined ages) or ``cb_at_usage``
+    (``t`` ages on the first clock at ``rate``) by the likelihood ratio:
+    one bound on ``log Hf`` at the combined age, mapped to ``on``."""
+    dist = model.dist
+    side = bound
+    if on == "sf" and bound != "two-sided":
+        side = {"lower": "upper", "upper": "lower"}[bound]
+    rows = []
+    for i, x in enumerate(t):
+        r = 0.0 if rate is None else float(rate[i])
+
+        def psi(phi: npt.NDArray, x: float = float(x), r: float = r) -> float:
+            T = x * (1.0 + phi[-1] * r)
+            return float(np.log(-dist.log_sf(T, *phi[:-1])))
+
+        rows.append(_lr_function(model, psi, alpha_ci, side))
+    H = np.exp(np.array(rows, dtype=float))
+    if on == "sf":
+        return np.exp(-H[:, ::-1])
+    if on == "ff":
+        return -np.expm1(-H)
+    return H
+
+
+def lr_life_band(
+    model: EquivalenceModel,
+    p: npt.NDArray,
+    rate: npt.NDArray,
+    alpha_ci: float,
+    bound: str,
+) -> npt.NDArray:
+    """``quantile_cb_at_usage`` by the likelihood ratio: the life
+    ``qf(p) / (1 + k rate)`` on its log."""
+    dist = model.dist
+    rows = []
+    for prob, r in zip(p, rate):
+
+        def psi(
+            phi: npt.NDArray, prob: float = float(prob), r: float = float(r)
+        ) -> float:
+            q = float(dist.qf(prob, *phi[:-1]))
+            return float(np.log(q) - np.log1p(phi[-1] * r))
+
+        rows.append(_lr_function(model, psi, alpha_ci, bound))
+    return np.exp(np.array(rows, dtype=float))
+
+
+# -- bootstrap ------------------------------------------------------------
+
+
+def _resampling(model: EquivalenceModel) -> Resampling:
+    from surpyval.univariate.equivalence import EquivalenceFitter, _fit
+
+    d = _data(model, "Bootstrap")
+    fitter = EquivalenceFitter(model.dist)
+    init = np.asarray(model.params, dtype=float)
+
+    def refit(resample: Resample) -> Any:
+        return _fit(fitter, d.resample(resample.counts), init)
+
+    return Resampling(d.n, refit)
+
+
+def refit_bounds(model: EquivalenceModel) -> RefitBounds:
+    """The case bootstrap of ``model``, kept while its parameters are as
+    they are."""
+    _data(model, "Bootstrap")
+    point = np.asarray(model.params, dtype=float)
+    kept = model.__dict__.get("_refit_bounds")
+    if kept is not None and kept.point == point.tobytes():
+        return kept
+    out = RefitBounds(lambda: _resampling(model), point)
+    model.__dict__["_refit_bounds"] = out
+    return out
+
+
+def _params(fit: EquivalenceModel) -> npt.NDArray:
+    """A refit's parameters, ``k`` at its limit where it ran off."""
+    params = np.asarray(fit.params, dtype=float)
+    if fit.maximum == "no finite maximum":
+        return at_limit(params, [params.size - 1])
+    return params
+
+
+def boot(
+    model: EquivalenceModel,
+    kind: str,
+    value: Any,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+) -> npt.NDArray:
+    """The ``kind`` interval of ``value(fit)`` over the refits, about its
+    value at the model, with the one warning about the refits."""
+    rb = refit_bounds(model)
+    fits = rb.refits(n_boot, random_state)
+    fits.warn(
+        advice="treat the bounds as rough, and compare them with "
+        "method='lr', which needs no refits"
+    )
+    return rb.interval(
+        kind,
+        value,
+        value(model),
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        fits,
+    )
+
+
+def boot_param_cb(
+    model: EquivalenceModel,
+    i: int,
+    kind: str,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+) -> npt.NDArray:
+    """``param_cb(method=kind)``: the refits' parameter ``i``."""
+    cb = boot(
+        model,
+        kind,
+        lambda f: [_params(f)[i]],
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+    )
+    return np.atleast_1d(cb[0])
+
+
+def boot_sf_band(
+    model: EquivalenceModel,
+    t: npt.NDArray,
+    rate: npt.NDArray | None,
+    on: str,
+    kind: str,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+) -> npt.NDArray:
+    """``cb`` / ``cb_at_usage`` by the bootstrap: one interval on ``Hf``
+    at the combined age, mapped to ``on``."""
+    side = bound
+    if on == "sf" and bound != "two-sided":
+        side = {"lower": "upper", "upper": "lower"}[bound]
+
+    def value(f: EquivalenceModel) -> Any:
+        T = t if rate is None else f._T(t, rate)
+        return f._base.Hf(T)
+
+    H = boot(model, kind, value, alpha_ci, side, n_boot, random_state)
+    with np.errstate(over="ignore"):
+        if on == "sf":
+            return np.exp(-(H[..., ::-1] if bound == "two-sided" else H))
+        if on == "ff":
+            return -np.expm1(-H)
+    return H
+
+
+def boot_life_band(
+    model: EquivalenceModel,
+    p: npt.NDArray,
+    rate: npt.NDArray,
+    kind: str,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+) -> npt.NDArray:
+    """``quantile_cb_at_usage`` by the bootstrap: the refits' lives
+    along the path."""
+    return boot(
+        model,
+        kind,
+        lambda f: f.qf_at_usage(p, rate),
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+    )
