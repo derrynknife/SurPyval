@@ -925,6 +925,9 @@ v0.33 (unreleased)
   panel bootstrap refit so flagged enters the bound at that limit, the
   model without the transition, and is counted as having no finite
   maximum (#1710).
+- A multi-state model's Wald ``cb`` on an occupation probability is
+  ``nan`` where its delta-method variance is undefined, as its warning
+  says. It was the estimate at both ends (#1710).
 - A renewal model's likelihood (``GeneralizedRenewal``, ``ARA``) is nan
   where a virtual age passes the largest double (a Kijima-II ``q`` of
   ``exp(150)`` does in five failures), as its gradient already was. It

@@ -200,3 +200,26 @@ def test_the_others_not_definite_are_said_as_well():
     assert len(_no_maximum(messages)) == 1
     assert [m for m in messages if "positive definite" in m]
     assert np.all(np.isnan(reg.covariance()))
+
+
+def test_a_wald_bound_through_a_run_off_is_nan_and_said():
+    """The occupation of B depends on A -> C's hazard, whose variance is
+    nan when it runs to 0: the Wald bound is nan, with the warning that
+    says so (it was the estimate at both ends)."""
+    tm = TransitionMatrix([("A", "B"), ("A", "C")])
+    x, s, i = [], [], []
+    for u in range(20):
+        x += [0.0, 1.0, 2.0]
+        s += ["A", "A", "B"] if u % 2 else ["A", "B", "B"]
+        i += [u] * 3
+    model, _ = _caught(
+        lambda: fit(
+            x=np.array(x), s=np.array(s, dtype=object), i=np.array(i),
+            transitions=tm, dist=Exponential,
+        )
+    )  # fmt: skip
+    band, messages = _caught(lambda: model.cb([1.0], "B", s=0.0))
+    assert np.all(np.isnan(band))
+    assert any(
+        "is undefined" in m and "nan is returned" in m for m in messages
+    )
