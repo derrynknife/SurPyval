@@ -190,7 +190,7 @@ The survival function ``sf``, failure function ``ff`` and cumulative hazard ``Hf
 
 ``interp='linear'`` (or ``'cubic'``, a shape-preserving interpolant) joins the estimates at the observed values instead; it is ``nan`` outside the observed range because there is nothing to interpolate between. Interpolation can make a plot easier to read but is not part of the estimate: the data say nothing about the shape of the curve between observations.
 
-Outside the data, then, what the estimate gives is a convention, and the step function's (1 before the first value, the last value held however far beyond it) is not always right. When you know the range the variable can take -- nothing can have failed before ``lower``, and the curve is to be held flat up to ``upper`` -- give the model that range with ``set_support(lower, upper)``. For every function and every ``interp``, the estimate is then at its start (``sf`` 1; ``ff``, ``Hf``, ``hf`` and ``df`` 0) from ``lower`` to the first observed value, holds its value at the last observed value up to ``upper``, and is ``nan`` outside ``[lower, upper]``; the confidence bounds from ``cb`` and ``cb(method='bootstrap')`` follow the same rule (without a support they are the step estimate's start before the first value and ``nan`` past the last, see `Confidence bounds`_). The bounds must contain the data. ``lower`` may be negative (the variable need not be time) and either bound may be infinite. ``set_support`` returns the model, so it can follow ``fit``, and ``to_dict`` saves the bounds with the model. Without it (``model.support`` is ``None``) nothing changes.
+Outside the data, then, what the estimate gives is a convention, and the step function's (1 before the first value, the last value held however far beyond it) is not always right. When you know the range the variable can take -- nothing can have failed before ``lower``, and the curve is to be held flat up to ``upper`` -- give the model that range with ``set_support(lower, upper)``. For every function and every ``interp``, the estimate is then at its start (``sf`` 1; ``ff``, ``Hf``, ``hf`` and ``df`` 0) from ``lower`` to the first observed value, holds its value at the last observed value up to ``upper``, and is ``nan`` outside ``[lower, upper]``; the confidence bounds from ``cb`` (every ``method``) follow the same rule (without a support they are the step estimate's start before the first value and ``nan`` past the last, see `Confidence bounds`_). The bounds must contain the data. ``lower`` may be negative (the variable need not be time) and either bound may be infinite. ``set_support`` returns the model, so it can follow ``fit``, and ``to_dict`` saves the bounds with the model. Without it (``model.support`` is ``None``) nothing changes.
 
 .. jupyter-execute::
 
@@ -595,9 +595,10 @@ failure probability or of the cumulative hazard (the survival band mapped throug
 ``on='Hf'`` takes the ``'arcsine'`` and ``'log-log'`` scales, Bie, Borgan and Liestøl's bands of
 the cumulative hazard). ``method='bootstrap'`` is the Hall-Wellner band with a bootstrap critical
 value (Akritas, 1986): ``n_boot`` resamples (1000 by default) and ``random_state``, the rest as
-above; for the equal-precision shape use ``method='nair'``, as the bootstrap is not offered with it. ``cb(method='bootstrap')`` takes ``n_boot`` (200 resamples), ``random_state``, ``alpha_ci`` and a
-one-sided ``bound``; it always bounds the survival function and, like ``cb()``, is ``nan``
-outside the range of the data unless the model has a support (``set_support``).
+above; for the equal-precision shape use ``method='nair'``, as the bootstrap is not offered with it. ``cb(method='bootstrap')`` takes ``n_boot`` (200 resamples), ``random_state``, ``alpha_ci``, a
+one-sided ``bound``, ``on`` (the bounds on ``'ff'`` and ``'Hf'`` are those on ``'sf'`` mapped,
+as the percentile interval respects monotone maps) and ``interp``; like the Wald bounds it is
+``nan`` outside the range of the data unless the model has a support (``set_support``).
 
 .. jupyter-execute::
     :hide-code:

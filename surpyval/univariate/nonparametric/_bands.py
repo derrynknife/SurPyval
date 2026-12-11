@@ -1138,15 +1138,20 @@ class BandsMixin:
             )
         check_alpha_ci(alpha_ci)
         self._check_resamplable()
+        # (after the checks of the model's state, so that what a refusal
+        # names is there: a weighted Turnbull estimate has no Wald cb)
+        wald: str | tuple[str, str] = (
+            "this method is the bootstrap of the estimate",
+            "cb(x), the normal-approximation bounds",
+        )
+        if getattr(self, "_weighted_without_variance", lambda: False)():
+            wald = "a weighted Turnbull estimate has no variance formula"
         check_bound_method(
             self,
             "bootstrap_cb",
             method,
             ("bootstrap",),
-            wald=(
-                "this method is the bootstrap of the estimate",
-                "cb(x), the normal-approximation bounds",
-            ),
+            wald=wald,
             lr=self._bootstrap_lr_reason(),
         )
         return self.cb(
@@ -1194,7 +1199,14 @@ class BandsMixin:
             fits.warn(likelihood=False, advice="treat the bounds as rough")
             draws = fits.values.reshape(-1, at.size)
             out = percentile_interval(draws, alpha_ci, bound)
-            if interp != "step":
+            if interp != "step" and draws.shape[0] < 2:
+                # No interval at the estimate's times (fewer than 2
+                # refits, said by percentile_interval): none between them.
+                out = np.full(
+                    x_eval.shape + ((2,) if bound == "two-sided" else ()),
+                    np.nan,
+                )
+            elif interp != "step":
                 from ._support import interp_bound
 
                 every = np.ones(len(self.x), dtype=bool)

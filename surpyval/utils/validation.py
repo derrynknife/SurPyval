@@ -268,34 +268,34 @@ def check_bound_method(
     >>> from surpyval.utils.validation import check_bound_method
     >>> def check(method):
     ...     return check_bound_method(
-    ...         "KaplanMeier",
+    ...         "Model",
     ...         "cb",
     ...         method,
     ...         lr="the estimate has no likelihood to profile",
-    ...         bootstrap=("it is a method of its own", "bootstrap_cb(x)"),
+    ...         bootstrap=("it is a method of its own", "resample(x)"),
     ...     )
     >>> check("wald"), check(None), check("Wald")
     ('wald', 'wald', 'wald')
     >>> check("lr")
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'lr'. KaplanMeier.cb has no likelihood-ratio bound: the estimate has no likelihood to profile. Use method='wald' (the default).
+    ValueError: 'method' must be 'wald'; got 'lr'. Model.cb has no likelihood-ratio bound: the estimate has no likelihood to profile. Use method='wald' (the default).
     >>> check("bootstrap")
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'bootstrap'. KaplanMeier.cb has no bootstrap bound: it is a method of its own. Use bootstrap_cb(x).
+    ValueError: 'method' must be 'wald'; got 'bootstrap'. Model.cb has no bootstrap bound: it is a method of its own. Use resample(x).
     >>> check("exact")
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'exact'. KaplanMeier.cb has no exact bound: no closed-form (exact) interval is built for it. Use method='wald' (the default).
+    ValueError: 'method' must be 'wald'; got 'exact'. Model.cb has no exact bound: no closed-form (exact) interval is built for it. Use method='wald' (the default).
     >>> check("no-such")
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'no-such'. A bound is 'wald', 'lr', 'bootstrap' or 'exact' (None is the default, and case does not matter); KaplanMeier.cb offers 'wald'.
+    ValueError: 'method' must be 'wald'; got 'no-such'. A bound is 'wald', 'lr', 'bootstrap' or 'exact' (None is the default, and case does not matter); Model.cb offers 'wald'.
     >>> check("BCa")  # doctest: +ELLIPSIS
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'BCa'. KaplanMeier.cb has no BCa bound: method='bca' is offered by the bootstrap bounds of the parametric distributions ... Use method='wald'.
+    ValueError: 'method' must be 'wald'; got 'BCa'. Model.cb has no BCa bound: method='bca' is offered by the bootstrap bounds of the parametric distributions ... Use method='wald'.
     """  # noqa: E501
     asked = canonical_bound_method(method, offered)
     if isinstance(asked, str) and asked in offered:

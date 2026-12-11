@@ -990,7 +990,7 @@ def test_620_emicm_is_kept_by_the_model():
     import unittest.mock
 
     with unittest.mock.patch.object(nonp, "_turnbull", spy):
-        restored.bootstrap_cb([5.0], n_boot=3, random_state=0)
+        restored.cb([5.0], method="bootstrap", n_boot=3, random_state=0)
     assert calls == ["EMICM"] * 3
 
 

@@ -141,7 +141,7 @@ v0.33 (unreleased)
   Banerjee and Wellner's likelihood ratio interval for a Turnbull
   estimate of current-status data, against their tabled quantiles of
   its limit ``D`` (other levels refused). Turnbull with other
-  interval-censored data refuses, naming ``bootstrap_cb``, and the docs
+  interval-censored data refuses, naming ``method='bootstrap'``, and the docs
   now say the bootstrap is inconsistent for that estimator. A weighted
   estimate refuses ``'lr'``; ``mean_cb`` and ``rmst`` still refuse it.
 - ``BuckleyJamesModel.param_cb(method="wald")``: Wald bounds on the
