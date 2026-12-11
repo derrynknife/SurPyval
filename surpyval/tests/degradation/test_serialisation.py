@@ -149,7 +149,7 @@ def test_degradation_model_round_trip():
         restored.path([100, 200], restored.units[0]),
     )
     # bootstrap bounds still work (the raw data was kept)
-    band = restored.cb(t, method="analytic")
+    band = restored.cb(t, method="wald")
     assert np.asarray(band).shape == (3, 2)
 
 

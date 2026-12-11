@@ -71,6 +71,16 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("lr", "bootstrap", "bca"),
         "rmst_cb": ("lr", "bootstrap", "bca"),
     },
+    "PanelMultiState": {
+        "cb": ("lr", "bootstrap"),
+        "param_cb": ("lr", "bootstrap"),
+        "sojourn_cb": ("lr", "bootstrap"),
+    },
+    "PanelMultiStateRegression": {
+        "cb": ("lr", "bootstrap"),
+        "param_cb": ("lr", "bootstrap"),
+        "sojourn_cb": ("lr", "bootstrap"),
+    },
     "ParametricCompetingRisks": {
         "cb": ("lr", "bootstrap"),
         "rmtl": ("lr", "bootstrap"),
