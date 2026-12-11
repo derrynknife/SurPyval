@@ -31,6 +31,32 @@ v0.33 (unreleased)
   has them; they used to be the estimate. One campaign of ``JelinskiMoranda`` or
   ``LittlewoodVerrall`` refuses ``method="bootstrap"`` because it has no
   independent units to resample.
+- The missing bound kinds of the parametric models (#1632).
+  ``cs_cb`` and ``mean_cb`` of a parametric distribution take
+  ``method="bootstrap"`` and ``"bca"``: the case bootstrap's percentile
+  and BCa intervals of the refits' window hazard and mean, the refits of
+  ``cb``'s bootstrap (they refused before). A fit by rank regression
+  (``how="MPP"``), MPS, MSE or the method of moments has the bootstrap on
+  every bound (``cb``, ``quantile_cb``, ``cs_cb``, ``mean_cb``,
+  ``mrl_cb``, ``rmst_cb``; ``param_cb`` had it), refitting each resample
+  by its own method; its Wald and likelihood-ratio bounds stay refused,
+  naming the bootstrap. ``Bernoulli``, ``Binomial`` and
+  ``FixedEventProbability`` take ``param_cb("p", method="bootstrap")``
+  and ``"bca"``, the trials resampled; with no events (or all events)
+  every resample is the sample, and the interval is the point estimate,
+  with a warning naming ``method="exact"``. ``rmst_cb(method="lr")`` of a
+  parametric or distributional regression is the extreme of the
+  restricted mean over the likelihood region, searched on the logit of
+  ``rmst / tau`` (it refused before). ``param_cb("gamma")`` of an offset
+  model has a Wald bound where the threshold is regular (Smith 1985): a
+  Weibull, Gamma or LogLogistic with shape above 2, and a LogNormal;
+  ``gamma -+ z se`` from the inverse observed information, an upper end
+  past the offset's limit (the smallest failure) reported as computed,
+  with a warning.
+  Elsewhere it refuses, saying why. The jackknife acceleration of the BCa
+  bootstrap counts units, not distinct rows: a fit with fewer than three
+  distinct rows but three or more units (the probability models' trials)
+  had its acceleration set to 0.
 - ``MixtureModel``'s ``cb``, ``param_cb`` and ``quantile_cb`` take
   ``method="lr"`` (the profile likelihood ratio, through the one front
   door ``profile_bounds``), ``method="bootstrap"`` and ``method="bca"``

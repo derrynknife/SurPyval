@@ -419,7 +419,7 @@ under its survival curve from 0 to ``tau``,
 units of time ("over the first 10 hours, units with ``Z = 1`` run 1.5 hours
 less on average"), and it needs no assumption about how the covariates act.
 ``rmst(tau, Z)`` gives it with its delta-method standard error and 95%
-interval, ``rmst_cb(tau, Z)`` the bounds alone (``method='bootstrap'`` and ``'bca'`` too),
+interval, ``rmst_cb(tau, Z)`` the bounds alone (``method='lr'``, ``'bootstrap'`` and ``'bca'`` too),
 and ``rmst_diff(tau, Z_a, Z_b)`` the difference between two covariate rows,
 whose standard error accounts for both RMSTs coming from the same fitted
 parameters:
