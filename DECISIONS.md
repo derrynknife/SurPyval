@@ -24,6 +24,12 @@ Design decisions made while working on the open issues, with the reason for each
 | Not run-offs, not marked: an end on an edge where the family's likelihood is unbounded at an observation (a Beta4 end, `_at_unbounded_edge`) and an offset run onto the first failure. A "no finite maximum" from a family-specific path that names no parameter (the copula's perfect dependence) is kept and counted as before. Fit paths whose verdict is not kept (frailty, additive hazards, the AFT time-varying fit) keep their refits as before. | maintainer (via the coordinator, 11 Dec 2026) | Scope of #1684. | gap |
 | The calibration studies are not run on the branch (11 Dec 2026, coverage does not gate a bounds merge). The changed fitting core and parametric bootstrap are shared code in `.github/calibration_plan.py`, so the release run re-runs every study (75 of 75 groups). | maintainer (11 Dec 2026) | As the issue asks to re-run the bootstrap cells: they run in the release run. | done |
 
+### Wiener and gamma process bounds onto the engines (11 Dec 2026, #1633 part c2)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `WienerProcessModel` and `GammaProcessModel` `param_cb` and `cb` take `method="lr"`, `"bootstrap"` and `"bca"`. LR is `profile_bounds` over the likelihood the fit maximised (exact, interval-censored zeros, or the quantised gauge likelihood; with stress, the clock's), in the model's parameters (`covariance_names`); a parameter by its profile, `sf`, `ff` and `Hf` at a time by the extreme of `log Hf` over the region. The bootstrap resamples whole paths (a path drawn twice is two units) and repeats the fit's own call on each resample. The starting level `y0` is held fixed in every bound, the refits' included, as in the Wald bound. | #1633 (the methods); proposed (how, and `y0` held fixed) | The textbook definitions (Meeker & Escobar 1998 §8.3, §8.3.2; Davison & Hinkley 1997 §3.8); `y0` is not a parameter of the increments' likelihood. | done |
+
 ### Disconnected likelihood-ratio sets (11 Dec 2026, #1733, #1739)
 
 | Decision | By | Reason | Status |
