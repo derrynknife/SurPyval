@@ -39,11 +39,22 @@ _OPTION_FAILURES: dict[str, dict[str, str]] = {
         _NEGATIVE_VARIANCE + " -8.4e-5 for alpha = 1.00008, whose fit "
         "runs to the edge)",
     ),
+    # The fit's q is on its edge (2.8e-16): the profile search reads
+    # alpha's profile as too flat to solve beyond its walk, and its
+    # 90% two-sided lower bound is nan where an independent profile puts
+    # it at 11.2462 (tests/recurrent/test_renewal_boundary_cb.py).
+    "GeneralizedRenewal[kijima ii]": _each(
+        ("cb_contains",),
+        "param_cb[lr]",
+        "the likelihood-ratio lower bound on alpha is nan at 0.1 and "
+        "one-sided at 0.05",
+    ),
 }
 # The issue tracking each case's option failures (by key where a case
 # has failures of more than one kind); it leads each reason.
 _OPTION_ISSUES: dict[str, str | dict[str, str]] = {
     "Beta4": "#461",
+    "GeneralizedRenewal[kijima ii]": "#1733",
 }
 for _name, _failures in _OPTION_FAILURES.items():
     _issue = _OPTION_ISSUES[_name]

@@ -1148,9 +1148,9 @@ class ParametricRecurrenceModel(
         one), the likelihood ratio, and the case bootstrap over the
         systems (``"bootstrap"``, ``"bca"``), which one system refuses
         (D2)."""
-        from ._bounds import ONE_SYSTEM, ONE_SYSTEM_BCA, one_system
-
         from surpyval.utils.model_data import event_data
+
+        from ._bounds import ONE_SYSTEM, ONE_SYSTEM_BCA, one_system
 
         one = (
             self.how == "MLE"
