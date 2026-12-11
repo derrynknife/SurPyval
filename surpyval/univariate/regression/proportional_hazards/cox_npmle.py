@@ -1462,7 +1462,8 @@ class CoxNPMLEModel(
                 "not asymptotically normal at a point (Huang 1996; Zeng, "
                 "Mao and Lin 2016 give a variance for the coefficients "
                 "only); with exact and right-censored rows under right "
-                "truncation one exists but is not built yet (#1650)",
+                "truncation one exists (Keiding and Gill 1990) but is "
+                "not built yet",
                 "method='bootstrap' (the default); param_cb(method='wald') "
                 "for the coefficients, or a parametric fit (e.g. WeibullPH) "
                 "for Wald bounds on the curves",
