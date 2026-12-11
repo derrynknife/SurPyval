@@ -692,11 +692,10 @@ def _baseline(
 #: :func:`curve_lr_regime` other than ``"root-n"``, and what to use.
 _CURVE_LR_REFUSAL = {
     "root-n": (
-        "with exact and right-censored rows under right truncation the "
-        "statistic's chi-square limit is proved without covariates "
-        "(Thomas and Grunkemeier 1975, KaplanMeier.cb(method='lr')) but "
-        "no limit theorem for the Cox baseline at a point with "
-        "covariates is verified here",
+        "its chi-square limit is proved for the Kaplan-Meier estimate, "
+        "with one cause, no covariates and no truncation (Thomas and "
+        "Grunkemeier 1975), and not for the Cox baseline at a point with "
+        "covariates or right truncation",
         "method='bootstrap' (the default), or param_cb(method='lr') for "
         "the coefficients",
     ),
@@ -711,8 +710,9 @@ _CURVE_LR_REFUSAL = {
         "param_cb(method='lr') for the coefficients",
     ),
     "interval": (
-        "with interval-censored rows (case 2 or mixed), or left- or "
-        "interval-censored rows with truncation, no limit of the "
+        "with left- or interval-censored rows that are not "
+        "current-status data (case 2 or mixed censoring), or with "
+        "truncation, no limit of the "
         "likelihood ratio at a point is published (Banerjee 2007, "
         "section 3, leaves it open)",
         "method='bootstrap' (the default), or param_cb(method='lr') for "
@@ -725,18 +725,22 @@ _CURVE_LR_REFUSAL = {
 }
 
 
-def curve_lr_regime(rows: _Rows) -> str:
+def curve_lr_regime(rows: _Rows, single_curve: bool) -> str:
     """Which limit the likelihood ratio of the curve at a point has on
-    these rows: ``"root-n"`` where every row is exact or right censored
-    (with any truncation: the baseline is root-n estimable and the
-    statistic is chi-square), ``"current status"`` where every row is
-    left or right censored at one inspection (``c = -1``, or an interval
-    from 0 when no time is below 0, and ``c = 1``) and nothing is
-    truncated, else ``"interval"`` (case 2 or mixed interval censoring,
-    or censoring of either kind with truncation)."""
+    these rows. ``"proved"``: every row exact or right censored and
+    ``single_curve`` (one cause, no covariate the fit estimates, no
+    truncation term in the likelihood), where the fit is the
+    Kaplan-Meier estimate and the statistic is chi-square (Thomas and
+    Grunkemeier 1975). ``"root-n"``: every row exact or right censored
+    otherwise (covariates or truncation), where a chi-square limit is
+    not verified. ``"current status"``: every row left or right censored
+    at one inspection (``c = -1``, or an interval from 0 when no time is
+    below 0, and ``c = 1``) and nothing truncated. ``"interval"``: the
+    rest (case 2 or mixed interval censoring, or left or interval
+    censoring with truncation)."""
     c = rows.c
     if np.all((c == 0) | (c == 1)):
-        return "root-n"
+        return "proved" if single_curve else "root-n"
     truncated = bool(np.isfinite(rows.tl).any() or np.isfinite(rows.tr).any())
     finite = np.concatenate([rows.xl, rows.xr])
     finite = finite[np.isfinite(finite)]
@@ -1524,6 +1528,10 @@ class CoxNPMLEModel(
                 sol = engine.maximise_on_curve(
                     lik, start, mask, a, tol=PROFILE_TOL
                 )
+            if not sol.converged:
+                # a point below the maximum would be walked as if it were
+                # the profile: nan, which profile_bounds reports
+                return np.nan
             if np.isfinite(sol.value):
                 solved.append((a, sol.theta))
             return sol.value
@@ -1566,7 +1574,7 @@ class CoxNPMLEModel(
         rows = self._covariate_rows(Z)
         if rows.shape[0] == 1:
             rows = np.repeat(rows, x_arr.size, axis=0)
-        H_point = np.ravel(self.Hf(x, Z, event if on != "cif" else event))
+        H_point = np.ravel(self.Hf(x, Z, event))
         H_point = np.broadcast_to(H_point, x_arr.shape)
         # sf falls as the cumulative hazard rises: its sides swap
         side = bound
@@ -1612,6 +1620,24 @@ class CoxNPMLEModel(
         out = out.reshape(point.shape + ((2,) if width == 2 else ()))
         return out[()] if out.ndim == 0 else out
 
+    def _curve_lr_regime(self) -> str:
+        """:func:`curve_lr_regime` of the fit's rows (``"restored"`` for
+        a model with none): one cause, no coefficient estimated and no
+        truncation term make the one curve whose limit is proved."""
+        rows = self._fit_data
+        if rows is None:
+            return "restored"
+        K = np.shape(self.betas)[0]
+        s = engine.build(
+            rows.xl, rows.xr, rows.cause, rows.n, rows.tl, rows.tr, K
+        )
+        single_curve = (
+            K == 1
+            and not np.isfinite(np.asarray(self.betas, dtype=float)).any()
+            and not np.any(s.coef < 0)
+        )
+        return curve_lr_regime(rows, single_curve)
+
     def _curve_mask_any(self, t: float, cause: int | None) -> bool:
         """Whether some atom carries hazard of ``cause`` (every cause for
         ``None``) by ``t``."""
@@ -1650,24 +1676,26 @@ class CoxNPMLEModel(
         Lin (2016) give a variance for the coefficients only. With exact
         and right-censored rows under right truncation one exists
         (Keiding and Gill 1990) but is not built yet (#1650).
-        ``method="lr"`` is refused for every kind of data. The bound would
-        be the profile likelihood-ratio interval on the cumulative hazard
-        at each time and covariate row,
+        ``method="lr"``: the profile likelihood-ratio interval on the
+        cumulative hazard at each time and covariate row,
         :math:`\{a : 2[\hat l - \sup\{l : \Lambda(t \mid z) = a\}]
-        \le c\}`, with the baselines and coefficients re-maximised
-        under the constraint (``_cs_npmle.maximise_on_curve``; the
-        internal ``_cb_lr`` computes it against chi-square). Its critical
-        value ``c`` is the problem:
+        \le \chi^2_1(1 - \alpha)\}`, the baseline (and coefficients)
+        re-maximised under the constraint
+        (``_cs_npmle.maximise_on_curve``), mapped to ``on``'s scale. It
+        is offered only where its chi-square limit is proved: every row
+        exact or right censored, one cause, no covariate the fit
+        estimates and no truncation term, where the fit is the
+        Kaplan-Meier estimate and the interval is Thomas and
+        Grunkemeier's (1975), ``KaplanMeier.cb(method="lr")``. Elsewhere
+        it is refused:
 
-        - With exact and right-censored rows under right truncation,
-          chi-square is proved without covariates (Thomas and Grunkemeier
-          1975; it equals ``KaplanMeier.cb(method="lr")`` there), but no
-          limit theorem for the Cox baseline at a point with covariates
-          is verified here.
-        - With current-status data the limit is Banerjee and Wellner's
+        - with covariates or right truncation (exact and right-censored
+          rows), no limit theorem for the Cox baseline at a point is
+          confirmed;
+        - with current-status data the limit is Banerjee and Wellner's
           (2001) D without covariates, and only conjectured with them
-          (Banerjee 2007, section 4).
-        - With other interval censoring, or left or interval censoring
+          (Banerjee 2007, section 4);
+        - with other interval censoring, or left or interval censoring
           with truncation, no limit is published.
 
         The refusals name the bootstrap and ``param_cb`` for the
@@ -1687,16 +1715,12 @@ class CoxNPMLEModel(
         check_option("on", on, _CB_ON)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        regime = (
-            "restored"
-            if self._fit_data is None
-            else curve_lr_regime(self._fit_data)
-        )
+        regime = self._curve_lr_regime()
         method = check_bound_method(
             self,
             "cb",
             method,
-            ("bootstrap",),
+            ("bootstrap", "lr") if regime == "proved" else ("bootstrap",),
             wald=(
                 "with interval- or left-censored rows there is none, as "
                 "the NPMLE baseline converges at the rate n^(1/3) and is "

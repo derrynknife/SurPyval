@@ -796,8 +796,11 @@ def profile(
 class CurveSolution(NamedTuple):
     """:func:`maximise_on_curve`'s answer: ``theta`` and ``value`` as
     :class:`Solution`'s, and ``multiplier`` the Lagrange multiplier of the
-    constraint, the derivative of the constrained maximum in ``value``
-    (``d l / d a``)."""
+    constraint. Where ``converged`` and ``value > 0`` it is the
+    derivative of the constrained maximum in the held value (``d l /
+    d a``); at ``value = 0`` (every masked increment held) and on a
+    return without convergence it is not, and is 0 or the last
+    iterate's."""
 
     theta: npt.NDArray
     value: float
@@ -855,7 +858,20 @@ def maximise_on_curve(
     first free increment reaching 0 (the ratio test) and halved from
     there. With ``value`` 0 the masked increments are all held at 0.
     ``theta``'s masked increments are rescaled to sum to ``value`` first
-    (spread evenly where they sum to 0)."""
+    (spread evenly where they sum to 0).
+
+    What it returns is a Karush-Kuhn-Tucker point. Where the likelihood
+    is concave in the increments (one cause, no covariates, no
+    truncation term: the Kaplan-Meier likelihood, in the cumulative
+    hazard increments) that is the constrained maximum. With covariates
+    or a truncation term it need not be: the likelihood is not concave
+    there and can have several local maxima, and the one returned is
+    that reached from ``theta``. A caller wanting the supremum there
+    (#1650's Wald bound, by the profile's curvature near the estimate,
+    is local by nature) starts from the fit or from a neighbouring
+    solution, as ``CoxNPMLEModel._curve_profile`` does. On a return
+    without convergence (``converged`` false) the value is below the
+    maximum and must not be used as the profile."""
     from ._interval_npmle import _newton_step
 
     nb = lik.n_beta
@@ -872,74 +888,128 @@ def maximise_on_curve(
     theta[nb:] = np.maximum(theta[nb:], 0.0)
 
     def feasible(th: npt.NDArray, held: npt.NDArray) -> npt.NDArray:
-        # the masked increments not held, rescaled to sum to value
+        # the masked increments not held, rescaled so that every masked
+        # increment sums to value
         th = th.copy()
         live = on & ~held
+        target = value - float(th[on & held].sum())
         total = float(th[live].sum())
         if value == 0.0:
             th[on] = 0.0
         elif total > 0.0:
-            th[live] *= value / total
+            th[live] *= target / total
         else:
-            th[live] = value / max(int(live.sum()), 1)
+            th[live] = target / max(int(live.sum()), 1)
         return th
 
-    no_held = np.zeros(theta.size, dtype=bool)
-    theta = feasible(theta, no_held)
+    held = np.zeros(theta.size, dtype=bool)
+    if value == 0.0:
+        held |= on
+    theta = feasible(theta, held)
     value_now = lik.value(theta)
     multiplier = 0.0
+    history: list[float] = []
     for it in range(1, max_iter + 1):
         der = lik.derivatives(theta)
         g, H = der.grad, der.hess
-        d, gd = theta[nb:], g[nb:] - multiplier * c[nb:]
-        curv = np.maximum(-np.diag(H)[nb:], 1e-12)
-        width = float(np.linalg.norm(d - np.maximum(d + gd / curv, 0.0)))
-        eps = min(EPS_ACTIVE, width)
-        held = np.zeros(theta.size, dtype=bool)
-        held[nb:] = (d <= eps) & (gd <= 0.0)
+        if not (np.all(np.isfinite(g)) and np.all(np.isfinite(H))):
+            return CurveSolution(theta, value_now, False, it, multiplier)
+        # The active set: an increment at 0 whose gradient, less the
+        # multiplier for the masked ones, points below 0 stays held; one
+        # that points above 0 is released
+        gd = g[nb:] - multiplier * c[nb:]
+        at_zero = theta[nb:] <= 0.0
+        held[nb:] = at_zero & (gd <= 0.0)
         if value == 0.0:
             held |= on
         elif not (on & ~held).any():
             held &= ~on
-        if np.any(theta[held] > 0.0):
-            theta[held] = 0.0
-            theta = feasible(theta, held)
-            value_now = lik.value(theta)
-            continue
-        idx = np.flatnonzero(~held)
-        gF = g[idx]
-        HF = -H[np.ix_(idx, idx)]
-        if not (np.all(np.isfinite(gF)) and np.all(np.isfinite(HF))):
-            return CurveSolution(theta, value_now, False, it, multiplier)
-        cF = c[idx]
-        constrained = value > 0.0 and cF.any()
-        step = _newton_step(HF, gF)
-        if constrained:
-            along = _newton_step(HF, cF)
-            multiplier = float(cF @ step) / float(cF @ along)
-            step = step - multiplier * along
-        decrement = float((gF - multiplier * cF * constrained) @ step)
+        # The KKT step on the free variables; an increment the step would
+        # take below 0 at once (it is at 0) joins the held set and the
+        # step is taken again
+        for _ in range(theta.size + 1):
+            idx = np.flatnonzero(~held)
+            gF = g[idx]
+            HF = -H[np.ix_(idx, idx)]
+            cF = c[idx]
+            constrained = value > 0.0 and bool(cF.any())
+            step = _newton_step(HF, gF)
+            if constrained:
+                along = _newton_step(HF, cF)
+                multiplier = float(cF @ step) / float(cF @ along)
+                step = step - multiplier * along
+            # (taken below 0 within a step of 1e-10: at 0 to rounding)
+            blocking = (idx >= nb) & (step < 0) & (theta[idx] <= -1e-10 * step)
+            if not blocking.any():
+                break
+            # (held where it is for this step: setting it to 0 can leave
+            # a row no mass, and the likelihood -inf)
+            held[idx[blocking]] = True
+        residual = gF - (multiplier * cF if constrained else 0.0)
+        decrement = float(residual @ step)
         if decrement < tol:
+            # Optimal on the free set: the held increments must point
+            # below 0 at the final multiplier, else they are released
+            gd = g[nb:] - multiplier * c[nb:]
+            wrong = held[nb:] & (gd > np.sqrt(tol)) & ~on[nb:]
+            if value > 0.0:
+                wrong |= held[nb:] & (gd > np.sqrt(tol)) & on[nb:]
+            if not wrong.any():
+                return CurveSolution(
+                    theta, value_now, True, it - 1, multiplier
+                )
+            held[nb:][wrong] = False
+            continue
+        history.append(value_now)
+        if (
+            decrement < STALL_DECREMENT
+            and len(history) > STALL_STEPS
+            and history[-1] - history[-1 - STALL_STEPS] < STALL_GAIN
+        ):
             return CurveSolution(theta, value_now, True, it - 1, multiplier)
+        # The full projected step first, then the step to the first free
+        # increment reaching 0 (the ratio test), then halving
         moving = idx >= nb
         down = moving & (step < 0)
-        t_max = 1.0
+        t_bound = 1.0
         if down.any():
-            t_max = min(1.0, float(np.min(-theta[idx[down]] / step[down])))
-        t = t_max
+            t_bound = min(1.0, float(np.min(-theta[idx[down]] / step[down])))
+        trials = [1.0] + ([t_bound] if 0.0 < t_bound < 1.0 else [])
+        t = trials[-1]
         accepted = False
-        for _ in range(MAX_HALVINGS):
+        for k in range(MAX_HALVINGS):
+            t = trials[k] if k < len(trials) else t / 2.0
             new = theta.copy()
             new[idx] += t * step
             new[nb:] = np.maximum(new[nb:], 0.0)
             new = feasible(new, held)
             new_value = lik.value(new)
-            if new_value >= value_now + 1e-4 * t * min(decrement, 1.0) or (
-                new_value > value_now and t < 1e-3
+            if new_value > value_now and (
+                new_value >= value_now + 1e-4 * t * min(decrement, 1.0)
+                or t < 1e-3
             ):
                 accepted = True
                 break
-            t /= 2.0
+        if not accepted:
+            # As maximise: a gradient step scaled by the largest
+            # curvature, here the gradient projected onto the constraint
+            # (where the Newton step is lost to a direction the
+            # likelihood barely bends in)
+            grad = gF.copy()
+            if constrained:
+                grad -= (cF @ gF) / (cF @ cF) * cF
+            grad /= max(float(np.max(np.abs(np.diag(HF)))), 1.0)
+            t = 1.0
+            for _ in range(MAX_HALVINGS):
+                new = theta.copy()
+                new[idx] += t * grad
+                new[nb:] = np.maximum(new[nb:], 0.0)
+                new = feasible(new, held)
+                new_value = lik.value(new)
+                if new_value > value_now:
+                    accepted = True
+                    break
+                t /= 2.0
         if not accepted:
             return CurveSolution(
                 theta, value_now, decrement < 1e-6, it, multiplier
