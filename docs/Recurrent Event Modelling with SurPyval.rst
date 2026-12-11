@@ -397,7 +397,10 @@ estimate :math:`\pm` *z* standard errors instead); ``bound="lower"`` or
 ``"upper"`` gives a one-sided bound and ``alpha_ci`` sets the level
 (the default 0.05 gives 95% bounds). The
 variance behind them is the Lawless-Nadeau robust variance, which allows for
-items differing in their rates (see :doc:`Recurrent Event Analysis`). ``mcf`` and ``mcf_cb`` also accept
+items differing in their rates (see :doc:`Recurrent Event Analysis`).
+``mcf_cb(..., method="bootstrap", n_boot=..., random_state=...)`` gives the case bootstrap's
+percentile bounds instead: the items are drawn with replacement, each with all its events, and the
+MCF refitted to each resample (Cook and Lawless, 2007, section 3.7). ``mcf`` and ``mcf_cb`` also accept
 ``interp="linear"`` to join the steps with straight lines instead (the
 estimate and its bounds both rising from 0 at time 0 to the first event):
 
