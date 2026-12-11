@@ -225,3 +225,29 @@ def test_a_restored_model_refuses_and_says_what_to_use(expo):
     np.testing.assert_array_equal(
         expo.cb([0.0], [1.0], "a", method="lr"), [[0.0, 0.0]]
     )
+
+
+def test_an_aliased_coefficient_is_held_at_zero():
+    # A duplicated covariate column: the second coefficient is aliased
+    # (held at 0), so the bound is that of the fit without it.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        twice = ParametricCompetingRisksRegression.fit(
+            X, np.hstack([Z, Z]), E, model=ExponentialPH
+        )
+    once = _fit()
+    np.testing.assert_allclose(
+        twice.cb(5.0, [[1.0, 1.0]], "a", method="lr"),
+        once.cb(5.0, [[1.0]], "a", method="lr"),
+        rtol=1e-6,
+    )
+
+
+def test_a_model_at_other_parameters_has_no_bootstrap_or_likelihood(expo):
+    other = expo.with_params(expo._estimates() * [3.0, 1.0, 3.0, 1.0])
+    with pytest.raises(ValueError, match="no rows to resample"):
+        other.cb(5.0, [1.0], "a", method="bootstrap", n_boot=5)
+    with pytest.raises(ValueError, match="built from parameters") as err:
+        other.cb(5.0, [1.0], "a", method="lr")
+    # (it has no covariance either, so no other method is named)
+    assert "method='wald'" not in str(err.value)

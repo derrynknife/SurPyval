@@ -869,6 +869,9 @@ class ParametricCompetingRisksRegression(
                 "{}.".format(sum(sizes), self.covariance_names, values.size)
             )
         out = copy.copy(self)
+        # (no data: no rows to resample, and no refits of them)
+        out._fit_rows = None
+        out.__dict__.pop("_boot_refits", None)
         out.models = {}
         start = 0
         for k, size in zip(self.causes, sizes):
@@ -1050,14 +1053,19 @@ class ParametricCompetingRisksRegression(
         )
 
         parts = []
+        # (each cause's own starting point: an aliased coefficient, nan in
+        # _estimates, is held at the 0 its search holds it at)
+        starts: list = []
         for k in self.causes:
             m = self.models[k]
             try:
                 search = lr_search(m, reported=True)
             except ValueError as err:
-                raise ValueError(
-                    f"method='lr' profiles the likelihood of the data the "
-                    f"model was fitted to, and cause {k!r} has none: {err}"
+                raise _bounds.no_data_error(
+                    "lr",
+                    f"cause {k!r}'s model has none (it was built from "
+                    "parameters or restored with from_dict)",
+                    self,
                 ) from err
             if list(search.names) != list(m.covariance_names):
                 raise ValueError(
@@ -1066,6 +1074,7 @@ class ParametricCompetingRisksRegression(
                     f"covariance_names {m.covariance_names}; use "
                     "method='wald'."
                 )
+            starts.append(np.asarray(search.params, dtype=float))
             parts.append(
                 (
                     search.neg_ll,
@@ -1079,7 +1088,7 @@ class ParametricCompetingRisksRegression(
         except ValueError:
             cov = None
         return _bounds.product_region(
-            list(self.covariance_names), self._estimates(), parts, cov
+            list(self.covariance_names), np.concatenate(starts), parts, cov
         )
 
     def _refit(self, counts: npt.NDArray) -> Any:
