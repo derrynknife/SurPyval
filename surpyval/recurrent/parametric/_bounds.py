@@ -186,14 +186,26 @@ def one_system(model: Any) -> bool:
     return int(codes.max()) == 0
 
 
-def resampling(model: Any, refit: Callable[[Any], Any]) -> Resampling:
+def resampling(
+    model: Any,
+    refit: Callable[..., Any],
+    units: npt.NDArray | None = None,
+) -> Resampling:
     """The case bootstrap of the fit's systems: each drawn with all its
     rows (all its windows), each copy a system of its own (its windows
     each an id of their own), and the model refitted to the resampled
-    data (an ``EventHistoryData``) by ``refit``."""
+    data (an ``EventHistoryData``) by ``refit``.
+
+    ``units``, each row's unit coded 0 to K - 1 (a cluster of systems
+    that share a frailty), replaces the system as the unit; ``refit`` is
+    then given the resampled data and ``{id: copy}``, the copy of the
+    unit each of its ids is in (each copy a cluster of its own)."""
     from surpyval.utils.event_history_data import EventHistoryData
 
     data, codes, window = _systems(model)
+    clustered = units is not None
+    if units is not None:
+        codes = np.asarray(units, dtype=int).reshape(-1)
     rows_of = [np.flatnonzero(codes == k) for k in range(codes.max() + 1)]
     n_windows = int(window.max()) + 1
 
@@ -219,7 +231,12 @@ def resampling(model: Any, refit: Callable[[Any], Any]) -> Resampling:
             # (each row's covariates go with it)
             drawn.Z = np.asarray(data.Z)[rows]
             drawn.covariate_names = data.covariate_names
-        return refit(drawn)
+        if not clustered:
+            return refit(drawn)
+        copy = np.concatenate(
+            [np.full(rows_of[k].size, j) for j, k in enumerate(resample.drawn)]
+        )
+        return refit(drawn, dict(zip(ids.tolist(), copy.tolist())))
 
     return Resampling(np.ones(codes.size, dtype=int), refit_drawn, units=codes)
 
