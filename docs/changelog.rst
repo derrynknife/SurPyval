@@ -992,6 +992,13 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- The refusal of ``method='lr'`` on a Nelson-Aalen or Fleming-Harrington
+  ``mean_cb`` or ``rmst`` says to fit a ``KaplanMeier`` to the same data
+  and use its ``method='lr'``, in words a reader (and the conformance
+  suite, which follows a call it names on the model itself) does not take
+  for the model's own ``fit(...)``.
+
+
 - The shared-frailty coverage study declares
   ``surpyval/recurrent/shared_frailty.py`` in its ``MODULES``, so the
   release run re-runs it when that file alone changes (#1754).
