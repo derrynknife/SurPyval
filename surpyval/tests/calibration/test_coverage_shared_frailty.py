@@ -56,6 +56,7 @@ MODULES = (
     "surpyval/_likelihood_ratio/",
     "surpyval/forecasting.py",
     "surpyval/recurrent/parametric/",
+    "surpyval/recurrent/shared_frailty.py",
 )
 
 N = 150

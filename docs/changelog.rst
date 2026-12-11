@@ -998,6 +998,9 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- The shared-frailty coverage study declares
+  ``surpyval/recurrent/shared_frailty.py`` in its ``MODULES``, so the
+  release run re-runs it when that file alone changes (#1754).
 - A renewal model's likelihood (``GeneralizedRenewal``, ``ARA``) is nan
   where a virtual age passes the largest double (a Kijima-II ``q`` of
   ``exp(150)`` does in five failures), as its gradient already was. It
