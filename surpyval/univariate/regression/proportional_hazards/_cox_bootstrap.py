@@ -266,7 +266,8 @@ def curve_draws(
         # A time at which more than half the kept refits have no value is
         # refused (nan): the interval of the others would be conditional
         # on a resample having one (the rule of the parametric bootstrap's
-        # refusal, #1684).
+        # refusal, #1684; kept local here until #1752 puts the one rule in
+        # the engine).
         refused = 2 * late > kept
         draws = np.where(refused, np.nan, draws)
         times = ", ".join(
