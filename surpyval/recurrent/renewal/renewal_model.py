@@ -2611,11 +2611,9 @@ class RenewalModel(
         :meth:`covariance`).
 
         ``method="lr"`` is the profile-likelihood interval on any
-        parameter (but, for now, the lifetime parameters of a fit whose
-        restoration parameter is on the edge of its range, where it is
-        refused, naming ``"wald"``): the values ``psi`` at which twice the
-        drop of the log-likelihood maximised with the parameter held at
-        ``psi``, from its maximum, stays below the chi-squared(1) quantile
+        parameter: the values ``psi`` at which twice the drop of the
+        log-likelihood maximised with the parameter held at ``psi``, from
+        its maximum, stays below the chi-squared(1) quantile
         for the level (Cox and Hinkley 1974, section 9.3; Meeker and
         Escobar 1998, section 8.3), walked out from the estimate to its
         first crossing on each side. On the edge of its range the
@@ -2702,20 +2700,6 @@ class RenewalModel(
                 advice="method='lr' gives its profile-likelihood interval",
             )
         self._check_fitted()
-        if idx != 0 and edge is not None:
-            # TODO(#1697): offer it once profile_bounds maximises over a
-            # nuisance parameter held on the end of its coordinate (ARI's
-            # alpha lower bound 0.973 where the profile's is 0.635).
-            restoration = self._restoration_param_name
-            raise ValueError(
-                f"method='lr' on {name!r} is not available while "
-                f"{restoration} = {edge:g} is on the edge of its range: "
-                "the profile likelihood's search cannot yet maximise over "
-                "a parameter held on the end of its range, and its bounds "
-                "there can be too narrow. Use method='wald' (the default), "
-                f"the bounds of the model with {restoration} held on the "
-                "edge."
-            )
         if idx == 0 and edge is not None:
             # TODO(#1687): move to profile_bounds once its walk handles an
             # estimate on a finite end of a log coordinate (a Kijima-II q

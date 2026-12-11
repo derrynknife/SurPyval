@@ -9,9 +9,7 @@ v0.33 (unreleased)
   (#1634, part 1). A renewal model (``GeneralizedRenewal``,
   ``GeneralizedOneRenewal``, ``ARA``, ``ARI``) has
   ``param_cb(method="lr")`` on every parameter; it was refused for all
-  but the restoration parameter. On a fit whose restoration parameter is
-  on the edge of its range the lifetime parameters still refuse it, for
-  now, naming ``method="wald"``. ``LittlewoodVerrall`` has it on
+  but the restoration parameter. ``LittlewoodVerrall`` has it on
   ``beta0`` and ``beta1`` as well as ``alpha``, the profiles keeping
   ``psi`` positive, with an end of ``inf`` where the limit of no scatter
   in the rates is inside. ``JelinskiMoranda`` has ``method="wald"``, the

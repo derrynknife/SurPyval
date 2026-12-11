@@ -238,37 +238,27 @@ def test_kijima_ii_q_on_its_edge_by_profile_bounds():
     assert out[1] == pytest.approx(KIJIMA_II_Q_UPPER, rel=1e-6)
 
 
-def test_lr_on_a_lifetime_parameter_of_an_edge_fit_is_refused():
-    # Until the profile search maximises over a parameter held on the end
-    # of its range: refused, naming method='wald' (whose bounds stay).
+#: ARI on the docstring data, rho = 1: the 95% profile-likelihood lower
+#: bound on alpha, from an L-BFGS-B profile of the test's own (rho in
+#: [0, 1], beta free, 30 starts) solved by brentq to 1e-8: the deviance
+#: there is 3.8414588, and at 0.973 (what the profile search gave before
+#: #1697) it is 0.78.
+ARI_ALPHA_LOWER = 0.6349311
+
+
+def test_lr_on_a_lifetime_parameter_of_an_edge_fit():
+    # The profile maximises over the restoration parameter held on the
+    # edge of its range (#1697): ARI's alpha lower bound is the first
+    # crossing, and the others' ends are on the quantile.
+    model = ARI.fit(X, I, C)
+    assert model._edge_value() == 1.0
+    lower, upper = model.param_cb("alpha", method="lr")
+    assert lower == pytest.approx(ARI_ALPHA_LOWER, rel=1e-5)
+    assert lower < model.params[1] < upper
     for fitter in (GeneralizedRenewal, ARA, ARI):
         model = fitter.fit(X, I, C)
         assert model._edge_value() is not None
         for name in model.parameter_names[1:]:
-            with pytest.raises(ValueError, match="method='wald'") as e:
-                model.param_cb(name, method="lr")
-            assert "on the edge of its range" in str(e.value)
-            assert np.all(np.isfinite(model.param_cb(name)))
-
-
-#: ARI on the docstring data, rho = 1: the 95% profile-likelihood lower
-#: bound on alpha, from an L-BFGS-B profile of the test's own (rho in
-#: [0, 1], beta free, 30 starts) solved by brentq to 1e-8: the deviance
-#: there is 3.8414588 and at 0.973 (what profile_bounds gives) it is 0.78.
-ARI_ALPHA_LOWER = 0.6349311
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="#1697: profile_bounds does not maximise over a nuisance "
-    "parameter held on the end of its coordinate",
-)
-def test_ari_alpha_on_an_edge_fit_by_profile_bounds():
-    # When this passes, param_cb offers method='lr' on an edge fit's
-    # lifetime parameters through profile_bounds.
-    from surpyval._likelihood_ratio.profile import profile_bounds
-
-    model = ARI.fit(X, I, C)
-    assert model.params[0] == 1.0
-    out = profile_bounds(model._lr_region(), "alpha", 0.05, "two-sided")
-    assert out[0] == pytest.approx(ARI_ALPHA_LOWER, rel=1e-5)
+            ends = no_warnings(model.param_cb, name, method="lr")
+            assert ends[0] < model.params[model.parameter_names.index(name)]
+            assert np.all(np.isfinite(ends))
