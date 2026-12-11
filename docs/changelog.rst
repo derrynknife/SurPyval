@@ -5,6 +5,10 @@ v0.33 (unreleased)
 
 **Added.**
 
+- A conformance case, ``CoxPH[right-truncated]``: CoxPH's NPMLE fitted to
+  right-truncated exact times with no estimated coefficient, so that the
+  option sweeps cover its Wald bound (#1650) and its bootstrap on every
+  curve.
 - ``CoxPH``'s NPMLE fit (``CoxNPMLEModel``) takes ``cb(method="wald")``
   for right-truncated exact times with no estimated covariate and one
   cause: the product-limit estimator of the distribution in reversed time
