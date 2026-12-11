@@ -21,7 +21,8 @@ v0.33 (unreleased)
   band's default range. ``method='bootstrap'`` is the Hall-Wellner band
   with its critical value from the case bootstrap (Akritas, 1986): the
   1 - ``alpha_ci`` quantile over ``n_boot`` refits (1000 by default, with
-  ``random_state``) of the supremum of the refit's distance from the
+  ``random_state``; the computed bands refuse both, rather than ignore
+  them) of the supremum of the refit's distance from the
   estimate in the band's weight, used on every ``bound_type`` (#1640). A
   Turnbull estimate refuses it (with interval- or left-censored rows the
   plain bootstrap of the NPMLE is not consistent), naming ``cb``. In the

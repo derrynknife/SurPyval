@@ -502,7 +502,7 @@ class BandsMixin:
         w: npt.NDArray,
         alpha_ci: float,
         bound: str,
-        n_boot: int,
+        n_boot: Any,
         random_state: Any,
     ) -> float:
         """The bootstrap critical value of the Hall-Wellner band (Akritas,
@@ -632,7 +632,7 @@ class BandsMixin:
         x_range: tuple[float, float] | None = None,
         on: str = "sf",
         bound: str = "two-sided",
-        n_boot: int = 1000,
+        n_boot: int | None = None,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -770,11 +770,11 @@ class BandsMixin:
             'two-sided'.
         n_boot : int, optional
             With ``method='bootstrap'``, the number of resamples, at least
-            2. Defaults to 1000. Not used by the other methods.
+            2. Defaults to 1000. The other methods refuse it.
         random_state : int or numpy.random.Generator, optional
             With ``method='bootstrap'``, the seed or generator of the
             resampling. ``None`` (the default) seeds from numpy's global
-            RNG. Not used by the other methods.
+            RNG. The other methods refuse it (they use no random numbers).
 
         Returns
         -------
@@ -873,6 +873,15 @@ class BandsMixin:
         )
         if method == "equal-precision":
             method = "nair"
+        if method != "bootstrap" and (
+            n_boot is not None or random_state is not None
+        ):
+            raise ValueError(
+                "'n_boot' and 'random_state' are used only by "
+                "method='bootstrap'; the {!r} band's critical value is "
+                "computed, with no random numbers. Leave them out, or use "
+                "method='bootstrap'.".format(method)
+            )
         if method == "bootstrap":
             if self.model == "Turnbull":
                 raise ValueError(
@@ -884,7 +893,7 @@ class BandsMixin:
                     "not consistent (Groeneboom and Wellner, 1992; "
                     "Kosorok, 2008). Use cb(x), its pointwise bounds."
                 )
-            n_boot = check_n_boot(n_boot)
+            n_boot = check_n_boot(1000 if n_boot is None else n_boot)
             self._check_resamplable()
         bound_type = self._scale_name("band", bound_type)
         check_option("bound_type", bound_type, ("arcsine", "log-log", "plain"))
