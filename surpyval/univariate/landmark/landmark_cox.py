@@ -1230,7 +1230,12 @@ class LandmarkCox(SerialisableMixin):
             ~np.isin(np.arange(X.shape[1]), self._kept),
         )
         return percentile_interval(
-            draws, alpha_ci, bound, on_scale(curve(self), on), nan_skip=True
+            draws,
+            alpha_ci,
+            bound,
+            on_scale(curve(self), on),
+            nan_skip=True,
+            instead="method='wald'",
         )
 
     def table(
