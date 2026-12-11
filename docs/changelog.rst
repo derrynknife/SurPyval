@@ -566,9 +566,9 @@ v0.33 (unreleased)
 **Fixed.**
 
 - ``WeibullFrailty``'s 1e-10 likelihood-ratio upper bound on ``alpha``
-  was 55.45, on a local minimum of the profile with the frailty
-  variance on its edge. It is now 58.61, the profile's first crossing
-  (#1581).
+  was 55.45: the region's own search stopped short of the profile's
+  first crossing (the profile itself was solved correctly). It is now
+  58.61, that crossing (#1581).
 - A likelihood-ratio band or summary bound (``cb``, ``quantile_cb``,
   ``mean_cb``) of an offset, ExpoWeibull or Beta4 model warned that its
   search did not converge on a side whose bound is the family's limit,
