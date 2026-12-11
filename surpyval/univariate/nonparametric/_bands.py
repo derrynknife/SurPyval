@@ -526,7 +526,9 @@ class BandsMixin:
             self._case_resampling(False), sups, n_boot, random_state
         )
         fits.warn(
-            likelihood=False, advice="treat the band as rough", what="band"
+            likelihood=False,
+            advice="treat the band as rough",
+            what="band's ends",
         )
         side = ("two-sided", "lower", "upper").index(bound)
         draws = fits.values.reshape(-1, 3)[:, side]
@@ -688,8 +690,12 @@ class BandsMixin:
         Hall-Wellner weight (``sup`` of the signed difference for a lower
         band, of its negative for an upper one). As the Brownian bridge's
         value is, it is found on the survival scale and used on every
-        ``bound_type``. It holds the level where the bridge's limit is
-        poor, as in small samples, and its accuracy is the bootstrap's.
+        ``bound_type``. It takes the sample's own law in place of the
+        bridge's limit, which is meant to help where the limit is poor, as
+        in small samples; its coverage there is measured in the
+        calibration study (see the changelog). Akritas's theory is for
+        the Kaplan-Meier estimate; the band is offered on Nelson-Aalen and
+        Fleming-Harrington estimates too, which share its limit.
         The bootstrap is not offered with the equal precision band's
         shape; for that shape use ``method='nair'`` (or
         ``'equal-precision'``).
@@ -949,11 +955,20 @@ class BandsMixin:
             a_u = a[valid].max()
 
             if method == "bootstrap":
+                # A one-sided band on ff or Hf is the other side's band on
+                # sf, mapped (below): its value is that side's, as the
+                # bootstrap law, unlike the bridge's, need not be
+                # symmetric.
+                sf_bound = bound
+                if on in ("ff", "F", "Hf"):
+                    sf_bound = {"lower": "upper", "upper": "lower"}.get(
+                        bound, bound
+                    )
                 crit = self._bootstrap_band_critical_value(
                     valid,
                     (1 + N * sigma2) / np.sqrt(N),
                     alpha_ci,
-                    bound,
+                    sf_bound,
                     n_boot,
                     random_state,
                 )

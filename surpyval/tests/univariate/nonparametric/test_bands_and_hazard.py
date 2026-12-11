@@ -1089,7 +1089,7 @@ def test_bootstrap_band_refusals_say_what_to_do():
     weighted = surpyval.KaplanMeier.fit(
         [1.0, 2, 3, 4], c=[0, 1, 0, 0], w=[1.0, 2, 1, 1]
     )
-    with pytest.raises(ValueError, match="cb"):
+    with pytest.raises(ValueError, match=r"cb\(\)"):
         weighted.band(method="bootstrap")
 
 
@@ -1121,11 +1121,35 @@ def test_bootstrap_cb_is_unchanged_by_the_shared_resampling():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # the refits' convergence warnings
         got = turnbull.bootstrap_cb([2, 6, 9], n_boot=20, random_state=4)
-    np.testing.assert_array_equal(
+    # Equal bit for bit here; to 1e-12 as an EM's last digits may differ
+    # between builds.
+    np.testing.assert_allclose(
         got,
         [
             [1.0, 1.0],
             [0.6960153870230569, 1.0],
             [0.014694763771294675, 0.18873157985132835],
         ],
+        rtol=1e-12,
     )
+
+
+@pytest.mark.parametrize("bound", ["lower", "upper"])
+@pytest.mark.parametrize("bound_type", ["plain", "log-log"])
+def test_one_sided_bootstrap_band_on_ff_and_Hf_is_the_other_sf_side(
+    bound, bound_type
+):
+    # The lower band of F = 1 - S is 1 - the upper band of S (and of H =
+    # -log S, -log of it), so it takes the upper side's bootstrap value:
+    # the bootstrap law need not be symmetric, as the bridge's is.
+    rng = np.random.default_rng(0)
+    t, cens = 10 * rng.weibull(1.5, 40), rng.uniform(0, 20, 40)
+    model = KaplanMeier.fit(np.minimum(t, cens), c=(cens < t).astype(int))
+    kw = dict(method="bootstrap", bound_type=bound_type, random_state=1)
+    other = {"lower": "upper", "upper": "lower"}[bound]
+    sf = model.band(model.x, bound=other, **kw)
+    got = model.band(model.x, bound=bound, on="ff", **kw)
+    np.testing.assert_allclose(got, 1 - sf, rtol=1e-14)
+    if bound_type == "log-log":
+        got = model.band(model.x, bound=bound, on="Hf", **kw)
+        np.testing.assert_allclose(got, -np.log(sf), rtol=1e-14)
