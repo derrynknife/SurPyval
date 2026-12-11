@@ -61,7 +61,11 @@ from surpyval.utils.recurrent_data import (
 )
 from surpyval.utils.shapes import covariate_rows, keeps_query_shape
 from surpyval.utils.units import label_axes, takes_unit
-from surpyval.utils.validation import canonical_bound_method, check_alpha_ci
+from surpyval.utils.validation import (
+    check_alpha_ci,
+    check_bound_method,
+    refuse_unused_bootstrap_options,
+)
 
 ANDERSEN_GILL = "Andersen-Gill"
 PWP_TOTAL = "Prentice-Williams-Peterson, total time"
@@ -782,6 +786,8 @@ class RecurrentCoxModel(SerialisableMixin):
         bound: str = "two-sided",
         bound_type: str = "log",
         method: str = "wald",
+        n_boot: int | None = None,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
         Robust confidence bounds on :meth:`cif`, each item a cluster.
@@ -823,10 +829,28 @@ class RecurrentCoxModel(SerialisableMixin):
             \\hat\\Lambda}`, which stays positive (the scale of the MCF's
             bounds); ``"plain"`` for :math:`\\hat\\Lambda \\pm z\\,
             \\mathrm{se}`, the lower bound cut at 0.
-        method : 'wald', optional
-            The only method. The baseline has no likelihood for a
-            likelihood-ratio bound, and no bootstrap is built: refit to
-            the data's items drawn with replacement for one.
+        method : ('wald', 'bootstrap'), optional
+            ``'wald'`` (the default) is the robust bound above.
+            ``'bootstrap'`` is the case bootstrap's percentile interval,
+            the items the units (Efron and Tibshirani 1993, ch. 13;
+            Davison and Hinkley 1997, section 3.8, for clustered data):
+            the items, each with all of its rows, are drawn with
+            replacement ``n_boot`` times (200 if left out, seeded by
+            ``random_state``), the model is refitted to each resample's
+            rows as it was fitted (the same layout, strata and ties), and
+            the bounds at each time are the ``alpha_ci / 2`` and ``1 -
+            alpha_ci / 2`` levels of the refits' ``cif`` there, each the
+            ``(n_boot + 1) p``-th smallest. A refit's value is missing,
+            and left out of that time's interval, where it has none (see
+            ``CoxPH``'s ``cb``): the event number has no row in it, ``Z``
+            uses a coefficient it could not estimate (counted in one
+            warning), or the time is past its own last observed time (no
+            item is at risk there). ``bound_type`` does not
+            apply to it. The baseline has no likelihood for a
+            likelihood-ratio bound, which is refused.
+        n_boot, random_state : optional
+            The number of resamples and their seed, with
+            ``method='bootstrap'``; refused with the Wald bound.
 
         Returns
         -------
@@ -858,26 +882,40 @@ class RecurrentCoxModel(SerialisableMixin):
         check_option("bound", bound, ("two-sided", "lower", "upper"))
         check_option("bound_type", bound_type, ("log", "plain"))
         check_alpha_ci(alpha_ci)
-        asked = method  # (shown as given in a refusal)
-        method = canonical_bound_method(method, ("wald",))
-        if method != "wald":
-            raise ValueError(
-                "The bounds on cif are robust Wald bounds only "
-                "(method='wald'): the baseline has no likelihood for a "
-                "likelihood-ratio bound, and no bootstrap is built; for "
-                "one, refit the model to the items drawn with "
-                f"replacement. Got method={asked!r}."
-            )
+        method = check_bound_method(
+            self,
+            "cif_cb",
+            method,
+            ("wald", "bootstrap"),
+            lr="the baseline has no likelihood of its own to profile",
+        )
+        if method != "bootstrap":
+            refuse_unused_bootstrap_options(n_boot, random_state, method)
         stratum = self._stratum(stratum)
         cluster = getattr(self, "_cluster", None)
         if cluster is None or not hasattr(self.cox, "_fit_data"):
             raise ValueError(
-                "The robust bounds on cif need the data the model was "
+                "The bounds on cif need the data the model was "
                 "fitted to (each item's rows), which a model restored "
                 "with from_dict / from_json does not carry. Refit on the "
                 "data with {}.".format(
                     _FITTER_NAME.get(self.kind, "the recurrent fitter")
                 )
+            )
+        if method == "bootstrap":
+            return self.cox._bootstrap_cb(
+                x,
+                Z,
+                stratum,
+                "Hf",
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                units=np.unique(cluster, return_inverse=True)[1].ravel(),
+                # A WLW event number is one some item reached: a resample
+                # whose items all have fewer events has no such stratum.
+                eventless_missing=self.kind == WLW and self.max_events is None,
             )
         aliased = np.flatnonzero(np.isnan(self.params))
         if aliased.size:

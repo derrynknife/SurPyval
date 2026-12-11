@@ -13,8 +13,13 @@ side (``search.critical_value``, ``search.signed_side``): Cox and Hinkley
 (1974) §9.3, Meeker and Escobar (1998) §8.3 and Appendix B, Venzon and
 Moolgavkar (1988), Pawitan (2001) §3.4. For a parameter, it is where the
 profile deviance, walked out from the estimate, first reaches ``c``
-(``LikelihoodRatioSearches._lr_param_side``). For a function of the
-parameters, it is the extreme of the function over the region
+(``LikelihoodRatioSearches._lr_param_side``): the interval is the
+connected piece of that set that holds the estimate, as R's ``profile``
+and ``confint`` (MASS, stats4) report it (principle 16). A profile with
+several minima can have values outside this interval that the test does
+not reject: a Kijima-II fit's ``alpha``, whose 90% set is [2.8, 6.9] and
+[11.25, 17.92], has the interval [11.25, 17.92] (#1739). For a function
+of the parameters, it is the extreme of the function over the region
 ``{theta : deviance(theta) <= c}`` (Meeker and Escobar §8.3.2;
 ``_PsiBoundSearch``).
 
@@ -65,6 +70,10 @@ def profile_bounds(
     """The profile-likelihood bounds on ``psi`` over ``region``'s
     likelihood at ``alpha_ci``, on the side ``bound`` (``"two-sided"``,
     ``"lower"`` or ``"upper"``): ``[lower, upper]``, or the one side.
+    The interval is the connected piece of the values the test does not
+    reject that holds the estimate, found by the first crossing on each
+    side. A profile with several minima can have values outside this
+    interval that the test does not reject (#1739).
 
     ``psi`` is the name of one of ``region.names`` (its profile interval)
     or a function ``psi(theta)`` of the full parameter vector, on the

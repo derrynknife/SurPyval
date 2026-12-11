@@ -237,10 +237,10 @@ def test_predictions_and_bounds():
     lo, hi = model.param_cb("coef_0")
     assert model.param_cb().shape == (1, 2)
     assert lo < model.beta[0] < hi
-    with pytest.raises(ValueError, match="Wald bounds only"):
+    with pytest.raises(ValueError, match="no likelihood-ratio bound"):
         model.param_cb("coef_0", method="lr")
-    with pytest.raises(ValueError, match="Wald bounds only"):
-        model.cb(1.0, [1.0, 0.5], method="bootstrap")
+    with pytest.raises(ValueError, match="no likelihood-ratio bound"):
+        model.cb(1.0, [1.0, 0.5], method="lr")
     with pytest.raises(NoLikelihoodError):
         model.aic()
 

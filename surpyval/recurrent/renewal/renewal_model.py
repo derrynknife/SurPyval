@@ -2618,7 +2618,10 @@ class RenewalModel(
         its maximum, stays below the chi-squared(1) quantile
         for the level (Cox and Hinkley 1974, section 9.3; Meeker and
         Escobar 1998, section 8.3), walked out from the estimate to its
-        first crossing on each side. On the edge of its range the
+        first crossing on each side. A profile with several minima can
+        have values outside this interval that the test does not reject:
+        a Kijima-II ``alpha`` whose profile has a second minimum as ``q``
+        grows without bound (#1739). On the edge of its range the
         restoration parameter's interval is one-sided, from the edge, so a
         one-sided bound towards the edge is the edge itself; where the
         profile never reaches the quantile the bound is the end of the
