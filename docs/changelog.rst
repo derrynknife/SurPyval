@@ -13,6 +13,12 @@ v0.33 (unreleased)
   before its earliest entry is missing, not held at 1: counted in a
   warning that names the times, and a time where more than half the
   refits miss it is refused (``nan``) (#1745).
+- ``CoxFrailty`` (every family) and ``CoxMixedEffects`` ``param_cb`` take
+  ``method="lr"`` on a coefficient: its profile likelihood, the model's
+  own fit with the coefficient held as an offset (the variances, the
+  other coefficients and the frailties refitted at each value), through
+  the one profile search. It matches R's ``coxph(... + frailty())`` and
+  ``coxme`` fitted with ``offset()`` (#1726).
 - ``cb(method='bootstrap')`` of the Kaplan-Meier, Nelson-Aalen,
   Fleming-Harrington and Turnbull estimates: the case bootstrap's
   percentile interval (Efron 1981; Efron and Tibshirani 1993, ch. 13),
@@ -999,6 +1005,13 @@ v0.33 (unreleased)
     (``'Z'``), and Dabrowska points of the wrong width (``'x'``).
 
 **Fixed.**
+
+- The refusal of ``method='lr'`` on a Nelson-Aalen or Fleming-Harrington
+  ``mean_cb`` or ``rmst`` says to fit a ``KaplanMeier`` to the same data
+  and use its ``method='lr'``, in words a reader (and the conformance
+  suite, which follows a call it names on the model itself) does not take
+  for the model's own ``fit(...)``.
+
 
 - The shared-frailty coverage study declares
   ``surpyval/recurrent/shared_frailty.py`` in its ``MODULES``, so the
