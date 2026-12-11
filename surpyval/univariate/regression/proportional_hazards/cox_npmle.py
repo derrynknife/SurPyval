@@ -47,6 +47,8 @@ from scipy.stats import norm
 from surpyval._bootstrap import (
     Resample,
     Resampling,
+    at_limit,
+    bootstrap_covariance,
     bootstrap_draws,
     check_n_boot,
     percentile_interval,
@@ -491,6 +493,17 @@ def _inverse(info: npt.NDArray) -> npt.NDArray:
     return cov
 
 
+def _runaway(fit: _Fit, scale: npt.NDArray) -> npt.NDArray:
+    """The kept coefficients (cause by cause) whose information has
+    fallen below ``1e-4`` of their scale: they have run away, the
+    likelihood still rising as they grow."""
+    info = np.diag(np.atleast_2d(fit.schur()))
+    d0 = np.asarray(scale, dtype=float)[:, fit.kept].ravel()
+    return np.flatnonzero(
+        (d0 > 0) & ~(np.nan_to_num(info, nan=0.0) > 1e-4 * d0)
+    )
+
+
 def _check_maximum(
     fit: _Fit, scale: npt.NDArray, names: list, warn: bool = True
 ) -> str:
@@ -500,11 +513,7 @@ def _check_maximum(
     sol = fit.solution
     kept = fit.kept
     if kept.size:
-        info = np.diag(np.atleast_2d(fit.schur()))
-        d0 = np.asarray(scale, dtype=float)[:, kept].ravel()
-        collapsed = np.flatnonzero(
-            (d0 > 0) & ~(np.nan_to_num(info, nan=0.0) > 1e-4 * d0)
-        )
+        collapsed = _runaway(fit, scale)
         if collapsed.size:
             if warn:
                 warn_no_maximum(
@@ -631,6 +640,8 @@ def fit_npmle(
     model.log_likelihood = float(fit.solution.value)
     model.n_iter = int(fit.solution.n_iter)
     model.maximum = maximum
+    if maximum == "no finite maximum":
+        model._runaway = flat_kept[_runaway(fit, scale)]
     model._fit_data = rows
     model.tol = float(tol)
     if feature_names is not None:
@@ -743,6 +754,9 @@ class CoxNPMLEModel(
     n_iter: int = 0
     tol: float = 1e-10
     maximum: str = "unknown"
+    #: The coefficients (indices into ``params``) that ran away, where
+    #: ``maximum`` is ``"no finite maximum"``.
+    _runaway: npt.NDArray = np.array([], dtype=int)
     _fit_data: Any = None
     _lr_search: Any = None
     _boot: Any = None
@@ -1223,12 +1237,9 @@ class CoxNPMLEModel(
             P = draws.shape[1]
             cov = np.full((P, P), np.nan)
             kept = np.flatnonzero(np.isfinite(self.params))
-            sub = draws[:, kept]
-            sub = sub[np.all(np.isfinite(sub), axis=1)]
-            if sub.shape[0] > 1:
-                cov[np.ix_(kept, kept)] = np.atleast_2d(
-                    np.cov(sub, rowvar=False)
-                )
+            cov[np.ix_(kept, kept)] = bootstrap_covariance(
+                draws[:, kept], [self.parameter_names[i] for i in kept]
+            )
             return cov
         return self._require_covariance()
 
@@ -1284,7 +1295,9 @@ class CoxNPMLEModel(
             return _refit(self, rows.subset(resample.counts))
 
         rs = Resampling(np.round(counts), refit, multinomial=True)
-        fits = bootstrap_draws(rs, lambda m: m.params, n_boot, random_state)
+        fits = bootstrap_draws(
+            rs, lambda m: at_limit(m.params, m._runaway), n_boot, random_state
+        )
         fits.warn(
             advice="treat the bootstrap as rough, or use method='profile'"
         )

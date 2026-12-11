@@ -381,3 +381,12 @@ def test_issue_1602_points_of_the_wrong_width_name_x():
     x = np.array([[1.0, 2.0], [2.0, 1.0], [3.0, 4.0], [4.0, 3.0]])
     with pytest.raises(ValueError, match="points 'x' must have two"):
         Dabrowska.fit(x).sf(np.ones((3, 3)))
+
+
+def test_tau_cb_counts_the_refits_with_no_tau():
+    # A small region: a resample with at most one pair in it has no tau.
+    x = np.array([[1.0, 1.5], [2.0, 2.5], [3.0, 1.0], [4.0, 4.0]])
+    x = np.vstack([x, [[5.0, 6.0], [6.0, 5.0], [7.0, 8.0], [8.0, 7.0]]])
+    model = Dabrowska.fit(x)
+    with pytest.warns(UserWarning, match=r"In \d+ of the 50 bootstrap refits"):
+        model.kendall_tau_cb(t1_max=2.5, t2_max=2.6, n_boot=50, random_state=0)

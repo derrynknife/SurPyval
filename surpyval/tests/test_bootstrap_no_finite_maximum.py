@@ -291,8 +291,24 @@ def test_cox_separated_refits_are_kept_and_counted(cls):
     )
     assert len(msgs) == 1
     assert msgs[0].no_maximum > 0 and msgs[0].no_estimate == 0
-    # kept at the estimate they ran off to: the lower bound is far out
-    assert lo < -5 < model.params[0] < hi
+    # kept at their limit, -inf (no failure left in the Z = 1 group), not
+    # at the point the search stopped: the lower end is open
+    draws = model._bootstrap(40, 0)
+    draws = (draws[0] if isinstance(draws, tuple) else draws)[:, 0]
+    runaway = msgs[0].no_maximum
+    assert np.sum(draws == -np.inf) == runaway
+    assert lo == -np.inf and model.params[0] < hi < np.inf
+    # and the bootstrap variance is infinite, said with the count
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        se = model.standard_errors(
+            method="bootstrap", n_boot=40, random_state=0
+        )
+    assert se[0] == np.inf
+    said = [
+        str(w.message) for w in caught if "infinite limit" in str(w.message)
+    ]
+    assert len(said) == 1 and said[0].startswith(f"{runaway} of the ")
 
 
 def test_regression_resamples_refused_for_no_maximum(monkeypatch):

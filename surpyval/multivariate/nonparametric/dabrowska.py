@@ -965,6 +965,17 @@ class BivariateNonParametric(SerialisableMixin):
         draws = self._bootstrap(
             grid, lambda e: self._tau(grid, e, a, b), n_boot, random_state
         )
+        undefined = int(np.sum(np.isnan(draws)))
+        if undefined:
+            warnings.warn(
+                f"In {undefined} of the {draws.size} bootstrap refits "
+                "Kendall's tau is undefined (the resample puts no mass, or "
+                "at most one unit's, in the region), so they are left out "
+                f"and the bounds are from the other {draws.size - undefined}. "
+                "Use a region the data fill (t1_max, t2_max), or more pairs.",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
         draws = draws[~np.isnan(draws)]
         out = percentile_interval(
             draws, alpha_ci, bound, self.kendall_tau(a, b)

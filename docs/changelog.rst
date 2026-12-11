@@ -388,9 +388,15 @@ v0.33 (unreleased)
   ``method="bootstrap"``; ``IntervalCoxPH``: the same but ``cb``,
   which has no bootstrap) keep a refit whose
   coefficient ran off (its likelihood has no finite maximum, as when a
-  resample has no failures in one group) at the estimate it reached,
-  counted in the one warning, as every other bootstrap does (#1630).
-  They left it out, which drew the bounds in from that end. The curve
+  resample has no failures in one group), counted in the one warning
+  (#1630). They left it out, which drew the bounds in from that end. The
+  coefficient that ran off is at its limit, ``inf`` or ``-inf`` on the
+  side it ran to (Heinze & Schemper 2001), not where the search stopped,
+  so a bound's end read among such refits is infinite (open), and the
+  bootstrap variance of that coefficient is ``inf`` (its covariances
+  ``nan``), said in a warning with the count. ``kendall_tau_cb`` says,
+  with the count, the refits it leaves out because the resample leaves
+  Kendall's tau undefined in the region. The curve
   bounds of ``CoxPH`` there, the bootstrap bounds of the
   ``CompetingRisks`` fitted to left- or interval-censored rows, and
   ``Dabrowska``'s ``cb`` and ``kendall_tau_cb`` read their ends by the

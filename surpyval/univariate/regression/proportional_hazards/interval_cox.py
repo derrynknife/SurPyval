@@ -74,6 +74,8 @@ from scipy.stats import norm
 from surpyval._bootstrap import (
     Resample,
     Resampling,
+    at_limit,
+    bootstrap_covariance,
     bootstrap_draws,
     check_n_boot,
     percentile_interval,
@@ -363,6 +365,17 @@ def _inverse(info: npt.NDArray) -> npt.NDArray:
     return cov
 
 
+def _runaway(fit: _Fit, scale: npt.NDArray, kept: npt.NDArray) -> npt.NDArray:
+    """The positions in ``kept`` of the coefficients whose information
+    has fallen below ``1e-4`` of their scale: they have run away, the
+    likelihood still rising as they grow."""
+    info = np.diag(np.atleast_2d(fit.schur()))
+    d0 = np.asarray(scale, dtype=float)[kept]
+    return np.flatnonzero(
+        (d0 > 0) & ~(np.nan_to_num(info, nan=0.0) > 1e-4 * d0)
+    )
+
+
 def _check_maximum(
     fit: _Fit, scale: npt.NDArray, kept: npt.NDArray, warn: bool = True
 ) -> str:
@@ -378,11 +391,7 @@ def _check_maximum(
     of it."""
     sol = fit.solution
     if kept.size:
-        info = np.diag(np.atleast_2d(fit.schur()))
-        d0 = np.asarray(scale, dtype=float)[kept]
-        collapsed = np.flatnonzero(
-            (d0 > 0) & ~(np.nan_to_num(info, nan=0.0) > 1e-4 * d0)
-        )
+        collapsed = _runaway(fit, scale, kept)
         if collapsed.size:
             if warn:
                 warn_no_maximum(
@@ -767,12 +776,9 @@ class IntervalCoxPHModel(
             p = draws.shape[1]
             cov = np.full((p, p), np.nan)
             kept = np.flatnonzero(~np.isnan(np.asarray(self.beta, float)))
-            sub = draws[:, kept]
-            sub = sub[np.all(np.isfinite(sub), axis=1)]
-            if sub.shape[0] > 1:
-                cov[np.ix_(kept, kept)] = np.atleast_2d(
-                    np.cov(sub, rowvar=False)
-                )
+            cov[np.ix_(kept, kept)] = bootstrap_covariance(
+                draws[:, kept], [self.parameter_names[i] for i in kept]
+            )
             return cov
         return self._require_covariance()
 
@@ -844,7 +850,10 @@ class IntervalCoxPHModel(
             if aliased.size:
                 raise ValueError("a coefficient is aliased in the resample")
             state = _check_maximum(fit, scale, np.arange(p), warn=False)
-            return SimpleNamespace(beta=fit.solution.beta, maximum=state)
+            beta = fit.solution.beta
+            if state == "no finite maximum":
+                beta = at_limit(beta, _runaway(fit, scale, np.arange(p)))
+            return SimpleNamespace(beta=beta, maximum=state)
 
         rs = Resampling(np.round(counts), refit, multinomial=True)
         fits = bootstrap_draws(rs, lambda f: f.beta, n_boot, random_state)
