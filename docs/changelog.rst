@@ -881,6 +881,13 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A renewal model's likelihood (``GeneralizedRenewal``, ``ARA``) is nan
+  where a virtual age passes the largest double (a Kijima-II ``q`` of
+  ``exp(150)`` does in five failures), as its gradient already was. It
+  was read at an age of infinity, where a hazard falling with age is 0,
+  and seemed to rise there; a Kijima-II fit's 95% lower profile bound on
+  ``alpha``, 11.2462352, was not found (nan), its check a hair beyond
+  the crossing having met that point (#1733).
 - ``PanelCountRegression.param_cb(method="wald")`` and the panel-count
   ``mcf_cb(method="wald")`` refuse with the real reason (#1658): the
   coefficients are root-n normal (Wellner and Zhang 2007, Theorem 3.3) but
