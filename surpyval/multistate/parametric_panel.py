@@ -408,7 +408,11 @@ class _PanelFit:
     def _refit_panel(self, pdata: Any) -> Any:
         """The model fitted again, as it was, to the visits ``pdata``
         (for the bootstrap)."""
-        names = (list(self.covariate_names),) if self._regression else ()
+        names = (
+            (list(self.covariate_names),)  # type: ignore[attr-defined]
+            if self._regression
+            else ()
+        )
         return type(self)._fit_panel(  # type: ignore[attr-defined]
             pdata,
             self._fitters,  # type: ignore[attr-defined]
