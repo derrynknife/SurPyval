@@ -525,7 +525,7 @@ class _IntervalCompetingRisks(CompetingRisks):
         >>> e = ["a", "b", "a", "a", "b", "a", "b", "a", None, None]
         >>> model = CompetingRisks.fit(x, e)
         >>> model.cb(4, "a", n_boot=200, random_state=1).round(2)
-        array([0.1, 0.6])
+        array([0. , 0.6])
         """
         check_bound_method(
             self,
@@ -575,7 +575,10 @@ class _IntervalCompetingRisks(CompetingRisks):
         if on == "sf":
             draws, point = 1.0 - draws, 1.0 - point
         out = percentile_interval(
-            draws.reshape(len(masses), q.size), alpha_ci, bound, point
+            draws.reshape(len(masses), q.size),
+            alpha_ci,
+            bound,
+            point.reshape(q.size),
         )
         if bound == "two-sided":
             return out.reshape(np.shape(x) + (2,))

@@ -325,14 +325,15 @@ def _warn_one_sided(
     on one side of the estimate: no bootstrap interval of them holds it
     (the percentile bootstrap of an extreme order statistic is
     inconsistent: Bickel & Freedman 1981, section 6). With ``nan_skip``,
-    a column's ``nan`` refits are left out."""
+    a column's ``nan`` refits are left out, and a column with fewer than 2
+    others (its bound ``nan``) is not counted."""
     est = np.broadcast_to(np.asarray(estimate, dtype=float), draws.shape[1:])
     skip = np.isnan(draws) if nan_skip else np.zeros(draws.shape, bool)
     with np.errstate(invalid="ignore"):
         sided = np.all((draws > est) | skip, axis=0) | np.all(
             (draws < est) | skip, axis=0
         )
-    sided &= ~np.all(skip, axis=0)
+    sided &= np.sum(~skip, axis=0) >= 2
     count = int(np.sum(sided))
     if count:
         warnings.warn(

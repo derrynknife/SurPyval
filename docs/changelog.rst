@@ -383,9 +383,10 @@ v0.33 (unreleased)
   bias-corrected). A refit that ran off to a limit counts at that end of
   every bootstrap interval, where the interval was ``nan``.
 - The bootstrap bounds of the Cox models fitted to left- or
-  interval-censored or truncated rows (``CoxPH`` with such rows, and
-  ``IntervalCoxPH``: ``param_cb``, ``cb``, ``covariance`` and
-  ``standard_errors`` with ``method="bootstrap"``) keep a refit whose
+  interval-censored or truncated rows (``CoxPH`` with such rows:
+  ``param_cb``, ``cb``, ``covariance`` and ``standard_errors`` with
+  ``method="bootstrap"``; ``IntervalCoxPH``: the same but ``cb``,
+  which has no bootstrap) keep a refit whose
   coefficient ran off (its likelihood has no finite maximum, as when a
   resample has no failures in one group) at the estimate it reached,
   counted in the one warning, as every other bootstrap does (#1630).

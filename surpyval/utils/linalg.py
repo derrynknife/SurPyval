@@ -525,7 +525,12 @@ def bootstrap_quantile(
     draws = np.asarray(draws, dtype=float)
     p = np.asarray(p, dtype=float)
     big = np.finfo(float).max
-    with np.errstate(over="ignore", invalid="ignore"):
+    with (
+        np.errstate(over="ignore", invalid="ignore"),
+        warnings.catch_warnings(),
+    ):
+        # np.nanquantile warns of an all-nan column, which is nan
+        warnings.simplefilter("ignore", RuntimeWarning)
         out = quantile(
             np.clip(draws, -big, big),
             p,
@@ -540,7 +545,9 @@ def bootstrap_quantile(
             continue
         marks = (draws == np.inf) if sign > 0 else (draws != -np.inf)
         marks = np.where(np.isnan(draws), np.nan, marks.astype(float))
-        at = quantile(marks, p, axis=0, method=BOOTSTRAP_QUANTILE_METHOD)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            at = quantile(marks, p, axis=0, method=BOOTSTRAP_QUANTILE_METHOD)
         touched = at > 0 if sign > 0 else at < 1
         out = np.where(touched, sign * np.inf, out)
     return out
