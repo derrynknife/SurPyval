@@ -788,8 +788,8 @@ def test_param_cb_gamma_gives_a_clear_error():
     x = surv.Weibull.random(50, 10, 2) + 5
     with pytest.raises(ValueError, match="only estimated for offset"):
         surv.Weibull.fit(x).param_cb("gamma")
-    with pytest.raises(ValueError, match="threshold parameter"):
-        surv.Weibull.fit(x, offset=True).param_cb("gamma")
+    with pytest.raises(ValueError, match="Smith 1985"):
+        surv.Weibull.fit(x, offset=True, fixed={"beta": 1.5}).param_cb("gamma")
     with pytest.raises(ValueError, match="Unknown parameter 'shape'"):
         surv.Weibull.fit(x).param_cb("shape")
 

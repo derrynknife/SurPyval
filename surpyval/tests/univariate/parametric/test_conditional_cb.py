@@ -111,8 +111,9 @@ def test_shapes_sides_and_edges(weibull):
     np.testing.assert_array_equal(model.cs_cb(0.0, 8.0), [1.0, 1.0])
     with pytest.raises(ValueError, match="at or above 0"):
         model.cs_cb(-1.0, 8.0)
-    with pytest.raises(ValueError, match="no bootstrap"):
-        model.cs_cb(1.0, 8.0, method="bootstrap")
+    # (the bootstrap is offered, #1632: test_bootstrap_bounds.py)
+    with pytest.raises(ValueError, match="n_boot"):
+        model.cs_cb(1.0, 8.0, method="bootstrap", n_boot=1)
     with pytest.raises(ValueError, match="on"):
         model.cs_cb(1.0, 8.0, on="hf")
 

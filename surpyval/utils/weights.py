@@ -146,7 +146,8 @@ LR_WHY = (
 BOOT_WHY = (
     "the case bootstrap, which resamples the units with their weights, is "
     "built only for the bounds that offer method='bootstrap' (a parametric "
-    "distribution's cb, param_cb, quantile_cb, mrl_cb and rmst_cb, and a "
+    "distribution's cb, cs_cb, param_cb, quantile_cb, mean_cb, mrl_cb and "
+    "rmst_cb, and a "
     "parametric regression's), and this bound has none"
 )
 

@@ -715,13 +715,18 @@ class RestrictedMeanMixin:
             Total tail probability of the bound(s). Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds put ``[lower, upper]`` on the last axis.
-        method : {'wald', 'bootstrap', 'bca'}, optional
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             ``'wald'`` (the default) is the delta method on the logit of
-            ``rmst / tau``; ``'bootstrap'`` the percentile interval of the
-            RMST over the case bootstrap refits of :meth:`cb`, and
-            ``'bca'`` the BCa interval of the same refits. There is
-            no likelihood-ratio bound on it for a regression model:
-            ``'lr'`` is refused.
+            ``rmst / tau``; ``'lr'`` the likelihood-ratio bound, the
+            smallest and largest RMST over the parameters whose likelihood
+            is within the critical value of the best (all the model's free
+            parameters, as :meth:`cb` with ``method='lr'``; Cox & Hinkley
+            1974, section 9.3), searched on the same logit scale; it is
+            slower, and needs the data. ``'bootstrap'`` is the percentile
+            interval of the RMST over the case bootstrap refits of
+            :meth:`cb`, and ``'bca'`` the BCa interval of the same refits.
+            Where the RMST is 0 (``tau = 0``) or ``tau`` (no failure is
+            possible before ``tau``) every bound is that value.
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
             ``'bca'`` only).
@@ -764,17 +769,16 @@ class RestrictedMeanMixin:
 
         check_alpha_ci(alpha_ci)
         method = bound_method(self, "rmst_cb", method, bca=True)
-        if method == "lr":
-            raise ValueError(
-                "rmst_cb has no likelihood-ratio bound for a regression "
-                "model: use method='wald' (the default) or "
-                "method='bootstrap'."
-            )
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         self._check_inference()
         check_option("bound", bound, BOUNDS)
         t, rows = self._rmst_pairs(tau, Z, "rmst_cb")
+        if method == "lr":
+            from ._likelihood_ratio import rmst_cb_lr
+
+            out = rmst_cb_lr(self, t, np.asarray(rows, float), alpha_ci, bound)
+            return out
         if method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 

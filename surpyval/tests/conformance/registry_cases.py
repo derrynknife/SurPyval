@@ -5007,7 +5007,8 @@ _ON_SURVIVAL = ("sf", "ff", "Hf")
 _NO_COVARIANCE = ("ExactEventTime",)
 # The probability models: param_cb bounds p from the counts of events and
 # trials (exact Clopper-Pearson by default, Wald, likelihood ratio and
-# Jeffreys as options), and covariance() is p (1 - p) / N from the same
+# Jeffreys, and the bootstrap of the trials, as options), and
+# covariance() is p (1 - p) / N from the same
 # counts; cb, quantile_cb and mean_cb raise, pointing to it (#580).
 _PROBABILITY_MODELS = ("Binomial", "Bernoulli", "FixedEventProbability")
 # The likelihood-ratio search runs pointwise, so it is swept at three
