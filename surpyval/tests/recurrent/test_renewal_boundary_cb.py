@@ -229,11 +229,32 @@ def test_kijima_ii_q_on_its_edge_stops_at_the_first_crossing():
     "coordinate from an estimate on its end as levelled off (inf)",
 )
 def test_kijima_ii_q_on_its_edge_by_profile_bounds():
-    # When this passes, param_cb moves the edge onto profile_bounds.
+    # When this passes, param_cb moves the edge onto profile_bounds. The
+    # region is built at q = 0 exactly, the edge the fit reached: the fit's
+    # own q (2.8e-16 here) depends on the platform's rounding, and the walk
+    # from it reads the profile right at some such values (1e-12) and wrong
+    # at others (0, 1e-16, 1e-9), so a region at the fit's q could pass by
+    # accident.
     from surpyval._likelihood_ratio.profile import profile_bounds
+    from surpyval.univariate.regression._likelihood_ratio import (
+        LikelihoodRegion,
+    )
 
     model = _kijima_ii_on_its_edge()
-    out = profile_bounds(model._lr_region(), "q", 0.05, "two-sided")
+    params = np.array(model._mle, dtype=float)
+    params[0] = 0.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        cov = model.covariance()
+    region = LikelihoodRegion(
+        lambda theta: float(model._neg_ll(theta)),
+        params,
+        list(model.parameter_names),
+        model._parameter_bounds(),
+        set(),
+        cov,
+    )
+    out = profile_bounds(region, "q", 0.05, "two-sided")
     assert out[0] == 0.0
     assert out[1] == pytest.approx(KIJIMA_II_Q_UPPER, rel=1e-6)
 
