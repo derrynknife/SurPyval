@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### MCF bounds: `mcf_cb(method='bootstrap')` (11 Dec 2026, #1637 part a, D3)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `NonParametricCounting.mcf_cb` and `CauseSpecificMCF.mcf_cb` offer `method='bootstrap'`: the items resampled with every row (a gapped item with all its windows, a duplicated item under ids of its own), the MCF refitted to each (`_point_estimate`, no variance), and the percentile interval at each time, on `surpyval._bootstrap` (`Resampling(units=...)`, `bootstrap_draws`, `percentile_interval`). A cause's curve is refitted from the whole resampled data over the shared risk set, 0 where the resample has no event of that cause. | maintainer (D3, 10 Dec 2026): "`cb(method='bootstrap')` everywhere"; unit = subject | Cook and Lawless (2007, section 3.7) and Nelson (2003) for the MCF's robust and resampling inference: the item is the unit, so the bounds do not assume one Poisson process. | done |
+| A refit's MCF is NaN past its own last observed time (and before its own origin, where an item entering before 0 is not drawn); it is left out at those times only (`nan_skip`, as the Cox NPMLE curves' refits are, #1683), so the bounds there are from the refits that reach the time; a time fewer than 2 refits reach is NaN, as the engine gives it (without a count of its own: an engine matter, noted for the maintainer). `interp='linear'` reads each refit's own linear MCF. `n_boot=200` as the other non-parametric bootstraps. A model without its data refuses, naming `'wald'`. | proposed | The textbook functional of each refit, with the engine's existing rule for a value a refit does not define. | done |
 ### JointModel likelihood-ratio and bootstrap bounds (11 Dec 2026, #1637 part c)
 
 | Decision | By | Reason | Status |

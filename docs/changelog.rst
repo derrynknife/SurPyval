@@ -5,6 +5,16 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``NonParametricCounting.mcf_cb`` and ``CauseSpecificMCF.mcf_cb`` take
+  ``method='bootstrap'`` (with ``n_boot``, 200, and ``random_state``): the
+  case bootstrap's percentile interval of the MCF, the items drawn with
+  replacement with all their rows (and observation windows), and the MCF
+  (of the one cause, over the shared risk set) refitted to each (Cook
+  and Lawless 2007, section 3.7). A refit says nothing past its own last
+  time, and is left out there. A model without its data (``from_xrd``,
+  ``from_dict``) refuses it, naming ``'wald'`` (#1637, D3).
+
+
 - ``JointModel.param_cb``, new: the Wald (the summary's), likelihood-ratio,
   bootstrap and BCa bounds on each parameter. ``JointModel.cb`` takes
   ``method="lr"``, ``"bootstrap"`` and ``"bca"`` too (with ``n_boot`` and
