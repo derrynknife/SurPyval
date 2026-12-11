@@ -1241,6 +1241,30 @@ def _runaway_names(model: "Parametric", runaway: tuple[int, ...]) -> list:
     return [free[k] for k in runaway]
 
 
+def _runaway_limits(
+    model: "Parametric",
+    x: npt.NDArray,
+    runaway: tuple[int, ...],
+) -> dict:
+    """``{name: nan}`` of every parameter, where the search found any
+    running off at ``x`` (``runaway``, positions in the search vector):
+    a distribution's parameter is not a covariate coefficient, and no
+    source defines the limit of a run-off along it, so the fit has no
+    value of any parameter (#1684). One at an edge where the family's
+    likelihood is unbounded at a data point (a Beta4's end on an
+    observation, ``_at_unbounded_edge``), or an offset run onto the first
+    failure, is not a run-off but a limit the fit reaches: with only
+    those, nothing is marked."""
+    if not runaway:
+        return {}
+    _, _, _, edge, corner = _space(model)
+    with np.errstate(all="ignore"):
+        at_data = set(edge(x)) | set(corner(x))
+    if all(k in at_data for k in runaway):
+        return {}
+    return {name: float("nan") for name in model.param_map}
+
+
 def mle(model: "Parametric") -> Any:
     """
     Maximum Likelihood Estimation (MLE)
@@ -1301,6 +1325,9 @@ def mle(model: "Parametric") -> Any:
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)
+        results["_runaway_limits"] = _runaway_limits(
+            model, res.x, search.runaway
+        )
         results["_runaway_by_limit"] = search.by_limit
         results["_off_bound"] = search.off_bound
         results["optimizer"] = search.optimizer
