@@ -655,10 +655,10 @@ v0.33 (unreleased)
   finite end of its scale (a renewal model's restoration factor ``q`` at
   0) read the walk's first steps, which had not yet moved the deviance,
   as the profile levelling off, and gave the edge (``inf``) with no
-  warning. On a side running to an infinite edge, levelling off now
-  needs the walk to show the deviance slowing beyond the noise: a
-  Kijima-II ``q``'s 95% upper bound is 0.1406, its first crossing
-  (#1687).
+  warning. On a side leaving a finite edge of its space (0 or 1),
+  levelling off now needs the walk to show the deviance approaching a
+  limit beyond the noise: a Kijima-II ``q``'s 95% upper bound is 0.1406,
+  its first crossing (#1687).
 
 - ``WeibullFrailty``'s 1e-10 likelihood-ratio upper bound on ``alpha``
   was 55.45: the region's own search stopped short of the profile's
