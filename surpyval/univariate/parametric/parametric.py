@@ -5043,7 +5043,12 @@ class Parametric(
                     "bound profiles",
                     use,
                 ),
-                exact=(_exact.refusal(self), use),
+                exact=(
+                    _exact.refusal(self)
+                    or "it is built for a maximum-likelihood fit "
+                    "(how='MLE')",
+                    use,
+                ),
             )
         offered: tuple[str, ...] = ("wald", "lr")
         if bootstrap:
