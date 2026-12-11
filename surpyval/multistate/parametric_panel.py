@@ -247,12 +247,14 @@ class _AtZero:
     Hf = hf
 
 
-def flag_run_off(joint: Any, neg_ll: Any, tm: Any) -> Any:
+def flag_run_off(joint: Any, neg_ll: Any, tm: Any, what: str) -> Any:
     """The joint fit, with each transition whose hazard runs to 0 flagged:
     a warning that there is no finite maximum, naming it, ``maximum =
     "no finite maximum"``, its positions in ``run_off``, and ``nan`` for
     its parameters' variances and covariances (the others' conditional on
-    it, as ``_truncation.flag_boundary`` gives them).
+    it, as ``_truncation.flag_boundary`` gives them; where their Hessian
+    is not positive definite either, the fit's warning that it is not, for
+    ``what``).
 
     A hazard runs to 0 where the likelihood with it at 0 (the model
     without that transition, the others at the fit) is at least the
@@ -264,11 +266,21 @@ def flag_run_off(joint: Any, neg_ll: Any, tm: Any) -> Any:
     Optimization*, Theorem 12.1). At an interior maximum the edge is
     strictly lower, so a well-posed fit is not touched. With panel data
     a transition with no move seen is not at 0 by itself (a unit can make
-    it unseen between visits), and this decides from the likelihood."""
+    it unseen between visits), and this decides from the likelihood.
+
+    The comparison has no tolerance. A search that stops with the hazard
+    at about 1e-13 leaves the likelihood 1e-12 below its value at 0, some
+    ten units in the last place, and it is read as it is; one stopped so
+    much closer that the two agree to rounding is not flagged, and keeps
+    the fit's own verdict. A fit with no finite likelihood (its search
+    failed) is not judged."""
+    from surpyval.multistate._joint import _BAD, warn_not_definite
     from surpyval.multistate._truncation import _conditional_cov
     from surpyval.utils.no_maximum import warn_no_maximum
     from surpyval.utils.warnings import ignoring_warnings
 
+    if not (np.isfinite(joint.neg_ll) and joint.neg_ll < _BAD):
+        return joint
     flagged, at_zero = [], []
     for h in range(len(joint.models)):
         models = list(joint.models)
@@ -295,16 +307,23 @@ def flag_run_off(joint: Any, neg_ll: Any, tm: Any) -> Any:
         "lower at 0 than at the fit)"
         for h, v in zip(flagged, at_zero)
     )
+    one = len(flagged) == 1
     warn_no_maximum(
         f"the hazard of {len(flagged)} of the {len(names)} transitions "
-        f"runs to 0, {listed}: the likelihood is highest with it at 0, "
-        "the model without that transition",
-        "That transition's estimates, standard errors (nan) and bounds "
-        "mean nothing; the other transitions' standard errors are "
-        "conditional on that hazard held at its estimate",
-        "leave the transition out of 'transitions', or add units or "
-        "follow-up that show the move",
+        f"{'runs' if one else 'run'} to 0, {listed}: the likelihood is "
+        f"no lower with {'it' if one else 'each'} at 0, the model without "
+        f"{'that transition' if one else 'it'}",
+        f"{'That transition' if one else 'Those transitions'}' estimates, "
+        "standard errors (nan) and bounds mean nothing; the other "
+        "transitions' standard errors are conditional on "
+        f"{'that hazard' if one else 'those hazards'} held at "
+        f"{'its estimate' if one else 'their estimates'}",
+        f"leave {'the transition' if one else 'them'} out of "
+        "'transitions', or add units or follow-up that show the move",
     )
+    others = ~boundary
+    if np.any(others) and not np.all(np.isfinite(cov[np.ix_(others, others)])):
+        warn_not_definite(what)
     return replace(
         joint, cov=cov, maximum="no finite maximum", run_off=tuple(flagged)
     )
@@ -486,7 +505,7 @@ class _PanelFit:
             units=units,
             warn=False,
         )
-        joint = flag_run_off(joint, lik.neg_ll, pdata.tm)
+        joint = flag_run_off(joint, lik.neg_ll, pdata.tm, what)
         if joint.maximum == "unverified":
             _joint.warn_not_definite(what)
         return joint

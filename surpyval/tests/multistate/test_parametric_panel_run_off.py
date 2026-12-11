@@ -68,8 +68,10 @@ def test_a_transition_never_seen_and_unreachable_runs_to_0():
     cov = model.covariance()
     assert np.isnan(cov[1, 1]) and np.isnan(cov[0, 1])
     assert np.isfinite(cov[0, 0]) and cov[0, 0] > 0
-    # the regression has the same check (both of A -> C's parameters)
-    d["Z"] = np.tile([0.0, 0.0, 1.0], 20)
+    # the regression has the same check: a covariate of the unit (1 in
+    # every third one, which does not separate A -> B's moves), and both
+    # of A -> C's parameters nan
+    d["Z"] = np.repeat(np.arange(20) % 3 == 0, 3).astype(float)
     reg, messages = _caught(
         lambda: ParametricPanelMultiStateRegression.fit(
             **d, transitions=tm, model=ExponentialPH
@@ -78,6 +80,13 @@ def test_a_transition_never_seen_and_unreachable_runs_to_0():
     assert reg.maximum == "no finite maximum"
     assert reg._joint.run_off == (1,)
     assert "A -> C" in _no_maximum(messages)[0]
+    cov = reg.covariance()
+    assert np.all(np.isnan(cov[2:4])) and np.all(np.isnan(cov[:, 2:4]))
+    assert np.all(np.isfinite(cov[:2, :2]))
+    # saved and read back, the run-off is kept
+    restored = ParametricPanelMultiStateRegression.from_dict(reg.to_dict())
+    assert restored.maximum == "no finite maximum"
+    assert restored._joint.run_off == (1,)
 
 
 def test_a_hidden_transition_with_an_interior_maximum_is_not_flagged():
@@ -165,3 +174,29 @@ def test_a_well_posed_fit_is_untouched(monkeypatch):
     np.testing.assert_array_equal(model._joint.est, plain._joint.est)
     np.testing.assert_array_equal(model._joint.cov, plain._joint.cov)
     assert model._joint.neg_ll == plain._joint.neg_ll
+
+
+def test_the_others_not_definite_are_said_as_well():
+    """A -> C runs to 0, and a covariate that separates A -> B's moves (all
+    the units with it at 0 move in the first gap) leaves A -> B's
+    coefficient without a maximum either: the others' conditional
+    covariance is nan, and the fit says that its Hessian is not positive
+    definite as well as naming the run-off."""
+    tm = TransitionMatrix([("A", "B"), ("A", "C")])
+    x, s, i = [], [], []
+    for u in range(20):
+        x += [0.0, 1.0, 2.0]
+        s += ["A", "A", "B"] if u % 2 else ["A", "B", "B"]
+        i += [u] * 3
+    reg, messages = _caught(
+        lambda: ParametricPanelMultiStateRegression.fit(
+            x=np.array(x), s=np.array(s, dtype=object), i=np.array(i),
+            Z=np.repeat(np.arange(20) % 2, 3).astype(float),
+            transitions=tm, model=ExponentialPH,
+        )
+    )  # fmt: skip
+    assert reg.maximum == "no finite maximum"
+    assert reg._joint.run_off == (1,)
+    assert len(_no_maximum(messages)) == 1
+    assert [m for m in messages if "positive definite" in m]
+    assert np.all(np.isnan(reg.covariance()))

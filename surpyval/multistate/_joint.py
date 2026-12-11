@@ -132,7 +132,7 @@ class JointFit:
     k: int
     maximum: str
     #: The transitions (by position) whose hazard runs to 0: the
-    #: likelihood is highest at that limit (not saved by ``to_dict``).
+    #: likelihood is highest at that limit.
     run_off: tuple = ()
 
     def to_dict(self) -> dict:
@@ -142,6 +142,7 @@ class JointFit:
             "neg_ll": float(self.neg_ll),
             "k": int(self.k),
             "maximum": self.maximum,
+            **({"run_off": list(self.run_off)} if self.run_off else {}),
         }
 
     @classmethod
@@ -153,6 +154,7 @@ class JointFit:
             neg_ll=float(d["neg_ll"]),
             k=int(d["k"]),
             maximum=str(d["maximum"]),
+            run_off=tuple(int(h) for h in d.get("run_off", ())),
         )
 
 
