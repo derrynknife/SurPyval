@@ -261,6 +261,58 @@ def test_regression_separated_refits_are_kept_and_counted():
     assert lo < -5 < model.params[2] < hi
 
 
+def _cox_sparse_group():
+    # The Z = 1 group's only two failures are interval censored: resamples
+    # with neither run the coefficient off (no finite maximum).
+    rng = np.random.default_rng(2)
+    Z = np.repeat([0.0, 1.0], 20)
+    t = 10 * rng.weibull(1.5, 40) * np.exp(-1.5 * Z)
+    c = np.where(t > 10, 1, 2)
+    c[Z == 1] = 1
+    c[np.flatnonzero(Z == 1)[:2]] = 2
+    end = np.minimum(t, 10.0)
+    x = np.column_stack(
+        [
+            np.where(c == 1, end, np.floor(t)),
+            np.where(c == 1, end, 1 + np.floor(t)),
+        ]
+    )
+    return x, Z, c
+
+
+@pytest.mark.parametrize("cls", [sp.IntervalCoxPH, sp.CoxPH])
+def test_cox_separated_refits_are_kept_and_counted(cls):
+    x, Z, c = _cox_sparse_group()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = cls.fit(x, Z, c=c)
+    (lo, hi), msgs = _caught(
+        model.param_cb, "coef_0", method="bootstrap", n_boot=40, random_state=0
+    )
+    assert len(msgs) == 1
+    assert msgs[0].no_maximum > 0 and msgs[0].no_estimate == 0
+    # kept at their limit, +-inf on the side they ran to (-inf with no
+    # failure left in the Z = 1 group), not at the point the search
+    # stopped: the lower end is open
+    draws = model._bootstrap(40, 0)
+    draws = (draws[0] if isinstance(draws, tuple) else draws)[:, 0]
+    runaway = msgs[0].no_maximum
+    assert np.sum(np.isinf(draws)) == runaway
+    assert np.all(np.abs(draws[np.isfinite(draws)]) < 5)
+    assert lo == -np.inf and model.params[0] < hi
+    # and the bootstrap variance is infinite, said with the count
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        se = model.standard_errors(
+            method="bootstrap", n_boot=40, random_state=0
+        )
+    assert se[0] == np.inf
+    said = [
+        str(w.message) for w in caught if "infinite limit" in str(w.message)
+    ]
+    assert len(said) == 1 and said[0].startswith(f"{runaway} of the ")
+
+
 def test_regression_resamples_refused_for_no_maximum(monkeypatch):
     x = sp.Weibull.random(30, 10, 2, random_state=1)
     Z = np.tile([0.0, 1.0], 15)
