@@ -131,6 +131,9 @@ class JointFit:
     neg_ll: float
     k: int
     maximum: str
+    #: The transitions (by position) whose hazard runs to 0: the
+    #: likelihood is highest at that limit.
+    run_off: tuple = ()
 
     def to_dict(self) -> dict:
         return {
@@ -139,6 +142,7 @@ class JointFit:
             "neg_ll": float(self.neg_ll),
             "k": int(self.k),
             "maximum": self.maximum,
+            **({"run_off": list(self.run_off)} if self.run_off else {}),
         }
 
     @classmethod
@@ -150,7 +154,23 @@ class JointFit:
             neg_ll=float(d["neg_ll"]),
             k=int(d["k"]),
             maximum=str(d["maximum"]),
+            run_off=tuple(int(h) for h in d.get("run_off", ())),
         )
+
+
+def warn_not_definite(what: str) -> None:
+    """The warning of a joint fit (named ``what``) whose answer has a
+    Hessian that is not positive definite: ``maximum`` ``"unverified"``."""
+    from surpyval.utils.no_maximum import warn_unverified
+
+    warn_unverified(
+        what,
+        "the Hessian of the negative log-likelihood is not positive "
+        "definite there",
+        "check that every transition has enough moves to estimate its "
+        "distribution, or use a simpler distribution (Exponential) for "
+        "the rare ones",
+    )
 
 
 def coefficient_units(models: list, Z: Any) -> npt.NDArray | None:
@@ -186,6 +206,7 @@ def fit(
     polish: bool = False,
     central: bool = False,
     units: npt.NDArray | None = None,
+    warn: bool = True,
 ) -> JointFit:
     """Maximise the likelihood over every transition's parameters, from
     ``models`` (the transitions' starting fits); ``neg_ll(models)`` is the
@@ -203,11 +224,12 @@ def fit(
     measures each search value in its own unit: a coefficient of a
     covariate in thousands is searched in steps of its size, so the
     search and its Hessian are as well scaled as with the covariate in
-    ones; the default, a unit of 1 for each, is the plain search."""
+    ones; the default, a unit of 1 for each, is the plain search.
+    Without ``warn`` a maximum it cannot verify is said by the caller
+    (:func:`warn_not_definite`), which may judge the fit first."""
     from scipy.optimize import minimize
 
     from surpyval.utils.linalg import numerical_hessian
-    from surpyval.utils.no_maximum import warn_unverified
     from surpyval.utils.warnings import ignoring_warnings
 
     pack = Packer.of(models)
@@ -274,14 +296,8 @@ def fit(
             theta, value = trial, f_trial
     if cov_t is None or value >= _BAD:
         maximum = "unverified"
-        warn_unverified(
-            what,
-            "the Hessian of the negative log-likelihood is not positive "
-            "definite there",
-            "check that every transition has enough moves to estimate its "
-            "distribution, or use a simpler distribution (Exponential) for "
-            "the rare ones",
-        )
+        if warn:
+            warn_not_definite(what)
     if cov_t is not None:
         # (back to the unconstrained scale from the search's units)
         cov_t = unit[:, None] * cov_t * unit[None, :]
