@@ -416,6 +416,8 @@ class LikelihoodRatioMixin:
         if kept is None or kept[0] != key:
             kept = (key, ExtendedLikelihoodRatio(self))
             self.__dict__["_lr_extended_search"] = kept
+        # An offset fit with no maximum (#1689) has no likelihood region
+        kept[1]._refuse_unbounded_fit()
         return kept[1]
 
     def _param_cb_lr(

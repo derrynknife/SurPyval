@@ -304,7 +304,7 @@ with its own ``schema``.
    * - ``NonParametric``
      - ``"parameterization": "non-parametric"``
      - ``x``, ``r``, ``d``, ``R``, ``F``, ``H``, ``greenwood``, ``data_summary``
-     - ``estimator``, ``tol``, ``max_iter``, ``algorithm``, ``support``, ``band_n``
+     - ``estimator``, ``tol``, ``max_iter``, ``algorithm``, ``support``, ``band_n``, ``interval_or_left_units``, ``right_truncated_units``
    * - ``ParametricRegressionModel``
      - ``"parameterization": "parametric-regression"``
      - ``kind``, ``distribution``, ``phi_param_map``, ``params``, ``k``, ``k_dist``, ``fixed``, ``gamma``, ``p``, ``f0``, ``covariance``, ``_neg_ll``, ``maximum``, ``ic_n``, ``data_summary``

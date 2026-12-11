@@ -127,8 +127,9 @@ class SingleProbabilityMixin:
             The fitted model, with ``params`` holding ``p``. Its
             ``param_cb("p")`` bounds ``p`` from the number of ones and of
             outcomes: ``method="exact"`` (the default, Clopper-Pearson),
-            ``"wald"`` (logit scale), ``"lr"`` (likelihood ratio) or
-            ``"jeffreys"``; see :func:`probability_bounds`. Its
+            ``"wald"`` (logit scale), ``"lr"`` (likelihood ratio),
+            ``"jeffreys"``, or ``"bootstrap"`` and ``"bca"`` (the trials
+            resampled); see :func:`probability_bounds`. Its
             ``covariance()`` is the 1 x 1 matrix
             :math:`\\hat p (1 - \\hat p) / N`, ``nan`` when no outcome or
             every outcome is a one (see :func:`probability_covariance`).
@@ -177,6 +178,8 @@ class SingleProbabilityMixin:
         alpha_ci: float,
         bound: str,
         method: str | None,
+        n_boot: Any = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """``model.param_cb`` for the probability (#580); see
         :func:`probability_bounds`."""
@@ -185,7 +188,13 @@ class SingleProbabilityMixin:
                 f"Unknown parameter {name!r}; expected one of ['p']"
             )
         return probability_bounds(
-            *event_counts(model), alpha_ci, bound, method, name
+            *event_counts(model),
+            alpha_ci,
+            bound,
+            method,
+            name,
+            n_boot,
+            random_state,
         )
 
     @takes_unit
@@ -306,7 +315,78 @@ def attach_probability_covariance(model: Parametric, index: int) -> None:
 #: The ways ``param_cb`` bounds a probability from its counts; the first,
 #: ``"exact"`` (Clopper-Pearson), is the default, and the bound kind
 #: ``"exact"`` of :func:`~surpyval.utils.validation.check_bound_method`.
-PROBABILITY_CB_METHODS = ("exact", "wald", "lr", "jeffreys")
+PROBABILITY_CB_METHODS = (
+    "exact",
+    "wald",
+    "lr",
+    "jeffreys",
+    "bootstrap",
+    "bca",
+)
+
+
+def probability_bootstrap(
+    events: float,
+    trials: float,
+    alpha_ci: float,
+    bound: str,
+    kind: str,
+    n_boot: Any,
+    random_state: Any,
+    name: str = "p",
+) -> npt.NDArray:
+    r"""
+    The case bootstrap of the estimated probability :math:`\hat p = k / N`:
+    the ``N`` trials, ``k`` of them events, drawn with replacement
+    ``n_boot`` times, and :math:`\hat p` refitted to each (Efron &
+    Tibshirani 1993, ch. 6 and 13; Davison & Hinkley 1997, section 2.3).
+    ``kind="bootstrap"`` is the percentile interval of the refits and
+    ``"bca"`` the BCa interval, its acceleration from the jackknife on
+    the trials, :math:`(1 - 2\hat p) / (6 \sqrt{N \hat p (1 - \hat p)})`
+    (Efron & Tibshirani 1993, eq. 14.15).
+
+    The refits' law is :math:`\mathrm{Binomial}(N, \hat p) / N`. At
+    :math:`k = 0` or :math:`k = N` every resample is the sample, so the
+    interval is the point :math:`\hat p`, with a warning that says so and
+    points to the exact interval: the bootstrap has nothing to resample
+    there.
+    """
+    import warnings
+
+    from surpyval._bootstrap import (
+        Resampling,
+        bca_interval,
+        bootstrap_draws,
+        jackknife_acceleration,
+        jackknife_draws,
+        percentile_interval,
+    )
+    from surpyval.utils.validation import alpha_ci_error
+    from surpyval.utils.warnings import caller_stacklevel
+
+    if not 0 < alpha_ci < 1:
+        raise alpha_ci_error(alpha_ci)
+    k, n = int(events), int(trials)
+    p_hat = np.array([k / n])
+    if k in (0, n):
+        warnings.warn(
+            f"All {n} trials are {'non-events' if k == 0 else 'events'}, so "
+            f"every bootstrap resample is the sample and the bootstrap "
+            f"interval on {name} is the point {k / n:g}. Use "
+            "method='exact' (the default), whose interval is not a point.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    rs = Resampling([n - k, k], lambda r: r.counts[1] / r.counts.sum())
+    fits = bootstrap_draws(rs, lambda p: [p], n_boot, random_state)
+    draws = fits.values.reshape(-1, 1)
+    if kind == "bootstrap":
+        out = percentile_interval(draws, alpha_ci, bound, p_hat)
+    else:
+        jack, weights = jackknife_draws(rs, lambda p: [p])
+        a = jackknife_acceleration(jack, weights)
+        out = bca_interval(draws, p_hat, a, alpha_ci, bound)
+    return onp.atleast_1d(onp.asarray(out, dtype=float)[0])
 
 
 def probability_bounds(
@@ -316,6 +396,8 @@ def probability_bounds(
     bound: str = "two-sided",
     method: str | None = None,
     name: str = "p",
+    n_boot: Any = 200,
+    random_state: Any = None,
 ) -> npt.NDArray:
     r"""
     Confidence bound(s) on a binomial probability from ``events`` in
@@ -343,6 +425,10 @@ def probability_bounds(
       interval, with coverage close to its level on average over ``p``
       rather than at least its level at every ``p``. As R's
       ``binom::binom.confint(k, N, methods = "bayes", type = "central")``.
+    - ``"bootstrap"`` and ``"bca"``: the case bootstrap of the trials,
+      ``n_boot`` refits seeded by ``random_state``
+      (:func:`probability_bootstrap`); the point :math:`\hat p`, with a
+      warning, at ``k = 0`` or ``k = N``.
     """
     from scipy.optimize import brentq
     from scipy.special import xlog1py, xlogy
@@ -362,12 +448,21 @@ def probability_bounds(
         "",
         method,
         PROBABILITY_CB_METHODS,
-        bootstrap="the exact (Clopper-Pearson) interval of a count needs "
-        "no resampling",
     )
     alpha, signs = bound_signs(alpha_ci, bound)
     if not 0 < alpha_ci < 1:
         raise alpha_ci_error(alpha_ci)
+    if method in ("bootstrap", "bca"):
+        return probability_bootstrap(
+            events,
+            trials,
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+            name,
+        )
     k, n = float(events), float(trials)
     p_hat = k / n
 

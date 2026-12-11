@@ -419,7 +419,7 @@ under its survival curve from 0 to ``tau``,
 units of time ("over the first 10 hours, units with ``Z = 1`` run 1.5 hours
 less on average"), and it needs no assumption about how the covariates act.
 ``rmst(tau, Z)`` gives it with its delta-method standard error and 95%
-interval, ``rmst_cb(tau, Z)`` the bounds alone (``method='bootstrap'`` and ``'bca'`` too),
+interval, ``rmst_cb(tau, Z)`` the bounds alone (``method='lr'``, ``'bootstrap'`` and ``'bca'`` too),
 and ``rmst_diff(tau, Z_a, Z_b)`` the difference between two covariate rows,
 whose standard error accounts for both RMSTs coming from the same fitted
 parameters:
@@ -4657,7 +4657,18 @@ The likelihoods agree and the frailty model pays 2 AIC units for its unused
 boundary has no meaningful Wald interval (``param_cb('theta')`` is then
 ``[0, inf]``). The profile-likelihood interval, ``param_cb('theta',
 method='lr')``, does have a finite upper end: the largest frailty variance
-the data do not rule out.
+the data do not rule out. It inverts the likelihood-ratio test: a ``theta``
+inside the space against :math:`\chi^2_1`, ``theta = 0`` against the even
+mixture of a point mass at 0 and :math:`\chi^2_1` (Self and Liang, 1987);
+the deviance being continuous at 0, the lower end is 0 where the deviance at
+0 is at most :math:`\chi^2_1(1 - \alpha)`, and 0 itself is in the interval
+where it is at most :math:`\chi^2_1(1 - 2\alpha)`. ``method='bootstrap'``
+(or ``'bca'``) is the cluster bootstrap: the groups drawn with replacement,
+each with all its rows (a group drawn twice is two groups), and the model
+refitted to each. ``CoxFrailty``, ``CoxMixedEffects`` and
+``ProportionalOdds`` have it too (the last the case bootstrap, of the
+units); ``CoxFrailty``'s ``param_cb('theta', method='lr')`` is the profile
+of its integrated likelihood in ``theta``.
 
 .. jupyter-execute::
 

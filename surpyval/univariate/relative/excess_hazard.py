@@ -97,6 +97,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 
+from . import _excess_bounds
 from ._data import REFUSAL, RelativeData, check_data
 from .rate_table import RateTable
 
@@ -166,20 +167,11 @@ def _interval(x: npt.NDArray, cuts: npt.NDArray) -> npt.NDArray:
     return np.searchsorted(cuts, x, side="left")
 
 
-def _check_method(method: Any, name: str) -> None:
-    """Refuse a bound the model does not have, saying what to use."""
-    check_bound_method(
-        "ExcessHazard",
-        name,
-        method,
-        ("wald",),
-        lr="a likelihood-ratio search is not built for it yet",
-        bootstrap=(
-            "a bootstrap is not built for it yet",
-            "method='wald' (the default); for bootstrap bounds, refit "
-            "ExcessHazard to the rows resampled with replacement and take "
-            "the percentiles of the refits' values",
-        ),
+def _check_method(method: Any, name: str) -> str:
+    """The bound asked for: Wald (the default), likelihood-ratio, or the
+    bootstrap's percentile or BCa interval (``_excess_bounds``)."""
+    return check_bound_method(
+        "ExcessHazard", name, method, ("wald", "lr", "bootstrap", "bca")
     )
 
 
@@ -356,6 +348,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
     maximum: str
     _cov_log: npt.NDArray | None
     _names: list
+    _data: RelativeData
 
     # -- fitting ----------
     @classmethod
@@ -445,8 +438,29 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
             )
         data = check_data(x, c, n, rate_table, age, year, stratum, Z=Z)
         assert data.Z is not None
+        names = fit_columns()
         p = data.Z.shape[1]
-        cuts = _cuts(breaks, data)
+        return cls._fit_checked(
+            data,
+            _cuts(breaks, data),
+            rate_table,
+            init,
+            names if names is not None and len(names) == p else None,
+        )
+
+    @classmethod
+    def _fit_checked(
+        cls,
+        data: RelativeData,
+        cuts: npt.NDArray,
+        rate_table: RateTable,
+        init: Any = None,
+        feature_names: list | None = None,
+    ) -> ExcessHazard:
+        """The fit to checked data on the intervals cut at ``cuts``: what
+        ``fit`` runs, and what a bootstrap refit runs on a resample."""
+        assert data.Z is not None
+        p = data.Z.shape[1]
         events = np.bincount(
             _interval(data.x[data.c == 0], cuts),
             weights=data.n[data.c == 0],
@@ -470,10 +484,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         out.breaks = cuts
         out.rate_table = rate_table
         out.aliased = np.setdiff1d(np.arange(p), kept)
-        names = fit_columns()
-        out.feature_names = (
-            names if names is not None and len(names) == p else None
-        )
+        out.feature_names = feature_names
         rate_names = [f"rate_{k}" for k in range(cuts.size + 1)]
         out._names = rate_names + coefficient_names(
             p, out.feature_names, taken=rate_names
@@ -487,6 +498,9 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         out._ic_n = problem.n_obs
         out.maximum = cls._judge(problem, res, jac, hess, cuts)
         out._cov_log = cls._covariance_of(problem, res, hess, out.maximum)
+        # The data, for the likelihood-ratio and bootstrap bounds (not
+        # saved by to_dict)
+        out._data = data
         return out
 
     @staticmethod
@@ -1037,13 +1051,20 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> Any:
         """
-        The Wald confidence bounds of one parameter, named as in
-        ``parameter_names``: a baseline rate's on the log scale (so they
-        stay above 0), a coefficient's as it is (``nan`` for an aliased
-        one). ``method`` is ``"wald"``, the one built: ``"lr"`` and
-        ``"bootstrap"`` are refused, saying what to do instead.
+        The confidence bounds of one parameter, named as in
+        ``parameter_names`` (``nan`` for an aliased coefficient).
+
+        ``method="wald"`` (the default): a baseline rate's on the log scale
+        (so they stay above 0), a coefficient's as it is. ``"lr"``: the
+        profile-likelihood bound, the parameter's profile deviance walked
+        out to the chi-squared critical value (Cox & Hinkley 1974, section
+        9.3). ``"bootstrap"`` and ``"bca"``: the percentile and BCa
+        intervals of the case bootstrap (``n_boot`` refits on the fit's
+        intervals, seeded by ``random_state``).
 
         Examples
         --------
@@ -1059,13 +1080,28 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        _check_method(method, "param_cb")
+        method = _check_method(method, "param_cb")
         if name not in self._names:
             raise ValueError(
                 f"Unknown parameter {name!r}; the model's parameters are "
                 f"{self._names}."
             )
         j = self._names.index(name)
+        if method != "wald":
+            if method == "lr":
+                out = _excess_bounds.lr_param_cb(self, name, alpha_ci, bound)
+            else:
+                out = _excess_bounds.boot(
+                    self,
+                    method,
+                    lambda m: [m.params[j]],
+                    alpha_ci,
+                    bound,
+                    n_boot,
+                    random_state,
+                )[0]
+            out = np.atleast_1d(np.asarray(out, dtype=float))
+            return out if bound == "two-sided" else np.float64(out[0])
         alpha = alpha_ci / 2 if bound == "two-sided" else alpha_ci
         z = norm.ppf(1 - alpha)
         K = self.n_intervals
@@ -1093,13 +1129,20 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         r"""
-        Wald confidence bounds on net survival (or ``ff`` or ``Hf``) at
-        ``x`` for covariates ``Z``, by the delta method on the log of the
-        cumulative excess hazard (so the bounds on ``sf`` stay inside
-        [0, 1]). ``method`` is ``"wald"``, the one built: ``"lr"`` and
-        ``"bootstrap"`` are refused, saying what to do instead.
+        Confidence bounds on net survival (or ``ff`` or ``Hf``) at ``x``
+        for covariates ``Z``, each one bound on the cumulative excess
+        hazard (so the bounds on ``sf`` stay inside [0, 1]).
+
+        ``method="wald"`` (the default): the delta method on the log of
+        the cumulative excess hazard. ``"lr"``: the profile-likelihood
+        bound, the extreme of ``log Hf`` over the likelihood-ratio region
+        (Meeker & Escobar 1998, section 8.3.2). ``"bootstrap"`` and
+        ``"bca"``: the percentile and BCa intervals of the refits' ``Hf``
+        (``n_boot`` refits, seeded by ``random_state``).
 
         Examples
         --------
@@ -1116,15 +1159,19 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
-        _check_method(method, "cb")
+        method = _check_method(method, "cb")
         on = {"R": "sf", "F": "ff"}.get(on, on)
-        est, cov, kept = self._log_space()
         t = np.asarray(x, dtype=float)
         rows = self._rows(Z)
         check_paired_rows(t.size, rows.shape[0], grid=False)
         n = max(t.size, rows.shape[0])
         t = np.broadcast_to(t, (n,))
         rows = np.broadcast_to(rows, (n, rows.shape[1]))
+        if method != "wald":
+            return self._other_cb(
+                method, t, rows, on, alpha_ci, bound, n_boot, random_state
+            )
+        est, cov, kept = self._log_space()
         H = np.asarray(self.Hf(t, rows), dtype=float).reshape(n)
         safe = np.where(np.isnan(t), 0.0, np.maximum(t, 0.0))
         part = _exposure(safe, self.breaks) * self.rates[None, :]
@@ -1148,6 +1195,63 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         if bound == "upper":
             return high
         return np.stack([low, high], axis=-1)
+
+    def _other_cb(
+        self,
+        method: str,
+        t: npt.NDArray,
+        rows: npt.NDArray,
+        on: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``cb`` by the likelihood ratio or the bootstrap: one bound on
+        ``Hf``, mapped to ``on`` (``sf`` falls as ``Hf`` rises)."""
+        side = bound
+        if on == "sf" and bound != "two-sided":
+            side = {"lower": "upper", "upper": "lower"}[bound]
+        if method == "lr":
+            H = np.exp(_excess_bounds.lr_log_H(self, t, rows, alpha_ci, side))
+            if side != "two-sided":
+                H = H[:, 0]
+        else:
+
+            def value(m: Any) -> Any:
+                # A refit without a coefficient does not define the curve
+                # of a unit that has its covariate.
+                H = np.array(m.Hf(t, rows), dtype=float).reshape(-1)
+                lost = np.isnan(m.coef) & ~np.isnan(self.coef)
+                H[np.any(rows[:, lost] != 0, axis=1)] = np.nan
+                return H
+
+            H = _excess_bounds.boot(
+                self,
+                method,
+                value,
+                alpha_ci,
+                side,
+                n_boot,
+                random_state,
+            )
+        with np.errstate(over="ignore"):
+            if on == "sf":
+                return np.exp(-(H[..., ::-1] if bound == "two-sided" else H))
+            if on == "ff":
+                return -np.expm1(-H)
+        return H
+
+    def __getstate__(self) -> dict:
+        # The kept likelihood-ratio searches and bootstrap refits hold
+        # closures over the model; they are rebuilt where asked for.
+        state = dict(self.__dict__)
+        state.pop("_lr_search", None)
+        state.pop("_refit_bounds", None)
+        return state
+
+    def __setstate__(self, state: dict) -> None:
+        self.__dict__.update(state)
 
     def summary(self, alpha_ci: float = 0.05) -> Any:
         """
