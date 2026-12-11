@@ -324,6 +324,13 @@ def test_joint_theta_at_zero_leaves_alpha_the_whole_line():
         warnings.simplefilter("ignore")
         model = JointFrailty.fit(**truth.random(60, end=15.0, random_state=6))
     assert model.theta == 0 and np.isnan(model.alpha)
+    # The deviance of every alpha is 0: the likelihood at theta = 0 does
+    # not involve alpha (exactly, not as a search reads it)
+    top = float(model._neg_ll(model._p()))
+    for a in (-50.0, -1.0, 3.0, 50.0):
+        at = model._p().copy()
+        at[5] = a
+        assert float(model._neg_ll(at)) == top
     np.testing.assert_array_equal(
         model.param_cb("alpha", method="lr"), [-np.inf, np.inf]
     )

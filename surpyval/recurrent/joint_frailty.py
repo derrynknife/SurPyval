@@ -1556,6 +1556,13 @@ class JointFrailty(FitterRepr):
 # ---------------------------------------------------------------------------
 # The model
 # ---------------------------------------------------------------------------
+
+
+def _coefficients(model: Any) -> npt.NDArray:
+    """The model's coefficients, ``nan`` where aliased."""
+    return np.asarray(model.beta, dtype=float)
+
+
 class JointFrailtyModel(
     ParameterBoundsMixin, SerialisableMixin, LikelihoodInferenceMixin
 ):
@@ -2197,12 +2204,16 @@ class JointFrailtyModel(
         with its whole history, each copy a unit with a frailty of its
         own, and the model refitted to each resample as it was fitted."""
         from surpyval._bootstrap import Resampling
-        from surpyval.recurrent import JointFrailty as fitter
+        from surpyval.recurrent import JointFrailty
+
+        fitter: Any = JointFrailty
 
         units = self._lik.units
         m = units.n_units
         events_of = [np.flatnonzero(units.event_unit == k) for k in range(m)]
         p, family, names = self.n_covariates, self.family, self.feature_names
+
+        from surpyval.recurrent.regression import _bounds as _pi
 
         def refit(resample: Any) -> Any:
             drawn = np.asarray(resample.drawn, dtype=int)
@@ -2210,7 +2221,7 @@ class JointFrailtyModel(
             unit = np.concatenate(
                 [np.full(events_of[k].size, j) for j, k in enumerate(drawn)]
             )
-            return fitter._fit_units(
+            fit = fitter._fit_units(
                 _Units(
                     np.arange(drawn.size),
                     units.entry[drawn],
@@ -2226,8 +2237,22 @@ class JointFrailtyModel(
                 None,
                 names,
             )
+            return _pi.checked(self, fit, units.Z[drawn], _coefficients)
 
         return Resampling(np.ones(m, dtype=int), refit, units=np.arange(m))
+
+    def _at_point(
+        self, name: str, Zr: npt.NDArray, u: npt.NDArray | None, j: int
+    ) -> Any:
+        """``name`` as a function of the time and the parameters, at the
+        ``j``-th row of ``Zr`` (and frailty ``u``)."""
+        z = Zr[j : j + 1]
+        uj = None if u is None else u[j : j + 1]
+
+        def f(t: npt.NDArray, theta: npt.NDArray) -> npt.NDArray:
+            return self._f(name, theta, t, z, uj)
+
+        return f
 
     def _other_cb(
         self,
@@ -2253,9 +2278,17 @@ class JointFrailtyModel(
         xs, Zr = self._paired(x, Z)
         u = self._frailty(frailty, xs.size)
         if method != "lr":
+            from surpyval.recurrent.regression import _bounds as _pi
+
             return _prm.interval(
                 self._resampling(),
-                lambda fit: np.asarray(fit._f(name, fit._p(), xs, Zr, u)),
+                lambda fit: _pi.defined(
+                    self,
+                    fit,
+                    fit._f(name, fit._p(), xs, Zr, u),
+                    Zr,
+                    _coefficients,
+                ),
                 self,
                 alpha_ci,
                 bound,
@@ -2270,13 +2303,7 @@ class JointFrailtyModel(
             [
                 _prm.lr_function_cb(
                     self,
-                    lambda t, theta, j=j: self._f(
-                        f,
-                        theta,
-                        t,
-                        Zr[j : j + 1],
-                        None if u is None else u[j : j + 1],
-                    ),
+                    self._at_point(f, Zr, u, j),
                     xs[j : j + 1],
                     alpha_ci,
                     side if name == "sf" else bound,
@@ -2627,7 +2654,17 @@ class JointFrailtyModel(
           stays below it however far ``alpha`` or a coefficient goes (the
           profile levels off), that end is ``-inf`` or ``inf``, with a
           warning. The region holds ``theta`` on ``[0, inf)`` and
-          ``alpha`` free, ``theta`` estimated at 0 or not. It needs the
+          ``alpha`` free, ``theta`` estimated at 0 or not. The interval
+          inverts the likelihood-ratio test: a ``theta`` inside the space
+          against :math:`\\chi^2_1`, ``theta = 0`` against the even
+          mixture of a point mass at 0 and :math:`\\chi^2_1` (Self and
+          Liang 1987); the deviance being continuous at 0, the lower end
+          is 0 where the deviance at 0 is at most
+          :math:`\\chi^2_1(1 - \\alpha)`, and 0 itself is in the set
+          where it is at most :math:`\\chi^2_1(1 - 2\\alpha)`. Where
+          ``theta`` is estimated at 0, the likelihood at ``theta = 0``
+          does not involve ``alpha``, so every ``alpha`` attains the
+          maximum and its interval is the whole line. It needs the
           data, which a model restored from a dict does not keep.
         - ``"bootstrap"`` and ``"bca"`` -- the percentile and BCa
           intervals of the parameter refitted to resamples of the units,
@@ -2692,16 +2729,17 @@ class JointFrailtyModel(
             return super().param_cb(name, alpha_ci, bound)
         if method == "lr":
             return profile_bounds(self._region(), name, alpha_ci, bound)
+        if np.isnan(self.params[idx]):
+            # not determined by the fit itself, as by every method
+            return np.full(2 if bound == "two-sided" else 1, np.nan)
 
-        def value(fit: Any) -> npt.NDArray:
-            out = np.asarray(fit.params, dtype=float)[idx : idx + 1]
-            if not np.isfinite(out[0]):
-                raise ValueError(f"{name} is not determined by the resample")
-            return out
+        def of_fit(fit: Any) -> npt.NDArray:
+            # (nan in a refit that does not determine it)
+            return np.asarray(fit.params, dtype=float)[idx : idx + 1]
 
         return _prm.interval(
             self._resampling(),
-            value,
+            of_fit,
             self,
             alpha_ci,
             bound,

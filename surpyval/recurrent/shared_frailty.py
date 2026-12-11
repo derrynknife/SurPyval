@@ -833,6 +833,13 @@ def fit_shared_frailty(
 # ---------------------------------------------------------------------------
 # The fitted model
 # ---------------------------------------------------------------------------
+
+
+def _coefficients(model: Any) -> npt.NDArray:
+    """The model's coefficients, ``nan`` where aliased."""
+    return np.asarray(model.coeffs, dtype=float)
+
+
 class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     """
     A fitted shared-frailty Poisson process: the result of
@@ -1273,6 +1280,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         and each copy a cluster of its own, with a frailty of its own; the
         model refitted to each resample as it was fitted."""
         from surpyval.recurrent.parametric import _bounds as _prm
+        from surpyval.recurrent.regression import _bounds as _pi
         from surpyval.utils.model_data import event_data
 
         data = event_data(self)
@@ -1283,18 +1291,34 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             if windows is None
             else [windows[r][0] for r in ids.tolist()]
         )
-        position = {label: k for k, label in enumerate(self.cluster_ids)}
+        position = {label: k for k, label in enumerate(self.cluster_ids or [])}
         units = np.array(
             [position[self._item_cluster[item]] for item in items], dtype=int
         )
         dist, family, regression = self.dist, self.family, self.regression
 
         def refit(drawn: Any, clusters: dict) -> Any:
-            return fit_shared_frailty(
+            fit = fit_shared_frailty(
                 dist, drawn, family, cluster=clusters, regression=regression
             )
+            if not regression:
+                return fit
+            return _pi.checked(self, fit, drawn.Z, _coefficients)
 
         return _prm.resampling(self, refit, units)
+
+    def _at_point(
+        self, name: str, Zr: npt.NDArray, u: npt.NDArray | None, j: int
+    ) -> Any:
+        """``name`` as a function of the time and the parameters, at the
+        ``j``-th row of ``Zr`` (and frailty ``u``)."""
+        z = Zr[j : j + 1]
+        uj = None if u is None else u[j : j + 1]
+
+        def f(t: npt.NDArray, theta: npt.NDArray) -> npt.NDArray:
+            return self._f(name, theta, t, z, uj)
+
+        return f
 
     def _other_cb(
         self,
@@ -1323,13 +1347,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
                 [
                     _prm.lr_function_cb(
                         self,
-                        lambda t, theta, j=j: self._f(
-                            name,
-                            theta,
-                            t,
-                            Zr[j : j + 1],
-                            None if u is None else u[j : j + 1],
-                        ),
+                        self._at_point(name, Zr, u, j),
                         xs[j : j + 1],
                         alpha_ci,
                         bound,
@@ -1343,9 +1361,13 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
                     for j in range(xs.size)
                 ]
             )
+        from surpyval.recurrent.regression import _bounds as _pi
+
         return _prm.interval(
             self._resampling(),
-            lambda fit: np.asarray(fit._f(name, fit._p(), xs, Zr, u)),
+            lambda fit: _pi.defined(
+                self, fit, fit._f(name, fit._p(), xs, Zr, u), Zr, _coefficients
+            ),
             self,
             alpha_ci,
             bound,
@@ -1782,12 +1804,13 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             return super().param_cb(name, alpha_ci, bound)
         if method == "lr":
             return profile_bounds(self._region(), name, alpha_ci, bound)
+        if np.isnan(self.params[idx]):
+            # not determined by the fit itself, as by every method
+            return np.full(2 if bound == "two-sided" else 1, np.nan)
 
         def value(fit: Any) -> npt.NDArray:
-            out = np.asarray(fit.params, dtype=float)[idx : idx + 1]
-            if not np.isfinite(out[0]):
-                raise ValueError(f"{name} is not determined by the resample")
-            return out
+            # (nan in a refit that does not determine it)
+            return np.asarray(fit.params, dtype=float)[idx : idx + 1]
 
         return _prm.interval(
             self._resampling(),
