@@ -142,10 +142,17 @@ def cox_resampling(
         labels = labels[np.asarray(data["strata"])]
 
     if units is None and getattr(model, "is_tvc", False):
+        # The units are the subjects, each with all its (start, stop]
+        # rows; a subject of count k (the n of its last row) is k units,
+        # each with its rows at n = 1.
         codes = np.unique(
             np.asarray(model.tvc_subject_ids), return_inverse=True
         )[1].ravel()
-        members = [np.flatnonzero(codes == k) for k in range(codes.max() + 1)]
+        subjects = [np.flatnonzero(codes == k) for k in range(codes.max() + 1)]
+        members: list = []
+        for rows in subjects:
+            copies = int(round(float(n[rows[np.argmax(x[rows])]])))
+            members.extend([rows] * copies)
 
         def refit_subjects(resample: Resample) -> Any:
             rows = [members[int(k)] for k in resample.drawn]
@@ -156,13 +163,17 @@ def cox_resampling(
                 x[keep],
                 Z[keep],
                 c[keep],
-                n[keep],
+                np.ones(keep.size),
                 tl[keep],
                 None if labels is None else labels[keep],
                 ident,
             )
 
-        return Resampling(n, refit_subjects, units=codes)
+        return Resampling(
+            np.ones(len(members)),
+            refit_subjects,
+            units=np.arange(len(members)),
+        )
 
     def refit(resample: Resample) -> Any:
         keep = resample.counts > 0

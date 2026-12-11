@@ -448,6 +448,7 @@ def _fit_stratified_penalised(
     # The rows, as an unstratified penalised fit keeps them, for the
     # bootstrap's refits
     model._fit_data = _stratified_fit_data(validated, positions)
+    model._fit_center = mean
     _stratified_baselines(
         fitter,
         model,

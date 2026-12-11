@@ -168,6 +168,9 @@ class SemiParametricRegressionModel(
     #: The covariate means the fit centred on, which the residuals and
     #: diagnostics centre on too; not saved (they need the fitted data).
     _fit_center: npt.NDArray | None = None
+    #: The ``tol`` a Cox fit was made with, which its bootstrap refits
+    #: keep (#1745); the default for a model saved before it was kept.
+    _fit_tol: float = 1e-10
     #: What the fit reached, one of ``MAXIMUM_STATES``
     #: (``surpyval.utils.no_maximum``): ``"verified"`` (a zero score and a
     #: positive-definite information), ``"unverified"`` or ``"no finite

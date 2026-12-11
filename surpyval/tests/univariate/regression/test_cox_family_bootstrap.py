@@ -558,6 +558,8 @@ def test_a_time_most_refits_have_not_reached_is_refused():
         missing = sum(0 not in rs.draw(rng).drawn for _ in range(6))
         if 2 * missing > 6:
             break
+    else:
+        raise AssertionError("no seed in 0-199 builds the scenario")
     with pytest.warns(UserWarning, match="refused"):
         got = model.cb(
             [2.0, 10.0],
@@ -568,3 +570,54 @@ def test_a_time_most_refits_have_not_reached_is_refused():
         )
     assert np.isnan(got[0]).all()
     assert np.isfinite(got[1]).all()
+
+
+def test_a_counted_subject_is_that_many_units():
+    # Subjects with n = 3 bootstrap as three subjects each of n = 1: the
+    # same units, in the same order, so the same resamples on a seed.
+    i, xl, xr, c, Z = _start_stop()
+    k = 3
+    counted = np.full(i.size, float(k))
+    expanded_rows = np.concatenate(
+        [np.flatnonzero(i == s) for s in np.unique(i) for _ in range(k)]
+    )
+    ids = np.repeat(np.arange(np.unique(i).size * k), 2)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CoxPH.fit_tvc(i, xl, xr, c, Z, n=counted)
+        plain = CoxPH.fit_tvc(
+            ids,
+            xl[expanded_rows],
+            xr[expanded_rows],
+            c[expanded_rows],
+            Z[expanded_rows],
+        )
+    np.testing.assert_allclose(model.params, plain.params, rtol=1e-8)
+    kw = dict(method="bootstrap", n_boot=20, random_state=8)
+    np.testing.assert_allclose(
+        model.cb(T, [1, 3], **kw), plain.cb(T, [1, 3], **kw), rtol=1e-6
+    )
+
+
+def test_a_stratified_firth_fit_has_its_bootstrap():
+    x, c, df = _rossi()
+    Z = df[["age", "prio"]].values.astype(float)
+    s = df["fin"].values
+    model = CoxPH.fit(x, Z, c=c, strata=s, firth=True)
+    rs = _cox_bootstrap().cox_resampling(model)
+
+    def value(rows):
+        fit = CoxPH.fit(
+            x[rows], Z[rows], c=c[rows], strata=s[rows], firth=True
+        )
+        if 1 not in fit.strata_labels:
+            return np.full(T.size, np.nan)
+        last = x[rows][s[rows] == 1].max()
+        q = np.minimum(T, x[s == 1].max())
+        return np.where(q > last, np.nan, fit.sf(q, [25, 3], 1))
+
+    draws = _hand(model, rs, 6, 25, value)
+    got = model.cb(
+        T, [25, 3], stratum=1, method="bootstrap", n_boot=25, random_state=6
+    )
+    np.testing.assert_allclose(got, _percentile(draws), rtol=1e-6)

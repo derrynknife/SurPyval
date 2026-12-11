@@ -467,13 +467,16 @@ def _validated(
     n: npt.ArrayLike | None,
     tl: npt.ArrayLike | None,
     strata: npt.ArrayLike | None,
+    rows: list | None = None,
 ) -> tuple[npt.NDArray | None, list]:
     """The rows, as :func:`cox_ph._stratified_rows` gives them (one
-    stratum, labelled ``None``, without ``strata``)."""
+    stratum, labelled ``None``, without ``strata``); with ``strata``,
+    each stratum's positions among the rows given are appended to
+    ``rows``."""
     from .cox_ph import _require_an_event, _stratified_rows
 
     if strata is not None:
-        return _stratified_rows(x, Z, c, n, tl, FIRTH_TIES, strata)
+        return _stratified_rows(x, Z, c, n, tl, FIRTH_TIES, strata, rows=rows)
     x, c, n, tl, Z = validate_coxph(x, c, n, Z, tl, FIRTH_TIES)
     _require_an_event(c, n)
     return None, [(None, x, c, n, tl, Z)]
@@ -521,7 +524,8 @@ def fit_cox_firth(
 ) -> SemiParametricRegressionModel:
     """:meth:`CoxPH_.fit_firth`."""
     check_alpha_ci(alpha_ci)
-    labels, validated = _validated(x, Z, c, n, tl, strata)
+    positions: list = []
+    labels, validated = _validated(x, Z, c, n, tl, strata, positions)
     xs = np.concatenate([v[1] for v in validated]).astype(float)
     cs = np.concatenate([v[2] for v in validated]).astype(int)
     ns = np.concatenate([v[3] for v in validated]).astype(float)
@@ -623,8 +627,13 @@ def fit_cox_firth(
         "verified" if verified else "unverified",
         center,
     )
-    # The fit's own tol, for the bootstrap's refits
+    # The fit's own tol, for the bootstrap's refits, and a stratified
+    # fit's rows (as an unstratified fit keeps them)
     model._fit_tol = tol
+    if labels is not None:
+        from .cox_ph import _stratified_fit_data
+
+        model._fit_data = _stratified_fit_data(validated, positions)
     return model
 
 
