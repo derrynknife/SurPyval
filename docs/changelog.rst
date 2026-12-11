@@ -82,6 +82,15 @@ v0.33 (unreleased)
   ``ParametricCompetingRisksRegression.cb`` takes them too, on the
   cumulative incidence and the all-cause functions at covariates, over
   the product of the causes' regression likelihoods.
+- ``ParametricMultiState`` and ``ParametricMultiStateRegression``:
+  ``cb`` and ``length_of_stay_cb`` take ``method='lr'`` (the profile
+  likelihood over every transition's parameters, through
+  ``profile_bounds``) and ``method='bootstrap'`` (the percentile interval
+  over refits to the subjects drawn with replacement, each with every
+  row it has; a transition no drawn subject makes is at its limit, a
+  hazard of 0, and counted in the warning). The parametric panel models
+  take ``method='lr'`` (over the likelihood of the visits); their
+  bootstrap follows (#1635).
 - ``band`` of the non-parametric estimates takes ``bound='lower'`` or
   ``'upper'``, the one-sided Hall-Wellner and equal precision bands
   (Hall and Wellner, 1980), with the one-sided supremum's critical value
@@ -728,6 +737,11 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A one-sided likelihood-ratio interval on a parameter at
+  ``alpha_ci=0.5`` (critical value 0) was ``nan``, with a warning that
+  the fit is not the maximum. The region at that level is the fit
+  itself, and the bound is the estimate (#1698).
+
 - Three bound refusals now say what the user called and why (#1657). A
   parametric regression's refusal names its fitter (``WeibullPH.param_cb
   has no exact bound``), not ``ParametricRegressionModel``, also after
@@ -944,6 +958,14 @@ v0.33 (unreleased)
 
 **Documentation.**
 
+- Principle 13 and ``Copula.fit``'s docstring say what a ``"verified"``
+  maximum checks: the scaled gradient per observation below
+  ``OPTIMUM_GTOL = 1e-4`` in the check's scale, so the log-likelihood is
+  within about ``n * 1e-8 / (2h)`` of the maximum (``h`` the curvature
+  per observation in that scale), not every digit of the parameters on
+  it.
+  An IFM Gaussian copula stage 1.5e-5 from its closed-form ``rho`` (1.3e-8
+  in log-likelihood) is verified by that rule; no value changes (#1702).
 - Six places where a textbook bound does not hold its level are
   documented as properties of the method, with the coverage measured
   and what to use instead (#1584 to #1589). The ``Uniform``'s
@@ -958,6 +980,12 @@ v0.33 (unreleased)
 
 **Maintenance.**
 
+- ``test_likelihood_ratio_cost`` holds the searches' work, not their
+  seconds: the wall-clock backstop failed under load (#1701). The work
+  inside the likelihoods is held by counts: those evaluated on the full
+  path rather than the lean one (none for a plain distribution, #519)
+  and the rows of data their terms were evaluated on. The likelihood
+  budgets are unchanged; the cost of one row is not held.
 - A calibration study of the panel multi-state model with a way back
   that fits a hosted runner and is in the release run again
   (``test_coverage_multistate_panel_cycles_identified.py``, #1599): 600
