@@ -401,7 +401,11 @@ class ReleaseTimeMixin:
             from the fitted model over each system's observation, the
             model is fitted again and the release time worked out again,
             ``n_boot`` times; the bounds are the percentiles of those
-            times. A simulated data set with no best release time (one
+            times. It simulates from the fit, so it is conditional on the
+            model (Efron and Tibshirani 1993, section 6.5; Davison and
+            Hinkley 1997, section 2.2); the other bounds' ``"bootstrap"``
+            resamples the systems instead. A simulated data set with no
+            best release time (one
             that shows no growth, or whose intensity never falls far
             enough) counts as a release time of ``inf``, so an upper
             bound of ``inf`` says that such data sets are not rare. It
