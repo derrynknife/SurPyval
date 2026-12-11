@@ -27,6 +27,7 @@ from surpyval.tests.calibration._montecarlo import check_coverage
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = (
+    "surpyval/_likelihood_ratio/",
     "surpyval/univariate/parametric/distributions/lognormal.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
 )

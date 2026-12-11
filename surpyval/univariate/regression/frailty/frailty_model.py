@@ -866,7 +866,7 @@ class FrailtyModel(_SharedFrailty):
         self._refuse_if_penalised()
         if not is_lr(self, "param_cb", method):
             return super().param_cb(name, alpha_ci, bound)
-        from .._likelihood_ratio import profile_interval
+        from .._likelihood_ratio import profile_bounds
 
         check_option("bound", bound, BOUNDS)
         if name not in self.parameter_names:
@@ -875,7 +875,7 @@ class FrailtyModel(_SharedFrailty):
                     name, self.parameter_names
                 )
             )
-        return profile_interval(self._lr_region(), name, alpha_ci, bound)
+        return profile_bounds(self._lr_region(), name, alpha_ci, bound)
 
     def _quantiles(
         self, cumulative: Any, u: np.ndarray, rows: np.ndarray

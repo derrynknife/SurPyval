@@ -573,11 +573,15 @@ def test_bounds_contain_estimates(fitted):
 
 
 def test_well_identified_lr_bounds_are_unchanged(fitted):
-    # The probe four Wald half-widths out finds the profile above the
-    # critical value, and the searches give the bounds they gave in 0.27
+    # The bounds the searches gave in 0.27, each the first crossing of
+    # the profile
     want = {
         ("theta", 0.05): [0.264095475012, 0.911073995334],
-        ("theta", 0.01): [0.196886866437, 1.056309291055],
+        # (the upper end from the one side search, the walk, #1629: the
+        # reference profile, scripts/refactor/lr_reference.py, is 5.7e-9
+        # above the critical value there and 2.6e-8 below it at the
+        # region search's 1.056309291055, both within _LR_NOISE, 1e-6)
+        ("theta", 0.01): [0.196886866437, 1.0563092925958149],
         ("alpha", 0.05): [0.732155138087, 3.92024961485],
         ("alpha", 0.01): [0.518119690297, 5.547221426304],
     }
@@ -605,23 +609,21 @@ def test_flat_profile_gives_open_ends(flat_alpha):
     # and the interpreter (-1.6e31 and 9.3e6 at 95%; -4e12 or 1.6e31 at
     # 99% on x86-64 Linux, the 99% interval not containing the 95% one),
     # after a minute or more each. Where the critical value is above the
-    # plateau both ends are open, with a warning saying so; where it is
+    # plateau both ends are open; where it is
     # below it (a one-sided 95% bound: 2.71) the profile crosses it.
     import time
 
     start = time.perf_counter()
+    # (Since #1629 the plateau is the walk's levelling off, which shows
+    # the deviance stays below the critical value to the edge: the edge
+    # of the space, without a warning, as for every model.)
     for alpha_ci in (0.01, 0.05):
-        with pytest.warns(RuntimeWarning) as rec:
-            got = flat_alpha.param_cb("alpha", alpha_ci=alpha_ci, method="lr")
-        messages = [str(w.message) for w in rec]
-        assert any("has no lower end" in m for m in messages)
-        assert any("has no upper end" in m for m in messages)
+        got = flat_alpha.param_cb("alpha", alpha_ci=alpha_ci, method="lr")
         assert got[0] == -np.inf and got[1] == np.inf
     for bound, want in (("lower", -np.inf), ("upper", np.inf)):
-        with pytest.warns(RuntimeWarning, match="has no"):
-            got = flat_alpha.param_cb(
-                "alpha", alpha_ci=0.01, bound=bound, method="lr"
-            )
+        got = flat_alpha.param_cb(
+            "alpha", alpha_ci=0.01, bound=bound, method="lr"
+        )
         assert got.tolist() == [want]
     # The runtime is bounded: the probes find the profile below the
     # critical value at a few Wald half-widths and the walks stop on its

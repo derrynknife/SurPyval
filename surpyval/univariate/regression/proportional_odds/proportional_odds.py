@@ -1111,7 +1111,7 @@ class ProportionalOddsModel(
         array([-0.1849, -0.0548])
         """
         check_alpha_ci(alpha_ci)
-        from .._likelihood_ratio import is_lr, profile_interval
+        from .._likelihood_ratio import is_lr, profile_bounds
 
         # No bound of either kind on a penalised estimate.
         self._refuse_if_penalised()
@@ -1125,7 +1125,7 @@ class ProportionalOddsModel(
             )
         if lr:
             check_option("bound", bound, BOUNDS)
-            return profile_interval(self._lr_region(), name, alpha_ci, bound)
+            return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         idx = names.index(name)
         lower, upper = self._parameter_bounds()[idx]
         return wald_bound_on_support(

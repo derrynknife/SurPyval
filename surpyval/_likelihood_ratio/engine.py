@@ -31,12 +31,15 @@ from surpyval._likelihood_ratio.search import (
     _LN_MAX,
     _LN_TINY,
     _LR_EDGE_FLAT,
+    _LR_FD_FINE,
     _LR_MEMO_SIZE,
     _LR_NOISE,
     _LR_RESOLVED,
+    _LR_UNREACHABLE,
     LikelihoodProblem,
     LimitFit,
     _lr_follow_valley,
+    _lr_steady,
     _lr_walk,
     _LRCoord,
     _LRPath,
@@ -44,6 +47,7 @@ from surpyval._likelihood_ratio.search import (
     _scaled_bounds,
     _wald_sd,
     central_gradient,
+    central_jacobian,
     critical_value,
     lr_gradient_in,
     signed_side,
@@ -689,16 +693,65 @@ class LikelihoodRatioSearches:
 
         jac: Any = exact_jac if self._lr_gives_gradient() else "3-point"
 
+        # A likelihood defined only on a support (an additive hazards
+        # model's, ``support(theta) >= 0``): the profile is the least over
+        # the other parameters within it, a constrained minimum (SLSQP),
+        # each start first moved to the nearest point of the support with
+        # parameter ``idx`` held. From the estimate alone every start
+        # was outside it once the support binds, and the profile read as
+        # infinite there: a WeibullAH's 99% lower bound on a coefficient
+        # at the first such value, -0.0076, where the crossing is -0.0419.
+        cons = self._lr_support_constraints(theta, free, free_coords, scale)
+
+        def start_z(x0: npt.NDArray) -> npt.NDArray:
+            z0 = self._lr_start(x0, start_box) / scale
+            if cons and np.any(cons[0]["fun"](z0) < 0):
+                # (a start, not an answer: held 1e-6 of a constraint's
+                # size inside, where the likelihood is defined; SLSQP ends
+                # on the constraints only to within its tolerance)
+                inside = [
+                    {**cons[0], "fun": lambda z: cons[0]["fun"](z) - 1e-6}
+                ]
+                z0 = minimize(
+                    lambda z: float(np.sum((z - z0) ** 2)),
+                    z0,
+                    jac=lambda z: 2.0 * (z - z0),
+                    method="SLSQP",
+                    bounds=z_bounds,
+                    constraints=inside,
+                ).x
+            return z0
+
         with np.errstate(all="ignore"):
             for x0 in starts + [u_hat]:
-                res = minimize(
-                    obj_z,
-                    self._lr_start(x0, start_box) / scale,
-                    method="L-BFGS-B",
-                    jac=jac,
-                    bounds=z_bounds,
-                    options={"ftol": 1e-13, "gtol": 1e-9, "maxiter": 1000},
-                )
+                if cons:
+                    # (differences in steps of 1e-8, as the region's own
+                    # constrained searches take them: wider ones step out
+                    # of the support from a point on its edge)
+                    res = minimize(
+                        obj_z,
+                        start_z(x0),
+                        method="SLSQP",
+                        jac=(
+                            exact_jac
+                            if self._lr_gives_gradient()
+                            else lambda z: central_gradient(
+                                obj_z, z, _LR_FD_FINE
+                            )
+                        ),
+                        bounds=z_bounds,
+                        constraints=cons,
+                        options={"ftol": 1e-13, "maxiter": 1000},
+                    )
+                else:
+                    res = minimize(
+                        obj_z,
+                        start_z(x0),
+                        method="L-BFGS-B",
+                        jac=jac,
+                        bounds=z_bounds,
+                        options={"ftol": 1e-13, "gtol": 1e-9, "maxiter": 1000},
+                    )
                 zero = zero or res.fun == np.inf
                 if np.isfinite(res.fun) and res.fun < best:
                     best, best_u = float(res.fun), scale * res.x
@@ -729,6 +782,36 @@ class LikelihoodRatioSearches:
             path.add(w, best_u, best)
         return best
 
+    def _lr_support_constraints(
+        self,
+        theta: npt.NDArray,
+        free: list[int],
+        free_coords: list[_LRCoord],
+        scale: npt.NDArray,
+    ) -> list[dict]:
+        """The likelihood's support (``LikelihoodProblem.support``) as
+        SLSQP's inequality constraints on a profile search's scaled
+        coordinates ``z`` of the parameters ``free`` (``u = scale z``),
+        the others as in ``theta``; none without a support."""
+        support = self._lr_support()
+        if support is None:
+            return []
+
+        def fun(z: npt.NDArray) -> npt.NDArray:
+            th = np.array(theta, dtype=float)
+            th[free] = [c.from_u(v) for c, v in zip(free_coords, scale * z)]
+            with np.errstate(all="ignore"):
+                v = onp.asarray(support(th), dtype=float)
+            return onp.where(onp.isfinite(v), v, -1.0)
+
+        return [
+            {
+                "type": "ineq",
+                "fun": fun,
+                "jac": lambda z: central_jacobian(fun, z, _LR_FD_FINE),
+            }
+        ]
+
     def _lr_limits(self) -> list[tuple[float, float]]:
         """``ParametricProblem.limits``."""
         return self._lr_problem().limits()
@@ -747,10 +830,18 @@ class LikelihoodRatioSearches:
         and the first crossing is solved by ``brentq`` (``_lr_walk``). The
         interval is thus the piece of the likelihood-ratio confidence set
         that contains the estimate. Where the deviance stays below ``c`` to
-        the edge of the parameter's space, or levels off below it on the
-        way, the bound is that edge (0, 1 or ``inf``): no value up to it is
-        excluded. A data-derived limit (a Uniform's ``a`` at the smallest
-        observation) reached first is the bound.
+        the edge of the parameter's space (solved there, or levelling off
+        below it on the way), the bound is that edge (0, 1 or ``inf``): no
+        value up to it is excluded. Where it is still below ``c`` after
+        the walk's last step, the deviance at the edge decides: at ``c``
+        or above, the crossing between them is solved; not solved there,
+        the bound is open (the edge), with a warning naming the deviance
+        reached. Where the profile cannot be solved, ``nan`` with a
+        warning (``_lr_side_warnings``). A data-derived limit (a
+        Uniform's ``a`` at the smallest observation) reached first is the
+        bound. The
+        regression, frailty and other likelihoods given as a function walk
+        the same side (``profile_bounds``).
         """
         if self.method != "MLE":
             raise self._no_bounds_error()
@@ -781,48 +872,7 @@ class LikelihoodRatioSearches:
 
         def solve_side(direction: Any) -> Any:
             value = searches._lr_param_side(idx, crit, direction)
-            if np.isnan(value):
-                # Never fall back on the last candidate or the estimate:
-                # an unfound bound is reported as such.
-                side = "upper" if direction > 0 else "lower"
-                key = searches._lr_key(idx, crit, direction)
-                beyond = searches.__dict__.get("_lr_unresolved", {}).get(key)
-                if key in searches.__dict__.get("_lr_outside", set()):
-                    warnings.warn(
-                        f"The likelihood-ratio {side} bound on '{name}' "
-                        "could not be found: the fit is not the maximum of "
-                        "the likelihood, and is outside the region at this "
-                        "level (its deviance from the best fit, "
-                        f"{searches._lr_reference_deviance():.4g}, is above "
-                        f"the critical value {crit:.4g}). A simpler model "
-                        "the family tends to fits the data better (see the "
-                        "fit's warning); fit it instead. nan is returned.",
-                        RuntimeWarning,
-                        stacklevel=caller_stacklevel(),
-                    )
-                    return value
-                if beyond is not None:
-                    warnings.warn(
-                        f"The likelihood-ratio {side} bound on '{name}' "
-                        "could not be found: the profile likelihood is so "
-                        "flat that its deviance could not be solved "
-                        f"precisely beyond {name} = {beyond:.6g}, where it "
-                        "is still below the critical value. The bound is "
-                        "beyond that value (it may be the edge of the "
-                        "parameter's space); nan is returned for it. "
-                        "method='wald' gives a bound in its place.",
-                        RuntimeWarning,
-                        stacklevel=caller_stacklevel(),
-                    )
-                    return value
-                warnings.warn(
-                    f"The likelihood-ratio {side} bound on '{name}' could "
-                    "not be found (the profile deviance never crossed the "
-                    "critical value, or was not finite); nan is returned "
-                    "for it. method='wald' gives a bound in its place.",
-                    RuntimeWarning,
-                    stacklevel=caller_stacklevel(),
-                )
+            searches._lr_side_warnings(name, idx, crit, direction, value)
             return value
 
         if bound == "two-sided":
@@ -831,6 +881,74 @@ class LikelihoodRatioSearches:
             return np.array([solve_side(-1)])
         else:
             return np.array([solve_side(1)])
+
+    def _lr_side_warnings(
+        self, name: str, idx: int, crit: float, direction: Any, value: float
+    ) -> None:
+        """The warning for side ``direction`` of the interval on parameter
+        ``idx`` (named ``name``) at ``crit``, whose value is ``value``
+        (``_lr_param_side``): none for a crossing or for the edge of the
+        space where the deviance stays within ``crit`` to it; for an open
+        side (still below ``crit`` after the walk's last step, and not
+        solved at the edge), what the deviance reached; for ``nan``, why
+        the bound could not be found."""
+        side = "upper" if direction > 0 else "lower"
+        key = self._lr_key(idx, crit, direction)
+        opened = self.__dict__.get("_lr_open", {}).get(key)
+        if opened is not None and not np.isnan(value):
+            where, reached = opened
+            warnings.warn(
+                f"The likelihood-ratio interval on '{name}' has no {side} "
+                "end short of the edge of the parameter's space: its "
+                "profile deviance is still below the critical value "
+                f"{crit:.4g} after the walk's last step ({reached:.4g} at "
+                f"{name} = {where:.6g}), and could not be solved at the "
+                f"edge, so the edge, {value}, is returned for it. The "
+                "bound is beyond the points solved; method='wald' gives a "
+                "finite bound in its place.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+            return
+        if not np.isnan(value):
+            return
+        beyond = self.__dict__.get("_lr_unresolved", {}).get(key)
+        if key in self.__dict__.get("_lr_outside", set()):
+            warnings.warn(
+                f"The likelihood-ratio {side} bound on '{name}' "
+                "could not be found: the fit is not the maximum of "
+                "the likelihood, and is outside the region at this "
+                "level (its deviance from the best fit, "
+                f"{self._lr_reference_deviance():.4g}, is above "
+                f"the critical value {crit:.4g}). A simpler model "
+                "the family tends to fits the data better (see the "
+                "fit's warning); fit it instead. nan is returned.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        elif beyond is not None:
+            warnings.warn(
+                f"The likelihood-ratio {side} bound on '{name}' "
+                "could not be found: the profile likelihood is so "
+                "flat that its deviance could not be solved "
+                f"precisely beyond {name} = {beyond:.6g}, where it "
+                "is still below the critical value. The bound is "
+                "beyond that value (it may be the edge of the "
+                "parameter's space); nan is returned for it. "
+                "method='wald' gives a bound in its place.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        else:
+            warnings.warn(
+                f"The likelihood-ratio {side} bound on '{name}' could "
+                "not be found (the profile deviance was not finite, or "
+                "its crossing of the critical value could not be "
+                "solved); nan is returned for it. method='wald' gives a "
+                "bound in its place.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
 
     def _lr_key(self, idx: int, crit: float, direction: Any) -> tuple:
         """The key a parameter's likelihood-ratio side is kept under."""
@@ -846,7 +964,10 @@ class LikelihoodRatioSearches:
         """One side of the likelihood-ratio interval on core parameter
         ``idx`` at the critical value ``crit``: the bound, the edge of the
         parameter's space, or ``nan`` where it cannot be found. See
-        ``_param_cb_lr``.
+        ``_param_cb_lr``. The one side search of every family: the plain
+        parametric, the extended (which wraps it with its closed edges,
+        corners and limits) and a ``LikelihoodRegion``'s
+        (``profile_bounds``).
 
         Each side has a path of its own, so a bound does not depend on
         whether the other side was asked for. A side is solved once per
@@ -861,24 +982,18 @@ class LikelihoodRatioSearches:
             return cache[key]
         nll_hat = self._lr_reference_nll()
 
-        cov = self._lr_wald_cov()
-        if (
-            cov is not None
-            and np.isfinite(cov[idx, idx])
-            and cov[idx, idx] > 0
-        ):
-            se = float(np.sqrt(cov[idx, idx]))
-        else:
-            se = 0.5 * abs(theta_hat) if theta_hat != 0 else 1.0
-
         coords, limits = self._lr_coords()
         coord = coords[idx]
         w_hat = float(np.clip(coord.to_u(theta_hat), *coord.ends))
-        # The first step: the standard error in the search coordinate.
-        slope = coord.slope(theta_hat)
-        # (0 for an estimate on the edge of its space: an offset fit run
-        # onto the first failure)
-        step = se / slope if slope != 0 else np.nan
+        # The first step: the Wald standard error in the search
+        # coordinate (``_lr_wald_sd_u``); half the estimate's size there
+        # without one (1 for an estimate of 0).
+        sd = self._lr_wald_sd_u(coords, [idx], self.params)
+        step = np.nan if sd is None else float(sd[0])
+        if not (np.isfinite(step) and step > 0):
+            se = 0.5 * abs(theta_hat) if theta_hat != 0 else 1.0
+            slope = coord.slope(theta_hat)
+            step = se / slope if slope != 0 else np.nan
         if not (np.isfinite(step) and step > 0):
             step = 1.0
 
@@ -907,7 +1022,31 @@ class LikelihoodRatioSearches:
                 if len(path.w) > n_path:
                     kept = (path.w[-1], path.u[-1], path.f[-1])
                 solved[at] = (nll, kept)
-            return 2.0 * (nll - nll_hat)
+            d = 2.0 * (nll - nll_hat)
+            if d < crit and direction * (w - reached[0]) >= 0:
+                reached[:] = [float(w), float(d)]
+            return d
+
+        # The farthest point walked with the deviance below crit, and
+        # that deviance (for an open side's warning)
+        reached = [w_hat, 0.0]
+        w_end = coord.ends[1] if direction > 0 else coord.ends[0]
+
+        def beyond() -> Callable[[float], float]:
+            # The profile deviance beyond the walk's last step, continued
+            # from the points the walk solved on a copy of its path (whose
+            # own points seed the band's searches): from the estimate alone
+            # the minimiser loses the valley out there and the deviance
+            # jumps (a WeibullAH's shape at 1e-10, 4.4 below crit to above
+            # it at 0.00165).
+            far = _LRPath()
+            far.w, far.u, far.f = list(path.w), list(path.u), list(path.f)
+
+            def continued(w: float) -> float:
+                nll = self._profile_neg_ll(idx, coord.from_u(w), path=far)
+                return 2.0 * (nll - nll_hat)
+
+            return continued
 
         # The fit's own deviance: 0, but where the fit is not the maximum
         # the deviance there from the supremum (``_lr_reference_nll``)
@@ -933,7 +1072,7 @@ class LikelihoodRatioSearches:
                 step,
                 direction,
                 crit,
-                end=coord.ends[1] if direction > 0 else coord.ends[0],
+                end=w_end,
                 stop=limits[idx][1] if direction > 0 else limits[idx][0],
                 d_hat=d_hat,
             )
@@ -946,12 +1085,52 @@ class LikelihoodRatioSearches:
         elif status in ("root", "stop"):
             value = coord.from_u(w)
         elif status == "edge":
-            value = float(coord.edge(direction))
+            # Reached the end of the coordinate below crit, or levelled
+            # off below it on the way: the edge. A finite deviance at the
+            # end at or above crit contradicts a levelling off (a profile
+            # flat for three steps that turns up later, the one shape the
+            # walk misreads, ``_lr_walk``: a WeibullAH's 1e-10 lower bound
+            # on its shape, flat at 16.2 from 0.5 to 0.05 and 51.5 at
+            # 0.001), and the crossing beyond the last point is solved.
+            # Not solved (the profile not solvable on the way out, or a
+            # root in noise), the levelling off stands, the edge with no
+            # warning: a search can only overstate a profile deviance, so
+            # an unconfirmed reading at the end is no evidence against the
+            # solved readings below crit (a Gamma offset model's offset a
+            # hair below the first failure, where the likelihood is
+            # unbounded: not solved 1e-7 below it, 4.8 at it, and 0.02 to
+            # 8 between, #1417). A side out of steps warns (below).
+            value, _ = self._lr_beyond_steps(
+                coord,
+                beyond(),
+                reached[0],
+                w_end,
+                direction,
+                crit,
+                False,
+                self._lr_edge_limit(idx, direction, nll_hat),
+            )
         elif self._lr_limit_inside(idx, crit, direction, nll_hat):
             # The walk lost the profile along the valley to a limit of the
             # family at the edge of this parameter's space, and that limit
             # is inside the region: no value out to the edge is excluded.
             value = float(coord.edge(direction))
+        elif status == "steps":
+            value, settled = self._lr_beyond_steps(
+                coord,
+                beyond(),
+                float(w),
+                w_end,
+                direction,
+                crit,
+                True,
+                self._lr_edge_limit(idx, direction, nll_hat),
+            )
+            if not settled:
+                self.__dict__.setdefault("_lr_open", {})[key] = (
+                    float(coord.from_u(reached[0])),
+                    reached[1],
+                )
         else:
             value = np.nan
             if status == "unresolved":
@@ -962,6 +1141,83 @@ class LikelihoodRatioSearches:
         cache[key] = value
         self._lr_keep_points(idx, key, coord, path, crit, nll_hat)
         return value
+
+    @staticmethod
+    def _lr_beyond_steps(
+        coord: _LRCoord,
+        deviance: Callable[[float], float],
+        w: float,
+        w_end: float,
+        direction: Any,
+        crit: float,
+        infinite_above: bool,
+        d_edge: float | None = None,
+    ) -> tuple[float, bool]:
+        """A side whose walk is still below ``crit`` at its last point
+        ``w`` (``"steps"``): the deviance at the end of the coordinate,
+        ``w_end``, decides, an infinite one counting as above ``crit`` as
+        in the walk where ``infinite_above`` (else as no evidence, the
+        edge: a side that levelled off). At ``crit`` or above there, the
+        crossing between ``w`` and the edge, solved in the log of the
+        distance out from ``w`` (the bracket can span hundreds of orders
+        of magnitude) and checked as the walk checks its roots
+        (``_lr_steady``); below it,
+        the edge. Otherwise (not solved there, or a crossing in noise) the
+        edge too, not settled: the caller marks the side open (a side out
+        of steps) or keeps the levelling off (a side that levelled off).
+        Where the family knows the deviance at the edge as a limit
+        (``d_edge``, ``_lr_edge_limit``), that is the deviance there: the
+        likelihood evaluated at the end of the coordinate has lost its
+        digits (an offset LogNormal's offset at -2.6e12 read round-off as
+        a crossing on the way to the Normal). A last point ``w`` at the end
+        itself is the edge, settled: there is no distance left to solve a
+        crossing in. Returns the side, as the parameter, and whether it is
+        settled."""
+        edge = float(coord.edge(direction))
+
+        def at(v: float) -> float:
+            return d_edge if d_edge is not None and v == w_end else deviance(v)
+
+        def above(v: float) -> float:
+            d = at(v)
+            return (_LR_UNREACHABLE if d == np.inf else d) - crit
+
+        d_end = at(w_end)
+        if not (d_end >= crit and (infinite_above or np.isfinite(d_end))):
+            return edge, bool(d_end < crit or not infinite_above)
+        if w == w_end:
+            # The walk reached the end itself below crit: the bound is the
+            # edge (a crossing, if a known limit there, ``d_edge``, is above
+            # crit, lies within the end's last double).
+            return edge, True
+
+        def out(t: float) -> float:
+            return w + direction * float(np.exp(t))
+
+        far = float(np.log(abs(w_end - w)))
+        near = far - 2.0 * _LN_MAX
+        while near < far and above(out(near)) >= 0:
+            near = 0.5 * (near + far)
+        try:
+            t = brentq(lambda t: above(out(t)), near, far, xtol=1e-12)
+        except (ValueError, RuntimeError):
+            return edge, False
+        root = out(float(t))
+        a, b = sorted((w, w_end))
+        slope = abs(above(b) - above(a)) / (b - a)
+        if not _lr_steady(above, root, 0.0, slope):
+            return edge, False
+        return coord.from_u(root), True
+
+    def _lr_edge_limit(
+        self, idx: int, direction: Any, nll_hat: float
+    ) -> float | None:
+        """The profile deviance from ``nll_hat`` at the edge that side
+        ``direction`` of parameter ``idx``'s interval runs to, where the
+        family knows it as a limit (``_lr_family_limits``); ``None``
+        otherwise."""
+        nll = self._lr_family_limits().get((idx, float(np.sign(direction))))
+        return None if nll is None else float(2.0 * (nll - nll_hat))
 
     def _lr_limit_inside(
         self, idx: int, crit: float, direction: Any, nll_hat: float
@@ -1032,17 +1288,24 @@ class LikelihoodRatioSearches:
             )
         alpha_ci, bound = signed_side(alpha_ci, bound)
         crit = critical_value(alpha_ci, bound)
-        found = self._summary_cb_lr_at(fns, crit, bound, what, scale)
-        if limit_fns is None:
-            return found
-        return self._lr_widen(
-            found,
-            crit,
-            bound,
-            lambda searches, c: searches._summary_cb_lr_at(
-                limit_fns(searches.model), c, bound, what, scale
-            ),
+        unsettled: list[tuple[int, float]] = []
+        found = self._summary_cb_lr_at(
+            fns, crit, bound, what, scale, unsettled
         )
+        out = found
+        if limit_fns is not None:
+            out = self._lr_widen(
+                found,
+                crit,
+                bound,
+                lambda searches, c: searches._summary_cb_lr_at(
+                    limit_fns(searches.model), c, bound, what, scale, []
+                ),
+            )
+        at = self._lr_still_unsettled(found, out, bound, unsettled)
+        if at:
+            warn_unsettled(f"on {what} for {len(at)} of {len(fns)} value(s)")
+        return out
 
     def _summary_cb_lr_at(
         self,
@@ -1051,9 +1314,12 @@ class LikelihoodRatioSearches:
         bound: str,
         what: str,
         scale: tuple | None = None,
+        unsettled: list[tuple[int, float]] | None = None,
     ) -> npt.NDArray:
         """``_summary_cb_lr`` at the critical value ``crit``, on the side
-        ``bound`` (``signed_side``'s), without the family's limits."""
+        ``bound`` (``signed_side``'s), without the family's limits; the
+        ``(position, side)`` pairs whose search did not converge are added
+        to ``unsettled``, as ``_cb_lr_at`` adds them."""
         want_lower = bound in ("two-sided", "lower")
         want_upper = bound in ("two-sided", "upper")
         theta_hat = np.array(self.params, dtype=float)
@@ -1090,7 +1356,6 @@ class LikelihoodRatioSearches:
         lower = np.full(n, np.nan)
         upper = np.full(n, np.nan)
         failed = []
-        unsettled = 0
         with np.errstate(all="ignore"):
             region = self._lr_region(free, crit)
             for i, f in enumerate(fns):
@@ -1113,10 +1378,9 @@ class LikelihoodRatioSearches:
                     want_upper and np.isnan(hi)
                 ):
                     failed.append(i)
-                unsettled += bool(sides)
+                if unsettled is not None:
+                    unsettled += [(i, s) for s in sorted(sides)]
                 lower[i], upper[i] = to_value(lo), to_value(hi)
-        if unsettled:
-            warn_unsettled(f"on {what} for {unsettled} of {n} value(s)")
         if failed:
             warnings.warn(
                 f"The likelihood-ratio bound on {what} could not be found "
@@ -1127,6 +1391,32 @@ class LikelihoodRatioSearches:
                 stacklevel=caller_stacklevel(),
             )
         return shape(lower, upper)
+
+    @staticmethod
+    def _lr_still_unsettled(
+        found: Any,
+        widened: Any,
+        bound: str,
+        unsettled: list[tuple[int, float]],
+    ) -> list[int]:
+        """The positions among the ``(position, side)`` pairs
+        ``unsettled`` whose side is still the members' search's after
+        ``_lr_widen`` (``widened`` equal to ``found`` there): a side the
+        family's limit replaced is the limit's exact bound, and is not
+        warned of (#1573)."""
+        cols = {"two-sided": (-1.0, 1.0), "lower": (-1.0,)}.get(bound, (1.0,))
+        a = onp.asarray(found, dtype=float).reshape(-1, len(cols))
+        b = onp.asarray(widened, dtype=float).reshape(-1, len(cols))
+        out = set()
+        for i, side in unsettled:
+            if side not in cols:
+                continue
+            k = cols.index(side)
+            if a[i, k] == b[i, k] or (
+                onp.isnan(a[i, k]) and onp.isnan(b[i, k])
+            ):
+                out.add(i)
+        return sorted(out)
 
     def _cb_lr_on_func(self, on: str) -> Any:
         """Return ``g(t, theta)`` for the requested ``on`` function.
@@ -1210,17 +1500,33 @@ class LikelihoodRatioSearches:
         check_option("on", on, CB_ON)
 
         crit = critical_value(alpha_ci, bound)
-        found = self._cb_lr_at(t, on, crit, bound)
-        return self._lr_widen(
+        unsettled: list[tuple[int, float]] = []
+        found = self._cb_lr_at(t, on, crit, bound, unsettled)
+        band = self._lr_widen(
             found,
             crit,
             bound,
-            lambda searches, c: searches._cb_lr_at(t, on, c, bound),
+            lambda searches, c: searches._cb_lr_at(t, on, c, bound, []),
         )
+        at = self._lr_still_unsettled(found, band, bound, unsettled)
+        if at:
+            t = np.atleast_1d(t).astype(float)
+            warn_unsettled(f"at t = {sorted({float(t[i]) for i in at})}")
+        return band
 
-    def _cb_lr_at(self, t: Any, on: str, crit: float, bound: str) -> Any:
+    def _cb_lr_at(
+        self,
+        t: Any,
+        on: str,
+        crit: float,
+        bound: str,
+        unsettled: list[tuple[int, float]] | None = None,
+    ) -> Any:
         """``_cb_lr`` at the critical value ``crit``, on the side ``bound``
-        (``signed_side``'s), without the family's limits."""
+        (``signed_side``'s), without the family's limits. The ``(position,
+        side)`` pairs of the band whose search did not converge are added
+        to ``unsettled`` (``side`` -1 the band's lower, 1 its upper), for
+        ``_cb_lr`` to warn of once the limits are taken."""
         t = np.atleast_1d(t).astype(float)
         theta_hat = np.array(self.params, dtype=float)
         user_fixed = self._user_fixed_idx()
@@ -1299,9 +1605,10 @@ class LikelihoodRatioSearches:
             lower, upper, failed, unsettled_at = self._cb_lr_Hf_tail(
                 t, lower, upper, failed, unsettled_at, free, crit
             )
-        if unsettled_at:
-            at = sorted({float(t[i]) for i in unsettled_at})
-            warn_unsettled(f"at t = {at}")
+        # (a falling function's sides are the survival band's swapped)
+        sign = -1.0 if falling else 1.0
+        if unsettled is not None:
+            unsettled += [(i, sign * s) for i, s in unsettled_at]
         if failed:
             at = sorted({float(t[i]) for i in failed})
             warnings.warn(
@@ -1329,10 +1636,10 @@ class LikelihoodRatioSearches:
         lower: npt.NDArray,
         upper: npt.NDArray,
         failed: list[int],
-        unsettled_at: list[int],
+        unsettled_at: list[tuple[int, float]],
         free: list[int],
         crit: float,
-    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[tuple[int, float]]]:
         """The ``Hf`` band where the survival's scale has no room for it.
 
         The ``sf``, ``ff`` and ``Hf`` bands are one band, on the logit of
@@ -1381,8 +1688,9 @@ class LikelihoodRatioSearches:
         lower[idx], upper[idx] = hi_H, lo_H
         failed = [i for i in failed if not redo[i]]
         failed += [int(idx[j]) for j in failed_H]
-        unsettled_at = [i for i in unsettled_at if not redo[i]]
-        unsettled_at += [int(idx[j]) for j in unsettled_H]
+        unsettled_at = [(i, s) for i, s in unsettled_at if not redo[i]]
+        # (the Hf band's lower side is the survival band's upper)
+        unsettled_at += [(int(idx[j]), -s) for j, s in unsettled_H]
         return lower, upper, failed, unsettled_at
 
     def _lr_band(
@@ -1397,13 +1705,14 @@ class LikelihoodRatioSearches:
         ends: tuple[float, float],
         value: Callable[[Any], Any],
         want: tuple[bool, bool],
-    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[tuple[int, float]]]:
         """The likelihood-ratio bounds on ``psi_of(query, theta)`` at
         each of ``queries`` (a band's times; a regression model's pairs of
         time and covariates), searched in ``order``: ``(lower, upper)``,
         each carried from the psi scale by ``value``, and the positions
         of the queries where a side asked for (``want``) was not found,
-        and where a side's search did not converge (for the caller's
+        and the ``(position, side)`` pairs (``side`` -1 the lower, 1 the
+        upper) where a side's search did not converge (for the caller's
         warnings).
 
         A bound is solved once per function (``kind``), query (by
@@ -1420,7 +1729,7 @@ class LikelihoodRatioSearches:
         lower = np.full(n, np.nan)
         upper = np.full(n, np.nan)
         failed: list[int] = []
-        unsettled_at: list[int] = []
+        unsettled_at: list[tuple[int, float]] = []
         hints: dict[float, npt.NDArray] = {}
         with np.errstate(all="ignore"):
             for i in order:
@@ -1445,10 +1754,10 @@ class LikelihoodRatioSearches:
                     want_upper and np.isnan(hi)
                 ):
                     failed.append(int(i))
-                if (want_lower and key_lo in unsure) or (
-                    want_upper and key_hi in unsure
-                ):
-                    unsettled_at.append(int(i))
+                if want_lower and key_lo in unsure:
+                    unsettled_at.append((int(i), -1.0))
+                if want_upper and key_hi in unsure:
+                    unsettled_at.append((int(i), 1.0))
                 lower[i], upper[i] = value(lo), value(hi)
         return lower, upper, failed, unsettled_at
 

@@ -377,7 +377,15 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
                 return self._side_is_edge(idx, crit, direction)
             value = super()._lr_param_side(idx, crit, direction)
             value = self._offset_to_corner(idx, crit, direction, value)
-            return self._offset_to_limit(idx, crit, direction, value)
+            # An open side (no crossing found, ``_lr_param_side``) is
+            # settled by the limit as one not found is: the edge, exactly,
+            # where the profile converges on a limit inside the region
+            key = self._lr_key(idx, crit, direction)
+            opened = key in self.__dict__.get("_lr_open", {})
+            limited = self._offset_to_limit(
+                idx, crit, direction, onp.nan if opened else value
+            )
+            return value if opened and onp.isnan(limited) else limited
         key = self._lr_key(idx, crit, direction)
         cache = self.__dict__.setdefault("_lr_sides", {})
         if key in cache:
@@ -502,6 +510,19 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
             self.__dict__["_lr_towards_limit"] = devs
         return self.__dict__["_lr_towards_limit"]
 
+    def _lr_edge_limit(
+        self, idx: int, direction: Any, nll_hat: float
+    ) -> float | None:
+        """The offset's lower side runs to the family's limit as the
+        offset runs to -inf: its deviance there is the limit's
+        (``_limit_deviance``), from ``nll_hat``."""
+        if idx == self._gamma_idx and direction < 0:
+            nll = self._lr_limit_nll()
+            if self._limit_deviance() is None or nll is None:
+                return None
+            return float(2.0 * (nll - nll_hat))
+        return super()._lr_edge_limit(idx, direction, nll_hat)
+
     def _limit_side(self, idx: int, crit: float, direction: Any) -> bool:
         """Whether the offset's lower side is minus infinity because the
         family's limit as the offset runs to -inf (``_limit_deviance``)
@@ -561,6 +582,7 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
         edge = float(coords[idx].edge(direction))
         key = self._lr_key(idx, crit, direction)
         self.__dict__.get("_lr_unresolved", {}).pop(key, None)
+        self.__dict__.get("_lr_open", {}).pop(key, None)
         self.__dict__.setdefault("_lr_sides", {})[key] = edge
         self.__dict__.setdefault("_lr_points", {}).setdefault(key, [])
         return edge

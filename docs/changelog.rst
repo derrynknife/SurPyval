@@ -374,6 +374,26 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- The likelihood-ratio interval on a parameter (``param_cb(...,
+  method="lr")``) is found by one search for every model: the profile
+  deviance walked out from the estimate to its first crossing of the
+  critical value (Cox and Hinkley 1974 §9.3; Meeker and Escobar 1998
+  §8.3). The regression, frailty, Cox NPMLE, interval Cox, proportional
+  odds, shared and joint frailty models used a search of their own (Wald
+  probes, then a search of the region's extreme), which could stop short
+  of the first crossing. Their bounds move to the first crossing, and
+  can take longer. The edges are the same for every model. Where the
+  deviance stays below the critical value up to the edge of the space
+  (or levels off below it on the way), the bound is that edge (0, 1,
+  ``inf``). Where it is still below the critical value after the
+  search's last step, the crossing beyond is solved where the deviance
+  at the edge is above it. Where that cannot be solved, the bound is the
+  edge with a warning naming the deviance reached. Those sides returned
+  ``nan`` before. Where the profile cannot be solved, the bound is
+  ``nan`` with a warning. A ``JointFrailty`` interval on ``alpha`` whose
+  profile levels off below the critical value is the whole line without
+  the warning it gave (#1629).
+
 - The bootstrap bounds of the parametric distributions (``Weibull``,
   ``LogNormal`` and the rest: ``cb``, ``param_cb``, ``quantile_cb``,
   ``mrl_cb``, ``rmst_cb`` and ``bootstrap()``) and of the parametric
@@ -631,6 +651,15 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``WeibullFrailty``'s 1e-10 likelihood-ratio upper bound on ``alpha``
+  was 55.45: the region's own search stopped short of the profile's
+  first crossing (the profile itself was solved correctly). It is now
+  58.61, that crossing (#1581).
+- A likelihood-ratio band or summary bound (``cb``, ``quantile_cb``,
+  ``mean_cb``) of an offset, ExpoWeibull or Beta4 model warned that its
+  search did not converge on a side whose bound is the family's limit,
+  which is exact. It now warns only for the sides still the search's
+  own (#1573).
 - The two-sided critical value of the equal precision band
   (``band(method='nair')``) is computed to about 1e-8: its grid now
   removes the error of the boundary's chord and of its spacing by

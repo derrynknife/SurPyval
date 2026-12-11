@@ -97,6 +97,7 @@ from surpyval.tests.calibration import test_coverage_plain_families as plain
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = (
+    "surpyval/_likelihood_ratio/",
     "surpyval/univariate/parametric/distributions/",
     "surpyval/univariate/parametric/discrete_fitter.py",
 )

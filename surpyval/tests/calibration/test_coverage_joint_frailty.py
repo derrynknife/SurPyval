@@ -48,7 +48,10 @@ from surpyval.tests.calibration._montecarlo import (
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
-MODULES = ("surpyval/recurrent/joint_frailty.py",)
+MODULES = (
+    "surpyval/_likelihood_ratio/",
+    "surpyval/recurrent/joint_frailty.py",
+)
 
 N = 200
 REPS = 300
