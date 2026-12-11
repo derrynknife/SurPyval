@@ -850,7 +850,8 @@ class CompetingRisks(SerialisableMixin):
         from surpyval.utils.validation import canonical_bound_method
 
         if self.weighted and (
-            canonical_bound_method(method, ("bootstrap",)) == "bootstrap"
+            canonical_bound_method(method, ("wald", "bootstrap"))
+            == "bootstrap"
         ):
             from surpyval.utils.weights import refuse_weighted
 

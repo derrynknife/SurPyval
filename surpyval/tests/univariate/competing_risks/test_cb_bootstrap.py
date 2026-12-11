@@ -346,6 +346,8 @@ def test_weighted_model_refuses_the_bootstrap_naming_wald():
     ):
         with pytest.raises(WeightedRefusal, match="method='wald'"):
             call()
+    # The default (None) is the Wald bound, which a weighted fit has.
+    assert model.cb(Q, "a", method=None).shape == (Q.size, 2)
 
 
 def test_restored_model_refuses_the_bootstrap_naming_wald():
