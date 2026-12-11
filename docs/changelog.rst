@@ -688,8 +688,13 @@ v0.33 (unreleased)
   bound to use instead (``method='wald'`` or ``method='lr'``). Exactly
   half is kept; below half nothing changes. It applies to the
   Aalen-Johansen, multi-state, net-survival, Cox-family,
-  absent-coefficient and quantile-regression bootstraps, which used to
-  read such a bound from the minority of refits that had the value. The parametric and
+  absent-coefficient, quantile-regression and recurrent (percentile
+  and BCa) bootstraps, and to the restricted-mean bootstraps (``rmst``
+  and ``mean_cb`` of the non-parametric estimates,
+  ``CompetingRisks.rmtl``), where a resample short of ``tau`` lacks the
+  value; these used to read such a bound from the minority of refits
+  that had the value. For the restricted means it suggests a smaller
+  ``tau``. The parametric and
   regression ``param_cb(method='bootstrap')`` on a parameter whose
   refits mostly ran off now return ``nan`` with that warning; this
   changes #1731's behaviour, which raised ``ValueError``. The warning

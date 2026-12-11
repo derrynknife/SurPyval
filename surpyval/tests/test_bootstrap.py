@@ -298,22 +298,27 @@ def test_every_refit_failing_gives_nan_coefficients(which, monkeypatch):
 def test_nan_skip_leaves_out_the_refits_a_column_does_not_define():
     # A curve past a refit's last determined time is nan in that refit:
     # with nan_skip the column is read from its other refits, and a column
-    # left with fewer than 2 is nan.
+    # left with fewer than 2 is nan. (Past half the refits, its bound is
+    # refused, with a warning: the past-half rule, tested below; here
+    # the part column misses 7 of 21, under half.)
     full = np.linspace(0.0, 1.0, 21)
     part = full.copy()
-    part[::2] = np.nan
-    one = np.full(21, np.nan)
-    one[3] = 0.5
-    draws = np.column_stack([full, part, one])
+    part[::3] = np.nan
+    draws = np.column_stack([full, part])
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         out = percentile_interval(
-            draws, 0.2, estimate=[0.5, 0.5, 0.5], nan_skip=True
+            draws, 0.2, estimate=[0.5, 0.5], nan_skip=True
         )
     assert_array_equal(out[0], percentile_interval(full, 0.2))
-    assert_array_equal(out[1], percentile_interval(part[1::2], 0.2))
-    assert np.all(np.isnan(out[2]))
+    assert_array_equal(out[1], percentile_interval(part[~np.isnan(part)], 0.2))
     assert np.all(np.isnan(percentile_interval(draws, 0.2)[1:]))
+    # Two refits, one with the value: fewer than 2 left, nan, and not past
+    # half, so nothing said.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        two = percentile_interval([[0.5], [np.nan]], 0.2, nan_skip=True)
+    assert np.all(np.isnan(two))
     # The one-sided warning counts a column's defined refits only.
     with pytest.warns(UserWarning, match="In 1 of 2 values, every one of"):
         percentile_interval(
@@ -452,3 +457,40 @@ def test_a_refused_value_is_not_also_said_to_be_one_sided():
     with pytest.warns(UserWarning) as caught:
         percentile_interval(draws, 0.5, estimate=[2.0, 0.0], nan_skip=True)
     assert not [w for w in caught if "strictly on one side" in str(w.message)]
+
+
+@pytest.mark.parametrize("bca", [False, True])
+def test_the_recurrent_bootstrap_refuses_past_half_for_both_kinds(
+    monkeypatch, bca
+):
+    # The recurrent fits' own interval (percentile and BCa), on resamples
+    # given, not drawn: the second value is defined only where unit 9 is
+    # drawn, and 4 of 7 resamples leave it out, more than half, so its
+    # bound is refused (nan); the first, defined in every refit, is kept.
+    from surpyval._bootstrap import Resampling
+    from surpyval.recurrent.parametric._bounds import interval
+    from surpyval.tests._helpers import script_resamples, without
+    from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+    x = np.arange(1.0, 11.0)
+
+    class Fit:
+        def __init__(self, counts):
+            self.counts = np.asarray(counts)
+
+    def g(fit):
+        mean = np.repeat(x, fit.counts).mean()
+        return np.array([mean, mean if fit.counts[9] else np.nan])
+
+    rs = Resampling(np.ones(10), lambda r: Fit(r.counts))
+    script_resamples(monkeypatch, without(9, 10, n_with=3, n_without=4))
+    with pytest.warns(BootstrapRefitWarning) as caught:
+        out = interval(
+            rs, g, Fit(np.ones(10, int)), 0.1, "two-sided", 7, 0, bca
+        )
+    refusal = [
+        str(w.message) for w in caught if "refused (nan)" in str(w.message)
+    ]
+    assert len(refusal) == 1
+    assert "index 1 (4 of 7)" in refusal[0] and "method='lr'" in refusal[0]
+    assert np.isfinite(out[0]).all() and np.isnan(out[1]).all()

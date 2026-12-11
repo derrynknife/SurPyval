@@ -455,6 +455,7 @@ def param_cb_bootstrap(
     def param(p: npt.NDArray, center: Any = None) -> npt.NDArray:
         return np.asarray(p, dtype=float)[idx : idx + 1]
 
+    from surpyval._bootstrap import past_half
     from surpyval.univariate.parametric._bootstrap import (
         missing_note,
         refused_past_half,
@@ -464,11 +465,13 @@ def param_cb_bootstrap(
     missing = int(np.sum(np.isnan(values)))
     weighted = bool(getattr(model, "weighted", False))
     note = missing_note(names[idx], missing, weighted) if missing else ""
+    if past_half([missing], len(fits.draws.fits))[0]:
+        # (the refusal says the count, once, after the refits' warning)
+        fits.warn()
     refused = refused_past_half(
         names[idx], missing, len(fits.draws.fits), bound, weighted
     )
     if refused is not None:
-        fits.warn(note)
         return refused
     cb = function_bounds(
         model,

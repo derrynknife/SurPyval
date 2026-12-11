@@ -380,7 +380,66 @@ def test_a_time_more_than_half_the_refits_miss_is_refused(monkeypatch):
     )
     np.testing.assert_array_equal(np.isnan(draws).sum(axis=0), [0, 4])
     script_resamples(monkeypatch, resamples)
-    with pytest.warns(UserWarning, match="4 of 7"):
+    with pytest.warns(
+        BootstrapRefitWarning, match=r"index 1 \(4 of 7\).*Use method='wald'"
+    ):
         got = model.cb(q, "b", method="bootstrap", n_boot=7, random_state=0)
     assert np.all(np.isnan(got[1]))
     np.testing.assert_allclose(got[0], _percentile(draws, 0.05)[0], rtol=1e-13)
+
+
+def test_exactly_half_the_refits_missing_a_time_is_kept(monkeypatch):
+    # The other side of the past-half rule (#1752): 4 of 8 resamples leave
+    # out unit 12, exactly half, so the bound at 12 is kept, read from the
+    # other 4 hand refits, with no refusal.
+    from surpyval.tests._helpers import script_resamples, without
+
+    model = CompetingRisks.fit(X, E)
+    q = np.array([12.0])
+    resamples = without(11, len(X), n_with=4, n_without=4)
+    script_resamples(monkeypatch, resamples)
+    draws = _hand_draws(
+        model,
+        lambda m: _within_data(m, q, lambda m, q: _cif(m, q, "b")),
+        seed=0,
+        n_boot=8,
+    )
+    assert int(np.isnan(draws).sum()) == 4
+    script_resamples(monkeypatch, resamples)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got = model.cb(q, "b", method="bootstrap", n_boot=8, random_state=0)
+    assert not [w for w in caught if "refused" in str(w.message)]
+    np.testing.assert_allclose(got, _percentile(draws, 0.05), rtol=1e-13)
+
+
+@pytest.mark.parametrize("n_short, refused", [(4, False), (5, True)])
+def test_rmtl_past_half_short_of_tau_is_refused(monkeypatch, n_short, refused):
+    # The engine's past-half rule (#1752) under the residual rule, on
+    # resamples given, not drawn: a resample without unit 12 ends at 11
+    # with units still event-free, short of tau = 11.5. Exactly half of 8
+    # short is kept (left out and counted, as before); one more is
+    # refused (nan), suggesting a smaller tau.
+    from surpyval.tests._helpers import script_resamples, without
+    from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+    model = CompetingRisks.fit(X, E)
+    script_resamples(
+        monkeypatch, without(11, len(X), n_with=8 - n_short, n_without=n_short)
+    )
+    with pytest.warns(BootstrapRefitWarning) as caught:
+        res = model.rmtl(
+            "a", tau=11.5, method="bootstrap", n_boot=8, random_state=0
+        )
+    messages = [str(w.message) for w in caught]
+    refusal = [m for m in messages if "refused (nan)" in m]
+    if refused:
+        assert np.isnan([res["lower"], res["upper"]]).all()
+        assert len(refusal) == 1
+        assert "time lost to tau = 11.5" in refusal[0]
+        assert "5 of the 8 kept refits" in refusal[0]
+        assert "a smaller tau, or method='wald'" in refusal[0]
+    else:
+        assert np.isfinite([res["lower"], res["upper"]]).all()
+        assert not refusal
+        assert any("4 of the 8 resamples stop short" in m for m in messages)

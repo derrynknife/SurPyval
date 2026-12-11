@@ -154,9 +154,8 @@ def _merged_rows(
 
 #: What a quantile regression's bound refused past half points to: it has
 #: no bound but the bootstrap.
-_INSTEAD = (
-    "a lower level (tau or p), which more of the refits reach, or more data"
-)
+_LEVEL = "a lower level, which more of the refits reach, or more data"
+_TIME = "an earlier time, which more of the refits reach, or more data"
 
 
 def _percentile(
@@ -165,6 +164,8 @@ def _percentile(
     bound: str,
     kept: npt.NDArray | None = None,
     rule: npt.NDArray | None = None,
+    instead: str = _LEVEL,
+    names: Any = None,
 ) -> Any:
     """The percentile bootstrap bound of each column of ``draws`` (one
     resample a row) from the ``kept`` refits (rows; by default all),
@@ -172,7 +173,9 @@ def _percentile(
     refits have no value, the bound is refused, ``nan`` with a warning
     (the engine's rule, :func:`surpyval._bootstrap.past_half`). ``rule``
     marks the columns it applies to (by default all): not those no refit
-    is asked for (an aliased coefficient, a missing ``p``)."""
+    is asked for (an aliased coefficient, a missing ``p`` or covariate).
+    ``names`` name the columns in the warning (by default their index),
+    which points to ``instead``."""
     if kept is not None:
         draws = draws[kept]
     with ignoring_warnings(RuntimeWarning):
@@ -188,12 +191,9 @@ def _percentile(
     out = np.array(out, dtype=float)
     if draws.shape[0] == 0:
         return out
-    cols = np.ones(draws.shape[1], bool) if rule is None else rule
-    if cols.any():
-        out[cols] = refuse_past_half(
-            draws[:, cols], out[cols], bound, _INSTEAD
-        )
-    return out
+    # (a column no refit is asked for has no estimate: the rule leaves it)
+    estimate = None if rule is None else np.where(rule, 0.0, np.nan)
+    return refuse_past_half(draws, out, bound, instead, estimate, names)
 
 
 class _Process:
@@ -676,6 +676,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
                 bound,
                 kept=np.array([fit is not None for fit in refits]),
                 rule=estimated,
+                names=names,
             ),
             dtype=float,
         )
@@ -881,14 +882,14 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             sum(fit is None for fit in refits), n_boot, "the process"
         )
         kept = np.array([fit is not None for fit in refits])
-        asked = ~np.isnan(x)
+        asked = ~np.isnan(x) & ~np.isnan(rows).any(axis=1)
         if on == "sf":
-            out = _percentile(draws, alpha_ci, bound, kept, asked)
+            out = _percentile(draws, alpha_ci, bound, kept, asked, _TIME)
         else:
             # ff and Hf fall as sf rises: the lower bound on either is
             # the upper bound on sf, transformed.
             side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
-            out = _percentile(draws, alpha_ci, side, kept, asked)
+            out = _percentile(draws, alpha_ci, side, kept, asked, _TIME)
             if bound == "two-sided":
                 out = out[..., ::-1]
             with np.errstate(divide="ignore"):

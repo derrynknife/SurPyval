@@ -528,9 +528,9 @@ def script_resamples(monkeypatch, drawn):
     """Make every case bootstrap draw the resamples ``drawn``, in order
     (each the row of each drawn unit, or, for a bootstrap of subjects or
     clusters, the code of each one drawn), instead of random ones: a
-    resample can then leave out a chosen unit for certain. Each call
-    starts the list again, so a hand refit and the model's own bootstrap
-    see the same resamples."""
+    resample can then leave out a chosen unit for certain. The list is
+    drawn once through: call this again before each bootstrap (a hand
+    refit, then the model's own), so that each sees the same resamples."""
     from surpyval._bootstrap import Resample, Resampling
 
     queue = iter([np.asarray(d, dtype=np.int64) for d in drawn])

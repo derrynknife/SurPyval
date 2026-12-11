@@ -683,10 +683,17 @@ def param_cb_bootstrap(
     # left out of its bound alone, counted, and refused past half
     missing = int(np.sum(np.isnan(draws[:, 0])))
     weighted = bool(getattr(model, "weighted", False))
+    # Past half the refusal says the count, once, after the refits' own
+    # warning; below half that warning counts them.
+    past = bool(past_half([missing], draws.shape[0])[0])
     _warn(
         model,
         fits,
-        note=missing_note(name, missing, weighted) if missing else "",
+        note=(
+            missing_note(name, missing, weighted)
+            if missing and not past
+            else ""
+        ),
     )
     refused = refused_past_half(name, missing, draws.shape[0], bound, weighted)
     if refused is not None:
