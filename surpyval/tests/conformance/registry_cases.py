@@ -5564,7 +5564,7 @@ def _nonparametric_bounds(case):
     if case.name != "Turnbull":
         # The bootstrap band (Akritas 1986, #1640): the Hall-Wellner band
         # with a bootstrap critical value. Turnbull's refuses, as it has no
-        # theory for interval-censored data, naming bootstrap_cb.
+        # theory for interval-censored data, naming cb.
         for bound_type, on in (
             ("arcsine", _ON_SURVIVAL),
             ("plain", ("sf", "ff")),
@@ -5587,16 +5587,26 @@ def _nonparametric_bounds(case):
                     label=f"band[bootstrap,{bound_type}]",
                 )
             )
-    out.append(
-        Bound(
-            "bootstrap_cb",
-            kwargs={"n_boot": 40, "random_state": 1},
-            wald=False,
-            nan_ok=True,
-            # Each resample reruns the Turnbull EM.
-            slow=case.name == "Turnbull",
+    # The case bootstrap's percentile bounds (bootstrap_cb's, which is
+    # deprecated: D3, #1637).
+    for interp in ("step", "linear"):
+        out.append(
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={
+                    "method": "bootstrap",
+                    "interp": interp,
+                    "n_boot": 40,
+                    "random_state": 1,
+                },
+                wald=False,
+                nan_ok=True,
+                # Each resample reruns the Turnbull EM.
+                slow=case.name == "Turnbull",
+                label=f"cb[bootstrap,{interp}]",
+            )
         )
-    )
     out.append(Bound("mean_cb", kind="summary", sides=False, query=((),)))
     # Brookmeyer-Crowley: an inversion of the pointwise bounds, a step
     # function of alpha_ci that does not close onto the median; the upper
@@ -5609,10 +5619,55 @@ def _nonparametric_bounds(case):
     out.append(
         Bound("rmst", kind="summary", sides=False, query=((6.0,), (12.0,)))
     )
+    # The case bootstrap's percentile intervals of the summaries (#1637):
+    # the quantiles (NaN where the interval is open), the median and the
+    # restricted mean to a tau inside every resample's data.
+    boot = {"method": "bootstrap", "n_boot": 40, "random_state": 1}
+    out += [
+        Bound(
+            "quantile_cb",
+            point="qf",
+            kwargs=boot,
+            wald=False,
+            nan_ok=True,
+            slow=case.name == "Turnbull",
+            label="quantile_cb[bootstrap]",
+        ),
+        Bound(
+            "median_cb",
+            kind="summary",
+            query=((),),
+            kwargs=boot,
+            wald=False,
+            nan_ok=True,
+            slow=case.name == "Turnbull",
+            label="median_cb[bootstrap]",
+        ),
+        Bound(
+            "mean_cb",
+            kind="summary",
+            sides=False,
+            query=((6.0,),),
+            kwargs=boot,
+            wald=False,
+            slow=case.name == "Turnbull",
+            label="mean_cb[bootstrap]",
+        ),
+        Bound(
+            "rmst",
+            kind="summary",
+            sides=False,
+            query=((6.0,),),
+            kwargs=boot,
+            wald=False,
+            slow=case.name == "Turnbull",
+            label="rmst[bootstrap]",
+        ),
+    ]
     if case.name != "Turnbull":
         # The empirical-likelihood bounds (#1638). Turnbull's is for
         # current-status data alone, and this fixture is not that: it
-        # refuses, naming bootstrap_cb.
+        # refuses, naming cb(x, method='bootstrap').
         for interp in ("step", "linear"):
             out.append(
                 Bound(
@@ -6667,6 +6722,25 @@ def _bounds(case):
             Bound("total_cif_cb", point="total_cif"),
             Bound("total_iif_cb", point="total_iif"),
             Bound("total_mtbf_cb", point="total_mtbf"),
+            # The likelihood ratio (#1634): of a cause, its model's; of
+            # the total, over every cause's parameters together
+            Bound(
+                "cif_cb",
+                point="cif",
+                per_cause=True,
+                query=(10.0, 50.0),
+                label="cif_cb[lr]",
+                rtol=1e-6,
+                **_LR_ONLY,
+            ),
+            Bound(
+                "total_cif_cb",
+                point="total_cif",
+                query=(10.0, 50.0),
+                label="total_cif_cb[lr]",
+                rtol=1e-6,
+                **_LR_ONLY,
+            ),
         ),
         "CauseSpecificNHPP[HPP]": (
             Bound("cif_cb", point="cif", per_cause=True),
@@ -6688,6 +6762,15 @@ def _bounds(case):
             Bound("iif_cb", point="iif", per_cause=True),
             Bound("total_cif_cb", point="total_cif"),
             Bound("total_iif_cb", point="total_iif"),
+            # The likelihood ratio over every cause's parameters (#1634)
+            Bound(
+                "total_cif_cb",
+                point="total_cif",
+                query=(10.0, 50.0),
+                label="total_cif_cb[lr]",
+                rtol=1e-6,
+                **_LR_ONLY,
+            ),
         ),
         # Each cause's robust bounds (its AndersenGill model's), and the
         # total's from the items' summed influences, on both scales.
@@ -6974,10 +7057,30 @@ def _bounds(case):
             *(_PRM_BOOTSTRAP if case.name == "CrowAMSAA" else ()),
         )
     if cls == "ProportionalIntensityModel":
+        # The likelihood ratio swept on the NHPP baseline's (#1634); the
+        # HPP's, and the bootstrap, declared in registry_bound_methods.py
+        lr = (
+            (
+                Bound(
+                    "cif_cb",
+                    point="cif",
+                    query=(10.0, 50.0),
+                    label="cif_cb[lr]",
+                    rtol=1e-6,
+                    **_LR_ONLY,
+                ),
+                Bound(
+                    "param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY
+                ),
+            )
+            if case.name == "ProportionalIntensityNHPP"
+            else ()
+        )
         return (
             Bound("cif_cb", point="cif"),
             Bound("iif_cb", point="iif"),
             _PARAM_CB,
+            *lr,
         )
     if cls == "RenewalModel":
         # The delta method and the profile likelihood on every parameter

@@ -14,6 +14,31 @@ v0.33 (unreleased)
   time, and is left out there. A model without its data (``from_xrd``,
   ``from_dict``) refuses it, naming ``'wald'`` (#1637, D3).
 
+- ``cb(method='bootstrap')`` of the Kaplan-Meier, Nelson-Aalen,
+  Fleming-Harrington and Turnbull estimates: the case bootstrap's
+  percentile interval (Efron 1981; Efron and Tibshirani 1993, ch. 13),
+  with ``n_boot`` (200) and ``random_state``. On ``'sf'`` it gives the
+  bounds ``bootstrap_cb`` gave, bit for bit; on ``'ff'`` and ``'Hf'`` the
+  same bounds mapped (the percentile interval respects monotone maps);
+  ``interp`` other than ``'step'`` interpolates the bounds at the
+  estimate's times, as for the other kinds. A weighted Kaplan-Meier,
+  Nelson-Aalen or Fleming-Harrington estimate, and a model without its
+  data, refuse it, naming ``method='wald'`` (#1637, D3).
+
+- ``quantile_cb``, ``median_cb``, ``mean_cb`` and ``rmst`` of the
+  non-parametric estimates take ``method='bootstrap'`` (with ``n_boot``,
+  200, and ``random_state``): the case bootstrap's percentile interval
+  of the refitted estimate's quantile or restricted mean (Efron 1981;
+  Efron and Tibshirani 1993, ch. 13). A refit that never reaches ``p``
+  has quantile ``inf``, and an end there is NaN (the interval open). The
+  bootstrap of the restricted mean needs ``tau`` strictly inside the
+  data, below the largest time (as survRM2 requires): the default
+  ``tau``, the largest time, is refused, naming a ``tau`` to pass; a
+  resample that still ends before ``tau`` with its estimate above 0 is
+  left out and counted in a ``BootstrapRefitWarning``. ``rmst``'s
+  ``se`` is then the bootstrap standard error (#1637, D3).
+
+
 
 - Likelihood-ratio and bootstrap bounds on a parametric recurrence model
   (#1634, part 2). ``param_cb``, ``cif_cb``, ``iif_cb``, ``mtbf_cb`` and
@@ -29,6 +54,17 @@ v0.33 (unreleased)
   One system refuses the bootstrap, saying why and to use ``"wald"`` or
   ``"lr"``. A ``ChangePoint`` with an estimated ``tau`` holds it, as its
   other bounds do.
+- Likelihood-ratio and bootstrap bounds on the recurrent regression and
+  cause-specific models (#1634, part 3). ``ProportionalIntensityModel``'s
+  (``ProportionalIntensityHPP``, ``ProportionalIntensityNHPP``)
+  ``param_cb``, ``cif_cb`` and ``iif_cb``, ``CauseSpecificNHPP``'s and
+  ``CauseSpecificProportionalIntensity``'s per-type ``cif_cb``, ``iif_cb``
+  (and ``mtbf_cb``) and their ``total_*`` bounds take ``method="lr"``
+  (over every type's parameters together for a total) and
+  ``"bootstrap"`` and ``"bca"`` (the systems resampled; a fit to
+  time-varying covariates by its start-stop rows; a cause-specific model
+  every type refitted to the same resamples). One system refuses the
+  bootstrap.
 - ``CoxPH.cb`` (the curve at ``Z``), ``CoxAalen.cb`` and ``param_cb``,
   ``AalenAdditive.cb``, ``LandmarkCox.cb``, the recurrent Cox models'
   ``cif_cb`` and ``CauseSpecificAndersenGill``'s ``cif_cb`` and
@@ -332,7 +368,7 @@ v0.33 (unreleased)
   Banerjee and Wellner's likelihood ratio interval for a Turnbull
   estimate of current-status data, against their tabled quantiles of
   its limit ``D`` (other levels refused). Turnbull with other
-  interval-censored data refuses, naming ``bootstrap_cb``, and the docs
+  interval-censored data refuses, naming ``method='bootstrap'``, and the docs
   now say the bootstrap is inconsistent for that estimator. A weighted
   estimate refuses ``'lr'``; ``mean_cb`` and ``rmst`` still refuse it.
 - ``BuckleyJamesModel.param_cb(method="wald")``: Wald bounds on the
@@ -630,6 +666,29 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- A parametric distribution's or regression's bootstrap ``param_cb``
+  reads a refit whose likelihood has no finite maximum by what ran off,
+  as its fit's own run-off test names it. Separation, a run-off of the
+  linear predictor (covariate coefficients, and the baseline parameter
+  they act on where the covariate's origin lies outside the group that
+  keeps its failures): each coefficient enters at the infinity on the
+  side of its sign, as the Cox bootstraps' do since #1683 (Albert and
+  Anderson 1984; Heinze and Schemper 2001), the baseline parameter the
+  origin moves has no value alone, and the others keep their refit
+  values. **The bounds change**: a ``WeibullPH`` coefficient whose group
+  lost its failures in a resample has an open end, where it had the
+  search's stop value, the same whatever the covariate's units or
+  origin; a mixture cure's incidence coefficient on logistic separation
+  likewise. Any other run-off (a distribution's shape or scale, an
+  offset, a covariate-free shape, a life model's parameters): no source
+  defines its limit, and the refit has no value of any parameter: it is
+  left out of each parameter's bound, counted in the one warning (which
+  says to use ``method='lr'``, or ``method='wald'`` for a weighted fit,
+  or to fix the parameter), and past half the refits a bound is refused.
+  A Beta4 end on an observation and an offset run onto the first failure
+  are not run-offs. The functions (``cb`` and the rest) stay of each
+  refit as returned, and the public ``bootstrap()`` keeps each refit's
+  own estimates (#1684).
 - A renewal model's ``param_cb(method="wald")`` on a restoration
   parameter fitted on the edge of its range (a ``q`` of 0, a ``rho`` of
   0 or 1) is ``nan`` with a warning naming ``method="lr"``. It used to
@@ -887,6 +946,12 @@ v0.33 (unreleased)
 
 **Deprecated.**
 
+- ``bootstrap_cb`` of the non-parametric estimates warns with a
+  ``FutureWarning`` and is removed in v0.34: use
+  ``cb(x, method='bootstrap', n_boot=..., random_state=...)``, which
+  gives the same bounds (#1637, D3). Refusals that named
+  ``bootstrap_cb(x)`` now name ``method='bootstrap'``.
+
 - ``PanelCountRegression.param_cb`` takes ``method="bootstrap"`` (the
   default), the percentile bootstrap, as the other bootstrap bounds are
   named (#1637, D3). ``method="percentile"``, its old name, gives the
@@ -936,6 +1001,16 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- The refusal of ``method='lr'`` on a Nelson-Aalen or Fleming-Harrington
+  ``mean_cb`` or ``rmst`` says to fit a ``KaplanMeier`` to the same data
+  and use its ``method='lr'``, in words a reader (and the conformance
+  suite, which follows a call it names on the model itself) does not take
+  for the model's own ``fit(...)``.
+
+
+- The shared-frailty coverage study declares
+  ``surpyval/recurrent/shared_frailty.py`` in its ``MODULES``, so the
+  release run re-runs it when that file alone changes (#1754).
 - A renewal model's likelihood (``GeneralizedRenewal``, ``ARA``) is nan
   where a virtual age passes the largest double (a Kijima-II ``q`` of
   ``exp(150)`` does in five failures), as its gradient already was. It
