@@ -59,9 +59,11 @@ DEFAULT_TOL = 1e-8
 MAX_NODES = 2**16
 # The largest cumulative hazard increment a step's generator takes (a
 # larger one, an infinite one included, is held at it). It only keeps
-# the matrix exponential finite: scipy's scaling and squaring (Al-Mohy &
-# Higham 2009) is exact to rounding for increments to 1e38 against
-# mpmath at 80 digits, and nan from 1e40 (numpy 2.5.3, scipy 1.18.1), so
+# the increments' part of the matrix exponential's argument finite (the
+# Magnus term is not capped): scipy's scaling and squaring (Al-Mohy &
+# Higham 2009) is accurate to rounding in norm for increments to 1e38
+# against mpmath at 80 digits, and nan from 1e40 (numpy 2.5.3, scipy
+# 1.18.1), so
 # 1e30 leaves eight decades of margin. A cap must not be small: holding
 # a rate's increment at it changes the chances of the paths through its
 # state (about rate / increment), not only of staying, and the old cap

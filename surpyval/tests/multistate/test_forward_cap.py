@@ -81,8 +81,10 @@ def test_a_stiff_rate_on_a_grid_planned_elsewhere_is_exact(stiff, factor):
     """On the grid planned at the fit's rates, the likelihood with ill ->
     dead at up to 1000 times its rate is mpmath's (it was 33.32 at 100
     times and 10.96 at 1000 times, the increment held at 700), and the
-    grid planned at the stiff rate is the same grid: with constant
-    hazards one step is exact, and there is nothing to refine."""
+    grid planned at the stiff rate is the same grid: these hazards are
+    constant, so one step is exact and there is nothing to refine (with
+    hazards that change, the refinement still adds nodes where the
+    Magnus step needs them)."""
     lik, at = stiff
     stiffer = list(at)
     stiffer[2] = at[2].with_params([RATES[2] * factor])
