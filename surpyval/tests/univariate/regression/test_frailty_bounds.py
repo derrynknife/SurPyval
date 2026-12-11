@@ -1,0 +1,212 @@
+"""The likelihood-ratio bound on a Cox frailty's theta and the cluster
+and case bootstraps of the frailty, mixed-effects and proportional odds
+models (#1633), checked against their definitions.
+
+- The likelihood-ratio interval on theta is ``{theta : D(theta) <=
+  chi2_1(1 - alpha)}``, ``D`` the profile deviance of the integrated
+  likelihood (Therneau & Grambsch 2000, section 9.6). Each end is checked
+  by refitting with ``theta`` fixed there: an independent fit of the
+  profile, whose deviance must be the critical value.
+- At the edge, the interval inverts the test of ``theta = 0`` against the
+  even mixture of 0 and chi2_1 (Self & Liang 1987). As ``D`` is continuous
+  at 0 the lower end is 0 where ``D(0) <= chi2_1(0.95) = 3.841`` (0 itself
+  in the set where ``D(0) <= chi2_1(0.90) = 2.706``): three data sets put
+  ``D(0)`` below 2.706, between 2.706 and 3.841, and above 3.841.
+- The cluster bootstrap's refits are the model refitted to the clusters
+  drawn, a cluster drawn twice being two (Davison & Hinkley 1997, section
+  3.8): checked against fits of the resampled rows through the public
+  ``fit``.
+"""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy.stats import chi2
+
+import surpyval as sp
+from surpyval._bootstrap import Resampling, percentile_interval
+from surpyval.datasets import load_kidney
+from surpyval.univariate.regression.frailty._frailty_bounds import (
+    cluster_rows,
+)
+from surpyval.utils.rng import as_generator
+
+CRIT = chi2.ppf(0.95, 1)
+
+
+def _clustered(seed):
+    rng = np.random.default_rng(seed)
+    g = np.repeat(np.arange(25), 4)
+    u = rng.gamma(1 / 0.3, 0.3, 25)[g]
+    z = rng.binomial(1, 0.5, 100)
+    t = rng.exponential(1 / (u * np.exp(0.5 * z)))
+    return np.minimum(t, 2.0), z[:, None], (t > 2.0).astype(int), g
+
+
+def _deviance(model, x, Z, c, g, theta):
+    """The profile deviance at ``theta``, by a fit with it fixed."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fixed = sp.CoxFrailty.fit(x, Z=Z, c=c, groups=g, theta=theta)
+    return 2.0 * (model.log_likelihood - fixed.log_likelihood)
+
+
+@pytest.mark.parametrize("seed, band", [(3, 0), (1, 1), (0, 2)])
+def test_theta_lr_ends_are_on_the_critical_value(seed, band):
+    x, Z, c, g = _clustered(seed)
+    model = sp.CoxFrailty.fit(x, Z=Z, c=c, groups=g)
+    d0 = 2.0 * (model.log_likelihood - model.log_likelihood_no_frailty)
+    edges = (chi2.ppf(0.90, 1), CRIT)
+    assert band == int(np.searchsorted(edges, d0))
+    lo, hi = model.param_cb("theta", method="lr")
+    assert hi > model.theta
+    assert _deviance(model, x, Z, c, g, hi) == pytest.approx(CRIT, abs=1e-4)
+    if band < 2:
+        # D(0) <= 3.841: the interior next to 0 is in the set, and the
+        # lower end is 0 (0 itself in it only for D(0) <= 2.706)
+        assert lo == 0.0
+    else:
+        assert 0 < lo < model.theta
+        dev = _deviance(model, x, Z, c, g, lo)
+        assert dev == pytest.approx(CRIT, abs=1e-4)
+    # one connected set: the deviance falls from the lower end to the
+    # estimate and rises from it to the upper end
+    grid = np.linspace(lo, hi, 7)
+    devs = [_deviance(model, x, Z, c, g, t) if t > 0 else d0 for t in grid]
+    assert max(devs) <= CRIT + 1e-4
+
+
+def test_lognormal_theta_lr_is_the_mixed_models_variance_bound():
+    # The log-normal Cox frailty is the random-intercept mixed-effects Cox
+    # model: the likelihood-ratio bound on its theta (profile_bounds) and
+    # the mixed model's variance_cb (its own root finding on the same
+    # integrated likelihood) are two searches for one interval.
+    df = load_kidney()
+    Z = np.column_stack([df["age"], df["sex"] == 2])
+    args = (df["time"],)
+    kw = dict(Z=Z, c=1 - df["status"], groups=df["id"])
+    frailty = sp.CoxFrailty.fit(*args, family="lognormal", **kw)
+    mixed = sp.CoxMixedEffects.fit(*args, **kw)
+    table = mixed.variance_cb()
+    np.testing.assert_allclose(
+        frailty.param_cb("theta", method="lr"),
+        table[["lower", "upper"]].to_numpy()[0],
+        rtol=1e-4,
+    )
+
+
+def test_a_cluster_drawn_twice_is_two_clusters():
+    rows, labels = cluster_rows(np.array([0, 0, 1, 2]), np.array([2, 0, 2]))
+    assert rows.tolist() == [3, 0, 1, 3]
+    assert labels.tolist() == [0, 1, 1, 2]
+
+
+def test_cluster_bootstrap_refits_are_the_public_fits():
+    x, Z, c, g = _clustered(3)
+    model = sp.WeibullFrailty.fit(x, Z=Z, c=c, groups=g)
+    inv = np.unique(g, return_inverse=True)[1]
+    rs = Resampling(np.ones(x.size), lambda r: r, units=inv)
+    rng = as_generator(2)
+    coefs = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for _ in range(15):
+            drawn = rs.draw(rng).drawn
+            members = [np.flatnonzero(inv == k) for k in drawn]
+            rows = np.concatenate(members)
+            groups = np.concatenate(
+                [np.full(m.size, j) for j, m in enumerate(members)]
+            )
+            refit = sp.WeibullFrailty.fit(
+                x[rows], Z=Z[rows], c=c[rows], groups=groups
+            )
+            coefs.append(refit.beta[0])
+        ours = model.param_cb(
+            "coef_0", method="bootstrap", n_boot=15, random_state=2
+        )
+    # the fit's rows are sorted, so its clusters are drawn in the same
+    # order as here: the same resamples, refitted
+    np.testing.assert_allclose(
+        ours,
+        percentile_interval(np.array(coefs)[:, None], 0.05)[0],
+        rtol=1e-5,
+    )
+
+
+def test_the_cox_frailty_and_mixed_model_bootstraps_agree():
+    # One model (a log-normal random intercept), two fits: the same
+    # clusters drawn give the same refits.
+    df = load_kidney()
+    Z = np.column_stack([df["age"], df["sex"] == 2])
+    kw = dict(Z=Z, c=1 - df["status"], groups=df["id"])
+    frailty = sp.CoxFrailty.fit(df["time"], family="lognormal", **kw)
+    mixed = sp.CoxMixedEffects.fit(df["time"], **kw)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        np.testing.assert_allclose(
+            frailty.param_cb(
+                "coef_1", method="bootstrap", n_boot=20, random_state=1
+            ),
+            mixed.param_cb(
+                "coef_1", method="bootstrap", n_boot=20, random_state=1
+            ),
+            rtol=1e-4,
+        )
+
+
+def test_proportional_odds_case_bootstrap_refits_are_the_public_fits():
+    from surpyval import ProportionalOdds
+
+    rng = np.random.default_rng(5)
+    Z = rng.binomial(1, 0.5, (60, 1))
+    x = rng.exponential(5, 60) * np.exp(-0.5 * Z[:, 0])
+    c = (x > 8).astype(int)
+    x = np.minimum(x, 8)
+    model = ProportionalOdds.fit(x, Z, c=c)
+    data = model._fit_data
+    rs = Resampling(data["n"], lambda r: r)
+    rng = as_generator(4)
+    coefs = []
+    for _ in range(20):
+        counts = rs.draw(rng).counts
+        keep = counts > 0
+        refit = ProportionalOdds.fit(
+            data["x"][keep],
+            data["Z"][keep],
+            c=data["c"][keep],
+            n=counts[keep],
+        )
+        coefs.append(refit.params[0])
+    np.testing.assert_allclose(
+        model.param_cb(
+            "coef_0", method="bootstrap", n_boot=20, random_state=4
+        ),
+        percentile_interval(np.array(coefs)[:, None], 0.05)[0],
+    )
+
+
+def test_refusals_say_why_and_what_to_do():
+    x, Z, c, g = _clustered(3)
+    model = sp.CoxFrailty.fit(x, Z=Z, c=c, groups=g)
+    with pytest.raises(ValueError, match="bounds theta.*bootstrap"):
+        model.param_cb("coef_0", method="lr")
+    restored = type(model).from_dict(model.to_dict())
+    with pytest.raises(ValueError, match="need the data"):
+        restored.param_cb("theta", method="lr")
+    with pytest.raises(ValueError, match="need the data"):
+        restored.param_cb("coef_0", method="bootstrap")
+    mixed = sp.CoxMixedEffects.fit(x, Z=Z, c=c, groups=g)
+    with pytest.raises(ValueError, match="variance_cb"):
+        mixed.param_cb("coef_0", method="lr")
+    crossed = sp.CoxMixedEffects.fit(
+        x,
+        Z=Z,
+        c=c,
+        random_effects=[
+            sp.RandomEffect(g, name="a"),
+            sp.RandomEffect(np.arange(100) % 7, name="b"),
+        ],
+    )
+    with pytest.raises(ValueError, match="crossed.*McCullagh"):
+        crossed.param_cb("coef_0", method="bootstrap")

@@ -418,6 +418,20 @@ def laplace_cox_frailty(
     model.n_obs_weighted = float(w.sum())
     model.n_groups = n_groups
     model._data_summary = data_summary(c, w, x=x)
-    model._fit_data = {"x": x, "c": c, "n": w, "Z": Zfull}
+    model._fit_data = {
+        "x": x,
+        "c": c,
+        "n": w,
+        "Z": Zfull,
+        # the groups and the fit's options, for the cluster bootstrap
+        "inv": inv,
+        "theta": theta,
+    }
+    # The negative marginal log-likelihood at a theta, beta and the
+    # frailties profiled out (EM), for the likelihood-ratio bound on theta
+    # (not saved, nor pickled)
+    model._theta_profile = lambda t: (
+        em.profile(np.log(t)) if t > 0 else -no_frailty
+    )
     model.maximum = maximum
     return model

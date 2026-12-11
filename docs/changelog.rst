@@ -5,6 +5,20 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``param_cb(method="bootstrap")`` and ``method="bca"`` on the frailty
+  models (``WeibullFrailty`` and the others), ``CoxFrailty`` and
+  ``CoxMixedEffects`` (the cluster bootstrap: the groups drawn with
+  replacement, each with all its rows, a group drawn twice being two
+  groups; crossed random-effects terms are refused), and on
+  ``ProportionalOdds`` (the case bootstrap), with ``n_boot`` and
+  ``random_state``. ``CoxFrailty.param_cb("theta", method="lr")`` is the
+  profile-likelihood interval of the frailty variance (its integrated
+  likelihood, the coefficients and frailties maximised at each value),
+  through ``profile_bounds``; on a coefficient it is refused, naming the
+  bootstrap. ``CoxMixedEffects.param_cb`` refuses ``method="lr"`` through
+  ``check_bound_method``, saying why and naming ``variance_cb()`` and the
+  bootstrap. The docstrings of every variance's likelihood-ratio interval
+  say how it treats ``theta = 0`` (Self and Liang, 1987) (#1633).
 - The missing bound kinds of the parametric models (#1632).
   ``cs_cb`` and ``mean_cb`` of a parametric distribution take
   ``method="bootstrap"`` and ``"bca"``: the case bootstrap's percentile

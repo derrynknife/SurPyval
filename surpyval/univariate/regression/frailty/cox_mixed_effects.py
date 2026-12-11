@@ -70,6 +70,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     no_covariance_error,
 )
@@ -810,6 +811,48 @@ def _psi_of_variance(terms: "list[TermDesign]", variance: Any) -> np.ndarray:
     return np.asarray(out, dtype=float)
 
 
+def _cluster_of(terms: "list[TermDesign]") -> "np.ndarray | None":
+    """Each row's cluster for the cluster bootstrap: the groups of the
+    term with the fewest, where every other term's groups are nested in
+    them (each within one cluster); ``None`` where the terms are crossed,
+    with no unit that holds every row of every group."""
+    coarse = min(terms, key=lambda t: t.G)
+    for t in terms:
+        for g in range(t.G):
+            if np.unique(coarse.inv[t.inv == g]).size > 1:
+                return None
+    return coarse.inv
+
+
+def _resampled(data: _Data, rows: np.ndarray, labels: np.ndarray) -> _Data:
+    """The data of the rows ``rows`` (a cluster bootstrap resample, each
+    row's cluster draw ``labels``): every term's groups taken apart by the
+    draw, so a cluster drawn twice is two clusters with effects of their
+    own."""
+    out = _Data()
+    out.x, out.c, out.w = data.x[rows], data.c[rows], data.w[rows]
+    out.tl, out.Z = data.tl[rows], data.Z[rows]
+    out.truncated, out.names = data.truncated, data.names
+    out.strata_labels = data.strata_labels
+    out.strata = None if data.strata is None else data.strata[rows]
+    out.terms = []
+    for t in data.terms:
+        new, inv = np.unique(labels * t.G + t.inv[rows], return_inverse=True)
+        out.terms.append(
+            TermDesign(
+                t.name,
+                np.array([f"{k // t.G}:{t.labels[k % t.G]}" for k in new]),
+                inv,
+                t.V[rows],
+                t.effects,
+                t.correlated,
+                t.slope_columns,
+                t.intercept,
+            )
+        )
+    return out
+
+
 def _fit(
     data: _Data, tie_method: str, variance: Any, center: bool
 ) -> "CoxMixedEffectsModel":
@@ -965,6 +1008,9 @@ def _fit(
     model._psi = psi
     model._engine = engine
     model._beta0 = beta0
+    # The checked data and the fit's options, for the cluster bootstrap
+    model._prep = data
+    model._options = (tie_method, variance, center)
     return model
 
 
@@ -1107,12 +1153,18 @@ class CoxMixedEffectsModel(
         self._psi: "np.ndarray | None" = None
         self._engine: "MixedCoxEngine | None" = None
         self._beta0: "np.ndarray | None" = None
+        # The checked data and the fit's options (tie_method, variance,
+        # center), for the cluster bootstrap
+        self._prep: "_Data | None" = None
+        self._options: tuple = ()
 
     def __getstate__(self) -> dict:
         # The engine holds closures over the data: a pickled model keeps
         # the fit, and refits for the variance bounds.
         state = self.__dict__.copy()
         state["_engine"] = None
+        state.pop("_refit_bounds", None)
+        state.pop("_lr_search", None)
         return state
 
     # -- the likelihood ------------------------------------------------------
@@ -1168,19 +1220,38 @@ class CoxMixedEffectsModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: "str | None" = None,
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> np.ndarray:
-        """The Wald bound on a fixed coefficient, by name. ``method`` is
-        ``'wald'`` (or ``None``); likelihood-ratio and bootstrap bounds on
-        the coefficients are not available (refused), and the variance
-        components' bounds are :meth:`variance_cb`."""
+        """The bound on a fixed coefficient, by name; the variance
+        components' profile-likelihood bounds are :meth:`variance_cb`.
+
+        ``method="wald"`` (or ``None``, the default) is from the
+        coefficients' covariance. ``method="bootstrap"`` and ``"bca"`` are
+        the percentile and BCa intervals of the cluster bootstrap: the
+        clusters (the groups of the coarsest term, every other term's
+        groups nested in them) drawn with replacement, each with all its
+        rows, a cluster drawn twice being two clusters with random effects
+        of their own, and the model refitted to each (``n_boot`` refits,
+        seeded by ``random_state``; Davison and Hinkley 1997, section
+        3.8; Field and Welsh 2007). Crossed terms have no such unit, and
+        are refused.
+        """
         check_alpha_ci(alpha_ci)
-        if method is not None and str(method).lower() != "wald":
-            raise ValueError(
-                "The mixed-effects Cox model's param_cb gives Wald bounds "
-                "on the fixed coefficients only (method='wald', or None); "
-                "method={!r} is not available. The variance components' "
-                "profile-likelihood bounds are variance_cb().".format(method)
-            )
+        method = check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("wald", "bootstrap", "bca"),
+            lr=(
+                "the integrated likelihood (Ripatti and Palmgren 2000) is "
+                "maximised over the coefficients inside each value of the "
+                "variances, and a coefficient's own profile is not built",
+                "method='bootstrap' (or 'bca'), or the default Wald bound; "
+                "the variance components' profile-likelihood bounds are "
+                "variance_cb()",
+            ),
+        )
         if name not in self.parameter_names:
             raise ValueError(
                 "Unknown parameter {!r}; expected one of {}. The variance "
@@ -1190,12 +1261,73 @@ class CoxMixedEffectsModel(
             )
         check_option("bound", bound, BOUNDS)
         idx = self.parameter_names.index(name)
+        if method != "wald":
+            return self._bootstrap_param_cb(
+                idx, method, alpha_ci, bound, n_boot, random_state
+            )
         est = float(self.beta[idx])
         se = float(np.sqrt(self.covariance()[idx, idx]))
         if bound == "two-sided":
             return est + np.array([-1.0, 1.0]) * _z(1 - alpha_ci / 2) * se
         q = _z(1 - alpha_ci)
         return np.array([est - q * se if bound == "lower" else est + q * se])
+
+    def _param_vector(self) -> np.ndarray:
+        return np.asarray(self.beta, dtype=float)
+
+    def _bootstrap_param_cb(
+        self,
+        idx: int,
+        kind: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> np.ndarray:
+        """``param_cb(method=kind)``: the cluster bootstrap's interval of
+        the refitted coefficient ``idx``."""
+        from . import _frailty_bounds
+
+        data = self.__dict__.get("_prep")
+        if data is None:
+            raise ValueError(
+                "Bootstrap bounds need the data the model was fitted to, "
+                "which a model restored with from_dict does not keep: refit "
+                "it with CoxMixedEffects.fit, or use method='wald'."
+            )
+        if self.maximum == "no finite maximum":
+            raise ValueError(
+                "Bootstrap bounds need a finite maximum of the likelihood, "
+                "and this fit has none (as it warned): act on the fit's "
+                "warning and refit."
+            )
+        clusters = _cluster_of(data.terms)
+        if clusters is None:
+            raise ValueError(
+                "The random-effects terms are crossed (a group of one term "
+                "spans clusters of another), so no unit holds every row of "
+                "every group, and the cluster bootstrap is not defined "
+                "(McCullagh 2000, 'Resampling and exchangeable arrays'). Use "
+                "method='wald'."
+            )
+        tie_method, variance, center = self._options
+
+        def refit(rows: np.ndarray, labels: np.ndarray) -> Any:
+            return _fit(
+                _resampled(data, rows, labels), tie_method, variance, center
+            )
+
+        rb = _frailty_bounds.refit_bounds(self, data.w, clusters, refit)
+        return _frailty_bounds.boot_param_cb(
+            self,
+            rb,
+            self.parameter_names[idx],
+            kind,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+        )
 
     def summary(self, alpha_ci: float = 0.05) -> pd.DataFrame:
         """The fixed coefficients' table, as ``CoxPH``'s :meth:`summary`:
@@ -1351,6 +1483,12 @@ class CoxMixedEffectsModel(
         log-likelihood, maximised over every other variance parameter,
         falls ``chi2_1(1 - alpha_ci) / 2`` below its maximum. A variance
         whose profile at 0 is within that distance has a lower bound of 0.
+        The interval inverts the likelihood-ratio test: a variance inside
+        the space against ``chi2_1``, a variance of 0 against the even
+        mixture of a point mass at 0 and ``chi2_1`` (Self & Liang 1987);
+        the profile being continuous at 0, the lower end is 0 where the
+        deviance at 0 is at most ``chi2_1(1 - alpha_ci)``, and 0 itself is
+        in the set where it is at most ``chi2_1(1 - 2 alpha_ci)``.
         Indexed as :meth:`variance_components`, with the columns
         ``estimate``, ``lower`` and ``upper``.
 
@@ -2007,6 +2145,18 @@ def lognormal_cox_frailty(
     model.n_obs_weighted = float(w.sum())
     model.n_groups = n_groups
     model._data_summary = data_summary(c, w, x=x)
-    model._fit_data = {"x": x, "c": c, "n": w, "Z": Zfull}
+    model._fit_data = {
+        "x": x,
+        "c": c,
+        "n": w,
+        "Z": Zfull,
+        # the groups and the fit's options, for the cluster bootstrap
+        "inv": inv,
+        "theta": theta,
+    }
+    # The negative integrated log-likelihood at a theta, beta profiled out
+    # (Laplace), for the likelihood-ratio bound on theta (not saved, nor
+    # pickled)
+    model._theta_profile = lambda t: -engine.ilik(np.array([np.sqrt(t)]))
     model.maximum = maximum
     return model
