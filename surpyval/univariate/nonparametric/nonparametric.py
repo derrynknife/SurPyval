@@ -436,7 +436,10 @@ class NonParametric(
             use = "method='wald' (the default)"
             if self.model != "Turnbull":
                 # (right-censored data, which a Kaplan-Meier fit takes)
-                use += f", or KaplanMeier.fit(...).{name}(method='lr')"
+                use += (
+                    ", or fit a KaplanMeier to the same data and use its "
+                    f"{name}(method='lr')"
+                )
             return (
                 "the empirical likelihood of a mean here is of the masses "
                 "of a distribution of right-censored data, whose maximum is "
