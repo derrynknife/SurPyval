@@ -168,7 +168,8 @@ PROPERTIES: dict[str, str] = {
     ),
     "cb_band_sides": (
         "a one-sided simultaneous band at alpha lies inside the two-sided "
-        "band at alpha and outside or on the two-sided band at 2 alpha"
+        "band at alpha and, for a band from a symmetric limit, outside or "
+        "on the two-sided band at 2 alpha"
     ),
     "cb_nested": "a smaller alpha_ci gives a wider interval around the other",
     "cb_centre": "as alpha_ci -> 1 the interval closes onto the estimate",
@@ -1843,6 +1844,11 @@ class Bound:
     # supremum's critical value, so it is not an end of the two-sided
     # band at twice the level.
     simultaneous: bool = False
+    # A simultaneous band whose critical values are those of a symmetric
+    # limit (the Brownian bridge), so the one-sided band at alpha also lies
+    # outside the two-sided band at 2 alpha; a bootstrap band's resampled
+    # law need not be symmetric, and that half is not checked for it.
+    symmetric: bool = True
     # The level argument, which takes alpha (the tail probability).
     level: str = "alpha_ci"
     # A transformed Wald (delta-method) bound, which closes onto the

@@ -571,6 +571,7 @@ to resampled data. Here is a simulated sample of 60 items with random right cens
     t = [5, 10, 15]
     print('pointwise:\n', km.cb(t).round(3))
     print('Hall-Wellner band:\n', km.band(t).round(3))
+    print('bootstrap band:\n', km.band(t, method='bootstrap', random_state=1).round(3))
     print('bootstrap:\n', km.bootstrap_cb(t, n_boot=200, random_state=1).round(3))
 
 The band is wider than the pointwise bounds, as it must be, and the bootstrap interval is close
@@ -592,7 +593,9 @@ or ``'upper'`` gives a one-sided band, with the one-sided supremum's critical va
 narrower than that side of the two-sided band), and ``on='ff'`` or ``on='Hf'`` the band of the
 failure probability or of the cumulative hazard (the survival band mapped through the function;
 ``on='Hf'`` takes the ``'arcsine'`` and ``'log-log'`` scales, Bie, Borgan and Liestøl's bands of
-the cumulative hazard). ``bootstrap_cb()`` takes ``n_boot`` (200 resamples), ``random_state``, ``alpha_ci`` and a
+the cumulative hazard). ``method='bootstrap'`` is the Hall-Wellner band with a bootstrap critical
+value (Akritas, 1986): ``n_boot`` resamples (1000 by default) and ``random_state``, the rest as
+above; for the equal-precision shape use ``method='nair'``, as the bootstrap is not offered with it. ``bootstrap_cb()`` takes ``n_boot`` (200 resamples), ``random_state``, ``alpha_ci`` and a
 one-sided ``bound``; it always bounds the survival function and, like ``cb()``, is ``nan``
 outside the range of the data unless the model has a support (``set_support``).
 

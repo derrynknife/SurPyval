@@ -18,8 +18,20 @@ v0.33 (unreleased)
   Borgan and Liestøl's, 1987; 'plain' on 'Hf' is refused, naming them);
   and ``method='equal-precision'``, another name for ``'nair'``. The
   docs cite Klein and Moeschberger's Table C.3 for the equal precision
-  band's default range. The bootstrap band waits for the bootstrap
-  engine (#1640).
+  band's default range. ``method='bootstrap'`` is the Hall-Wellner band
+  with its critical value from the case bootstrap (Akritas, 1986): the
+  1 - ``alpha_ci`` quantile over ``n_boot`` refits (1000 by default, with
+  ``random_state``; the computed bands refuse both, rather than ignore
+  them) of the supremum of the refit's distance from the
+  estimate in the band's weight, used on every ``bound_type`` (#1640). A
+  Turnbull estimate refuses it (with interval- or left-censored rows the
+  plain bootstrap of the NPMLE is not consistent), naming ``cb``. In the
+  calibration study (Weibull, 30% censored, 500 samples) it covered below
+  nominal in every cell: at n = 30, 0.836 / 0.912 two-sided and 0.786 /
+  0.872 lower at 90% / 95% (three cells outside the tolerance, a recorded
+  shortfall of the method); at n = 100, 0.864 / 0.932 and 0.848 / 0.908.
+  On the same design the default Brownian-bridge Hall-Wellner band
+  covered 0.952 two-sided and 0.962 lower at 95%, n = 100.
 - ``method="exact"`` where the data give a pivot with a known law
   (#1639, part 1). The ``Exponential``, the ``Rayleigh`` and a
   ``Weibull`` fitted with its shape fixed (``fixed={"beta": b}``), on

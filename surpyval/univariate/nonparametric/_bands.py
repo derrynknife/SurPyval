@@ -23,6 +23,7 @@ from surpyval._bootstrap import (
     Resampling,
     bootstrap_draws,
     check_n_boot,
+    percentile_interval,
 )
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.rng import as_generator
@@ -49,6 +50,14 @@ _EP_RANGE = (0.1, 0.9)
 
 # The functions a band is on ('R' and 'F' the aliases of 'sf' and 'ff').
 _BAND_ON = ("sf", "ff", "Hf", "R", "F")
+
+
+def _step_value(fit: tuple, x: npt.NDArray) -> npt.NDArray:
+    """A refit's survival ``(x_b, R_b)``, a step function, at ``x``: 1
+    before its first time."""
+    x_b, R_b = fit
+    idx = np.searchsorted(x_b, x, side="right") - 1
+    return np.where(idx < 0, 1.0, R_b[np.clip(idx, 0, len(x_b) - 1)])
 
 
 # Keyed on exactly what the value depends on, so a model's repeated
@@ -423,6 +432,108 @@ class BandsMixin:
             method: str = "cb",
         ) -> npt.NDArray: ...
 
+    def _check_resamplable(self) -> None:
+        """A ``ValueError`` unless the model holds the data it was fitted
+        with, which a bootstrap resamples."""
+        if getattr(self, "data", None) is None or "x" not in self.data:
+            raise ValueError(
+                "Bootstrap requires the data the model was fitted "
+                + "with. Models created with 'from_xrd' or "
+                + "'fit_from_ecdf' cannot be bootstrapped, and a model "
+                + "restored with 'from_dict' needs the data saved with "
+                + "it: to_dict(with_data=True)."
+            )
+
+    def _case_resampling(self, weighted: bool) -> Resampling:
+        """The case bootstrap of this estimate (:mod:`surpyval._bootstrap`):
+        the units drawn with replacement and the estimate refitted, each
+        refit the times and survival ``(x, R)`` of its steps."""
+        # Imported here as the package imports this module on init.
+        from surpyval.univariate import nonparametric as nonp
+        from surpyval.utils import xcnt_to_xrd
+
+        x_data = self.data["x"]
+        c_data = self.data["c"]
+        n_data = self.data["n"]
+        t_data = self.data["t"]
+
+        # Refit each resample exactly as the original was fitted. Models
+        # saved before ``tol``/``max_iter`` were recorded fall back to the
+        # ``fit()`` defaults.
+        tb_kwargs: dict[str, Any] = {}
+        if self.model == "Turnbull":
+            tb_kwargs["estimator"] = self.data["estimator"]
+            tb_kwargs["tol"] = self.data.get("tol", 1e-10)
+            tb_kwargs["max_iter"] = self.data.get("max_iter", 1000)
+            tb_kwargs["algorithm"] = self.data.get("algorithm", "EM")
+
+        if weighted:
+            # The weighted case bootstrap: the units (a row with n = k is
+            # k units) drawn i.i.d. with replacement by position, each
+            # with its weight, so a seed gives the same resamples, and the
+            # same bounds, at any scale of the weights.
+            w_data = np.asarray(self.data["w"], dtype=float)
+
+        def refit(resample: Resample) -> tuple:
+            n_b = resample.counts
+            keep = n_b > 0
+            if self.model == "Turnbull":
+                kwargs = dict(tb_kwargs)
+                if weighted:
+                    kwargs["w"] = w_data[keep]
+                fitted = nonp._turnbull(
+                    x_data[keep],
+                    c_data[keep],
+                    n_b[keep],
+                    t_data[keep],
+                    **kwargs,
+                )
+                return fitted["x"], fitted["R"]
+            x_b, r_b, d_b = xcnt_to_xrd(
+                x_data[keep], c_data[keep], n_b[keep], t_data[keep]
+            )
+            return x_b, nonp._FIT_FUNCS[self.model](r_b, d_b)
+
+        return Resampling(n_data, refit, multinomial=not weighted)
+
+    def _bootstrap_band_critical_value(
+        self,
+        valid: npt.NDArray,
+        w: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> float:
+        """The bootstrap critical value of the Hall-Wellner band (Akritas,
+        1986): the ``1 - alpha_ci`` quantile, over the case bootstrap's
+        refits, of the supremum over the band's steps (``valid``) of
+        ``D = (S* - S) / (S w)``, ``|D|`` for the two-sided band, ``D``
+        for the lower one and ``-D`` for the upper.
+
+        The resample's times are among the data's, so its estimate is
+        constant on each of the estimate's steps, and the supremum is the
+        largest value at the steps' starts."""
+        at = self.x[valid]
+        S = self.R[valid]
+        scale = w[valid] * S
+
+        def sups(fit: tuple) -> tuple:
+            D = (_step_value(fit, at) - S) / scale
+            return np.max(np.abs(D)), np.max(D), np.max(-D)
+
+        fits = bootstrap_draws(
+            self._case_resampling(False), sups, n_boot, random_state
+        )
+        fits.warn(
+            likelihood=False,
+            advice="treat the band as rough",
+            what="band's ends",
+        )
+        side = ("two-sided", "lower", "upper").index(bound)
+        draws = fits.values.reshape(-1, 3)[:, side]
+        return float(percentile_interval(draws, alpha_ci, "upper"))
+
     def _bootstrap_lr_reason(self) -> str:
         """Why ``bootstrap_cb`` refuses ``method='lr'``: it is the
         bootstrap, and the likelihood-ratio bound, where there is one, is
@@ -521,6 +632,8 @@ class BandsMixin:
         x_range: tuple[float, float] | None = None,
         on: str = "sf",
         bound: str = "two-sided",
+        n_boot: int | None = None,
+        random_state: Any = None,
     ) -> npt.NDArray:
         r"""
         Simultaneous confidence band of the survival function, or of the
@@ -567,6 +680,28 @@ class BandsMixin:
         rather than read from a table or simulated, so they are accurate
         for any range and results are reproducible.
 
+        ``method='bootstrap'`` is the Hall-Wellner band with its critical
+        value from the bootstrap instead (Akritas, 1986): the data are
+        resampled with replacement (``n_boot`` times), the estimate is
+        refitted to each, and the critical value is the 1 - alpha_ci
+        quantile of the resamples' statistic
+        :math:`\sup_t |\hat S^*(t) - \hat S(t)| / (\hat S(t) w(t))` over
+        the band's range, :math:`w = (1 + N\sigma^2)/\sqrt{N}` the
+        Hall-Wellner weight (``sup`` of the signed difference for a lower
+        band, of its negative for an upper one). As the Brownian bridge's
+        value is, it is found on the survival scale and used on every
+        ``bound_type``. It takes the sample's own law in place of the
+        bridge's limit, which is meant to help where the limit is poor, as
+        in small samples. In SurPyval's calibration study it covered below
+        nominal, 0.912 two-sided at 95% for n = 30 and 0.932 for n = 100,
+        where the Brownian-bridge band covered 0.952 (see the changelog for
+        every cell). Akritas's theory is for
+        the Kaplan-Meier estimate; the band is offered on Nelson-Aalen and
+        Fleming-Harrington estimates too, which share its limit.
+        The bootstrap is not offered with the equal precision band's
+        shape; for that shape use ``method='nair'`` (or
+        ``'equal-precision'``).
+
         A band covers a range of times :math:`[t_L, t_U]` (``x_range``),
         and is NaN outside it. Its critical value depends on the range
         through :math:`a = N\sigma^2/(1 + N\sigma^2)` at its two ends,
@@ -604,9 +739,12 @@ class BandsMixin:
         x : array like or scalar, optional
             The values at which the band will be evaluated. Defaults to
             the observed values.
-        method : ('hall-wellner', 'nair', 'equal-precision'), str, optional
-            The type of band; 'equal-precision' is another name for
-            'nair'. Defaults to 'hall-wellner'.
+        method : str, optional
+            The type of band: 'hall-wellner', 'nair', 'equal-precision'
+            or 'bootstrap'. 'equal-precision' is another name for
+            'nair', and 'bootstrap' is the Hall-Wellner band with a
+            bootstrap critical value (see above). Defaults to
+            'hall-wellner'.
         bound_type : ('arcsine', 'log-log', 'plain'), str, optional
             The scale the band is applied on: 'arcsine' the
             arcsine-square-root of the survival function, 'log-log' its
@@ -630,6 +768,13 @@ class BandsMixin:
         bound : ('two-sided', 'lower', 'upper'), str, optional
             The two-sided band, or a one-sided band. Defaults to
             'two-sided'.
+        n_boot : int, optional
+            With ``method='bootstrap'``, the number of resamples, at least
+            2. Defaults to 1000. The other methods refuse it.
+        random_state : int or numpy.random.Generator, optional
+            With ``method='bootstrap'``, the seed or generator of the
+            resampling. ``None`` (the default) seeds from numpy's global
+            RNG. The other methods refuse it (they use no random numbers).
 
         Returns
         -------
@@ -692,6 +837,10 @@ class BandsMixin:
         Klein, J. P. and Moeschberger, M. L. (2003), "Survival
         Analysis", 2nd ed., Section 4.4 and Tables C.3 and C.4.
 
+        Akritas, M. G. (1986), "Bootstrapping the Kaplan-Meier
+        estimator", Journal of the American Statistical Association 81,
+        1032-1038.
+
         Slepian, D. (1962), "The one-sided barrier problem for Gaussian
         noise", Bell System Technical Journal 41, 463-501.
         """
@@ -712,7 +861,7 @@ class BandsMixin:
             self,
             "band",
             method,
-            ("hall-wellner", "nair", "equal-precision"),
+            ("hall-wellner", "nair", "equal-precision", "bootstrap"),
             wald=(
                 _band + "method is the kind of band ('hall-wellner' or "
                 "'nair'), each a normal-approximation band",
@@ -721,10 +870,31 @@ class BandsMixin:
             ),
             lr=_band + "empirical-likelihood band (Hollander, McKeague and "
             "Yang 1997) is not built",
-            bootstrap=_band + "bootstrap is not built",
         )
         if method == "equal-precision":
             method = "nair"
+        if method != "bootstrap" and (
+            n_boot is not None or random_state is not None
+        ):
+            raise ValueError(
+                "'n_boot' and 'random_state' are used only by "
+                "method='bootstrap'; the {!r} band's critical value is "
+                "computed, with no random numbers. Leave them out, or use "
+                "method='bootstrap'.".format(method)
+            )
+        if method == "bootstrap":
+            if self.model == "Turnbull":
+                raise ValueError(
+                    "method='bootstrap' is not offered for a Turnbull "
+                    "estimate: the bootstrap band's theory (Akritas, 1986) "
+                    "is for right-censored data. With interval- or "
+                    "left-censored rows the NPMLE converges at n^(1/3) to "
+                    "a non-Gaussian limit, where the plain bootstrap is "
+                    "not consistent (Groeneboom and Wellner, 1992; "
+                    "Kosorok, 2008). Use cb(x), its pointwise bounds."
+                )
+            n_boot = check_n_boot(1000 if n_boot is None else n_boot)
+            self._check_resamplable()
         bound_type = self._scale_name("band", bound_type)
         check_option("bound_type", bound_type, ("arcsine", "log-log", "plain"))
         check_option(
@@ -795,13 +965,32 @@ class BandsMixin:
             a_l = a[valid].min()
             a_u = a[valid].max()
 
-            crit = self._band_critical_value(
-                a_l,
-                a_u,
-                alpha_ci,
-                standardized=(method == "nair"),
-                two_sided=(bound == "two-sided"),
-            )
+            if method == "bootstrap":
+                # A one-sided band on ff or Hf is the other side's band on
+                # sf, mapped (below): its value is that side's, as the
+                # bootstrap law, unlike the bridge's, need not be
+                # symmetric.
+                sf_bound = bound
+                if on in ("ff", "F", "Hf"):
+                    sf_bound = {"lower": "upper", "upper": "lower"}.get(
+                        bound, bound
+                    )
+                crit = self._bootstrap_band_critical_value(
+                    valid,
+                    (1 + N * sigma2) / np.sqrt(N),
+                    alpha_ci,
+                    sf_bound,
+                    n_boot,
+                    random_state,
+                )
+            else:
+                crit = self._band_critical_value(
+                    a_l,
+                    a_u,
+                    alpha_ci,
+                    standardized=(method == "nair"),
+                    two_sided=(bound == "two-sided"),
+                )
 
             if method == "nair":
                 half_width = crit * np.sqrt(sigma2)
@@ -991,14 +1180,7 @@ class BandsMixin:
                 "weighted estimate.",
             )
         check_alpha_ci(alpha_ci)
-        if getattr(self, "data", None) is None or "x" not in self.data:
-            raise ValueError(
-                "Bootstrap requires the data the model was fitted "
-                + "with. Models created with 'from_xrd' or "
-                + "'fit_from_ecdf' cannot be bootstrapped, and a model "
-                + "restored with 'from_dict' needs the data saved with "
-                + "it: to_dict(with_data=True)."
-            )
+        self._check_resamplable()
         # (after the checks of the model's state, so that what a refusal
         # names is there: a weighted Turnbull estimate has no cb)
         wald: str | tuple[str, str] = (
@@ -1020,64 +1202,14 @@ class BandsMixin:
 
         _check_bound(bound)
         n_boot = check_n_boot(n_boot)
-        # Imported here as the package imports this module on init.
-        from surpyval.univariate import nonparametric as nonp
-        from surpyval.utils import xcnt_to_xrd
-
-        x_data = self.data["x"]
-        c_data = self.data["c"]
-        n_data = self.data["n"]
-        t_data = self.data["t"]
-
-        # Refit each resample exactly as the original was fitted. Models
-        # saved before ``tol``/``max_iter`` were recorded fall back to the
-        # ``fit()`` defaults.
-        tb_kwargs: dict[str, Any] = {}
-        if self.model == "Turnbull":
-            tb_kwargs["estimator"] = self.data["estimator"]
-            tb_kwargs["tol"] = self.data.get("tol", 1e-10)
-            tb_kwargs["max_iter"] = self.data.get("max_iter", 1000)
-            tb_kwargs["algorithm"] = self.data.get("algorithm", "EM")
-
+        rs = self._case_resampling(weighted)
         rng = as_generator(random_state)
-        if weighted:
-            # The weighted case bootstrap: the units (a row with n = k is
-            # k units) drawn i.i.d. with replacement by position, each
-            # with its weight, so a seed gives the same resamples, and the
-            # same bounds, at any scale of the weights.
-            w_data = np.asarray(self.data["w"], dtype=float)
-
-        def refit(resample: Resample) -> tuple:
-            n_b = resample.counts
-            keep = n_b > 0
-            if self.model == "Turnbull":
-                kwargs = dict(tb_kwargs)
-                if weighted:
-                    kwargs["w"] = w_data[keep]
-                fitted = nonp._turnbull(
-                    x_data[keep],
-                    c_data[keep],
-                    n_b[keep],
-                    t_data[keep],
-                    **kwargs,
-                )
-                return fitted["x"], fitted["R"]
-            x_b, r_b, d_b = xcnt_to_xrd(
-                x_data[keep], c_data[keep], n_b[keep], t_data[keep]
-            )
-            return x_b, nonp._FIT_FUNCS[self.model](r_b, d_b)
-
-        rs = Resampling(n_data, refit, multinomial=not weighted)
 
         def resampled(x: npt.ArrayLike) -> npt.NDArray:
             x_eval = np.atleast_1d(x).astype(float)
 
             def at_x(fit: tuple) -> npt.NDArray:
-                x_b, R_b = fit
-                idx = np.searchsorted(x_b, x_eval, side="right") - 1
-                return np.where(
-                    idx < 0, 1.0, R_b[np.clip(idx, 0, len(x_b) - 1)]
-                )
+                return _step_value(fit, x_eval)
 
             fits = bootstrap_draws(rs, at_x, n_boot, rng)
             fits.warn(likelihood=False, advice="treat the bounds as rough")

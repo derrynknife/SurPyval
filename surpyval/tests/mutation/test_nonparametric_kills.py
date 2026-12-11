@@ -609,14 +609,18 @@ def test_band_n_is_stored_only_where_the_risk_set_differs():
 
 
 def test_band_does_not_warn_and_its_retired_arguments_are_gone():
-    # No warning by default; n_sims and random_state, unused since the
-    # critical value stopped being simulated, were removed in v0.22.
+    # No warning by default; n_sims, unused since the critical value
+    # stopped being simulated, was removed in v0.22, as random_state was.
+    # random_state (with n_boot) came back for method='bootstrap' (#1640)
+    # alone, and the computed bands refuse it rather than ignore it.
     model = _fit()
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model.band([3, 6])
-    for kw in ({"n_sims": 100}, {"random_state": 1}):
-        with pytest.raises(TypeError, match="unexpected keyword"):
+    with pytest.raises(TypeError, match="unexpected keyword"):
+        model.band([3, 6], n_sims=100)
+    for kw in ({"random_state": 1}, {"n_boot": 100}):
+        with pytest.raises(ValueError, match="method='bootstrap'"):
             model.band([3, 6], **kw)
 
 
