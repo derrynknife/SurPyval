@@ -627,7 +627,8 @@ class InferenceMixin:
           covariate-free shape, a life model's), no source defines the
           limit, and the refit has no value of any parameter: it is left
           out of each parameter's bound and counted in the refits'
-          warning, and past half the refits a bound is refused (#1684).
+          warning, and past half the refits a bound is refused: ``nan``,
+          with a warning (#1752).
           A parameter held at fit time has its value as its interval.
           Both need the data.
 

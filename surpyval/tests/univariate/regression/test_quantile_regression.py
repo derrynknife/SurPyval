@@ -338,3 +338,68 @@ def test_round_trip_keeps_predictions_and_bootstrap():
         model.param_cb(n_boot=5, random_state=1, tau=0.3),
     )
     assert "Portnoy" in repr(restored)
+
+
+def test_a_level_more_than_half_the_refits_do_not_reach_is_refused(
+    monkeypatch,
+):
+    # The engine's past-half rule (#1752), on resamples given, not drawn
+    # (rows of the fit's own data): 4 of 7 draw a censored row in place of
+    # each of the two latest events, so their process ends below 0.64,
+    # which they have no coefficients at, more than half: the bounds at
+    # 0.64 are refused (nan). At 0.6 every refit has them, and the bounds
+    # are the refits' percentiles.
+    from surpyval.tests._helpers import script_resamples
+    from surpyval.utils.linalg import bootstrap_quantile
+    from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+    rng = np.random.default_rng(0)
+    z = rng.normal(size=30)
+    x = np.exp(1 + 0.5 * z + rng.normal(0, 0.5, 30))
+    c = (x > np.quantile(x, 0.7)).astype(int)
+    model = _fit(x, z[:, None], c=c)
+    Y, delta = model._data[:2]
+    events = np.flatnonzero(delta == 1)
+    latest = events[np.argsort(Y[events])[::-1][:2]]
+    short = np.arange(Y.size)
+    short[latest] = np.flatnonzero(delta == 0)[:2]
+    resamples = [short] * 4 + [np.arange(Y.size)] * 3
+
+    script_resamples(monkeypatch, resamples)
+    refits = model._refits(7, 0, 1.0)
+    reach = np.array([fit.taus[-1] for fit in refits])
+    assert np.sum(reach < 0.64 - 1e-9) == 4 and np.all(reach >= 0.6)
+    with pytest.warns(
+        BootstrapRefitWarning,
+        match=r"2 of the 2 values .*Intercept \(4 of 7\), coef_0 \(4 of 7\)"
+        r".*Use a lower level",
+    ):
+        got = model.param_cb(tau=0.64, n_boot=7, random_state=0)
+    assert np.all(np.isnan(got))
+    at = [np.r_[f.intercepts[f.taus.searchsorted(0.6 - 1e-9)]] for f in refits]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        kept = model.param_cb(tau=0.6, n_boot=7, random_state=0)
+    np.testing.assert_allclose(
+        kept[0],
+        [
+            bootstrap_quantile(np.ravel(at), 0.025),
+            bootstrap_quantile(np.ravel(at), 0.975),
+        ],
+    )
+
+
+def test_a_missing_covariate_is_not_a_refused_bound():
+    # A row of Z with a nan is a missing value (Conventions), not a value
+    # the refits lack: its bound is nan with no past-half refusal.
+    rng = np.random.default_rng(0)
+    z = rng.normal(size=30)
+    x = np.exp(1 + 0.5 * z + rng.normal(0, 0.5, 30))
+    model = _fit(x, z[:, None])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got = model.cb(
+            [4.0, 4.0], [[1.0], [np.nan]], n_boot=20, random_state=1
+        )
+    assert not [w for w in caught if "refused (nan)" in str(w.message)]
+    assert np.isfinite(got[0]).all() and np.isnan(got[1]).all()

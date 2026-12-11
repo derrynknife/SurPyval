@@ -175,6 +175,21 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         method: ("lr", "bootstrap", "bca")
         for method in ("param_cb", "cif_cb", "iif_cb")
     },
+    # The likelihood ratio on the functions, and the bootstrap over the
+    # clusters (units) on them and the parameters (#1634).
+    "SharedFrailtyModel": {
+        "cif_cb": ("lr", "bootstrap", "bca"),
+        "iif_cb": ("lr", "bootstrap", "bca"),
+        "mcf_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+    },
+    "JointFrailtyModel": {
+        "cif_cb": ("lr", "bootstrap", "bca"),
+        "iif_cb": ("lr", "bootstrap", "bca"),
+        "mcf_cb": ("lr", "bootstrap", "bca"),
+        "sf_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+    },
     "ParametricRegressionModel": {
         "cb": ("lr", "bootstrap", "bca"),
         "cs_cb": ("lr", "bootstrap", "bca"),
