@@ -2275,8 +2275,9 @@ class NonParametric(
             else (f"tau = {tau:g}")
         )
         raise ValueError(
-            f"{name}(method='bootstrap') needs 'tau' strictly inside the "
-            f"data, below the largest time {last:g}; got {got}. A resample "
+            f"The bootstrap bound of {name} needs 'tau' strictly inside "
+            f"the data, below the largest time {last:g}; got {got}. A "
+            "resample "
             "that does not draw the units at the end of the data has no "
             "restricted mean to such a tau, so the bootstrap is not "
             f"defined there. Pass a tau below {last:g} (as survRM2 "
