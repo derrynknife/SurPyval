@@ -1,6 +1,6 @@
 """Coverage of the degradation bands.
 
-- **Two-stage ``cb``** (``method="analytic"``): 30 units with linear paths
+- **Two-stage ``cb``** (``method="wald"``): 30 units with linear paths
   crossing a threshold of 100 at a Weibull(50, 3) time, measured six times
   out to t = 30 with noise sd 2. The pseudo failure times are then close to
   the true ones, which is the regime in which the pseudo-failure-time

@@ -337,7 +337,10 @@ def test_746_Hf_where_sf_is_one_is_plus_zero():
     m = DestructiveDegradation.fit(x, y, threshold=20)
     assert np.all(m.sf([0.0, 1.0]) == 1)
     H = m.Hf([0.0, 1.0])
-    assert np.all(H == 0) and not np.any(np.signbit(H))
+    # (Hf is -log sf from the log survival itself, exact where sf rounds
+    # to 1: there it is ff, #1633)
+    np.testing.assert_allclose(H, m.ff([0.0, 1.0]), rtol=1e-12)
+    assert not np.any(np.signbit(H))
     for bound in ("two-sided", "lower", "upper"):
         b = m.cb([0.0], on="Hf", bound=bound)
         assert not np.any(np.signbit(b))

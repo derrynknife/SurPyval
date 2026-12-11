@@ -16,6 +16,20 @@ v0.33 (unreleased)
   Nelson-Aalen or Fleming-Harrington estimate, and a model without its
   data, refuse it, naming ``method='wald'`` (#1637, D3).
 
+- ``DegradationModel.cb`` and ``life_parameter_covariance`` call their
+  delta-method bound ``method="wald"``; ``"analytic"``, its old name, is
+  deprecated (a ``FutureWarning`` that names ``"wald"``; the bound is the
+  same) and is removed in v0.34 (D3). ``method="lr"`` is refused,
+  saying why: the life model is fitted to pseudo failure times, a
+  two-stage estimator with no joint likelihood (#1633).
+- ``DestructiveDegradationModel.cb`` takes ``method="wald"`` and
+  ``method="lr"``, each a bound on the standardised distance to the
+  threshold mapped through the distribution (Meeker and Escobar 1998,
+  sections 21.3 and 21.5), for a location-scale response; the bootstrap
+  stays the default. Its ``sf`` and ``Hf`` are now exact far into the
+  tails (from the distribution's own survival and log survival): ``sf``
+  was ``1 - ff``, which rounds to 0 where ``ff`` rounds to 1, and ``Hf``
+  stopped at 708.4 (#1633).
 - A conformance case, ``CoxPH[right-truncated]``: CoxPH's NPMLE fitted to
   right-truncated exact times with no estimated coefficient, so that the
   option sweeps cover its Wald bound (#1650) and its bootstrap on every
@@ -175,6 +189,19 @@ v0.33 (unreleased)
   visits and with every transition (one with no move seen between two
   visits can still be made unseen, so it is refitted, not left out)
   (#1635).
+- ``PanelMultiState`` and ``PanelMultiStateRegression``: ``param_cb``,
+  ``cb`` and ``sojourn_cb`` take ``method='lr'`` (the profile likelihood
+  of the visits over every parameter, through ``profile_bounds``,
+  checked against R ``msm``'s likelihood with the parameter held) and
+  ``method='bootstrap'`` (the percentile interval over refits to the
+  subjects drawn with all their visits; a covariate level no drawn
+  subject has leaves that coefficient to the other refits, with a
+  warning), with ``n_boot`` and ``random_state``; they were Wald only
+  (#1635). On a model with periods (``pci``) and a shared covariate,
+  ``param_cb(method='lr')`` is also tested against a profile of the
+  likelihood written out by hand (gaps across the cut, a covariate that
+  changes between visits), and the bootstrap of ``param_cb`` and ``cb``
+  against refits by hand.
 - ``cb(method="lr")`` of a ``CoxPH`` full-likelihood fit
   (``CoxNPMLEModel``): the profile likelihood-ratio interval on the
   curve, offered only where its chi-square limit is proved: exact and
