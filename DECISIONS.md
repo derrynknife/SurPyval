@@ -27,6 +27,12 @@ Design decisions made while working on the open issues, with the reason for each
 | A weighted `CompetingRisks` refuses the bootstrap (`WeightedRefusal`, naming `'wald'`, whose variance is the robust one), as a weighted Kaplan-Meier does (#1718). A model restored by `from_dict` (no rows) refuses it through `check_bound_method`, naming `'wald'` or a refit. The rows are not serialised. | proposed | A weighted case bootstrap of the estimate is not built; a restored model cannot be resampled. | done |
 | `MultiState` with no transition in its data (which raised `IndexError`) keeps every unit in its starting state. | proposed | A bootstrap resample can have none; the estimate is then the starting distribution, by the product integral of no increments. | done |
 
+### Wiener and gamma process bounds onto the engines (11 Dec 2026, #1633 part c2)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `WienerProcessModel` and `GammaProcessModel` `param_cb` and `cb` take `method="lr"`, `"bootstrap"` and `"bca"`. LR is `profile_bounds` over the likelihood the fit maximised (exact, interval-censored zeros, or the quantised gauge likelihood; with stress, the clock's), in the model's parameters (`covariance_names`); a parameter by its profile, `sf`, `ff` and `Hf` at a time by the extreme of `log Hf` over the region. The bootstrap resamples whole paths (a path drawn twice is two units) and repeats the fit's own call on each resample. The starting level `y0` is held fixed in every bound, the refits' included, as in the Wald bound. | #1633 (the methods); proposed (how, and `y0` held fixed) | The textbook definitions (Meeker & Escobar 1998 §8.3, §8.3.2; Davison & Hinkley 1997 §3.8); `y0` is not a parameter of the increments' likelihood. | done |
+
 ### Disconnected likelihood-ratio sets (11 Dec 2026, #1733, #1739)
 
 | Decision | By | Reason | Status |

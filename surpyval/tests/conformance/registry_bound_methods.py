@@ -69,6 +69,8 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("wald", "bca"),
         "quantile_cb": ("bca",),
     },
+    "GammaProcessModel": {"cb": ("bca",), "param_cb": ("bca",)},
+    "WienerProcessModel": {"cb": ("bca",), "param_cb": ("bca",)},
     "Parametric": {
         "cb": ("lr", "bootstrap", "bca"),
         "cs_cb": ("lr", "bootstrap", "bca"),

@@ -16,6 +16,14 @@ v0.33 (unreleased)
   ``CompetingRisks`` fitted with weights, or restored by ``from_dict``,
   refuses it, naming ``'wald'``. ``MultiState`` with no
   transition in its data no longer raises ``IndexError`` (#1637).
+- The Wiener and gamma process models' ``param_cb`` and ``cb`` take
+  ``method="lr"`` (the profile likelihood of the increments the fit
+  maximised; ``sf``, ``ff`` and ``Hf`` bounded as the extreme of ``Hf``
+  over the likelihood-ratio region, Meeker and Escobar 1998, section
+  8.3), and ``"bootstrap"`` and ``"bca"`` (the path bootstrap: each
+  unit's path resampled whole, a path drawn twice being two units, and
+  the model refitted as it was fitted). A model built from its
+  parameters or restored offers the Wald bound alone (#1633).
 - ``DegradationModel.cb`` and ``life_parameter_covariance`` call their
   delta-method bound ``method="wald"``; ``"analytic"``, its old name, is
   deprecated (a ``FutureWarning`` that names ``"wald"``; the bound is the

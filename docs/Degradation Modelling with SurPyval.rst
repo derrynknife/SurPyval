@@ -2210,6 +2210,21 @@ models have no covariance or likelihood of their own.
     print("P(past 25 at t = 10):", round(float(fitted.level_at(10.0).sf(25.0)), 3))
     print("95% of the draws    :", np.percentile(past, [2.5, 97.5]).round(3))
 
+``param_cb`` and ``cb`` give a parameter's bound and a bound on ``sf``,
+``ff`` or ``Hf`` at times, with ``y0`` held fixed. ``method="wald"`` (the
+default) is from ``covariance()``; ``method="lr"`` is the profile-likelihood
+bound of the increments' likelihood (a bound on ``sf`` is the extreme of
+``Hf`` over the likelihood-ratio region, Meeker and Escobar 1998, section
+8.3); ``method="bootstrap"`` and ``"bca"`` resample whole paths, a path drawn
+twice being two units, and refit each resample as the model was fitted. A
+model built with ``with_params`` or restored from a dict keeps no data, and
+offers the Wald bound alone.
+
+.. jupyter-execute::
+
+    print(fitted.param_cb("alpha", method="lr").round(3))
+    print(fitted.cb([10.0], on="sf", method="lr").round(3))
+
 Accelerated and step-stress tests
 ---------------------------------
 
