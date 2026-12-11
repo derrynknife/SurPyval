@@ -22,10 +22,13 @@ the subject: each drawn subject comes with every visit it has (Davison &
 Hinkley 1997 §3.8), through ``surpyval._bootstrap``. Each resample is
 refitted as the model was (the same transitions, covariates, shared
 effects, periods and misclassification), and the fit decides: a refit
-short of a verified maximum is kept and counted. A refit whose
-parameters differ from the model's (a covariate constant over the
-resample's gaps, so aliased and left out) does not estimate the
-parameter asked about; it is left out and counted. Every refit is read
+short of a verified maximum is kept and counted. A state no drawn unit
+can have started in has its estimated initial probability at its limit,
+0 (the fit leaves it out of its parameters), and the refit is read so.
+A covariate constant over the resample's gaps is aliased and has no
+coefficient: that refit does not estimate it, and is left out and
+counted, as the engine leaves out a resample with no estimate. Every
+refit is read
 from the model's start and, without misclassification, from its shares
 of the first states seen, which the bounds take as known, as the Wald
 and likelihood-ratio bounds do.
@@ -174,15 +177,28 @@ def refit(model: Any, drawn: npt.NDArray) -> Any:
         shared,
         model._hidden,
     )
-    if out.parameter_names != model.parameter_names:
-        # (a covariate aliased in the resample: the refit has no estimate
-        # of its coefficients)
-        raise ValueError(
-            "the resample's refit has the parameters "
-            f"{out.parameter_names!r}, not the model's"
+    missing = [
+        n
+        for n in model.parameter_names
+        if n not in out.parameter_names
+        and not n.endswith(": initial probability")
+    ]
+    if missing:
+        # (a covariate aliased in the resample: no estimate of it)
+        from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+        raise NoFiniteMaximumError(
+            f"the resample's refit has no estimate of {missing!r}"
         )
     out._p0 = model._p0
     return out
+
+
+def param_of(refit: Any, name: str) -> float:
+    """The refit's parameter ``name``: an initial probability it left out
+    (no drawn unit can have started in that state) is at its limit, 0."""
+    names = refit.parameter_names
+    return float(refit.params[names.index(name)]) if name in names else 0.0
 
 
 def refits(model: Any, n_boot: Any, random_state: Any) -> Any:

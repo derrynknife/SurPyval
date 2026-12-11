@@ -473,3 +473,73 @@ def test_misclassification_bootstrap_is_the_percentile_of_refits(misread):
     np.testing.assert_allclose(
         band, percentile_interval(np.array(draws), 0.05), rtol=1e-6
     )
+
+
+def test_an_initial_probability_no_drawn_unit_can_start_in_is_at_zero():
+    """With the initial probabilities estimated, a resample with no unit
+    whose first reading can be 'severe' has that probability at its
+    limit, 0 (the refit leaves it out of its parameters): the refit is
+    kept and read so, not left out."""
+    from surpyval.multistate import _panel_bounds
+    from surpyval.tests.multistate._misclassified import simulate
+
+    states = ("healthy", "ill", "severe")
+    Q = np.array([[-0.3, 0.3, 0.0], [0.2, -0.5, 0.3], [0.0, 0.0, 0.0]])
+    E = np.array([[0.9, 0.1, 0.0], [0.1, 0.9, 0.0], [0.0, 0.0, 1.0]])
+    x, s, i, _ = simulate(
+        np.random.default_rng(92), 40, Q, E, np.array([0.6, 0.3, 0.1]),
+        states,
+    )  # fmt: skip
+    kw = dict(
+        transitions=[
+            ("healthy", "ill"),
+            ("ill", "healthy"),
+            ("ill", "severe"),
+        ],
+        misclassification=[("healthy", "ill"), ("ill", "healthy")],
+        initial_probabilities="estimate",
+    )
+    model = _quiet(lambda: PanelMultiState.fit(x=x, s=s, i=i, **kw))
+    name = "severe: initial probability"
+    assert name in model.parameter_names
+    first = model._data.first_rows()
+    severe = model._data.obs[first, 2] & ~model._data.obs[first, 0]
+    assert 0 < severe.sum() < first.size
+    drawn = np.flatnonzero(~severe)
+    refit = _panel_bounds.refit(model, drawn)
+    assert name not in refit.parameter_names
+    assert _panel_bounds.param_of(refit, name) == 0.0
+    by_hand = _quiet(
+        lambda: PanelMultiState.fit(
+            **_rows_of(dict(x=x, s=s, i=i), drawn), **kw
+        )
+    )
+    np.testing.assert_allclose(refit.params, by_hand.params, rtol=1e-8)
+
+
+def test_two_states_one_sided_lr_bounds_on_cb_and_sojourn(two):
+    """Each one-sided bound at alpha is that end of the binomial
+    deviance's root at chi2(1 - 2 alpha): the occupation's upper end
+    from the largest chance of staying, the mean stay's lower end from
+    the largest rate."""
+    model, deaths, gaps, _ = two
+    p_lo, p_hi = _binomial_ends(deaths.sum(), gaps.sum(), chi2.ppf(0.9, 1))
+    t = 3.0
+    upper = model.cb(
+        t, "alive", s=0.0, from_state="alive", bound="upper", method="lr"
+    )
+    np.testing.assert_allclose(upper, p_hi ** (t / G), rtol=1e-6)
+    lower = model.sojourn_cb("alive", bound="lower", method="lr")
+    np.testing.assert_allclose(lower, G / -np.log(p_lo), rtol=1e-6)
+
+
+def test_bootstrap_from_the_first_states_seen(two):
+    """Without ``from_state`` each refit is read from the model's shares
+    of the first states seen (every unit alive here), so the bound is the
+    one from 'alive'."""
+    model = two[0]
+    kw = dict(s=0.0, method="bootstrap", n_boot=20, random_state=5)
+    np.testing.assert_allclose(
+        model.cb([2.0], "alive", **kw),
+        model.cb([2.0], "alive", from_state="alive", **kw),
+    )

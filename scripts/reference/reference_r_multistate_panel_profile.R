@@ -12,7 +12,7 @@
 #
 #     Rscript scripts/reference/reference_r_multistate_panel_profile.R
 #
-# Written with R 4.6.2 and msm 1.7.1. Re-running reproduces the file.
+# Written with R 4.3.3 and msm 1.7.1. Re-running reproduces the file.
 #
 # msm offers no profile-likelihood interval, but it fits with parameters
 # held at given values (fixedpars). The 95% profile-likelihood bound on
@@ -146,7 +146,8 @@ out <- list(
                      "(fixedpars) where 2 (loglik - held loglik) =",
                      "qchisq(0.95, 1), uniroot tol 1e-10 on its log")),
       panel),
-    covariates = ref(sprintf(base, ", covariates = ~ male"), list(
+    covariates = ref(sprintf(base, paste(", covariates = ~ male, covinits =",
+                                           "list(male = rep(0, 7)), center = FALSE")), list(
       moves = "1-2 and 2-4 (positions 1 and 5 in msm order)",
       bounds = paste("95% profile likelihood: the coefficient of male",
                      "held (fixedpars, covinits) where 2 (loglik - held",

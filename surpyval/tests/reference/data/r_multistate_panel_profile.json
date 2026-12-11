@@ -22,7 +22,7 @@
       "fixture": "multistate_panel",
       "software": "R msm",
       "version": "1.7.1",
-      "call": "msm(state ~ time, subject = id, data = d, qmatrix = Q, obstype = obstype, deathexact = 4, censor = 99, censor.states = c(1, 2, 3), covariates = ~ male, control = list(reltol = 1e-14, maxit = 10000))",
+      "call": "msm(state ~ time, subject = id, data = d, qmatrix = Q, obstype = obstype, deathexact = 4, censor = 99, censor.states = c(1, 2, 3), covariates = ~ male, covinits = list(male = rep(0, 7)), center = FALSE, control = list(reltol = 1e-14, maxit = 10000))",
       "settings": {
         "moves": "1-2 and 2-4 (positions 1 and 5 in msm order)",
         "bounds": "95% profile likelihood: the coefficient of male held (fixedpars, covinits) where 2 (loglik - held loglik) = qchisq(0.95, 1), uniroot tol 1e-10"

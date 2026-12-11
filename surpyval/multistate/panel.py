@@ -72,11 +72,11 @@ from surpyval.utils.warnings import caller_stacklevel
 OBSTYPES = ("panel", "exact", "exact_entry")
 _PANEL, _EXACT, _ENTRY = 0, 1, 2
 
+#: The kinds of bound ``param_cb``, ``cb`` and ``sojourn_cb`` offer.
+_METHODS = ("wald", "lr", "bootstrap")
 # A log intensity (in units of the mean gap between visits) below this,
 # or a standardised coefficient beyond _RUNAWAY_BETA, has run off: the
 # likelihood has no finite maximum in that direction.
-#: The kinds of bound ``param_cb``, ``cb`` and ``sojourn_cb`` offer.
-_METHODS = ("wald", "lr", "bootstrap")
 _RUNAWAY_LOG_Q = -18.0
 _RUNAWAY_BETA = 25.0
 # Rows of the batched matrix exponentials computed at once.
@@ -1462,8 +1462,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         random_state: Any = None,
     ) -> Any:
         """
-        The Wald confidence bound on one parameter (named as in
-        :attr:`parameter_names`): on the log scale for an intensity, so
+        The confidence bound on one parameter (named as in
+        :attr:`parameter_names`). The Wald bound (the default) is on the
+        log scale for an intensity, so
         that it stays positive, and on the coefficient's own scale for a
         covariate or period effect (exponentiate those for bounds on the
         intensity ratio).
@@ -1498,7 +1499,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             return self._bounds_by(
                 method,
                 lambda: _panel_bounds.param_lr(self, k, alpha_ci, bound),
-                lambda m: m.params[k],
+                lambda m: _panel_bounds.param_of(m, name),
                 float(self.params[k]),
                 alpha_ci,
                 bound,
@@ -2652,7 +2653,8 @@ class PanelMultiState(_PanelMultiStateBase):
         random_state: Any = None,
     ) -> Any:
         """
-        The Wald bound on :meth:`mean_sojourn`, on the log scale (so it
+        The confidence bound on :meth:`mean_sojourn`; the Wald bound (the
+        default) is on the log scale (so it
         stays positive).
 
         ``method`` is the kind of bound: ``'wald'`` (the default) is the
@@ -3110,7 +3112,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         n_boot: int = 200,
         random_state: Any = None,
     ) -> Any:
-        """The Wald bound on :meth:`mean_sojourn` (as
+        """The confidence bound on :meth:`mean_sojourn` (as
         :meth:`PanelMultiState.sojourn_cb`, ``method``, ``n_boot`` and
         ``random_state`` included)."""
         method = check_bound_method(self, "sojourn_cb", method, _METHODS)
