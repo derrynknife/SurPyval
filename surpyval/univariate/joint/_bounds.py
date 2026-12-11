@@ -30,6 +30,7 @@ quantities), from the fit's own start, not the estimate.
 from __future__ import annotations
 
 import copy
+import warnings
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -39,7 +40,8 @@ from autograd import grad
 
 from surpyval._bootstrap import Resample, Resampling
 from surpyval._likelihood_ratio.profile import profile_bounds
-from surpyval.univariate._refit_bounds import RefitBounds, warn_absent
+from surpyval.univariate._refit_bounds import RefitBounds
+from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
     from .joint_model import JointModel
@@ -331,10 +333,22 @@ def boot_param_cb(
         advice="treat the bounds as rough, and compare them with "
         "method='wald'"
     )
-    own = np.isnan(refit_params(model)[idx])
-    absent = sum(bool(np.isnan(refit_params(f)[idx])) for f in fits.fits)
-    if not own:
-        warn_absent({name: absent}, len(fits.fits))
+    if not np.isnan(refit_params(model)[idx]):
+        undefined = sum(
+            bool(np.isnan(refit_params(f)[idx])) for f in fits.fits
+        )
+        if name.startswith("corr_"):
+            why = (
+                "a varying parameter of the correlation has a spread of 0 "
+                "in them, so the correlation is not defined there"
+            )
+        else:
+            why = (
+                "the resample had no item at the level of its covariate "
+                "(the column all 0), so the coefficient is absent from "
+                "their likelihood"
+            )
+        warn_undefined(model, repr(name), undefined, len(fits.fits), why)
 
     def value(m: Any) -> Any:
         return [refit_params(m)[idx]]
@@ -369,6 +383,20 @@ def boot_cb(
         advice="treat the bounds as rough, and compare them with "
         "method='wald'"
     )
+    estimate = np.asarray(value(model), dtype=float)
+    undefined = 0
+    for f in fits.fits:
+        mine = np.asarray(value(f), dtype=float)
+        undefined += bool(np.any(np.isnan(mine) & ~np.isnan(estimate)))
+    warn_undefined(
+        model,
+        "the item's prediction",
+        undefined,
+        len(fits.fits),
+        "the resample had no item at the level of one of the item's "
+        "covariates (its column all 0), so its coefficient is absent from "
+        "the refit, which cannot predict for the item",
+    )
     return rb.interval(
         kind,
         value,
@@ -378,4 +406,26 @@ def boot_cb(
         n_boot,
         random_state,
         fits,
+    )
+
+
+def warn_undefined(
+    model: JointModel, what: str, count: int, n_refits: int, why: str
+) -> None:
+    """One warning that ``count`` of the ``n_refits`` kept refits do not
+    define ``what`` (``why``), so its bounds are from the others,
+    conditional on its being defined, naming a bound that needs no
+    refits where the model offers one."""
+    if not count:
+        return
+    lr = model.how != "two-stage" and not held_on_edge(model)
+    use = "method='lr'" if lr else "method='wald'"
+    warnings.warn(
+        f"In {count} of the {n_refits} bootstrap refits {why}: those "
+        f"refits are kept for everything else, and the bootstrap bounds "
+        f"on {what} are from the other {n_refits - count}, conditional on "
+        f"its being defined. Compare them with {use}, which needs no "
+        "refits.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
     )

@@ -280,9 +280,10 @@ def test_the_refits_are_fits_of_the_resampled_items(model, data):
 
 
 def test_an_item_of_count_two_is_two_items(model, data):
-    counts = np.asarray(data["n"]).copy()
+    """A record of count 2 is two items of their own (the engine's
+    resample carries counts), as the same row given twice is."""
+    counts = np.asarray(data["n"])
     twice = _hand_fit(model, data, counts)
-    keep = np.ones(counts.size, bool)
     rows = np.repeat(np.arange(counts.size), counts)
     separate = _quiet(
         WeibullJointPH.fit,
@@ -292,8 +293,52 @@ def test_an_item_of_count_two_is_two_items(model, data):
         markers=[data["markers"][r] for r in rows],
         marker_reference=model.marker_reference,
     )
-    assert keep.all()
     assert np.allclose(twice.params, separate.params, rtol=1e-6)
+
+
+def _resample(n, keep):
+    """The resample of the rows ``keep`` (each once, at its count)."""
+    counts = np.where(keep, n, 0)
+    return Resample(counts, np.repeat(np.arange(n.size), counts))
+
+
+@pytest.mark.parametrize("which", ["causes", "markers"])
+def test_a_refit_subsets_the_causes_and_the_readings(which):
+    """A refit of a resample (every third item left out) is the public fit
+    of those items: their failure modes, or their readings of each
+    marker, kept with them."""
+    from surpyval.tests.conformance.registry_fixtures import (
+        joint_causes_data,
+        joint_markers_data,
+    )
+
+    if which == "causes":
+        d, fitter = joint_causes_data(), WeibullJointPH
+    else:
+        d = joint_markers_data()
+        fitter = JointPH(
+            Weibull,
+            {"vibration": LinearPath, "temperature": LinearPath},
+            varying=["vibration.a", "temperature.a"],
+        )
+    fit = _quiet(fitter.fit, **d)
+    n = np.asarray(d["n"])
+    keep = np.arange(n.size) % 3 != 0
+    ours = _quiet(
+        _bounds.refit_bounds(fit).resampling().refit, _resample(n, keep)
+    )
+    kwargs = {
+        key: (
+            [v for v, k in zip(value, keep) if k]
+            if isinstance(value, list)
+            else np.asarray(value, dtype=object if key == "e" else None)[keep]
+        )
+        for key, value in d.items()
+    }
+    theirs = _quiet(
+        fitter.fit, **kwargs, marker_reference=fit.marker_reference
+    )
+    assert np.allclose(ours.params, theirs.params, rtol=1e-9, atol=0)
 
 
 def test_a_covariate_all_zero_in_a_resample_is_absent_not_fatal(model, data):
@@ -389,11 +434,21 @@ def test_a_model_from_with_params_has_no_bounds(model):
 
 def test_pickling_keeps_the_bounds(model):
     before = _quiet(model.param_cb, "beta", method="lr")
-    _quiet(
+    boot = _quiet(
         model.param_cb, "beta", method="bootstrap", n_boot=4, random_state=7
     )
     again = pickle.loads(pickle.dumps(model))
     assert np.array_equal(_quiet(again.param_cb, "beta", method="lr"), before)
+    assert np.array_equal(
+        _quiet(
+            again.param_cb,
+            "beta",
+            method="bootstrap",
+            n_boot=4,
+            random_state=7,
+        ),
+        boot,
+    )
 
 
 def test_a_two_stage_fit_refuses_lr_and_runs_the_bootstrap(data):
@@ -439,6 +494,116 @@ def test_a_parameter_held_on_its_edge_refuses_lr(on_edge):
         random_state=1,
     )
     assert cb.shape == (2,)
-    # a parameter not held keeps its profile interval
-    lo, hi = _quiet(on_edge.param_cb, "sd_noise", method="lr")
-    assert lo < on_edge.params[on_edge.parameter_names.index("sd_noise")] < hi
+    # every other parameter's profile would range over the held one off
+    # its edge: refused too, with the same reason
+    with pytest.raises(ValueError, match="Liang") as caught:
+        on_edge.param_cb("sd_noise", method="lr")
+    _no_issue(str(caught.value))
+    assert np.all(np.isfinite(on_edge.param_cb("sd_noise")))
+
+
+def test_a_refit_without_the_items_level_does_not_predict_for_it(model, data):
+    """A refit whose resample has no item at z = 1 has no coefficient of
+    z: it cannot predict for an item at z = 1, and is left out of that
+    item's bounds (with a warning), not read as a coefficient of 0; it
+    predicts for an item at z = 0."""
+    from surpyval._bootstrap import Refits
+
+    rb = _bounds.refit_bounds(model)
+    n = np.asarray(data["n"])
+    z = np.asarray(data["Z"])[:, 0]
+    without = _quiet(rb.resampling().refit, _resample(n, z == 0))
+    others = rb.refits(2, 7).fits
+    fits = [without, *others]
+    rb._kept[(3, 99)] = Refits(3, np.empty(0), fits, np.arange(3))
+    x = np.array([600.0, 900.0])
+    with pytest.warns(UserWarning, match="1 of the 3 bootstrap refits"):
+        at_one = model.cb(
+            x,
+            [1.0],
+            method="bootstrap",
+            n_boot=3,
+            random_state=99,
+            **JOINT_ITEM,
+        )
+    draws = np.array([f.sf(x, [1.0], **JOINT_ITEM) for f in others])
+    expected = percentile_interval(
+        draws, 0.05, "two-sided", model.sf(x, [1.0], **JOINT_ITEM)
+    )
+    assert np.array_equal(at_one, expected)
+    at_zero = _quiet(
+        model.cb,
+        x,
+        [0.0],
+        method="bootstrap",
+        n_boot=3,
+        random_state=99,
+        **JOINT_ITEM,
+    )
+    draws = np.array([f.sf(x, [0.0], **JOINT_ITEM) for f in fits])
+    expected = percentile_interval(
+        draws, 0.05, "two-sided", model.sf(x, [0.0], **JOINT_ITEM)
+    )
+    assert np.array_equal(at_zero, expected)
+
+
+@pytest.fixture(scope="module")
+def causes():
+    from surpyval.tests.conformance.registry_fixtures import (
+        joint_causes_data,
+    )
+
+    return _quiet(WeibullJointPH.fit, **joint_causes_data())
+
+
+def test_the_cif_bounds(causes):
+    """A mode's chance: the likelihood-ratio bound brackets the estimate,
+    its one side is the two-sided end at twice the level, and the
+    bootstrap is the percentile interval of each refit's chance."""
+    x = np.array([600.0])
+    mode = causes.causes[0]
+    est = causes._prediction(x, [1.0], *JOINT_ITEM.values(), "cif", 0)
+    two = _quiet(
+        causes.cb,
+        x,
+        [1.0],
+        on="cif",
+        mode=mode,
+        method="lr",
+        alpha_ci=0.1,
+        **JOINT_ITEM,
+    )[0]
+    assert two[0] < est[0] < two[1]
+    upper = _quiet(
+        causes.cb,
+        x,
+        [1.0],
+        on="cif",
+        mode=mode,
+        method="lr",
+        bound="upper",
+        alpha_ci=0.05,
+        **JOINT_ITEM,
+    )[0]
+    assert upper == pytest.approx(two[1], rel=1e-6)
+    boot = _quiet(
+        causes.cb,
+        x,
+        [1.0],
+        on="cif",
+        mode=mode,
+        method="bootstrap",
+        n_boot=4,
+        random_state=7,
+        **JOINT_ITEM,
+    )
+    refits = _bounds.refit_bounds(causes).refits(4, 7)
+    draws = np.array(
+        [
+            f._prediction(x, [1.0], *JOINT_ITEM.values(), "cif", 0)
+            for f in refits.fits
+        ]
+    )
+    assert np.array_equal(
+        boot, percentile_interval(draws, 0.05, "two-sided", est)
+    )

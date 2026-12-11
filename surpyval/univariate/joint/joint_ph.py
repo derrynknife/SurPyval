@@ -2443,7 +2443,7 @@ def _fit(
     # marker reference as reported, so a refit's parameters are the same
     # quantities; and the items' arrays the likelihood is of
     out._fit_data = FitData(
-        fitter=fitter,
+        fitter=copy.deepcopy(fitter),
         records=list(records),
         counts=np.asarray(counts, dtype=float),
         names=list(names),

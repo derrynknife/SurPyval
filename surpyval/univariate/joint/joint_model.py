@@ -2011,9 +2011,11 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
           estimate, where the interval is; the Wald bound's covariance is
           that likelihood's. Refused for a two-stage fit, which has no
           likelihood of the whole model, and for a parameter the fit
-          holds on the edge of its range (:attr:`spreads_at_zero`,
-          :attr:`perfect_correlations`), whose interval would be the
-          chi-bar-squared one of Self and Liang (1987).
+          holds a parameter on the edge of its range
+          (:attr:`spreads_at_zero`, :attr:`perfect_correlations`): that
+          parameter's interval would be the chi-bar-squared one of Self
+          and Liang (1987), and the others' profiles would range over it
+          off the edge, where the fit's nodes are not placed.
         - ``method="bootstrap"`` and ``"bca"``: the percentile and BCa
           intervals of the case bootstrap of the items (``n_boot`` refits,
           seeded by ``random_state``): each item drawn with all its
@@ -2077,8 +2079,9 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             raise ValueError(
                 f"Unknown parameter {name!r}; 'name' is one of {names}."
             )
-        held = [name] if name in held_on_edge(self) else []
-        method = self._bound_method("param_cb", method, held)
+        # a profile with a parameter held on its edge is that of the model
+        # on the edge: refused for every parameter
+        method = self._bound_method("param_cb", method, held_on_edge(self))
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         if method == "lr":
@@ -3346,8 +3349,17 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         prediction for the item."""
         from ._bounds import boot_cb
 
+        z = np.asarray(self._question(Z, markers, given)[0], dtype=float)
+        own = {int(j) for j in np.asarray(self.aliased, int)}
+
         def value(m: JointModel) -> npt.NDArray:
-            return m._prediction(x, Z, markers, given, on, k)
+            out = m._prediction(x, Z, markers, given, on, k)
+            # a coefficient absent from the refit (its covariate all 0 in
+            # the resample) leaves it no prediction for an item off 0
+            absent = {int(j) for j in np.asarray(m.aliased, int)} - own
+            if any(z[j] != 0 for j in absent):
+                out = np.full(np.shape(out), np.nan)
+            return out
 
         out = boot_cb(
             self, value, method, alpha_ci, bound, n_boot, random_state
