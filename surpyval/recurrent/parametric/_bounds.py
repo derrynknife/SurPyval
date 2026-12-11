@@ -1,0 +1,201 @@
+"""The likelihood-ratio and bootstrap bounds of a parametric recurrence
+model (``ParametricRecurrenceModel``): an NHPP's intensity family fitted
+by maximum likelihood to one or more systems.
+
+Likelihood ratio (the one front door,
+``surpyval._likelihood_ratio.profile.profile_bounds``). The bound on a
+parameter is its profile-likelihood interval; the bound on a positive
+function of the parameters (the cumulative intensity, the intensity, the
+faults left) is the extreme of its log over the likelihood-ratio region
+``{theta : 2[l(theta_hat) - l(theta)] <= c}`` (Cox and Hinkley 1974,
+section 9.3; Meeker and Escobar 1998, section 8.3; for the NHPP, Rigdon
+and Basu 2000, section 5.3; Cook and Lawless 2007, section 2.4).
+
+Bootstrap. The case bootstrap with the system as the unit (Cook and
+Lawless 2007, section 3.6 for recurrent events; Davison and Hinkley
+1997, section 3.8 for clustered data): the systems are drawn with
+replacement, each with all its rows, each copy a system of its own, and
+the model is refitted to each resample by its own fitter. The interval
+is the percentile interval, or the BCa interval with the acceleration
+from the jackknife over the systems (``surpyval._bootstrap``). One system
+is one series of failures, with no independent units to resample, so its
+bootstrap is refused (DECISIONS, D2).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bca_interval,
+    bootstrap_draws,
+    jackknife_acceleration,
+    jackknife_draws,
+    percentile_interval,
+)
+
+#: Why one system has no bootstrap bound, and what to use (D2).
+ONE_SYSTEM = (
+    "the data are one system, one series of failures, and the case "
+    "bootstrap resamples independent systems, of which there is one: the "
+    "failures of a series are one dependent sequence (Efron and "
+    "Tibshirani 1993, ch. 8; Davison and Hinkley 1997, section 8.2)",
+    "method='wald' or method='lr'",
+)
+#: The same for ``method='bca'``, which reads that bootstrap's refits.
+ONE_SYSTEM_BCA = (
+    "method='bca' reads the case bootstrap's refits, and " + ONE_SYSTEM[0],
+    ONE_SYSTEM[1],
+)
+
+
+# -- the likelihood ratio --------------------------------------------------
+
+
+def lr_region(model: Any) -> Any:
+    """The likelihood-ratio searches over the fit's parameters
+    (``LikelihoodRegion``), kept on the model while its parameters are as
+    they are."""
+    from surpyval.univariate.regression._likelihood_ratio import (
+        LikelihoodRegion,
+    )
+    from surpyval.utils.warnings import ignoring_warnings
+
+    point = np.asarray(model._mle, dtype=float).tobytes()
+    kept = model.__dict__.get("_lr_region_kept")
+    if kept is not None and kept.point == point:
+        return kept
+    neg_ll = model._neg_ll
+    with ignoring_warnings():
+        try:
+            cov = model.covariance()
+        except ValueError:
+            cov = None
+    region = LikelihoodRegion(
+        lambda theta: float(neg_ll(theta)),
+        model._mle,
+        list(model.parameter_names),
+        model._parameter_bounds(),
+        set(),
+        cov,
+        point=point,
+    )
+    model.__dict__["_lr_region_kept"] = region
+    return region
+
+
+def lr_param_cb(
+    model: Any, name: str, alpha_ci: float, bound: str
+) -> npt.NDArray:
+    """The profile-likelihood bound(s) on the parameter ``name``."""
+    from surpyval._likelihood_ratio.profile import profile_bounds
+
+    return profile_bounds(lr_region(model), name, alpha_ci, bound)
+
+
+def lr_function_cb(
+    model: Any,
+    f: Callable[[npt.NDArray, npt.NDArray], npt.NDArray],
+    x: npt.NDArray,
+    alpha_ci: float,
+    bound: str,
+) -> npt.NDArray:
+    """The likelihood-ratio bound(s) on ``f(x, theta)``, positive, at each
+    of ``x``: the extreme of ``log f`` over the region, its exponential
+    returned. Two-sided bounds are ``(len(x), 2)``; one side has the shape
+    of ``x``. Where ``f`` is 0 or not finite at the estimate (the
+    cumulative intensity at 0), the bound is that value: there is no
+    spread to bound."""
+    from surpyval._likelihood_ratio.profile import profile_bounds
+
+    region = lr_region(model)
+    x = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
+    width = 2 if bound == "two-sided" else 1
+    out = np.empty((x.size, width))
+    for k, at in enumerate(x):
+
+        def psi(theta: npt.NDArray, at: float = at) -> float:
+            with np.errstate(all="ignore"):
+                return float(np.log(f(np.array([at]), theta)[0]))
+
+        here = psi(region.params)
+        if not np.isfinite(here):
+            out[k] = np.exp(here)
+            continue
+        out[k] = np.exp(profile_bounds(region, psi, alpha_ci, bound))
+    return out if bound == "two-sided" else out[:, 0]
+
+
+# -- the bootstrap ---------------------------------------------------------
+
+
+def _systems(model: Any) -> tuple[Any, npt.NDArray]:
+    """The fit's data and each row's system, coded 0 to K - 1."""
+    data = model.data
+    _, codes = np.unique(np.asarray(data.i), return_inverse=True)
+    return data, codes.reshape(-1)
+
+
+def one_system(model: Any) -> bool:
+    """Whether the fit is of one system."""
+    return len(np.unique(np.asarray(model.data.i))) == 1
+
+
+def resampling(model: Any) -> Resampling:
+    """The case bootstrap of the fit's systems: each drawn with all its
+    rows, each copy a system of its own, and the model refitted to the
+    resample by its own fitter, as it was fitted."""
+    from surpyval.utils.event_history_data import EventHistoryData
+
+    data, codes = _systems(model)
+    rows_of = [np.flatnonzero(codes == k) for k in range(codes.max() + 1)]
+    how = model.how
+
+    def refit(resample: Resample) -> Any:
+        rows = np.concatenate([rows_of[k] for k in resample.drawn])
+        ids = np.concatenate(
+            [np.full(rows_of[k].size, j) for j, k in enumerate(resample.drawn)]
+        )
+        drawn = EventHistoryData(
+            data.x[rows],
+            ids,
+            data.c[rows],
+            data.n[rows],
+            None if data.e is None else data.e[rows],
+            tl=data.tl[rows],
+            tr=data.tr[rows],
+            unit=getattr(data, "unit", None),
+        )
+        return model.dist.fit(drawn, how=how)
+
+    return Resampling(np.ones(codes.size, dtype=int), refit, units=codes)
+
+
+def bootstrap_cb(
+    model: Any,
+    g: Callable[[Any], npt.NDArray],
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+    bca: bool,
+) -> npt.NDArray:
+    """The percentile (or, with ``bca``, BCa) bootstrap bound(s) on
+    ``g(model)``, a flat array of values, from the refits to the
+    resampled systems (two-sided bounds on a last axis of 2)."""
+    rs = resampling(model)
+    estimate = np.asarray(g(model), dtype=float).reshape(-1)
+    fits = bootstrap_draws(rs, g, n_boot, random_state)
+    fits.warn()
+    draws = fits.values.reshape(len(fits.fits), -1)
+    if not bca:
+        return percentile_interval(draws, alpha_ci, bound, estimate)
+    values, weights = jackknife_draws(rs, g)
+    a = jackknife_acceleration(values.reshape(len(values), -1), weights)
+    return bca_interval(draws, estimate, a, alpha_ci, bound)

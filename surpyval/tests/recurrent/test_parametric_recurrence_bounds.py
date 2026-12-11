@@ -1,0 +1,296 @@
+"""The likelihood-ratio and bootstrap bounds of a parametric recurrence
+model (#1634, part 2).
+
+- The likelihood ratio against closed forms: an HPP's rate (``n log r -
+  r T``), a CrowAMSAA's shape (its scale profiled out in closed form, one
+  system to a fixed time), and, for a function (the intensity, the faults
+  left), the profile likelihood of the function itself, maximised over
+  the one other parameter by a search of the test's own.
+- The bootstrap against the closed-form CrowAMSAA refits of the same
+  resamples of the systems, drawn here as the engine draws them; one
+  system refuses it (D2).
+"""
+
+import pickle
+
+import numpy as np
+import pytest
+from scipy.optimize import brentq, minimize_scalar
+from scipy.stats import chi2
+
+from surpyval.recurrent import HPP, CrowAMSAA, GoelOkumoto
+
+CRIT = chi2.ppf(0.95, 1)
+
+#: One system to 2000 hours (CrowAMSAA's docstring data).
+GROWTH = [40, 110, 210, 340, 500, 690, 920, 1180, 1480, 1800, 2000]
+GROWTH_C = [0] * 10 + [1]
+
+#: Three systems to 60, each ending with a censoring row.
+FLEET_X = [3, 9, 20, 35, 56, 60, 4, 11, 25, 44, 60, 5, 18, 30, 50, 60.0]
+FLEET_I = [1] * 6 + [2] * 5 + [3] * 5
+FLEET_C = [0] * 5 + [1] + [0] * 4 + [1] + [0] * 4 + [1]
+
+
+def _roots(deviance, estimate, low, high):
+    """Where ``deviance`` crosses the 95% quantile below and above the
+    ``estimate``."""
+    return (
+        brentq(lambda v: deviance(v) - CRIT, low, estimate, xtol=1e-14),
+        brentq(lambda v: deviance(v) - CRIT, estimate, high, xtol=1e-14),
+    )
+
+
+def test_hpp_rate_is_the_closed_form():
+    # n events in exposure T: l(r) = n log r - r T, so the rate's bounds
+    # are the roots of 2[n log(r_hat / r) - (r_hat - r) T] = crit; the
+    # cumulative intensity at x is x r, its bounds x times the rate's.
+    model = HPP.fit(FLEET_X, FLEET_I, FLEET_C)
+    n, T = 13, 180.0
+    r_hat = n / T
+
+    def deviance(r):
+        return 2 * (n * np.log(r_hat / r) - (r_hat - r) * T)
+
+    want = _roots(deviance, r_hat, 1e-6, 1.0)
+    got = model.param_cb("lambda", method="lr")
+    np.testing.assert_allclose(got, want, rtol=1e-8)
+    np.testing.assert_allclose(
+        model.cif_cb([10.0, 60.0], method="lr"),
+        np.outer([10.0, 60.0], want),
+        rtol=1e-8,
+    )
+    np.testing.assert_allclose(
+        model.iif_cb([10.0, 60.0], method="lr"), [want, want], rtol=1e-8
+    )
+
+
+def _crow_profile(beta):
+    """A CrowAMSAA's log-likelihood on one system to T = 2000 with its
+    scale at its maximum given ``beta``: the expected count to T is the
+    count seen, ``(T / alpha) ** beta = n``."""
+    t = np.array(GROWTH[:-1], dtype=float)
+    n, T = t.size, 2000.0
+    alpha = T * n ** (-1 / beta)
+    return (
+        n * np.log(beta / alpha)
+        + (beta - 1) * (np.log(t).sum() - n * np.log(alpha))
+        - n
+    )
+
+
+def test_crow_shape_is_the_closed_form_profile():
+    model = CrowAMSAA.fit(GROWTH, c=GROWTH_C)
+    beta = model.params[1]
+    best = _crow_profile(beta)
+    assert -model._neg_ll(model._mle) == pytest.approx(best, rel=1e-12)
+    want = _roots(lambda b: 2 * (best - _crow_profile(b)), beta, 0.05, 10)
+    np.testing.assert_allclose(
+        model.param_cb("beta", method="lr"), want, rtol=1e-7
+    )
+    # One side at alpha is the end of the two-sided bound at 2 alpha;
+    # above one half, the other side's at 1 - alpha.
+    two = model.param_cb("beta", 0.1, method="lr")
+    np.testing.assert_allclose(
+        model.param_cb("beta", 0.05, "lower", "lr"), two[:1], rtol=1e-9
+    )
+    np.testing.assert_allclose(
+        model.param_cb("beta", 0.95, "upper", "lr"), two[:1], rtol=1e-9
+    )
+
+
+def _held(neg_ll, value_of, psi, start, bounds):
+    """The greatest log-likelihood with ``psi`` held: over the other
+    parameter ``b`` in ``bounds``, the full vector ``value_of(psi, b)``,
+    a bounded scalar search of the test's own from several brackets."""
+    best = np.inf
+    lo, hi = bounds
+    for a, z in ((lo, start), (start, hi), (lo, hi)):
+        res = minimize_scalar(
+            lambda b: (lambda v: v if np.isfinite(v) else 1e300)(
+                float(neg_ll(value_of(psi, b)))
+            ),
+            bounds=(a, z),
+            method="bounded",
+            options={"xatol": 1e-12},
+        )
+        best = min(best, res.fun)
+    return -best
+
+
+def test_crow_intensity_is_the_profile_of_the_intensity():
+    # The bound on a function is its own profile-likelihood interval:
+    # with log iif(T) = psi held, alpha follows from beta, and the
+    # likelihood is maximised over beta.
+    model = CrowAMSAA.fit(GROWTH, c=GROWTH_C)
+    T = 2000.0
+
+    def theta(psi, beta):
+        # iif(T) = (beta / alpha) (T / alpha) ** (beta - 1) = e^psi
+        alpha = (beta * T ** (beta - 1) / np.exp(psi)) ** (1 / beta)
+        return np.array([alpha, beta])
+
+    best = -model._neg_ll(model._mle)
+    psi_hat = float(np.log(model.iif(T)))
+
+    def deviance(psi):
+        return 2 * (
+            best - _held(model._neg_ll, theta, psi, model.params[1], (0.05, 5))
+        )
+
+    want = np.exp(_roots(deviance, psi_hat, psi_hat - 3, psi_hat + 3))
+    got = model.iif_cb(T, method="lr")
+    np.testing.assert_allclose(got, want, rtol=1e-6)
+    # The MTBF's are their reciprocals.
+    np.testing.assert_allclose(
+        model.mtbf_cb(T, method="lr"), 1 / want[::-1], rtol=1e-6
+    )
+
+
+def test_faults_left_is_the_profile_of_the_faults_left():
+    # GoelOkumoto: cif = a (1 - e^{-b x}), faults left at x a e^{-b x}.
+    # With log(a e^{-b x}) = psi held, a follows from b.
+    weeks = np.arange(8.0)
+    x = np.column_stack([weeks, weeks + 1])
+    counts = [12, 9, 8, 5, 4, 4, 2, 1]
+    model = GoelOkumoto.fit(x, c=[2] * 8, n=counts)
+    at = 8.0
+
+    def theta(psi, b):
+        return np.array([np.exp(psi + b * at), b])
+
+    best = -model._neg_ll(model._mle)
+    psi_hat = float(np.log(model.remaining_faults(at)))
+
+    def deviance(psi):
+        return 2 * (
+            best - _held(model._neg_ll, theta, psi, model.params[1], (1e-4, 2))
+        )
+
+    want = np.exp(_roots(deviance, psi_hat, psi_hat - 4, psi_hat + 6))
+    got = model.remaining_faults_cb(at, method="lr")
+    np.testing.assert_allclose(got, want, rtol=1e-6)
+    # The Wald upper bound (18.74) is below the likelihood ratio's: the
+    # likelihood falls slowly as the faults left grow.
+    assert got[1] > model.remaining_faults_cb(at)[1]
+
+
+def _crow_fleet_refit(x, i, c):
+    """The closed-form CrowAMSAA estimate of systems each observed from 0
+    to 60: beta = N / sum(log(60 / t)), and (60 / alpha) ** beta = N / k
+    for k systems."""
+    x, i, c = map(np.asarray, (x, i, c))
+    t = x[c == 0]
+    k = np.unique(i).size
+    beta = t.size / np.sum(np.log(60.0 / t))
+    alpha = 60.0 * (t.size / k) ** (-1 / beta)
+    return np.array([alpha, beta])
+
+
+def test_bootstrap_refits_are_the_resampled_systems():
+    # The engine's refits are the closed-form estimates of the systems
+    # drawn with replacement (each copy a system of its own), drawn here
+    # as the engine draws them; the interval is their percentile interval.
+    from surpyval._bootstrap import percentile_interval
+    from surpyval.utils.rng import as_generator
+
+    model = CrowAMSAA.fit(FLEET_X, FLEET_I, FLEET_C)
+    np.testing.assert_allclose(
+        model.params, _crow_fleet_refit(FLEET_X, FLEET_I, FLEET_C), rtol=1e-6
+    )
+    x, i, c = map(np.asarray, (FLEET_X, FLEET_I, FLEET_C))
+    rng = as_generator(7)
+    refits = []
+    for _ in range(40):
+        drawn = rng.integers(0, 3, size=3)
+        rows = [np.flatnonzero(i == k + 1) for k in drawn]
+        refits.append(
+            _crow_fleet_refit(
+                np.concatenate([x[r] for r in rows]),
+                np.concatenate(
+                    [np.full(r.size, j) for j, r in enumerate(rows)]
+                ),
+                np.concatenate([c[r] for r in rows]),
+            )
+        )
+    refits = np.array(refits)
+    for k, name in enumerate(model.parameter_names):
+        got = model.param_cb(
+            name, method="bootstrap", n_boot=40, random_state=7
+        )
+        want = percentile_interval(refits[:, k], 0.05)
+        np.testing.assert_allclose(got, want, rtol=1e-6)
+
+
+def test_bca_uses_the_jackknife_over_the_systems():
+    from surpyval._bootstrap import bca_interval, jackknife_acceleration
+    from surpyval.utils.rng import as_generator
+
+    model = CrowAMSAA.fit(FLEET_X, FLEET_I, FLEET_C)
+    x, i, c = map(np.asarray, (FLEET_X, FLEET_I, FLEET_C))
+    leave = []
+    for k in (1, 2, 3):
+        keep = i != k
+        leave.append(_crow_fleet_refit(x[keep], i[keep], c[keep])[1])
+    a = jackknife_acceleration(np.array(leave)[:, None], np.ones(3))
+    rng = as_generator(3)
+    draws = []
+    for _ in range(30):
+        drawn = rng.integers(0, 3, size=3)
+        rows = [np.flatnonzero(i == k + 1) for k in drawn]
+        draws.append(
+            _crow_fleet_refit(
+                np.concatenate([x[r] for r in rows]),
+                np.concatenate(
+                    [np.full(r.size, j) for j, r in enumerate(rows)]
+                ),
+                np.concatenate([c[r] for r in rows]),
+            )[1]
+        )
+    want = bca_interval(np.array(draws)[:, None], [model.params[1]], a, 0.05)
+    got = model.param_cb("beta", method="bca", n_boot=30, random_state=3)
+    np.testing.assert_allclose(got, want[0], rtol=1e-6)
+
+
+@pytest.mark.parametrize("how", ["bootstrap", "bca"])
+def test_one_system_refuses_the_bootstrap(how):
+    # D2: one system is one series of failures, with no independent units
+    # to resample.
+    model = CrowAMSAA.fit(GROWTH, c=GROWTH_C)
+    for call in (
+        lambda: model.param_cb("beta", method=how),
+        lambda: model.cif_cb(1000.0, method=how),
+        lambda: model.iif_cb(1000.0, method=how),
+        lambda: model.mtbf_cb(1000.0, method=how),
+    ):
+        with pytest.raises(ValueError, match="one system") as e:
+            call()
+        assert "method='lr'" in str(e.value)
+    go = GoelOkumoto.fit(np.arange(1.0, 13.0) ** 1.3)
+    with pytest.raises(ValueError, match="one system"):
+        go.remaining_faults_cb(30.0, method=how)
+
+
+def test_bootstrap_bounds_of_functions_and_their_shapes():
+    model = CrowAMSAA.fit(FLEET_X, FLEET_I, FLEET_C)
+    kw = {"n_boot": 30, "random_state": 2}
+    two = model.cif_cb([10.0, 60.0], method="bootstrap", **kw)
+    assert two.shape == (2, 2)
+    assert np.all(two[:, 0] <= model.cif([10.0, 60.0]))
+    assert np.all(model.cif([10.0, 60.0]) <= two[:, 1])
+    # (the same seed draws the same refits: one side at 0.025 is the
+    # two-sided bound's end at 0.05)
+    lower = model.cif_cb([10.0, 60.0], 0.025, "lower", "bootstrap", **kw)
+    assert lower.shape == (2,)
+    np.testing.assert_allclose(lower, two[:, 0], rtol=1e-12)
+    iif = model.iif_cb(60.0, method="bootstrap", **kw)
+    np.testing.assert_allclose(
+        model.mtbf_cb(60.0, method="bootstrap", **kw), 1 / iif[::-1]
+    )
+
+
+def test_a_model_pickles_after_its_likelihood_ratio_bounds():
+    model = CrowAMSAA.fit(FLEET_X, FLEET_I, FLEET_C)
+    want = model.param_cb("beta", method="lr")
+    back = pickle.loads(pickle.dumps(model))
+    np.testing.assert_allclose(back.param_cb("beta", method="lr"), want)
