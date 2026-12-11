@@ -277,6 +277,22 @@ class _LRPath:
         return out
 
 
+def _lr_has_moved(ds: list[float], i: int) -> bool:
+    """Whether a likelihood-ratio walk's deviance at its ``i``-th point
+    has moved from the estimate's (``ds[0]``) by more than ``_LR_NOISE``.
+
+    Levelling off (and converging) is a profile's approach to a limit: one
+    rising from the estimate, or falling from a fit that is not the
+    maximum towards the supremum (an offset LogNormal's offset towards
+    the Normal). Readings that have not moved show only that the walk has
+    not yet moved the model, and say nothing about the profile beyond. An
+    estimate at the finite end of its coordinate starts that way: a
+    restoration factor ``q`` of 3e-16, on the log scale, is level to
+    1e-14 for steps out to 1e-13, and its deviance first reaches 3.84 at
+    0.1406 (a Kijima-II renewal, #1687)."""
+    return bool(abs(ds[i] - ds[0]) > _LR_NOISE)
+
+
 def _lr_converged(ws: list[float], ds: list[float], crit: float) -> bool:
     """Whether four successive points of a likelihood-ratio walk (before
     the noise it ran into) rise by less and less, each step's rise at
@@ -285,6 +301,8 @@ def _lr_converged(ws: list[float], ds: list[float], crit: float) -> bool:
     to come) short of ``crit``: a profile converging to a limit below it
     (``_lr_walk``'s *Resolution*)."""
     for i in range(3, len(ds)):
+        if not _lr_has_moved(ds, i):
+            continue
         with np.errstate(all="ignore"):
             h = np.abs(np.diff(ws[i - 3 : i + 1]))
             rise = np.diff(ds[i - 3 : i + 1])
@@ -330,8 +348,9 @@ def _lr_levels_off(
     """``_lr_walk``'s *levelling off*: over the last three steps the
     deviance ``ds`` (at ``ws``) has risen ever more slowly per unit of the
     coordinate, and a straight line at the latest of those rates stays
-    below ``crit`` all the way to ``end``."""
-    if len(ds) < 4:
+    below ``crit`` all the way to ``end``. The deviance must have moved
+    from the estimate's first (``_lr_has_moved``)."""
+    if len(ds) < 4 or not _lr_has_moved(ds, len(ds) - 1):
         return False
     with np.errstate(all="ignore"):
         h = np.abs(np.diff(ws[-4:]))

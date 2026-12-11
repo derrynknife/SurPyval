@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### A walk from an estimate at the end of its coordinate (11 Dec 2026, #1687)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The profile walk's levelling off (`_lr_levels_off`) and its convergence in noise (`_lr_converged`) need the deviance to have moved from the estimate's by more than `_LR_NOISE` (`_lr_has_moved`). Levelling off is a profile's approach to a limit, rising from the estimate (or falling, from a fit that is not the maximum, towards the supremum: an offset LogNormal's offset towards the Normal); readings that have not left the estimate show only that the walk has not yet moved the model, and say nothing about the profile beyond. The walk goes on to its crossing, or out of steps (an open side, with a warning). | Claude (proposed) | A Kijima-II renewal's `q` at 2.8e-16, on the finite end of its log coordinate, with no Wald standard error: the walk's steps of 1 from there reached `q` of 1e-15 to 1e-13, level to 1e-14, read as levelling off; the end gave `inf` (no evidence), so the 95% upper bound was `inf`, silently, for 0.1406. Checked at every parameter that can sit at a finite end (offsets at and inside the first failure, `lfp_p` at 1, `f0` at 0, renewal `q` and ARA/ARI `rho`): only that bound moves. The #1417 rule (an unsolvable crossing past a levelled-off side leaves the edge) is unchanged, and tested with this case. | done |
+
 ### Coverage studies do not gate a bounds merge (11 Dec 2026)
 
 | Decision | By | Reason | Status |

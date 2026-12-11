@@ -15,7 +15,7 @@ from scipy.special import lambertw
 from scipy.stats import chi2
 
 import surpyval as sp
-from surpyval._likelihood_ratio import engine
+from surpyval._likelihood_ratio import engine, search
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import _LRCoord, critical_value
 from surpyval.tests._helpers import fresh_conformance_fit
@@ -346,3 +346,86 @@ def test_a_side_levelling_off_to_a_limit_is_the_edge():
         offset = model.param_cb("gamma", alpha_ci=1e-10, method="lr")
     assert got.tolist() == [-np.inf, np.inf]
     assert offset[0] == -np.inf
+
+
+def test_flat_first_steps_from_an_edge_estimate_are_not_levelling_off():
+    # An estimate at the finite end of its log coordinate (q_hat = 3e-16):
+    # the deviance c q^2 is level to 1e-14 for the walk's first steps out
+    # to q = 1e-13, which said nothing about the profile beyond, but read
+    # as levelling off and gave the edge, inf. It crosses crit at 0.1406.
+    crit = critical_value(0.05, "two-sided")
+    c = crit / 0.1406**2
+
+    def deviance(w):
+        return c * np.exp(2.0 * w)
+
+    w_hat = np.log(3e-16)
+    status, w = search._lr_walk(
+        deviance,
+        w_hat,
+        1.0,
+        1.0,
+        crit,
+        np.log(np.finfo(float).max),
+        d_hat=deviance(w_hat),
+    )
+    assert status == "root"
+    assert np.exp(w) == pytest.approx(0.1406, rel=1e-8)
+
+
+def _renewal_q_bounds():
+    # #1687: a Kijima-II GeneralizedRenewal's q is 2.8e-16, on the finite
+    # end of its coordinate; with no Wald standard error the walk steps
+    # from there.
+    from surpyval.recurrent import GeneralizedRenewal
+    from surpyval.tests.conformance.registry_fixtures import recurrent_data
+
+    d = recurrent_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = GeneralizedRenewal.fit(d["x"], i=d["i"], c=d["c"], kijima="ii")
+    region = LikelihoodRegion(
+        lambda p: float(model._neg_ll(np.asarray(p, dtype=float))),
+        np.asarray(model._mle, dtype=float),
+        list(model._parameter_names()),
+        model._parameter_bounds(),
+        set(),
+        None,
+    )
+    return profile_bounds(region, "q", 0.05, "two-sided")
+
+
+def _gamma_offset_upper():
+    # #1417: a Gamma offset model's offset levels off below crit towards
+    # its first failure, 7.411, where the likelihood is unbounded and the
+    # crossing beyond cannot be solved: the edge stands.
+    from surpyval.tests.univariate.parametric import (
+        test_likelihood_ratio_extra_parameters as extra,
+    )
+
+    model = extra._small_gamma_offset()
+    return model.param_cb("gamma", alpha_ci=0.2, method="lr")
+
+
+@pytest.mark.parametrize(
+    "bounds, expected",
+    [
+        # The profile deviance (solved apart) is 1.42 at 0.05, 3.84 at
+        # 0.1406, 8.21 at 0.5: the first 95% crossing, not inf
+        (_renewal_q_bounds, [0.0, 0.14065382]),
+        (_gamma_offset_upper, [-np.inf, 7.411]),
+    ],
+    ids=["renewal-q-1687", "gamma-offset-1417"],
+)
+def test_an_edge_estimate_walks_to_its_crossing_or_levels_off(
+    bounds, expected
+):
+    # Levelling off needs the deviance to have moved from the estimate's
+    # (_lr_has_moved): the flat first steps from q at its finite end are
+    # walked through to the crossing, while the Gamma offset's profile,
+    # which rose and then levelled off below crit, keeps its edge. Both
+    # without a warning.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = bounds()
+    np.testing.assert_allclose(got, expected, rtol=1e-6)
