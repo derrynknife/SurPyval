@@ -2553,7 +2553,7 @@ class RenewalModel(
         Where the restoration parameter sits on the edge of its range (a
         ``q`` driven to 0, an ARA or ARI ``rho`` at 1), it has no Wald
         variance: its row and column are ``nan``, and :meth:`param_cb`
-        gives its profile-likelihood interval. The other parameters'
+        with ``method="lr"`` gives its profile-likelihood interval. The other parameters'
         covariance is then the inverse information with it held on the
         edge, the model the data reached. The Hessian over every
         parameter took steps across the edge, where the likelihood is not

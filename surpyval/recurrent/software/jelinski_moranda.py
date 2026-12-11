@@ -841,7 +841,27 @@ class JelinskiMorandaModel(SerialisableMixin):
         array([[ 3.0513325e+01, -5.7500000e-02],
                [-5.7500000e-02,  1.2700000e-04]])
         """
-        stats = self._stats("covariance")
+        return self._covariance("covariance")
+
+    def standard_errors(self) -> np.ndarray:
+        """
+        The standard errors of ``[N, phi]``: the square roots of the
+        diagonal of :meth:`covariance`.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+        >>> JelinskiMoranda.fit(x).standard_errors().round(4)
+        array([5.5239, 0.0113])
+        """
+        with np.errstate(invalid="ignore"):
+            return np.sqrt(np.diag(self._covariance("standard_errors")))
+
+    def _covariance(self, what: str) -> np.ndarray:
+        """:meth:`covariance`, for the method ``what`` (which a model with
+        no data names in its refusal)."""
+        stats = self._stats(what)
         left = self.N - np.arange(stats.n)
         info = np.array(
             [
@@ -865,36 +885,44 @@ class JelinskiMorandaModel(SerialisableMixin):
         lower: float,
         alpha_ci: float,
         bound: str,
-        what: str,
+        what: tuple[str, str],
     ) -> np.ndarray:
-        """The delta-method bound(s) on a quantity at ``value``, bounded
-        below by ``lower``, with ``gradient`` its gradient in ``[N,
+        """The delta-method bound(s) on the quantity ``what`` at ``value``,
+        bounded below by ``lower``, with ``gradient`` its gradient in ``[N,
         phi]``: on the log scale of its distance above ``lower``, so the
         bounds stay above it (``nan`` with a warning where the estimate is
-        on that edge)."""
-        from surpyval.utils.linalg import wald_bound_on_support
-
-        g = np.asarray(gradient, dtype=float)
-        var = float(g @ self.covariance() @ g)
-        return wald_bound_on_support(
-            value,
-            var,
-            lower,
-            None,
-            alpha_ci,
-            bound,
-            name=what,
-            advice="method='lr' (the default) needs no variance",
+        on that edge, or the variance is not positive)."""
+        from surpyval.utils.linalg import (
+            wald_bound_on_support,
+            wald_undefined,
+            warn_wald_undefined,
         )
+        from surpyval.utils.warnings import caller_stacklevel
 
-    def _wald_N(self, alpha_ci: float, bound: str) -> np.ndarray:
+        method, quantity = what
+        g = np.asarray(gradient, dtype=float)
+        var = float(g @ self._covariance(method) @ g)
+        reason = wald_undefined(value, var, lower, None)
+        if reason is not None:
+            warn_wald_undefined(
+                quantity,
+                reason,
+                stacklevel=caller_stacklevel(),
+                advice="method='lr' (the default) needs no variance",
+            )
+            return np.full(2 if bound == "two-sided" else 1, np.nan)
+        return wald_bound_on_support(value, var, lower, None, alpha_ci, bound)
+
+    def _wald_N(
+        self, alpha_ci: float, bound: str, what: tuple[str, str]
+    ) -> np.ndarray:
         """The delta-method bound(s) on ``N``: of the whole numbers ``N``
         takes, those inside the interval, as its likelihood-ratio set is
         the whole numbers inside the likelihood-ratio interval."""
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         N = float(self.N)
-        out = self._wald(N, [1.0, 0.0], self.n, alpha_ci, bound, "N")
+        out = self._wald(N, [1.0, 0.0], self.n, alpha_ci, bound, what)
         # Below the estimate up, above it down, to the whole numbers
         # inside (a one-sided bound at an alpha_ci above one half is on the
         # far side of the estimate)
@@ -1100,10 +1128,13 @@ class JelinskiMorandaModel(SerialisableMixin):
         method = self._check_method(method, "param_cb")
         if method == "wald":
             if name == "N":
-                return self._sided_array(self._wald_N(alpha_ci, bound), bound)
+                out = self._wald_N(alpha_ci, bound, ("param_cb", "N"))
+                return self._sided_array(out, bound)
             check_alpha_ci(alpha_ci)
             check_option("bound", bound, BOUNDS)
-            out = self._wald(self.phi, [0.0, 1.0], 0.0, alpha_ci, bound, "phi")
+            out = self._wald(
+                self.phi, [0.0, 1.0], 0.0, alpha_ci, bound, ("param_cb", "phi")
+            )
             return self._sided_array(out, bound)
         drop = self._drop(alpha_ci, bound)
         stats = self._stats("param_cb")
@@ -1146,7 +1177,11 @@ class JelinskiMorandaModel(SerialisableMixin):
         method = self._check_method(method, "remaining_faults_cb")
         if method == "wald":
             return self._sided_array(
-                self._wald_N(alpha_ci, bound) - self.n, bound
+                self._wald_N(
+                    alpha_ci, bound, ("remaining_faults_cb", "the faults left")
+                )
+                - self.n,
+                bound,
             )
         drop = self._drop(alpha_ci, bound)
         lower, upper = self._N_bounds(drop)
@@ -1180,18 +1215,10 @@ class JelinskiMorandaModel(SerialisableMixin):
         """
         method = self._check_method(method, "current_rate_cb")
         if method == "wald":
-            check_alpha_ci(alpha_ci)
-            check_option("bound", bound, BOUNDS)
-            left = float(self.N - self.n)
-            out = self._wald(
-                self.phi * left,
-                [self.phi, left],
-                0.0,
-                alpha_ci,
-                bound,
-                "the rate now",
+            what = ("current_rate_cb", "the failure rate now")
+            return self._sided_array(
+                self._rate_wald(alpha_ci, bound, what), bound
             )
-            return self._sided_array(out, bound)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         stats = self._stats("current_rate_cb")
@@ -1206,6 +1233,17 @@ class JelinskiMorandaModel(SerialisableMixin):
             alpha_ci,
             bound,
             at_zero=float(stats.profile(self.n)),
+        )
+
+    def _rate_wald(
+        self, alpha_ci: float, bound: str, what: tuple[str, str]
+    ) -> np.ndarray:
+        """The delta-method bound(s) on the rate now, ``phi (N - n)``."""
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        left = float(self.N - self.n)
+        return self._wald(
+            self.phi * left, [self.phi, left], 0.0, alpha_ci, bound, what
         )
 
     def mtbf_cb(
@@ -1234,10 +1272,16 @@ class JelinskiMorandaModel(SerialisableMixin):
             "upper": "lower",
         }
         check_option("bound", bound, BOUNDS)
-        rate = np.asarray(
-            self.current_rate_cb(alpha_ci, opposite[bound], method),
-            dtype=float,
-        )
+        if method == "wald":
+            what = ("mtbf_cb", "the mean time to the next failure")
+            rate = self._rate_wald(alpha_ci, opposite[bound], what)
+            if bound != "two-sided":
+                rate = rate[0]
+        else:
+            rate = np.asarray(
+                self.current_rate_cb(alpha_ci, opposite[bound], method),
+                dtype=float,
+            )
         with np.errstate(divide="ignore", invalid="ignore"):
             out = 1.0 / rate
         return out[::-1] if bound == "two-sided" else out
