@@ -1087,7 +1087,7 @@ class ParametricCompetingRisksRegression(
             cov = self.covariance()
         except ValueError:
             cov = None
-        return _bounds.product_region(
+        return _bounds.joint_region(
             list(self.covariance_names), np.concatenate(starts), parts, cov
         )
 
@@ -1153,7 +1153,14 @@ class ParametricCompetingRisksRegression(
                 return float(np.ravel(m.Hf(t[j : j + 1], rows[j : j + 1]))[0])
 
         return _bounds.lr_curve(
-            self, region, on, est, ceiling, value_at, alpha_ci, bound
+            self.with_params,
+            region,
+            on,
+            est,
+            ceiling,
+            value_at,
+            alpha_ci,
+            bound,
         )
 
     def _cb_bootstrap(
