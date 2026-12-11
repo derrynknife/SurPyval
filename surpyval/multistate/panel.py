@@ -1499,7 +1499,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             return self._bounds_by(
                 method,
                 lambda: _panel_bounds.param_lr(self, k, alpha_ci, bound),
-                lambda m: _panel_bounds.param_of(m, name),
+                lambda m: _panel_bounds.param_of(self, m, name),
                 float(self.params[k]),
                 alpha_ci,
                 bound,
@@ -1835,7 +1835,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             lambda: _panel_bounds.occupancy_lr(
                 self, flat, rows, state, start, from_state, alpha_ci, bound
             ),
-            lambda m: m._occ(flat, rows, state, start, from_state, False),
+            lambda m: _panel_bounds.at_rows(
+                m, m._occ(flat, rows, state, start, from_state, False), rows
+            ),
             est,
             alpha_ci,
             bound,
@@ -1865,7 +1867,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             lambda: _panel_bounds.sojourn_lr(
                 self, state, rows, alpha_ci, bound
             ),
-            lambda m: np.exp(m._sojourn(state, rows)[0]),
+            lambda m: _panel_bounds.at_rows(
+                m, np.exp(m._sojourn(state, rows)[0]), rows
+            ),
             float(np.exp(log_m)),
             alpha_ci,
             bound,

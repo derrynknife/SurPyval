@@ -169,8 +169,10 @@ v0.33 (unreleased)
   of the visits over every parameter, through ``profile_bounds``,
   checked against R ``msm``'s likelihood with the parameter held) and
   ``method='bootstrap'`` (the percentile interval over refits to the
-  subjects drawn with all their visits), with ``n_boot`` and
-  ``random_state``; they were Wald only (#1635).
+  subjects drawn with all their visits; a covariate level no drawn
+  subject has leaves that coefficient to the other refits, with a
+  warning), with ``n_boot`` and ``random_state``; they were Wald only
+  (#1635).
 - ``cb(method="lr")`` of a ``CoxPH`` full-likelihood fit
   (``CoxNPMLEModel``): the profile likelihood-ratio interval on the
   curve, offered only where its chi-square limit is proved: exact and

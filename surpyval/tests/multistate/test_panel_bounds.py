@@ -543,3 +543,86 @@ def test_bootstrap_from_the_first_states_seen(two):
         model.cb([2.0], "alive", **kw),
         model.cb([2.0], "alive", from_state="alive", **kw),
     )
+
+
+# -- a covariate level no drawn unit has ------------------------------------
+def _rare(code):
+    """Three states, 40 units, a covariate that is ``code[1]`` for two
+    units and ``code[0]`` for the rest."""
+    d = _simulate(40, 33)
+    d["Z"] = np.where(np.isin(d["i"], [0, 1]), code[1], code[0]).astype(float)
+    return d
+
+
+def test_an_all_zero_column_keeps_the_refit_for_the_rest():
+    """A resample with neither unit at the rare level has that column all
+    0: its coefficients are absent from that refit's likelihood. The
+    refit is kept for every other parameter; its coefficients, and the
+    occupation at Z = 1, are from the refits that estimate them; one
+    warning counts them, naming method='lr'."""
+    d = _rare((0.0, 1.0))
+    fit = PanelMultiStateRegression.fit
+    model = _quiet(lambda: fit(**d, transitions=ID))
+    coef = model.parameter_names[3]
+    n_boot, seed = 12, 6
+    q, b, occ1, occ0, absent = [], [], [], [], 0
+    for drawn in _draws(40, n_boot, seed):
+        m = _quiet(lambda: fit(**_rows_of(d, drawn), transitions=ID))
+        q.append(m.params[0])
+        has = coef in m.parameter_names
+        absent += not has
+        b.append(m.params[m.parameter_names.index(coef)] if has else np.nan)
+        occ0.append(m.occupancy([3.0], [0.0], "ill", 0.0, "healthy")[0])
+        occ1.append(
+            m.occupancy([3.0], [1.0], "ill", 0.0, "healthy")[0]
+            if has
+            else np.nan
+        )
+    assert 0 < absent < n_boot
+    kw = dict(method="bootstrap", n_boot=n_boot, random_state=seed)
+    with pytest.warns(UserWarning, match=f"'z0' in {absent}.*method='lr'"):
+        band = model.param_cb(coef, **kw)
+    pi = percentile_interval
+    np.testing.assert_allclose(
+        band, pi(np.array(b), 0.05, nan_skip=True), rtol=1e-6
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        np.testing.assert_allclose(
+            model.param_cb(model.parameter_names[0], **kw),
+            pi(np.array(q), 0.05),
+            rtol=1e-6,
+        )
+        for z, draws in ((0.0, occ0), (1.0, occ1)):
+            np.testing.assert_allclose(
+                model.cb([3.0], [z], "ill", s=0.0, from_state="healthy", **kw),
+                pi(np.array(draws)[:, None], 0.05, nan_skip=True),
+                rtol=1e-6,
+            )
+
+
+def test_a_constant_nonzero_column_leaves_the_refit_out():
+    """Coded 1 and 2, the same resamples have the column constant at 1:
+    aliased with the baseline intensities, so the refit is not the
+    model's and is left out, counted as having no estimate."""
+    from surpyval.multistate import _panel_bounds
+    from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+    d = _rare((1.0, 2.0))
+    model = _quiet(lambda: PanelMultiStateRegression.fit(**d, transitions=ID))
+    first = model._data.first_rows()
+    common = np.flatnonzero(model._data.Z[first, 0] == 1.0)
+    with pytest.raises(NoFiniteMaximumError, match="constant but not 0"):
+        _quiet(lambda: _panel_bounds.refit(model, common))
+    n_boot, seed = 12, 6
+    left_out = sum(
+        not np.isin([0, 1], drawn).any() for drawn in _draws(40, n_boot, seed)
+    )
+    assert left_out > 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model.cb([3.0], [1.0], "ill", s=0.0, from_state="healthy",
+                 method="bootstrap", n_boot=n_boot, random_state=seed)  # fmt: skip
+    found = model._boot_refits[(n_boot, seed)]
+    assert found.no_estimate == left_out
+    assert len(found.fits) == n_boot - left_out

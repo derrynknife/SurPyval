@@ -25,10 +25,15 @@ effects, periods and misclassification), and the fit decides: a refit
 short of a verified maximum is kept and counted. A state no drawn unit
 can have started in has its estimated initial probability at its limit,
 0 (the fit leaves it out of its parameters), and the refit is read so.
-A covariate constant over the resample's gaps is aliased and has no
-coefficient: that refit does not estimate it, and is left out and
-counted, as the engine leaves out a resample with no estimate. Every
-refit is read
+A covariate column that is all 0 over the resample's gaps (no unit at
+the level a dummy marks) is absent from that refit's likelihood: the
+refit is kept for every other parameter, that coefficient and any
+prediction at a covariate row away from 0 in it are undefined by it,
+each interval is from the refits that define it, and one warning gives
+the count per covariate, naming method='lr'. A column constant but not
+0 is aliased with the baseline intensities, so the refit is not the
+model's: it is left out and counted as having no estimate. Every refit
+is read
 from the model's start and, without misclassification, from its shares
 of the first states seen, which the bounds take as known, as the Wald
 and likelihood-ratio bounds do.
@@ -177,28 +182,50 @@ def refit(model: Any, drawn: npt.NDArray) -> Any:
         shared,
         model._hidden,
     )
-    missing = [
-        n
-        for n in model.parameter_names
-        if n not in out.parameter_names
-        and not n.endswith(": initial probability")
-    ]
-    if missing:
-        # (a covariate aliased in the resample: no estimate of it)
-        from surpyval.utils.no_maximum import NoFiniteMaximumError
+    from surpyval.utils.no_maximum import NoFiniteMaximumError
 
-        raise NoFiniteMaximumError(
-            f"the resample's refit has no estimate of {missing!r}"
-        )
+    # (the covariates the model estimates and the refit does not: absent
+    # where the column is all 0 over the resample's gaps)
+    absent = np.setdiff1d(model._kept, out._kept)
+    if absent.size:
+        d = out._data
+        if np.any(d.Z[d.intervals() - 1][:, absent] != 0):
+            raise NoFiniteMaximumError(
+                "a covariate is constant but not 0 over the resample's "
+                "gaps, aliased with the baseline intensities"
+            )
+    out._absent = absent
     out._p0 = model._p0
     return out
 
 
-def param_of(refit: Any, name: str) -> float:
+def _absent_names(model: Any, refit: Any) -> list:
+    return [model.covariate_names[j] for j in getattr(refit, "_absent", [])]
+
+
+def param_of(model: Any, refit: Any, name: str) -> float:
     """The refit's parameter ``name``: an initial probability it left out
-    (no drawn unit can have started in that state) is at its limit, 0."""
+    (no drawn unit can have started in that state) is at its limit, 0; a
+    coefficient of a covariate absent from its resample is undefined."""
     names = refit.parameter_names
-    return float(refit.params[names.index(name)]) if name in names else 0.0
+    if name in names:
+        return float(refit.params[names.index(name)])
+    if name.endswith(": initial probability"):
+        return 0.0
+    for c in _absent_names(model, refit):
+        if name == c or name.endswith(f": {c}"):
+            return np.nan
+    raise ValueError(f"the refit has no parameter {name!r}")
+
+
+def at_rows(refit: Any, values: npt.NDArray, rows: npt.NDArray) -> Any:
+    """``values`` of a refit at the covariate ``rows`` (one each), with
+    those away from 0 in a covariate absent from its resample undefined."""
+    absent = getattr(refit, "_absent", np.zeros(0, dtype=int))
+    if absent.size:
+        away = np.any(np.atleast_2d(rows)[:, absent] != 0, axis=1)
+        values = np.where(away, np.nan, values)
+    return values
 
 
 def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
@@ -244,9 +271,19 @@ def bootstrap(
         advice="treat the bounds as rough, or use method='lr' or "
         "method='wald'"
     )
+    from surpyval.univariate._refit_bounds import warn_absent
+
     est = np.atleast_1d(np.asarray(est, dtype=float))
     draws = np.empty((len(found.fits), est.size))
+    counts = dict.fromkeys(model.covariate_names, 0)
     with np.errstate(all="ignore"):
         for b, fit in enumerate(found.fits):
             draws[b] = np.ravel(value_of(fit))
-    return np.asarray(percentile_interval(draws, alpha_ci, bound, est))
+            for c in _absent_names(model, fit):
+                counts[c] += 1
+    absent = any(counts.values())
+    if absent:
+        warn_absent(counts, len(found.fits))
+    return np.asarray(
+        percentile_interval(draws, alpha_ci, bound, est, nan_skip=absent)
+    )
