@@ -173,7 +173,7 @@ def test_dataframe_rows(rossi):
 def test_refusals(model, rossi):
     with pytest.raises(ValueError, match="'bound_type' must be one of"):
         model.cb(10.0, ROW, bound_type="logit")
-    with pytest.raises(ValueError, match="Wald bounds only"):
+    with pytest.raises(ValueError, match="no likelihood-ratio bound"):
         model.cb(10.0, ROW, method="lr")
     with pytest.raises(ValueError, match="'on' must be one of"):
         model.cb(10.0, ROW, on="hf")

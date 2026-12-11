@@ -456,7 +456,7 @@ def test_refusals_say_what_to_do(kwargs, match):
 
 def test_prediction_refusals():
     model = _rossi_model()
-    with pytest.raises(ValueError, match="Wald bounds only"):
+    with pytest.raises(ValueError, match="no likelihood-ratio bound"):
         model.cb(10, [0, 25, 3], method="lr")
     with pytest.raises(ValueError, match="Unknown term"):
         model.cumulative_coefficients(terms="wexp")
