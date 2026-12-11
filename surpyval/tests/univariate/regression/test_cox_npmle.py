@@ -612,3 +612,328 @@ def test_bootstrap_cb_past_the_refits_last_times_warns_only_its_own():
     assert out.shape == (4, 2)
     assert np.all(np.isfinite(out[:3])) and np.all(np.isnan(out[3]))
     assert np.all(out[:3, 0] <= out[:3, 1])
+
+
+# -- the curve's likelihood-ratio bound (#1641) ------------------------------
+
+
+def _truncated_fit(seed=1, n=60, causes=False):
+    """Exact times, right truncated at 6, one covariate: the data whose
+    curve has a root-n NPMLE (the "root-n" regime)."""
+    rng = np.random.default_rng(seed)
+    Z = rng.normal(size=(n, 1))
+    t = rng.weibull(1.5, n) * 5 * np.exp(-0.5 * Z[:, 0])
+    keep = t <= 6
+    t, Z = np.round(t[keep], 2), Z[keep]
+    kw = {}
+    if causes:
+        kw["e"] = np.where(rng.uniform(size=t.size) < 0.5, "a", "b")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return CoxPH.fit(t, Z, tr=np.full(t.size, 6.0), **kw)
+
+
+@pytest.mark.parametrize("interval", [False, True])
+def test_maximise_on_curve_is_the_constrained_maximum(interval):
+    # The constrained NPMLE against scipy's SLSQP over the same
+    # likelihood with the same equality and d >= 0, on a right-truncated
+    # fit and on an interval-censored one, below and above the estimate
+    from scipy.optimize import minimize
+
+    from surpyval.univariate.regression.proportional_hazards import (
+        _cs_npmle as engine,
+    )
+    from surpyval.univariate.regression.proportional_hazards.cox_npmle import (
+        _Fit,
+    )
+
+    if interval:
+        rng = np.random.default_rng(1)
+        Z = rng.normal(size=(25, 1))
+        t = rng.weibull(1.5, 25) * 5 * np.exp(-0.5 * Z[:, 0])
+        x = np.c_[np.floor(t), np.floor(t) + 1]
+        model = CoxPH.fit(x, Z, c=np.full(25, 2))
+    else:
+        model = _truncated_fit(n=25)
+    rows = model._fit_data
+    fit = _Fit(rows, 1, np.array([0]), 1e-12)
+    z0 = np.array([0.7])
+    lik = engine.Likelihood(fit.s, rows.Z - z0)
+    d = fit.d * np.exp(fit.beta @ (z0 - fit.mean))[:, None]
+    theta = lik.join(fit.beta, d)
+    assert lik.value(theta) == pytest.approx(fit.solution.value, abs=1e-12)
+    t0 = float(np.median(fit.s.right[np.isfinite(fit.s.right)]))
+    mask = engine.curve_mask(lik, t0, None)
+    H = d[mask].sum()
+    np.testing.assert_allclose(H, model.Hf(t0, z0), rtol=1e-12)
+    nb = lik.n_beta
+    c = np.zeros(theta.size)
+    c[nb:] = mask[lik.free]
+    for a in (0.5 * H, 1.5 * H, 3.0 * H):
+        ours = engine.maximise_on_curve(lik, theta, mask, a)
+        assert ours.converged
+        np.testing.assert_allclose(c @ ours.theta, a, rtol=1e-12)
+        start = theta.copy()
+        start[c > 0] *= a / H
+        ref = minimize(
+            lambda v: -lik.value(v) if np.all(v[nb:] >= 0) else 1e10,
+            start,
+            jac=lambda v: -lik.derivatives(v).grad,
+            method="SLSQP",
+            bounds=[(None, None)] * nb + [(0, None)] * (theta.size - nb),
+            constraints=[
+                {"type": "eq", "fun": lambda v: c @ v - a, "jac": lambda v: c}
+            ],
+            options={"ftol": 1e-14, "maxiter": 2000},
+        )
+        assert ref.success
+        assert ours.value == pytest.approx(-ref.fun, abs=1e-10)
+        # the multiplier is the derivative of the constrained maximum
+        h = 1e-5 * a
+        up = engine.maximise_on_curve(lik, ours.theta, mask, a + h).value
+        down = engine.maximise_on_curve(lik, ours.theta, mask, a - h).value
+        assert ours.multiplier == pytest.approx(
+            (up - down) / (2 * h), rel=1e-4, abs=1e-6
+        )
+
+
+def test_maximise_on_curve_refuses_what_cannot_be_held():
+    from surpyval.univariate.regression.proportional_hazards import (
+        _cs_npmle as engine,
+    )
+
+    model = _truncated_fit(n=25)
+    rows = model._fit_data
+    s = engine.build(rows.xl, rows.xr, rows.cause, rows.n, rows.tl, rows.tr, 1)
+    lik = engine.Likelihood(s, rows.Z)
+    theta = lik.start()
+    before = engine.curve_mask(lik, -1.0, None)
+    assert not before.any()
+    with pytest.raises(ValueError, match="cannot be held"):
+        engine.maximise_on_curve(lik, theta, before, 0.5)
+    mask = engine.curve_mask(lik, 3.0, None)
+    for bad in (-1.0, np.inf, np.nan):
+        with pytest.raises(ValueError, match="cannot be held"):
+            engine.maximise_on_curve(lik, theta, mask, bad)
+    # held at 0: every increment up to 3 is 0 (and the likelihood -inf,
+    # as rows failed by then have no mass to fail on)
+    with np.errstate(all="ignore"):
+        zero = engine.maximise_on_curve(lik, theta, mask, 0.0)
+    assert np.all(lik.split(zero.theta)[1][mask] == 0.0)
+
+
+def _lr(model, x, Z, on="sf", alpha_ci=0.05, bound="two-sided", event=None):
+    """The chi-square profile likelihood-ratio bound, kept as an internal
+    while ``cb(method="lr")`` refuses it for want of a verified limit
+    theorem with covariates (#1641)."""
+    return model._cb_lr(x, Z, event, on, alpha_ci, bound)
+
+
+def test_curve_lr_bound_is_thomas_and_grunkemeier_without_covariates():
+    # With a covariate of zeros (aliased) and a truncation time past every
+    # time (no truncation term), the fit is the Kaplan-Meier estimate and
+    # the profile likelihood ratio of S(t) is Thomas and Grunkemeier's
+    # (1975), KaplanMeier.cb(method="lr"): an independent closed form, and
+    # the one case where the bound is offered (its limit is proved)
+    rng = np.random.default_rng(3)
+    t = np.round(rng.weibull(1.3, 40) * 5, 1)
+    cens = np.round(rng.uniform(2, 9, 40), 1)
+    x, c = np.minimum(t, cens), (t > cens).astype(int)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CoxPH.fit(x, np.zeros((40, 1)), c=c, tr=np.full(40, 1e6))
+    km = sp.KaplanMeier.fit(x, c=c)
+    # within the data, the tail and the last failure and last time too
+    # (past the last time KaplanMeier gives nan, this model holds its sf)
+    tq = np.r_[1.0, 3.0, 5.0, x[c == 0].max(), x.max()]
+    # (the NPMLE is solved to its tolerance on the likelihood: 1e-8 here)
+    np.testing.assert_allclose(model.sf(tq, [0.0]), km.sf(tq), rtol=1e-7)
+    for alpha, bound in ((0.05, "two-sided"), (0.1, "lower"), (0.2, "upper")):
+        np.testing.assert_allclose(
+            model.cb(tq, [0.0], method="lr", alpha_ci=alpha, bound=bound),
+            km.cb(tq, method="lr", alpha_ci=alpha, bound=bound),
+            rtol=1e-6,
+        )
+
+
+def test_curve_lr_bound_is_where_the_profile_deviance_reaches_chi2():
+    from scipy.stats import chi2, norm
+
+    model = _truncated_fit()
+    z0 = np.array([0.3])
+    H, profile = model._curve_profile(2.5, z0, None)
+    top = profile(H)
+    two = _lr(model, 2.5, z0, on="Hf")
+    for b in two:
+        assert 2 * (top - profile(b)) == pytest.approx(
+            chi2.ppf(0.95, 1), abs=1e-6
+        )
+    upper = _lr(model, 2.5, z0, on="Hf", bound="upper")
+    assert 2 * (top - profile(upper)) == pytest.approx(
+        norm.ppf(0.95) ** 2, abs=1e-6
+    )
+    # the scales: sf falls as Lambda rises, ff = 1 - sf
+    sf = _lr(model, 2.5, z0)
+    np.testing.assert_allclose(sf, np.exp(-two[::-1]), rtol=1e-12)
+    ff = _lr(model, 2.5, z0, on="ff")
+    np.testing.assert_allclose(ff, 1 - sf[::-1], rtol=1e-12)
+    np.testing.assert_allclose(
+        _lr(model, 2.5, z0, bound="lower"),
+        np.exp(-upper),
+        rtol=1e-12,
+    )
+    assert sf[0] < model.sf(2.5, z0) < sf[1]
+
+
+def test_curve_lr_bound_with_causes():
+    # Each cause's cumulative hazard (event=), and the all-cause survival,
+    # whose constraint holds both causes' increments
+    model = _truncated_fit(causes=True)
+    z0 = np.array([0.3])
+    for event in ("a", "b"):
+        H = model.Hf(2.5, z0, event)
+        bounds = _lr(model, 2.5, z0, event=event, on="Hf")
+        assert bounds[0] < H < bounds[1]
+    sf = _lr(model, 2.5, z0)
+    assert sf[0] < model.sf(2.5, z0) < sf[1]
+    with pytest.raises(ValueError, match="not linear.*bootstrap"):
+        _lr(model, 2.5, z0, on="cif", event="a")
+
+
+def test_curve_lr_bound_edges():
+    model = _truncated_fit()
+    z0 = [0.3]
+    # before the first atom every fit has sf 1; nan in, nan out
+    np.testing.assert_array_equal(_lr(model, 0.0, z0), [1.0, 1.0])
+    assert np.isnan(_lr(model, np.nan, z0)).all()
+    out = _lr(model, [0.0, 2.5, np.nan], z0)
+    assert out.shape == (3, 2)
+    assert np.isnan(out[2]).all() and np.all(out[0] == 1.0)
+
+
+def test_curve_lr_refusals_say_why_and_what_to_use():
+    rng = np.random.default_rng(2)
+    Z = rng.normal(size=(40, 1))
+    t = rng.weibull(1.5, 40) * 5
+    # case-2 interval censoring
+    x = np.c_[np.floor(t), np.floor(t) + 1]
+    model = CoxPH.fit(x, Z, c=np.full(40, 2))
+    with pytest.raises(ValueError, match=r"no limit .* published.*bootstrap"):
+        model.cb(2.0, [0.0], method="lr")
+    # current status: each unit inspected once, failed before or not
+    C = rng.uniform(1, 8, 40)
+    xc = np.where(t <= C, C, C)
+    cs = np.where(t <= C, -1, 1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        current = CoxPH.fit(xc, Z, c=cs)
+    with pytest.raises(ValueError, match=r"Banerjee 2007.*bootstrap"):
+        current.cb(2.0, [0.0], method="lr")
+    # exact and right-censored rows with covariates, or with a truncation
+    # term: chi-square is proved for the Kaplan-Meier estimate only
+    with pytest.raises(ValueError, match=r"Thomas and Grunkemeier.*bootstrap"):
+        _truncated_fit().cb(2.0, [0.0], method="lr")
+    # (no covariates, but each row's own right truncation time, a term in
+    # the likelihood; a common one leaves none, and is the proved case)
+    rng = np.random.default_rng(500)
+    life, cens = rng.weibull(1.2, 50) * 4, rng.uniform(0.5, 12, 50)
+    tr = np.round(rng.uniform(4, 9, 50), 1)
+    x, c = np.minimum(life, cens), (life > cens).astype(int)
+    seen = x < tr
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        no_covariates = CoxPH.fit(
+            np.round(x[seen], 1),
+            np.zeros((int(seen.sum()), 1)),
+            c=c[seen],
+            tr=tr[seen],
+        )
+    assert np.all(np.isnan(no_covariates.betas))
+    assert no_covariates._curve_lr_regime() == "root-n"
+    with pytest.raises(ValueError, match=r"Thomas and Grunkemeier.*bootstrap"):
+        no_covariates.cb(2.0, [0.0], method="lr")
+    # a restored model has no rows to profile
+    restored = type(_truncated_fit()).from_dict(_truncated_fit().to_dict())
+    with pytest.raises(ValueError, match="restored from a dict"):
+        restored.cb(2.0, [0.0], method="lr")
+
+
+@pytest.mark.parametrize("causes", [False, True])
+def test_maximise_on_curve_returns_a_kkt_point_on_truncated_data(causes):
+    # The review's hard design: right-censored rows, each its own right
+    # truncation time, held from 0.05 to 8 times the estimate. Where it
+    # converges, the answer is a Karush-Kuhn-Tucker point (the gradient,
+    # less the multiplier on the masked increments, is 0 on the positive
+    # increments and the coefficients, at most 0 on those at 0), and
+    # SLSQP started there gains nothing once its constraint's slack is
+    # counted (the likelihood is not concave with truncation, so it is
+    # a local maximum, as the solver's docstring says)
+    from scipy.optimize import minimize
+
+    from surpyval.univariate.regression.proportional_hazards import (
+        _cs_npmle as engine,
+    )
+
+    rng = np.random.default_rng(501)
+    Z = rng.normal(size=(50, 1))
+    life = rng.weibull(1.2, 50) * 4 * np.exp(-0.6 * Z[:, 0])
+    cens = rng.uniform(0.5, 12, 50)
+    x, c = np.minimum(life, cens), (life > cens).astype(int)
+    tr = np.round(rng.uniform(4, 9, 50), 1)
+    seen = x < tr
+    x, c, Z, tr = np.round(x[seen], 1), c[seen], Z[seen], tr[seen]
+    # (a time rounded onto its truncation time is taken as a failure there)
+    c[x >= tr] = 0
+    x = np.minimum(x, tr)
+    kw = {}
+    if causes:
+        kw["e"] = np.where(rng.uniform(size=x.size) < 0.5, "a", "b")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CoxPH.fit(x, Z, c=c, tr=tr, **kw)
+    z0 = np.array([0.3])
+    solved = 0
+    for t0 in np.quantile(x, [0.2, 0.5, 0.8]):
+        H, _ = model._curve_profile(float(t0), z0, None)
+        fit = model._lr_fit
+        lik = engine.Likelihood(fit.s, model._fit_data.Z - z0)
+        d = fit.d * np.exp(fit.beta @ (z0 - fit.mean))[:, None]
+        if fit.s.ref >= 0:
+            d[:, -1] /= d[fit.s.ref, -1]
+        theta = lik.join(fit.beta, d)
+        mask = engine.curve_mask(lik, float(t0), None)
+        nb = lik.n_beta
+        cvec = np.zeros(theta.size)
+        cvec[nb:] = mask[lik.free]
+        for f in (0.05, 0.5, 2.0, 8.0):
+            a = f * H
+            with np.errstate(all="ignore"):
+                sol = engine.maximise_on_curve(lik, theta, mask, a)
+            if not sol.converged:
+                continue
+            solved += 1
+            r = lik.derivatives(sol.theta).grad - sol.multiplier * cvec
+            dpos = sol.theta[nb:] > 0
+            scale = 1e-4 * max(1.0, abs(sol.multiplier))
+            assert np.all(np.abs(r[:nb]) < scale)
+            assert np.all(np.abs(r[nb:][dpos]) < scale)
+            assert np.all(r[nb:][~dpos] < scale)
+            ref = minimize(
+                lambda v: -lik.value(v) if np.all(v[nb:] >= 0) else 1e10,
+                sol.theta,
+                jac=lambda v: -lik.derivatives(v).grad,
+                method="SLSQP",
+                bounds=[(None, None)] * nb + [(0, None)] * (theta.size - nb),
+                constraints=[
+                    {
+                        "type": "eq",
+                        "fun": lambda v: cvec @ v - a,
+                        "jac": lambda v: cvec,
+                    }
+                ],
+                options={"ftol": 1e-15, "maxiter": 2000},
+            )
+            slack = sol.multiplier * (cvec @ ref.x - a)
+            assert -ref.fun - slack <= sol.value + 1e-6
+    # (most solve: a non-converged one is nan to the bound, not a value)
+    assert solved >= 10
