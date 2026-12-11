@@ -1927,7 +1927,10 @@ class Parametric(
           the reliability-engineering default. Aliases: ``"likelihood"``,
           ``"likelihood-ratio"``, ``"profile"``. The interval is the
           stretch around the estimate where the deviance stays below the
-          critical value; where it stays below it out to the edge of the
+          critical value (the first crossing on each side, as R's
+          ``confint`` has it); a profile with several minima can have
+          values outside this interval that the test does not reject.
+          Where it stays below it out to the edge of the
           parameter's space (levelling off there, as a NegativeBinomial's
           ``r`` does as the model tends to a Poisson), the bound is that
           edge: 0, 1 or ``inf``. A side whose bound cannot be found is

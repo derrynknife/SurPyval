@@ -597,8 +597,11 @@ class InferenceMixin:
           the values whose profile deviance, every other parameter
           re-fitted, stays below the :math:`\\chi^2_1` critical value
           (aliases ``"likelihood"``, ``"likelihood-ratio"``,
-          ``"profile"``). It respects the parameter's space (a life
-          model's positive constant stays positive) and need not be
+          ``"profile"``), around the estimate to the first crossing on
+          each side; a profile with several minima can have values
+          outside this interval that the test does not reject. It
+          respects the parameter's space (a life model's positive
+          constant stays positive) and need not be
           symmetric about the estimate; where the deviance stays below
           the critical value to the edge of the space, the bound is that
           edge, and a side that cannot be found is ``nan``, with a
