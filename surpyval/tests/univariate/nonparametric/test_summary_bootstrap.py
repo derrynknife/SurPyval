@@ -307,11 +307,23 @@ def test_weighted_and_dataless_models_refuse_the_bootstrap(call):
 
 
 @pytest.mark.parametrize("name", ["mean_cb", "rmst"])
-def test_the_mean_has_no_empirical_likelihood_bound(name):
-    model = KaplanMeier.fit(X10, c=C10)
-    with pytest.raises(ValueError, match="empirical-likelihood") as info:
-        getattr(model, name)(30, method="lr")
-    assert "offers" not in str(info.value)
+def test_the_mean_keeps_its_empirical_likelihood_bound(name):
+    # The Kaplan-Meier's (#1638) is there beside the bootstrap; the
+    # Nelson-Aalen refuses it, as before, and offers the bootstrap.
+    km = KaplanMeier.fit(X10, c=C10)
+    assert np.all(
+        np.isfinite(
+            np.ravel(
+                km.mean_cb(30, method="lr")
+                if name == "mean_cb"
+                else [km.rmst(30, method="lr")[k] for k in ("lower", "upper")]
+            )
+        )
+    )
+    na = sp.NelsonAalen.fit(X10, c=C10)
+    with pytest.raises(ValueError, match="empirical likelihood") as info:
+        getattr(na, name)(30, method="lr")
+    assert "'bootstrap'" in str(info.value)
 
 
 def test_n_boot_is_checked():
