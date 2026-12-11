@@ -5,6 +5,83 @@ v0.33 (unreleased)
 
 **Added.**
 
+- The copula models have profile-likelihood bounds, ``method='lr'``, on
+  ``param_cb``, ``cb`` (the joint ``sf`` and ``ff``), ``kendall_tau_cb``
+  and ``spearman_rho_cb`` (a vine on ``param_cb``, a Gaussian or
+  Student-t copula of three or more series on ``param_cb`` and ``cb``):
+  the profile over the joint likelihood of the copula and
+  its margins (Joe 2014, ch. 5), through the one front door,
+  ``profile_bounds``. It needs a fit that maximised that likelihood
+  (``how='MLE'``, an IFM fit whose margins were all given already fitted,
+  or the independence copula). An IFM fit that estimated a margin refuses
+  it (the two-stage estimate is not the joint maximum; Joe 2005), naming
+  its Wald bound, the bootstrap and ``how='MLE'``; a fit with a non-parametric margin
+  refuses it (a pseudo-likelihood of the ranks; Genest, Ghoudi and Rivest
+  1995), naming the bootstrap. The undefined Wald bound's warning names
+  ``method='lr'`` where the model has it (#1636).
+- The missing bound kinds of the parametric models (#1632).
+  ``cs_cb`` and ``mean_cb`` of a parametric distribution take
+  ``method="bootstrap"`` and ``"bca"``: the case bootstrap's percentile
+  and BCa intervals of the refits' window hazard and mean, the refits of
+  ``cb``'s bootstrap (they refused before). A fit by rank regression
+  (``how="MPP"``), MPS, MSE or the method of moments has the bootstrap on
+  every bound (``cb``, ``quantile_cb``, ``cs_cb``, ``mean_cb``,
+  ``mrl_cb``, ``rmst_cb``; ``param_cb`` had it), refitting each resample
+  by its own method; its Wald and likelihood-ratio bounds stay refused,
+  naming the bootstrap. ``Bernoulli``, ``Binomial`` and
+  ``FixedEventProbability`` take ``param_cb("p", method="bootstrap")``
+  and ``"bca"``, the trials resampled; with no events (or all events)
+  every resample is the sample, and the interval is the point estimate,
+  with a warning naming ``method="exact"``. ``rmst_cb(method="lr")`` of a
+  parametric or distributional regression is the extreme of the
+  restricted mean over the likelihood region, searched on the logit of
+  ``rmst / tau`` (it refused before). ``param_cb("gamma")`` of an offset
+  model has a Wald bound where the threshold is regular (Smith 1985): a
+  Weibull, Gamma or LogLogistic with shape above 2, and a LogNormal;
+  ``gamma -+ z se`` from the inverse observed information, an upper end
+  past the offset's limit (the smallest failure) reported as computed,
+  with a warning.
+  Elsewhere it refuses, saying why. The jackknife acceleration of the BCa
+  bootstrap counts units, not distinct rows: a fit with fewer than three
+  distinct rows but three or more units (the probability models' trials)
+  had its acceleration set to 0.
+- ``MixtureModel``'s ``cb``, ``param_cb`` and ``quantile_cb`` take
+  ``method="lr"`` (the profile likelihood ratio, through the one front
+  door ``profile_bounds``), ``method="bootstrap"`` and ``method="bca"``
+  (the case bootstrap's percentile and BCa intervals, with ``n_boot`` and
+  ``random_state``); they were Wald only. Each refit's components are put
+  in the fit's order before its parameters or weights are read (label
+  switching; McLachlan and Peel 2000, §2.16). ``EquivalenceModel``'s
+  ``param_cb``, ``cb``, ``cb_at_usage`` and ``quantile_cb_at_usage`` (and
+  ``LifeAtUsage.cb`` / ``quantile_cb``) take the same three; its
+  likelihood-ratio bound, on ``k`` alone before, is on every parameter,
+  and the one on ``k`` moves onto ``profile_bounds`` with its values
+  unchanged (#1633).
+- ``ParametricCompetingRisks.cb`` takes ``method='lr'`` and
+  ``method='bootstrap'`` on a cause's cumulative incidence and on the
+  all-cause ``sf``, ``ff`` and ``Hf`` (they were Wald only), and
+  ``rmtl`` takes them too (#1635). The likelihood-ratio bound is the
+  profile-likelihood interval over every cause's parameters, through the
+  one front door ``profile_bounds``, and the bootstrap the percentile
+  interval of the model refitted to case resamples of the units. A
+  resample with no failure of some cause is kept at its limit (that
+  cause's cumulative incidence 0) and counted in the warning; the joint
+  fit's bootstrap of a cause's net functions used to leave it out, so
+  those bounds can change. A model built from parameters, restored with
+  ``from_dict`` or assembled with ``from_fitted`` (no rows to resample)
+  refuses what it cannot do, naming ``method='wald'``.
+  ``ParametricCompetingRisksRegression.cb`` takes them too, on the
+  cumulative incidence and the all-cause functions at covariates, over
+  the product of the causes' regression likelihoods.
+- ``ParametricMultiState`` and ``ParametricMultiStateRegression``:
+  ``cb`` and ``length_of_stay_cb`` take ``method='lr'`` (the profile
+  likelihood over every transition's parameters, through
+  ``profile_bounds``) and ``method='bootstrap'`` (the percentile interval
+  over refits to the subjects drawn with replacement, each with every
+  row it has; a transition no drawn subject makes is at its limit, a
+  hazard of 0, and counted in the warning). The parametric panel models
+  take ``method='lr'`` (over the likelihood of the visits); their
+  bootstrap follows (#1635).
 - ``cb(method="lr")`` of a ``CoxPH`` full-likelihood fit
   (``CoxNPMLEModel``): the profile likelihood-ratio interval on the
   curve, offered only where its chi-square limit is proved: exact and
@@ -664,6 +741,40 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- Bound refusals of models without their data, and of seven more
+  regressions, say what the user called and what can run (#1693). The
+  parametric frailty (``WeibullFrailty``, ``Frailty(Weibull,
+  family='lognormal')``), ``CoxFrailty``, ``BuckleyJames``, ``RankAFT``,
+  ``QuantileRegression``, ``ProportionalOdds`` and ``IntervalCoxPH``
+  refusals name the fitter, not the model class. A parametric
+  distribution, or a parametric regression (``WeibullPH``,
+  ``WeibullAFT``, the distributional and cure models, ...), restored from
+  a dict without its data offers only ``method='wald'``, from the stored
+  covariance, and refuses the likelihood-ratio, bootstrap and exact
+  bounds, saying they need the data. One with no covariance either, or a
+  cure model whose Wald bound is refused, refuses every bound, naming the
+  fit that gives them: by maximum likelihood, or (for a maximum-likelihood
+  or probability-plotting fit) saved with ``to_dict(with_data=True)``. A
+  least-squares or method-of-moments fit's refusal names
+  ``fit(x)`` by maximum likelihood. ``WeibullMixtureCure.with_params(...)
+  .param_cb(method='wald')`` refuses with what to do, where it raised an
+  ``AttributeError``.
+- A one-sided likelihood-ratio interval on a parameter at
+  ``alpha_ci=0.5`` (critical value 0) was ``nan``, with a warning that
+  the fit is not the maximum. The region at that level is the fit
+  itself, and the bound is the estimate (#1698).
+
+- Three bound refusals now say what the user called and why (#1657). A
+  parametric regression's refusal names its fitter (``WeibullPH.param_cb
+  has no exact bound``), not ``ParametricRegressionModel``, also after
+  pickling or ``to_dict``. A probability-plotting fit's ``param_cb``
+  refusal lists the methods the fit takes: ``'bootstrap'``, ``'bca'`` and,
+  where the pivotal bound applies (a plain, untruncated, exact or right
+  censored fit that keeps its data), ``'pivotal'``; it no longer lists
+  ``'wald'`` and ``'lr'``, which it refuses (``'lr'`` now with its own
+  reason). ``BivariateNonParametric.kendall_tau_cb(method='wald')``
+  says that no closed-form variance exists for Kendall's tau of the
+  Dabrowska estimate, and names the case bootstrap.
 - ``WeibullFrailty``'s 1e-10 likelihood-ratio upper bound on ``alpha``
   was 55.45: the region's own search stopped short of the profile's
   first crossing (the profile itself was solved correctly). It is now
@@ -869,6 +980,14 @@ v0.33 (unreleased)
 
 **Documentation.**
 
+- Principle 13 and ``Copula.fit``'s docstring say what a ``"verified"``
+  maximum checks: the scaled gradient per observation below
+  ``OPTIMUM_GTOL = 1e-4`` in the check's scale, so the log-likelihood is
+  within about ``n * 1e-8 / (2h)`` of the maximum (``h`` the curvature
+  per observation in that scale), not every digit of the parameters on
+  it.
+  An IFM Gaussian copula stage 1.5e-5 from its closed-form ``rho`` (1.3e-8
+  in log-likelihood) is verified by that rule; no value changes (#1702).
 - Six places where a textbook bound does not hold its level are
   documented as properties of the method, with the coverage measured
   and what to use instead (#1584 to #1589). The ``Uniform``'s
@@ -883,6 +1002,12 @@ v0.33 (unreleased)
 
 **Maintenance.**
 
+- ``test_likelihood_ratio_cost`` holds the searches' work, not their
+  seconds: the wall-clock backstop failed under load (#1701). The work
+  inside the likelihoods is held by counts: those evaluated on the full
+  path rather than the lean one (none for a plain distribution, #519)
+  and the rows of data their terms were evaluated on. The likelihood
+  budgets are unchanged; the cost of one row is not held.
 - A calibration study of the panel multi-state model with a way back
   that fits a hosted runner and is in the release run again
   (``test_coverage_multistate_panel_cycles_identified.py``, #1599): 600

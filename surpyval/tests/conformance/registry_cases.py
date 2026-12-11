@@ -5007,7 +5007,8 @@ _ON_SURVIVAL = ("sf", "ff", "Hf")
 _NO_COVARIANCE = ("ExactEventTime",)
 # The probability models: param_cb bounds p from the counts of events and
 # trials (exact Clopper-Pearson by default, Wald, likelihood ratio and
-# Jeffreys as options), and covariance() is p (1 - p) / N from the same
+# Jeffreys, and the bootstrap of the trials, as options), and
+# covariance() is p (1 - p) / N from the same
 # counts; cb, quantile_cb and mean_cb raise, pointing to it (#580).
 _PROBABILITY_MODELS = ("Binomial", "Bernoulli", "FixedEventProbability")
 # The likelihood-ratio search runs pointwise, so it is swept at three
@@ -6203,6 +6204,57 @@ def _bounds(case):
                 query=((0.1, 0.0), (0.5, 0.3), (0.9, 1.0)),
                 label="quantile_cb_at_usage",
             ),
+            # The profile likelihood ratio and the case bootstrap over
+            # every parameter, k included (#1633); BCa is declared in
+            # registry_bound_methods.
+            *(
+                bound
+                for how, extra in (
+                    ("lr", {"rtol": 1e-3}),
+                    ("bootstrap", {"kwargs": _BOOT}),
+                )
+                for bound in (
+                    Bound(
+                        "param_cb",
+                        kind="param",
+                        kwargs={"method": how, **extra.get("kwargs", {})},
+                        rtol=extra.get("rtol", 1e-8),
+                        wald=False,
+                        slow=True,
+                        label=f"param_cb[{how}]",
+                    ),
+                    Bound(
+                        "cb",
+                        on=_ON_SURVIVAL,
+                        query=(4.0, 8.0),
+                        kwargs={"method": how, **extra.get("kwargs", {})},
+                        rtol=extra.get("rtol", 1e-8),
+                        wald=False,
+                        slow=True,
+                        label=f"cb[{how}]",
+                    ),
+                    Bound(
+                        "cb_at_usage",
+                        kind="summary",
+                        query=((4.0, 0.3), (8.0, 1.0)),
+                        kwargs={"method": how, **extra.get("kwargs", {})},
+                        rtol=extra.get("rtol", 1e-8),
+                        wald=False,
+                        slow=True,
+                        label=f"cb_at_usage[{how}]",
+                    ),
+                    Bound(
+                        "quantile_cb_at_usage",
+                        kind="summary",
+                        query=((0.1, 0.0), (0.5, 0.3)),
+                        kwargs={"method": how, **extra.get("kwargs", {})},
+                        rtol=extra.get("rtol", 1e-8),
+                        wald=False,
+                        slow=True,
+                        label=f"quantile_cb_at_usage[{how}]",
+                    ),
+                )
+            ),
         ),
         # Wald from the profile likelihood's curvature, the profile
         # likelihood-ratio interval and the case bootstrap; the curves
@@ -6412,7 +6464,12 @@ def _bounds(case):
             else ()
         )
     if cls == "MixtureModel":
-        # Wald bounds only (#651)
+        # Wald (#651), the profile likelihood ratio and the case bootstrap
+        # (#1633); BCa is declared in registry_bound_methods.
+        lr = dict(kwargs={"method": "lr"}, wald=False, rtol=1e-3, slow=True)
+        boot = dict(
+            kwargs={"method": "bootstrap", **_BOOT}, wald=False, slow=True
+        )
         return (
             Bound("cb", on=_ON_ALL),
             _PARAM_CB,
@@ -6421,6 +6478,32 @@ def _bounds(case):
             # times the quantile: at alpha_ci -> 1 the interval is the
             # estimate +- 3e-5 of it.
             Bound("quantile_cb", point="qf", rtol=1e-3),
+            Bound("param_cb", kind="param", label="param_cb[lr]", **lr),
+            Bound("cb", on=_ON_ALL, query=(5.0, 22.0), label="cb[lr]", **lr),
+            Bound(
+                "quantile_cb",
+                point="qf",
+                query=(0.1, 0.9),
+                label="quantile_cb[lr]",
+                **lr,
+            ),
+            Bound(
+                "param_cb", kind="param", label="param_cb[bootstrap]", **boot
+            ),
+            Bound(
+                "cb",
+                on=_ON_ALL,
+                query=(5.0, 22.0),
+                label="cb[bootstrap]",
+                **boot,
+            ),
+            Bound(
+                "quantile_cb",
+                point="qf",
+                query=(0.1, 0.9),
+                label="quantile_cb[bootstrap]",
+                **boot,
+            ),
         )
     if cls == "DistributionalRegressionModel":
         # The parametric regressions' bounds, and each row's parameter

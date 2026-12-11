@@ -325,3 +325,62 @@ def test_rba_basis_refusals():
         sp.Weibull.fit(X).rba("mode")
     with pytest.raises(ValueError, match="'basis' is for the Weibull"):
         sp.LogNormal.fit(X).rba("mean")
+
+
+def test_issue_1657_mpp_param_cb_refusals_list_what_the_fit_takes():
+    # A probability-plotting fit's param_cb takes the bootstrap's bounds
+    # and, here, the pivotal one; it refuses the Wald and the
+    # likelihood-ratio bound, and a refusal lists the three it takes.
+    mpp = sp.Weibull.fit(X, how="MPP")
+    takes = "'bootstrap', 'bca' or 'pivotal'"
+    for kwargs in (
+        dict(method="bootstrap", n_boot=5, random_state=0),
+        dict(method="bca", n_boot=5, random_state=0),
+        dict(method="pivotal", n_sim=50, random_state=0),
+    ):
+        assert np.all(np.isfinite(mpp.param_cb("beta", **kwargs)))
+    for method in ("nonsense", "wald", "lr", "exact"):
+        with pytest.raises(ValueError) as error:
+            mpp.param_cb("beta", method=method)
+        message = str(error.value)
+        assert message.startswith(
+            f"'method' must be one of {takes}; got {method!r}."
+        )
+        if method == "nonsense":
+            assert message.endswith(
+                "Weibull.param_cb offers 'bootstrap', 'bca' and 'pivotal'."
+            )
+        else:
+            assert message.endswith(f"Use method={takes}.")
+    assert "not a maximum of the likelihood" in _refusal(mpp, "lr")
+    with pytest.raises(ValueError) as error:
+        mpp.param_cb("beta")
+    assert str(error.value).endswith(f"Use method={takes}.")
+
+
+def _refusal(model, method):
+    with pytest.raises(ValueError) as error:
+        model.param_cb("beta", method=method)
+    return str(error.value)
+
+
+def test_issue_1657_param_cb_refusal_lists_pivotal_only_where_it_applies():
+    # Not where the pivotal bound is refused: a maximum-likelihood fit, an
+    # offset fit, truncated data, a restored model without its data.
+    restored = sp.Parametric.from_dict(sp.Weibull.fit(X, how="MPP").to_dict())
+    truncated = sp.Weibull.fit(
+        X, tl=np.minimum(X * 0.5, 1.0), how="MPP", heuristic="Turnbull"
+    )
+    for model in (
+        sp.Weibull.fit(X),
+        sp.Weibull.fit(X, how="MPP", offset=True),
+        truncated,
+        restored,
+    ):
+        assert not model._offers_pivotal()
+        with pytest.raises(ValueError) as error:
+            model.param_cb("beta", method="nonsense")
+        assert "pivotal" not in str(error.value)
+    for model in (truncated, restored):
+        with pytest.raises(ValueError, match="Pivotal bounds need"):
+            model.param_cb("beta", method="pivotal")

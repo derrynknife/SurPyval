@@ -224,6 +224,31 @@ def resolve_distribution(name: str, custom: bool = False) -> Any:
 # The most counts the discrete ``quantile_cb`` asks of a vectorised band at
 # once: the bisection's next 10 levels (see ``_first_reaching``).
 _QUANTILE_BLOCK = 2**10 - 1
+#: The bound methods that take ``method="pivotal"`` on a fit that has
+#: it (:meth:`Parametric._offers_pivotal`).
+_PIVOTAL_BOUNDS = ("param_cb", "cb", "quantile_cb")
+# How a model without its data came to be, in a refusal.
+_WITHOUT_DATA = (
+    "was built from parameters, or restored from a dict saved without its "
+    "data"
+)
+# Why a probability-plotting fit has no Wald bound.
+_MPP_NO_COVARIANCE = (
+    "a probability-plotting fit (how='MPP') carries no parameter covariance"
+)
+
+
+def _use_methods(offered: tuple[str, ...]) -> str:
+    """``method='a'``, ``method='a' or 'b'``, ``method='a', 'b' or 'c'``:
+    the methods a refusal names.
+
+    >>> _use_methods(("bootstrap", "bca", "pivotal"))
+    "method='bootstrap', 'bca' or 'pivotal'"
+    """
+    names = [repr(m) for m in offered]
+    if len(names) > 1:
+        names = [", ".join(names[:-1]) + " or " + names[-1]]
+    return "method=" + names[0]
 
 
 def _offset_upper(data: dict, zi: bool) -> float:
@@ -257,8 +282,9 @@ def _offset_upper(data: dict, zi: bool) -> float:
 _OFFSET_WALD_START = "The Wald bounds of an offset model hold the offset"
 _OFFSET_WALD_WARNING = (
     _OFFSET_WALD_START + " gamma at its estimate: it is a threshold, "
-    "whose likelihood is not regular, so the fit estimates no standard "
-    "error for it, and these {what} bounds leave its uncertainty out. "
+    "whose likelihood is regular only for some shapes, so the fit's "
+    "covariance leaves it out, and these {what} bounds leave its "
+    "uncertainty out. "
     "They are too narrow near gamma (a 90% bound on a 3-parameter "
     "Weibull's B1 life from 30 failures covered 40% of the time). "
     "method='bootstrap' includes it."
@@ -2027,9 +2053,15 @@ class Parametric(
             distribution parameter named ``p`` (``Geometric``,
             ``NegativeBinomial``) is that parameter; the proportion,
             ``"p"`` before v0.23, is ``"lfp_p"`` (#608). The offset
-            ``"gamma"`` has the likelihood-ratio and bootstrap bounds, not
-            a Wald one: it is a threshold parameter, whose likelihood is
-            not regular, so no standard error is estimated for it.
+            ``"gamma"`` has the likelihood-ratio and bootstrap bounds, and
+            a Wald one where its likelihood is regular (Smith 1985): a
+            Weibull, Gamma or LogLogistic with shape above 2 at the
+            estimate, and a LogNormal. Its Wald bound is
+            ``gamma -+ z se``, ``se`` from the inverse observed
+            information over every fitted parameter, the offset's among
+            them; an upper end past the smallest observation is reported
+            as computed, with a warning. Elsewhere ``method="wald"`` on
+            ``"gamma"`` is refused, saying why.
         alpha_ci : float, optional
             The significance level: 0.05 (the default) gives a 95% bound.
         bound : str, optional
@@ -2037,7 +2069,9 @@ class Parametric(
         method : str, optional
             ``"wald"`` (the default), ``"lr"``, ``"bootstrap"``, ``"bca"``,
             ``"pivotal"`` or ``"exact"``, as above; ``"exact"`` (the
-            default), ``"wald"`` or ``"lr"`` for the probability models.
+            default), ``"wald"``, ``"lr"``, ``"jeffreys"``, ``"bootstrap"``
+            or ``"bca"`` for the probability models (the bootstrap
+            resamples their trials).
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
             or ``"bca"``. Defaults to 200.
@@ -2068,10 +2102,20 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         probability_cb = getattr(self.dist, "_probability_cb", None)
         if probability_cb is not None:
-            return probability_cb(self, name, alpha_ci, bound, method)
+            return probability_cb(
+                self, name, alpha_ci, bound, method, n_boot, random_state
+            )
         asked = method
         if method is None:
             method = "wald"
+        if asked is None and self.method == "MPP" and self.data is not None:
+            # (the default, method='wald', is the bound refused)
+            use = _use_methods(self._mpp_offered("param_cb"))
+            raise ValueError(
+                f"{self.dist.name}.param_cb has no default bound here: "
+                "the default, method='wald', is refused, as "
+                f"{_MPP_NO_COVARIANCE}. Use {use}."
+            )
         if self._is_pivotal(method):
             check_option("bound", bound, BOUNDS)
             from . import _pivotal
@@ -2099,34 +2143,22 @@ class Parametric(
                 self, name, alpha_ci, bound, n_boot, random_state, kind
             )
 
-        if self.method == "MPP":
-            # A probability-plotting fit has no Wald bound: name the
-            # bounds its parameters do have (it said only that the model
-            # carries no covariance).
-            from ._pivotal import PIVOTAL_FAMILIES
-
-            offered: tuple[str, ...] = ("bootstrap",)
-            if self.dist.name in PIVOTAL_FAMILIES and not self.offset:
-                offered += ("pivotal",)
-            use = " or ".join(f"method={m!r}" for m in offered)
-            why = (
-                "a probability-plotting fit (how='MPP') carries no "
-                "parameter covariance"
-            )
-            if asked is None:
-                # (the default, method='wald', is the bound refused)
+        if name == "gamma" and self.offset:
+            check_option("bound", bound, BOUNDS)
+            self._refuse_unbounded_fit(method)
+            if self.data is None:
                 raise ValueError(
-                    f"{self.dist.name}.param_cb has no default bound here: "
-                    f"the default, method='wald', is refused, as {why}. "
-                    f"Use {use}."
+                    "param_cb('gamma') needs the data the model was fitted "
+                    "to: this model was built from parameters, or restored "
+                    "from a dict saved without its data (save it with "
+                    "to_dict(with_data=True) to keep them)."
                 )
-            check_bound_method(
-                str(self.dist.name),
-                "param_cb",
-                asked,
-                offered,
-                wald=(why, use),
-            )
+            if self._is_fixed_param("gamma"):
+                g = float(self.gamma)
+                return np.array([g, g] if bound == "two-sided" else [g])
+            from . import _offset_wald
+
+            return _offset_wald.param_cb(self, alpha_ci, bound)
         is_core, idx = self._resolve_param_name(name)
         if is_core:
             self._warn_offset_wald("param_cb")
@@ -2270,16 +2302,11 @@ class Parametric(
         if name == "gamma":
             if not self.offset:
                 raise ValueError("'gamma' is only estimated for offset models")
-            # mle holds gamma out of the covariance: the threshold of an
-            # offset model is non-regular (the likelihood's support moves
-            # with it), so a Wald variance for it would be misleading.
+            # The offset is out of the covariance (its Wald bound is
+            # param_cb's own, ``_offset_wald``)
             raise ValueError(
-                "No Wald bound is available for the offset 'gamma': it is "
-                "a threshold parameter whose likelihood is not regular, so "
-                "no standard error is estimated for it. "
-                "param_cb('gamma', method='lr') bounds it by its profile "
-                "likelihood, and method='bootstrap' or 'bca' by the case "
-                "bootstrap."
+                "The offset 'gamma' is not in the model's covariance: "
+                "bound it with param_cb('gamma')."
             )
         valid = list(self.dist.parameter_names)
         if self.lfp:
@@ -3021,6 +3048,8 @@ class Parametric(
         bound: str = "two-sided",
         on: str = "sf",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         r"""
         Confidence bounds on the conditional survival :meth:`cs`, or on
@@ -3055,7 +3084,7 @@ class Parametric(
             ``'sf'`` (the default) bounds the conditional survival,
             ``'ff'`` the conditional failure probability ``1 - cs``,
             ``'Hf'`` the cumulative hazard over the window.
-        method : ('wald', 'lr', 'exact'), str, optional
+        method : ('wald', 'lr', 'bootstrap', 'bca', 'exact'), str, optional
             ``"wald"`` (default) is the delta method on the log of
             :math:`\Delta H`, from its gradient in the parameters (with a
             limited failure population's and zero inflation's) and their
@@ -3063,11 +3092,18 @@ class Parametric(
             hazard; an offset is held at its estimate, with a warning, as
             there. ``"lr"`` is the likelihood-ratio bound: the extreme of
             :math:`\Delta H` over the parameters' likelihood region (an
-            offset's included). There is no bootstrap of it: use
-            ``method='lr'``, or ``bootstrap()`` and each refit's ``cs``.
+            offset's included). ``"bootstrap"`` and ``"bca"`` are the case
+            bootstrap's percentile and BCa intervals of the refits'
+            :math:`\Delta H` (the refits of :meth:`cb`'s bootstrap, the
+            offset's included), carried through the same maps.
             ``"exact"``, for the families and data of
             :meth:`param_cb`'s ``"exact"``: the conditional survival at
             the ends of the parameter's exact interval.
+        n_boot : int, optional
+            The number of bootstrap refits, with ``method="bootstrap"``
+            or ``"bca"``. Defaults to 200.
+        random_state : int or numpy Generator, optional
+            The seed of the bootstrap's resamples.
 
         Returns
         -------
@@ -3094,13 +3130,12 @@ class Parametric(
         array([0.3043, 0.5533])
         """
         check_alpha_ci(alpha_ci)
-        self._check_summary_cb(alpha_ci, bound, "cs_cb")
+        self._check_summary_cb(alpha_ci, bound, "cs_cb", method)
         check_option("on", on, ("sf", "ff", "Hf"))
-        self._refuse_bootstrap_summary("cs_cb", method, "cs(x, given)")
         self._refuse_hr_bound("cs_cb", method)
-        self._refuse_weighted_method(method)
+        self._refuse_weighted_method(method, bootstrap=True)
         # (the name is checked whether or not any bound is searched for)
-        self._is_lr("cs_cb", method)
+        self._is_lr("cs_cb", method, bootstrap=True)
         xs, gs = np.broadcast_arrays(
             np.asarray(x, dtype=float), np.asarray(given, dtype=float)
         )
@@ -3111,7 +3146,7 @@ class Parametric(
                 "cs_cb: a window x must be at or above 0 (the time after "
                 f"given); got {xs[xs < 0].tolist()}."
             )
-        if self._is_exact("cs_cb", method):
+        if self._is_exact("cs_cb", method, bootstrap=True):
             from . import _exact
 
             def window(m: Parametric) -> Any:
@@ -3128,6 +3163,11 @@ class Parametric(
             H_start = np.asarray(self.Hf(gs), dtype=float).reshape(-1)
         H_hat = np.where(np.isinf(H_start), np.nan, H_end - H_start)
         inside = np.isfinite(H_hat) & (H_hat > 0)
+        if self._boot_kind(method):
+            # A window of no hazard at the estimate (before an offset's
+            # gamma) can have some at a refit's: only an empty one is
+            # empty at every refit.
+            inside = np.isfinite(H_hat) & (xs > 0)
         n_out = 2 if bound == "two-sided" else 1
         Hd = np.repeat(H_hat[:, None], n_out, axis=1)
         # sf falls as the hazard rises: its one-sided bound is the
@@ -3137,8 +3177,14 @@ class Parametric(
             side = "upper" if bound == "lower" else "lower"
         if inside.any():
             xi, gi = xs[inside], gs[inside]
-            if self._is_lr("cs_cb", method):
+            if self._is_lr("cs_cb", method, bootstrap=True):
                 found = self._cs_cb_lr(xi, gi, alpha_ci, side)
+            elif kind := self._boot_kind(method):
+                from . import _bootstrap
+
+                found = _bootstrap.cs_cb_bootstrap(
+                    self, xi, gi, alpha_ci, side, n_boot, random_state, kind
+                )
             else:
                 found = self._cs_cb_wald(xi, gi, alpha_ci, side)
             Hd[inside] = np.reshape(found, (-1, n_out))
@@ -3908,8 +3954,7 @@ class Parametric(
             return _pivotal.cb_pivotal(
                 self, t, on, alpha_ci, bound, n_sim, random_state
             )
-        if self.method != "MLE":
-            raise self._no_bounds_error()
+        self._refuse_unbounded_fit(method)
         self._refuse_probability_model("cb")
         if self._is_exact("cb", method, bootstrap=True):
             check_option("bound", bound, BOUNDS)
@@ -4088,7 +4133,7 @@ class Parametric(
         if pivotal:
             check_option("bound", bound, BOUNDS)
         else:
-            self._check_summary_cb(alpha_ci, bound, "quantile_cb")
+            self._check_summary_cb(alpha_ci, bound, "quantile_cb", method)
         if probs.size == 0:
             return np.empty((0, 2) if bound == "two-sided" else (0,))
         # As qf (#611): NaN, with one warning, where p is outside (0, 1),
@@ -4152,6 +4197,8 @@ class Parametric(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> Any:
         r"""
         Confidence bounds on the mean, :meth:`mean`.
@@ -4165,7 +4212,7 @@ class Parametric(
         bound : ('two-sided', 'upper', 'lower'), str, optional
             Compute either the two-sided, upper or lower confidence bound(s).
             Defaults to two-sided.
-        method : ('wald', 'lr', 'exact'), str, optional
+        method : ('wald', 'lr', 'bootstrap', 'bca', 'exact'), str, optional
             ``"wald"`` (default) is the delta method on the log of the mean
             above the support's start (on the mean itself for a
             distribution on the whole line); ``"lr"`` is the
@@ -4173,9 +4220,11 @@ class Parametric(
             parameters' likelihood region (with an offset, a limited
             failure population or zero inflation, over every fitted
             parameter; a limited failure population's upper bound is
-            ``inf``). There is no bootstrap of it: use ``method='lr'``,
-            or ``bootstrap()`` and the percentiles of each refit's
-            ``mean()``.
+            ``inf``). ``"bootstrap"`` and ``"bca"`` are the case
+            bootstrap's percentile and BCa intervals of the refits'
+            ``mean()`` (the refits of :meth:`cb`'s bootstrap); a refit
+            with a limited failure population (``p < 1``) has an infinite
+            mean and enters the interval at ``inf``.
             ``"exact"``, for the families and data of
             :meth:`param_cb`'s ``"exact"``: the mean at the ends of the
             parameter's exact interval.
@@ -4190,6 +4239,11 @@ class Parametric(
             ``method="lr"`` 0.970. Use ``method="lr"`` for
             a heavy-tailed fit whose mean exists on only part of the
             parameter space.
+        n_boot : int, optional
+            The number of bootstrap refits, with ``method="bootstrap"``
+            or ``"bca"``. Defaults to 200.
+        random_state : int or numpy Generator, optional
+            The seed of the bootstrap's resamples.
 
         Returns
         -------
@@ -4217,20 +4271,25 @@ class Parametric(
         mean; :meth:`quantile_cb` bounds a quantile.
         """
         check_alpha_ci(alpha_ci)
-        self._check_summary_cb(alpha_ci, bound, "mean_cb")
-        self._refuse_bootstrap_summary("mean_cb", method, "mean()")
-        if self._is_exact("mean_cb", method):
+        self._check_summary_cb(alpha_ci, bound, "mean_cb", method)
+        if self._is_exact("mean_cb", method, bootstrap=True):
             from . import _exact
 
             return _exact.mean_cb(self, alpha_ci, bound)
         # (the name is checked before the infinite mean returns)
-        self._is_lr("mean_cb", method)
+        self._is_lr("mean_cb", method, bootstrap=True)
         if self.lfp_p < 1:
             # A fraction 1 - p never fails: E[T] is infinite (#404).
             inf = np.inf
             return np.array([inf, inf]) if bound == "two-sided" else inf
-        self._refuse_weighted_method(method)
-        if self._is_lr("mean_cb", method):
+        self._refuse_weighted_method(method, bootstrap=True)
+        if kind := self._boot_kind(method):
+            from . import _bootstrap
+
+            return _bootstrap.mean_cb_bootstrap(
+                self, alpha_ci, bound, n_boot, random_state, kind
+            )
+        if self._is_lr("mean_cb", method, bootstrap=True):
             out = self._lr_summary("mean", [None], alpha_ci, bound)
             return out[0]
         ctx = self._cb_context()
@@ -4381,7 +4440,7 @@ class Parametric(
         array([3.316, 5.375])
         """
         check_alpha_ci(alpha_ci)
-        self._check_summary_cb(alpha_ci, bound, "mrl_cb")
+        self._check_summary_cb(alpha_ci, bound, "mrl_cb", method)
         # (the name is checked whether or not any bound is finite)
         self._is_lr("mrl_cb", method, bootstrap=True)
         t = np.atleast_1d(np.asarray(x, dtype=float))
@@ -4722,7 +4781,7 @@ class Parametric(
         array([5.906, 7.178])
         """
         check_alpha_ci(alpha_ci)
-        self._check_summary_cb(alpha_ci, bound, "rmst_cb")
+        self._check_summary_cb(alpha_ci, bound, "rmst_cb", method)
         if tau is None:
             tau = self._rmst_default_tau("rmst_cb")
         t = self._rmst_taus(tau, "rmst_cb")
@@ -4923,35 +4982,6 @@ class Parametric(
             "use method='wald', 'lr' or 'bootstrap', which hold hr fixed."
         )
 
-    def _refuse_bootstrap_summary(
-        self, what: str, method: Any, call: str
-    ) -> None:
-        """Refuse ``method="bootstrap"`` on a bound that has none, saying
-        which methods it has and how to get the interval from the model's
-        own refits."""
-        if isinstance(method, str) and method.lower() in ("bootstrap", "bca"):
-            use = "method='wald' (the default) or method='lr'"
-            if self.dist.name == "Uniform":
-                # No covariance, so no Wald bound either (#460)
-                use = "method='lr' (a Uniform has no Wald bounds)"
-            elif self.weighted:
-                # (weights make the likelihood-ratio bound invalid)
-                use = "method='wald' (the default)"
-            asked = method.lower()
-            from surpyval.utils.validation import BCA_OFFERED
-
-            where = (
-                f"BCa bound (method='bca' is offered by {BCA_OFFERED})"
-                if asked == "bca"
-                else "bootstrap bound (method='bootstrap')"
-            )
-            raise ValueError(
-                f"{what} has no {where}: "
-                f"use {use}. For a bootstrap interval, refit with boot = "
-                "model.bootstrap(n_boot, random_state) and take the "
-                f"percentiles of [m.{call} for m in boot.models]."
-            )
-
     @staticmethod
     def _boot_kind(method: Any) -> str | None:
         """The bootstrap interval ``method`` asks for: ``"bootstrap"`` (the
@@ -4965,6 +4995,42 @@ class Parametric(
         """Whether ``method`` asks for the pivotal Monte Carlo bound of a
         probability-plotting fit (``_pivotal``)."""
         return isinstance(method, str) and method.lower() == "pivotal"
+
+    def _offers_pivotal(self) -> bool:
+        """Whether this fit has the pivotal bound (``_pivotal``): a plain
+        probability-plotting fit of a location-scale family, with every
+        parameter estimated, that keeps its data, exact or right censored
+        and not truncated. A refusal of ``method`` lists ``'pivotal'``
+        only where this holds (#1657)."""
+        from ._pivotal import PIVOTAL_FAMILIES
+
+        if not (
+            self.method == "MPP"
+            and self.dist.canonical_name in PIVOTAL_FAMILIES
+            and not self.offset
+            and not (self.lfp or self.zi or getattr(self, "weighted", False))
+            and not self._user_fixed_idx()
+        ):
+            return False
+        # (and the data _pivotal._units takes: kept, exact or right
+        # censored, not truncated)
+        data = getattr(self, "data", None)
+        if data is None:
+            return False
+        c = np.asarray(data["c"])
+        t = data.get("t")
+        return bool(np.all((c == 0) | (c == 1))) and not (
+            t is not None and np.isfinite(np.asarray(t, dtype=float)).any()
+        )
+
+    def _mpp_offered(self, name: str) -> tuple[str, ...]:
+        """The bounds ``name`` gives a probability-plotting fit: the
+        bootstrap's, and the pivotal bound where :meth:`_offers_pivotal`
+        (#1657)."""
+        offered: tuple[str, ...] = ("bootstrap", "bca")
+        if name in _PIVOTAL_BOUNDS and self._offers_pivotal():
+            offered += ("pivotal",)
+        return offered
 
     def _is_lr(self, name: str, method: Any, bootstrap: bool = False) -> bool:
         """Whether ``method`` asks the bound method ``name`` for the
@@ -4988,6 +5054,35 @@ class Parametric(
         bound method ``name``."""
         from . import _exact
 
+        if self.data is None and self._weibayes_alpha_ci is None:
+            # (a weibayes model's refusals say what it is, below)
+            return self._bound_kind_without_data(name, method, bootstrap)
+        if self.method == "MPP" and bootstrap:
+            # A probability-plotting fit has the bootstrap's bounds and,
+            # where it applies, the pivotal one: not the Wald or the
+            # likelihood-ratio bound, as it carries no covariance and is
+            # not a maximum of the likelihood (#1657).
+            mpp = self._mpp_offered(name)
+            use = _use_methods(mpp)
+            return check_bound_method(
+                str(self.dist.name),
+                name,
+                method,
+                mpp,
+                wald=(_MPP_NO_COVARIANCE, use),
+                lr=(
+                    "a probability-plotting fit (how='MPP') is not a "
+                    "maximum of the likelihood, which the likelihood-ratio "
+                    "bound profiles",
+                    use,
+                ),
+                exact=(
+                    _exact.refusal(self)
+                    or "it is built for a maximum-likelihood fit "
+                    "(how='MLE')",
+                    use,
+                ),
+            )
         offered: tuple[str, ...] = ("wald", "lr")
         if bootstrap:
             offered += ("bootstrap", "bca")
@@ -5009,6 +5104,39 @@ class Parametric(
             exact = (why, "a maximum-likelihood fit to the data, fit(x)")
         return check_bound_method(
             str(self.dist.name), name, method, offered, exact=exact
+        )
+
+    def _bound_kind_without_data(
+        self, name: str, method: Any, bootstrap: bool
+    ) -> str:
+        """:meth:`_bound_kind` for a model without its data (built from
+        parameters, or restored from a dict saved without them): the Wald
+        bound, where it carries a covariance, is the only one it can
+        compute; every other kind is refused by name, and with no
+        covariance every call is (#1693)."""
+        what = f"{self.dist.name}.{name}"
+        if not self._has_core_covariance():
+            raise ValueError(
+                f"{what} has no bound here: this model {_WITHOUT_DATA} and "
+                "carries no parameter covariance, so neither the Wald bound "
+                "nor any bound computed from the data is available. "
+                f"{self._refit_for_bounds()}."
+            )
+        use = "method='wald' (the default), from the stored covariance"
+        why = f"it is computed from the data, and this model {_WITHOUT_DATA}"
+        return check_bound_method(
+            str(self.dist.name),
+            name,
+            method,
+            ("wald",),
+            lr=(why, use),
+            bootstrap=(why, use),
+            exact=(why, use),
+            bca=(
+                f"method='bca' resamples the data, and this model "
+                f"{_WITHOUT_DATA}",
+                use,
+            ),
         )
 
     def _quantile_cb_exact(
@@ -5042,10 +5170,13 @@ class Parametric(
         )
 
     def _check_summary_cb(
-        self, alpha_ci: float, bound: str, what: str = "this bound"
+        self,
+        alpha_ci: float,
+        bound: str,
+        what: str = "this bound",
+        method: Any = None,
     ) -> None:
-        if self.method != "MLE":
-            raise self._no_bounds_error()
+        self._refuse_unbounded_fit(method)
         self._refuse_probability_model(what)
         check_option("bound", bound, BOUNDS)
         if not 0 < alpha_ci < 1:
@@ -5063,24 +5194,69 @@ class Parametric(
             "confidence level."
         )
 
+    def _refuse_unbounded_fit(self, method: Any) -> None:
+        """Refuse a bound of a model not fitted by maximum likelihood,
+        except the case bootstrap of a fit to data by a method a refit
+        repeats (:data:`._bootstrap.REFIT_METHODS`): the bootstrap is the
+        sampling law of the estimator, whatever it is (Efron 1979; Efron &
+        Tibshirani 1993, ch. 6), so it needs no likelihood."""
+        if self.method == "MLE":
+            return
+        from ._bootstrap import REFIT_METHODS
+
+        if self._boot_kind(method) and self.method in REFIT_METHODS:
+            return
+        raise self._no_bounds_error()
+
     def _no_bounds_error(self) -> ValueError:
         """The refusal of a bound on a model that was not fitted by MLE.
 
         A Weibayes model gets its own explanation: its parameters already
         are the bound, so asking ``cb`` for one is a misunderstanding the
         bare "Only MLE" message does not clear up."""
+        from ._bootstrap import REFIT_METHODS
+
         message = "Only MLE has confidence bounds"
+        if self.data is None and self._weibayes_alpha_ci is None:
+            # (every bound it could have needs the data: say so, #1693)
+            return ValueError(
+                f"{message}; this model {_WITHOUT_DATA}. "
+                f"{self._refit_for_bounds()}"
+            )
+        if self.method in REFIT_METHODS:
+            message += (
+                f", except the case bootstrap of a fit by {self.method} "
+                "(method='bootstrap' or 'bca'), which refits by the same "
+                "method"
+            )
         if self.method == "MPP":
             message += (
-                ", except the pivotal bounds of a probability-plotting fit: "
+                ", and the pivotal bounds of a probability-plotting fit: "
                 "cb, quantile_cb and param_cb with method='pivotal' (for "
                 "the Weibull, LogNormal, LogLogistic, Normal, Logistic, "
-                "Gumbel, GumbelLEV and Exponential). For other bounds "
-                "refit with how='MLE'"
+                "Gumbel, GumbelLEV and Exponential)"
             )
+        if self.method in REFIT_METHODS:
+            message += ". For other bounds refit with how='MLE'"
         if self._weibayes_alpha_ci is not None:
             message += ": " + self._weibayes_note()
         return ValueError(message)
+
+    def _refit_for_bounds(self) -> str:
+        """What a model without its data does to have bounds: fit to the
+        data by maximum likelihood, or, for a fit whose bounds the data
+        give (maximum likelihood, and the case bootstrap of a fit a refit
+        repeats, :data:`._bootstrap.REFIT_METHODS`), save it with them; a
+        model built from parameters has no data to save (#1693)."""
+        from ._bootstrap import REFIT_METHODS
+
+        out = (
+            f"Fit it to the data by maximum likelihood, "
+            f"{self.dist.name}.fit(x)"
+        )
+        if self.method == "MLE" or self.method in REFIT_METHODS:
+            out += ", or save a fitted model with to_dict(with_data=True)"
+        return out
 
     def _no_covariance_error(self) -> ValueError:
         """The refusal of a standard error or Wald bound: as
@@ -5094,6 +5270,16 @@ class Parametric(
                 + note[1:]
             )
         error = no_covariance_error(_NO_COVARIANCE_WHY)
+        from ._bootstrap import REFIT_METHODS
+
+        if self.method in REFIT_METHODS and self.data is not None:
+            return ValueError(
+                f"{str(error).rstrip('.')}: a fit by {self.method} "
+                "maximises no likelihood. Use method='bootstrap' or 'bca' "
+                "(the case bootstrap, refitting by the same method), or "
+                "refit with how='MLE' for the Wald and likelihood-ratio "
+                "bounds."
+            )
         if self.method != "MLE" or self.data is None:
             return error
         # A maximum likelihood fit still has the bounds that need no
