@@ -20,15 +20,36 @@ for a kind it offers and does not sweep.
 """
 
 ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
+    "AalenAdditiveModel": {
+        "cb": ("bootstrap",),
+    },
+    "CauseSpecificAndersenGill": {
+        "cif_cb": ("bootstrap",),
+        "total_cif_cb": ("bootstrap",),
+    },
+    "CompetingRisks": {
+        "cb": ("bootstrap",),
+        "rmtl": ("bootstrap",),
+    },
+    "CoxAalenModel": {
+        "cb": ("bootstrap",),
+        "param_cb": ("bootstrap",),
+    },
     "CopulaModel": {
         "kendall_tau_cb": ("bootstrap",),
         "spearman_rho_cb": ("bootstrap",),
     },
     "CoxFrailtyModel": {
-        "param_cb": ("wald",),
+        "param_cb": ("wald", "bca"),
     },
     "CoxMixedEffectsModel": {
-        "param_cb": ("wald",),
+        "param_cb": ("wald", "bca"),
+    },
+    "FrailtyModel": {
+        "param_cb": ("bca",),
+    },
+    "ProportionalOddsModel": {
+        "param_cb": ("bca",),
     },
     "DistributionalRegressionModel": {
         "cb": ("lr", "bootstrap", "bca"),
@@ -36,24 +57,119 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "mean_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("lr", "bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
-        "rmst_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("lr", "bootstrap", "bca"),
+    },
+    "ExcessHazard": {
+        "cb": ("bca",),
+        "param_cb": ("bca",),
+    },
+    "RecurrentCoxModel": {
+        "cif_cb": ("bootstrap",),
+    },
+    "RelativeSurvival": {
+        "cb": ("bootstrap",),
+    },
+    "SemiParametricRegressionModel": {
+        "cb": ("bootstrap",),
+    },
+    "RoystonParmarModel": {
+        "cb": ("bca",),
     },
     "EquivalenceModel": {
-        "cb": ("wald",),
-        "cb_at_usage": ("wald",),
-        "param_cb": ("wald",),
+        "cb": ("wald", "bca"),
+        "cb_at_usage": ("wald", "bca"),
+        "param_cb": ("wald", "bca"),
+        "quantile_cb_at_usage": ("bca",),
+    },
+    "LandmarkCox": {
+        "cb": ("bootstrap",),
     },
     "MixtureModel": {
-        "param_cb": ("wald",),
+        "cb": ("bca",),
+        "param_cb": ("wald", "bca"),
+        "quantile_cb": ("bca",),
     },
+    "GammaProcessModel": {"cb": ("bca",), "param_cb": ("bca",)},
+    "WienerProcessModel": {"cb": ("bca",), "param_cb": ("bca",)},
     "Parametric": {
         "cb": ("lr", "bootstrap", "bca"),
-        "cs_cb": ("lr",),
-        "mean_cb": ("lr",),
+        "cs_cb": ("lr", "bootstrap", "bca"),
+        "mean_cb": ("lr", "bootstrap", "bca"),
         "mrl_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("lr", "bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
         "rmst_cb": ("lr", "bootstrap", "bca"),
+    },
+    "MultiState": {
+        "cb": ("bootstrap",),
+    },
+    "PanelMultiState": {
+        "cb": ("lr", "bootstrap"),
+        "param_cb": ("lr", "bootstrap"),
+        "sojourn_cb": ("lr", "bootstrap"),
+    },
+    "PanelMultiStateRegression": {
+        "cb": ("lr", "bootstrap"),
+        "param_cb": ("lr", "bootstrap"),
+        "sojourn_cb": ("lr", "bootstrap"),
+    },
+    "ParametricCompetingRisks": {
+        "cb": ("lr", "bootstrap"),
+        "rmtl": ("lr", "bootstrap"),
+    },
+    "ParametricCompetingRisksRegression": {
+        "cb": ("lr", "bootstrap"),
+    },
+    "ParametricMultiState": {
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
+    },
+    "ParametricMultiStateRegression": {
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
+    },
+    "ParametricPanelMultiState": {
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
+    },
+    "ParametricPanelMultiStateRegression": {
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
+    },
+    # The likelihood ratio and the case bootstrap over the systems
+    # (#1634), swept on CrowAMSAA and GoelOkumoto (registry_cases.py).
+    "ParametricRecurrenceModel": {
+        method: ("lr", "bootstrap", "bca")
+        for method in (
+            "param_cb",
+            "cif_cb",
+            "iif_cb",
+            "mtbf_cb",
+            "remaining_faults_cb",
+        )
+    },
+    # The case bootstrap over the systems (#1634).
+    "RenewalModel": {"param_cb": ("bootstrap", "bca")},
+    # The likelihood ratio and the case bootstrap over the systems
+    # (#1634), each type's and the totals'.
+    "CauseSpecificNHPP": {
+        method: ("lr", "bootstrap", "bca")
+        for method in (
+            "cif_cb",
+            "iif_cb",
+            "mtbf_cb",
+            "total_cif_cb",
+            "total_iif_cb",
+            "total_mtbf_cb",
+        )
+    },
+    "CauseSpecificProportionalIntensity": {
+        method: ("lr", "bootstrap", "bca")
+        for method in ("cif_cb", "iif_cb", "total_cif_cb", "total_iif_cb")
+    },
+    "ProportionalIntensityModel": {
+        method: ("lr", "bootstrap", "bca")
+        for method in ("param_cb", "cif_cb", "iif_cb")
     },
     "ParametricRegressionModel": {
         "cb": ("lr", "bootstrap", "bca"),
@@ -61,13 +177,13 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "mean_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("lr", "bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
-        "rmst_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("lr", "bootstrap", "bca"),
     },
 }
 
 ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "Bernoulli": {
-        "param_cb": (),
+        "param_cb": ("bootstrap", "bca"),
     },
     "BetaGeometric": {
         "cb": ("lr", "bootstrap", "bca"),
@@ -76,7 +192,13 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("lr", "bootstrap", "bca"),
     },
     "Binomial": {
-        "param_cb": (),
+        "param_cb": ("bootstrap", "bca"),
+    },
+    # (CoxPH's NPMLE with no estimated coefficient: param_cb has no
+    # parameter to bound, and answers lr and the bootstrap with an empty
+    # result, as the class does with coefficients)
+    "CoxPH[right-truncated]": {
+        "param_cb": ("lr", "bootstrap"),
     },
     "Dabrowska": {
         "cb": ("wald",),
@@ -95,46 +217,46 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "ExpoWeibull": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
     "Exponential[lfp]": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
     "Exponential[offset]": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
     "Exponential[zi]": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
     "FixedEventProbability": {
-        "param_cb": (),
+        "param_cb": ("bootstrap", "bca"),
     },
     "Gamma[lfp]": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
     "Gamma[offset]": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
     "Gamma[zi]": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
@@ -147,8 +269,14 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "GumbelAH": {
         "mean_cb": ("bootstrap", "bca"),
     },
+    # (no copula parameter: IFM's estimate is the joint maximum, so the
+    # profile-likelihood bounds are offered, #1636; the other copula
+    # cases are IFM fits that estimated their margins, and refuse them)
     "IndependenceCopula": {
+        "cb": ("lr",),
+        "kendall_tau_cb": ("lr", "bootstrap"),
         "param_cb": ("lr",),
+        "spearman_rho_cb": ("lr", "bootstrap"),
     },
     "LogNormalAFT": {
         "cs_cb": ("bootstrap", "bca"),
@@ -157,21 +285,21 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "cs_cb": ("bootstrap", "bca"),
     },
     "LogNormal[MPP]": {
-        "cb": (),
+        "cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
-        "quantile_cb": (),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "LogNormal[lfp]": {
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
     },
     "LogNormal[offset]": {
         "cb": ("bootstrap", "bca"),
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
     },
     "LogNormal[zi]": {
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
     },
     "LogisticAH": {
         "mean_cb": ("bootstrap", "bca"),
@@ -193,8 +321,8 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "Rayleigh": {
         "cb": ("bootstrap", "bca"),
-        "cs_cb": (),
-        "mean_cb": (),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
         "mrl_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
@@ -202,8 +330,8 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "Uniform": {
         "cb": ("bootstrap", "bca"),
-        "cs_cb": ("wald",),
-        "mean_cb": (),
+        "cs_cb": ("wald", "bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
         "mrl_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
@@ -214,8 +342,8 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "Weibull": {
         "cb": ("bootstrap", "bca"),
-        "cs_cb": (),
-        "mean_cb": (),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
         "mrl_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
@@ -246,9 +374,9 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "cs_cb": ("bootstrap", "bca"),
     },
     "Weibull[MPP]": {
-        "cb": (),
+        "cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
-        "quantile_cb": (),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "Weibull[lfp-counts]": {
         "cb": ("lr", "bootstrap", "bca"),
@@ -257,15 +385,15 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "rmst_cb": ("lr", "bootstrap", "bca"),
     },
     "Weibull[lfp]": {
-        "cs_cb": (),
-        "mean_cb": (),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
         "mrl_cb": ("bootstrap", "bca"),
         "rmst_cb": ("bootstrap", "bca"),
     },
     "Weibull[offset]": {
         "cb": ("bootstrap", "bca"),
-        "cs_cb": (),
-        "mean_cb": (),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
         "mrl_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
@@ -279,8 +407,8 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "rmst_cb": ("lr", "bootstrap", "bca"),
     },
     "Weibull[zi]": {
-        "cs_cb": (),
-        "mean_cb": (),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
         "mrl_cb": ("bootstrap", "bca"),
         "rmst_cb": ("bootstrap", "bca"),
     },

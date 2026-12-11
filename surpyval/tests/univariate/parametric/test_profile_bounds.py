@@ -348,160 +348,99 @@ def test_a_side_levelling_off_to_a_limit_is_the_edge():
     assert offset[0] == -np.inf
 
 
-@pytest.mark.parametrize("q_hat", [3e-16, 1e-10, 1e-5])
-@pytest.mark.parametrize("q_cross", [0.01, 0.1406, 2.0])
-@pytest.mark.parametrize("power", [0.5, 1.0, 2.0])
-@pytest.mark.parametrize("step", [1.0, 0.05])
-def test_a_walk_from_a_small_estimate_finds_its_crossing(
-    q_hat, q_cross, power, step
+def test_a_nuisance_held_on_its_edge_is_profiled_past_a_zero_likelihood(
+    monkeypatch,
 ):
-    # A deviance c (q^k - q_hat^k), rising from an estimate near the
-    # finite end of q's log coordinate: its first steps move it by less
-    # than the noise (1e-14 from 3e-16; 4e-7, 7e-7, 1.5e-6 from 1e-5 by
-    # steps of 0.05), which read as levelling off and gave the edge, inf.
-    # It crosses crit where q^k - q_hat^k = crit / c.
-    crit = critical_value(0.05, "two-sided")
-    c = crit / (q_cross**power - q_hat**power)
+    # #1697: an ARI's rho is estimated at 1, on its edge. At alpha =
+    # 0.9732 the profile's minimum is there too, with beta at 1.4522 and
+    # a deviance of 0.783 (solved apart: L-BFGS-B on the natural scale
+    # from 30 starts). The search's first step in log beta fell where the
+    # likelihood is 0, and it stopped where it was, reading 3.84: the 95%
+    # lower bound on alpha was 0.9732, short of its crossing at 0.63493.
+    from surpyval.recurrent import ARI
 
-    def deviance(w):
-        return c * (np.exp(power * w) - q_hat**power)
-
-    status, w = search._lr_walk(
-        deviance,
-        np.log(q_hat),
-        step,
-        1.0,
-        crit,
-        np.log(np.finfo(float).max),
-        leaves_edge=True,
-    )
-    assert status == "root"
-    assert np.exp(w) == pytest.approx(q_cross, rel=1e-6)
-
-
-def test_a_probability_walked_up_from_its_finite_end_finds_its_crossing():
-    # A probability of 1e-16 on its logit coordinate, walking up towards
-    # 1 (a finite edge): its first steps barely move it, and read as
-    # levelling off before (the edge, 1). The deviance crit q / 0.1406
-    # crosses at 0.1406.
-    from scipy.special import expit, logit
-
-    crit = critical_value(0.05, "two-sided")
-
-    def deviance(w):
-        return crit * expit(w) / 0.1406
-
-    status, w = search._lr_walk(
-        deviance, logit(1e-16), 1.0, 1.0, crit, 36.04, leaves_edge=True
-    )
-    assert status == "root"
-    assert expit(w) == pytest.approx(0.1406, rel=1e-8)
-
-
-@pytest.mark.parametrize("dip", [1e-6, 1e-4, 1e-2])
-def test_a_profile_dipping_below_the_fit_finds_its_crossing(dip):
-    # The profile beats a fit stuck on its edge by a little (its nuisance
-    # parameters re-optimised), then stays level for the walk's first
-    # steps: the dip is the fit's own shortfall, not the profile
-    # approaching a limit, and is no evidence of levelling off. The
-    # deviance -dip + c (q - q_hat) crosses crit at q_hat + (crit + dip)
-    # / c.
-    crit = critical_value(0.05, "two-sided")
-    q_hat, c = 1e-16, crit / 0.1406
-
-    def deviance(w):
-        return -dip + c * (np.exp(w) - q_hat)
-
-    status, w = search._lr_walk(
-        deviance,
-        np.log(q_hat),
-        1.0,
-        1.0,
-        crit,
-        np.log(np.finfo(float).max),
-        leaves_edge=True,
-    )
-    assert status == "root"
-    assert np.exp(w) == pytest.approx(q_hat + (crit + dip) / c, rel=1e-8)
-
-
-def test_a_walk_level_to_the_bit_at_first_finds_its_crossing():
-    # A deviance exactly 0 for the walk's first steps (q below 2e-9),
-    # then rising: level readings that have not moved from the estimate's
-    # are not a levelling off on the way to q's infinite edge
-    # (_lr_slowed).
-    crit = critical_value(0.05, "two-sided")
-
-    def deviance(w):
-        return 0.0 if w < -20.0 else crit * np.exp(w) / 0.1406
-
-    status, w = search._lr_walk(
-        deviance,
-        np.log(3e-16),
-        1.0,
-        1.0,
-        crit,
-        np.log(np.finfo(float).max),
-        leaves_edge=True,
-    )
-    assert status == "root"
-    assert np.exp(w) == pytest.approx(0.1406, rel=1e-8)
-
-
-def _renewal_q_bounds():
-    # #1687: a Kijima-II GeneralizedRenewal's q is 2.8e-16, on the finite
-    # end of its coordinate; with no Wald standard error the walk steps
-    # from there.
-    from surpyval.recurrent import GeneralizedRenewal
-    from surpyval.tests.conformance.registry_fixtures import recurrent_data
-
-    d = recurrent_data()
+    x = np.array([1, 3, 6, 9, 10, 1.4, 3, 6.7, 8.9, 11, 1, 2])
+    c = np.array([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1])
+    i = np.array([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = GeneralizedRenewal.fit(d["x"], i=d["i"], c=d["c"], kijima="ii")
+        model = ARI.fit(x, i, c)
     region = LikelihoodRegion(
-        lambda p: float(model._neg_ll(np.asarray(p, dtype=float))),
-        np.asarray(model._mle, dtype=float),
-        list(model._parameter_names()),
+        lambda t: float(model._neg_ll(t)),
+        model._mle,
+        list(model.parameter_names),
         model._parameter_bounds(),
         set(),
-        None,
+        model.covariance(),
     )
-    return profile_bounds(region, "q", 0.05, "two-sided")
+    calls = []
+    real = engine.minimize
+
+    def recorded(*args, **kwargs):
+        calls.append((kwargs.get("method"), kwargs.get("bounds")))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(engine, "minimize", recorded)
+    nll_hat = region._lr_reference_nll()
+    path = search._LRPath()
+    nll = region._profile_neg_ll(1, 0.97321111, path=path)
+    assert 2.0 * (nll - nll_hat) == pytest.approx(0.78327, abs=1e-4)
+    # The derivative-free search ran, within the gradient search's own
+    # bounds (scipy >= 1.7 bounds Nelder-Mead), and its minimum is a point
+    # of the space: rho on its held edge, 1 (the held coordinate is the
+    # edge at and beyond its end, as for every search)
+    bounds = {method: b for method, b in calls}
+    assert bounds["Nelder-Mead"] == bounds["L-BFGS-B"]
+    coords, _ = region._lr_coords()
+    assert coords[0].from_u(path.u[-1][0]) == 1.0
+    monkeypatch.undo()
+    got = profile_bounds(region, "alpha", 0.05, "two-sided")
+    np.testing.assert_allclose(got, [0.6349311068, 2.83801246], rtol=1e-6)
 
 
-def _gamma_offset_upper():
-    # #1417: a Gamma offset model's offset levels off below crit towards
-    # its first failure, 7.411, where the likelihood is unbounded and the
-    # crossing beyond cannot be solved: the edge stands.
-    from surpyval.tests.univariate.parametric import (
-        test_likelihood_ratio_extra_parameters as extra,
-    )
+def test_a_profile_that_meets_no_zero_likelihood_is_searched_as_before(
+    monkeypatch,
+):
+    # #1697's derivative-free search runs only where a gradient search has
+    # met a zero likelihood: a Weibull's and a WeibullPH's intervals never
+    # do, and are found by the gradient searches alone, as before.
+    methods = []
+    real = engine.minimize
 
-    model = extra._small_gamma_offset()
-    return model.param_cb("gamma", alpha_ci=0.2, method="lr")
+    def counted(*args, **kwargs):
+        methods.append(kwargs.get("method"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(engine, "minimize", counted)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        sp.Weibull.fit(_X, c=_C).param_cb("beta", method="lr")
+        fresh_conformance_fit("WeibullPH").param_cb("coef_0", method="lr")
+    assert "L-BFGS-B" in methods
+    assert "Nelder-Mead" not in methods
 
 
 @pytest.mark.parametrize(
-    "bounds, expected",
+    "fit, name",
     [
-        # The profile deviance (solved apart) is 1.42 at 0.05, 3.84 at
-        # 0.1406, 8.21 at 0.5: the first 95% crossing, not inf
-        (_renewal_q_bounds, [0.0, 0.14065382]),
-        (_gamma_offset_upper, [-np.inf, 7.411]),
+        (lambda: sp.Weibull.fit(np.r_[1:9, 9.5]), "alpha"),
+        (lambda: sp.Weibull.fit(np.r_[1:9, 9.5]), "beta"),
+        (lambda: fresh_conformance_fit("WeibullPH"), "coef_0"),
+        (lambda: fresh_conformance_fit("WeibullFrailty"), "alpha"),
     ],
-    ids=["renewal-q-1687", "gamma-offset-1417"],
+    ids=["Weibull-alpha", "Weibull-beta", "WeibullPH", "WeibullFrailty"],
 )
-def test_an_edge_estimate_walks_to_its_crossing_or_levels_off(
-    bounds, expected
-):
-    # Levelling off towards an infinite edge needs the walk to show the
-    # deviance slowing (_lr_slowed): the flat first steps from q at its
-    # finite end are
-    # walked through to the crossing, while the Gamma offset's profile,
-    # which rose and then levelled off below crit, keeps its edge. Both
-    # without a warning.
+@pytest.mark.parametrize("bound", ["lower", "upper"])
+def test_a_one_sided_bound_at_one_half_is_the_estimate(fit, name, bound):
+    # #1698: at alpha_ci = 0.5 one-sided the critical value is
+    # chi2_1(0) = 0, and the region {D <= 0} is the fit itself (at the
+    # maximum): the bound is the estimate, with no warning. It was nan,
+    # warning that the fit is not the maximum.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fit()
+    estimate = model.params[list(model.parameter_names).index(name)]
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        got = bounds()
-    np.testing.assert_allclose(got, expected, rtol=1e-6)
+        got = model.param_cb(name, alpha_ci=0.5, bound=bound, method="lr")
+    assert got == pytest.approx([estimate], rel=1e-12)

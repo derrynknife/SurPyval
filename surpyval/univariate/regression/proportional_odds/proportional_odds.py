@@ -115,6 +115,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     no_covariance_error,
 )
@@ -571,6 +572,10 @@ class ProportionalOddsModel(
     >>> model.sf([20, 52], [1, 25, 3]).round(4)
     array([0.9351, 0.7938])
     """
+
+    #: The name a refusal of a bound gives this model: the fitter that
+    #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
+    _bound_label = "ProportionalOdds"
 
     # Covariate metadata populated by ``fit_from_df``.
     feature_names: list[str] | None = None
@@ -1064,11 +1069,13 @@ class ProportionalOddsModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
         Confidence bound(s) on a coefficient.
 
-        Two methods, as for the parametric regression models; ``"wald"``
+        Four methods, as for the parametric regression models; ``"wald"``
         is the default:
 
         - ``"wald"`` -- from the profile likelihood's information (see
@@ -1084,6 +1091,11 @@ class ProportionalOddsModel(
           side that cannot be found is ``nan``, with a warning. It needs
           the data the model was fitted to, which a model restored from a
           dict does not keep.
+        - ``"bootstrap"`` and ``"bca"`` -- the percentile and BCa intervals
+          of the case bootstrap (Efron 1981; Davison and Hinkley 1997,
+          section 3.5): the units drawn with replacement, each with its
+          time, censoring, entry and covariates, and the model refitted to
+          each (``n_boot`` refits, seeded by ``random_state``).
 
         Parameters
         ----------
@@ -1093,8 +1105,12 @@ class ProportionalOddsModel(
             Total tail probability of the bound(s). Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are returned as ``[lower, upper]``.
-        method : {'wald', 'lr'}, optional
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             As above. Default ``'wald'``.
+        n_boot : int, optional
+            The number of bootstrap refits. Default 200.
+        random_state : int or numpy Generator, optional
+            The seed of the bootstrap's resamples.
 
         Examples
         --------
@@ -1111,11 +1127,18 @@ class ProportionalOddsModel(
         array([-0.1849, -0.0548])
         """
         check_alpha_ci(alpha_ci)
-        from .._likelihood_ratio import is_lr, profile_bounds
+        from .._likelihood_ratio import profile_bounds
 
-        # No bound of either kind on a penalised estimate.
+        # No bound of any kind on a penalised estimate.
         self._refuse_if_penalised()
-        lr = is_lr(self, "param_cb", method)
+        from .._inference import offered_without_data
+
+        offered, reasons = offered_without_data(
+            self, "param_cb", ("wald", "lr", "bootstrap", "bca")
+        )
+        method = check_bound_method(
+            self, "param_cb", method, offered, **reasons
+        )
         names = self.parameter_names
         if name not in names:
             raise ValueError(
@@ -1123,10 +1146,15 @@ class ProportionalOddsModel(
                     name, names
                 )
             )
-        if lr:
+        if method == "lr":
             check_option("bound", bound, BOUNDS)
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         idx = names.index(name)
+        if method != "wald":
+            check_option("bound", bound, BOUNDS)
+            return self._bootstrap_param_cb(
+                idx, method, alpha_ci, bound, n_boot, random_state
+            )
         lower, upper = self._parameter_bounds()[idx]
         return wald_bound_on_support(
             float(self.params[idx]),
@@ -1188,10 +1216,104 @@ class ProportionalOddsModel(
         self._lr_search = search
         return search
 
+    def _bootstrap_param_cb(
+        self,
+        idx: int,
+        kind: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``param_cb(method=kind)``: the ``kind`` interval of the case
+        bootstrap's refitted coefficient ``idx``."""
+        from surpyval._bootstrap import Resample, Resampling
+        from surpyval.univariate._refit_bounds import (
+            RefitBounds,
+            warn_absent,
+        )
+
+        data = self._fit_data
+        if data is None:
+            raise ValueError(
+                "Bootstrap bounds need the data the model was fitted to, "
+                "which a model restored from a dict, or built with "
+                "with_params, does not keep; use method='wald' (on a model "
+                "with a covariance)."
+            )
+        point = np.nan_to_num(np.asarray(self.params, dtype=float))
+        rb = self.__dict__.get("_refit_bounds")
+        if rb is None or rb.point != point.tobytes():
+
+            def resampling() -> Resampling:
+                x, c, n, tl, Z = (data[k] for k in ("x", "c", "n", "tl", "Z"))
+
+                estimated = ~np.isnan(np.asarray(self.params, dtype=float))
+
+                def refit(resample: Resample) -> ProportionalOddsModel:
+                    keep = resample.counts > 0
+                    fit = ProportionalOdds.fit(
+                        x[keep],
+                        Z[keep],
+                        c=c[keep],
+                        n=resample.counts[keep],
+                        tl=None if tl is None else np.asarray(tl)[keep],
+                        tol=data.get("tol", 1e-9),
+                        center=bool(data.get("center", False)),
+                    )
+                    own = ~np.isnan(np.asarray(fit.params, dtype=float))
+                    lost = estimated & ~own
+                    if np.any(own & ~estimated) or np.any(
+                        lost & ~np.all(np.asarray(Z)[keep] == 0, axis=0)
+                    ):
+                        # A covariate the fit estimates is constant but
+                        # not 0 in this resample: it cannot be fitted, and
+                        # is left out and counted. An all-0 column (no unit
+                        # at its level) leaves its coefficient out of the
+                        # likelihood: the refit is kept for the others
+                        # (parent, 11 Dec 2026).
+                        raise ValueError(
+                            "the resample cannot estimate the fit's "
+                            "coefficients"
+                        )
+                    return fit
+
+                return Resampling(n, refit)
+
+            rb = RefitBounds(resampling, point)
+            self.__dict__["_refit_bounds"] = rb
+        fits = rb.refits(n_boot, random_state)
+        fits.warn(
+            advice="treat the bounds as rough, and compare them with "
+            "method='lr', which needs no refits"
+        )
+        absent = sum(
+            bool(np.isnan(np.asarray(f.params, dtype=float)[idx]))
+            for f in fits.fits
+        ) - len(fits.fits) * bool(np.isnan(float(self.params[idx])))
+        warn_absent({self.parameter_names[idx]: absent}, len(fits.fits))
+
+        def value(m: Any) -> Any:
+            return [np.asarray(m.params, dtype=float)[idx]]
+
+        cb = rb.interval(
+            kind,
+            value,
+            value(self),
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            fits,
+        )
+        return np.atleast_1d(cb[0])
+
     def __getstate__(self) -> dict:
-        # The searches' caches are rebuilt where they are needed (#617).
+        # The searches' and refits' caches are rebuilt where they are
+        # needed (#617).
         state = dict(self.__dict__)
         state.pop("_lr_search", None)
+        state.pop("_refit_bounds", None)
         return state
 
     def _parameter_bounds(self) -> list[tuple[None, None]]:
@@ -1542,7 +1664,16 @@ class ProportionalOdds_(FitterRepr):
         model.log_likelihood = float(der["value"])
         model.n_iter = int(n_iter)
         model.maximum = maximum
-        model._fit_data = {"x": x, "c": c, "n": n, "Z": Z, "tl": tl}
+        model._fit_data = {
+            "x": x,
+            "c": c,
+            "n": n,
+            "Z": Z,
+            "tl": tl,
+            # the fit's options, for the bootstrap's refits
+            "center": center,
+            "tol": tol,
+        }
         return model
 
     fit_penalised = penalised_entry(
@@ -1714,7 +1845,16 @@ class ProportionalOdds_(FitterRepr):
         model.log_likelihood = float(der["value"])
         model.maximum = "verified" if res.verified else "unverified"
         model.penalty = fit.penalty
-        model._fit_data = {"x": x, "c": c, "n": n, "Z": Z, "tl": tl}
+        model._fit_data = {
+            "x": x,
+            "c": c,
+            "n": n,
+            "Z": Z,
+            "tl": tl,
+            # the fit's options, for the bootstrap's refits
+            "center": center,
+            "tol": tol,
+        }
         return model
 
     @takes_unit

@@ -277,9 +277,7 @@ class _LRPath:
         return out
 
 
-def _lr_converged(
-    ws: list[float], ds: list[float], crit: float, shown: bool = False
-) -> bool:
+def _lr_converged(ws: list[float], ds: list[float], crit: float) -> bool:
     """Whether four successive points of a likelihood-ratio walk (before
     the noise it ran into) rise by less and less, each step's rise at
     most ``_LR_CONVERGING`` of the one before as the steps grow by 1.6,
@@ -287,8 +285,6 @@ def _lr_converged(
     to come) short of ``crit``: a profile converging to a limit below it
     (``_lr_walk``'s *Resolution*)."""
     for i in range(3, len(ds)):
-        if shown and not _lr_slowed(ws[: i + 1], ds[: i + 1]):
-            continue
         with np.errstate(all="ignore"):
             h = np.abs(np.diff(ws[i - 3 : i + 1]))
             rise = np.diff(ds[i - 3 : i + 1])
@@ -304,17 +300,12 @@ def _lr_converged(
 
 
 def _lr_in_noise(
-    ws: list[float],
-    ds: list[float],
-    crit: float,
-    end: float,
-    back: float,
-    shown: bool = False,
+    ws: list[float], ds: list[float], crit: float, end: float, back: float
 ) -> tuple[str, float]:
     """A walk that has run into noise: ``("edge", end)`` where its points
     before it show the profile converging below ``crit``
     (``_lr_converged``), else ``("unresolved", back)``."""
-    if _lr_converged(ws, ds, crit, shown):
+    if _lr_converged(ws, ds, crit):
         return "edge", float(end)
     return "unresolved", float(back)
 
@@ -334,19 +325,13 @@ def _lr_steady(
 
 
 def _lr_levels_off(
-    ws: list[float],
-    ds: list[float],
-    end: float,
-    crit: float,
-    shown: bool = False,
+    ws: list[float], ds: list[float], end: float, crit: float
 ) -> bool:
     """``_lr_walk``'s *levelling off*: over the last three steps the
     deviance ``ds`` (at ``ws``) has risen ever more slowly per unit of the
-    coordinate (to within ``_LR_NOISE``), and a straight line at the
-    latest of those rates stays below ``crit`` all the way to ``end``;
-    where ``shown``, the walk must also have shown it slowing beyond the
-    noise (``_lr_slowed``)."""
-    if len(ds) < 4 or (shown and not _lr_slowed(ws, ds)):
+    coordinate, and a straight line at the latest of those rates stays
+    below ``crit`` all the way to ``end``."""
+    if len(ds) < 4:
         return False
     with np.errstate(all="ignore"):
         h = np.abs(np.diff(ws[-4:]))
@@ -354,30 +339,6 @@ def _lr_levels_off(
         slowing = np.all(rate[1:] <= rate[:-1] + _LR_NOISE / h[1:])
         reach = ds[-1] + rate[-1] * abs(end - ws[-1]) + _LR_NOISE
     return bool(slowing and reach < crit)
-
-
-def _lr_slowed(ws: list[float], ds: list[float]) -> bool:
-    """Whether a likelihood-ratio walk's deviance has, at some step,
-    changed more slowly per unit of the coordinate than at the step
-    before, by more than ``_LR_NOISE`` can account for: the walk has shown
-    the profile approaching a limit (rising from the estimate, or falling
-    from a fit that is not the maximum towards the supremum: an offset
-    LogNormal's ``mu`` towards the Normal), not only failed to rule it
-    out.
-
-    Within the noise, a deviance that has not yet moved (a restoration
-    factor ``q`` of 3e-16 on the log scale, level to 1e-14 out to 1e-13,
-    crossing 3.84 at 0.1406, #1687), or one rising too little to tell
-    (``c q^k`` walked from 1e-5 by steps of 0.05: rises of 4e-7, 7e-7,
-    1.5e-6), is consistent with levelling off and with any rise beyond
-    it. The change is read between the points walked, not from the
-    estimate's: the first step's includes the fit's own shortfall (a
-    profile that beats a fit stuck on its edge by 1e-6, then level),
-    which says nothing about the profile approaching a limit."""
-    with np.errstate(all="ignore"):
-        h = np.abs(np.diff(ws[1:]))
-        rate = np.abs(np.diff(ds[1:])) / h
-        return bool(np.any(rate[1:] + _LR_NOISE / h[1:] < rate[:-1]))
 
 
 def _lr_walk(
@@ -390,7 +351,6 @@ def _lr_walk(
     stop: float | None = None,
     d_hat: float = 0.0,
     max_steps: int = 80,
-    leaves_edge: bool = False,
 ) -> tuple[str, float]:
     """Walk out from ``w_hat`` to where ``deviance`` first reaches ``crit``.
 
@@ -429,19 +389,7 @@ def _lr_walk(
     and the walk finds it there. The one profile the test misreads is one
     that falls for three steps and later climbs back above ``crit`` (a
     second, lower mode of the likelihood further out); the bound is then
-    the edge, wider than it need be, never narrower. On a side that
-    leaves a finite edge of the parameter's space (``leaves_edge``: the
-    walk goes away from 0, or from 1), levelling off (and converging in
-    noise) is read only once the walk has shown the deviance approaching
-    a limit beyond the noise (``_lr_slowed``). The coordinate stretches
-    the space near that edge, and an estimate near it (a restoration
-    factor ``q`` of 3e-16, a probability of 1e-16) starts the walk deep
-    in the stretch, where its steps barely move the model: readings that
-    have not moved, or rises too small to tell, are consistent with any
-    profile beyond (#1687). On a side running towards such an edge (a
-    GeneralizedF's ``P`` to 0, level at 0.721 from 1e-44 on) the steps
-    close in on the edge, and the profile tends to the deviance of the
-    model there: level readings are that limit.
+    the edge, wider than it need be, never narrower.
 
     The walk stops after ``max_steps`` steps (``"steps"``): a deviance
     still below ``crit`` there, rising however slowly (a joint frailty
@@ -484,7 +432,7 @@ def _lr_walk(
         return (_LR_UNREACHABLE if d == np.inf else d) - crit
 
     def levels_off() -> bool:
-        return _lr_levels_off(ws, ds, end, crit, leaves_edge)
+        return _lr_levels_off(ws, ds, end, crit)
 
     def edge_or_unresolved() -> tuple[str, float]:
         # Levelling off is read from the last points: they must be ones
@@ -492,7 +440,7 @@ def _lr_walk(
         slope = abs(ds[-1] - ds[-2]) / abs(ws[-1] - ws[-2])
         if _lr_steady(dev_at, ws[-1], ds[-1], slope):
             return "edge", float(end)
-        return _lr_in_noise(ws, ds, crit, end, ws[-2], leaves_edge)
+        return _lr_in_noise(ws, ds, crit, end, ws[-2])
 
     for _ in range(max_steps):
         w = ws[-1] + direction * step
@@ -521,9 +469,7 @@ def _lr_walk(
                     # (f is the deviance less crit: 0 at the root)
                     slope = abs(f(b) - f(a)) / (b - a)
                     if not _lr_steady(f, float(root), 0.0, slope):
-                        return _lr_in_noise(
-                            ws, ds, crit, end, ws[-1], leaves_edge
-                        )
+                        return _lr_in_noise(ws, ds, crit, end, ws[-1])
                     return "root", float(root)
                 if not np.isfinite(dev):
                     return "fail", np.nan

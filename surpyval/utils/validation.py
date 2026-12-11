@@ -120,9 +120,12 @@ LR_ALIASES = ("likelihood", "likelihood-ratio", "profile")
 #: bound that does not offer it says so, and names these.
 BCA_OFFERED = (
     "the bootstrap bounds of the parametric distributions (cb, "
-    "param_cb, quantile_cb, mrl_cb, rmst_cb) and of the parametric "
-    "regressions (cb, param_cb, quantile_cb, the mean, restricted-mean "
-    "and window bounds, cb_tvc)"
+    "cs_cb, param_cb, quantile_cb, mean_cb, mrl_cb, rmst_cb), of the "
+    "parametric regressions (cb, param_cb, quantile_cb, the mean, "
+    "restricted-mean "
+    "and window bounds, cb_tvc), of the parametric recurrence models of "
+    "several systems (param_cb, cif_cb, iif_cb, mtbf_cb, "
+    "remaining_faults_cb) and of the renewal models' param_cb"
 )
 
 
@@ -218,6 +221,38 @@ def _bound_kind(name: str) -> str:
     return "lr" if name in LR_ALIASES else name
 
 
+def refuse_unused_bootstrap_options(
+    n_boot: Any, random_state: Any, method: Any
+) -> None:
+    """Refuse ``n_boot`` and ``random_state`` given to a bound whose
+    ``method`` draws no bootstrap, rather than ignore them.
+
+    Examples
+    --------
+    >>> from surpyval.utils.validation import (
+    ...     refuse_unused_bootstrap_options,
+    ... )
+    >>> refuse_unused_bootstrap_options(None, None, "wald")
+    >>> refuse_unused_bootstrap_options(100, None, "wald")
+    Traceback (most recent call last):
+    ...
+    ValueError: n_boot is for method='bootstrap' (the number of resamples, and their seed); method='wald' draws none. Leave it out, or pass method='bootstrap'.
+    """  # noqa: E501
+    given = [
+        name
+        for name, value in (("n_boot", n_boot), ("random_state", random_state))
+        if value is not None
+    ]
+    if given:
+        one = len(given) == 1
+        raise ValueError(
+            f"{' and '.join(given)} {'is' if one else 'are'} for "
+            "method='bootstrap' (the number of resamples, and their seed); "
+            f"method={method!r} draws none. Leave {'it' if one else 'them'} "
+            "out, or pass method='bootstrap'."
+        )
+
+
 def check_bound_method(
     owner: Any,
     name: str,
@@ -249,7 +284,7 @@ def check_bound_method(
     and the method, why the bound is not there and what to use instead.
     The reason and the alternative are the keyword named after it: a
     clause (why), or a ``(why, use)`` pair where the alternative is not
-    the default ``method`` (another method, such as ``bootstrap_cb``).
+    the default ``method`` (another method, such as ``band``).
     Left out, the reason is that the bound is not built, and the
     alternative is the default. ``'bca'`` is refused the same way, by
     ``bca=``: left out, the reason is where BCa is offered and the
@@ -267,34 +302,34 @@ def check_bound_method(
     >>> from surpyval.utils.validation import check_bound_method
     >>> def check(method):
     ...     return check_bound_method(
-    ...         "KaplanMeier",
+    ...         "Model",
     ...         "cb",
     ...         method,
     ...         lr="the estimate has no likelihood to profile",
-    ...         bootstrap=("it is a method of its own", "bootstrap_cb(x)"),
+    ...         bootstrap=("it is a method of its own", "resample(x)"),
     ...     )
     >>> check("wald"), check(None), check("Wald")
     ('wald', 'wald', 'wald')
     >>> check("lr")
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'lr'. KaplanMeier.cb has no likelihood-ratio bound: the estimate has no likelihood to profile. Use method='wald' (the default).
+    ValueError: 'method' must be 'wald'; got 'lr'. Model.cb has no likelihood-ratio bound: the estimate has no likelihood to profile. Use method='wald' (the default).
     >>> check("bootstrap")
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'bootstrap'. KaplanMeier.cb has no bootstrap bound: it is a method of its own. Use bootstrap_cb(x).
+    ValueError: 'method' must be 'wald'; got 'bootstrap'. Model.cb has no bootstrap bound: it is a method of its own. Use resample(x).
     >>> check("exact")
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'exact'. KaplanMeier.cb has no exact bound: no closed-form (exact) interval is built for it. Use method='wald' (the default).
+    ValueError: 'method' must be 'wald'; got 'exact'. Model.cb has no exact bound: no closed-form (exact) interval is built for it. Use method='wald' (the default).
     >>> check("no-such")
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'no-such'. A bound is 'wald', 'lr', 'bootstrap' or 'exact' (None is the default, and case does not matter); KaplanMeier.cb offers 'wald'.
+    ValueError: 'method' must be 'wald'; got 'no-such'. A bound is 'wald', 'lr', 'bootstrap' or 'exact' (None is the default, and case does not matter); Model.cb offers 'wald'.
     >>> check("BCa")  # doctest: +ELLIPSIS
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'BCa'. KaplanMeier.cb has no BCa bound: method='bca' is offered by the bootstrap bounds of the parametric distributions ... Use method='wald'.
+    ValueError: 'method' must be 'wald'; got 'BCa'. Model.cb has no BCa bound: method='bca' is offered by the bootstrap bounds of the parametric distributions ... Use method='wald'.
     """  # noqa: E501
     asked = canonical_bound_method(method, offered)
     if isinstance(asked, str) and asked in offered:

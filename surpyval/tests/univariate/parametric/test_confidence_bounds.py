@@ -387,7 +387,7 @@ def test_lr_handles_right_censoring():
 def test_lr_rejects_deserialised_model(weibull_model):
     # LR bounds need the data; a rehydrated model does not carry it.
     restored = surv.Parametric.from_dict(weibull_model.to_dict())
-    with pytest.raises(ValueError, match="original data"):
+    with pytest.raises(ValueError, match="computed from the data"):
         restored.param_cb("beta", method="lr")
     # Wald still works from the stored covariance.
     restored.param_cb("beta", method="wald")
@@ -489,7 +489,7 @@ def test_lr_cb_ff_is_sf_reflected(weibull_model):
 
 def test_lr_cb_rejects_deserialised(weibull_model):
     restored = surv.Parametric.from_dict(weibull_model.to_dict())
-    with pytest.raises(ValueError, match="original data"):
+    with pytest.raises(ValueError, match="computed from the data"):
         restored.cb(np.array([10.0]), on="sf", method="lr")
 
 
@@ -788,8 +788,8 @@ def test_param_cb_gamma_gives_a_clear_error():
     x = surv.Weibull.random(50, 10, 2) + 5
     with pytest.raises(ValueError, match="only estimated for offset"):
         surv.Weibull.fit(x).param_cb("gamma")
-    with pytest.raises(ValueError, match="threshold parameter"):
-        surv.Weibull.fit(x, offset=True).param_cb("gamma")
+    with pytest.raises(ValueError, match="Smith 1985"):
+        surv.Weibull.fit(x, offset=True, fixed={"beta": 1.5}).param_cb("gamma")
     with pytest.raises(ValueError, match="Unknown parameter 'shape'"):
         surv.Weibull.fit(x).param_cb("shape")
 

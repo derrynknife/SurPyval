@@ -5,6 +5,289 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``cb(method='bootstrap')`` of the Kaplan-Meier, Nelson-Aalen,
+  Fleming-Harrington and Turnbull estimates: the case bootstrap's
+  percentile interval (Efron 1981; Efron and Tibshirani 1993, ch. 13),
+  with ``n_boot`` (200) and ``random_state``. On ``'sf'`` it gives the
+  bounds ``bootstrap_cb`` gave, bit for bit; on ``'ff'`` and ``'Hf'`` the
+  same bounds mapped (the percentile interval respects monotone maps);
+  ``interp`` other than ``'step'`` interpolates the bounds at the
+  estimate's times, as for the other kinds. A weighted Kaplan-Meier,
+  Nelson-Aalen or Fleming-Harrington estimate, and a model without its
+  data, refuse it, naming ``method='wald'`` (#1637, D3).
+
+- ``quantile_cb``, ``median_cb``, ``mean_cb`` and ``rmst`` of the
+  non-parametric estimates take ``method='bootstrap'`` (with ``n_boot``,
+  200, and ``random_state``): the case bootstrap's percentile interval
+  of the refitted estimate's quantile or restricted mean (Efron 1981;
+  Efron and Tibshirani 1993, ch. 13). A refit that never reaches ``p``
+  has quantile ``inf``, and an end there is NaN (the interval open). The
+  bootstrap of the restricted mean needs ``tau`` strictly inside the
+  data, below the largest time (as survRM2 requires): the default
+  ``tau``, the largest time, is refused, naming a ``tau`` to pass; a
+  resample that still ends before ``tau`` with its estimate above 0 is
+  left out and counted in a ``BootstrapRefitWarning``. ``rmst``'s
+  ``se`` is then the bootstrap standard error (#1637, D3).
+
+
+
+- Likelihood-ratio and bootstrap bounds on a parametric recurrence model
+  (#1634, part 2). ``param_cb``, ``cif_cb``, ``iif_cb``, ``mtbf_cb`` and
+  ``remaining_faults_cb`` of ``HPP``, ``CrowAMSAA``, ``Duane``,
+  ``CoxLewis``, ``GoelOkumoto``, ``MusaOkumoto``, ``InflectionS``,
+  ``YamadaDelayedS``, ``RayleighDefects``, ``EffortClock`` and
+  ``ChangePoint`` take ``method="lr"`` (a parameter's profile-likelihood
+  interval; a function's extreme over the likelihood-ratio region, on its
+  log scale), and ``method="bootstrap"`` and ``"bca"`` (the case
+  bootstrap with the system as the unit: the systems drawn with
+  replacement and the model refitted; ``n_boot``, ``random_state``). A
+  renewal model's ``param_cb`` takes ``"bootstrap"`` and ``"bca"`` too.
+  One system refuses the bootstrap, saying why and to use ``"wald"`` or
+  ``"lr"``. A ``ChangePoint`` with an estimated ``tau`` holds it, as its
+  other bounds do.
+- Likelihood-ratio and bootstrap bounds on the recurrent regression and
+  cause-specific models (#1634, part 3). ``ProportionalIntensityModel``'s
+  (``ProportionalIntensityHPP``, ``ProportionalIntensityNHPP``)
+  ``param_cb``, ``cif_cb`` and ``iif_cb``, ``CauseSpecificNHPP``'s and
+  ``CauseSpecificProportionalIntensity``'s per-type ``cif_cb``, ``iif_cb``
+  (and ``mtbf_cb``) and their ``total_*`` bounds take ``method="lr"``
+  (over every type's parameters together for a total) and
+  ``"bootstrap"`` and ``"bca"`` (the systems resampled; a fit to
+  time-varying covariates by its start-stop rows; a cause-specific model
+  every type refitted to the same resamples). One system refuses the
+  bootstrap.
+- ``CoxPH.cb`` (the curve at ``Z``), ``CoxAalen.cb`` and ``param_cb``,
+  ``AalenAdditive.cb``, ``LandmarkCox.cb``, the recurrent Cox models'
+  ``cif_cb`` and ``CauseSpecificAndersenGill``'s ``cif_cb`` and
+  ``total_cif_cb`` take ``method='bootstrap'`` (``n_boot``, default 200,
+  and ``random_state``): the case bootstrap's percentile interval, the
+  units (a landmark subject, or a recurrent item, with all of its rows)
+  drawn with replacement and the model refitted to each resample. A
+  refit's value is missing where it has none (a stratum or coefficient
+  the resample cannot estimate, where the curve uses it, counted in one
+  warning; a time past its own data). A weighted CoxPH or Aalen fit
+  refuses it, naming ``'wald'``; a penalised, Firth or time-varying CoxPH
+  fit refuses it too, saying what to use (#1637).
+- ``CompetingRisks.cb`` (every ``on``) and ``rmtl``, ``MultiState.cb``
+  and ``RelativeSurvival.cb`` take ``method='bootstrap'``, with
+  ``n_boot`` (default 200) and ``random_state``: the case bootstrap's
+  percentile interval, the units (a ``MultiState`` subject with all of
+  its spells) drawn with replacement and the estimate refitted to each
+  resample. A refit has no value past its own last time unless no unit
+  is left event-free there, and is left out where it has none.
+  ``rmtl``'s bootstrap needs a ``tau`` inside the data. A
+  ``CompetingRisks`` fitted with weights, or restored by ``from_dict``,
+  refuses it, naming ``'wald'``. ``MultiState`` with no
+  transition in its data no longer raises ``IndexError`` (#1637).
+- The Wiener and gamma process models' ``param_cb`` and ``cb`` take
+  ``method="lr"`` (the profile likelihood of the increments the fit
+  maximised; ``sf``, ``ff`` and ``Hf`` bounded as the extreme of ``Hf``
+  over the likelihood-ratio region, Meeker and Escobar 1998, section
+  8.3), and ``"bootstrap"`` and ``"bca"`` (the path bootstrap: each
+  unit's path resampled whole, a path drawn twice being two units, and
+  the model refitted as it was fitted). A model built from its
+  parameters or restored offers the Wald bound alone (#1633).
+- ``DegradationModel.cb`` and ``life_parameter_covariance`` call their
+  delta-method bound ``method="wald"``; ``"analytic"``, its old name, is
+  deprecated (a ``FutureWarning`` that names ``"wald"``; the bound is the
+  same) and is removed in v0.34 (D3). ``method="lr"`` is refused,
+  saying why: the life model is fitted to pseudo failure times, a
+  two-stage estimator with no joint likelihood (#1633).
+- ``DestructiveDegradationModel.cb`` takes ``method="wald"`` and
+  ``method="lr"``, each a bound on the standardised distance to the
+  threshold mapped through the distribution (Meeker and Escobar 1998,
+  sections 21.3 and 21.5), for a location-scale response; the bootstrap
+  stays the default. Its ``sf`` and ``Hf`` are now exact far into the
+  tails (from the distribution's own survival and log survival): ``sf``
+  was ``1 - ff``, which rounds to 0 where ``ff`` rounds to 1, and ``Hf``
+  stopped at 708.4 (#1633).
+- A conformance case, ``CoxPH[right-truncated]``: CoxPH's NPMLE fitted to
+  right-truncated exact times with no estimated coefficient, so that the
+  option sweeps cover its Wald bound (#1650) and its bootstrap on every
+  curve.
+- A bootstrap resample with no unit at a dummy's level (its column all 0)
+  is kept for every other parameter of ``ExcessHazard``, the frailty and
+  mixed-effects models and ``ProportionalOdds``: that coefficient is
+  absent from its likelihood, so the other parameters' refit is their
+  maximum. That coefficient is read from the refits that estimate it,
+  with one warning giving the count (#1711 left such resamples out
+  altogether). A column constant but not 0 still leaves the refit out
+  (#1633).
+- ``param_cb(method="bootstrap")`` and ``method="bca"`` on the frailty
+  models (``WeibullFrailty`` and the others), ``CoxFrailty`` and
+  ``CoxMixedEffects`` (the cluster bootstrap: the groups drawn with
+  replacement, each with all its rows, a group drawn twice being two
+  groups; crossed random-effects terms are refused), and on
+  ``ProportionalOdds`` (the case bootstrap), with ``n_boot`` and
+  ``random_state``. ``CoxFrailty.param_cb("theta", method="lr")`` is the
+  profile-likelihood interval of the frailty variance (its integrated
+  likelihood, the coefficients and frailties maximised at each value),
+  through ``profile_bounds``; on a coefficient it is refused, naming the
+  bootstrap. ``CoxMixedEffects.param_cb`` refuses ``method="lr"`` through
+  ``check_bound_method``, saying why and naming ``variance_cb()`` and the
+  bootstrap. The docstrings of every variance's likelihood-ratio interval
+  say how it treats ``theta = 0`` (Self and Liang, 1987) (#1633).
+- Recurrent-event likelihood bounds on the one profile-likelihood search
+  (#1634, part 1). A renewal model (``GeneralizedRenewal``,
+  ``GeneralizedOneRenewal``, ``ARA``, ``ARI``) has
+  ``param_cb(method="lr")`` on every parameter; it was refused for all
+  but the restoration parameter. ``LittlewoodVerrall`` has it on
+  ``beta0`` and ``beta1`` as well as ``alpha``, the profiles keeping
+  ``psi`` positive, with an end of ``inf`` where the limit of no scatter
+  in the rates is inside. ``JelinskiMoranda`` has ``method="wald"``, the
+  delta method from the observed information (``covariance()``, new),
+  on ``param_cb``, ``remaining_faults_cb``, ``current_rate_cb`` and
+  ``mtbf_cb``; ``N``'s is the whole numbers inside the interval, and with
+  every fault found (``N = n``) it is ``nan`` with a warning naming
+  ``method="lr"``. ``JelinskiMoranda``'s likelihood-ratio bounds on
+  ``phi`` and the rate now (and so ``mtbf_cb``) are the hull of the exact
+  set, the union over whole ``N`` of each ``N``'s set in closed form
+  (Lambert's W). They are monotone in the level; the search they replace
+  was not, and could stop at a later crossing, so these bounds change.
+  Both models' one-sided likelihood-ratio bounds (``N``, the faults
+  left, ``phi``, the rate, the MTBF; ``alpha``, ``beta0``, ``beta1``) at
+  an ``alpha_ci`` above one half are
+  the other side's at ``1 - alpha_ci``, as every likelihood-ratio bound
+  has them; they used to be the estimate. One campaign of ``JelinskiMoranda`` or
+  ``LittlewoodVerrall`` refuses ``method="bootstrap"`` because it has no
+  independent units to resample.
+- ``CoxPH``'s NPMLE fit (``CoxNPMLEModel``) takes ``cb(method="wald")``
+  for right-truncated exact times with no estimated covariate and one
+  cause: the product-limit estimator of the distribution in reversed time
+  (Lynden-Bell 1971) with Greenwood's variance (Keiding and Gill 1990,
+  Section 3a and Theorem 5.1; Lagakos, Barraj and De Gruttola 1988), on
+  the log-log scale, as R ``survfit`` gives it on the reversed-time data
+  (matched to 1e-13). With an estimated covariate it is refused: the
+  baseline is root-n normal (Rennert and Xie 2022, Theorem 2), but no
+  estimator of its variance is published. Right-censored rows under right
+  truncation, double truncation and several causes are refused too, each
+  naming the bootstrap. Its refusals name ``CoxPH``, not the model class
+  (#1650).
+- ``ExcessHazard``'s ``param_cb`` and ``cb``, and ``RoystonParmarModel``'s
+  ``cb``, take ``method="lr"`` (the profile likelihood ratio, through
+  ``profile_bounds``), ``method="bootstrap"`` and ``method="bca"`` (the
+  case bootstrap's percentile and BCa intervals, with ``n_boot`` and
+  ``random_state``); they were Wald only. The refits keep the fit's
+  intervals (``ExcessHazard``) and knots and scale (``RoystonParmar``).
+  A Royston-Parmar model's bounds are on its linear predictor, mapped
+  through the link (#1633).
+- ``mean_cb`` and ``rmst`` of a Kaplan-Meier estimate take
+  ``method='lr'``, the empirical likelihood interval of the restricted
+  mean (and of the mean, where the estimate reaches 0): the values whose
+  censored-data empirical likelihood ratio is within the chi-squared (1)
+  quantile (Zhou's Wilks theorem for the censored empirical likelihood of
+  means), as R emplik's ``el.cen.EM2`` gives it, which the tests match to
+  1e-10. ``tau`` is read as for the Wald interval. Nelson-Aalen and
+  Fleming-Harrington estimates, truncated or weighted data and a model
+  without its data refuse it, naming the Wald (#1649).
+- The copula models have profile-likelihood bounds, ``method='lr'``, on
+  ``param_cb``, ``cb`` (the joint ``sf`` and ``ff``), ``kendall_tau_cb``
+  and ``spearman_rho_cb`` (a vine on ``param_cb``, a Gaussian or
+  Student-t copula of three or more series on ``param_cb`` and ``cb``):
+  the profile over the joint likelihood of the copula and
+  its margins (Joe 2014, ch. 5), through the one front door,
+  ``profile_bounds``. It needs a fit that maximised that likelihood
+  (``how='MLE'``, an IFM fit whose margins were all given already fitted,
+  or the independence copula). An IFM fit that estimated a margin refuses
+  it (the two-stage estimate is not the joint maximum; Joe 2005), naming
+  its Wald bound, the bootstrap and ``how='MLE'``; a fit with a non-parametric margin
+  refuses it (a pseudo-likelihood of the ranks; Genest, Ghoudi and Rivest
+  1995), naming the bootstrap. The undefined Wald bound's warning names
+  ``method='lr'`` where the model has it (#1636).
+- The missing bound kinds of the parametric models (#1632).
+  ``cs_cb`` and ``mean_cb`` of a parametric distribution take
+  ``method="bootstrap"`` and ``"bca"``: the case bootstrap's percentile
+  and BCa intervals of the refits' window hazard and mean, the refits of
+  ``cb``'s bootstrap (they refused before). A fit by rank regression
+  (``how="MPP"``), MPS, MSE or the method of moments has the bootstrap on
+  every bound (``cb``, ``quantile_cb``, ``cs_cb``, ``mean_cb``,
+  ``mrl_cb``, ``rmst_cb``; ``param_cb`` had it), refitting each resample
+  by its own method; its Wald and likelihood-ratio bounds stay refused,
+  naming the bootstrap. ``Bernoulli``, ``Binomial`` and
+  ``FixedEventProbability`` take ``param_cb("p", method="bootstrap")``
+  and ``"bca"``, the trials resampled; with no events (or all events)
+  every resample is the sample, and the interval is the point estimate,
+  with a warning naming ``method="exact"``. ``rmst_cb(method="lr")`` of a
+  parametric or distributional regression is the extreme of the
+  restricted mean over the likelihood region, searched on the logit of
+  ``rmst / tau`` (it refused before). ``param_cb("gamma")`` of an offset
+  model has a Wald bound where the threshold is regular (Smith 1985): a
+  Weibull, Gamma or LogLogistic with shape above 2, and a LogNormal;
+  ``gamma -+ z se`` from the inverse observed information, an upper end
+  past the offset's limit (the smallest failure) reported as computed,
+  with a warning.
+  Elsewhere it refuses, saying why. The jackknife acceleration of the BCa
+  bootstrap counts units, not distinct rows: a fit with fewer than three
+  distinct rows but three or more units (the probability models' trials)
+  had its acceleration set to 0.
+- ``MixtureModel``'s ``cb``, ``param_cb`` and ``quantile_cb`` take
+  ``method="lr"`` (the profile likelihood ratio, through the one front
+  door ``profile_bounds``), ``method="bootstrap"`` and ``method="bca"``
+  (the case bootstrap's percentile and BCa intervals, with ``n_boot`` and
+  ``random_state``); they were Wald only. Each refit's components are put
+  in the fit's order before its parameters or weights are read (label
+  switching; McLachlan and Peel 2000, §2.16). ``EquivalenceModel``'s
+  ``param_cb``, ``cb``, ``cb_at_usage`` and ``quantile_cb_at_usage`` (and
+  ``LifeAtUsage.cb`` / ``quantile_cb``) take the same three; its
+  likelihood-ratio bound, on ``k`` alone before, is on every parameter,
+  and the one on ``k`` moves onto ``profile_bounds`` with its values
+  unchanged (#1633).
+- ``ParametricCompetingRisks.cb`` takes ``method='lr'`` and
+  ``method='bootstrap'`` on a cause's cumulative incidence and on the
+  all-cause ``sf``, ``ff`` and ``Hf`` (they were Wald only), and
+  ``rmtl`` takes them too (#1635). The likelihood-ratio bound is the
+  profile-likelihood interval over every cause's parameters, through the
+  one front door ``profile_bounds``, and the bootstrap the percentile
+  interval of the model refitted to case resamples of the units. A
+  resample with no failure of some cause is kept at its limit (that
+  cause's cumulative incidence 0) and counted in the warning; the joint
+  fit's bootstrap of a cause's net functions used to leave it out, so
+  those bounds can change. A model built from parameters, restored with
+  ``from_dict`` or assembled with ``from_fitted`` (no rows to resample)
+  refuses what it cannot do, naming ``method='wald'``.
+  ``ParametricCompetingRisksRegression.cb`` takes them too, on the
+  cumulative incidence and the all-cause functions at covariates, over
+  the product of the causes' regression likelihoods.
+- ``ParametricMultiState`` and ``ParametricMultiStateRegression``:
+  ``cb`` and ``length_of_stay_cb`` take ``method='lr'`` (the profile
+  likelihood over every transition's parameters, through
+  ``profile_bounds``) and ``method='bootstrap'`` (the percentile interval
+  over refits to the subjects drawn with replacement, each with every
+  row it has; a transition no drawn subject makes is at its limit, a
+  hazard of 0, and counted in the warning). The parametric panel models
+  take ``method='lr'`` (over the likelihood of the visits) and
+  ``method='bootstrap'``, refitted to the subjects drawn with all their
+  visits and with every transition (one with no move seen between two
+  visits can still be made unseen, so it is refitted, not left out)
+  (#1635).
+- ``PanelMultiState`` and ``PanelMultiStateRegression``: ``param_cb``,
+  ``cb`` and ``sojourn_cb`` take ``method='lr'`` (the profile likelihood
+  of the visits over every parameter, through ``profile_bounds``,
+  checked against R ``msm``'s likelihood with the parameter held) and
+  ``method='bootstrap'`` (the percentile interval over refits to the
+  subjects drawn with all their visits; a covariate level no drawn
+  subject has leaves that coefficient to the other refits, with a
+  warning), with ``n_boot`` and ``random_state``; they were Wald only
+  (#1635). On a model with periods (``pci``) and a shared covariate,
+  ``param_cb(method='lr')`` is also tested against a profile of the
+  likelihood written out by hand (gaps across the cut, a covariate that
+  changes between visits), and the bootstrap of ``param_cb`` and ``cb``
+  against refits by hand.
+- ``cb(method="lr")`` of a ``CoxPH`` full-likelihood fit
+  (``CoxNPMLEModel``): the profile likelihood-ratio interval on the
+  curve, offered only where its chi-square limit is proved: exact and
+  right-censored rows, one cause, no covariate estimated and no
+  truncation term, where it is Thomas and Grunkemeier's (1975)
+  Kaplan-Meier interval within the data (such rows reach this model only
+  with a truncation time, so in practice one past every time). Elsewhere
+  it refuses with the reason, naming the bootstrap: with an estimated
+  covariate, a truncation term or several causes no limit theorem for
+  the baseline at a point is confirmed; with current-status data
+  the limit D is proved without covariates only (Banerjee and Wellner
+  2001) and conjectured for the Cox model (Banerjee 2007); with other
+  interval censoring none is published. The constrained NPMLE behind it
+  (the curve held at a point) is built and tested, for this bound and
+  for the Wald bound of #1650.
 - ``band`` of the non-parametric estimates takes ``bound='lower'`` or
   ``'upper'``, the one-sided Hall-Wellner and equal precision bands
   (Hall and Wellner, 1980), with the one-sided supremum's critical value
@@ -76,7 +359,7 @@ v0.33 (unreleased)
   Banerjee and Wellner's likelihood ratio interval for a Turnbull
   estimate of current-status data, against their tabled quantiles of
   its limit ``D`` (other levels refused). Turnbull with other
-  interval-censored data refuses, naming ``bootstrap_cb``, and the docs
+  interval-censored data refuses, naming ``method='bootstrap'``, and the docs
   now say the bootstrap is inconsistent for that estimator. A weighted
   estimate refuses ``'lr'``; ``mean_cb`` and ``rmst`` still refuse it.
 - ``BuckleyJamesModel.param_cb(method="wald")``: Wald bounds on the
@@ -374,6 +657,30 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- A renewal model's ``param_cb(method="wald")`` on a restoration
+  parameter fitted on the edge of its range (a ``q`` of 0, a ``rho`` of
+  0 or 1) is ``nan`` with a warning naming ``method="lr"``. It used to
+  return the profile-likelihood interval under the Wald name. ``summary``
+  and the printed model still show that row's profile interval, and say
+  so (#1634).
+- **A Turnbull estimate's bands refuse interval- and left-censored,
+  and right-truncated, data** (#1682). ``band(method='hall-wellner' |
+  'nair' | 'equal-precision')`` on a Turnbull fit whose data have any
+  interval- or left-censored units raises a ``ValueError`` with their
+  count: the bands rest on the Kaplan-Meier process's Brownian-bridge
+  limit, and with such units the NPMLE converges at ``n^(1/3)`` to a
+  non-Gaussian limit (Groeneboom and Wellner, 1992). So does one of
+  right-truncated data (``tr``), where the Turnbull estimate is not the
+  Kaplan-Meier (which refuses such data). Each points to the pointwise
+  ``cb``. On exact and right-censored data, left truncated or not, the
+  bands are as before (with ``turnbull_estimator='Kaplan-Meier'`` they
+  are the Kaplan-Meier's). A Turnbull ``to_dict`` stores the two counts
+  (``"interval_or_left_units"``, ``"right_truncated_units"``), so a model
+  restored without its data does the same; one restored from a
+  dictionary written before cannot tell, and refuses, saying to refit and
+  save it again. Before, these bands were built, with a caveat in the
+  docstring. The bootstrap band was already refused; its message now
+  also names Kaplan-Meier's bootstrap band for right-censored data.
 - The likelihood-ratio interval on a parameter (``param_cb(...,
   method="lr")``) is found by one search for every model: the profile
   deviance walked out from the estimate to its first crossing of the
@@ -551,9 +858,7 @@ v0.33 (unreleased)
   ``param_cb``, ``kendall_tau_cb`` and ``spearman_rho_cb``; ``iif_cb``
   and ``mtbf_cb`` of the recurrent models; ``band``; the degradation
   path model's ``cb`` (``"wald"`` names ``method="analytic"``, its
-  delta-method bound); ``PanelCountRegression.param_cb``
-  (``"bootstrap"`` names ``method="percentile"``, the percentile
-  bootstrap); ``param_cb`` of the renewal, frailty, Littlewood-Verrall,
+  delta-method bound); ``param_cb`` of the renewal, frailty, Littlewood-Verrall,
   equivalence, mixture and probability models;
   ``CauseSpecificAndersenGill.cif_cb``; Dabrowska's ``cb``; the
   equivalent-scale models' ``cb``. They name the model as it was
@@ -609,6 +914,19 @@ v0.33 (unreleased)
 
 **Deprecated.**
 
+- ``bootstrap_cb`` of the non-parametric estimates warns with a
+  ``FutureWarning`` and is removed in v0.34: use
+  ``cb(x, method='bootstrap', n_boot=..., random_state=...)``, which
+  gives the same bounds (#1637, D3). Refusals that named
+  ``bootstrap_cb(x)`` now name ``method='bootstrap'``.
+
+- ``PanelCountRegression.param_cb`` takes ``method="bootstrap"`` (the
+  default), the percentile bootstrap, as the other bootstrap bounds are
+  named (#1637, D3). ``method="percentile"``, its old name, gives the
+  same bound and ``method="normal"`` (the estimate plus or minus z
+  bootstrap standard errors) is dropped; each warns with a
+  ``FutureWarning`` and is removed in v0.34.
+
 - ``method="crow"`` on ``mtbf_cb`` and ``iif_cb`` (``CrowAMSAA`` and the
   other growth models, ``CauseSpecificNHPP``) warns with a
   ``FutureWarning`` and is removed in v0.34: use ``method="exact"`` (the
@@ -651,15 +969,80 @@ v0.33 (unreleased)
 
 **Fixed.**
 
-- A likelihood-ratio interval on a parameter whose estimate sits at the
-  finite end of its scale (a renewal model's restoration factor ``q`` at
-  0) read the walk's first steps, which had not yet moved the deviance,
-  as the profile levelling off, and gave the edge (``inf``) with no
-  warning. On a side leaving a finite edge of its space (0 or 1),
-  levelling off now needs the walk to show the deviance approaching a
-  limit beyond the noise: a Kijima-II ``q``'s 95% upper bound is 0.1406,
-  its first crossing (#1687).
+- A renewal model's likelihood (``GeneralizedRenewal``, ``ARA``) is nan
+  where a virtual age passes the largest double (a Kijima-II ``q`` of
+  ``exp(150)`` does in five failures), as its gradient already was. It
+  was read at an age of infinity, where a hazard falling with age is 0,
+  and seemed to rise there; a Kijima-II fit's 95% lower profile bound on
+  ``alpha``, 11.2462352, was not found (nan), its check a hair beyond
+  the crossing having met that point (#1733).
+- ``PanelCountRegression.param_cb(method="wald")`` and the panel-count
+  ``mcf_cb(method="wald")`` refuse with the real reason (#1658): the
+  coefficients are root-n normal (Wellner and Zhang 2007, Theorem 3.3) but
+  no estimator of their variance is given for these step-function
+  estimators, and the mean function converges more slowly than root-n,
+  with a non-normal limit at a point where that is known (Wellner and Zhang
+  2000). Each names ``method='bootstrap'``, the mean function's with the
+  caveat that its validity is not established with continuously
+  distributed inspection times.
+- A likelihood-ratio bound (``param_cb``, ``cb``, ``quantile_cb``, ...) of an
+  offset fit whose likelihood is unbounded at the first failure (a
+  Weibull, Gamma or LogLogistic shape below 1, or a LogNormal run up to
+  it) refuses, saying there is no maximum-likelihood estimate and so no
+  likelihood-ratio interval, and naming ``how='MPS'`` with
+  ``method='bootstrap'``, or a fixed offset. It was ``nan`` with warnings
+  that blamed a flat profile (#1689).
 
+- A restored ``IntervalCoxPH``, ``ProportionalOdds``, parametric frailty
+  or interval-data ``CoxPH`` (``CoxNPMLE``) model lists only
+  ``method='wald'``, which it runs from its stored covariance, and refuses
+  the likelihood-ratio and bootstrap bounds for want of the data. One with
+  no covariance either (built with ``with_params``, or restored from a fit
+  that had none) refuses every bound, saying why and naming only the
+  bounds the model has; a bound it lacks even when fitted (the
+  proportional odds and frailty bootstrap) keeps its own reason. No call
+  that ran is refused, or the reverse: only the listing and the wording
+  change (follow-up to #1693).
+- A likelihood-ratio bound could stop short where a profile's search for
+  the other parameters met a point where the likelihood is 0 and stopped
+  where it was: an ``ARI``'s 95% lower bound on ``alpha`` with ``rho``
+  at 1 was 0.973, where the profile's first crossing is 0.635. The
+  search now goes on from there without derivatives (#1697).
+
+- Bound refusals of models without their data, and of seven more
+  regressions, say what the user called and what can run (#1693). The
+  parametric frailty (``WeibullFrailty``, ``Frailty(Weibull,
+  family='lognormal')``), ``CoxFrailty``, ``BuckleyJames``, ``RankAFT``,
+  ``QuantileRegression``, ``ProportionalOdds`` and ``IntervalCoxPH``
+  refusals name the fitter, not the model class. A parametric
+  distribution, or a parametric regression (``WeibullPH``,
+  ``WeibullAFT``, the distributional and cure models, ...), restored from
+  a dict without its data offers only ``method='wald'``, from the stored
+  covariance, and refuses the likelihood-ratio, bootstrap and exact
+  bounds, saying they need the data. One with no covariance either, or a
+  cure model whose Wald bound is refused, refuses every bound, naming the
+  fit that gives them: by maximum likelihood, or (for a maximum-likelihood
+  or probability-plotting fit) saved with ``to_dict(with_data=True)``. A
+  least-squares or method-of-moments fit's refusal names
+  ``fit(x)`` by maximum likelihood. ``WeibullMixtureCure.with_params(...)
+  .param_cb(method='wald')`` refuses with what to do, where it raised an
+  ``AttributeError``.
+- A one-sided likelihood-ratio interval on a parameter at
+  ``alpha_ci=0.5`` (critical value 0) was ``nan``, with a warning that
+  the fit is not the maximum. The region at that level is the fit
+  itself, and the bound is the estimate (#1698).
+
+- Three bound refusals now say what the user called and why (#1657). A
+  parametric regression's refusal names its fitter (``WeibullPH.param_cb
+  has no exact bound``), not ``ParametricRegressionModel``, also after
+  pickling or ``to_dict``. A probability-plotting fit's ``param_cb``
+  refusal lists the methods the fit takes: ``'bootstrap'``, ``'bca'`` and,
+  where the pivotal bound applies (a plain, untruncated, exact or right
+  censored fit that keeps its data), ``'pivotal'``; it no longer lists
+  ``'wald'`` and ``'lr'``, which it refuses (``'lr'`` now with its own
+  reason). ``BivariateNonParametric.kendall_tau_cb(method='wald')``
+  says that no closed-form variance exists for Kendall's tau of the
+  Dabrowska estimate, and names the case bootstrap.
 - ``WeibullFrailty``'s 1e-10 likelihood-ratio upper bound on ``alpha``
   was 55.45: the region's own search stopped short of the profile's
   first crossing (the profile itself was solved correctly). It is now
@@ -865,6 +1248,20 @@ v0.33 (unreleased)
 
 **Documentation.**
 
+- A likelihood-ratio interval is the connected piece of the values the
+  test does not reject that holds the estimate, found by the first
+  crossing on each side, as R's ``profile`` and ``confint`` report it; a
+  profile with several minima can have values outside it that the test
+  does not reject (``profile_bounds`` and the ``param_cb`` ``"lr"``
+  descriptions; #1739).
+- Principle 13 and ``Copula.fit``'s docstring say what a ``"verified"``
+  maximum checks: the scaled gradient per observation below
+  ``OPTIMUM_GTOL = 1e-4`` in the check's scale, so the log-likelihood is
+  within about ``n * 1e-8 / (2h)`` of the maximum (``h`` the curvature
+  per observation in that scale), not every digit of the parameters on
+  it.
+  An IFM Gaussian copula stage 1.5e-5 from its closed-form ``rho`` (1.3e-8
+  in log-likelihood) is verified by that rule; no value changes (#1702).
 - Six places where a textbook bound does not hold its level are
   documented as properties of the method, with the coverage measured
   and what to use instead (#1584 to #1589). The ``Uniform``'s
@@ -879,6 +1276,12 @@ v0.33 (unreleased)
 
 **Maintenance.**
 
+- ``test_likelihood_ratio_cost`` holds the searches' work, not their
+  seconds: the wall-clock backstop failed under load (#1701). The work
+  inside the likelihoods is held by counts: those evaluated on the full
+  path rather than the lean one (none for a plain distribution, #519)
+  and the rows of data their terms were evaluated on. The likelihood
+  budgets are unchanged; the cost of one row is not held.
 - A calibration study of the panel multi-state model with a way back
   that fits a hosted runner and is in the release run again
   (``test_coverage_multistate_panel_cycles_identified.py``, #1599): 600
@@ -8227,8 +8630,7 @@ are all optional. What can look different:
   ``NormalDistributional``    1e-05! / 2e-05 / 1e-05 / 3!     3e-06 / 5e-06 / 1e-05 / 2e-05
   ``HPP``                     1! / 3e-13 / 1! / 1e7!          9e-16 / 3e-16 / 3e-16 / 2e-15
   ``GammaProcess`` ``hf``     0.01 / 2e-05 / 0.01 / 2e-05     2e-05 / 2e-05 / 2e-05 / 2e-05
-  =========================== =============================== ======================
-  In the data's own units the likelihood at the answer is unchanged to
+  =========================== =============================== ===============  In the data's own units the likelihood at the answer is unchanged to
   1e-12. The changed searches stop elsewhere along flat directions
   within their tolerance. Largest change in a parameter on the test
   data: ``LogNormalDistributional`` 1.05e-5 (a coefficient -0.0990699,
@@ -8272,8 +8674,7 @@ are all optional. What can look different:
   =========  ===============  ========  30         0.868 / 0.918    0.880 / 0.930
   100        0.879 / 0.934    0.891 / 0.947
   300        0.878 / 0.938    0.888 / 0.946
-  =========  ===============  ========
-  On 8,000 simulated data sets of 300 Weibull units (an independent
+  =========  ===============  =  On 8,000 simulated data sets of 300 Weibull units (an independent
   implementation of the same bootstrap), the 90% / 95% intervals covered
   89.0% / 94.0% with the old rule and 90.0% / 95.0% with the new one. The
   Weibull 30-unit design of that study, a known shortfall before, now

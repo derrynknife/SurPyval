@@ -642,14 +642,23 @@ class MixtureCureModel(DistributionalRegressionModel):
         why = self._wald_problem()
         if why is None:
             return
+        use = (
+            "Use method='lr' (the likelihood-ratio bounds, which follow the "
+            "likelihood to the limit) or method='bootstrap'"
+        )
+        if getattr(self, "_restored", False):
+            # (both need the data, which a restored model does not keep)
+            use = (
+                "Refit the model to its data for the likelihood-ratio "
+                "(method='lr') or bootstrap bounds, which a model restored "
+                "from a dict cannot compute"
+            )
         raise ValueError(
             f"No Wald bounds for this {self.distribution.name} fit: {why}, "
-            "so its standard errors mean nothing. Use method='lr' (the "
-            "likelihood-ratio bounds, which follow the likelihood to the "
-            "limit) or method='bootstrap'; or fit fewer covariates on "
-            "lfp_p, or a penalised fit, if the data cannot tell the share "
-            "that never fails (follow-up that ends before the survival "
-            "levels off)."
+            f"so its standard errors mean nothing. {use}; or fit fewer "
+            "covariates on lfp_p, or a penalised fit, if the data cannot "
+            "tell the share that never fails (follow-up that ends before "
+            "the survival levels off)."
         )
 
     def _wald_state(

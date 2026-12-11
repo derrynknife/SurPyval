@@ -1499,7 +1499,14 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
           deviance, every other parameter re-fitted, stays below the
           :math:`\\chi^2_1` critical value. Where it stays below it down
           to ``theta = 0`` the lower bound on ``theta`` is 0. It needs
-          the data, which a model restored from a dict does not keep.
+          the data, which a model restored from a dict does not keep. The
+          interval inverts the likelihood-ratio test: a ``theta`` inside
+          the space against :math:`\\chi^2_1`, ``theta = 0`` against the
+          even mixture of a point mass at 0 and :math:`\\chi^2_1` (Self
+          and Liang 1987); the deviance being continuous at 0, the lower
+          end is 0 where the deviance at 0 is at most
+          :math:`\\chi^2_1(1 - \\alpha)`, and 0 itself is in the set
+          where it is at most :math:`\\chi^2_1(1 - 2\\alpha)`.
 
         Parameters
         ----------
