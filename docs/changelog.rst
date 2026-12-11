@@ -70,6 +70,18 @@ v0.33 (unreleased)
   time-varying covariates by its start-stop rows; a cause-specific model
   every type refitted to the same resamples). One system refuses the
   bootstrap.
+- Likelihood-ratio and bootstrap bounds on the recurrence models with a
+  frailty (#1634, part 4). A shared-frailty fit's (``frailty=``)
+  ``cif_cb``, ``iif_cb`` and ``mcf_cb``, and ``JointFrailty``'s and its
+  ``sf_cb``, take ``method="lr"`` (the function's extreme over the
+  likelihood-ratio region, one search per time), and these and
+  ``param_cb`` take ``"bootstrap"`` and ``"bca"`` (the clusters, or the
+  joint model's units, resampled, each copy with a frailty of its own,
+  and the model refitted; ``n_boot``, ``random_state``). The
+  likelihood-ratio region now holds ``theta`` on ``[0, inf)`` where it is
+  estimated at 0, so ``param_cb("theta", method="lr")`` is ``[0, upper]``
+  there (it was ``nan``), and the joint model's ``alpha``, undetermined
+  there, the whole line.
 - ``CoxPH.cb`` (the curve at ``Z``), ``CoxAalen.cb`` and ``param_cb``,
   ``AalenAdditive.cb``, ``LandmarkCox.cb``, the recurrent Cox models'
   ``cif_cb`` and ``CauseSpecificAndersenGill``'s ``cif_cb`` and
@@ -694,6 +706,26 @@ v0.33 (unreleased)
   are not run-offs. The functions (``cb`` and the rest) stay of each
   refit as returned, and the public ``bootstrap()`` keeps each refit's
   own estimates (#1684).
+- **One past-half rule for every bootstrap bound.** Where more than half
+  of the kept refits have no value of a quantity (a curve past a
+  refit's last time, a coefficient absent from its resample, a
+  parameter whose refit ran off), its percentile or BCa bound is
+  refused: ``nan``, with one warning that gives the count and names the
+  bound to use instead (``method='wald'`` or ``method='lr'``). Exactly
+  half is kept; below half nothing changes. It applies to the
+  Aalen-Johansen, multi-state, net-survival, Cox-family,
+  absent-coefficient, quantile-regression and recurrent (percentile
+  and BCa) bootstraps, and to the restricted-mean bootstraps (``rmst``
+  and ``mean_cb`` of the non-parametric estimates,
+  ``CompetingRisks.rmtl``), where a resample short of ``tau`` lacks the
+  value; these used to read such a bound from the minority of refits
+  that had the value. For the restricted means it suggests a smaller
+  ``tau``. The parametric and
+  regression ``param_cb(method='bootstrap')`` on a parameter whose
+  refits mostly ran off now return ``nan`` with that warning; this
+  changes #1731's behaviour, which raised ``ValueError``. The warning
+  is a ``BootstrapRefitWarning`` naming each refused value with its
+  count (#1752).
 - A renewal model's ``param_cb(method="wald")`` on a restoration
   parameter fitted on the edge of its range (a ``q`` of 0, a ``rho`` of
   0 or 1) is ``nan`` with a warning naming ``method="lr"``. It used to
@@ -1006,6 +1038,33 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A bootstrap bound of a fit with an estimated offset warns, once, that
+  the case bootstrap is inconsistent at a threshold (Bickel and Freedman,
+  1981, §6), with how many refits put the offset beyond the data's first
+  failure (the percentile bound on the offset can lie above it), and
+  names a fixed offset, as a Uniform's bootstrap warns at its ends. The
+  bound itself is unchanged (#1716).
+- A LogNormal offset fit on the first failure refuses a likelihood-ratio
+  bound as unbounded, citing Hill (1963): its likelihood is unbounded for
+  every sample, along a path. With ``mu`` and ``sigma`` held, the probe
+  towards the first failure could turn down, and the refusal then said
+  the fit was not the maximum and to refit (#1716).
+- ``ParametricPanelMultiState`` and its regression report a hazard that
+  runs to 0 as ``maximum == "no finite maximum"``, with a warning that
+  names the transition. Before, such a fit was labelled ``"verified"`` or
+  ``"unverified"``, depending on where the search stopped. The fit
+  checks each transition with its hazard at 0 (the model without it, the
+  others at the fit). Where the likelihood there is at least the fit's,
+  the maximum over hazards ``>= 0`` is on that edge (the first-order
+  condition at a boundary, Self and Liang 1987). The transition's
+  variances are then ``nan``, and the others' are conditional on it, as
+  under right truncation. A well-posed fit is unchanged, bit for bit. A
+  panel bootstrap refit so flagged enters the bound at that limit, the
+  model without the transition, and is counted as having no finite
+  maximum (#1710).
+- A multi-state model's Wald ``cb`` on an occupation probability is
+  ``nan`` where its delta-method variance is undefined, as its warning
+  says. It was the estimate at both ends (#1710).
 - The refusal of ``method='lr'`` on a Nelson-Aalen or Fleming-Harrington
   ``mean_cb`` or ``rmst`` says to fit a ``KaplanMeier`` to the same data
   and use its ``method='lr'``, in words a reader (and the conformance

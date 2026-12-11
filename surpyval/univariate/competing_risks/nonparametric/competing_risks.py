@@ -22,7 +22,9 @@ from surpyval._bootstrap import (
     Resampling,
     bootstrap_draws,
     check_n_boot,
+    past_half,
     percentile_interval,
+    warn_past_half,
 )
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -933,6 +935,7 @@ class CompetingRisks(SerialisableMixin):
                 bound,
                 _table_value(own, on, k, self.how, q),
                 nan_skip=True,
+                instead="method='wald'",
             )
 
         first, last = float(self.x[0]), float(self.x[-1])
@@ -1197,6 +1200,20 @@ class CompetingRisks(SerialisableMixin):
             return aalen_johansen_rmtl(ux, r, d, d_e[k], tau)[0]
 
         fits = bootstrap_draws(self._resampling(), lost, n_boot, random_state)
+        kept = len(fits.fits) + short
+        if past_half([short], kept)[0]:
+            # Past half the kept refits (those that stop short are kept
+            # for this rule: what they lack is the value at tau), the bound
+            # is refused: the engine's rule (#1752), with the residual
+            # rule below it.
+            warn_past_half(
+                [short],
+                kept,
+                1,
+                "a smaller tau, or method='wald'",
+                f"the time lost to tau = {tau:g}",
+            )
+            return np.nan, np.nan
         if short:
             kept = n_boot - fits.failed
             warnings.warn(

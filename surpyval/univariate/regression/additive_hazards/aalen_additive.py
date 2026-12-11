@@ -1033,7 +1033,12 @@ class AalenAdditiveModel(
         )
         estimate = on_scale(self._cumulative_hazard(q, rows)[0], on)
         out = percentile_interval(
-            draws, alpha_ci, bound, estimate, nan_skip=True
+            draws,
+            alpha_ci,
+            bound,
+            estimate,
+            nan_skip=True,
+            instead="method='wald'",
         )
         return out.reshape(shape + out.shape[1:])
 

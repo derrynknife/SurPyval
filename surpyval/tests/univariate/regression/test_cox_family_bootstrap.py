@@ -621,3 +621,34 @@ def test_a_stratified_firth_fit_has_its_bootstrap():
         T, [25, 3], stratum=1, method="bootstrap", n_boot=25, random_state=6
     )
     np.testing.assert_allclose(got, _percentile(draws), rtol=1e-6)
+
+
+def test_a_time_more_than_half_the_refits_miss_is_refused(monkeypatch):
+    # The engine's past-half rule (#1752), on resamples given, not drawn:
+    # a refit's curve is missing past its own last time, and 4 of 7 leave
+    # out the last unit (14), more than half: the bound at 13.5 is
+    # refused (nan). At 5 every refit has a value, and its bound is the
+    # hand refits'.
+    from surpyval.tests._helpers import script_resamples, without
+
+    x = np.arange(1.0, 15.0)
+    c = np.array([0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0])
+    v = np.array(
+        [0.3, -1.2, 0.8, 0.1, -0.4, 1.5, -0.9, 0.6, 0.2, -0.3, 1.1, -0.7]
+        + [0.4, -0.1]
+    )
+    Z = v[:, None]
+    t = np.array([5.0, 13.5])
+    model = CoxPH.fit(x, Z, c=c)
+    resamples = without(13, 14, n_with=3, n_without=4)
+    draws = []
+    for rows in resamples:
+        out = CoxPH.fit(x[rows], Z[rows], c=c[rows]).sf(t, [0.2])
+        draws.append(np.where(t > x[rows].max(), np.nan, out))
+    draws = np.array(draws)
+    np.testing.assert_array_equal(np.isnan(draws).sum(axis=0), [0, 4])
+    script_resamples(monkeypatch, resamples)
+    with pytest.warns(UserWarning, match="4 of 7"):
+        got = model.cb(t, [0.2], method="bootstrap", n_boot=7, random_state=0)
+    assert np.all(np.isnan(got[1]))
+    np.testing.assert_allclose(got[0], _percentile(draws)[0], rtol=1e-10)

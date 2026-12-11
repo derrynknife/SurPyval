@@ -274,29 +274,17 @@ def curve_draws(
     warn_unestimated(counts, kept, names)
     draws = fits.values.reshape(-1, q.size)
     if late.any():
-        # A time at which more than half the kept refits have no value is
-        # refused (nan): the interval of the others would be conditional
-        # on a resample having one (the rule of the parametric bootstrap's
-        # refusal, #1684; kept local here until #1752 puts the one rule in
-        # the engine).
-        refused = 2 * late > kept
-        draws = np.where(refused, np.nan, draws)
+        # (a time more than half the kept refits miss is refused by the
+        # engine's rule, past_half, in the percentile interval)
         times = ", ".join(
             f"{t:g} ({k} of {kept})" for t, k in zip(q, late) if k
-        )
-        what = (
-            " The bounds at the times where more than half are left out "
-            "are refused (nan): the interval of the others would be "
-            "conditional on a resample having units at risk there."
-            if refused.any()
-            else ""
         )
         warnings.warn(
             "Some bootstrap refits have their earliest entry (delayed "
             "entry) after a time asked for, where no unit of theirs is at "
             "risk, so their curve is not estimated there and they are left "
-            f"out of the bound there: by time, {times}.{what} Use "
-            "method='wald' there.",
+            f"out of the bound there: by time, {times}. If many are, use "
+            "method='wald'.",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
