@@ -299,8 +299,11 @@ def test_a_distribution_parameter_running_off_has_no_value():
         assert model.maximum == "no finite maximum"
         assert set(model._runaway) == {"mu", "sigma"}
         assert all(np.isnan(v) for v in model._runaway.values())
-        with pytest.raises(ValueError, match="method='lr'"):
-            model.param_cb("mu", method="bootstrap", n_boot=40, random_state=0)
+        with pytest.warns(UserWarning, match="refused.*method='lr'"):
+            mu = model.param_cb(
+                "mu", method="bootstrap", n_boot=40, random_state=0
+            )
+        assert np.isnan(mu).all()
         # The ExpoWeibull whose profile rises with beta without end
         # (#584): mu, which moves with it, is missing too
         x = np.random.default_rng(5).weibull(2, 50) * 100
@@ -357,10 +360,11 @@ def test_separation_with_the_origin_outside_the_failing_group():
         lo, hi = model.param_cb(
             "coef_0", method="bootstrap", n_boot=40, random_state=0
         )
-        with pytest.raises(ValueError, match="method='lr'"):
-            model.param_cb(
+        with pytest.warns(UserWarning, match="refused.*method='lr'"):
+            alpha = model.param_cb(
                 "alpha", method="bootstrap", n_boot=40, random_state=0
             )
+        assert np.isnan(alpha).all()
         beta = model.param_cb(
             "beta", method="bootstrap", n_boot=40, random_state=0
         )
@@ -564,10 +568,11 @@ def test_a_shape_coefficient_that_separates_enters_at_its_limit():
             assert np.isnan(limit)
 
 
-def test_a_bound_with_most_refits_missing_a_parameter_refuses(monkeypatch):
+def test_a_bound_with_most_refits_missing_a_parameter_is_refused(monkeypatch):
     # More than half the refits without a value of the parameter: the
     # interval of the others would be conditional on a resample having
-    # one, so it is refused, saying what to use. Under half, they are
+    # one, so it is refused (nan, the engine's past-half rule), saying
+    # what to use. Under half, they are
     # left out of its bound alone, and counted in the one warning.
     from surpyval.univariate.parametric import _bootstrap as pb
 
@@ -589,10 +594,11 @@ def test_a_bound_with_most_refits_missing_a_parameter_refuses(monkeypatch):
         return at_limits
 
     monkeypatch.setattr(pb, "_at_limits", missing_every(1))
-    with pytest.raises(ValueError, match="method='lr'"):
-        sp.Weibull.fit(x).param_cb(
+    with pytest.warns(UserWarning, match="refused.*method='lr'"):
+        cb = sp.Weibull.fit(x).param_cb(
             "alpha", method="bootstrap", n_boot=30, random_state=0
         )
+    assert np.isnan(cb).all()
     # Exactly half (15 of 30) is not past half: no refusal
     monkeypatch.setattr(pb, "_at_limits", missing_every(2))
     with warnings.catch_warnings():
@@ -789,10 +795,11 @@ def test_a_weighted_fit_is_told_to_use_its_wald_bound():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = sp.WeibullPH.fit(t, Z, c=c, w=w)
-        with pytest.raises(ValueError, match="method='wald'"):
-            model.param_cb(
+        with pytest.warns(UserWarning, match="refused.*method='wald'"):
+            alpha = model.param_cb(
                 "alpha", method="bootstrap", n_boot=40, random_state=0
             )
+    assert np.isnan(alpha).all()
 
 
 def test_an_offset_run_down_is_missing_and_one_on_the_first_failure_kept():

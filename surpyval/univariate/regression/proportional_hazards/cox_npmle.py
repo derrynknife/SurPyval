@@ -1959,6 +1959,10 @@ class CoxNPMLEModel(
             bound,
             estimate=point,
             nan_skip=True,
+            instead=" or ".join(
+                [f"method={m!r}" for m in ("wald", "lr") if m in offered]
+                or ["an earlier time, which more of the refits reach"]
+            ),
         )
         nan = np.isnan(point)
         if bound == "two-sided":
