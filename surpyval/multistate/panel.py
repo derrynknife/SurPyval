@@ -75,6 +75,8 @@ _PANEL, _EXACT, _ENTRY = 0, 1, 2
 # A log intensity (in units of the mean gap between visits) below this,
 # or a standardised coefficient beyond _RUNAWAY_BETA, has run off: the
 # likelihood has no finite maximum in that direction.
+#: The kinds of bound ``param_cb``, ``cb`` and ``sojourn_cb`` offer.
+_METHODS = ("wald", "lr", "bootstrap")
 _RUNAWAY_LOG_Q = -18.0
 _RUNAWAY_BETA = 25.0
 # Rows of the batched matrix exponentials computed at once.
@@ -1456,6 +1458,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> Any:
         """
         The Wald confidence bound on one parameter (named as in
@@ -1464,11 +1468,14 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         covariate or period effect (exponentiate those for bounds on the
         intensity ratio).
 
-        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
-        offered) is the delta-method (normal-approximation) interval described
-        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
-        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
-        ``ValueError`` that says what to use instead.
+        ``method`` is the kind of bound: ``'wald'`` (the default) is the
+        delta-method interval described above, ``'lr'`` the
+        profile-likelihood interval (Cox & Hinkley 1974 §9.3) over every
+        parameter, searched on the same scale, and ``'bootstrap'`` the
+        percentile interval over ``n_boot`` refits to the subjects drawn
+        with replacement, each with every visit it has (seeded by
+        ``random_state``; the refits are kept on the model for each
+        ``n_boot`` and integer seed).
 
         Examples
         --------
@@ -1483,7 +1490,21 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         >>> model.param_cb("ok -> worn: intensity").round(3)
         array([0.299, 2.539])
         """
-        check_bound_method(self, "param_cb", method)
+        method = check_bound_method(self, "param_cb", method, _METHODS)
+        if method != "wald":
+            from surpyval.multistate import _panel_bounds
+
+            k = self._index(name)
+            return self._bounds_by(
+                method,
+                lambda: _panel_bounds.param_lr(self, k, alpha_ci, bound),
+                lambda m: m.params[k],
+                float(self.params[k]),
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         from scipy.stats import norm
@@ -1758,6 +1779,98 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         if bound == "upper":
             return upper
         return np.array([lower, upper])
+
+    def _bounds_by(
+        self,
+        method: str,
+        lr: Any,
+        value_of: Any,
+        est: Any,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> Any:
+        """A bound by ``method='lr'`` (``lr()``) or ``'bootstrap'`` (the
+        percentile interval of ``value_of(refit)``; :mod:`._panel_bounds`)."""
+        from surpyval.multistate import _panel_bounds
+
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        if method == "lr":
+            return lr()
+        out = _panel_bounds.bootstrap(
+            self, est, value_of, alpha_ci, bound, n_boot, random_state
+        )
+        if np.ndim(est) == 0:
+            return out[0] if bound == "two-sided" else float(out[0])
+        return out
+
+    def _occupancy_by(
+        self,
+        method: str,
+        x: Any,
+        rows: npt.NDArray,
+        state: Any,
+        s: float | None,
+        from_state: Any,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``cb`` by ``method='lr'`` or ``'bootstrap'``, at the times ``x``
+        (covariate row ``rows[j]`` at ``x[j]``)."""
+        from surpyval.multistate import _panel_bounds
+
+        start = self._start(s)
+        flat = np.asarray(x, dtype=float).ravel()
+        rows = np.atleast_2d(np.asarray(rows, dtype=float))
+        if rows.shape[0] != flat.size:
+            rows = np.repeat(rows, flat.size, axis=0)
+        est = self._occ(flat, rows, state, start, from_state, se=False)
+        return self._bounds_by(
+            method,
+            lambda: _panel_bounds.occupancy_lr(
+                self, flat, rows, state, start, from_state, alpha_ci, bound
+            ),
+            lambda m: m._occ(flat, rows, state, start, from_state, False),
+            est,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+        )
+
+    def _sojourn_by(
+        self,
+        method: str,
+        state: Any,
+        rows: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> Any:
+        """``sojourn_cb`` by ``method='lr'`` or ``'bootstrap'``."""
+        from surpyval.multistate import _panel_bounds
+
+        if np.any(~np.isfinite(rows)):
+            out = np.array([np.nan, np.nan])
+            return out if bound == "two-sided" else np.nan
+        log_m, _ = self._sojourn(state, rows)  # (its refusals first)
+        return self._bounds_by(
+            method,
+            lambda: _panel_bounds.sojourn_lr(
+                self, state, rows, alpha_ci, bound
+            ),
+            lambda m: np.exp(m._sojourn(state, rows)[0]),
+            float(np.exp(log_m)),
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+        )
 
     # -- serialisation ------------------------------------------------------
 
@@ -2443,6 +2556,8 @@ class PanelMultiState(_PanelMultiStateBase):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
         Pointwise confidence bounds on :meth:`occupancy`, from the
@@ -2463,13 +2578,22 @@ class PanelMultiState(_PanelMultiStateBase):
             keeps the bounds in (0, 1); ``'plain'`` is the estimate plus
             and minus ``z`` standard errors. (``'exp'`` and ``'normal'``
             until v0.30, still accepted with a warning.)
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the normal-approximation interval on the scale ``bound_type`` gives
-            (``method`` is the kind of bound, ``bound_type`` the scale of this
-            one). ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : ('wald', 'lr', 'bootstrap'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the
+            normal-approximation interval on the scale ``bound_type`` gives
+            (``method`` is the kind of bound, ``bound_type`` the scale of
+            this one). ``'lr'`` is the profile-likelihood interval (Cox &
+            Hinkley 1974 §9.3) over every parameter, searched on the
+            logit; ``'bootstrap'`` the percentile interval over ``n_boot``
+            refits to the subjects drawn with replacement, each with every
+            visit it has, every refit read from the same start and
+            (without misclassification) the shares of the first states
+            seen. ``bound_type`` is the Wald bound's alone.
+        n_boot : int, optional
+            The number of bootstrap refits, with ``method='bootstrap'``.
+        random_state : int or numpy Generator, optional
+            The seed of the bootstrap's resamples (the refits are kept on
+            the model for each ``n_boot`` and integer seed).
 
         Examples
         --------
@@ -2484,8 +2608,14 @@ class PanelMultiState(_PanelMultiStateBase):
         >>> model.cb(2.0, "failed").round(3)
         array([0.041, 0.639])
         """
-        check_bound_method(self, "cb", method)
+        method = check_bound_method(self, "cb", method, _METHODS)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
+        if method != "wald":
+            rows = np.zeros((np.size(x), len(self.covariate_names)))
+            return self._occupancy_by(
+                method, x, rows, state, s, from_state, alpha_ci, bound,
+                n_boot, random_state,
+            )  # fmt: skip
         p = self.occupancy(x, state, s, from_state)
         se = self.occupancy_se(x, state, s, from_state)
         return self._cb(p, se, alpha_ci, bound, bound_type)
@@ -2518,16 +2648,20 @@ class PanelMultiState(_PanelMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> Any:
         """
         The Wald bound on :meth:`mean_sojourn`, on the log scale (so it
         stays positive).
 
-        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
-        offered) is the delta-method (normal-approximation) interval described
-        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
-        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
-        ``ValueError`` that says what to use instead.
+        ``method`` is the kind of bound: ``'wald'`` (the default) is the
+        delta-method interval described above, ``'lr'`` the
+        profile-likelihood interval (Cox & Hinkley 1974 §9.3) over every
+        parameter, searched on the log, and ``'bootstrap'`` the
+        percentile interval over ``n_boot`` refits to the subjects drawn
+        with replacement, each with every visit it has (seeded by
+        ``random_state``).
 
         Examples
         --------
@@ -2542,8 +2676,12 @@ class PanelMultiState(_PanelMultiStateBase):
         >>> model.sojourn_cb("ok").round(3)
         array([0.394, 3.346])
         """
-        check_bound_method(self, "sojourn_cb", method)
+        method = check_bound_method(self, "sojourn_cb", method, _METHODS)
         rows = np.zeros((1, len(self.covariate_names)))
+        if method != "wald":
+            return self._sojourn_by(
+                method, state, rows, alpha_ci, bound, n_boot, random_state
+            )
         return self._sojourn_cb(state, rows, alpha_ci, bound)
 
     def to_dict(self) -> dict:
@@ -2932,20 +3070,24 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
         Pointwise confidence bounds on :meth:`occupancy` (as
-        :meth:`PanelMultiState.cb`).
-
-        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
-        offered) is the normal-approximation interval on the scale
-        ``bound_type`` gives (``method`` is the kind of bound, ``bound_type``
-        the scale of this one). ``'lr'`` (a likelihood-ratio search is not
-        built for it) and ``'bootstrap'`` (a bootstrap is not built for it) are
-        refused, with a ``ValueError`` that says what to use instead.
+        :meth:`PanelMultiState.cb`, ``method``, ``n_boot`` and
+        ``random_state`` included: the likelihood-ratio bound is over
+        every intensity and coefficient, and each bootstrap refit is read
+        at the same covariates ``Z``).
         """
-        check_bound_method(self, "cb", method)
+        method = check_bound_method(self, "cb", method, _METHODS)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
+        if method != "wald":
+            rows = self._rows(Z, np.size(x))
+            return self._occupancy_by(
+                method, x, rows, state, s, from_state, alpha_ci, bound,
+                n_boot, random_state,
+            )  # fmt: skip
         p = self.occupancy(x, Z, state, s, from_state)
         se = self.occupancy_se(x, Z, state, s, from_state)
         return self._cb(p, se, alpha_ci, bound, bound_type)
@@ -2965,17 +3107,18 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> Any:
         """The Wald bound on :meth:`mean_sojourn` (as
-        :meth:`PanelMultiState.sojourn_cb`).
-
-        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
-        offered) is the delta-method (normal-approximation) interval described
-        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
-        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
-        ``ValueError`` that says what to use instead.
-        """
-        check_bound_method(self, "sojourn_cb", method)
+        :meth:`PanelMultiState.sojourn_cb`, ``method``, ``n_boot`` and
+        ``random_state`` included)."""
+        method = check_bound_method(self, "sojourn_cb", method, _METHODS)
+        if method != "wald":
+            return self._sojourn_by(
+                method, state, self._z(Z), alpha_ci, bound, n_boot,
+                random_state,
+            )  # fmt: skip
         return self._sojourn_cb(state, self._z(Z), alpha_ci, bound)
 
     def to_dict(self) -> dict:

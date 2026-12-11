@@ -1,0 +1,39 @@
+{
+  "generator": "scripts/reference/reference_r_multistate_panel_profile.R",
+  "R": "R version 4.3.3 (2024-02-29)",
+  "references": {
+    "panel": {
+      "fixture": "multistate_panel",
+      "software": "R msm",
+      "version": "1.7.1",
+      "call": "msm(state ~ time, subject = id, data = d, qmatrix = Q, obstype = obstype, deathexact = 4, censor = 99, censor.states = c(1, 2, 3), control = list(reltol = 1e-14, maxit = 10000))",
+      "settings": {
+        "transitions": "1-2, 1-4, 2-1, 2-3, 2-4, 3-2, 3-4 (msm order)",
+        "bounds": "95% profile likelihood: the intensity held (fixedpars) where 2 (loglik - held loglik) = qchisq(0.95, 1), uniroot tol 1e-10 on its log"
+      },
+      "values": {
+        "loglik": -1208.9796908947,
+        "q": [0.176046191942989, 0.0360397372162828, 0.109478851799154, 0.177424973053884, 0.0602621350852829, 0.0500508525337428, 0.202015287654072],
+        "q_lower": [0.149269548191193, 0.0242827004535011, 0.0790410455195751, 0.140347481202239, 0.0364808874318988, 0.0214565362456661, 0.141600054714817],
+        "q_upper": [0.206003252773837, 0.0503837449787979, 0.147094515390574, 0.220799646429697, 0.0897457787820884, 0.0971782177551299, 0.277019676698308]
+      }
+    },
+    "covariates": {
+      "fixture": "multistate_panel",
+      "software": "R msm",
+      "version": "1.7.1",
+      "call": "msm(state ~ time, subject = id, data = d, qmatrix = Q, obstype = obstype, deathexact = 4, censor = 99, censor.states = c(1, 2, 3), covariates = ~ male, control = list(reltol = 1e-14, maxit = 10000))",
+      "settings": {
+        "moves": "1-2 and 2-4 (positions 1 and 5 in msm order)",
+        "bounds": "95% profile likelihood: the coefficient of male held (fixedpars, covinits) where 2 (loglik - held loglik) = qchisq(0.95, 1), uniroot tol 1e-10"
+      },
+      "values": {
+        "loglik": -1196.95535696678,
+        "moves": [1, 5],
+        "male": [0.499161500559461, 0.95792252693346],
+        "male_lower": [0.172945961318321, 0.0636294879980335],
+        "male_upper": [0.822697863059219, 1.96237821024781]
+      }
+    }
+  }
+}
