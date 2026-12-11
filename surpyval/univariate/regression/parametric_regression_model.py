@@ -1103,6 +1103,24 @@ class ParametricRegressionModel(
             return data_summary(c, n, x=x)
         return data_summary(c, n, t[:, 0], t[:, 1], lower, upper, x=x)
 
+    @property
+    def _bound_label(self) -> str:
+        """The name a refusal of a bound gives this model: the fitter it
+        was fitted by (``WeibullPH``, ``LogNormalAFT``), as its ``repr``
+        prints it (#1657), else the class's name.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import surpyval as sp
+        >>> x = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+        >>> Z = np.array([0.0, 1.0, 0.0, 1.0, 0.0, 1.0])
+        >>> sp.WeibullPH.fit(x=x, Z=Z)._bound_label
+        'WeibullPH'
+        """
+        name = getattr(getattr(self, "model", None), "_repr_name", None)
+        return name() if callable(name) else type(self).__name__
+
     def __repr__(self) -> str:
         if not hasattr(self, "params"):
             return "Unable to fit values"

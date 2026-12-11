@@ -663,6 +663,17 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- Three bound refusals now say what the user called and why (#1657). A
+  parametric regression's refusal names its fitter (``WeibullPH.param_cb
+  has no exact bound``), not ``ParametricRegressionModel``, also after
+  pickling or ``to_dict``. A probability-plotting fit's ``param_cb``
+  refusal lists the methods the fit takes: ``'bootstrap'``, ``'bca'`` and,
+  where the pivotal bound applies (a plain, untruncated, exact or right
+  censored fit that keeps its data), ``'pivotal'``; it no longer lists
+  ``'wald'`` and ``'lr'``, which it refuses (``'lr'`` now with its own
+  reason). ``BivariateNonParametric.kendall_tau_cb(method='wald')``
+  says that no closed-form variance exists for Kendall's tau of the
+  Dabrowska estimate, and names the case bootstrap.
 - ``WeibullFrailty``'s 1e-10 likelihood-ratio upper bound on ``alpha``
   was 55.45: the region's own search stopped short of the profile's
   first crossing (the profile itself was solved correctly). It is now
