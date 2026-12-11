@@ -15,7 +15,7 @@ v0.33 (unreleased)
   in the rates is inside. ``JelinskiMoranda`` has ``method="wald"``, the
   delta method from the observed information (``covariance()``, new),
   on ``param_cb``, ``remaining_faults_cb``, ``current_rate_cb`` and
-  ``mtbf_cb``; ``N``'s is read outward onto the whole numbers, and with
+  ``mtbf_cb``; ``N``'s is the whole numbers inside the interval, and with
   every fault found (``N = n``) it is ``nan`` with a warning naming
   ``method="lr"``. One campaign of ``JelinskiMoranda`` or
   ``LittlewoodVerrall`` refuses ``method="bootstrap"`` because it has no

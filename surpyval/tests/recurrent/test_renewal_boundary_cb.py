@@ -192,3 +192,47 @@ def test_wald_on_the_edge_is_nan_and_says_to_use_lr(fitter, name):
             out = model.param_cb(name, bound=bound)
         assert "method='lr'" in str(got[0].message)
         assert out.shape == (size,) and np.isnan(out).all()
+
+
+def _kijima_ii_on_its_edge():
+    from surpyval.tests.conformance.registry_fixtures import recurrent_data
+
+    d = recurrent_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = GeneralizedRenewal.fit(d["x"], d["i"], d["c"], kijima="ii")
+    assert model.params[0] < 1e-6
+    return model
+
+
+#: The first crossing of the 95% quantile by the Kijima-II q's profile on
+#: the conformance data, from the estimate at 0. The profile is not
+#: monotone: its deviance is 1.42 at q = 0.05, 3.84 at 0.1406, 8.21 at 0.5,
+#: 5.32 at 2, 2.59 at 20 and 2.25 at 100 (an independent Nelder-Mead
+#: profile, 20 starts each).
+KIJIMA_II_Q_UPPER = 0.14065382
+
+
+def test_kijima_ii_q_on_its_edge_stops_at_the_first_crossing():
+    model = _kijima_ii_on_its_edge()
+    lower, upper = model.param_cb("q", method="lr")
+    assert lower == 0.0
+    assert upper == pytest.approx(KIJIMA_II_Q_UPPER, rel=1e-6)
+    restricted, _ = model._restricted_maximum(upper, [model._mle[1:]])
+    drop = 2 * (model.log_likelihood + restricted)
+    assert drop == pytest.approx(chi2.ppf(0.95, 1), abs=1e-5)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="#1687: profile_bounds reads the flat start of a log "
+    "coordinate from an estimate on its end as levelled off (inf)",
+)
+def test_kijima_ii_q_on_its_edge_by_profile_bounds():
+    # When this passes, param_cb moves the edge onto profile_bounds.
+    from surpyval._likelihood_ratio.profile import profile_bounds
+
+    model = _kijima_ii_on_its_edge()
+    out = profile_bounds(model._lr_region(), "q", 0.05, "two-sided")
+    assert out[0] == 0.0
+    assert out[1] == pytest.approx(KIJIMA_II_Q_UPPER, rel=1e-6)

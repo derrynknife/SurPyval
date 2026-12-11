@@ -888,15 +888,17 @@ class JelinskiMorandaModel(SerialisableMixin):
         )
 
     def _wald_N(self, alpha_ci: float, bound: str) -> np.ndarray:
-        """The delta-method bound(s) on ``N``, read outward onto the whole
-        numbers ``N`` takes, as its likelihood-ratio bounds are."""
+        """The delta-method bound(s) on ``N``: of the whole numbers ``N``
+        takes, those inside the interval, as its likelihood-ratio set is
+        the whole numbers inside the likelihood-ratio interval."""
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         N = float(self.N)
         out = self._wald(N, [1.0, 0.0], self.n, alpha_ci, bound, "N")
-        # Below the estimate down, above it up (a one-sided bound at an
-        # alpha_ci above one half is on the far side of the estimate)
-        return np.where(out < N, np.floor(out), np.ceil(out))
+        # Below the estimate up, above it down, to the whole numbers
+        # inside (a one-sided bound at an alpha_ci above one half is on the
+        # far side of the estimate)
+        return np.where(out < N, np.ceil(out), np.floor(out))
 
     @staticmethod
     def _drop(alpha_ci: float, bound: str) -> float:
@@ -1053,8 +1055,8 @@ class JelinskiMorandaModel(SerialisableMixin):
             ``"wald"``, the delta method: the normal interval from the
             observed information (:meth:`covariance`, ``N`` read as a
             real number), on the log scale of ``N - n`` and of ``phi`` so
-            the bounds stay in their ranges, ``N``'s read outward onto
-            the whole numbers. Where every fault has been found (``N =
+            the bounds stay in their ranges; for ``N`` the whole numbers
+            inside the interval. Where every fault has been found (``N =
             n``, the edge of its range) ``N``'s is ``nan`` with a warning.
             The likelihood is far from quadratic in ``N``, so the Wald
             bound misstates it; compare it with ``"lr"``.
@@ -1092,7 +1094,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         ...         6, 1, 11, 33, 7, 91, 2, 1]
         >>> model = JelinskiMoranda.fit(ntds, gaps=True)
         >>> model.param_cb("N", method="wald"), model.param_cb("N")
-        (array([26., 69.]), array([26., 94.]))
+        (array([27., 68.]), array([26., 94.]))
         """
         check_option("name", name, ("N", "phi"))
         method = self._check_method(method, "param_cb")

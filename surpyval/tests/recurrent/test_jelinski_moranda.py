@@ -322,8 +322,8 @@ def test_wald_covariance_is_the_inverse_information_exactly():
 
 def test_wald_bounds_are_the_delta_method():
     # On the log scales of N - n, phi and the rate now phi (N - n), with
-    # the variances from the exact covariance; N's read outward onto the
-    # whole numbers, the faults left N's less n, the MTBF the rate's
+    # the variances from the exact covariance; N's the whole numbers
+    # inside, the faults left N's less n, the MTBF the rate's
     # reciprocals.
     model, phi, cov = _exact_covariance(NTDS)
     V = np.array(cov, dtype=float)
@@ -331,7 +331,7 @@ def test_wald_bounds_are_the_delta_method():
     z = 1.959963984540054
     left = N - n
     ends_N = n + left * np.exp(np.array([-z, z]) * np.sqrt(V[0, 0]) / left)
-    want_N = [np.floor(ends_N[0]), np.ceil(ends_N[1])]
+    want_N = [np.ceil(ends_N[0]), np.floor(ends_N[1])]
     np.testing.assert_array_equal(model.param_cb("N", method="wald"), want_N)
     np.testing.assert_array_equal(
         model.remaining_faults_cb(method="wald"), np.array(want_N) - n

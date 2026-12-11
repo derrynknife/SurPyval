@@ -17,7 +17,7 @@ region, and the side is the edge.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -46,7 +46,7 @@ class _PsiProblem(RegionProblem):
     at the gap after the last (it is linear in ``i**power`` between)."""
 
     def support(self) -> Callable[[np.ndarray], np.ndarray] | None:
-        return self.region.support
+        return cast(_PsiRegion, self.region).support
 
 
 class _PsiRegion(LikelihoodRegion):

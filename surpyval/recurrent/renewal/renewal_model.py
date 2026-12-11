@@ -2688,7 +2688,11 @@ class RenewalModel(
             # covariance() has it)
             on_edge = idx == 0 and edge is not None
             return wald_bound_on_support(
-                edge if on_edge else float(self._mle[idx]),
+                (
+                    float(edge)
+                    if on_edge and edge is not None
+                    else float(self._mle[idx])
+                ),
                 float(self.covariance()[idx, idx]),
                 lower,
                 upper,
@@ -2699,6 +2703,9 @@ class RenewalModel(
             )
         self._check_fitted()
         if idx == 0 and edge is not None:
+            # TODO(#1687): move to profile_bounds once its walk handles an
+            # estimate on a finite end of a log coordinate (a Kijima-II q
+            # at 0 read as levelled off, inf for 0.1406).
             return self._edge_profile_bounds(edge, alpha_ci, bound)
         from surpyval._likelihood_ratio.profile import profile_bounds
 
