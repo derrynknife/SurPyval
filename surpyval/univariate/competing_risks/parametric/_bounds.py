@@ -39,12 +39,14 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 from autograd import grad
+from scipy.special import expit
 
 from surpyval.univariate.competing_risks.parametric import (
     _interval_likelihood as joint,
 )
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.warnings import ignoring_warnings
 
 if TYPE_CHECKING:
     from surpyval.univariate.regression._likelihood_ratio import (
@@ -57,8 +59,8 @@ if TYPE_CHECKING:
 def no_data_error(
     method: str,
     why: str,
-    model: ParametricCompetingRisks | None = None,
-    fix: str = "Refit it with ParametricCompetingRisks.fit",
+    model: Any = None,
+    fix: str | None = None,
 ) -> ValueError:
     """The refusal of ``method`` on a model without what it needs, naming
     the fix and only the other methods ``model`` can give."""
@@ -71,11 +73,13 @@ def no_data_error(
             pass
         if method == "bootstrap":
             try:
-                likelihood_region(model)
+                model._lr_region()
                 others.append("method='lr'")
             except ValueError:
                 pass
     use = f", or use {' or '.join(others)}" if others else ""
+    if fix is None:
+        fix = f"Refit it with {type(model).__name__}.fit"
     return ValueError(
         f"method={method!r} {'profiles' if method == 'lr' else 'refits'} "
         f"the likelihood of the data the model was fitted to, and {why}. "
@@ -142,8 +146,6 @@ def likelihood_region(model: ParametricCompetingRisks) -> LikelihoodRegion:
             "lr", "a model restored with from_dict does not keep them", model
         )
     parts = []
-    held: set[int] = set()
-    start = 0
     for k in model.causes:
         m = model.models[k]
         if not isinstance(m, Parametric):
@@ -175,37 +177,39 @@ def likelihood_region(model: ParametricCompetingRisks) -> LikelihoodRegion:
                 "likelihood, so its ratio has no chi-squared reference. "
                 "Use method='wald', which takes the robust covariance."
             )
-        size = len(m.covariance_names)
-        held.update(start + j for j in held_positions(m))
-        parts.append((m, start, size))
-        start += size
-
-    def nll(theta: npt.NDArray) -> float:
-        total = 0.0
-        for m, at, size in parts:
-            values = theta[at : at + size]
-            n_core = len(m.parameter_names)
-            extra = dict(zip(m.covariance_names[n_core:], values[n_core:]))
-            total += float(
-                m.dist._neg_ll_func(
-                    m.surv_data,
-                    *values[:n_core],
-                    m.gamma,
-                    extra.get("f0", m.f0),
-                    extra.get("lfp_p", m.lfp_p),
-                    hr=getattr(m, "hr", 1.0),
-                )
+        parts.append(
+            (
+                _cause_neg_ll(m),
+                len(m.covariance_names),
+                list(m.parameter_bounds),
+                held_positions(m),
             )
-        return total
+        )
+    return joint_region(names, model._estimates(), parts, cov)
 
-    return LikelihoodRegion(
-        nll,
-        model._estimates(),
-        names,
-        list(model._declared_bounds()),
-        held,
-        cov,
-    )
+
+def _cause_neg_ll(m: Parametric) -> Any:
+    """A ``Parametric`` cause's negative log-likelihood at its values in
+    the order of its ``covariance_names`` (its parameters, then
+    ``lfp_p`` and ``f0`` where it has them), its offset at its
+    estimate."""
+    n_core = len(m.parameter_names)
+    extras = list(m.covariance_names[n_core:])
+
+    def nll(values: npt.NDArray) -> float:
+        extra = dict(zip(extras, values[n_core:]))
+        return float(
+            m.dist._neg_ll_func(
+                m.surv_data,
+                *values[:n_core],
+                m.gamma,
+                extra.get("f0", m.f0),
+                extra.get("lfp_p", m.lfp_p),
+                hr=getattr(m, "hr", 1.0),
+            )
+        )
+
+    return nll
 
 
 @dataclass
@@ -259,7 +263,7 @@ def refit_rows(model: ParametricCompetingRisks, counts: npt.NDArray) -> Refit:
     )
 
 
-def check_rows(model: ParametricCompetingRisks) -> None:
+def check_rows(model: Any) -> None:
     """Refuse the bootstrap of a model that holds no rows to resample."""
     if model._fit_rows is None:
         raise no_data_error(
@@ -271,13 +275,12 @@ def check_rows(model: ParametricCompetingRisks) -> None:
         )
 
 
-def refits(
-    model: ParametricCompetingRisks, n_boot: Any, random_state: Any
-) -> Any:
+def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
     """The case-bootstrap refits of ``model`` (``surpyval._bootstrap``):
-    ``n_boot`` multinomial draws of the units over the rows. Kept on the
-    model for an integer seed, so bounds at other times or on other
-    functions reuse them."""
+    ``n_boot`` multinomial draws of the units over the rows of its fit
+    (``_fit_rows["n"]``), each refitted by ``model._refit(counts)``. Kept
+    on the model for an integer seed, so bounds at other times or on
+    other functions reuse them."""
     from surpyval._bootstrap import Resampling, bootstrap_draws, check_n_boot
 
     check_rows(model)
@@ -293,10 +296,8 @@ def refits(
         return kept[key]
     rows = model._fit_rows
     assert rows is not None
-    counts = np.asarray(rows["rows"][2])
-    rs = Resampling(
-        counts, lambda r: refit_rows(model, r.counts), multinomial=True
-    )
+    counts = np.asarray(rows["n"])
+    rs = Resampling(counts, lambda r: model._refit(r.counts), multinomial=True)
     found = bootstrap_draws(rs, None, n_boot, random_state)
     if key is not None:
         kept[key] = found
@@ -332,3 +333,91 @@ def refit_value(fit: Refit, what: str, t: npt.NDArray, event: Any) -> Any:
     if what == "ff":
         return -np.expm1(-H)
     return H
+
+
+def profile(
+    rebuild: Any, region: Any, psi: Any, alpha_ci: float, side: str
+) -> npt.NDArray:
+    """The profile-likelihood bound (``profile_bounds``) on ``psi``, a
+    function of a model at other parameters (``rebuild(theta)``, ``theta`` in
+    the order of ``covariance_names``) on the scale it is searched on,
+    over the likelihood ``region``: ``[lower, upper]`` or the one
+    ``side``."""
+    from surpyval._likelihood_ratio.profile import profile_bounds
+
+    def psi_of(theta: npt.NDArray) -> float:
+        with np.errstate(all="ignore"), ignoring_warnings():
+            return float(psi(rebuild(theta)))
+
+    return profile_bounds(region, psi_of, alpha_ci, side)
+
+
+def lr_curve(
+    rebuild: Any,
+    region: Any,
+    on: str,
+    est: npt.NDArray,
+    ceiling: npt.NDArray,
+    value_at: Any,
+    alpha_ci: float,
+    bound: str,
+) -> npt.NDArray:
+    """The likelihood-ratio bound at each point ``j`` on a cumulative
+    incidence (``on="cif"``: ``value_at(m, j)`` is it, searched on its
+    logit) or on ``sf``, ``ff`` or ``Hf`` (``value_at(m, j)`` is the
+    cumulative hazard, searched on its log; each is a monotone function
+    of it), over ``region``. ``est`` is the estimate of the value at each
+    point and ``ceiling`` its largest possible value: where the estimate
+    is not strictly between 0 and it (no failure possible yet, or
+    certain) both bounds are the estimate."""
+    # The side on the searched scale each asked side comes from: the
+    # survival falls as the cumulative hazard rises.
+    side = bound
+    if on == "sf" and bound != "two-sided":
+        side = {"lower": "upper", "upper": "lower"}[bound]
+    width = 2 if side == "two-sided" else 1
+    out = np.repeat(est[:, None], width, axis=1)
+    for j in range(est.size):
+        if not (np.isfinite(est[j]) and 0 < est[j] < ceiling[j]):
+            continue
+
+        def psi(m: Any, j: int = j) -> float:
+            v = float(value_at(m, j))
+            if on == "cif":
+                return float(np.log(v) - np.log1p(-v))
+            return float(np.log(v))
+
+        found = profile(rebuild, region, psi, alpha_ci, side)
+        out[j] = expit(found) if on == "cif" else np.exp(found)
+    if on == "sf":
+        out = np.exp(-(out[:, ::-1] if side == "two-sided" else out))
+    elif on == "ff":
+        out = -np.expm1(-out)
+    return out if bound == "two-sided" else out[:, 0]
+
+
+def joint_region(
+    names: list, estimates: npt.NDArray, parts: list, cov: Any
+) -> LikelihoodRegion:
+    """The joint ``LikelihoodRegion`` over every cause's (or transition's)
+    parameters at once, in the order of ``names``, of a likelihood that
+    factorises: its negative log-likelihood is the sum of the parts',
+    ``parts`` one ``(neg_ll, size, bounds, held)`` a cause, its negative
+    log-likelihood a function of its own ``size`` parameters, ``held``
+    their positions held fixed. A function profiled over it (a
+    cumulative incidence, an occupation probability) depends on every
+    cause's parameters, so the profile is over all of them jointly."""
+    from surpyval.univariate.regression._likelihood_ratio import (
+        LikelihoodRegion,
+    )
+
+    starts = np.cumsum([0] + [p[1] for p in parts])
+    held = {int(a) + j for a, p in zip(starts, parts) for j in p[3]}
+    bounds = [b for p in parts for b in p[2]]
+
+    def nll(theta: npt.NDArray) -> float:
+        return float(
+            sum(p[0](theta[a : a + p[1]]) for a, p in zip(starts[:-1], parts))
+        )
+
+    return LikelihoodRegion(nll, estimates, names, bounds, held, cov)

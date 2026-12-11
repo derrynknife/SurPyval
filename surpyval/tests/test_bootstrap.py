@@ -319,3 +319,39 @@ def test_nan_skip_leaves_out_the_refits_a_column_does_not_define():
         percentile_interval(
             draws[:, :2], 0.2, estimate=[0.5, -1.0], nan_skip=True
         )
+
+
+def test_1632_the_jackknife_acceleration_counts_units_not_rows():
+    # Grouped rows (each left out one unit at a time, weighted by its
+    # count) give the N-unit jackknife's acceleration (Efron & Tibshirani
+    # 1993, eq. 14.15): here 2 events and 3 non-events, two rows, against
+    # the same five units one row each, and the closed form of a mean of
+    # 0/1 values, (1 - 2 p) / (6 sqrt(N p (1 - p))).
+    from surpyval._bootstrap import (
+        Resampling,
+        jackknife_acceleration,
+        jackknife_draws,
+    )
+
+    def share(r):
+        return [r.counts[1] / r.counts.sum()]
+
+    grouped = Resampling([3, 2], share)
+    values, weights = jackknife_draws(grouped, lambda f: f)
+    np.testing.assert_array_equal(weights, [3.0, 2.0])
+    a_grouped = jackknife_acceleration(values, weights)
+
+    units = np.array([0, 0, 0, 1, 1])
+
+    def share_units(r):
+        return [r.counts[units == 1].sum() / r.counts.sum()]
+
+    expanded = Resampling([1, 1, 1, 1, 1], share_units)
+    values, weights = jackknife_draws(expanded, lambda f: f)
+    a_units = jackknife_acceleration(values, weights)
+    p, n = 0.4, 5
+    closed = (1 - 2 * p) / (6 * np.sqrt(n * p * (1 - p)))
+    np.testing.assert_allclose(a_grouped, a_units, rtol=1e-12)
+    np.testing.assert_allclose(a_grouped, [closed], rtol=1e-12)
+    # Fewer than 3 units have no acceleration
+    assert jackknife_acceleration([[1.0], [2.0]], [1, 1])[0] == 0

@@ -1492,7 +1492,7 @@ class ParametricCompetingRisks(
         """``cb`` by ``method="lr"`` or ``"bootstrap"``."""
         if method == "lr":
             # (a model without its likelihood refuses before any time)
-            region = _bounds.likelihood_region(self)
+            region = self._lr_region()
         else:
             _bounds.check_rows(self)
         if t.size == 0:
@@ -1503,28 +1503,14 @@ class ParametricCompetingRisks(
             t, event, on, alpha_ci, bound, n_boot, random_state
         )
 
-    def _profile(
-        self,
-        psi: Any,
-        alpha_ci: float,
-        side: str,
-        region: Any = None,
-    ) -> npt.NDArray:
-        """The profile-likelihood bound (``profile_bounds``) on ``psi``, a
-        function of a model at every cause's parameters (on the scale it
-        is searched on), over the model's likelihood
-        (:func:`_bounds.likelihood_region`): ``[lower, upper]`` or the one
-        ``side``."""
-        from surpyval._likelihood_ratio.profile import profile_bounds
+    def _lr_region(self) -> Any:
+        """The model's likelihood (:func:`_bounds.likelihood_region`)."""
+        return _bounds.likelihood_region(self)
 
-        if region is None:
-            region = _bounds.likelihood_region(self)
-
-        def psi_of(theta: npt.NDArray) -> float:
-            with np.errstate(all="ignore"), ignoring_warnings():
-                return float(psi(self.with_params(theta)))
-
-        return profile_bounds(region, psi_of, alpha_ci, side)
+    def _refit(self, counts: npt.NDArray) -> Any:
+        """The model fitted again to its rows with ``counts``
+        (:func:`_bounds.refit_rows`)."""
+        return _bounds.refit_rows(self, counts)
 
     def _cb_lr(
         self,
@@ -1536,54 +1522,36 @@ class ParametricCompetingRisks(
         region: Any,
     ) -> npt.NDArray:
         """The likelihood-ratio bound on cause ``event``'s cumulative
-        incidence (searched on its logit), or on the all-cause
-        (``event=None``) or a cause's net ``sf``, ``ff`` or ``Hf``
-        (searched on the log of the cumulative hazard, which each is a
-        monotone function of), over the model's likelihood: see
-        :meth:`cb`."""
-        # The side on the searched scale each asked side comes from: the
-        # survival falls as the cumulative hazard rises.
-        side = bound
-        if on == "sf" and bound != "two-sided":
-            side = {"lower": "upper", "upper": "lower"}[bound]
+        incidence, or on the all-cause (``event=None``) or a cause's net
+        ``sf``, ``ff`` or ``Hf``, over the model's likelihood
+        (:func:`_bounds.lr_curve`): see :meth:`cb`."""
         if on == "cif":
             est = np.asarray(self.cif(t, event), dtype=float)
-        elif event is None:
-            est = np.asarray(self.Hf(t), dtype=float)
+            ceiling = np.full(t.shape, float(self.cif(np.inf, event)))
+
+            def value_at(m: Any, j: int) -> float:
+                return float(np.ravel(m.cif(t[j : j + 1], event))[0])
+
         else:
-            est = np.asarray(self.models[event].Hf(t), dtype=float)
-        width = 2 if side == "two-sided" else 1
-        out = np.repeat(est[:, None], width, axis=1)
-        ceiling = float(self.cif(np.inf, event)) if on == "cif" else np.inf
-        for j, tj in enumerate(t):
-            if not (np.isfinite(est[j]) and 0 < est[j] < ceiling):
-                # No failure possible yet (or certain): nothing to bound.
-                continue
-            point = np.array([tj])
-            if on == "cif":
+            of = (
+                (lambda m: m) if event is None else (lambda m: m.models[event])
+            )
+            est = np.asarray(of(self).Hf(t), dtype=float)
+            ceiling = np.full(t.shape, np.inf)
 
-                def psi(m: Any, point: npt.NDArray = point) -> float:
-                    F = float(np.ravel(m.cif(point, event))[0])
-                    return float(np.log(F) - np.log1p(-F))
+            def value_at(m: Any, j: int) -> float:
+                return float(np.ravel(of(m).Hf(t[j : j + 1]))[0])
 
-            elif event is None:
-
-                def psi(m: Any, point: npt.NDArray = point) -> float:
-                    return float(np.log(np.ravel(m.Hf(point))[0]))
-
-            else:
-
-                def psi(m: Any, point: npt.NDArray = point) -> float:
-                    H = m.models[event].Hf(point)
-                    return float(np.log(np.ravel(H)[0]))
-
-            found = self._profile(psi, alpha_ci, side, region)
-            out[j] = expit(found) if on == "cif" else np.exp(found)
-        if on == "sf":
-            out = np.exp(-(out[:, ::-1] if side == "two-sided" else out))
-        elif on == "ff":
-            out = -np.expm1(-out)
-        return out if bound == "two-sided" else out[:, 0]
+        return _bounds.lr_curve(
+            self.with_params,
+            region,
+            on,
+            est,
+            ceiling,
+            value_at,
+            alpha_ci,
+            bound,
+        )
 
     def _cb_bootstrap(
         self,
@@ -1843,7 +1811,7 @@ class ParametricCompetingRisks(
                 f"tau must be a finite number at least 0; got {tau!r}."
             )
         if method == "lr":
-            region = _bounds.likelihood_region(self)
+            region = self._lr_region()
         else:
             _bounds.check_rows(self)
         try:
@@ -1863,7 +1831,9 @@ class ParametricCompetingRisks(
                 return float(np.log(v) - np.log(tau - v))
 
             lo, hi = tau * expit(
-                self._profile(psi, alpha_ci, "two-sided", region)
+                _bounds.profile(
+                    self.with_params, region, psi, alpha_ci, "two-sided"
+                )
             )
         else:
             from surpyval._bootstrap import percentile_interval
@@ -2148,6 +2118,7 @@ class ParametricCompetingRisks(
         # The rows, for the bootstrap's resamples (not saved by to_dict).
         model._fit_rows = {
             "rows": (x, c, n, e, t),
+            "n": n,
             "dist": dist,
             "how": how,
             "truncated": truncated,
