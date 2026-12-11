@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### A one-sided bound at one half (11 Dec 2026, #1698)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The fit is outside the region where its deviance is above the critical value, `d_hat > crit`, not at or above it (`_lr_param_side`). | Claude (proposed) | The region is `{D <= crit}`. At `alpha_ci = 0.5` one-sided, `crit` is `chi2_1(0) = 0`, and the fit at the maximum (`d_hat = 0`) is the region; the walk then returns its start, the estimate. The test `>=` read it as outside: `nan` with a false "not the maximum" warning (a Weibull's `alpha`, a WeibullPH's coefficient, a WeibullFrailty's `alpha`). The bands and quantiles already gave the estimate. | done |
+
 ### The parametric models' missing bound kinds (11 Dec 2026, #1632)
 
 | Decision | By | Reason | Status |
