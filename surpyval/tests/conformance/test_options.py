@@ -85,6 +85,10 @@ _GROWTH_ANSWERS = (
 )
 
 NOT_SWEPT = {
+    "bootstrap_cb": "the non-parametric estimates' old name of "
+    "cb(method='bootstrap'), deprecated in v0.33 (D3, #1637), which is "
+    "swept (cb[bootstrap,step] and cb[bootstrap,linear]); the two are "
+    "checked equal in tests/univariate/nonparametric/test_cb_bootstrap.py",
     "hazard_ratios": "a Bayesian Cox fit's hazard ratios: exp of each "
     "coefficient's posterior median and of its param_cri (swept), checked "
     "against them in tests/bayes/test_cox_bayes.py",

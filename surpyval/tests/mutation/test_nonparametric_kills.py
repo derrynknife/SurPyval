@@ -390,7 +390,9 @@ def test_bootstrap_is_centred_on_the_estimate_with_truncation():
     x, c, tl = _truncated_sample()
     model = sp.KaplanMeier.fit(x, c=c, tl=tl)
     q = np.quantile(x, [0.1, 0.3, 0.5, 0.7, 0.9])
-    median = model.bootstrap_cb(q, alpha_ci=0.98, n_boot=300, random_state=0)
+    median = model.cb(
+        q, method="bootstrap", alpha_ci=0.98, n_boot=300, random_state=0
+    )
     assert_allclose(median, np.c_[model.sf(q), model.sf(q)], atol=0.03)
 
 
@@ -399,8 +401,10 @@ def test_bootstrap_bounds_are_right_continuous():
     # time (up to the last, past which they are NaN). Kills
     # nonparametric.py:1457 (side='right' dropped).
     model = sp.KaplanMeier.fit(X)
-    at = model.bootstrap_cb(X[:-1], n_boot=50, random_state=0)
-    after = model.bootstrap_cb(X[:-1] + 1e-9, n_boot=50, random_state=0)
+    at = model.cb(X[:-1], method="bootstrap", n_boot=50, random_state=0)
+    after = model.cb(
+        X[:-1] + 1e-9, method="bootstrap", n_boot=50, random_state=0
+    )
     assert_allclose(at, after)
 
 
@@ -411,10 +415,14 @@ def test_bootstrap_at_the_first_and_last_times():
     # are 0. Kills nonparametric.py:1459 (idx < 0 -> None, <= 0, < 1; the
     # 1.0 -> 2.0; the last index len - 1 -> len - 2).
     model = sp.KaplanMeier.fit(X)
-    lower, upper = _flat(model.bootstrap_cb(1.0, n_boot=200, random_state=0))
+    lower, upper = _flat(
+        model.cb(1.0, method="bootstrap", n_boot=200, random_state=0)
+    )
     assert upper == 1.0
     assert lower < 1.0
-    assert_allclose(model.bootstrap_cb(10.0, n_boot=100, random_state=0), 0.0)
+    assert_allclose(
+        model.cb(10.0, method="bootstrap", n_boot=100, random_state=0), 0.0
+    )
 
 
 def test_bootstrap_default_and_smallest_B():
@@ -423,13 +431,13 @@ def test_bootstrap_default_and_smallest_B():
     # (B = 201) and the check of B ('B < 2' -> 'B <= 2', 'B < 1').
     model = _fit()
     assert_allclose(
-        model.bootstrap_cb([3, 6], random_state=4),
-        model.bootstrap_cb([3, 6], n_boot=200, random_state=4),
+        model.cb([3, 6], method="bootstrap", random_state=4),
+        model.cb([3, 6], method="bootstrap", n_boot=200, random_state=4),
     )
-    two = model.bootstrap_cb([3, 6], n_boot=2, random_state=4)
+    two = model.cb([3, 6], method="bootstrap", n_boot=2, random_state=4)
     assert two.shape == (2, 2)
     with pytest.raises(ValueError, match="'n_boot'"):
-        model.bootstrap_cb([3, 6], n_boot=1, random_state=4)
+        model.cb([3, 6], method="bootstrap", n_boot=1, random_state=4)
 
 
 def test_turnbull_bootstrap_equals_kaplan_meier_on_right_censored_data():
@@ -441,8 +449,8 @@ def test_turnbull_bootstrap_equals_kaplan_meier_on_right_censored_data():
     tb = sp.Turnbull.fit(X, c=C, turnbull_estimator="Kaplan-Meier")
     q = [1.5, 3, 5, 8]
     assert_allclose(
-        tb.bootstrap_cb(q, n_boot=100, random_state=3),
-        km.bootstrap_cb(q, n_boot=100, random_state=3),
+        tb.cb(q, method="bootstrap", n_boot=100, random_state=3),
+        km.cb(q, method="bootstrap", n_boot=100, random_state=3),
         atol=1e-8,
     )
 
@@ -462,12 +470,12 @@ def test_bootstrap_cb_is_nan_outside_the_data_like_cb(bound):
     with pytest.warns(UserWarning, match="past the last observed"):
         ref = model.cb(q, bound=bound)
     assert np.isnan(ref[:2]).all()
-    with pytest.warns(UserWarning, match="bootstrap_cb: .* x = 11,"):
-        got = model.bootstrap_cb(q, **kw)
+    with pytest.warns(UserWarning, match=r"\bcb: .* x = 11,"):
+        got = model.cb(q, method="bootstrap", **kw)
     assert np.isnan(got[:2]).all() and np.isfinite(got[2]).all()
     assert np.all(got[3] == 1.0) and np.all(ref[3] == 1.0)
     # Inside the data, the same bounds as before.
-    assert_allclose(got[2], model.bootstrap_cb([5], **kw)[0])
+    assert_allclose(got[2], model.cb([5], method="bootstrap", **kw)[0])
 
 
 def test_bootstrap_cb_follows_cb_with_a_support():
@@ -476,7 +484,7 @@ def test_bootstrap_cb_follows_cb_with_a_support():
     # where cb gives them.
     model = _fit(c=np.r_[C[:-1], 1]).set_support(0, 20)
     q = [-1, 0.5, 10, 15, 21, np.nan]
-    got = model.bootstrap_cb(q, n_boot=50, random_state=0)
+    got = model.cb(q, method="bootstrap", n_boot=50, random_state=0)
     ref = model.cb(q)
     assert_allclose(np.isnan(got), np.isnan(ref))
     assert_allclose(got[1], [1.0, 1.0])
@@ -494,8 +502,8 @@ def test_restored_model_bootstraps_as_the_original():
     model = _fit()
     restored = sp.from_dict(model.to_dict(with_data=True))
     assert_allclose(
-        restored.bootstrap_cb([2, 5, 8], n_boot=50, random_state=2),
-        model.bootstrap_cb([2, 5, 8], n_boot=50, random_state=2),
+        restored.cb([2, 5, 8], method="bootstrap", n_boot=50, random_state=2),
+        model.cb([2, 5, 8], method="bootstrap", n_boot=50, random_state=2),
     )
 
 
@@ -518,8 +526,8 @@ def test_turnbull_saved_before_tol_was_recorded_bootstraps_as_fitted():
     del old["tol"], old["max_iter"]
     restored = sp.from_dict(old)
     assert_allclose(
-        restored.bootstrap_cb([2, 5, 8], n_boot=20, random_state=2),
-        model.bootstrap_cb([2, 5, 8], n_boot=20, random_state=2),
+        restored.cb([2, 5, 8], method="bootstrap", n_boot=20, random_state=2),
+        model.cb([2, 5, 8], method="bootstrap", n_boot=20, random_state=2),
     )
 
 

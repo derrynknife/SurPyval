@@ -401,8 +401,8 @@ Behaviour and API
     15; for example a band that did not hold its level, #390), not because
     a better method exists for a harder one. For example, trees split
     greedily by default and take conditional inference with
-    ``selection="ctree"``; ``cb`` gives Wald bounds and ``bootstrap_cb``
-    resamples.
+    ``selection="ctree"``; ``cb`` gives Wald bounds, and
+    ``cb(method='bootstrap')`` resamples.
 
     *Judgement*, applied in review: a change to a default says which
     principle the old default broke.
