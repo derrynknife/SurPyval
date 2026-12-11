@@ -62,7 +62,7 @@ def is_lr(owner: Any, name: str, method: str | None) -> bool:
     :func:`~surpyval.utils.validation.check_bound_method`."""
     from ._inference import offered_without_data
 
-    offered, reasons = offered_without_data(owner, ("wald", "lr"))
+    offered, reasons = offered_without_data(owner, name, ("wald", "lr"))
     return check_bound_method(owner, name, method, offered, **reasons) == "lr"
 
 

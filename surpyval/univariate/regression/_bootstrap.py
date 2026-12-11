@@ -65,7 +65,7 @@ def bound_method(
     from ._inference import offered_without_data
 
     offered = ("wald", "lr", "bootstrap") + (("bca",) if bca else ())
-    offered, reasons = offered_without_data(owner, offered)
+    offered, reasons = offered_without_data(owner, name, offered)
     return check_bound_method(owner, name, method, offered, **reasons)
 
 

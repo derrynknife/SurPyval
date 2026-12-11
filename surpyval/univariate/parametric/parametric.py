@@ -5029,7 +5029,8 @@ class Parametric(
         bound method ``name``."""
         from . import _exact
 
-        if self.data is None:
+        if self.data is None and self._weibayes_alpha_ci is None:
+            # (a weibayes model's refusals say what it is, below)
             return self._bound_kind_without_data(name, method, bootstrap)
         if self.method == "MPP" and bootstrap:
             # A probability-plotting fit has the bootstrap's bounds and,
@@ -5093,9 +5094,8 @@ class Parametric(
             raise ValueError(
                 f"{what} has no bound here: this model {_WITHOUT_DATA} and "
                 "carries no parameter covariance, so neither the Wald bound "
-                "nor any bound computed from the data is available. Fit it "
-                f"to the data, {self.dist.name}.fit(x), or save a fitted "
-                "model with to_dict(with_data=True)."
+                "nor any bound computed from the data is available. "
+                f"{self._refit_for_bounds()}."
             )
         use = "method='wald' (the default), from the stored covariance"
         why = f"it is computed from the data, and this model {_WITHOUT_DATA}"
@@ -5185,11 +5185,28 @@ class Parametric(
             message += ": " + self._weibayes_note()
         elif self.data is None:
             message += (
-                f"; this model {_WITHOUT_DATA}. Fit it to the data, "
-                f"{self.dist.name}.fit(x), or save a fitted model with "
-                "to_dict(with_data=True)"
+                f"; this model {_WITHOUT_DATA}. {self._refit_for_bounds()}"
+            )
+        elif self.method != "MPP":
+            message += (
+                f". Refit by maximum likelihood, {self.dist.name}.fit(x) "
+                "(how='MLE')"
             )
         return ValueError(message)
+
+    def _refit_for_bounds(self) -> str:
+        """What a model without its data does to have bounds: fit to the
+        data by maximum likelihood, or, for a fit whose bounds the data
+        give (maximum likelihood or probability plotting), save it with
+        them; a least-squares or method-of-moments fit has no bounds even
+        with its data (#1693)."""
+        out = (
+            f"Fit it to the data by maximum likelihood, "
+            f"{self.dist.name}.fit(x)"
+        )
+        if self.method in ("MLE", "MPP"):
+            out += ", or save a fitted model with to_dict(with_data=True)"
+        return out
 
     def _no_covariance_error(self) -> ValueError:
         """The refusal of a standard error or Wald bound: as

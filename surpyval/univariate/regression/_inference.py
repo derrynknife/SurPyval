@@ -1197,19 +1197,35 @@ _NEEDS_DATA = (
 
 
 def offered_without_data(
-    owner: Any, offered: tuple[str, ...]
+    owner: Any, name: str, offered: tuple[str, ...]
 ) -> tuple[tuple[str, ...], dict]:
     """The bound methods a regression model can run, and the reasons for
     :func:`~surpyval.utils.validation.check_bound_method` of those it
-    cannot: ``offered`` itself for a model fitted here. A model without
-    its data runs the Wald bound alone, from a stored covariance, and
-    one with no covariance either is refused here by
-    ``_check_inference``, saying why and what to do (#1693)."""
+    cannot: ``offered`` itself for a model that holds its data. A model
+    without them (restored from a dict, or built from parameters) runs
+    the Wald bound alone, from a stored covariance; one with no
+    covariance either is refused here by ``_check_inference``, and one
+    whose Wald bound is refused too (``_wald_problem``) is refused here,
+    saying why and what to do (#1693)."""
     check = getattr(owner, "_check_inference", None)
-    fitted = hasattr(owner, "data") and getattr(owner, "res", None) is not None
-    if check is None or (fitted and not getattr(owner, "_restored", False)):
+    restored = getattr(owner, "_restored", False)
+    if check is None or (
+        not restored and getattr(owner, "data", None) is not None
+    ):
         return offered, {}
     check()
+    from surpyval.utils.validation import bound_owner
+
+    wald_problem = getattr(owner, "_wald_problem", None)
+    why_not_wald = wald_problem() if callable(wald_problem) else None
+    if why_not_wald is not None:
+        raise ValueError(
+            f"{bound_owner(owner)}.{name} has no bound here: its Wald bound "
+            f"is refused ({why_not_wald}), and the likelihood-ratio and "
+            "bootstrap bounds are computed from the data, which a model "
+            "restored from a dict does not keep. Refit the model to its "
+            "data for them."
+        )
     use = "method='wald' (the default), from the stored covariance"
     reasons: dict = {kind: (_NEEDS_DATA, use) for kind in ("lr", "bootstrap")}
     reasons["bca"] = (

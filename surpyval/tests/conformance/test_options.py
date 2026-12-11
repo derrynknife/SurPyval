@@ -2539,7 +2539,11 @@ def test_issue_1693_a_parametric_model_without_data_offers_what_it_runs():
             message = _refusal(lambda: model.param_cb("beta", method=method))
             assert "has no bound here" in message
             assert "Weibull.fit(x)" in message
-            assert "to_dict(with_data=True)" in message
+            # (saving the data gives a probability-plotting fit its
+            # bounds; a model built from parameters has no data to save)
+            assert ("to_dict(with_data=True)" in message) == (
+                label == "restored MPP"
+            )
         for name, args in (("cb", (100.0,)), ("quantile_cb", (0.1,))):
             message = _refusal(lambda: getattr(model, name)(*args))
             assert "Weibull.fit(x)" in message
@@ -2566,9 +2570,67 @@ def test_issue_1693_a_regression_without_data_offers_what_it_runs():
             assert f"{label}.fit(...)" in message
         # restored from a dict: the Wald bound from the stored covariance
         restored = type(model).from_dict(model.to_dict())
-        assert _refusal(
-            lambda: restored.param_cb(name, method="nonsense")
-        ).endswith(f"{label}.param_cb offers 'wald'.")
-        for kind in ("lr", "bootstrap", "bca"):
+        wald_problem = getattr(restored, "_wald_problem", lambda: None)()
+        for kind in ("lr", "bootstrap", "bca", "nonsense"):
             message = _refusal(lambda: restored.param_cb(name, method=kind))
-            assert "a model restored from a dict does not keep" in message
+            if wald_problem is not None:
+                # (here the mixture's share that can fail is at its limit:
+                # no bound runs, and it says so, not "use the Wald")
+                assert "has no bound here: its Wald bound is refused" in (
+                    message
+                )
+                assert "Refit the model to its data" in message
+            elif kind == "nonsense":
+                assert message.endswith(f"{label}.param_cb offers 'wald'.")
+            else:
+                assert "a model restored from a dict does not keep" in message
+
+
+def test_issue_1693_fitted_models_still_offer_their_bounds():
+    # The data check must not take a fitted model for one without data:
+    # the recurrent frailty models have no ``res``, and keep 'lr'.
+    import surpyval as sp
+    from surpyval.recurrent import JointFrailty
+
+    truth = JointFrailty.from_params((10.0, 1.2), (20.0, 1.5), 0.5, 1.0)
+    joint = JointFrailty.fit(**truth.random(150, end=15.0, random_state=3))
+    assert np.all(np.isfinite(joint.param_cb("alpha", method="lr")))
+    x, Z, _ = _regression_data()
+    model = sp.WeibullPH.fit(x=x, Z=Z)
+    name = list(model.parameter_names)[-1]
+    for kwargs in (
+        dict(method="lr"),
+        dict(method="bootstrap", n_boot=5, random_state=0),
+    ):
+        assert np.all(np.isfinite(model.param_cb(name, **kwargs)))
+
+
+def test_issue_1693_refusals_without_data_name_a_fix_that_works():
+    import surpyval as sp
+
+    X = np.array([30.0, 49, 82, 90, 96, 125, 151, 172, 199, 236])
+    # A weibayes model is itself the bound: it says so, not "refit".
+    weibayes = sp.weibayes([30.0, 49, 82], [1, 1, 1], beta=2)
+    message = _refusal(lambda: weibayes.param_cb("alpha"))
+    assert "weibayes model is itself the bound" in message
+    # A least-squares fit has no bounds even with its data: the fix is a
+    # maximum-likelihood fit, not saving the data.
+    mse = sp.Parametric.from_dict(sp.Weibull.fit(X, how="MSE").to_dict())
+    for refused in (lambda: mse.param_cb("alpha"), lambda: mse.cb(100.0)):
+        message = _refusal(refused)
+        assert "by maximum likelihood, Weibull.fit(x)" in message
+        assert "to_dict(with_data=True)" not in message
+
+
+def test_issue_1693_frailty_label_is_the_fitter_called():
+    import surpyval as sp
+
+    x, Z, groups = _regression_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Frailty(sp.Weibull, family="lognormal").fit(
+            x=x, Z=Z, groups=groups
+        )
+    assert model._bound_label == "Frailty(Weibull, family='lognormal')"
+    message = _refusal(lambda: model.param_cb("alpha", method="exact"))
+    assert "Frailty(Weibull, family='lognormal').param_cb" in message
