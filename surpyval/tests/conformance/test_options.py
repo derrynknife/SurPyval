@@ -581,6 +581,10 @@ def _undeclared(case, model):
             # refused by a vine, which has no joint sf or CDF, saying to
             # estimate them from draws
             continue
+        if name == "band" and _refuses_band(model):
+            # refused for a Turnbull estimate of interval- or left-censored
+            # rows (no Brownian-bridge limit there, #1682), naming cb
+            continue
         if name == "rmtl" and getattr(model, "estimator", "") == "NPMLE":
             # refused for interval-censored rows (the time lost depends on
             # where in each window the mass lies), saying what to use
@@ -596,6 +600,19 @@ def _undeclared(case, model):
         if any(p in params for p in _LEVEL_NAMES + ("bound",)):
             missing.append(name)
     return missing
+
+
+def _refuses_band(model):
+    """Whether ``band`` refuses as documented for a Turnbull estimate of
+    interval- or left-censored rows (#1682): a ValueError naming the
+    reason and ``cb(x)``."""
+    if getattr(model, "model", None) != "Turnbull":
+        return False
+    try:
+        model.band()
+    except ValueError as error:
+        return "n^(1/3)" in str(error) and "cb(x)" in str(error)
+    return False
 
 
 def _finite_faults(model):

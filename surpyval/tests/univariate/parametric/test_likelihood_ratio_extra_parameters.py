@@ -859,3 +859,28 @@ def test_an_offset_fit_with_a_bounded_likelihood_keeps_its_lr_bounds():
         model = sp.Weibull.fit(x, c=c, n=n, offset=True)
         got = model.param_cb("gamma", method="lr")
     assert got[1] == pytest.approx(7.411)
+
+
+def test_an_offset_fit_short_of_an_interior_maximum_is_told_to_refit():
+    # A Weibull shape above 1 has density 0 at its origin: an offset fit
+    # whose likelihood rises towards the first failure, and turns down
+    # before it, is short of a maximum inside, not unbounded (Smith 1985
+    # does not apply). Moved 3 below the fit's offset, the rest held.
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        ExtendedLikelihoodRatio,
+    )
+
+    y = 5 + np.array([2.1, 3.0, 3.6, 4.1, 4.5, 5.0, 5.4, 5.9, 6.5, 7.4])
+    model = _offset_fit("Weibull", y)
+    assert model.params[1] > 1
+    searches = ExtendedLikelihoodRatio(model)
+    searches.params = np.array(searches.params, dtype=float)
+    searches.params[searches._gamma_idx] = model.gamma - 3.0
+    assert searches._lr_unbounded_fit()
+    assert not searches._lr_rises_to_edge(searches.params)
+    with pytest.raises(ValueError, match="not the maximum") as info:
+        searches._refuse_unbounded_fit()
+    assert "Refit" in str(info.value) and "Smith" not in str(info.value)
+    # The unbounded fits keep the unbounded message
+    with pytest.raises(ValueError, match="unbounded"):
+        _offset_fit("LogNormal", _UNBOUNDED_X).param_cb("gamma", method="lr")
