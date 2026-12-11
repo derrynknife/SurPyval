@@ -346,3 +346,29 @@ def test_a_side_levelling_off_to_a_limit_is_the_edge():
         offset = model.param_cb("gamma", alpha_ci=1e-10, method="lr")
     assert got.tolist() == [-np.inf, np.inf]
     assert offset[0] == -np.inf
+
+
+@pytest.mark.parametrize(
+    "fit, name",
+    [
+        (lambda: sp.Weibull.fit(np.r_[1:9, 9.5]), "alpha"),
+        (lambda: sp.Weibull.fit(np.r_[1:9, 9.5]), "beta"),
+        (lambda: fresh_conformance_fit("WeibullPH"), "coef_0"),
+        (lambda: fresh_conformance_fit("WeibullFrailty"), "alpha"),
+    ],
+    ids=["Weibull-alpha", "Weibull-beta", "WeibullPH", "WeibullFrailty"],
+)
+@pytest.mark.parametrize("bound", ["lower", "upper"])
+def test_a_one_sided_bound_at_one_half_is_the_estimate(fit, name, bound):
+    # #1698: at alpha_ci = 0.5 one-sided the critical value is
+    # chi2_1(0) = 0, and the region {D <= 0} is the fit itself (at the
+    # maximum): the bound is the estimate, with no warning. It was nan,
+    # warning that the fit is not the maximum.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fit()
+    estimate = model.params[list(model.parameter_names).index(name)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb(name, alpha_ci=0.5, bound=bound, method="lr")
+    assert got == pytest.approx([estimate], rel=1e-12)
