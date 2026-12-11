@@ -2621,7 +2621,14 @@ def place(
 
 def neg_ll(u: Any, model: Model, arrays: JointArrays, placed: tuple) -> Any:
     """The negative log-likelihood at ``u`` by the fixed nodes."""
-    theta = model.layout.unpack(u)
+    return neg_ll_at(model.layout.unpack(u), model, arrays, placed)
+
+
+def neg_ll_at(
+    theta: dict, model: Model, arrays: JointArrays, placed: tuple
+) -> Any:
+    """:func:`neg_ll` at the parameters ``theta`` (as ``unpack`` gives
+    them) by the fixed nodes ``placed``."""
     nodes, entry = placed
     ll = anp.sum(
         arrays.w

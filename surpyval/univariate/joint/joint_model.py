@@ -921,6 +921,48 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
     #: ``sigma``), a start for another link's fit of the same data
     #: (``compare_links``); not saved.
     _path_start: dict | None = None
+    #: What the fit was computed from, for the likelihood-ratio and
+    #: bootstrap bounds (``_bounds.FitData``); not saved, and ``None`` on
+    #: a model restored from a dict or built by :meth:`with_params`.
+    _fit_data: Any = None
+
+    #: The kinds of bound :meth:`param_cb` and :meth:`cb` offer a fit.
+    _BOUND_METHODS = ("wald", "lr", "bootstrap", "bca")
+
+    def __getstate__(self) -> dict:
+        # The kept region and refits hold closures over the data; they
+        # are rebuilt where asked for.
+        state = dict(self.__dict__)
+        for name in ("_lr_region", "_refit_bounds"):
+            state.pop(name, None)
+        return state
+
+    def __setstate__(self, state: dict) -> None:
+        self.__dict__.update(state)
+
+    def _bound_method(self, name: str, method: Any, held: list) -> str:
+        """``method`` checked for the bound method ``name``: the Wald,
+        likelihood-ratio, bootstrap and BCa bounds of a fit; the Wald
+        alone without its data. The likelihood ratio is refused for a
+        two-stage fit, and where ``held`` names parameters the bound
+        needs that the fit holds on the edge of their range."""
+        from surpyval.univariate.regression._inference import (
+            offered_without_data,
+        )
+
+        from ._bounds import LR_USE, TWO_STAGE_USE, TWO_STAGE_WHY, edge_why
+
+        offered, reasons = offered_without_data(
+            self, name, self._BOUND_METHODS
+        )
+        if "lr" in offered and (self.how == "two-stage" or held):
+            offered = tuple(k for k in offered if k != "lr")
+            reasons["lr"] = (
+                (TWO_STAGE_WHY, TWO_STAGE_USE)
+                if self.how == "two-stage"
+                else (edge_why(held), LR_USE)
+            )
+        return check_bound_method(self, name, method, offered, **reasons)
 
     @property
     def kind(self) -> str:
@@ -1467,7 +1509,15 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             {
                 k: v
                 for k, v in self.__dict__.items()
-                if k not in ("_covariance", "_path_start", "_neg_ll")
+                if k
+                not in (
+                    "_covariance",
+                    "_path_start",
+                    "_neg_ll",
+                    "_fit_data",
+                    "_lr_region",
+                    "_refit_bounds",
+                )
             }
         )
         out.params = values
@@ -1932,6 +1982,124 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         }
         hazard = {j for _, where in parts[3:] for j in where} - baseline
         return positive | baseline, hazard, corr
+
+    def param_cb(
+        self,
+        name: str,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on the parameter ``name``.
+
+        - ``method="wald"`` (the default): the normal approximation with
+          the parameter's standard error from :meth:`covariance`, on the
+          log scale for a positive parameter (a spread, ``sd_noise``, a
+          Weibull ``alpha`` or ``beta``), on Fisher's ``atanh`` scale for
+          a correlation and on its own scale otherwise, as
+          :meth:`summary` gives it.
+        - ``method="lr"``: the profile-likelihood interval, the values
+          whose profile deviance (every other parameter refitted) is at
+          most the :math:`\\chi^2_1` critical value (Cox and Hinkley
+          1974, section 9.3). Each item's integral over its path is by the
+          adaptive nodes placed at the estimate and held there, the
+          pseudo-adaptive rule of Rizopoulos (2012, *Computational
+          Statistics and Data Analysis* 56, 491-501), accurate near the
+          estimate, where the interval is; the Wald bound's covariance is
+          that likelihood's. Refused for a two-stage fit, which has no
+          likelihood of the whole model, and for a parameter the fit
+          holds on the edge of its range (:attr:`spreads_at_zero`,
+          :attr:`perfect_correlations`), whose interval would be the
+          chi-bar-squared one of Self and Liang (1987).
+        - ``method="bootstrap"`` and ``"bca"``: the percentile and BCa
+          intervals of the case bootstrap of the items (``n_boot`` refits,
+          seeded by ``random_state``): each item drawn with all its
+          readings and its lifetime, an item drawn twice being two items
+          (Davison and Hinkley 1997, sections 3.8 and 5.3), and the model
+          refitted to each resample as it was fitted, with the marker
+          reference as reported. A correlation of a spread a refit holds
+          at 0, and the coefficient of a covariate all 0 in a resample,
+          are not defined by that refit, which is left out of their
+          interval (said in a warning).
+
+        The likelihood-ratio and bootstrap bounds need the data the
+        model was fitted to, which a model restored from a dict or built
+        by :meth:`with_params` does not keep. An aliased coefficient's
+        bounds are ``nan``.
+
+        Parameters
+        ----------
+        name : str
+            One of :attr:`parameter_names`.
+        alpha_ci : float, optional
+            The total tail probability: 0.05 (the default) gives 95%
+            bounds.
+        bound : str, optional
+            ``"two-sided"`` (``[lower, upper]``), ``"lower"`` or
+            ``"upper"``.
+        method : str, optional
+            ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
+            ``"bca"``, as above.
+        n_boot : int, optional
+            The number of bootstrap refits (200 if left out).
+        random_state : optional
+            The bootstrap's seed.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import ItemLifetime, SurpyvalData, WeibullJointPH
+        >>> rng = np.random.default_rng(3)
+        >>> items = []
+        >>> for k in range(60):
+        ...     start, rate = rng.normal(2.0, 0.4), rng.normal(0.02, 0.005)
+        ...     life = 100 * rng.weibull(2.0) * np.exp(-0.9 * (start - 2))
+        ...     end = min(life, 120.0)
+        ...     ages = np.arange(0.0, end, 10.0)
+        ...     y = start + rate * ages + rng.normal(0, 0.2, ages.size)
+        ...     outcome = "observed" if life < 120 else "right_censored"
+        ...     items.append(
+        ...         ItemLifetime(k, **{outcome: end},
+        ...                      markers=dict(zip(ages, y)))
+        ...     )
+        >>> model = WeibullJointPH.fit(SurpyvalData.from_items(items))
+        >>> lo, hi = model.param_cb("marker_effect", method="lr")
+        >>> bool(lo < model.params[-1] < hi)
+        True
+        """
+        from ._bounds import boot_param_cb, held_on_edge, lr_param_cb
+
+        names = list(self.parameter_names)
+        if name not in names:
+            raise ValueError(
+                f"Unknown parameter {name!r}; 'name' is one of {names}."
+            )
+        held = [name] if name in held_on_edge(self) else []
+        method = self._bound_method("param_cb", method, held)
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        if method == "lr":
+            return lr_param_cb(self, name, alpha_ci, bound)
+        if method in ("bootstrap", "bca"):
+            return boot_param_cb(
+                self, name, method, alpha_ci, bound, n_boot, random_state
+            )
+        idx = names.index(name)
+        est = float(np.asarray(self.params, dtype=float)[idx])
+        se = float(self.standard_errors()[idx])
+        tail, signs = bound_signs(alpha_ci, bound)
+        q = norm.ppf(1 - tail)
+        kind = self._parameter_kinds()[idx]
+        with np.errstate(all="ignore"):
+            if kind == "positive":
+                return est * np.exp(signs * q * se / est)
+            if kind == "corr":
+                half = q * se / (1 - est**2)
+                return np.tanh(np.arctanh(est) + signs * half)
+            return est + signs * q * se
 
     def summary(self, alpha_ci: float = 0.05) -> pd.DataFrame:
         """
@@ -2985,6 +3153,8 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         bound: str = "two-sided",
         mode: Any = None,
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
         Confidence bounds on one item's survival (``on="sf"``, the
@@ -3021,12 +3191,25 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             With ``on="cif"``, one of the model's failure modes
             (``causes``); ``None`` (the default) for any, which is
             ``on="ff"``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : str, optional
+            The kind of bound. ``'wald'`` (the default) is the delta-method
+            (normal-approximation) interval described above. ``'lr'`` is the
+            likelihood-ratio one: the extremes of the survival (or the
+            chance) over the parameters whose deviance is at most the
+            :math:`\\chi^2_1` critical value (Cox and Hinkley 1974, section
+            9.3; Meeker and Escobar 1998, section 8.3.2), by the likelihood
+            of :meth:`param_cb`'s ``'lr'`` (the adaptive nodes held at the
+            estimate, Rizopoulos 2012); refused for a two-stage fit and for
+            a fit that holds a parameter on the edge of its range.
+            ``'bootstrap'`` and ``'bca'`` are the percentile and BCa
+            intervals of each refit's own prediction for the item over the
+            case bootstrap of the items (``n_boot`` refits, seeded by
+            ``random_state``), as :meth:`param_cb`'s. The last three need the
+            data the model was fitted to.
+        n_boot : int, optional
+            The number of bootstrap refits (200 if left out).
+        random_state : optional
+            The bootstrap's seed.
 
         Examples
         --------
@@ -3049,7 +3232,9 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         >>> model.cb([20, 60], markers={0: 2.0}, given=40).shape
         (2, 2)
         """
-        check_bound_method(self, "cb", method)
+        from ._bounds import held_on_edge
+
+        method = self._bound_method("cb", method, held_on_edge(self))
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
@@ -3061,8 +3246,24 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                 "'mode' is for the chance of failing by a mode, on='cif'; "
                 f"got on={on!r}."
             )
-        cov = self.covariance()
         x = np.asarray(x, dtype=float)
+        if method in ("bootstrap", "bca"):
+            return self._boot_cb(
+                x,
+                Z,
+                markers,
+                given,
+                on,
+                k,
+                alpha_ci,
+                bound,
+                method,
+                n_boot,
+                random_state,
+            )
+        if method == "lr":
+            return self._lr_cb(x, Z, markers, given, on, k, alpha_ci, bound)
+        cov = self.covariance()
         if on == "cif" and k is not None:
             return self._cif_cb(x, Z, markers, given, k, alpha_ci, bound)
         f, after, missing = self._log_sf_function(x, Z, markers, given)
@@ -3099,6 +3300,96 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                 )
         if on in ("ff", "F"):
             out = 1.0 - out
+        return out if bound == "two-sided" else out[..., 0]
+
+    def _prediction(
+        self,
+        x: npt.NDArray,
+        Z: Any,
+        markers: Any,
+        given: Any,
+        on: str,
+        k: int | None,
+    ) -> npt.NDArray:
+        """What :meth:`cb` bounds, by this model: ``sf``, ``ff`` or the
+        chance of failing by the mode at place ``k`` (``on="cif"``)."""
+        if on in ("ff", "F"):
+            return np.asarray(self.ff(x, Z, markers, given), dtype=float)
+        if on != "cif":
+            return np.asarray(self.sf(x, Z, markers, given), dtype=float)
+        f, after, missing = self._log_cif_function(x, Z, markers, given)
+        out = np.zeros(x.shape)
+        out[np.isnan(x)] = np.nan
+        if missing:
+            out[:] = np.nan
+        elif after.any():
+            est = np.asarray(self.params, dtype=float)[self._estimated]
+            out[after] = np.exp(f(est)[k])
+        return out
+
+    def _boot_cb(
+        self,
+        x: npt.NDArray,
+        Z: Any,
+        markers: Any,
+        given: Any,
+        on: str,
+        k: int | None,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """:meth:`cb` by the bootstrap (``method`` ``"bootstrap"``, the
+        percentile interval, or ``"bca"``) of the items: each refit's own
+        prediction for the item."""
+        from ._bounds import boot_cb
+
+        def value(m: JointModel) -> npt.NDArray:
+            return m._prediction(x, Z, markers, given, on, k)
+
+        out = boot_cb(
+            self, value, method, alpha_ci, bound, n_boot, random_state
+        )
+        return out if bound == "two-sided" else out[..., 0]
+
+    def _lr_cb(
+        self,
+        x: npt.NDArray,
+        Z: Any,
+        markers: Any,
+        given: Any,
+        on: str,
+        k: int | None,
+        alpha_ci: float,
+        bound: str,
+    ) -> npt.NDArray:
+        """:meth:`cb` by the likelihood ratio: at each age after
+        ``given``, the extremes over the region of the log cumulative
+        hazard of what ``on`` asks for (:func:`._bounds.lr_cb`)."""
+        from ._bounds import lr_cb
+
+        if on == "cif":
+            g, after, missing = self._log_cif_function(x, Z, markers, given)
+
+            def f(params: Any) -> Any:
+                return g(params)[k]
+
+            fill = 0.0
+        else:
+            f, after, missing = self._log_sf_function(x, Z, markers, given)
+            fill = 0.0 if on in ("ff", "F") else 1.0
+        width = 2 if bound == "two-sided" else 1
+        out = np.full(x.shape + (width,), fill)
+        out[np.isnan(x)] = np.nan
+        if missing:
+            out[:] = np.nan
+        elif after.any():
+            out[after] = [
+                lr_cb(self, f, j, on, alpha_ci, bound)
+                for j in range(int(after.sum()))
+            ]
         return out if bound == "two-sided" else out[..., 0]
 
     def _cif_cb(

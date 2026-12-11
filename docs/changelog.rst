@@ -5,6 +5,19 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``JointModel.param_cb``, new: the Wald (the summary's), likelihood-ratio,
+  bootstrap and BCa bounds on each parameter. ``JointModel.cb`` takes
+  ``method="lr"``, ``"bootstrap"`` and ``"bca"`` too (with ``n_boot`` and
+  ``random_state``); it offered the Wald bound alone. The likelihood ratio
+  is the profile of the joint likelihood, each item's adaptive nodes held
+  where the fit placed them (Rizopoulos 2012's pseudo-adaptive rule), and
+  on ``cb`` the extremes of the item's survival over that region; it is
+  refused for a two-stage fit, which has no likelihood of the whole model,
+  and on a parameter the fit holds on the edge of its range (a spread at
+  0, a correlation at +-1). The bootstrap resamples the items, each with
+  all its readings and its lifetime, and refits each resample as the
+  model was fitted. These bounds need the data, which a model restored
+  from a dict does not keep (#1637).
 - ``DegradationModel.cb`` and ``life_parameter_covariance`` call their
   delta-method bound ``method="wald"``; ``"analytic"``, its old name, is
   deprecated (a ``FutureWarning`` that names ``"wald"``; the bound is the
