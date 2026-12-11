@@ -253,11 +253,19 @@ Estimation
     nothing higher, #579). "Zero gradient" has one tolerance everywhere,
     ``OPTIMUM_GTOL = 1e-4`` (``univariate/parametric/fitters``): each
     component of the gradient of the negative log-likelihood in the
-    search's scale, times ``max(|u|, 1)`` for that component ``u`` and
-    divided by the number of observations ``n``, is below it. A point
-    that passes is within about ``n * 1e-8`` of the maximum in
-    log-likelihood, so "verified" is a statement to that tolerance, not
-    to the last digit of the parameters (#1702).
+    scale the check works in (the search's, for a univariate fit; for
+    a likelihood not written for autograd, ``verified_maximum``'s: the
+    log of the distance from a one-sided bound, the logit between two),
+    times ``max(|u|, floor)`` for that component ``u`` (a floor of 1 by
+    default, a covariate's unit for a regression coefficient) and
+    divided by the number of observations ``n`` (of events, for a
+    partial likelihood), is below it. To second order a point whose
+    statistic is ``s`` is ``n s^2 / (2h)`` below the maximum in
+    log-likelihood, ``h`` the curvature per observation in the same
+    scaled units, so a point that passes is within ``n * gtol^2 /
+    (2h)``: of order ``n * 1e-8`` where ``h`` is of order one, more for
+    a weakly identified parameter. "Verified" is a statement to that
+    tolerance, not to the last digit of the parameters (#1702).
 
 14. **Entry points agree.** ``fit``, ``fit_from_df``, a formula,
     ``from_params`` and ``fit_tvc`` give the same model for the same data.

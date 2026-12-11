@@ -1,10 +1,13 @@
 """What a copula fit's ``maximum == "verified"`` claims (#1702).
 
 "Verified" is the package's check of a maximum (principle 13): each
-component of the gradient of the negative log-likelihood in the search's
-scale, times ``max(|u|, 1)`` and divided by the number of rows ``n``,
-below ``OPTIMUM_GTOL = 1e-4``, which puts the log-likelihood within about
-``n * gtol**2`` of the maximum. It is checked here against a closed form.
+component of the gradient of the negative log-likelihood in the check's
+scale (``verified_maximum``), times ``max(|u|, 1)`` and divided by the
+number of rows ``n``, below ``OPTIMUM_GTOL = 1e-4``. To second order a
+point with statistic ``s`` is ``n s^2 / (2h)`` below the maximum in
+log-likelihood, ``h`` the curvature per row in the same scaled units, so a
+point that passes is within ``n gtol^2 / (2h)``. Both are checked here
+against a closed form.
 
 A Gaussian copula whose normal margins are given already fitted has the
 likelihood of the bivariate normal of the scores ``a``, ``b`` with known
@@ -12,7 +15,10 @@ moments: ``l(rho) = -n/2 log(1 - rho^2) - (Saa - 2 rho Sab + Sbb) / (2(1
 - rho^2))``, with score ``dl/drho = [n rho (1 - rho^2) + Sab (1 + rho^2) -
 rho (Saa + Sbb)] / (1 - rho^2)^2``. The search's scale for ``rho`` in
 ``(-1, 1)`` is ``u = logit((rho + 1) / 2)``, so ``drho/du = (1 - rho^2) /
-2``. The maximiser is the root of the score, solved here by ``brentq``.
+2`` (``verified_maximum``'s logit between the two bounds; the search
+itself runs in another scale). The maximiser is the root of the score,
+solved here by ``brentq``; there the curvature in ``rho`` is ``N'(rho) /
+(1 - rho^2)^2``, ``N`` the score's numerator.
 """
 
 import numpy as np
@@ -56,5 +62,16 @@ def test_the_ifm_copula_stage_is_verified_to_the_package_tolerance():
     u = np.log1p(rho) - np.log1p(-rho)
     statistic = abs(score(rho) * (1 - rho * rho) / 2) * max(abs(u), 1) / n
     assert statistic < OPTIMUM_GTOL
-    # ... and what that tolerance promises in log-likelihood
-    assert 0 <= ll(top) - ll(rho) <= n * OPTIMUM_GTOL**2
+    gap = ll(top) - ll(rho)
+    assert 0 <= gap <= n * OPTIMUM_GTOL**2
+
+    # What the tolerance promises: the gap is n s^2 / (2h) to second
+    # order (the third-order term is of relative order |u - u_top|, about
+    # 5e-5 here), so s < gtol bounds it by n gtol^2 / (2h).
+    numerator_slope = n * (1 - 3 * top * top) + 2 * sab * top - (saa + sbb)
+    curvature_rho = -numerator_slope / (1 - top * top) ** 2
+    u_top = np.log1p(top) - np.log1p(-top)
+    h = curvature_rho * ((1 - top * top) / 2) ** 2 * max(abs(u_top), 1) ** 2
+    h /= n
+    np.testing.assert_allclose(gap, n * statistic**2 / (2 * h), rtol=1e-3)
+    assert gap < n * OPTIMUM_GTOL**2 / (2 * h)
