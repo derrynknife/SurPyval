@@ -31,6 +31,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
 from surpyval.utils.no_maximum import (
     BootstrapRefitWarning,
     NoFiniteMaximumError,
@@ -374,7 +375,8 @@ def test_the_coefficient_bound_does_not_depend_on_the_covariate_origin():
     # Separation is a property of the linear predictor: the same data
     # coded Z, Z - 1, Z + 0.5 give the same bound on the coefficient
     # (the baseline at Z = 0 runs off or not with the origin, and is not
-    # what decides it), and 2Z - 1 the same open end.
+    # what decides it), and 2Z - 1 the same open end and half the
+    # finite end, to within the fits' accuracy.
     rng = np.random.default_rng(2)
     Z = np.repeat([0.0, 1.0], 20)
     t = 10 * rng.weibull(1.5, 40) * np.exp(-1.5 * Z)
@@ -392,9 +394,39 @@ def test_the_coefficient_bound_does_not_depend_on_the_covariate_origin():
     for shift in (-1.0, 0.5):
         np.testing.assert_allclose(bounds[shift], bounds[0.0], rtol=1e-6)
     assert bounds[0.0][0] == -np.inf
-    # In other units, the same open end (its finite end is the refits'
-    # estimates, in another coordinate of the search)
-    assert doubled[0] == -np.inf and np.isfinite(doubled[1])
+
+    # Coded 2Z - 1 the coefficient is half the one on Z, exactly; the
+    # same open end, and the finite end half Z's to within the fits'
+    # accuracy. That accuracy is the stopping rule's: a fit stops where
+    # each component of the gradient of -loglik / n, in the search's
+    # coordinates u scaled by max(|u|, 1) (both ranges are between 1
+    # and 100, so every floor is 1; coefficient_floor), is below
+    # OPTIMUM_GTOL. A gradient g left at the stop puts the estimate
+    # H^-1 g from the optimum, H the Hessian of -loglik in u, so the
+    # coefficient is within n * gtol * sum_j |H^-1[c, j]| / max(|u_j|, 1)
+    # of it. The search is on the centred covariate, alpha and beta
+    # mapped linearly above 1 (bounds_convert), so H^-1 in u is the
+    # covariance of the fit on the centred covariate, checked below.
+    # Every refit is within that of its optimum (linearised at the
+    # point fit's curvature, which the resamples share to first order),
+    # so each order statistic, and the percentile end interpolated
+    # between two, is too.
+    def accuracy(Zc):
+        point = sp.WeibullPH.fit(x, Zc, c=c)
+        centred = sp.WeibullPH.fit(x, Zc - Zc.mean(), c=c)
+        u = np.asarray(point.res["x"])
+        np.testing.assert_allclose(
+            np.asarray(centred.params) - [1.0, 1.0, 0.0], u, atol=1e-8
+        )
+        H_inv = np.asarray(centred.covariance())
+        scale = np.maximum(np.abs(u), 1.0)
+        return len(x) * OPTIMUM_GTOL * np.sum(np.abs(H_inv[-1]) / scale)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tolerance = accuracy(Z) / 2 + accuracy(2 * Z - 1)
+    assert doubled[0] == -np.inf
+    assert abs(doubled[1] - bounds[0.0][1] / 2) <= tolerance
 
 
 def test_a_distributional_separation_on_alpha_agrees_with_the_ph_fit():
