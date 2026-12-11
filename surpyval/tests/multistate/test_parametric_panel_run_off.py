@@ -176,30 +176,62 @@ def test_a_well_posed_fit_is_untouched(monkeypatch):
     assert model._joint.neg_ll == plain._joint.neg_ll
 
 
-def test_the_others_not_definite_are_said_as_well():
-    """A -> C runs to 0, and a covariate that separates A -> B's moves (all
-    the units with it at 0 move in the first gap) leaves A -> B's
-    coefficient without a maximum either: the others' conditional
-    covariance is nan, and the fit says that its Hessian is not positive
-    definite as well as naming the run-off."""
+def _separating():
+    """A -> C never seen, and a covariate that separates A -> B's moves:
+    the units with it at 0 all move in the first gap, those with it at 1
+    in the second."""
     tm = TransitionMatrix([("A", "B"), ("A", "C")])
     x, s, i = [], [], []
     for u in range(20):
         x += [0.0, 1.0, 2.0]
         s += ["A", "A", "B"] if u % 2 else ["A", "B", "B"]
         i += [u] * 3
-    reg, messages = _caught(
-        lambda: ParametricPanelMultiStateRegression.fit(
-            x=np.array(x), s=np.array(s, dtype=object), i=np.array(i),
-            Z=np.repeat(np.arange(20) % 2, 3).astype(float),
-            transitions=tm, model=ExponentialPH,
-        )
+    return dict(
+        x=np.array(x), s=np.array(s, dtype=object), i=np.array(i),
+        Z=np.repeat(np.arange(20) % 2, 3).astype(float),
+        transitions=tm, model=ExponentialPH,
     )  # fmt: skip
+
+
+def test_the_others_not_definite_are_said_as_well(monkeypatch):
+    """Where the other transitions' conditional Hessian is not positive
+    definite (their covariance is nan), the fit says so as well as naming
+    the run-off. The branch is forced (the others' covariance nan), as no
+    data make that Hessian indefinite on every build: on the separating
+    data below its smallest eigenvalue is -2.4e-10 beside 19.2 (numpy
+    2.5.3, scipy 1.18.1), a direction flat to rounding, whose sign can
+    differ with the build."""
+    from surpyval.multistate import _truncation
+
+    monkeypatch.setattr(
+        _truncation,
+        "_conditional_cov",
+        lambda joint, boundary, neg_ll: np.full((boundary.size,) * 2, np.nan),
+    )
+    reg, messages = _caught(
+        lambda: ParametricPanelMultiStateRegression.fit(**_separating())
+    )
     assert reg.maximum == "no finite maximum"
     assert reg._joint.run_off == (1,)
     assert len(_no_maximum(messages)) == 1
     assert [m for m in messages if "positive definite" in m]
-    assert np.all(np.isnan(reg.covariance()))
+
+
+def test_the_not_definite_warning_agrees_with_the_covariance():
+    """On the separating data (A -> B's coefficient running off with its
+    scale, so the others' Hessian is singular up to rounding) the run-off
+    is named once, and the fit warns that the Hessian is not positive
+    definite exactly where the others' covariance is not finite: what
+    holds on every build, whichever sign the rounding gives."""
+    reg, messages = _caught(
+        lambda: ParametricPanelMultiStateRegression.fit(**_separating())
+    )
+    assert reg.maximum == "no finite maximum"
+    assert reg._joint.run_off == (1,)
+    assert len(_no_maximum(messages)) == 1
+    said = any("positive definite" in m for m in messages)
+    others = reg.covariance()[:2, :2]
+    assert said == (not np.all(np.isfinite(others)))
 
 
 def test_a_wald_bound_through_a_run_off_is_nan_and_said():
