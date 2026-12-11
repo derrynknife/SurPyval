@@ -221,6 +221,38 @@ def _bound_kind(name: str) -> str:
     return "lr" if name in LR_ALIASES else name
 
 
+def refuse_unused_bootstrap_options(
+    n_boot: Any, random_state: Any, method: Any
+) -> None:
+    """Refuse ``n_boot`` and ``random_state`` given to a bound whose
+    ``method`` draws no bootstrap, rather than ignore them.
+
+    Examples
+    --------
+    >>> from surpyval.utils.validation import (
+    ...     refuse_unused_bootstrap_options,
+    ... )
+    >>> refuse_unused_bootstrap_options(None, None, "wald")
+    >>> refuse_unused_bootstrap_options(100, None, "wald")
+    Traceback (most recent call last):
+    ...
+    ValueError: n_boot is for method='bootstrap' (the number of resamples, and their seed); method='wald' draws none. Leave it out, or pass method='bootstrap'.
+    """  # noqa: E501
+    given = [
+        name
+        for name, value in (("n_boot", n_boot), ("random_state", random_state))
+        if value is not None
+    ]
+    if given:
+        one = len(given) == 1
+        raise ValueError(
+            f"{' and '.join(given)} {'is' if one else 'are'} for "
+            "method='bootstrap' (the number of resamples, and their seed); "
+            f"method={method!r} draws none. Leave {'it' if one else 'them'} "
+            "out, or pass method='bootstrap'."
+        )
+
+
 def check_bound_method(
     owner: Any,
     name: str,

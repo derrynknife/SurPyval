@@ -19,6 +19,29 @@ v0.33 (unreleased)
   One system refuses the bootstrap, saying why and to use ``"wald"`` or
   ``"lr"``. A ``ChangePoint`` with an estimated ``tau`` holds it, as its
   other bounds do.
+- ``CoxPH.cb`` (the curve at ``Z``), ``CoxAalen.cb`` and ``param_cb``,
+  ``AalenAdditive.cb``, ``LandmarkCox.cb``, the recurrent Cox models'
+  ``cif_cb`` and ``CauseSpecificAndersenGill``'s ``cif_cb`` and
+  ``total_cif_cb`` take ``method='bootstrap'`` (``n_boot``, default 200,
+  and ``random_state``): the case bootstrap's percentile interval, the
+  units (a landmark subject, or a recurrent item, with all of its rows)
+  drawn with replacement and the model refitted to each resample. A
+  refit's value is missing where it has none (a stratum or coefficient
+  the resample cannot estimate, where the curve uses it, counted in one
+  warning; a time past its own data). A weighted CoxPH or Aalen fit
+  refuses it, naming ``'wald'``; a penalised, Firth or time-varying CoxPH
+  fit refuses it too, saying what to use (#1637).
+- ``CompetingRisks.cb`` (every ``on``) and ``rmtl``, ``MultiState.cb``
+  and ``RelativeSurvival.cb`` take ``method='bootstrap'``, with
+  ``n_boot`` (default 200) and ``random_state``: the case bootstrap's
+  percentile interval, the units (a ``MultiState`` subject with all of
+  its spells) drawn with replacement and the estimate refitted to each
+  resample. A refit has no value past its own last time unless no unit
+  is left event-free there, and is left out where it has none.
+  ``rmtl``'s bootstrap needs a ``tau`` inside the data. A
+  ``CompetingRisks`` fitted with weights, or restored by ``from_dict``,
+  refuses it, naming ``'wald'``. ``MultiState`` with no
+  transition in its data no longer raises ``IndexError`` (#1637).
 - The Wiener and gamma process models' ``param_cb`` and ``cb`` take
   ``method="lr"`` (the profile likelihood of the increments the fit
   maximised; ``sf``, ``ff`` and ``Hf`` bounded as the extreme of ``Hf``

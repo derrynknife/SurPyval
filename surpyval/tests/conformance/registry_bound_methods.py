@@ -20,6 +20,21 @@ for a kind it offers and does not sweep.
 """
 
 ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
+    "AalenAdditiveModel": {
+        "cb": ("bootstrap",),
+    },
+    "CauseSpecificAndersenGill": {
+        "cif_cb": ("bootstrap",),
+        "total_cif_cb": ("bootstrap",),
+    },
+    "CompetingRisks": {
+        "cb": ("bootstrap",),
+        "rmtl": ("bootstrap",),
+    },
+    "CoxAalenModel": {
+        "cb": ("bootstrap",),
+        "param_cb": ("bootstrap",),
+    },
     "CopulaModel": {
         "kendall_tau_cb": ("bootstrap",),
         "spearman_rho_cb": ("bootstrap",),
@@ -48,6 +63,15 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cb": ("bca",),
         "param_cb": ("bca",),
     },
+    "RecurrentCoxModel": {
+        "cif_cb": ("bootstrap",),
+    },
+    "RelativeSurvival": {
+        "cb": ("bootstrap",),
+    },
+    "SemiParametricRegressionModel": {
+        "cb": ("bootstrap",),
+    },
     "RoystonParmarModel": {
         "cb": ("bca",),
     },
@@ -56,6 +80,9 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cb_at_usage": ("wald", "bca"),
         "param_cb": ("wald", "bca"),
         "quantile_cb_at_usage": ("bca",),
+    },
+    "LandmarkCox": {
+        "cb": ("bootstrap",),
     },
     "MixtureModel": {
         "cb": ("bca",),
@@ -72,6 +99,9 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("lr", "bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
         "rmst_cb": ("lr", "bootstrap", "bca"),
+    },
+    "MultiState": {
+        "cb": ("bootstrap",),
     },
     "PanelMultiState": {
         "cb": ("lr", "bootstrap"),

@@ -27,10 +27,11 @@ from surpyval.utils.shapes import (
     keeps_query_shape,
 )
 from surpyval.utils.validation import (
-    BCA_OFFERED,
     canonical_bound_method,
     check_alpha_ci,
+    check_bound_method,
     no_covariance_error,
+    refuse_unused_bootstrap_options,
 )
 
 from ._concordance import ConcordanceMixin
@@ -1311,6 +1312,8 @@ class SemiParametricRegressionModel(
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
+        n_boot: int | None = None,
+        random_state: Any = None,
     ) -> npt.NDArray:
         r"""
         Pointwise confidence bounds on the predicted survival ``sf``,
@@ -1361,12 +1364,31 @@ class SemiParametricRegressionModel(
         ``Hf`` are minus their logarithm. Before the first event time the
         curve is known (1) and both bounds are the estimate.
 
-        Only Wald bounds are offered: the baseline has no likelihood of
-        its own for a likelihood-ratio bound and no bootstrap is built
-        (refit the model to resampled rows for one). The bounds need the
-        data the model was fitted to, so a model restored by
-        ``from_dict`` refuses them (refit it), as does a penalised fit,
-        which has no covariance.
+        ``method='bootstrap'`` gives the case bootstrap's percentile
+        interval instead (Efron 1981; Efron and Tibshirani 1993, ch. 13;
+        Davison and Hinkley 1997, sections 3.5, 5.2.2 and 7.3): the units
+        (a row of count ``n`` is ``n`` units), each with its time,
+        censoring, entry, covariates and stratum, are drawn with
+        replacement ``n_boot`` times, the model is refitted to each
+        resample by the same partial likelihood (ties and strata), and the
+        bounds at each time are the ``alpha_ci / 2`` and ``1 - alpha_ci /
+        2`` levels of the refits' ``on`` there, each the ``(n_boot + 1)
+        p``-th smallest. A refit's value is missing, and left out of that
+        time's interval, where it does not have one: the stratum has no
+        unit in the resample; a coefficient the resample cannot estimate
+        (its covariate does not vary there; counted, by coefficient, in one
+        warning) where ``Z`` uses it (is not 0); or a time past the
+        refit's own last observed time (no unit is at risk there).
+        Past the model's last time the bounds are those at it, as the
+        curve holds its value. ``bound_type`` does not apply to it. A fit
+        with weights, a penalty, Firth's correction or time-varying
+        covariates refuses it (its bootstrap is not built), as does a
+        model restored by ``from_dict``.
+
+        There is no likelihood-ratio bound: the baseline has no likelihood
+        of its own to profile. The Wald bounds need the data the model
+        was fitted to, so a model restored by ``from_dict`` refuses them
+        (refit it), as does a penalised fit, which has no covariance.
 
         Parameters
         ----------
@@ -1391,8 +1413,14 @@ class SemiParametricRegressionModel(
         bound_type : {'log-log', 'log', 'plain'}, optional
             The scale of the normal bound, as above. Default
             ``'log-log'``; ``'log'`` gives R's ``survfit`` bounds.
-        method : 'wald', optional
-            The only method.
+        method : ('wald', 'bootstrap'), optional
+            The kind of bound, as above. Default ``'wald'``.
+        n_boot : int, optional
+            The number of bootstrap resamples, with ``method='bootstrap'``
+            (200 if left out); refused with the Wald bound.
+        random_state : int or numpy.random.Generator, optional
+            The seed of the resampling, with ``method='bootstrap'``;
+            refused with the Wald bound.
 
         Returns
         -------
@@ -1435,19 +1463,13 @@ class SemiParametricRegressionModel(
 
         bound_type = scale_name(f"{type(self).__name__}.cb", bound_type)
         check_option("bound_type", bound_type, ("log", "log-log", "plain"))
-        asked = method  # (shown as given in a refusal)
-        method = canonical_bound_method(method, ("wald",))
-        if method != "wald":
-            raise ValueError(
-                "The Cox model's predicted curves have Wald bounds only "
-                "(method='wald'): the baseline has no likelihood for a "
-                "likelihood-ratio bound and no bootstrap is built (BCa, "
-                "method='bca', is offered by {}); refit the model to "
-                "resampled rows for one. Got method={!r}.".format(
-                    BCA_OFFERED, asked
-                )
-            )
+        method = self._check_cb_method(method)
         check_alpha_ci(alpha_ci)
+        if method == "bootstrap":
+            return self._bootstrap_cb(
+                x, Z, stratum, on, alpha_ci, bound, n_boot, random_state
+            )
+        refuse_unused_bootstrap_options(n_boot, random_state, method)
         # A missing stratum label predicts nan, as sf does: the bounds of
         # the first stratum's curve only give the output its shape.
         missing = self._missing_stratum(stratum)
@@ -1489,6 +1511,115 @@ class SemiParametricRegressionModel(
         if bound == "two-sided":
             return onp.stack([lo, hi], axis=-1)
         return lo
+
+    def _check_cb_method(self, method: Any) -> str:
+        """``cb``'s ``method``: ``'wald'``, or ``'bootstrap'`` where the
+        model can be refitted (:mod:`.proportional_hazards._cox_bootstrap`).
+        """
+        from .proportional_hazards._cox_bootstrap import bootstrap_reason
+
+        if self.weighted and (
+            canonical_bound_method(method, ("wald", "bootstrap"))
+            == "bootstrap"
+        ):
+            from surpyval.utils.weights import refuse_weighted
+
+            raise refuse_weighted(
+                "cb(method='bootstrap')",
+                "a weighted bootstrap of the Cox model's curves is not "
+                "built",
+                "Use method='wald' (the default), whose covariance is the "
+                "robust one.",
+            )
+        reason = bootstrap_reason(self)
+        return check_bound_method(
+            self,
+            "cb",
+            method,
+            ("wald",) if reason else ("wald", "bootstrap"),
+            lr="the baseline has no likelihood of its own to profile (the "
+            "partial likelihood does not hold it)",
+            bootstrap=reason,
+        )
+
+    def _bootstrap_refit(self, resample: Any) -> Any:
+        """The model refitted to one bootstrap ``resample`` of its rows
+        (what ``cb(method='bootstrap')`` draws from)."""
+        from .proportional_hazards._cox_bootstrap import cox_resampling
+
+        return cox_resampling(self).refit(resample)
+
+    def _bootstrap_cb(
+        self,
+        x: npt.ArrayLike,
+        Z: Any,
+        stratum: Any,
+        on: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+        units: npt.ArrayLike | None = None,
+        eventless_missing: bool = False,
+    ) -> npt.NDArray:
+        """``cb(method='bootstrap')``: the percentile interval of the
+        refits' curve at each time (see :meth:`cb` and
+        :mod:`.proportional_hazards._cox_bootstrap`); ``units`` codes each
+        fitted row's cluster, drawn with every row it has. With
+        ``eventless_missing``, a refit's stratum with no event is missing
+        (a stratum its own fit would not have: a Wei-Lin-Weissfeld event
+        number no item drawn reached)."""
+        from surpyval._bootstrap import check_n_boot, percentile_interval
+
+        from .proportional_hazards._cox_bootstrap import (
+            _last_time,
+            cox_resampling,
+            curve_draws,
+            on_scale,
+        )
+
+        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        self._baseline_arrays(stratum)  # checks the stratum
+        t = onp.atleast_1d(onp.asarray(x, dtype=float)).ravel()
+        rows = covariate_rows(self._prepare_Z(Z), onp.size(self.params))
+        check_paired_rows(t.size, rows.shape[0], grid=False)
+        size = max(t.size, rows.shape[0])
+        t = onp.broadcast_to(t, (size,))
+        rows = onp.broadcast_to(rows, (size, rows.shape[1]))
+        if self._missing_stratum(stratum):
+            shape = (size, 2) if bound == "two-sided" else (size,)
+            return onp.full(shape, onp.nan)
+        # Past the model's last time the curve holds its value there.
+        q = onp.minimum(t, _last_time(self, stratum))
+
+        def curve(fit: Any) -> Any:
+            if fit.is_stratified and (
+                stratum not in fit.strata_baselines
+                or (
+                    eventless_missing
+                    and not onp.sum(fit.strata_baselines[stratum]["d"])
+                )
+            ):
+                return onp.full(q.shape, onp.nan)
+            return fit.Hf(q, rows, stratum)
+
+        draws = curve_draws(
+            cox_resampling(self, units),
+            q,
+            rows != 0,
+            on,
+            n_boot,
+            random_state,
+            curve,
+            lambda fit: onp.isnan(onp.asarray(fit.params, dtype=float)),
+            lambda fit: _last_time(fit, stratum),
+            list(getattr(self, "feature_names", None) or []),
+            onp.isnan(onp.asarray(self.params, dtype=float)),
+        )
+        estimate = on_scale(onp.asarray(self.Hf(q, rows, stratum)), on)
+        return percentile_interval(
+            draws, alpha_ci, bound, estimate, nan_skip=True
+        )
 
     def _curve_parts(self, stratum: Any) -> dict:
         """The running sums of the variance of the predicted cumulative
