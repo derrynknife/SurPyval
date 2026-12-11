@@ -264,9 +264,11 @@ def test_refits_start_where_the_fit_did():
     assert hi > 0.05
 
 
-def test_a_resample_that_cannot_estimate_a_coefficient_is_left_out():
+def test_a_level_absent_from_a_resample_keeps_the_refit_for_the_others():
     # coef_0's covariate is non-zero in one cluster only: a resample that
-    # leaves it out cannot estimate coef_0, and is left out and counted.
+    # does not draw that cluster has an all-0 column, whose coefficient is
+    # absent from its likelihood. The refit is kept for the others (parent,
+    # 11 Dec 2026), and coef_0 is read from the refits that have it.
     rng = np.random.default_rng(2)
     g = np.repeat(np.arange(20), 4)
     z = (g == 0).astype(float)
@@ -274,8 +276,45 @@ def test_a_resample_that_cannot_estimate_a_coefficient_is_left_out():
     u = rng.gamma(2, 0.5, 20)[g]
     x = rng.weibull(1.5, 80) / (u * np.exp(0.3 * z2)) ** (1 / 1.5)
     model = sp.WeibullFrailty.fit(x, Z=np.column_stack([z, z2]), groups=g)
-    with pytest.warns(UserWarning, match=r"of the 30 bootstrap refits"):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         lo, hi = model.param_cb(
             "coef_1", method="bootstrap", n_boot=30, random_state=0
         )
     assert lo < model.beta[1] < hi
+    assert not caught
+    fits = model._refit_bounds.refits(30, 0)
+    assert fits.failed == 0 and len(fits.fits) == 30
+    absent = sum(np.isnan(f.beta[0]) for f in fits.fits)
+    assert 0 < absent < 30
+    with pytest.warns(UserWarning, match=rf"of 'coef_0' in {absent}"):
+        coef0 = model.param_cb(
+            "coef_0", method="bootstrap", n_boot=30, random_state=0
+        )
+    np.testing.assert_allclose(
+        coef0,
+        percentile_interval(
+            np.array([f.beta[0] for f in fits.fits])[:, None],
+            0.05,
+            nan_skip=True,
+        )[0],
+    )
+
+
+def test_proportional_odds_keeps_a_refit_with_a_level_absent():
+    from surpyval import ProportionalOdds
+
+    rng = np.random.default_rng(5)
+    one = np.zeros(60)
+    one[0] = 1.0
+    Z = np.column_stack([rng.binomial(1, 0.5, 60), one])
+    x = rng.exponential(5, 60) * np.exp(-0.5 * Z[:, 0])
+    model = ProportionalOdds.fit(x, Z)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.param_cb("coef_0", method="bootstrap", n_boot=40, random_state=1)
+    assert not caught
+    fits = model._refit_bounds.refits(40, 1)
+    assert fits.failed == 0 and len(fits.fits) == 40
+    with pytest.warns(UserWarning, match=r"no unit at the level of 'coef_1'"):
+        model.param_cb("coef_1", method="bootstrap", n_boot=40, random_state=1)

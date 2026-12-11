@@ -1223,7 +1223,10 @@ class ProportionalOddsModel(
         """``param_cb(method=kind)``: the ``kind`` interval of the case
         bootstrap's refitted coefficient ``idx``."""
         from surpyval._bootstrap import Resample, Resampling
-        from surpyval.univariate._refit_bounds import RefitBounds
+        from surpyval.univariate._refit_bounds import (
+            RefitBounds,
+            warn_absent,
+        )
 
         data = self._fit_data
         if data is None:
@@ -1240,9 +1243,11 @@ class ProportionalOddsModel(
             def resampling() -> Resampling:
                 x, c, n, tl, Z = (data[k] for k in ("x", "c", "n", "tl", "Z"))
 
+                estimated = ~np.isnan(np.asarray(self.params, dtype=float))
+
                 def refit(resample: Resample) -> ProportionalOddsModel:
                     keep = resample.counts > 0
-                    return ProportionalOdds.fit(
+                    fit = ProportionalOdds.fit(
                         x[keep],
                         Z[keep],
                         c=c[keep],
@@ -1251,6 +1256,22 @@ class ProportionalOddsModel(
                         tol=data.get("tol", 1e-9),
                         center=bool(data.get("center", False)),
                     )
+                    own = ~np.isnan(np.asarray(fit.params, dtype=float))
+                    lost = estimated & ~own
+                    if np.any(own & ~estimated) or np.any(
+                        lost & ~np.all(np.asarray(Z)[keep] == 0, axis=0)
+                    ):
+                        # A covariate the fit estimates is constant but
+                        # not 0 in this resample: it cannot be fitted, and
+                        # is left out and counted. An all-0 column (no unit
+                        # at its level) leaves its coefficient out of the
+                        # likelihood: the refit is kept for the others
+                        # (parent, 11 Dec 2026).
+                        raise ValueError(
+                            "the resample cannot estimate the fit's "
+                            "coefficients"
+                        )
+                    return fit
 
                 return Resampling(n, refit)
 
@@ -1261,6 +1282,11 @@ class ProportionalOddsModel(
             advice="treat the bounds as rough, and compare them with "
             "method='lr', which needs no refits"
         )
+        absent = sum(
+            bool(np.isnan(np.asarray(f.params, dtype=float)[idx]))
+            for f in fits.fits
+        ) - len(fits.fits) * bool(np.isnan(float(self.params[idx])))
+        warn_absent({self.parameter_names[idx]: absent}, len(fits.fits))
 
         def value(m: Any) -> Any:
             return [np.asarray(m.params, dtype=float)[idx]]

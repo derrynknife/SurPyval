@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### A level absent from a bootstrap resample (11 Dec 2026, #1633)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| In a case or cluster bootstrap resample where a covariate column the fit estimates is all 0 (no unit at the level a dummy marks), that coefficient is absent from the resample's likelihood, so the other parameters' maximum is exactly the refit without the column: the refit is kept for every other parameter, that coefficient is missing in it (counted per parameter, in one warning that says its interval is from the refits that estimate it, conditional on its being estimable, and to use `method='lr'`), and a curve at that level is undefined by it. A column constant but not 0 (aliased with the baseline) leaves the whole refit out, as before, and is counted. Applied to `ExcessHazard`, the frailty models, `CoxFrailty`, `CoxMixedEffects` and `ProportionalOdds`; `surpyval/univariate/_refit_bounds.py` reads each value from the refits that define it (percentile with `nan_skip`; BCa column by column). On the lung data (ECOG 3 one patient of 227) every resample is now kept for the other coefficients; 64 of 200 were left out before (#1711). | parent (11 Dec 2026, ruling (b), narrowed) | The estimator of the other parameters is defined on those resamples, and is the refit; leaving them out conditioned every parameter on one coefficient's being estimable. | done |
+
 ### Frailty, mixed-effects and proportional odds bounds onto the engines (11 Dec 2026, #1633 part b2)
 
 | Decision | By | Reason | Status |

@@ -5,6 +5,14 @@ v0.33 (unreleased)
 
 **Added.**
 
+- A bootstrap resample with no unit at a dummy's level (its column all 0)
+  is kept for every other parameter of ``ExcessHazard``, the frailty and
+  mixed-effects models and ``ProportionalOdds``: that coefficient is
+  absent from its likelihood, so the other parameters' refit is their
+  maximum. That coefficient is read from the refits that estimate it,
+  with one warning giving the count (#1711 left such resamples out
+  altogether). A column constant but not 0 still leaves the refit out
+  (#1633).
 - ``param_cb(method="bootstrap")`` and ``method="bca"`` on the frailty
   models (``WeibullFrailty`` and the others), ``CoxFrailty`` and
   ``CoxMixedEffects`` (the cluster bootstrap: the groups drawn with

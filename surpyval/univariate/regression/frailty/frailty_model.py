@@ -606,7 +606,22 @@ class _SharedFrailty(
             data["n"] if "n" in data else data["w"],
             data["inv"],
             self._refit,
+            self._zero_coefficients,
         )
+
+    def _zero_coefficients(self, rows: np.ndarray) -> np.ndarray:
+        """Which entries of ``_param_vector`` are the coefficients of a
+        column all 0 in the rows ``rows`` of the fit's data (its ``Z``,
+        every column or the columns not aliased)."""
+        data = self._fit_rows()
+        out = np.zeros(self._param_vector().size, dtype=bool)
+        Z = np.asarray(data["Z"], dtype=float)
+        cols = np.arange(self.beta.size)
+        if Z.shape[1] != self.beta.size:
+            cols = np.setdiff1d(cols, self.aliased)
+        if cols.size:
+            out[self.k_dist + cols] = np.all(Z[rows] == 0, axis=0)
+        return out
 
     @property
     def p_values(self) -> np.ndarray:

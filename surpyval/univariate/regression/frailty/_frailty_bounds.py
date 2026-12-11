@@ -11,6 +11,15 @@ its rows counted twice, whose frailty would be shared. The percentile
 are read through ``surpyval._bootstrap`` (Efron & Tibshirani 1993, ch.
 13-14; Davison & Hinkley 1997, sections 5.2-5.3); the BCa acceleration
 is the jackknife over the clusters.
+
+Each resample is refitted as the model was fitted (its options, from the
+fit's own start). One in which a parameter the fit estimates has no
+estimate, its covariate constant but not 0 (taken by the baseline),
+cannot be fitted, and is left out and counted. Where the column is all 0
+(no unit at the level a dummy marks), that coefficient is absent from
+the resample's likelihood, and the refit, the other parameters'
+maximum, is kept for them, that coefficient missing in it, counted in
+one warning (parent, 11 Dec 2026).
 """
 
 from __future__ import annotations
@@ -22,7 +31,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval._bootstrap import Resample, Resampling
-from surpyval.univariate._refit_bounds import RefitBounds
+from surpyval.univariate._refit_bounds import RefitBounds, warn_absent
 
 
 def cluster_rows(
@@ -63,11 +72,13 @@ def refit_bounds(
     counts: npt.NDArray,
     inv: npt.NDArray,
     refit_rows: Callable[[npt.NDArray, npt.NDArray], Any],
+    zero: Callable[[npt.NDArray], npt.NDArray] | None = None,
 ) -> RefitBounds:
     """The cluster bootstrap of ``model`` (rows of count ``counts``, in
     the clusters ``inv``): ``refit_rows(rows, labels)`` refits it to the
-    rows ``rows`` grouped as ``labels``. Kept on the model while its
-    parameters are as they are."""
+    rows ``rows`` grouped as ``labels``; ``zero(rows)`` marks the
+    parameters that are coefficients of a column all 0 in those rows.
+    Kept on the model while its parameters are as they are."""
     point = np.nan_to_num(model._param_vector(), nan=0.0)
     held = model.__dict__.get("_refit_bounds")
     if held is not None and held.point == point.tobytes():
@@ -78,12 +89,23 @@ def refit_bounds(
 
     def resampling() -> Resampling:
         def refit(resample: Resample) -> Any:
-            fit = refit_rows(*cluster_rows(inv, resample.drawn, members))
+            resample_rows = cluster_rows(inv, resample.drawn, members)
+            fit = refit_rows(*resample_rows)
             own = ~np.isnan(np.asarray(fit._param_vector(), dtype=float))
-            if not np.array_equal(own, estimated):
+            lost = estimated & ~own
+            allowed = (
+                np.zeros(lost.size, bool)
+                if zero is None
+                else zero(resample_rows[0])
+            )
+            if np.any(own & ~estimated) or np.any(lost & ~allowed):
                 # A parameter the fit estimates has no estimate in this
-                # resample (a covariate constant in it, say): the resample
-                # cannot be fitted, and is left out and counted.
+                # resample, its covariate constant but not 0 (taken by the
+                # baseline): the resample cannot be fitted, and is left
+                # out and counted. A column all 0 (no unit at its level)
+                # leaves its coefficient out of the likelihood, and the
+                # refit, the others' maximum, is kept for them (parent, 11
+                # Dec 2026).
                 raise ValueError(
                     "the resample cannot estimate the fit's parameters"
                 )
@@ -115,6 +137,10 @@ def boot_param_cb(
         advice="treat the bounds as rough, and compare them with "
         "method='wald'"
     )
+    absent = sum(
+        bool(np.isnan(f._param_vector()[idx])) for f in fits.fits
+    ) - len(fits.fits) * bool(np.isnan(model._param_vector()[idx]))
+    warn_absent({name: absent}, len(fits.fits))
 
     def value(m: Any) -> Any:
         return [m._param_vector()[idx]]

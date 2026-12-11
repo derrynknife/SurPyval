@@ -1317,7 +1317,10 @@ class CoxMixedEffectsModel(
                 _resampled(data, rows, labels), tie_method, variance, center
             )
 
-        rb = _frailty_bounds.refit_bounds(self, data.w, clusters, refit)
+        def zero(rows: np.ndarray) -> np.ndarray:
+            return np.all(data.Z[rows] == 0, axis=0)
+
+        rb = _frailty_bounds.refit_bounds(self, data.w, clusters, refit, zero)
         return _frailty_bounds.boot_param_cb(
             self,
             rb,
