@@ -351,12 +351,13 @@ def test_a_model_without_its_data_refuses_and_says_what_to_use():
         }
     )
     with pytest.raises(
-        ValueError, match="method='lr'.*built from parameters.*method='wald'"
+        ValueError, match="method='lr'.*built from parameters.*\\.fit\\.$"
     ):
         built.cb(5.0, "a", method="lr")
     with pytest.raises(ValueError, match="method='bootstrap'.*from_fitted"):
         built.cb(5.0, "a", method="bootstrap")
-    with pytest.raises(ValueError, match="method='wald'"):
+    # (no covariance either: no other method is named, only the refit)
+    with pytest.raises(ValueError, match="ParametricCompetingRisks.fit\\.$"):
         built.rmtl("a", tau=5.0, method="bootstrap")
 
 
@@ -367,7 +368,10 @@ def test_from_fitted_causes_profile_their_own_likelihoods(expo):
     np.testing.assert_allclose(
         built.cb(5.0, "a", method="lr"), expo.cb(5.0, "a", method="lr")
     )
-    with pytest.raises(ValueError, match="no rows to resample"):
+    with pytest.raises(
+        ValueError,
+        match="no rows to resample.*method='wald' or method='lr'",
+    ):
         built.cb(5.0, "a", method="bootstrap")
 
 
@@ -388,3 +392,70 @@ def test_bca_is_refused_by_name(expo):
         expo.cb(5.0, "a", method="bca")
     with pytest.raises(ValueError, match="method"):
         expo.rmtl("a", tau=5.0, method="bca")
+
+
+def test_a_fixed_parameter_of_an_offset_cause_is_the_one_held():
+    # An offset Weibull with its shape fixed: its param_map puts gamma at
+    # 0, so the fixed shape is index 2 there but row 1 of its covariance
+    # (alpha, beta). The bound holds the shape (and the offset, which no
+    # row holds) and profiles cause a's scale and cause b's rate: at each
+    # end of the all-cause H(t), maximised over those two by an
+    # independent search, the deviance is the critical value.
+    ca = np.where(E == "a", 0, 1)
+    cb_ = np.where(E == "b", 0, 1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ma = sp.Weibull.fit(X, c=ca, offset=True, fixed={"beta": 2.0})
+        mb = sp.Exponential.fit(X, c=cb_)
+    model = ParametricCompetingRisks.from_fitted({"a": ma, "b": mb})
+    t = 8.0
+    lo, hi = model.cb(t, on="Hf", method="lr")
+    gamma = ma.gamma
+    obs_a, obs_b = ca == 0, cb_ == 0
+
+    def nll(v):
+        alpha, rate = np.exp(v)
+        z = (X - gamma) / alpha
+        out = -np.sum(np.log(2.0 / alpha) + np.log(z[obs_a])) + np.sum(z**2)
+        return out - np.sum(obs_b) * np.log(rate) + rate * X.sum()
+
+    v_hat = np.log([ma.params[0], mb.params[0]])
+    nll_hat = nll(v_hat)
+    assert nll_hat == pytest.approx(ma.neg_ll() + mb.neg_ll(), rel=1e-10)
+
+    def H(v):
+        alpha, rate = np.exp(v)
+        return ((t - gamma) / alpha) ** 2 + rate * t
+
+    for end in (lo, hi):
+        res = minimize(
+            nll,
+            v_hat,
+            method="SLSQP",
+            constraints=[{"type": "eq", "fun": lambda v: H(v) / end - 1}],
+            options={"ftol": 1e-13, "maxiter": 500},
+        )
+        assert 2 * (res.fun - nll_hat) == pytest.approx(CRIT, abs=1e-3)
+
+
+def test_a_resample_with_failures_of_unknown_cause_and_none_of_a_cause():
+    # A joint fit with a window of unknown cause: a resample without
+    # cause b's failures but with that window has no estimate of b at its
+    # limit (the window's probability depends on b's hazard), so it is
+    # left out, not kept at H_b = 0. Without any window, a resample with
+    # no failure at all is every cause at its limit.
+    from surpyval.univariate.competing_risks.parametric import _bounds
+    from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+    x = np.array(
+        [[1, 1], [2, 2], [3, 3], [4, 4], [2, 5], [6, 6], [7, 7], [8, 8]],
+        dtype=float,
+    )
+    e = np.array(["a", "b", "a", "b", None, "a", "b", None], dtype=object)
+    c = np.array([0, 0, 0, 0, 2, 0, 0, 1])
+    model = _fit(x, e, c=c)
+    counts = np.array([1, 0, 1, 0, 1, 1, 0, 1])
+    with pytest.raises(NoFiniteMaximumError, match="unknown cause"):
+        _bounds.refit_rows(model, counts)
+    gone = _bounds.refit_rows(model, np.array([0, 0, 0, 0, 0, 0, 0, 3]))
+    assert gone.model is None and gone.maximum == "no finite maximum"

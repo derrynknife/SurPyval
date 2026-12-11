@@ -1312,10 +1312,12 @@ class ParametricCompetingRisks(
         fit to left- or interval-censored rows otherwise. The search is
         on the logit of the cumulative incidence, and on the log of the
         cumulative hazard for ``sf``, ``ff`` and ``Hf`` (each a monotone
-        function of it), so the bounds stay in range. With one cause it
-        is the univariate fit's bound. A cause's net function of causes
-        fitted a cause at a time is its own model's bound, as above: the
-        profile over the product likelihood is over its parameters alone.
+        function of it), so the bounds stay in range. With one cause (and
+        no offset, which the bound holds at its estimate, as the Wald bound
+        does) it is the univariate fit's bound. A cause's net function of
+        causes fitted a cause at a time is its own model's bound, as
+        above: the profile over the product likelihood is over its
+        parameters alone.
 
         ``method="bootstrap"`` is the percentile interval over ``n_boot``
         case-bootstrap refits (Efron & Tibshirani 1993 ch. 13; Davison &
@@ -1325,7 +1327,10 @@ class ParametricCompetingRisks(
         has no finite maximum of that cause's likelihood, which is
         highest as its hazard runs to 0: the refit is kept at that limit
         (the cause's cumulative incidence 0, its net survival 1), and
-        such refits are counted in a warning.
+        such refits are counted in a warning. Where the resample also
+        has failures of unknown cause in a window, which depend on every
+        cause's hazard, that cause is not at 0 and its estimate is not
+        found: the resample is left out, and counted.
 
         Both need the data the model was fitted to: ``"lr"`` the causes'
         (or the joint fit's), which ``from_dict`` does not restore, and

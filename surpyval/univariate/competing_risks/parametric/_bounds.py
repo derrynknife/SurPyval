@@ -44,6 +44,7 @@ from surpyval.univariate.competing_risks.parametric import (
     _interval_likelihood as joint,
 )
 from surpyval.univariate.parametric.parametric import Parametric
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 if TYPE_CHECKING:
     from surpyval.univariate.regression._likelihood_ratio import (
@@ -53,18 +54,47 @@ if TYPE_CHECKING:
     from .parametric_competing_risks import ParametricCompetingRisks
 
 
-def no_data_error(method: str, why: str) -> ValueError:
-    """The refusal of ``method`` on a model without what it needs."""
-    use = (
-        "method='wald', which reads the covariance"
-        if method == "lr"
-        else "method='wald' or method='lr'"
-    )
+def no_data_error(
+    method: str,
+    why: str,
+    model: ParametricCompetingRisks | None = None,
+    fix: str = "Refit it with ParametricCompetingRisks.fit",
+) -> ValueError:
+    """The refusal of ``method`` on a model without what it needs, naming
+    the fix and only the other methods ``model`` can give."""
+    others = []
+    if model is not None:
+        try:
+            model.covariance()
+            others.append("method='wald'")
+        except ValueError:
+            pass
+        if method == "bootstrap":
+            try:
+                likelihood_region(model)
+                others.append("method='lr'")
+            except ValueError:
+                pass
+    use = f", or use {' or '.join(others)}" if others else ""
     return ValueError(
         f"method={method!r} {'profiles' if method == 'lr' else 'refits'} "
         f"the likelihood of the data the model was fitted to, and {why}. "
-        f"Refit it with ParametricCompetingRisks.fit, or use {use}."
+        f"{fix}{use}."
     )
+
+
+def held_positions(m: Parametric) -> list[int]:
+    """The positions in ``m``'s ``covariance_names`` of the parameters
+    fixed at fit time. ``_user_fixed_idx`` gives ``param_map`` indices,
+    which an offset model's ``gamma`` (no covariance row) shifts by one:
+    read by name. A fixed ``gamma`` is held already (it has no row)."""
+    by_index = {v: k for k, v in m.param_map.items()}
+    names = list(m.covariance_names)
+    return [
+        names.index(by_index[j])
+        for j in sorted(m._user_fixed_idx())
+        if by_index[j] != "gamma"
+    ]
 
 
 def likelihood_region(model: ParametricCompetingRisks) -> LikelihoodRegion:
@@ -109,7 +139,7 @@ def likelihood_region(model: ParametricCompetingRisks) -> LikelihoodRegion:
         )
     if model._joint is not None:
         raise no_data_error(
-            "lr", "a model restored with from_dict does not keep them"
+            "lr", "a model restored with from_dict does not keep them", model
         )
     parts = []
     held: set[int] = set()
@@ -121,13 +151,22 @@ def likelihood_region(model: ParametricCompetingRisks) -> LikelihoodRegion:
                 "lr",
                 f"cause {k!r}'s model ({type(m).__name__}) gives no "
                 "likelihood to profile",
+                model,
             )
-        if getattr(m, "surv_data", None) is None or m.method != "MLE":
+        if getattr(m, "surv_data", None) is None:
             raise no_data_error(
                 "lr",
                 f"cause {k!r}'s model has none (it was built from "
-                "parameters, restored with from_dict or not fitted by "
-                "MLE)",
+                "parameters or restored with from_dict)",
+                model,
+            )
+        if m.method != "MLE":
+            raise no_data_error(
+                "lr",
+                f"cause {k!r}'s model was fitted by {m.method}, whose "
+                "objective is not a likelihood",
+                model,
+                fix="Refit it with how='MLE'",
             )
         if m.weighted:
             raise ValueError(
@@ -137,7 +176,7 @@ def likelihood_region(model: ParametricCompetingRisks) -> LikelihoodRegion:
                 "Use method='wald', which takes the robust covariance."
             )
         size = len(m.covariance_names)
-        held.update(start + j for j in m._user_fixed_idx())
+        held.update(start + j for j in held_positions(m))
         parts.append((m, start, size))
         start += size
 
@@ -192,6 +231,16 @@ def refit_rows(model: ParametricCompetingRisks, counts: npt.NDArray) -> Refit:
 
     present = ordered_labels(e[c != 1])
     missing = tuple(k for k in model.causes if k not in present)
+    unknown = np.array([v is None for v in e]) & (c != 1)
+    if missing and unknown.any():
+        # A failure of unknown cause in a window depends on every cause's
+        # hazard there, so a cause with no failure of its own is not at
+        # 0 (the limit) unless the hazards are proportional; its estimate
+        # is not found here: left out, and counted (no estimate).
+        raise NoFiniteMaximumError(
+            f"the resample has no failure of cause(s) {list(missing)} "
+            "but has failures of unknown cause"
+        )
     if len(missing) == len(model.causes):
         # No failure of any cause: every cumulative hazard at its limit, 0.
         return Refit(None, missing, "no finite maximum")
@@ -203,9 +252,6 @@ def refit_rows(model: ParametricCompetingRisks, counts: npt.NDArray) -> Refit:
     fitted = type(model)._fit_arrays(
         x, c, n, e, t, dist, rows["how"], rows["truncated"], init=init
     )
-    # (a cause with failures only in windows of unknown cause, and none of
-    # its own, is not in the refit either: it is at its limit)
-    missing = tuple(k for k in model.causes if k not in fitted.causes)
     return Refit(
         fitted,
         missing,
@@ -221,6 +267,7 @@ def check_rows(model: ParametricCompetingRisks) -> None:
             "this model holds no rows to resample (it was assembled with "
             "from_fitted, built from parameters or restored with "
             "from_dict)",
+            model,
         )
 
 
