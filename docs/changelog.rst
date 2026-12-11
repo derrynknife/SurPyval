@@ -5,6 +5,20 @@ v0.33 (unreleased)
 
 **Added.**
 
+- The copula models have profile-likelihood bounds, ``method='lr'``, on
+  ``param_cb``, ``cb`` (the joint ``sf`` and ``ff``), ``kendall_tau_cb``
+  and ``spearman_rho_cb`` (a vine on ``param_cb``, a Gaussian or
+  Student-t copula of three or more series on ``param_cb`` and ``cb``):
+  the profile over the joint likelihood of the copula and
+  its margins (Joe 2014, ch. 5), through the one front door,
+  ``profile_bounds``. It needs a fit that maximised that likelihood
+  (``how='MLE'``, an IFM fit whose margins were all given already fitted,
+  or the independence copula). An IFM fit that estimated a margin refuses
+  it (the two-stage estimate is not the joint maximum; Joe 2005), naming
+  its Wald bound, the bootstrap and ``how='MLE'``; a fit with a non-parametric margin
+  refuses it (a pseudo-likelihood of the ranks; Genest, Ghoudi and Rivest
+  1995), naming the bootstrap. The undefined Wald bound's warning names
+  ``method='lr'`` where the model has it (#1636).
 - The missing bound kinds of the parametric models (#1632).
   ``cs_cb`` and ``mean_cb`` of a parametric distribution take
   ``method="bootstrap"`` and ``"bca"``: the case bootstrap's percentile
@@ -927,6 +941,14 @@ v0.33 (unreleased)
 
 **Documentation.**
 
+- Principle 13 and ``Copula.fit``'s docstring say what a ``"verified"``
+  maximum checks: the scaled gradient per observation below
+  ``OPTIMUM_GTOL = 1e-4`` in the check's scale, so the log-likelihood is
+  within about ``n * 1e-8 / (2h)`` of the maximum (``h`` the curvature
+  per observation in that scale), not every digit of the parameters on
+  it.
+  An IFM Gaussian copula stage 1.5e-5 from its closed-form ``rho`` (1.3e-8
+  in log-likelihood) is verified by that rule; no value changes (#1702).
 - Six places where a textbook bound does not hold its level are
   documented as properties of the method, with the coverage measured
   and what to use instead (#1584 to #1589). The ``Uniform``'s

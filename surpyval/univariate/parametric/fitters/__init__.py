@@ -187,8 +187,10 @@ def _usable(res: Any) -> bool:
 # and still count as the optimum. BFGS stops at 1e-6 in the same units;
 # the other rungs' absolute tolerances, and BFGS's own "precision loss"
 # stops at the optimum, land within 1e-5. A point this far from
-# stationary is at most ``n * gtol**2`` from the optimum in
-# log-likelihood, far below what any prediction can show.
+# stationary is about ``n * gtol**2 / (2h)`` from the optimum in
+# log-likelihood, ``h`` the curvature per observation in the same scaled
+# units (of order ``n * gtol**2`` where ``h`` is of order one), far below
+# what any prediction can show.
 OPTIMUM_GTOL = 1e-4
 
 
