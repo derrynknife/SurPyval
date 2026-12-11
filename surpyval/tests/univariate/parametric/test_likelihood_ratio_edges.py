@@ -1234,9 +1234,12 @@ def test_a_generalised_family_offset_limit_is_the_normal_without_sides(name):
     # and of the GeneralizedF, so the Normal it tends to is in the
     # closure of either family: a candidate, with no parameter sides
     # (the family's other limits as the offset runs off are not listed).
-    # Members along the lognormal's valley rise to the Normal's deviance.
-    # Here the offset's lower side is not found to be the edge at 99%
-    # (it is nan on these data, as before), so the limit is not taken.
+    # Members along the lognormal's valley rise to the Normal's deviance,
+    # below the 99% critical value. The GeneralizedGamma's offset's lower
+    # side is the edge, -inf, and the limit is taken (its profile search
+    # met a zero likelihood along that valley and stopped short, and the
+    # side was nan, the limit not taken, until #1697). The GeneralizedF's
+    # is not found on these data (nan, as before), so its limit is not.
     x = _normal_like(name)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -1252,11 +1255,17 @@ def test_a_generalised_family_offset_limit_is_the_normal_without_sides(name):
         ]
         crit = search.critical_value(0.01, "two-sided")
         taken = searches._lr_limit_deviance(fit, crit)
+        offset = model.param_cb("gamma", alpha_ci=0.01, method="lr")
     assert fit.model.dist.name == "Normal"
     assert fit.sides == () and fit.path == (0, -1.0)
     assert np.all(np.diff(deviances) > 0)
     assert abs(deviances[-1] - d) < 1e-2 * d
-    assert d < crit and taken is None
+    if name == "GeneralizedGamma":
+        assert d < crit and taken == d
+        assert offset[0] == -np.inf
+    else:
+        assert d < crit and taken is None
+        assert np.isnan(offset[0])
 
 
 def test_expo_weibull_limit_sides_run_along_the_valley():
