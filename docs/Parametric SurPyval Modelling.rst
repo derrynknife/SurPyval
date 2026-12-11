@@ -1956,6 +1956,11 @@ with its confidence band:
     plt.plot(t, Weibull.fit(x).sf(t), 'b:', label='Weibull')
     plt.legend(); plt.xlabel('Time'); plt.ylabel('S(t)')
 
+``cb`` bounds the survival through the linear predictor: Wald by default
+(the delta method), the profile likelihood ratio with ``method="lr"``, and
+the case bootstrap's percentile or BCa interval with ``method="bootstrap"``
+or ``"bca"`` (refitted on the fit's knots and scale).
+
 The spline follows the two-component shape the single Weibull misses. Because
 the spline is linear beyond its boundary knots, the model extrapolates with a
 Weibull-like tail rather than a wild cubic — which is what makes it safe to read

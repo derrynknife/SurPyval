@@ -38,6 +38,13 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("lr", "bootstrap", "bca"),
         "rmst_cb": ("lr", "bootstrap", "bca"),
     },
+    "ExcessHazard": {
+        "cb": ("bca",),
+        "param_cb": ("bca",),
+    },
+    "RoystonParmarModel": {
+        "cb": ("bca",),
+    },
     "EquivalenceModel": {
         "cb": ("wald", "bca"),
         "cb_at_usage": ("wald", "bca"),

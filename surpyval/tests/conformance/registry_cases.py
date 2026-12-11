@@ -5406,7 +5406,11 @@ def _nonparametric_bounds(case):
                     label=f"cb[{bound_type},{interp}]",
                 )
             )
-        for method in ("hall-wellner", "nair"):
+        # A Turnbull estimate of this case's interval- and left-censored
+        # rows refuses every band (#1682), so declares none.
+        for method in (
+            ("hall-wellner", "nair") if case.name != "Turnbull" else ()
+        ):
             out.append(
                 Bound(
                     "band",
@@ -5456,8 +5460,8 @@ def _nonparametric_bounds(case):
                     label=f"cb[{bound_type},{interp}]",
                 )
             )
-    # The band's default scale (#390).
-    for method in ("hall-wellner", "nair"):
+    # The band's default scale (#390); none for Turnbull (#1682).
+    for method in ("hall-wellner", "nair") if case.name != "Turnbull" else ():
         out.append(
             Bound(
                 "band",
@@ -5550,6 +5554,31 @@ def _nonparametric_bounds(case):
                 wald=False,
                 nan_ok=True,
                 label="median_cb[lr]",
+            )
+        )
+    if case.name == "KaplanMeier":
+        # The empirical likelihood of the (restricted) mean (#1649), the
+        # Kaplan-Meier's alone; the others refuse it, naming the Wald.
+        out.append(
+            Bound(
+                "mean_cb",
+                kind="summary",
+                sides=False,
+                query=((),),
+                kwargs={"method": "lr"},
+                wald=False,
+                label="mean_cb[lr]",
+            )
+        )
+        out.append(
+            Bound(
+                "rmst",
+                kind="summary",
+                sides=False,
+                query=((6.0,), (12.0,)),
+                kwargs={"method": "lr"},
+                wald=False,
+                label="rmst[lr]",
             )
         )
     return tuple(out)
@@ -6108,7 +6137,29 @@ def _bounds(case):
                 label="cb[wald]",
             ),
         ),
-        "RoystonParmarModel": (Bound("cb", on=_ON_SURVIVAL),),
+        # Wald, the profile likelihood ratio and the case bootstrap on the
+        # linear predictor (#1633); BCa is declared in
+        # registry_bound_methods.
+        "RoystonParmarModel": (
+            Bound("cb", on=_ON_SURVIVAL),
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={"method": "lr"},
+                wald=False,
+                rtol=1e-3,
+                slow=True,
+                label="cb[lr]",
+            ),
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={"method": "bootstrap", **_BOOT},
+                wald=False,
+                slow=True,
+                label="cb[bootstrap]",
+            ),
+        ),
         # Net survival's pointwise bounds on each scale; neither is cut at
         # 1 (net survival can exceed it), nor the "plain" one at 0, where
         # its bound on Hf, -log of it, is NaN (documented).
@@ -6125,7 +6176,39 @@ def _bounds(case):
         ),
         # The delta method on log H, and Wald bounds on each parameter
         # (a baseline rate's on the log scale).
-        "ExcessHazard": (Bound("cb", on=_ON_SURVIVAL), _PARAM_CB),
+        # Wald, the profile likelihood ratio and the case bootstrap
+        # (#1633); BCa is declared in registry_bound_methods.
+        "ExcessHazard": (
+            Bound("cb", on=_ON_SURVIVAL),
+            _PARAM_CB,
+            *(
+                bound
+                for how, extra in (
+                    ("lr", {"rtol": 1e-3}),
+                    ("bootstrap", {"kwargs": _BOOT}),
+                )
+                for bound in (
+                    Bound(
+                        "cb",
+                        on=_ON_SURVIVAL,
+                        kwargs={"method": how, **extra.get("kwargs", {})},
+                        rtol=extra.get("rtol", 1e-8),
+                        wald=False,
+                        slow=True,
+                        label=f"cb[{how}]",
+                    ),
+                    Bound(
+                        "param_cb",
+                        kind="param",
+                        kwargs={"method": how, **extra.get("kwargs", {})},
+                        rtol=extra.get("rtol", 1e-8),
+                        wald=False,
+                        slow=True,
+                        label=f"param_cb[{how}]",
+                    ),
+                )
+            ),
+        ),
         # Robust (clustered) Wald bounds on the dynamic prediction from
         # the landmark s, on each of its scales.
         "LandmarkCox": tuple(

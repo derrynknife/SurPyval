@@ -572,6 +572,10 @@ class ProportionalOddsModel(
     array([0.9351, 0.7938])
     """
 
+    #: The name a refusal of a bound gives this model: the fitter that
+    #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
+    _bound_label = "ProportionalOdds"
+
     # Covariate metadata populated by ``fit_from_df``.
     feature_names: list[str] | None = None
     #: Covariates of the wrong width are refused by name (#657).
