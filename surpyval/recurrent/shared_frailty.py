@@ -1582,6 +1582,22 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
                 held,
                 cov,
             )
+            if self.family == "inverse_gaussian":
+                # Its limit as theta grows (``StableHalfLimit``)
+                from surpyval.univariate.regression._likelihood_ratio import (
+                    StableHalfLimit,
+                )
+
+                stable = _Likelihood(
+                    lik.dist, lik.layout, lik.Z, "positive_stable"
+                )
+                region.dist = StableHalfLimit(
+                    _FloatLikelihood(stable),
+                    list(names),
+                    self._parameter_bounds(),
+                    held,
+                    len(self.dist.parameter_names),
+                )
             self._lr_region = region
         return profile_bounds(region, name, alpha_ci, bound)
 

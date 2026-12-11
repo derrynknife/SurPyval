@@ -645,44 +645,55 @@ def _noisy_beyond(smooth, w_noise):
     return deviance
 
 
-def test_walk_into_noise_on_a_converged_profile_is_the_edge():
+def test_walk_into_noise_on_a_converged_profile_stops_at_its_limit():
     # A Gamma offset's profile in log(alpha) tends to the Normal's
     # deviance, 0.854, as 1 / alpha; past alpha of about 1e8 the searches
     # could not solve it, and a crossing of 1.64 was found in the noise,
-    # wherever the platform put it (2e11, 7e11, 1.6e12 or infinity).
+    # wherever the platform put it (2e11, 7e11, 1.6e12 or infinity). The
+    # walk reads no levelling off (#1690): its crossings in the noise are
+    # not solved, and it returns the last point it walked below crit
+    # ("steps"), for the side search to decide at the edge; given the
+    # limit, it stops on reaching it, before the noise.
     deviance = _noisy_beyond(lambda w: 0.854 * (1 - np.exp(-w)), 9.0)
-    assert _walk(deviance, CRIT_80) == ("edge", 709.78)
+    status, w = _walk(deviance, CRIT_80)
+    assert status == "steps" and np.isfinite(w)
+    limited = search._lr_walk(
+        deviance, 0.0, 0.5, 1.0, CRIT_80, 709.78, limit=0.854
+    )
+    assert limited == ("limit", 709.78)
     # Below the limit, the crossing is in the smooth part and found
     status, w = _walk(deviance, 0.5)
     assert status == "root"
     assert deviance(w) == pytest.approx(0.5, abs=1e-8)
 
 
-def test_walk_into_noise_on_a_rising_profile_is_unresolved():
+def test_walk_into_noise_on_a_rising_profile_is_steps():
     # Still rising where the noise starts (as log(w), without a limit):
-    # neither a bound nor the edge can be told, and the walk says so.
+    # neither a bound nor the edge can be told from the walk, whose
+    # crossings in the noise are not solved: it returns the last point it
+    # walked below crit ("steps"; the side search decides at the edge,
+    # else the side is open, with a warning).
     deviance = _noisy_beyond(lambda w: 0.4 * np.log1p(w), 20.0)
     status, w = _walk(deviance, CRIT_95)
-    assert status == "unresolved"
-    assert np.isfinite(w)
+    assert status == "steps" and np.isfinite(w)
 
 
 def _walk_far(deviance, crit, end=np.finfo(float).max):
     return search._lr_walk(deviance, 0.0, 1.5, 1.0, crit, end, max_steps=60)
 
 
-def test_walk_reads_a_plateau_as_the_edge():
+def test_walk_on_a_plateau_goes_on_to_its_last_step():
     # A joint frailty model's alpha: the deviance rises to 2.96 and stays
-    # there to 1e-10 (noise of either sign), out to 1e10 and beyond. It
-    # levels off (its rise per step stops growing, and a line at the last
-    # rate stays below crit to the end): the bound is the edge.
+    # there to 1e-10 (noise of either sign), out to 1e10 and beyond. The
+    # walk reads no levelling off (#1690): it is still below crit after its
+    # last step ("steps"), and the side search decides at the edge.
     def deviance(w):
         return 2.962 * (1 - np.exp(-((w / 8.0) ** 2))) + 1e-10 * np.sin(w)
 
     for crit in (CRIT_95, CRIT_99):
         status, w = _walk_far(deviance, crit)
-        assert status == "edge"
-        assert w == np.finfo(float).max
+        assert status == "steps"
+        assert np.isfinite(w) and deviance(w) < crit
 
 
 def test_walk_goes_on_past_a_shoulder():
@@ -1242,7 +1253,9 @@ def test_a_generalised_family_offset_limit_is_the_normal_without_sides(name):
     # where it met a zero likelihood, the side read nan and the limit was
     # not taken, #1697.) The GeneralizedF's lower side is not found on
     # these data (nan; #1697 does not reach it), so its limit, 5.52, is
-    # not taken.
+    # not taken. Walked to its first crossing, which it does not reach
+    # before the Normal's deviance (#1690), it is -inf too, and the limit
+    # is taken.
     x = _normal_like(name)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -1263,12 +1276,8 @@ def test_a_generalised_family_offset_limit_is_the_normal_without_sides(name):
     assert fit.sides == () and fit.path == (0, -1.0)
     assert np.all(np.diff(deviances) > 0)
     assert abs(deviances[-1] - d) < 1e-2 * d
-    if name == "GeneralizedGamma":
-        assert d < crit and taken == d
-        assert offset[0] == -np.inf
-    else:
-        assert d < crit and taken is None
-        assert np.isnan(offset[0])
+    assert d < crit and taken == d
+    assert offset[0] == -np.inf
 
 
 def test_expo_weibull_limit_sides_run_along_the_valley():

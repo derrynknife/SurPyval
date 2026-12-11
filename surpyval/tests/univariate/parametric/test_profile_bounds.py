@@ -338,14 +338,409 @@ def test_a_side_levelling_off_to_a_limit_is_the_edge():
     # value: the deviance at that edge is the limit's, not the likelihood
     # evaluated at -1e308, which has lost its digits and reads round-off
     # as a crossing at -2.6e12. The offset's lower side is -inf, and with
-    # it mu's upper side is inf, with no warning.
+    # it mu's upper side is inf, with no warning. Mu's lower side runs the
+    # other way, towards the first failure, where the likelihood grows
+    # without bound along a path (Hill 1963): its profile rises above the
+    # fitted maximum on the way, and the side is -inf, with the warning
+    # that says so (the maintainer's ruling on #1690, 11 Dec 2026).
     model = fresh_conformance_fit("LogNormal[offset]")
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         got = model.param_cb("mu", alpha_ci=1e-10, method="lr")
+    messages = [str(w.message) for w in caught]
+    assert len(messages) == 1
+    assert "lower bound on 'mu'" in messages[0]
+    assert "rose above the fitted maximum" in messages[0]
+    assert "fixed={'gamma'" in messages[0]
+    # (the offset's upper side, the first failure, where its profile rises
+    # above the fitted maximum, says so too)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         offset = model.param_cb("gamma", alpha_ci=1e-10, method="lr")
+    messages = [str(w.message) for w in caught]
+    assert len(messages) == 1 and "upper bound on 'gamma'" in messages[0]
     assert got.tolist() == [-np.inf, np.inf]
     assert offset[0] == -np.inf
+
+
+@pytest.mark.parametrize("q_hat", [3e-16, 1e-10, 1e-5])
+@pytest.mark.parametrize("q_cross", [0.01, 0.1406, 2.0])
+@pytest.mark.parametrize("power", [0.5, 1.0, 2.0])
+@pytest.mark.parametrize("step", [1.0, 0.05])
+def test_a_walk_from_a_small_estimate_finds_its_crossing(
+    q_hat, q_cross, power, step
+):
+    # A deviance c (q^k - q_hat^k), rising from an estimate near the
+    # finite end of q's log coordinate: its first steps move it by less
+    # than the noise (1e-14 from 3e-16; 4e-7, 7e-7, 1.5e-6 from 1e-5 by
+    # steps of 0.05), which read as levelling off and gave the edge, inf.
+    # It crosses crit where q^k - q_hat^k = crit / c.
+    crit = critical_value(0.05, "two-sided")
+    c = crit / (q_cross**power - q_hat**power)
+
+    def deviance(w):
+        return c * (np.exp(power * w) - q_hat**power)
+
+    status, w = search._lr_walk(
+        deviance,
+        np.log(q_hat),
+        step,
+        1.0,
+        crit,
+        np.log(np.finfo(float).max),
+    )
+    assert status == "root"
+    assert np.exp(w) == pytest.approx(q_cross, rel=1e-6)
+
+
+def test_a_probability_walked_up_from_its_finite_end_finds_its_crossing():
+    # A probability of 1e-16 on its logit coordinate, walking up towards
+    # 1 (a finite edge): its first steps barely move it, and read as
+    # levelling off before (the edge, 1). The deviance crit q / 0.1406
+    # crosses at 0.1406.
+    from scipy.special import expit, logit
+
+    crit = critical_value(0.05, "two-sided")
+
+    def deviance(w):
+        return crit * expit(w) / 0.1406
+
+    status, w = search._lr_walk(deviance, logit(1e-16), 1.0, 1.0, crit, 36.04)
+    assert status == "root"
+    assert expit(w) == pytest.approx(0.1406, rel=1e-8)
+
+
+@pytest.mark.parametrize("dip", [1e-9, 1e-7, 4e-7])
+def test_a_profile_dipping_below_the_fit_finds_its_crossing(dip):
+    # The profile beats a fit stuck on its edge by a little, within the
+    # noise (its nuisance parameters re-optimised), then stays level for
+    # the walk's first steps: the dip is the fit's own shortfall, not the
+    # profile approaching a limit, and is no evidence of levelling off.
+    # The deviance -dip + c (q - q_hat) crosses crit at q_hat + (crit +
+    # dip) / c. (A dip beyond the noise is a profile above the fitted
+    # maximum, the searches' wall: the next test.)
+    crit = critical_value(0.05, "two-sided")
+    q_hat, c = 1e-16, crit / 0.1406
+
+    def deviance(w):
+        return -dip + c * (np.exp(w) - q_hat)
+
+    status, w = search._lr_walk(
+        deviance,
+        np.log(q_hat),
+        1.0,
+        1.0,
+        crit,
+        np.log(np.finfo(float).max),
+    )
+    assert status == "root"
+    assert np.exp(w) == pytest.approx(q_hat + (crit + dip) / c, rel=1e-8)
+
+
+def test_a_walk_level_to_the_bit_at_first_finds_its_crossing():
+    # A deviance exactly 0 for the walk's first steps (q below 2e-9),
+    # then rising: level readings that have not moved from the estimate's
+    # say nothing about the profile beyond: the walk goes on.
+    crit = critical_value(0.05, "two-sided")
+
+    def deviance(w):
+        return 0.0 if w < -20.0 else crit * np.exp(w) / 0.1406
+
+    status, w = search._lr_walk(
+        deviance,
+        np.log(3e-16),
+        1.0,
+        1.0,
+        crit,
+        np.log(np.finfo(float).max),
+    )
+    assert status == "root"
+    assert np.exp(w) == pytest.approx(0.1406, rel=1e-8)
+
+
+def _renewal_q_bounds(q_hat=None):
+    # #1687: a Kijima-II GeneralizedRenewal's q is 2.8e-16, on the finite
+    # end of its coordinate; with no Wald standard error the walk steps
+    # from there. The region is built with q at ``q_hat`` (the fit's own
+    # where None): the bound must not depend on q's last bits.
+    from surpyval.recurrent import GeneralizedRenewal
+    from surpyval.tests.conformance.registry_fixtures import recurrent_data
+
+    d = recurrent_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = GeneralizedRenewal.fit(d["x"], i=d["i"], c=d["c"], kijima="ii")
+    mle = np.asarray(model._mle, dtype=float).copy()
+    if q_hat is not None:
+        mle[0] = q_hat
+    region = LikelihoodRegion(
+        lambda p: float(model._neg_ll(np.asarray(p, dtype=float))),
+        mle,
+        list(model._parameter_names()),
+        model._parameter_bounds(),
+        set(),
+        None,
+    )
+    return profile_bounds(region, "q", 0.05, "two-sided")
+
+
+@pytest.mark.parametrize("q_hat", [0.0, 1e-16, 1e-12, 1e-9])
+def test_a_restoration_factor_on_its_edge_has_its_first_crossing(q_hat):
+    # #1687: at q = 0 exactly the estimate is on its edge (a held
+    # coordinate, whose unit is the distance at which the deviance rises
+    # by 1); its first step without a Wald standard error took 30 of them
+    # and stepped over the profile's hump (3.84 at 0.1406, 8.21 at 0.5,
+    # 2.25 at 100). At 1e-16 and 1e-9 the walk read its flat first steps
+    # as levelling off. Each gave [0, inf]; the first crossing is 0.1406.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = _renewal_q_bounds(q_hat)
+    np.testing.assert_allclose(got, [0.0, 0.14065382], rtol=1e-6)
+
+
+def _gamma_offset_upper():
+    # #1417: a Gamma offset model's offset levels off below crit towards
+    # its first failure, 7.411, where the likelihood is unbounded and the
+    # crossing beyond cannot be solved: the edge stands.
+    from surpyval.tests.univariate.parametric import (
+        test_likelihood_ratio_extra_parameters as extra,
+    )
+
+    model = extra._small_gamma_offset()
+    return model.param_cb("gamma", alpha_ci=0.2, method="lr")
+
+
+@pytest.mark.parametrize(
+    "bounds, expected",
+    [
+        # The profile deviance (solved apart) is 1.42 at 0.05, 3.84 at
+        # 0.1406, 8.21 at 0.5: the first 95% crossing, not inf
+        (_renewal_q_bounds, [0.0, 0.14065382]),
+        (_gamma_offset_upper, [-np.inf, 7.411]),
+    ],
+    ids=["renewal-q-1687", "gamma-offset-1417"],
+)
+def test_an_edge_estimate_walks_to_its_crossing_or_its_edge(bounds, expected):
+    # The walk does not read level steps as the profile's limit: the flat
+    # first steps from q at its finite end are walked through to the
+    # crossing, with no warning; and the Gamma offset's side, whose
+    # deviance stays below crit up to the first failure and rises above
+    # the fitted maximum there, where the likelihood is unbounded, is the
+    # edge, with the warning that says so (the maintainer's ruling on
+    # #1690, 11 Dec 2026).
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got = bounds()
+    messages = [str(w.message) for w in caught]
+    if bounds is _gamma_offset_upper:
+        assert len(messages) == 1
+        assert "upper bound on 'gamma'" in messages[0]
+        assert "rose above the fitted maximum" in messages[0]
+    else:
+        assert messages == []
+    np.testing.assert_allclose(got, expected, rtol=1e-6)
+
+
+@pytest.mark.parametrize("dip", [1e-6, 1e-4, 1e-2])
+def test_a_profile_above_the_fitted_maximum_is_the_edge(dip):
+    # A profile below the fit's own deviance by more than the noise has
+    # risen above the fitted maximum (the searches' wall, where they
+    # refuse a likelihood above it): it has not crossed, and no value
+    # beyond is excluded, so the side is the edge ("above"; the
+    # maintainer's ruling on #1690, 11 Dec 2026). A crossing before the
+    # wall is the first, and is the bound.
+    crit = critical_value(0.05, "two-sided")
+
+    def flat(w):
+        return 0.3 * w if w < 2.0 else -dip
+
+    status, w = search._lr_walk(flat, 0.0, 0.5, 1.0, crit, 700.0)
+    assert status == "above"
+
+    def hump(w):
+        return 2.0 * w if w < 3.0 else -dip
+
+    status, w = search._lr_walk(hump, 0.0, 0.5, 1.0, crit, 700.0)
+    assert status == "root"
+    assert w == pytest.approx(crit / 2.0, rel=1e-8)
+
+
+def test_a_walk_stops_where_the_profile_reaches_its_limit():
+    # A deviance tending to a limit of the family, 2.0, below crit, that
+    # the arithmetic loses beyond w = 30 (a rise there, read as a
+    # crossing): the walk stops at the edge once its last two points are
+    # within 1e-3 of the limit, before the noise. Without the limit it
+    # reads the noise as the bound.
+    crit = critical_value(0.05, "two-sided")
+
+    def deviance(w):
+        return 2.0 * (1.0 - np.exp(-w)) + max(0.0, w - 30.0)
+
+    status, _ = search._lr_walk(deviance, 0.0, 0.5, 1.0, crit, 700.0)
+    assert status == "root"
+    status, _ = search._lr_walk(
+        deviance, 0.0, 0.5, 1.0, crit, 700.0, limit=2.0
+    )
+    assert status == "limit"
+
+
+def test_a_crossing_before_the_limit_is_the_bound():
+    # A deviance rising above crit (to 4.6) and falling back to a limit of
+    # 2.0 below it: the first crossing is the bound (ruling (a) on #1739,
+    # the estimate's piece), not the edge the limit's deviance alone would
+    # give. An ExpoWeibull's beta, whose profile rises to 1.32 and falls to
+    # the power law's 0.2725, has its 80% one-sided upper bound at 6.173.
+    crit = critical_value(0.05, "two-sided")
+
+    def deviance(w):
+        return 2.0 * (1.0 - np.exp(-2.0 * w)) + 8.0 * w * np.exp(-w)
+
+    status, w = search._lr_walk(
+        deviance, 0.0, 0.05, 1.0, crit, 700.0, limit=2.0
+    )
+    assert status == "root"
+    assert deviance(w) == pytest.approx(crit, abs=1e-8)
+    assert w < 1.0
+
+
+def test_the_declared_limits_are_the_profiles_limits():
+    # #1690: each side's limit, fitted to the data, is where its profile
+    # levels (to 50 digits where the doubles lose it): the shifted
+    # Poisson a NegativeBinomial tends to as r grows (2.3450655), the
+    # Frechet law an ExpoWeibull tends to as mu grows (4.21656; the
+    # profile 4.10 at mu = 1e45), and the positive stable frailty of
+    # index 1/2 an inverse Gaussian frailty tends to as theta grows
+    # (12.4723368 and 10.0954178, the profiles' levels from theta = 1e8).
+    cases = [
+        ("NegativeBinomial", (0, 1.0), 2.3450655),
+        ("ExpoWeibull", (2, 1.0), 4.2165615),
+        ("WeibullFrailty[inverse_gaussian]", (4, 1.0), 12.4723368),
+        ("CrowAMSAA[frailty=inverse_gaussian]", (2, 1.0), 10.0954178),
+    ]
+    for name, side, expected in cases:
+        model = fresh_conformance_fit(name)
+        lr = getattr(model, "_lr_searches", None)
+        if lr is not None:
+            searches = lr()
+        elif callable(getattr(model, "_lr_region", None)):
+            searches = model._lr_region()
+        else:
+            model.param_cb(model.parameter_names[0], method="lr")
+            searches = model._lr_region
+        nll_hat = searches._lr_reference_nll()
+        got = searches._lr_side_limit(side[0], side[1], nll_hat)
+        assert got == pytest.approx(expected, abs=1e-6), name
+
+
+def test_the_negative_binomials_limit_is_the_poisson_on_x_less_1():
+    # #1690: the NegativeBinomial's limit as r grows, the shifted Poisson
+    # (private, its LimitFit only): each function the Poisson's at x - 1,
+    # its likelihood the Poisson's fitted to x - 1, and the profile's
+    # deviance as r grows tending to it.
+    from scipy.stats import poisson
+
+    from surpyval import Poisson
+    from surpyval.univariate.parametric.distributions.negative_binomial import (  # noqa: E501
+        _ShiftedPoisson,
+    )
+    from surpyval.utils.surpyval_data import SurpyvalData
+
+    x = np.arange(1.0, 15.0)
+    for mu in (0.3, 3.2, 40.0):
+        np.testing.assert_allclose(
+            _ShiftedPoisson.sf(x, mu), poisson.sf(x - 1.0, mu), atol=1e-15
+        )
+        np.testing.assert_allclose(
+            _ShiftedPoisson.df(x, mu), poisson.pmf(x - 1.0, mu), atol=1e-15
+        )
+    model = fresh_conformance_fit("NegativeBinomial")
+    d = model.surv_data
+    limit = _ShiftedPoisson._fit_from_surpyval_data(d)
+    shifted = Poisson._fit_from_surpyval_data(
+        SurpyvalData(d.x - 1.0, d.c, d.n, d.t - 1.0)
+    )
+    assert limit.params[0] == pytest.approx(shifted.params[0], rel=1e-9)
+    assert limit._neg_ll == pytest.approx(shifted._neg_ll, abs=1e-12)
+    searches = model._lr_searches()
+    nll_hat = searches._lr_reference_nll()
+    d_limit = 2.0 * (limit._neg_ll - nll_hat)
+    gaps = [
+        d_limit - 2.0 * (searches._profile_neg_ll(0, r) - nll_hat)
+        for r in (1e4, 1e6, 1e8)
+    ]
+    assert 0.0 < gaps[2] < gaps[1] < gaps[0] < 1e-2
+    assert gaps[2] < 1e-6
+
+
+@pytest.mark.parametrize(
+    "name, param, alpha_ci, bound, expected",
+    [
+        # The shifted Poisson's 2.345 is below 3.84: the edge, where the
+        # walk read noise as a crossing at 5.7e15 (p 1 less 5.6e-16)
+        ("NegativeBinomial", "r", 0.05, "two-sided", [0.97683846, np.inf]),
+        # The Frechet's 4.2166 is above 3.84: the profile's genuine
+        # crossing (to 40 digits); below 6.63, the edge
+        ("ExpoWeibull", "mu", 0.05, "two-sided", [0.0, 5.07351348e13]),
+        ("ExpoWeibull", "mu", 0.01, "two-sided", [0.0, np.inf]),
+        # The hump's crossing before the power law (0.2725)
+        ("ExpoWeibull", "beta", 0.2, "upper", [6.17299782]),
+        # The positive stable's 12.47 is below 41.82: the edge, where the
+        # walk read noise as a crossing at 5e149
+        (
+            "WeibullFrailty[inverse_gaussian]",
+            "theta",
+            1e-10,
+            "two-sided",
+            [0.0, np.inf],
+        ),
+        (
+            "CrowAMSAA[frailty=inverse_gaussian]",
+            "theta",
+            1e-10,
+            "two-sided",
+            [0.0, np.inf],
+        ),
+        # The local branch's first crossing, before the profile leaves for
+        # the corner at the first failure (alpha's 1.457, gamma's 7.211)
+        ("Gamma[offset]", "beta", 0.2, "lower", [0.19512417]),
+    ],
+)
+def test_a_side_running_to_a_limit_is_decided_by_it(
+    name, param, alpha_ci, bound, expected
+):
+    model = fresh_conformance_fit(name)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb(
+            param, alpha_ci=alpha_ci, bound=bound, method="lr"
+        )
+    np.testing.assert_allclose(got, expected, rtol=1e-6)
+
+
+def test_an_offset_gammas_beta_lower_bound_nests_across_levels():
+    # #1690: the offset Gamma's beta, whose profile leaves for the corner
+    # at the first failure (the likelihood unbounded there) once the level
+    # reaches it, and below that crosses on the estimate's branch (0.1951
+    # at 80%, D 0.6625, 0.7086, 0.7591 at beta 0.20, 0.1951, 0.19): its
+    # one-sided lower bounds nest, 0 where the corner is in the piece, up
+    # to the estimate at one half.
+    levels = [0.05, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5]
+    got = []
+    for alpha_ci in levels:
+        model = fresh_conformance_fit("Gamma[offset]")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            got.append(
+                model.param_cb(
+                    "beta", alpha_ci=alpha_ci, bound="lower", method="lr"
+                )[0]
+            )
+    assert np.all(np.diff(got) >= 0)
+    np.testing.assert_allclose(
+        got,
+        [0.0, 0.0, 0.19512417, 0.22621536, 0.25841186, 0.33277328, 0.43614026],
+        rtol=1e-6,
+    )
 
 
 def test_a_nuisance_held_on_its_edge_is_profiled_past_a_zero_likelihood(

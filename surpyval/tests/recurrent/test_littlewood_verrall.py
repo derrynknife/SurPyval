@@ -418,3 +418,73 @@ def test_one_sided_lr_at_one_half_is_the_estimate(fitted, name):
     for bound in ("lower", "upper"):
         got = fitted.param_cb(name, 0.5, bound, method="lr")
         assert got == pytest.approx(fitted.params[k], rel=1e-6)
+
+
+def test_beta_sides_against_the_limits_signs_run_to_it_held():
+    # psi must stay positive at the first gap and the last, so beta0 runs
+    # to -inf only with beta1 and alpha to +inf: exponential gaps with
+    # means m0 + m1 i, m0 = beta0 / alpha held to 0 or below. Where the
+    # limit's own fit has m0 > 0, its best there is on m0 = 0, means
+    # m1 i, whose scale is the exposure over the failures; for beta1
+    # against m1 > 0, constant means. Dev's walk read the beta0 profile
+    # level at that deviance as the edge, and a side search without the
+    # limit read the arithmetic giving way (alpha near 1e36) as a
+    # crossing at -1e23.
+    gaps = np.array(
+        [2, 1, 9, 3, 1, 4, 22, 2, 6, 3, 38, 5, 2, 11, 7, 61, 4, 9, 3, 15]
+        + [88, 6, 13, 40],
+        dtype=float,
+    )
+    since = 400.0 - gaps.sum()
+    x = np.append(np.cumsum(gaps), 400.0)
+    c = np.zeros(x.size, int)
+    c[-1] = 1
+    model = LittlewoodVerrall.fit(x, c)
+    _, first, last = model._data.limit_fit()
+    m0, m1 = model._data.betas(first, last)
+    assert m0 > 0 and m1 > 0
+    n = gaps.size
+    i = np.arange(1.0, n + 2.0)
+    held = {}
+    for k, w in ((1, i), (2, np.ones(n + 1))):
+        scale = (np.sum(gaps / w[:-1]) + since / w[-1]) / n
+        mean = scale * w
+        ll = np.sum(-np.log(mean[:-1]) - gaps / mean[:-1]) - since / mean[-1]
+        held[k] = 2 * (model.log_likelihood - ll)
+    assert held[1] == pytest.approx(0.2942069, abs=1e-6)
+    assert held[2] == pytest.approx(13.94355, abs=1e-4)
+
+    # The profile far along beta0's lower side is on that limit: alpha
+    # and beta1 = -beta0 (1 + r) free, a search of the test's own (on the
+    # likelihood written to keep its digits as alpha grows, which
+    # test_likelihood_is_the_sum_of_pareto_densities checks; the sum
+    # written out loses them at alpha near 1e16)
+    data = model._data
+
+    def neg(u, beta0):
+        alpha, beta1 = np.exp(u[0]), -beta0 * (1 + np.exp(u[1]))
+        v = -data.log_likelihood(alpha, *data.ends(beta0, beta1))
+        return v if np.isfinite(v) else 1e300
+
+    best = min(
+        minimize(
+            neg,
+            [np.log(1e4) + a, r],
+            args=(-1e4,),
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 6000},
+        ).fun
+        for a in (-2.0, 0.0, 2.0)
+        for r in (-8.0, -4.0, 0.0)
+    )
+    far = 2 * (model.log_likelihood + best)
+    assert far == pytest.approx(held[1], abs=1e-5)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # below crit at every level: the edge, without a warning
+        assert model.param_cb("beta0", 0.01, "lower", "lr") == -np.inf
+        # 13.94 is below 1e-10's 41.82, above 0.01's 6.63: the edge, and
+        # a crossing short of the limit
+        assert model.param_cb("beta1", 1e-10, "lower", "lr") == -np.inf
+        assert np.isfinite(model.param_cb("beta1", 0.01, "lower", "lr"))

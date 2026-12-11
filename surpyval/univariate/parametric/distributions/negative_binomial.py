@@ -34,6 +34,7 @@ from surpyval.utils.warnings import ignoring_warnings
 
 from ._discrete_tails import refine_quantile
 from .gamma import _hazard_over_rate
+from .poisson import Poisson, Poisson_
 
 
 class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
@@ -163,6 +164,34 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
             "use Poisson on x - 1",
         )
         return True
+
+    def _lr_limit_fits(self, model: Any) -> list:
+        """The likelihood-ratio searches' limit of the family
+        (``LimitFit``): as ``r`` grows with the mean ``r (1 - p) / p``
+        held, ``T - 1`` tends to a Poisson (``_warn_if_at_limit``), the
+        shifted Poisson fitted to ``model``'s data (``_ShiftedPoisson``):
+        ``r``'s upper side leads to it, and ``p``'s upper side runs to it.
+        Far along that side the arithmetic cannot follow the profile
+        (``p`` within a double's spacing of 1), and the walk read noise as
+        a crossing (#1687); the walk stops on reaching the limit, and a
+        band takes the limit's own bound where it is more extreme
+        (``_lr_widen``): a df(5) upper bound, the limit's value, which the
+        members approach only as ``r`` grows. None for an offset,
+        limited-failure, zero-inflated or hazard-ratio model."""
+        from surpyval._likelihood_ratio.search import LimitFit
+
+        if model.offset or model.lfp or model.zi or model.hr != 1:
+            return []
+        try:
+            with ignoring_warnings():
+                limit = _ShiftedPoisson._fit_from_surpyval_data(
+                    model.surv_data
+                )
+        except (ValueError, ArithmeticError):
+            return []
+        if not np.isfinite(float(limit._neg_ll)):
+            return []
+        return [LimitFit(limit, (0, 1.0), ((1, 1.0),))]
 
     def sf(self, x: Numeric, r: Boxable, p: Boxable) -> Boxable:
         r"""Survival function :math:`R(k) = I_{1-p}(k, r)`."""
@@ -436,3 +465,76 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
 _HUGE_K = 1e150
 
 NegativeBinomial = NegativeBinomial_("NegativeBinomial")
+
+
+class _ShiftedPoisson_(Poisson_):
+    """``T = 1 + Y`` with ``Y`` Poisson with mean ``mu``: the
+    NegativeBinomial's limit as ``r`` grows with its mean held, on the
+    NegativeBinomial's own support, ``{1, 2, ...}`` (its ``LimitFit``,
+    ``NegativeBinomial_._lr_limit_fits``). Private: the Poisson cannot be
+    offset, and this is no model of the package's. Each function is the
+    Poisson's at ``x - 1``, taken from the Poisson itself (its functions
+    call one another, so they are not overridden one by one)."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(name)
+        # (as the NegativeBinomial's: the first mass point is 1)
+        self.support = (0.0, np.inf)
+
+    def _parameter_initialiser(
+        self, data: SurpyvalData, offset: bool = False
+    ) -> npt.NDArray:
+        x = data.x
+        finite = x[np.isfinite(x)]
+        mu = finite.mean() - 1.0 if finite.size else 1.0
+        return np.array([max(float(mu), 1e-3)])
+
+    def sf(self, x: Numeric, mu: Boxable) -> Boxable:
+        return Poisson.sf(x - 1.0, mu)
+
+    def ff(self, x: Numeric, mu: Boxable) -> Boxable:
+        return Poisson.ff(x - 1.0, mu)
+
+    def df(self, x: Numeric, mu: Boxable) -> Boxable:
+        return Poisson.df(x - 1.0, mu)
+
+    def hf(self, x: Numeric, mu: Boxable) -> Boxable:
+        return Poisson.hf(x - 1.0, mu)
+
+    def Hf(self, x: Numeric, mu: Boxable) -> Boxable:
+        return Poisson.Hf(x - 1.0, mu)
+
+    def log_df(self, x: Numeric, mu: Boxable) -> Boxable:
+        return Poisson.log_df(x - 1.0, mu)
+
+    def log_sf(self, x: Numeric, mu: Boxable) -> Boxable:
+        return Poisson.log_sf(x - 1.0, mu)
+
+    def log_ff(self, x: Numeric, mu: Boxable) -> Boxable:
+        return Poisson.log_ff(x - 1.0, mu)
+
+    def qf(self, u: Numeric, mu: Boxable) -> Boxable:
+        return Poisson.qf(u, mu) + 1.0
+
+    def mean(self, mu: Boxable) -> Boxable:
+        return mu + 1.0
+
+    def moment(self, m: int, mu: Boxable) -> Boxable:
+        return float(
+            sum(
+                comb(m, j) * (Poisson.moment(j, mu) if j else 1.0)
+                for j in range(m + 1)
+            )
+        )
+
+    def random(  # type: ignore[override]
+        self,
+        size: int | tuple[int, ...],
+        mu: Boxable,
+        *,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        return Poisson.random(size, mu, random_state=random_state) + 1.0
+
+
+_ShiftedPoisson = _ShiftedPoisson_("_ShiftedPoisson")

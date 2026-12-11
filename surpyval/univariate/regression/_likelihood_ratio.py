@@ -332,6 +332,86 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         return out
 
 
+class StableHalfLimit:
+    """The limit of an inverse Gaussian frailty's likelihood as its
+    variance ``theta`` grows, for the likelihood-ratio searches
+    (``_lr_limit_nlls``, set as a region's family, ``dist``).
+
+    The inverse Gaussian frailty's Laplace transform is ``exp((1 - sqrt(1
+    + 2 theta s)) / theta)``; with the cumulative hazard scaled by
+    ``theta`` as ``theta`` grows (the baseline's scale following), it
+    tends to ``exp(-sqrt(2 s'))``, a positive stable frailty of index
+    1/2 (Hougaard 2000, section 7.4): ``theta = 1/2`` in the positive
+    stable family's terms (index ``1 - theta``). The limit's negative
+    log-likelihood is that model's, ``stable_neg_ll`` (on the same
+    parameters, in the same order), maximised over the other parameters
+    with its ``theta`` at 1/2, from the fit; it is given under
+    ``theta``'s upper side, which runs to it. Far along that side the
+    profile is level to the limit (a shared-frailty Weibull's at
+    12.472337 from ``theta`` = 1e8) and the arithmetic loses it, and the
+    walk read noise as a crossing at 5e149 (#1687)."""
+
+    def __init__(
+        self,
+        stable_neg_ll: Callable[[npt.NDArray], float],
+        names: list[str],
+        bounds: list[tuple[Any, Any]],
+        held: set[int],
+        theta_idx: int,
+    ) -> None:
+        self.stable_neg_ll = stable_neg_ll
+        self.names = list(names)
+        self.bounds = list(bounds)
+        self.held = set(held)
+        self.theta_idx = theta_idx
+
+    def _lr_limit_nlls(
+        self, neg_ll: Any, params: Any, data: Any = None
+    ) -> dict:
+        j = self.theta_idx
+        start = np.array(params, dtype=float)
+        start[j] = 0.5
+        bounds = list(self.bounds)
+        bounds[j] = (0, 1)
+        stable = LikelihoodRegion(
+            self.stable_neg_ll, start, self.names, bounds, self.held, None
+        )
+        from scipy.optimize import minimize
+
+        from surpyval._likelihood_ratio.search import _LRPath
+
+        coords, _ = stable._lr_coords()
+        free = [i for i in range(start.size) if i != j and i not in self.held]
+
+        def at(u: npt.NDArray) -> float:
+            theta = start.copy()
+            theta[free] = [coords[i].from_u(v) for i, v in zip(free, u)]
+            nll = float(self.stable_neg_ll(theta))
+            return nll if np.isfinite(nll) else np.inf
+
+        # The profile's search, then Nelder-Mead from its answer until it
+        # no longer improves: the limit decides a side where the walk is
+        # within 1e-3 of its deviance (``_lr_walk``), which the gradient
+        # search alone stopped short of by 0.8 (a shared-frailty Weibull)
+        path = _LRPath()
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            nll = float(stable._profile_neg_ll(j, 0.5, path=path))
+            if not path.u:
+                return {}
+            u = np.asarray(path.u[-1], dtype=float)
+            for _ in range(20):
+                res = minimize(
+                    at,
+                    u,
+                    method="Nelder-Mead",
+                    options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 20000},
+                )
+                if not res.fun < nll - 1e-12:
+                    break
+                nll, u = float(res.fun), np.asarray(res.x)
+        return {(j, 1.0): nll} if np.isfinite(nll) else {}
+
+
 class RegressionProblem(RegionProblem):
     """The likelihood a ``RegressionLikelihoodRatio``'s searches move
     over: a ``RegionProblem``, with an additive hazards model's support."""

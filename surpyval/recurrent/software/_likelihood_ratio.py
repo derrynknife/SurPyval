@@ -36,7 +36,9 @@ class _Limits:
     def __init__(self, nlls: dict[tuple[int, float], float]) -> None:
         self.nlls = nlls
 
-    def _lr_limit_nlls(self, neg_ll: Any, params: Any) -> dict:
+    def _lr_limit_nlls(
+        self, neg_ll: Any, params: Any, data: Any = None
+    ) -> dict:
         return dict(self.nlls)
 
 
@@ -63,7 +65,15 @@ def littlewood_verrall_region(model: Any) -> LikelihoodRegion:
     the rates), and ``beta0 = alpha m0``, ``beta1 = alpha m1`` run to
     infinity with the signs of ``m0`` and ``m1``: those sides, and
     ``alpha``'s upper side, run to that limit, fitted to the data
-    (``_Gaps.limit_fit``)."""
+    (``_Gaps.limit_fit``). The other sides of ``beta0`` and ``beta1``
+    run to it too, with ``m0`` or ``m1`` held to the other sign
+    (``_Gaps.limit_fit_held``): ``psi`` must stay positive at the first
+    gap and the last, so a ``beta0`` running to minus infinity takes
+    ``beta1`` and ``alpha`` to infinity with it (a finite ``alpha``
+    there gives the gaps after the first no density). Dev's walk read
+    a ``beta0`` profile level at 0.2942, that limit's deviance, as the
+    edge; without a limit there the side search read the arithmetic
+    giving way at ``alpha`` near 1e36 as a crossing at -1e23."""
     data = model._data
 
     def neg_ll(theta: np.ndarray) -> float:
@@ -95,5 +105,7 @@ def littlewood_verrall_region(model: Any) -> LikelihoodRegion:
     for idx, m in ((1, m0), (2, m1)):
         if m != 0:
             nlls[(idx, float(np.sign(m)))] = -ll
+            # Against its sign, the coefficient held there
+            nlls[(idx, -float(np.sign(m)))] = -data.limit_fit_held(idx)
     region.dist = _Limits(nlls)
     return region

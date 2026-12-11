@@ -404,7 +404,9 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             "Q_sides": sides,
         }
 
-    def _lr_limit_nlls(self, neg_ll: Any, params: Any) -> dict:
+    def _lr_limit_nlls(
+        self, neg_ll: Any, params: Any, data: Any = None
+    ) -> dict:
         r"""The family's limit as P runs to infinity, for the
         likelihood-ratio searches (``_lr_family_limits``): the best
         member of it, as a negative log-likelihood (``neg_ll`` of the
@@ -427,17 +429,45 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         :math:`a \ge b`) for Q's upper (lower) side, which, where the
         best limit has the other sign, is the symmetric one, ``a = b``.
         """
+        limits = self._gg_limit(neg_ll, params, data)
         found = self._ridge_limits(neg_ll, params)
         if found is None:
-            return {}
+            return limits
         full = found["best"][0]
         q_up, q_down = found["Q_sides"]
         return {
+            **limits,
             (1, -1.0): full,
             (3, 1.0): full,
             (2, 1.0): q_up,
             (2, -1.0): q_down,
         }
+
+    def _gg_limit(self, neg_ll: Any, params: Any, data: Any) -> dict:
+        """The family's limit as P falls to 0, the generalised gamma with
+        the same mu, sigma and Q (``_warn_if_at_limit``), fitted to
+        ``data``, under P's lower side, which runs to it: where the fit
+        is at that edge the profile is level to it down to 0, and the walk
+        read noise as a crossing at 7e-155 (#1690). None where the
+        searches' likelihood is not the distribution's own
+        (``plain_likelihood``)."""
+        from surpyval.univariate.parametric import GeneralizedGamma
+
+        from ._limits import plain_likelihood
+
+        if onp.size(params) != 4 or not plain_likelihood(
+            self, neg_ll, params, data
+        ):
+            return {}
+        try:
+            with ignoring_warnings(), onp.errstate(all="ignore"):
+                limit = GeneralizedGamma._fit_from_surpyval_data(
+                    data, how="MLE"
+                )
+        except (ValueError, RuntimeError, ArithmeticError):
+            return {}
+        nll = float(getattr(limit, "_neg_ll", onp.nan))
+        return {(3, -1.0): nll} if onp.isfinite(nll) else {}
 
     #: Above this P a fit is on the ridge to the limit as P runs to
     #: infinity (``_lr_limit_nlls``), where, as at the generalised gamma

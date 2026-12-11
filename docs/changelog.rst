@@ -969,6 +969,28 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A likelihood-ratio interval on a parameter is its profile's first
+  crossing on each side, and the profile walk no longer reads level steps
+  as the profile levelling off to the edge: a Kijima-II renewal's ``q``
+  at 0 has the 95% upper bound 0.1406, not ``inf``, whether ``q`` is 0
+  exactly (its first step from the edge is now one unit of its edge
+  scale) or a few doubles above it (#1687). Where a side runs to a limit
+  of the family, the walk stops on reaching it, and the side is the edge
+  where the limit's deviance is below the critical value; a crossing
+  before it is the bound. Declared: the NegativeBinomial's shifted
+  Poisson as ``r`` grows; the ExpoWeibull's Frechet law as ``mu`` grows;
+  an inverse Gaussian frailty's positive stable frailty of index 1/2 as
+  its variance grows (``FrailtyModel`` and the shared-frailty processes);
+  the Littlewood-Verrall model's exponential gaps on ``beta0``'s and
+  ``beta1``'s other sides too, whose 99.99999999% lower bound on
+  ``beta1`` is now ``-inf`` where it was ``nan``. The GeneralizedF's limit is decided after the walk too. Sides that read
+  noise far along the valley to a limit as a crossing are the edge
+  (#1690).
+- A likelihood-ratio side whose profile rises above the fitted maximum
+  (an offset model's, running to the first failure, where the likelihood
+  is unbounded) is the edge of the parameter's space, with a warning that
+  says so and names ``fixed={'gamma': value}``; it was ``nan``, or noise
+  read as a crossing (#1690).
 - A renewal model's likelihood (``GeneralizedRenewal``, ``ARA``) is nan
   where a virtual age passes the largest double (a Kijima-II ``q`` of
   ``exp(150)`` does in five failures), as its gradient already was. It

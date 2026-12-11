@@ -188,10 +188,11 @@ class LikelihoodRatioSearches:
 
     def _lr_family_limits(self) -> dict:
         """The distribution's limits at the edges of its parameters'
-        space (``dist._lr_limit_nlls``), by the side of a parameter's
-        interval that runs to each, ``{(idx, direction): nll}``, kept;
-        empty for a family without them or with a parameter held fixed
-        at fit time (which the limit cannot follow)."""
+        space (``dist._lr_limit_nlls``, given the likelihood, the fit and
+        the data), by the side of a parameter's interval that runs to
+        each, ``{(idx, direction): nll}``, kept; empty for a family
+        without them or with a parameter held fixed at fit time (which
+        the limit cannot follow)."""
         find = self._lr_problem().limit_nlls()
         if find is None:
             return {}
@@ -204,7 +205,9 @@ class LikelihoodRatioSearches:
             limits: dict = {}
             if not self._user_fixed_idx():
                 with np.errstate(all="ignore"):
-                    limits = dict(find(self._lr_raw_neg_ll, self.params))
+                    limits = dict(
+                        find(self._lr_raw_neg_ll, self.params, self.surv_data)
+                    )
             kept = (key, limits)
             self.__dict__["_lr_limits_kept"] = kept
         return kept[1]
@@ -921,6 +924,28 @@ class LikelihoodRatioSearches:
         the bound could not be found."""
         side = "upper" if direction > 0 else "lower"
         key = self._lr_key(idx, crit, direction)
+        rose = self.__dict__.get("_lr_above", {}).get(key)
+        if rose is not None:
+            offset = getattr(self, "_gamma_idx", None) is not None
+            warnings.warn(
+                f"The likelihood-ratio {side} bound on '{name}' is the edge "
+                f"of its space, {value}: on that side its profile rose "
+                f"above the fitted maximum (at {name} = {rose:.6g}), so no "
+                "value out to the edge is excluded. "
+                + (
+                    "The likelihood is unbounded as the offset approaches "
+                    "the first failure (Smith 1985; a LogNormal's along a "
+                    "path, Hill 1963), and the profile ran there; fix the "
+                    "offset with fixed={'gamma': value} for a bound from "
+                    "a maximum."
+                    if offset
+                    else "The fit is not the maximum of the likelihood; "
+                    "refit from another start (init=...)."
+                ),
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+            return
         opened = self.__dict__.get("_lr_open", {}).get(key)
         if opened is not None and not np.isnan(value):
             where, reached = opened
@@ -1013,10 +1038,24 @@ class LikelihoodRatioSearches:
         coord = coords[idx]
         w_hat = float(np.clip(coord.to_u(theta_hat), *coord.ends))
         # The first step: the Wald standard error in the search
-        # coordinate (``_lr_wald_sd_u``); half the estimate's size there
-        # without one (1 for an estimate of 0).
+        # coordinate (``_lr_wald_sd_u``); without one, 1 on an edge
+        # coordinate, whose unit is the distance from the edge at which
+        # the deviance rises by 1 (``_LRCoord``), else half the
+        # estimate's size there (1 for an estimate of 0). An estimate of
+        # 0 on its edge took 1 of the parameter's own units, 30 of the
+        # edge coordinate's for a restoration factor ``q`` (scale 0.033),
+        # and stepped over the profile's first crossing at 0.1406 (#1687)
         sd = self._lr_wald_sd_u(coords, [idx], self.params)
+        adjust = self._lr_problem().search_sd()
+        if sd is not None and adjust is not None:
+            # The family's own scale where its Wald standard error is none
+            # (``_wald_sd``): the GeneralizedF's log P at its generalised
+            # gamma edge, in the thousands there, sent the walk's first
+            # step to the end of the coordinate
+            sd = adjust(np.asarray(self.params, dtype=float), [idx], sd)
         step = np.nan if sd is None else float(sd[0])
+        if not (np.isfinite(step) and step > 0) and coord.held:
+            step = 1.0
         if not (np.isfinite(step) and step > 0):
             se = 0.5 * abs(theta_hat) if theta_hat != 0 else 1.0
             slope = coord.slope(theta_hat)
@@ -1088,23 +1127,37 @@ class LikelihoodRatioSearches:
             cache[key] = np.nan
             self.__dict__.setdefault("_lr_points", {})[key] = []
             return np.nan
-        if self._lr_limit_inside(idx, _LR_RESOLVED, direction, nll_hat):
-            # The likelihood's supremum is a limit of the family at the
-            # edge this side runs to (the fit has stopped short of it):
-            # the side is that edge, and the walk is not run, as far out
-            # along the valley to it the searches read noise as a crossing
-            # (a GeneralizedF P upper bound of 1.1e15 for infinity).
-            status, w = "edge", np.nan
-        else:
-            status, w = _lr_walk(
-                deviance,
-                w_hat,
-                step,
-                direction,
-                crit,
-                end=w_end,
-                stop=limits[idx][1] if direction > 0 else limits[idx][0],
-                d_hat=d_hat,
+        # The walk first: a crossing it finds is the bound, and a limit of
+        # the family the side runs to decides only a side it does not
+        # cross (``_lr_walk``'s *Limit*; the maintainer, 11 Dec 2026). (A
+        # GeneralizedF whose supremum is its limit as P grows was decided
+        # at the limit before the walk, which read noise far along the
+        # valley to it as a crossing, 1.1e15 for infinity: the walk now
+        # stops on reaching the limit.)
+        status, w = _lr_walk(
+            deviance,
+            w_hat,
+            step,
+            direction,
+            crit,
+            end=w_end,
+            stop=limits[idx][1] if direction > 0 else limits[idx][0],
+            d_hat=d_hat,
+            limit=self._lr_side_limit(idx, direction, nll_hat),
+        )
+        side = (idx, float(np.sign(direction)))
+        if status == "limit" and any(
+            side == fit.path or side in fit.sides
+            for fit in self._lr_limit_fits()
+        ):
+            # A limit fitted as a model is a candidate of the band's own
+            # (``_lr_widen``): its searches start from the walk's points
+            # short of it only (``_lr_keep_points``, ``_lr_find_region``).
+            # A limit known by its likelihood alone (a NegativeBinomial's
+            # shifted Poisson, which is no model of the package's) is
+            # approached by the members, from the walk's points on it.
+            self.__dict__.setdefault("_lr_on_limit", {})[key] = (
+                self._lr_side_limit(idx, direction, nll_hat)
             )
         if self._lr_limit_side(idx, crit, direction):
             # The side runs to a limit of the family that is in the
@@ -1114,6 +1167,16 @@ class LikelihoodRatioSearches:
             value = float(coord.edge(direction))
         elif status in ("root", "stop"):
             value = coord.from_u(w)
+        elif status == "limit":
+            # The walk reached the side's limit, below crit (``_lr_walk``)
+            value = float(coord.edge(direction))
+        elif status == "above":
+            # The profile rose above the fitted maximum (``_lr_walk``): the
+            # edge, with a warning (``_lr_side_warnings``)
+            value = float(coord.edge(direction))
+            self.__dict__.setdefault("_lr_above", {})[key] = float(
+                coord.from_u(w)
+            )
         elif status == "edge":
             # Reached the end of the coordinate below crit, or levelled
             # off below it on the way: the edge. A finite deviance at the
@@ -1140,7 +1203,7 @@ class LikelihoodRatioSearches:
                 False,
                 self._lr_edge_limit(idx, direction, nll_hat),
             )
-        elif self._lr_limit_inside(idx, crit, direction, nll_hat):
+        elif self._lr_limit_below(idx, crit, direction, nll_hat):
             # The walk lost the profile along the valley to a limit of the
             # family at the edge of this parameter's space, and that limit
             # is inside the region: no value out to the edge is excluded.
@@ -1169,7 +1232,15 @@ class LikelihoodRatioSearches:
                     coord.from_u(w)
                 )
         cache[key] = value
-        self._lr_keep_points(idx, key, coord, path, crit, nll_hat)
+        self._lr_keep_points(
+            idx,
+            key,
+            coord,
+            path,
+            crit,
+            nll_hat,
+            self.__dict__.get("_lr_on_limit", {}).get(key),
+        )
         return value
 
     @staticmethod
@@ -1249,6 +1320,38 @@ class LikelihoodRatioSearches:
         nll = self._lr_family_limits().get((idx, float(np.sign(direction))))
         return None if nll is None else float(2.0 * (nll - nll_hat))
 
+    def _lr_side_limit(
+        self, idx: int, direction: Any, nll_hat: float
+    ) -> float | None:
+        """The deviance from ``nll_hat`` of the limit of the family that
+        side ``direction`` of parameter ``idx``'s interval runs to, known
+        as a likelihood (``_lr_family_limits``) or fitted to the data
+        (``_lr_limit_fits``, the side its path or one of its sides);
+        the least where there are several, ``None`` where there is none.
+        The walk stops at the edge where it reaches it (``_lr_walk``)."""
+        side = (idx, float(np.sign(direction)))
+        found = []
+        d = self._lr_edge_limit(idx, direction, nll_hat)
+        if d is not None:
+            found.append(d)
+        for fit in self._lr_limit_fits():
+            if side == fit.path or side in fit.sides:
+                theirs = fit.model._lr_searches()._lr_reference_nll()
+                found.append(float(2.0 * (theirs - nll_hat)))
+        found = [d for d in found if onp.isfinite(d)]
+        return min(found) if found else None
+
+    def _lr_limit_below(
+        self, idx: int, crit: float, direction: Any, nll_hat: float
+    ) -> bool:
+        """Whether the limit of the family that side ``direction`` of
+        parameter ``idx``'s interval runs to (``_lr_side_limit``) has a
+        deviance from ``nll_hat`` below ``crit``: where the walk did not
+        cross, the family's members near it are inside the region, and
+        the side is the edge."""
+        d = self._lr_side_limit(idx, direction, nll_hat)
+        return d is not None and bool(d < crit)
+
     def _lr_limit_inside(
         self, idx: int, crit: float, direction: Any, nll_hat: float
     ) -> bool:
@@ -1273,10 +1376,18 @@ class LikelihoodRatioSearches:
         path: _LRPath,
         crit: float,
         nll_hat: float,
+        on_limit: float | None = None,
     ) -> None:
         """Keep the points the walk on parameter ``idx`` solved inside the
         region (``path``, under the side's ``key``), for the band's
-        searches to start from (see ``_cb_lr``)."""
+        searches to start from (see ``_cb_lr``). On a side whose walk
+        stopped on reaching its limit (``on_limit``, the limit's
+        deviance), the points on the limit are not kept: the limit is a
+        candidate of its own (``LimitFit``, ``_lr_widen``), and a band's
+        search started that far along the valley to it went on to where
+        the parameters lose the times' digits (an offset LogNormal's
+        sf(18) read 0.5 at an offset of -e^42, against 0.7745 at the
+        Normal)."""
         coords, _ = self._lr_coords()
         user_fixed = self._user_fixed_idx()
         free = [
@@ -1286,7 +1397,10 @@ class LikelihoodRatioSearches:
         ]
         points = []
         for w_i, u_i, f_i in zip(path.w, path.u, path.f):
-            if 2.0 * (f_i - nll_hat) <= crit:
+            d_i = 2.0 * (f_i - nll_hat)
+            if on_limit is not None and abs(d_i - on_limit) <= _LR_RESOLVED:
+                continue
+            if d_i <= crit:
                 theta = np.array(self.params, dtype=float)
                 theta[idx] = coord.from_u(w_i)
                 theta[free] = [coords[j].from_u(v) for j, v in zip(free, u_i)]
@@ -1891,7 +2005,12 @@ class LikelihoodRatioSearches:
             for k, j in enumerate(free):
                 for s, d in enumerate((-1.0, 1.0)):
                     edge = coords[j].to_u(self._lr_param_side(j, crit, d))
-                    if not np.isfinite(edge):
+                    reached = self._lr_key(j, crit, d) in self.__dict__.get(
+                        "_lr_on_limit", {}
+                    )
+                    # (not along a side whose walk reached its limit: the
+                    # limit is a candidate of its own, ``_lr_keep_points``)
+                    if not np.isfinite(edge) and not reached:
                         seeds[2 * k + s] += self._lr_walk_on(
                             free, k, d, crit, seeds[2 * k + s]
                         )

@@ -533,6 +533,50 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         limit.fitting_info = {**limit.fitting_info, "fixed_idx": [1, 2]}
         return [LimitFit(limit, (1, 1.0), ((2, -1.0),))]
 
+    def _lr_limit_nlls(
+        self, neg_ll: Any, params: Any, data: Any = None
+    ) -> dict:
+        """The family's other limit, for the likelihood-ratio searches
+        (``_lr_family_limits``): as ``mu`` grows, with ``beta`` and
+        ``alpha`` falling, ``F`` tends to a largest extreme value law of
+        ``log(x)``, a Frechet distribution (``_runaway_advice``), fitted
+        to the logs of the times (``GumbelLEV``), its negative
+        log-likelihood on the times under ``mu``'s upper side and
+        ``alpha``'s and ``beta``'s lower ones, which run to it. The
+        profile tends to it only as the log of ``mu`` (on the registry's
+        data, 3.85 at ``mu`` = 1e14 and 4.10 at 1e45 against the
+        Frechet's 4.2166, to 50 digits), and in doubles the walk read
+        noise as a crossing far out (#1687): where the limit's deviance
+        is below the critical value, the side is the edge. (The power
+        law is fitted as a model, ``_lr_limit_fits``.) None for an
+        offset, limited-failure, zero-inflated or hazard-ratio model,
+        whose likelihood is not the plain one."""
+        from surpyval.utils.no_maximum import quiet_maximum_warnings
+        from surpyval.utils.warnings import ignoring_warnings
+
+        from ._limits import exact_log_jacobian, mapped, plain_likelihood
+
+        if onp.size(params) != 3 or not plain_likelihood(
+            self, neg_ll, params, data
+        ):
+            return {}
+
+        def log(v: Any) -> Any:
+            return onp.log(onp.maximum(v, 0.0))
+
+        try:
+            logs = mapped(data, log, increasing=True)
+            with ignoring_warnings(), quiet_maximum_warnings():
+                limit = para.GumbelLEV._fit_from_surpyval_data(logs)
+        except (ValueError, ArithmeticError):
+            return {}
+        nll = float(limit._neg_ll) - exact_log_jacobian(
+            data, lambda v: -onp.log(v)
+        )
+        if not onp.isfinite(nll):
+            return {}
+        return {(0, -1.0): nll, (1, -1.0): nll, (2, 1.0): nll}
+
     def _runaway_advice(
         self, runaway: list[str], values: dict, offset: bool = False
     ) -> str:
