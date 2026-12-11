@@ -256,7 +256,12 @@ class DiscreteGrowthModel(SerialisableMixin):
         which the profile log-likelihood falls
         :math:`\\chi^2_{1}(1 - \\alpha) / 2` below its maximum
         (``1 - 2 alpha_ci`` for a one-sided bound), maximum likelihood fits
-        only. ``method="bootstrap"``: the parametric bootstrap. Each of
+        only. ``method="bootstrap"``: the parametric bootstrap, which
+        simulates from the fitted model and so is conditional on it (a
+        growth test is one series of stages, with no independent units for
+        a case bootstrap to resample; the parametric bootstrap is the
+        textbook one for that case: Efron and Tibshirani 1993, section
+        6.5; Davison and Hinkley 1997, section 2.2). Each of
         ``n_boot`` replicates draws every stage's failures from a binomial
         with that stage's trials and its fitted chance of failure, refits
         the model by the same method, and gives the reliability at

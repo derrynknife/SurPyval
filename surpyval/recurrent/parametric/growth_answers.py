@@ -20,7 +20,7 @@ from surpyval.utils.linalg import (
     delta_method_se,
     log_transformed_cb,
 )
-from surpyval.utils.validation import BOUNDS, check_bound_method, check_option
+from surpyval.utils.validation import BOUNDS, check_option
 
 # The bound on a falling function of f that a bound on f gives.
 _OPPOSITE = {"two-sided": "two-sided", "lower": "upper", "upper": "lower"}
@@ -112,6 +112,8 @@ class GrowthAnswersMixin:
     inv_cif: Callable
     covariance: Callable
     _check_inference: Callable
+    _bound_kind: Callable
+    _function_cb: Callable
     _ages: Callable
     _ahead: Callable
 
@@ -179,19 +181,22 @@ class GrowthAnswersMixin:
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
-        Confidence bounds on :meth:`remaining_faults` at ``x``, by the
-        delta method on the log of the faults left (so they cannot go
-        below 0), from the parameter covariance: the construction of
-        :meth:`cif_cb`.
+        Confidence bounds on :meth:`remaining_faults` at ``x``: by
+        default the delta method on the log of the faults left (so they
+        cannot go below 0), from the parameter covariance, the
+        construction of :meth:`cif_cb`.
 
         The bounds are on the *expected* number left, as the model's
-        other bounds are on expected counts. They are Wald bounds, and
-        with few failures, or little of the curve's levelling off seen,
-        the upper one is too low: the likelihood of a growth model falls
-        slowly as the number of faults grows. See "When not to trust
-        the answers" in the Software Reliability Growth guide.
+        other bounds are on expected counts. With few failures, or
+        little of the curve's levelling off seen, the Wald upper bound
+        is too low: the likelihood of a growth model falls slowly as the
+        number of faults grows. ``method="lr"`` follows the likelihood
+        out instead. See "When not to trust the answers" in the Software
+        Reliability Growth guide.
 
         Parameters
         ----------
@@ -202,12 +207,13 @@ class GrowthAnswersMixin:
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are an ``(len(x), 2)`` array of ``[lower,
             upper]``; a one-sided bound has the shape of ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound. ``'wald'`` (the default) is the delta-method
+            (normal-approximation) interval described above; ``'lr'``,
+            ``'bootstrap'`` and ``'bca'`` are :meth:`cif_cb`'s, of the
+            faults left.
+        n_boot, random_state : optional
+            The bootstrap's refits (default 1000) and seed.
 
         Examples
         --------
@@ -227,15 +233,30 @@ class GrowthAnswersMixin:
         check_option("bound", bound, BOUNDS)
         self._require_finite_total("remaining_faults_cb")
         self._check_inference()
-        check_bound_method(self, "remaining_faults_cb", method)
+        method = self._bound_kind("remaining_faults_cb", method, ("wald",))
         shape = np.shape(x)
         flat = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
 
-        def left(params: np.ndarray) -> np.ndarray:
+        def faults_left(t: np.ndarray, params: np.ndarray) -> np.ndarray:
             with np.errstate(all="ignore"):
                 return self.dist.cif(np.inf, *params) - self.dist.cif(
-                    flat, *params
+                    t, *params
                 )
+
+        if method != "wald":
+            cb = self._function_cb(
+                faults_left,
+                flat,
+                alpha_ci,
+                bound,
+                method,
+                n_boot,
+                random_state,
+            )
+            return cb.reshape(shape + cb.shape[1:])
+
+        def left(params: np.ndarray) -> np.ndarray:
+            return faults_left(flat, params)
 
         se = delta_method_se(left, self._mle, self.covariance(), True)
         cb = log_transformed_cb(left(self._mle), se, alpha_ci, bound)
