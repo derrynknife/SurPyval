@@ -5,6 +5,29 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``NonParametricCounting.mcf_cb`` and ``CauseSpecificMCF.mcf_cb`` take
+  ``method='bootstrap'`` (with ``n_boot``, 200, and ``random_state``): the
+  case bootstrap's percentile interval of the MCF, the items drawn with
+  replacement with all their rows (and observation windows), and the MCF
+  (of the one cause, over the shared risk set) refitted to each (Cook
+  and Lawless 2007, section 3.7). A refit says nothing past its own last
+  time, and is left out there. A model without its data (``from_xrd``,
+  ``from_dict``) refuses it, naming ``'wald'`` (#1637, D3).
+
+
+- ``JointModel.param_cb``, new: the Wald (the summary's), likelihood-ratio,
+  bootstrap and BCa bounds on each parameter. ``JointModel.cb`` takes
+  ``method="lr"``, ``"bootstrap"`` and ``"bca"`` too (with ``n_boot`` and
+  ``random_state``); it offered the Wald bound alone. The likelihood ratio
+  is the profile of the joint likelihood, each item's adaptive nodes held
+  where the fit placed them (Rizopoulos 2012's pseudo-adaptive rule), and
+  on ``cb`` the extremes of the item's survival over that region; it is
+  refused for a two-stage fit, which has no likelihood of the whole model,
+  and on a fit that holds a parameter on the edge of its range (a spread
+  at 0, a correlation at +-1). The bootstrap resamples the items, each with
+  all its readings and its lifetime, and refits each resample as the
+  model was fitted. These bounds need the data, which a model restored
+  from a dict does not keep (#1637).
 - ``CoxFrailty`` (every family) and ``CoxMixedEffects`` ``param_cb`` take
   ``method="lr"`` on a coefficient: its profile likelihood, the model's
   own fit with the coefficient held as an offset (the variances, the
@@ -674,6 +697,13 @@ v0.33 (unreleased)
   See "Cox regression" in :doc:`Bayesian Fitting with SurPyval`.
 
 **Changed.**
+
+- ``ParametricCompetingRisks.cif`` calls a plain continuous cause's
+  distribution formulas without the model's checks on every node of its
+  quadrature, and the integral runs under one floating-point context: the
+  same values, bit for bit. The likelihood-ratio ``cb`` on a cause's
+  incidence is about twice as fast (two Weibull causes, 60 rows: 17.4 s to
+  8.7 s for two times) (#1695).
 
 - A parametric distribution's or regression's bootstrap ``param_cb``
   reads a refit whose likelihood has no finite maximum by what ran off,
