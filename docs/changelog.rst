@@ -698,6 +698,26 @@ v0.33 (unreleased)
   are not run-offs. The functions (``cb`` and the rest) stay of each
   refit as returned, and the public ``bootstrap()`` keeps each refit's
   own estimates (#1684).
+- **One past-half rule for every bootstrap bound.** Where more than half
+  of the kept refits have no value of a quantity (a curve past a
+  refit's last time, a coefficient absent from its resample, a
+  parameter whose refit ran off), its percentile or BCa bound is
+  refused: ``nan``, with one warning that gives the count and names the
+  bound to use instead (``method='wald'`` or ``method='lr'``). Exactly
+  half is kept; below half nothing changes. It applies to the
+  Aalen-Johansen, multi-state, net-survival, Cox-family,
+  absent-coefficient, quantile-regression and recurrent (percentile
+  and BCa) bootstraps, and to the restricted-mean bootstraps (``rmst``
+  and ``mean_cb`` of the non-parametric estimates,
+  ``CompetingRisks.rmtl``), where a resample short of ``tau`` lacks the
+  value; these used to read such a bound from the minority of refits
+  that had the value. For the restricted means it suggests a smaller
+  ``tau``. The parametric and
+  regression ``param_cb(method='bootstrap')`` on a parameter whose
+  refits mostly ran off now return ``nan`` with that warning; this
+  changes #1731's behaviour, which raised ``ValueError``. The warning
+  is a ``BootstrapRefitWarning`` naming each refused value with its
+  count (#1752).
 - A renewal model's ``param_cb(method="wald")`` on a restoration
   parameter fitted on the edge of its range (a ``q`` of 0, a ``rho`` of
   0 or 1) is ``nan`` with a warning naming ``method="lr"``. It used to

@@ -698,6 +698,7 @@ class RelativeSurvival(SerialisableMixin):
             bound,
             value(self),
             nan_skip=True,
+            instead="method='wald'",
         )
         return out.reshape(x.shape + out.shape[1:])
 

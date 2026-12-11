@@ -1968,7 +1968,8 @@ class Parametric(
           has no value of any parameter (no source defines the limit of
           a run-off along a distribution's parameters): it is left out
           of each parameter's bound, and counted in the refits' warning;
-          past half the refits the bound is refused (#1684). (A Beta4 end
+          past half the refits the bound is refused, ``nan`` with a
+          warning (#1752). (A Beta4 end
           on an observation and an offset on the first failure are not
           run-offs.)
           Neither is chosen over the other by its coverage; both are

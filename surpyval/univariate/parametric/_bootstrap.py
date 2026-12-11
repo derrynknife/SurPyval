@@ -51,7 +51,9 @@ from surpyval._bootstrap import (
     jackknife_acceleration,
     jackknife_draws,
     jackknife_fits,
+    past_half,
     percentile_interval,
+    warn_past_half,
 )
 from surpyval.utils.no_maximum import (
     estimates_only,
@@ -437,21 +439,17 @@ def missing_note(name: str, missing: int, weighted: bool = False) -> str:
     )
 
 
-def refuse_missing(
-    name: str, missing: int, kept: int, weighted: bool = False
-) -> None:
-    """Refuse a bootstrap bound on the parameter ``name`` when more than
-    half of the ``kept`` refits have no value of it (``missing``): the
-    interval of the rest would be conditional on the resample having
-    one."""
-    if 2 * missing > kept:
-        raise ValueError(
-            f"The bootstrap bound on {name} is refused: in {missing} of the "
-            f"{kept} kept refits the run-off has no limit defined for "
-            f"{name}, so they have no value of it, and the interval of the "
-            "others would be conditional on a resample having one. Use "
-            f"{_instead(weighted)}."
-        )
+def refused_past_half(
+    name: str, missing: int, kept: int, bound: str, weighted: bool = False
+) -> npt.NDArray | None:
+    """The bound on the parameter ``name`` when the engine's rule refuses
+    it (:func:`surpyval._bootstrap.past_half`: more than half of the
+    ``kept`` refits have no value of it, ``missing``), ``nan`` with its
+    warning; else ``None``."""
+    if not past_half([missing], kept)[0]:
+        return None
+    warn_past_half([missing], kept, 1, _instead(weighted), name)
+    return np.full(2 if bound == "two-sided" else 1, np.nan)
 
 
 def _warn(
@@ -718,12 +716,21 @@ def param_cb_bootstrap(
     # left out of its bound alone, counted, and refused past half
     missing = int(np.sum(np.isnan(draws[:, 0])))
     weighted = bool(getattr(model, "weighted", False))
-    refuse_missing(name, missing, draws.shape[0], weighted)
+    # Past half the refusal says the count, once, after the refits' own
+    # warning; below half that warning counts them.
+    past = bool(past_half([missing], draws.shape[0])[0])
     _warn(
         model,
         fits,
-        note=missing_note(name, missing, weighted) if missing else "",
+        note=(
+            missing_note(name, missing, weighted)
+            if missing and not past
+            else ""
+        ),
     )
+    refused = refused_past_half(name, missing, draws.shape[0], bound, weighted)
+    if refused is not None:
+        return refused
     draws = draws[~np.isnan(draws[:, 0])]
     est = np.array([_at_edges(model, _rows(model))[idx]])
     if kind == "bootstrap":
