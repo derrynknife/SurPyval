@@ -1590,6 +1590,72 @@ class SearchVerdict(NamedTuple):
         return self.maximum == "no finite maximum"
 
 
+def verdict_limits(
+    verdict: SearchVerdict,
+    params: npt.ArrayLike,
+    param_map: dict,
+    names: "list[str] | None" = None,
+    is_coefficient: "Callable[[int], bool] | None" = None,
+    moved: "Callable[[list[int]], set[int]] | None" = None,
+) -> "dict[int, float]":
+    """``{index: limit}`` of a refit's parameters where ``verdict`` found
+    a run-off (#1684), by their index in the model's ``params`` (the
+    baseline's, in ``param_map``'s order, then the coefficients).
+
+    Separation is a property of the linear predictor (Albert & Anderson
+    1984; Heinze & Schemper 2001): it runs off in covariate coefficients
+    (by default those after the baseline's; ``is_coefficient(index)``
+    where given), and with them, where the covariate's origin lies
+    outside the group that keeps its failures, in the baseline parameter
+    the linear predictor acts on, the one the origin moves
+    (``moved(coefficients named)``, a set of indices). Where the run-off
+    names only such parameters, each named coefficient's limit is the
+    infinity on the side of its sign (``surpyval._bootstrap.at_limit``,
+    #1683; ``nan`` at exactly 0), which does not depend on the
+    covariate's units or origin; a named origin-moved parameter is
+    ``nan`` alone (it runs off at the reported ``Z = 0``); and the
+    others keep their values, the limiting model's estimate. Where it
+    names any other parameter (a covariate-free shape, an offset, a life
+    model's), no source defines the limit of the run-off, so the refit
+    has no value of any parameter: every one is ``nan``. A run-off named
+    rather than numbered (the distributional fit's) is found in the
+    model's parameter ``names``. Empty unless the verdict is "no finite
+    maximum"."""
+    if not verdict.no_maximum:
+        return {}
+    k_dist = len(param_map)
+    names = list(names or ())
+    values = np.asarray(params, dtype=float)
+    named = []
+    for j in list(verdict.runaway) + list(verdict.baseline):
+        if isinstance(j, str):
+            if j in param_map:
+                named.append(int(param_map[j]))
+            elif j in names:
+                named.append(names.index(j))
+        else:
+            named.append(k_dist + int(j))
+    if not named:
+        return {}
+
+    def coefficient(i: int) -> bool:
+        return is_coefficient(i) if is_coefficient else i >= k_dist
+
+    coefficients = [i for i in named if coefficient(i)]
+    origin = moved(coefficients) if moved and coefficients else set()
+    if not all(i in coefficients or i in origin for i in named):
+        return {i: float("nan") for i in range(values.size)}
+    out: "dict[int, float]" = {}
+    for i in named:
+        value = float(values[i]) if i < values.size else float("nan")
+        out[i] = (
+            float(np.copysign(np.inf, value))
+            if i in coefficients and np.isfinite(value) and value != 0
+            else float("nan")
+        )
+    return out
+
+
 #: The most log-likelihood a verified maximum may be short of the maximum
 #: of its quadratic model (``newton_gain``): at least this many nats, and
 #: this much per observation (#634).
@@ -2596,6 +2662,14 @@ def fit_log_linear(
         values=dict(zip(fitter.param_map, model.params)),
     )
     model.maximum = verdict.maximum
+    # What ran off, at its limit, for a bootstrap's refits (#1684)
+    origin = ORIGIN_MAPS.get((kind, getattr(fitter.dist, "name", "")))
+    model._runaway = verdict_limits(
+        verdict,
+        model.params,
+        fitter.param_map,
+        moved=lambda named: set(origin[0]) if origin else set(),
+    )
     # The exact information for the model's covariance (#392).
     keep_information(
         model,
