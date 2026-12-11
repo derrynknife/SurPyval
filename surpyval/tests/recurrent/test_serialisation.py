@@ -572,10 +572,13 @@ def test_restored_renewal_model_gives_the_fits_wald_bounds(case):
                 model.param_cb(name, bound=bound),
             )
     if on_edge:
-        # Its interval on the edge is the profile likelihood's, which
+        # On the edge it has no Wald interval (nan, with a warning naming
+        # method='lr', as the fit's); its profile-likelihood interval
         # needs the data: refused, saying what the restored model has.
+        with pytest.warns(RuntimeWarning, match="method='lr'"):
+            assert np.isnan(restored.param_cb(restoration)).all()
         for call in (
-            lambda: restored.param_cb(restoration),
+            lambda: restored.param_cb(restoration, method="lr"),
             restored.summary,
         ):
             with pytest.raises(

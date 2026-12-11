@@ -5,6 +5,30 @@ v0.33 (unreleased)
 
 **Added.**
 
+- Recurrent-event likelihood bounds on the one profile-likelihood search
+  (#1634, part 1). A renewal model (``GeneralizedRenewal``,
+  ``GeneralizedOneRenewal``, ``ARA``, ``ARI``) has
+  ``param_cb(method="lr")`` on every parameter; it was refused for all
+  but the restoration parameter. ``LittlewoodVerrall`` has it on
+  ``beta0`` and ``beta1`` as well as ``alpha``, the profiles keeping
+  ``psi`` positive, with an end of ``inf`` where the limit of no scatter
+  in the rates is inside. ``JelinskiMoranda`` has ``method="wald"``, the
+  delta method from the observed information (``covariance()``, new),
+  on ``param_cb``, ``remaining_faults_cb``, ``current_rate_cb`` and
+  ``mtbf_cb``; ``N``'s is the whole numbers inside the interval, and with
+  every fault found (``N = n``) it is ``nan`` with a warning naming
+  ``method="lr"``. ``JelinskiMoranda``'s likelihood-ratio bounds on
+  ``phi`` and the rate now (and so ``mtbf_cb``) are the hull of the exact
+  set, the union over whole ``N`` of each ``N``'s set in closed form
+  (Lambert's W). They are monotone in the level; the search they replace
+  was not, and could stop at a later crossing, so these bounds change.
+  Both models' one-sided likelihood-ratio bounds (``N``, the faults
+  left, ``phi``, the rate, the MTBF; ``alpha``, ``beta0``, ``beta1``) at
+  an ``alpha_ci`` above one half are
+  the other side's at ``1 - alpha_ci``, as every likelihood-ratio bound
+  has them; they used to be the estimate. One campaign of ``JelinskiMoranda`` or
+  ``LittlewoodVerrall`` refuses ``method="bootstrap"`` because it has no
+  independent units to resample.
 - ``CoxPH``'s NPMLE fit (``CoxNPMLEModel``) takes ``cb(method="wald")``
   for right-truncated exact times with no estimated covariate and one
   cause: the product-limit estimator of the distribution in reversed time
@@ -495,6 +519,12 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- A renewal model's ``param_cb(method="wald")`` on a restoration
+  parameter fitted on the edge of its range (a ``q`` of 0, a ``rho`` of
+  0 or 1) is ``nan`` with a warning naming ``method="lr"``. It used to
+  return the profile-likelihood interval under the Wald name. ``summary``
+  and the printed model still show that row's profile interval, and say
+  so (#1634).
 - **A Turnbull estimate's bands refuse interval- and left-censored,
   and right-truncated, data** (#1682). ``band(method='hall-wellner' |
   'nair' | 'equal-precision')`` on a Turnbull fit whose data have any
