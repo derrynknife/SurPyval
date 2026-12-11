@@ -5,6 +5,12 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``CoxFrailty`` (every family) and ``CoxMixedEffects`` ``param_cb`` take
+  ``method="lr"`` on a coefficient: its profile likelihood, the model's
+  own fit with the coefficient held as an offset (the variances, the
+  other coefficients and the frailties refitted at each value), through
+  the one profile search. It matches R's ``coxph(... + frailty())`` and
+  ``coxme`` fitted with ``offset()`` (#1726).
 - Likelihood-ratio and bootstrap bounds on a parametric recurrence model
   (#1634, part 2). ``param_cb``, ``cif_cb``, ``iif_cb``, ``mtbf_cb`` and
   ``remaining_faults_cb`` of ``HPP``, ``CrowAMSAA``, ``Duane``,

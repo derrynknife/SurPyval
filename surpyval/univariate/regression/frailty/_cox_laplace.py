@@ -102,7 +102,7 @@ def _em_class() -> Any:
             event = self.c == 0
             with np.errstate(divide="ignore"):
                 jumps = float(np.sum(d[d > 0] * np.log(h0[d > 0])))
-            linear = float(np.sum((self.w * (self.Z @ beta))[event]))
+            linear = float(np.sum((self.w * self._lin(beta))[event]))
             groups = laplace_log_integral(self.family, self.D, A, theta)
             return jumps + linear + float(np.sum(groups))
 

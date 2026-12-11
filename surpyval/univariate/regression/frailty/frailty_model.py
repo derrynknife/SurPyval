@@ -597,7 +597,12 @@ class _SharedFrailty(
         # data; they are rebuilt where asked for (or refused, saying to
         # refit, where the data are needed).
         state = dict(self.__dict__)
-        for name in ("_lr_search", "_refit_bounds", "_theta_profile"):
+        for name in (
+            "_lr_search",
+            "_lr_coefficients",
+            "_refit_bounds",
+            "_theta_profile",
+        ):
             state.pop(name, None)
         return state
 
