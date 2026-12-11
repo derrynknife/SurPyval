@@ -261,19 +261,15 @@ def renamed_value(
     renames: dict[str, str],
     removed_in: str = REMOVED_IN,
     same: str = "the same scale",
-    category: type[Warning] = FutureWarning,
 ) -> Any:
     """
     ``value`` of the option ``argument``, with an old spelling (a key of
-    ``renames``) replaced by its new one and a warning (of ``category``)
-    that names it, pointing at the user's line. Any other value is returned
-    as it is, for the option's own check. ``same`` says what the two
-    spellings share (``"the same bound"`` for ``method="crow"``, the old
-    name of ``method="exact"`` on the growth models' ``mtbf_cb`` and
-    ``iif_cb``, deprecated in v0.33). ``category`` is the warning: a
-    ``FutureWarning`` (the default), or a ``DeprecationWarning``
-    (``method="percentile"`` on ``PanelCountRegression.param_cb``,
-    deprecated in v0.33 for ``"bootstrap"``).
+    ``renames``) replaced by its new one and a ``FutureWarning`` that names
+    it, pointing at the user's line. Any other value is returned as it is,
+    for the option's own check. ``same`` says what the two spellings
+    share (``"the same bound"`` for ``method="crow"``, the old name of
+    ``method="exact"`` on the growth models' ``mtbf_cb`` and ``iif_cb``,
+    deprecated in v0.33).
 
     Written for the scales of the confidence bounds, which had two names
     each (``bound_type="exp"`` on the Kaplan-Meier, ``"log-log"`` on the
@@ -305,7 +301,7 @@ def renamed_value(
         f"{where}: {argument}={value!r} is deprecated and will be removed in "
         f"v{removed_in}; use {argument}={new!r} ({same}; the result is "
         "unchanged).",
-        category,
+        FutureWarning,
         stacklevel=caller_stacklevel(),
     )
     return new

@@ -381,7 +381,7 @@ def test_param_cb_bootstrap_is_the_percentile_interval_of_the_refits():
     betas, _ = _quiet(model.bootstrap, 199, random_state=7)
     col = betas[:, 0]
     with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
+        warnings.simplefilter("error", FutureWarning)
         cb = _quiet(model.param_cb, "coef_0", n_boot=199, random_state=7)
         lower = _quiet(
             model.param_cb,
@@ -403,7 +403,7 @@ def test_param_cb_percentile_is_the_old_name_of_bootstrap():
     model = _thirty_units()
     new = _quiet(model.param_cb, "coef_0", n_boot=199, random_state=3)
     for old in ("percentile", "Percentile"):
-        with pytest.warns(DeprecationWarning) as caught:
+        with pytest.warns(FutureWarning) as caught:
             got = _quiet(
                 model.param_cb,
                 "coef_0",
@@ -415,7 +415,7 @@ def test_param_cb_percentile_is_the_old_name_of_bootstrap():
         message = [
             str(w.message)
             for w in caught
-            if issubclass(w.category, DeprecationWarning)
+            if issubclass(w.category, FutureWarning)
         ]
         assert len(message) == 1
         assert "method='percentile' is deprecated" in message[0]
@@ -427,7 +427,7 @@ def test_param_cb_percentile_is_the_old_name_of_bootstrap():
 
 def test_param_cb_normal_is_deprecated_and_still_given_one_release():
     model = _thirty_units()
-    with pytest.warns(DeprecationWarning, match="method='bootstrap'") as w:
+    with pytest.warns(FutureWarning, match="method='bootstrap'") as w:
         normal = _quiet(
             model.param_cb,
             "coef_0",
@@ -473,7 +473,7 @@ def test_param_cb_default_spellings_give_the_bootstrap(method):
     model = _thirty_units()
     new = _quiet(model.param_cb, "coef_0", n_boot=50, random_state=3)
     with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
+        warnings.simplefilter("error", FutureWarning)
         got = _quiet(
             model.param_cb, "coef_0", method=method, n_boot=50, random_state=3
         )
@@ -482,7 +482,7 @@ def test_param_cb_default_spellings_give_the_bootstrap(method):
 
 def test_param_cb_normal_warning_points_at_the_caller():
     model = _thirty_units()
-    with pytest.warns(DeprecationWarning) as caught:
+    with pytest.warns(FutureWarning) as caught:
         _quiet(model.param_cb, "coef_0", method="NORMAL", n_boot=20)
     assert caught[0].filename == __file__
 

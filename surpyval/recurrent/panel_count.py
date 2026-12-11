@@ -1894,7 +1894,7 @@ class PanelCountRegression(SerialisableMixin):
             built; :meth:`standard_errors` are the bootstrap's) and
             ``"lr"`` (the estimator has no likelihood to profile) are
             refused, saying what to use instead. Deprecated in v0.33 and
-            removed in v0.34, each with a ``DeprecationWarning``:
+            removed in v0.34, each with a ``FutureWarning``:
             ``"percentile"``, the old name of ``"bootstrap"`` (the same
             bound); and ``"normal"``, the estimate plus or minus the
             normal quantile times the bootstrap standard error, which is
@@ -1930,7 +1930,7 @@ class PanelCountRegression(SerialisableMixin):
                 "(the percentile bootstrap, the default). The normal "
                 "interval from the bootstrap's standard error is dropped "
                 "(DECISIONS.md, D3).",
-                DeprecationWarning,
+                FutureWarning,
                 stacklevel=caller_stacklevel(),
             )
         else:
@@ -1943,7 +1943,6 @@ class PanelCountRegression(SerialisableMixin):
                 {"percentile": "bootstrap"},
                 removed_in=REMOVED_IN_NEXT,
                 same="the same bound, the percentile bootstrap",
-                category=DeprecationWarning,
             )
             check_bound_method(
                 self,

@@ -666,7 +666,7 @@ v0.33 (unreleased)
   named (#1637, D3). ``method="percentile"``, its old name, gives the
   same bound and ``method="normal"`` (the estimate plus or minus z
   bootstrap standard errors) is dropped; each warns with a
-  ``DeprecationWarning`` and is removed in v0.34.
+  ``FutureWarning`` and is removed in v0.34.
 
 - ``method="crow"`` on ``mtbf_cb`` and ``iif_cb`` (``CrowAMSAA`` and the
   other growth models, ``CauseSpecificNHPP``) warns with a
