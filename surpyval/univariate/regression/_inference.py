@@ -157,9 +157,14 @@ class InferenceMixin:
                 "model does not keep the data to recompute it."
             )
         if not hasattr(self, "data") or getattr(self, "res", None) is None:
+            from surpyval.utils.validation import bound_owner
+
             raise ValueError(
                 "Confidence bounds are only available for models fit from "
-                "data; from_params models carry no likelihood."
+                "data; this model was built from parameters (with_params or "
+                "from_params) and carries no likelihood or covariance. Fit "
+                f"it to the data with {bound_owner(self)}.fit(...) for its "
+                "bounds."
             )
 
     def _refuse_weighted_method(self, method: str) -> None:
@@ -1182,3 +1187,50 @@ def _same_point(a: tuple, b: tuple) -> bool:
     if centre_a is None or centre_b is None:
         return centre_a is None and centre_b is None
     return bool(np.array_equal(centre_a, centre_b))
+
+
+#: Why a bound computed from the data is refused by a model without them.
+_NEEDS_DATA = (
+    "it is computed from the data, which a model restored from a dict does "
+    "not keep"
+)
+
+
+def offered_without_data(
+    owner: Any, name: str, offered: tuple[str, ...]
+) -> tuple[tuple[str, ...], dict]:
+    """The bound methods a regression model can run, and the reasons for
+    :func:`~surpyval.utils.validation.check_bound_method` of those it
+    cannot: ``offered`` itself for a model that holds its data. A model
+    without them (restored from a dict, or built from parameters) runs
+    the Wald bound alone, from a stored covariance; one with no
+    covariance either is refused here by ``_check_inference``, and one
+    whose Wald bound is refused too (``_wald_problem``) is refused here,
+    saying why and what to do (#1693)."""
+    check = getattr(owner, "_check_inference", None)
+    restored = getattr(owner, "_restored", False)
+    if check is None or (
+        not restored and getattr(owner, "data", None) is not None
+    ):
+        return offered, {}
+    check()
+    from surpyval.utils.validation import bound_owner
+
+    wald_problem = getattr(owner, "_wald_problem", None)
+    why_not_wald = wald_problem() if callable(wald_problem) else None
+    if why_not_wald is not None:
+        raise ValueError(
+            f"{bound_owner(owner)}.{name} has no bound here: its Wald bound "
+            f"is refused ({why_not_wald}), and the likelihood-ratio and "
+            "bootstrap bounds are computed from the data, which a model "
+            "restored from a dict does not keep. Refit the model to its "
+            "data for them."
+        )
+    use = "method='wald' (the default), from the stored covariance"
+    reasons: dict = {kind: (_NEEDS_DATA, use) for kind in ("lr", "bootstrap")}
+    reasons["bca"] = (
+        "method='bca' resamples the data, which a model restored from a "
+        "dict does not keep",
+        use,
+    )
+    return ("wald",), reasons

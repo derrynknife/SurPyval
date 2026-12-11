@@ -1189,6 +1189,10 @@ class CoxFrailtyModel(_SharedFrailty):
     array([0.968, 0.936])
     """
 
+    #: The name a refusal of a bound gives this model: the fitter that
+    #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
+    _bound_label = "CoxFrailty"
+
     def __init__(self) -> None:
         super().__init__()
         self.kind = "CoxFrailty"
