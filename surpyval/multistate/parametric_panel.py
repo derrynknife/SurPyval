@@ -299,7 +299,8 @@ def flag_run_off(joint: Any, neg_ll: Any, tm: Any, what: str) -> Any:
     edges = np.r_[0, np.cumsum(sizes)]
     boundary = np.zeros(int(edges[-1]), dtype=bool)
     for h in flagged:
-        boundary[edges[h] : edges[h + 1]] = True
+        lo, hi = edges[h], edges[h + 1]
+        boundary[lo:hi] = True
     cov = _conditional_cov(joint, boundary, neg_ll)
     names = tm.transition_names()
     listed = ", ".join(
