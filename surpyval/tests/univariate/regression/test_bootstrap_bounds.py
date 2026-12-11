@@ -21,14 +21,14 @@ from scipy.stats import norm
 
 import surpyval as sp
 from surpyval import CovariatePath, WeibullAFT, WeibullPH
-from surpyval.tests._helpers import quietly
-from surpyval.univariate.regression import _bootstrap
 from surpyval._bootstrap import (
     bca_interval,
     jackknife_acceleration,
     jackknife_draws,
     percentile_interval,
 )
+from surpyval.tests._helpers import quietly
+from surpyval.univariate.regression import _bootstrap
 
 BOOT = {"method": "bootstrap", "n_boot": 40, "random_state": 3}
 
