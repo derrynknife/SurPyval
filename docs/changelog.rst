@@ -5,6 +5,14 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``ExcessHazard``'s ``param_cb`` and ``cb``, and ``RoystonParmarModel``'s
+  ``cb``, take ``method="lr"`` (the profile likelihood ratio, through
+  ``profile_bounds``), ``method="bootstrap"`` and ``method="bca"`` (the
+  case bootstrap's percentile and BCa intervals, with ``n_boot`` and
+  ``random_state``); they were Wald only. The refits keep the fit's
+  intervals (``ExcessHazard``) and knots and scale (``RoystonParmar``).
+  A Royston-Parmar model's bounds are on its linear predictor, mapped
+  through the link (#1633).
 - ``mean_cb`` and ``rmst`` of a Kaplan-Meier estimate take
   ``method='lr'``, the empirical likelihood interval of the restricted
   mean (and of the mean, where the estimate reaches 0): the values whose
