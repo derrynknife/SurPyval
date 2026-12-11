@@ -661,10 +661,10 @@ def test_a_probability_plot_fit_names_the_bounds_its_parameters_have():
     weibull = sp.Weibull.fit(x, how="MPP")
     message = _raises(lambda: weibull.param_cb("alpha", method="wald"))
     assert message == (
-        "'method' must be one of 'bootstrap' or 'pivotal'; got 'wald'. "
-        "Weibull.param_cb has no Wald bound: a probability-plotting fit "
-        "(how='MPP') carries no parameter covariance. Use "
-        "method='bootstrap' or method='pivotal'."
+        "'method' must be one of 'bootstrap', 'bca' or 'pivotal'; got "
+        "'wald'. Weibull.param_cb has no Wald bound: a probability-plotting "
+        "fit (how='MPP') carries no parameter covariance. Use "
+        "method='bootstrap', 'bca' or 'pivotal'."
     )
     # asked for nothing, it does not say "got 'wald'"
     message = _raises(lambda: weibull.param_cb("alpha"))
@@ -672,7 +672,7 @@ def test_a_probability_plot_fit_names_the_bounds_its_parameters_have():
         "Weibull.param_cb has no default bound here: the default, "
         "method='wald', is refused, as a probability-plotting fit "
         "(how='MPP') carries no parameter covariance. Use "
-        "method='bootstrap' or method='pivotal'."
+        "method='bootstrap', 'bca' or 'pivotal'."
     )
     # both are there
     for kwargs in (
@@ -684,7 +684,7 @@ def test_a_probability_plot_fit_names_the_bounds_its_parameters_have():
     rayleigh = sp.Rayleigh.fit(x, how="MPP")
     name = rayleigh.dist.parameter_names[0]
     message = _raises(lambda: rayleigh.param_cb(name))
-    assert message.endswith("Use method='bootstrap'.")
+    assert message.endswith("Use method='bootstrap' or 'bca'.")
     assert "pivotal" not in message
     assert np.all(
         np.isfinite(
