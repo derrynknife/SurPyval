@@ -772,6 +772,14 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A likelihood-ratio bound (``param_cb``, ``cb``, ``quantile_cb``, ...) of an
+  offset fit whose likelihood is unbounded at the first failure (a
+  Weibull, Gamma or LogLogistic shape below 1, or a LogNormal run up to
+  it) refuses, saying there is no maximum-likelihood estimate and so no
+  likelihood-ratio interval, and naming ``how='MPS'`` with
+  ``method='bootstrap'``, or a fixed offset. It was ``nan`` with warnings
+  that blamed a flat profile (#1689).
+
 - A restored ``IntervalCoxPH``, ``ProportionalOdds``, parametric frailty
   or interval-data ``CoxPH`` (``CoxNPMLE``) model lists only
   ``method='wald'``, which it runs from its stored covariance, and refuses
