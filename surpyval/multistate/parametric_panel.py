@@ -1005,6 +1005,10 @@ class ParametricPanelMultiStateRegression(
     #: ``{name: (distinct values before, after)}`` for each covariate
     #: that ``coarsen`` grouped (empty when nothing was grouped).
     coarsened: dict = {}
+    #: The visits before coarsening, and ``coarsen``, for the bootstrap's
+    #: refits (``None`` for a model restored with ``from_dict``).
+    _raw_panel: Any = None
+    _coarsen: Any = None
 
     @classmethod
     @takes_unit
