@@ -32,6 +32,7 @@ parameters at once, so with such rows the causes are fitted together (see
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -217,6 +218,36 @@ def check_some_cause(causes: list, c: npt.NDArray) -> None:
             ") if the causes are not wanted."
         )
     raise ValueError("No observed events to fit a cause to.")
+
+
+def _formula(model: Any, name: str) -> Callable[[npt.NDArray], Any]:
+    """``model.qf`` or ``model.sf`` (``name``) for the cumulative-incidence
+    integrand, which calls it hundreds of times on a few values (#1695).
+    For a plain fitted distribution (a ``Parametric`` with no hazard
+    ratio, offset, cure fraction or zero-inflation, ``_plain()``, and
+    continuous) it is
+    the distribution's own formula with the parameters bound once, the
+    same function the model's ``qf``/``sf`` reach after their checks:
+    the same values, without the checks' cost on every node. Any other
+    model is called as it is."""
+    method = getattr(model, name)
+    if not isinstance(model, Parametric) or model.hr != 1:
+        return method
+    if not model._plain() or getattr(model.dist, "discrete", False):
+        return method
+    formula = getattr(
+        getattr(type(model.dist), name, None), "_unchecked", (None, None)
+    )[1]
+    if formula is None or name in getattr(model.dist, "__dict__", ()):
+        return method
+    dist, params = model.dist, tuple(model.params)
+
+    def call(v: npt.NDArray) -> Any:
+        # (+ 0.0: a -0.0 is 0.0, as the model's own functions give it)
+        with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+            return formula(dist, v, *params) + 0.0
+
+    return call
 
 
 class ParametricCompetingRisks(
@@ -835,8 +866,8 @@ class ParametricCompetingRisks(
             # support, used where its quantile is infinite.
             out[todo] = incidence_on_probability_scale(
                 upper,
-                model.qf,
-                [m.sf for m in others],
+                _formula(model, "qf"),
+                [_formula(m, "sf") for m in others],
                 [1.0 - _ff_limit(m) for m in others],
             )
         if np.ndim(x) == 0:

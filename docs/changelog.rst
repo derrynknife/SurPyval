@@ -657,6 +657,14 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``ParametricCompetingRisks.cif`` at a single time, the call a
+  likelihood-ratio bound makes at each step of its search, integrates with
+  QUADPACK's ``quad`` (one point; ``quad_vec`` from two, as before, chosen
+  by measurement) and calls a plain distribution's formulas without its
+  checks. The likelihood-ratio ``cb`` on a cause's incidence is about 4
+  times faster (two Weibull causes, 60 rows: 17.4 s to 4.0 s for two
+  times); its values change by at most about 4e-15 relative (#1695).
+
 - A parametric distribution's or regression's bootstrap ``param_cb``
   reads a refit whose likelihood has no finite maximum by what ran off,
   as its fit's own run-off test names it. Separation, a run-off of the

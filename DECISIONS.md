@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### The cumulative incidence at one point: `quad` and the formulas (11 Dec 2026, #1695)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `incidence_on_probability_scale` integrates a single point with `scipy.integrate.quad` (QUADPACK, the same `epsabs`/`epsrel`/`limit`) on a float integrand, and two or more with `quad_vec` as before; `ParametricCompetingRisks.cif` passes a plain continuous `Parametric` cause's distribution formulas (its `_unchecked` pair, the functions `qf`/`sf` reach after their checks) with the parameters bound, and any other cause (a hazard ratio, offset, cure fraction, zero-inflation, a discrete or a non-`Parametric` model) its own `qf`/`sf`. The crossover is measured (one point: quad 3.0 to 10.3 ms against quad_vec 5.5 to 17.1 ms; two points: 13.7 against 12.4 ms) and recorded in the code. The engine's search and closed forms are left alone. | proposed (coordinator: build (1)+(2), 11 Dec 2026) | 97% of a likelihood-ratio CIF bound was the quadrature: about 445 incidences per point, each a quad_vec of about 318 integrand calls at about 100 microseconds, of which the formulas took 7. Measured: 17.35 s to 4.00 s for two points (two Weibull causes, 60 rows); the bounds agree to 3.7e-15 relative and the incidences on a grid are bit-identical; a test pins the one-point path to the vector path at 1e-12 relative for a Weibull, a heavy-tailed LogNormal, a Weibull of shape 0.6 and a cause with a cure fraction, and each non-plain kind to its own functions. | done |
+
 ### A parametric bootstrap refit with no finite maximum: separation at its limit, any other run-off missing (11 Dec 2026, #1684)
 
 | Decision | By | Reason | Status |
