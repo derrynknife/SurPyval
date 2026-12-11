@@ -218,5 +218,5 @@ def test_at_a_with_params_model(rossi):
     life = model.with_params(draw).at([1, 3])
     t = np.array([20.0, 52.0])
     assert_allclose(life.sf(t), model.with_params(draw).sf(t, [1, 3]))
-    with pytest.raises(ValueError, match="from_params models"):
+    with pytest.raises(ValueError, match="built from parameters.*fit"):
         life.cb(t)

@@ -1165,6 +1165,7 @@ class CoxMixedEffectsModel(
         state["_engine"] = None
         state.pop("_refit_bounds", None)
         state.pop("_lr_search", None)
+        state.pop("_lr_coefficients", None)
         return state
 
     # -- the likelihood ------------------------------------------------------
@@ -1227,7 +1228,13 @@ class CoxMixedEffectsModel(
         components' profile-likelihood bounds are :meth:`variance_cb`.
 
         ``method="wald"`` (or ``None``, the default) is from the
-        coefficients' covariance. ``method="bootstrap"`` and ``"bca"`` are
+        coefficients' covariance. ``method="lr"`` is the profile-likelihood
+        interval: the integrated likelihood maximised with the coefficient
+        held at each value (the fit with ``x_j beta_j`` as an offset, the
+        variances and the other coefficients refitted; Ripatti and
+        Palmgren 2000), ``{b : 2[l(b_hat) - l(b)] <= chi2_1(1 - alpha)}``
+        (Cox and Hinkley 1974, section 9.3). ``method="bootstrap"`` and
+        ``"bca"`` are
         the percentile and BCa intervals of the cluster bootstrap: the
         clusters (the groups of the coarsest term, every other term's
         groups nested in them) drawn with replacement, each with all its
@@ -1239,18 +1246,7 @@ class CoxMixedEffectsModel(
         """
         check_alpha_ci(alpha_ci)
         method = check_bound_method(
-            self,
-            "param_cb",
-            method,
-            ("wald", "bootstrap", "bca"),
-            lr=(
-                "the integrated likelihood (Ripatti and Palmgren 2000) is "
-                "maximised over the coefficients inside each value of the "
-                "variances, and a coefficient's own profile is not built",
-                "method='bootstrap' (or 'bca'), or the default Wald bound; "
-                "the variance components' profile-likelihood bounds are "
-                "variance_cb()",
-            ),
+            self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
         )
         if name not in self.parameter_names:
             raise ValueError(
@@ -1261,6 +1257,8 @@ class CoxMixedEffectsModel(
             )
         check_option("bound", bound, BOUNDS)
         idx = self.parameter_names.index(name)
+        if method == "lr":
+            return self._lr_param_cb(name, alpha_ci, bound)
         if method != "wald":
             return self._bootstrap_param_cb(
                 idx, method, alpha_ci, bound, n_boot, random_state
@@ -1271,6 +1269,30 @@ class CoxMixedEffectsModel(
             return est + np.array([-1.0, 1.0]) * _z(1 - alpha_ci / 2) * se
         q = _z(1 - alpha_ci)
         return np.array([est - q * se if bound == "lower" else est + q * se])
+
+    def _lr_param_cb(
+        self, name: str, alpha_ci: float, bound: str
+    ) -> np.ndarray:
+        """``param_cb(method="lr")``: the coefficient's profile of the
+        integrated likelihood, the model refitted with it held as an offset
+        (``_coef_profile``)."""
+        from . import _coef_profile
+
+        if self.__dict__.get("_prep") is None:
+            raise ValueError(
+                "Likelihood-ratio bounds need the data the model was fitted "
+                "to, which a model restored with from_dict does not keep: "
+                "refit it with CoxMixedEffects.fit, or use method='wald'."
+            )
+        if self.maximum == "no finite maximum":
+            raise ValueError(
+                "Likelihood-ratio bounds need a finite maximum of the "
+                "likelihood, and this fit has none (as it warned): act on "
+                "the fit's warning and refit."
+            )
+        return _coef_profile.coefficient_lr(
+            self, name, _coef_profile.cox_me_profile, alpha_ci, bound
+        )
 
     def _param_vector(self) -> np.ndarray:
         return np.asarray(self.beta, dtype=float)

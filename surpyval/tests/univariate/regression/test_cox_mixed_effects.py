@@ -336,8 +336,9 @@ def test_refusals(kidney, kidney_fit):
         kidney_fit.random(5, [45, 1])
     with pytest.raises(NotImplementedError, match="lr_test"):
         kidney_fit.diagnose()
-    with pytest.raises(ValueError, match="variance_cb"):
-        kidney_fit.param_cb("coef_0", method="lr")
+    # the coefficient's profile likelihood (#1726) holds the estimate
+    lo, hi = kidney_fit.param_cb("coef_0", method="lr")
+    assert lo < kidney_fit.beta[0] < hi
     fixed = CoxMixedEffects.fit(x, Z=Z, c=c, groups=df["id"], variance=[0.5])
     with pytest.raises(ValueError, match="fixed"):
         fixed.variance_cb()
