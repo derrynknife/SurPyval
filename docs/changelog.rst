@@ -5,6 +5,18 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``CoxPH``'s NPMLE fit (``CoxNPMLEModel``) takes ``cb(method="wald")``
+  for right-truncated exact times with no estimated covariate and one
+  cause: the product-limit estimator of the distribution in reversed time
+  (Lynden-Bell 1971) with Greenwood's variance (Keiding and Gill 1990,
+  Section 3a and Theorem 5.1; Lagakos, Barraj and De Gruttola 1988), on
+  the log-log scale, as R ``survfit`` gives it on the reversed-time data
+  (matched to 1e-13). With an estimated covariate it is refused: the
+  baseline is root-n normal (Rennert and Xie 2022, Theorem 2), but no
+  estimator of its variance is published. Right-censored rows under right
+  truncation, double truncation and several causes are refused too, each
+  naming the bootstrap. Its refusals name ``CoxPH``, not the model class
+  (#1650).
 - ``ExcessHazard``'s ``param_cb`` and ``cb``, and ``RoystonParmarModel``'s
   ``cb``, take ``method="lr"`` (the profile likelihood ratio, through
   ``profile_bounds``), ``method="bootstrap"`` and ``method="bca"`` (the
