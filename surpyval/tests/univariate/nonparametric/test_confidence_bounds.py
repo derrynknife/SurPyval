@@ -330,7 +330,7 @@ def test_cb_and_friends_reject_unknown_bound():
     with pytest.raises(ValueError, match="'bound'"):
         model.plot(bound="both")
     with pytest.raises(ValueError, match="'bound'"):
-        model.bootstrap_cb(2, bound="both", n_boot=5)
+        model.cb(2, method="bootstrap", bound="both", n_boot=5)
 
 
 def test_666_cb_takes_alpha_ci_third_as_every_model_does():

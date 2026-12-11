@@ -328,3 +328,138 @@ def test_bca_is_refused():
     model = KaplanMeier.fit(X10, c=C10)
     with pytest.raises(ValueError, match="no BCa bound"):
         model.cb([10], method="bca")
+
+
+# ---------------------------------------------------------------------------
+# The unit is the item: a row with n = 2 is two units
+# ---------------------------------------------------------------------------
+
+
+def test_a_row_of_count_two_is_two_units():
+    # x = 1, 2 (censored), 3, 3: as rows (1, 2, 3 with n = 2) or as four
+    # units. Drawing units, the ideal bootstrap of S(1.5) is that of X4
+    # above (the CDF 0.0039, 0.0508, 0.2617, 0.6836, 1 at 0, 1/4, 1/2,
+    # 3/4, 1), whose 0.1 and 0.9 quantiles are 1/2 and 1; drawing rows,
+    # it would be 1/3 and 1 (CDF 0.037, 0.148, ... at 0, 1/3, ...).
+    units = [(1, 0), (2, 1), (3, 0), (3, 0)]
+
+    def km(drawn, t):
+        S = Fraction(1)
+        for u in sorted({units[i][0] for i in drawn if units[i][1] == 0}):
+            if u > t:
+                break
+            r = sum(1 for i in drawn if units[i][0] >= u)
+            d = sum(1 for i in drawn if units[i][0] == u)
+            S *= Fraction(r - d, r)
+        return S
+
+    G = Counter(
+        km(drawn, 1.5) for drawn in itertools.product(range(4), repeat=4)
+    )
+    cdf = np.cumsum([G[v] for v in sorted(G)]) / 256
+    np.testing.assert_allclose(
+        cdf, [1 / 256, 13 / 256, 67 / 256, 175 / 256, 1]
+    )
+    model = KaplanMeier.fit([1, 2, 3], c=[0, 1, 0], n=[1, 1, 2])
+    got = model.cb(
+        1.5, alpha_ci=0.2, method="bootstrap", n_boot=4999, random_state=12
+    )
+    np.testing.assert_array_equal(got, [0.5, 1.0])
+
+
+# ---------------------------------------------------------------------------
+# More edges
+# ---------------------------------------------------------------------------
+
+
+def test_R_and_F_are_sf_and_ff():
+    model = KaplanMeier.fit(X10, c=C10)
+    kw = dict(method="bootstrap", n_boot=30, random_state=4)
+    np.testing.assert_array_equal(
+        model.cb([10, 20], on="R", **kw), model.cb([10, 20], **kw)
+    )
+    np.testing.assert_array_equal(
+        model.cb([10, 20], on="F", **kw), model.cb([10, 20], on="ff", **kw)
+    )
+
+
+def test_a_missing_x_is_nan():
+    model = KaplanMeier.fit(X10, c=C10)
+    got = model.cb(
+        [np.nan, 10.0], method="bootstrap", n_boot=30, random_state=4
+    )
+    assert np.isnan(got[0]).all() and np.isfinite(got[1]).all()
+
+
+def test_with_a_support_the_bounds_follow_it():
+    model = KaplanMeier.fit(X10, c=C10).set_support(0, 60)
+    kw = dict(method="bootstrap", n_boot=30, random_state=4)
+    got = model.cb([2.0, 50.0, 55.0, 70.0], on="ff", **kw)
+    np.testing.assert_array_equal(got[0], [0.0, 0.0])
+    np.testing.assert_array_equal(got[2], got[1])
+    assert np.isnan(got[3]).all()
+
+
+@pytest.mark.parametrize("interp", ["step", "linear", "cubic"])
+def test_with_no_usable_refit_the_bounds_are_nan_with_warnings(
+    interp, monkeypatch
+):
+    from surpyval._bootstrap import Resampling
+
+    model = KaplanMeier.fit(X10, c=C10)
+
+    def failing(weighted):
+        def refit(resample):
+            raise ValueError("no estimate")
+
+        return Resampling(model.data["n"], refit)
+
+    monkeypatch.setattr(model, "_case_resampling", failing)
+    with pytest.warns(UserWarning) as caught:
+        got = model.cb(
+            [10.0, 20.0],
+            interp=interp,
+            method="bootstrap",
+            n_boot=5,
+            random_state=1,
+        )
+    assert got.shape == (2, 2) and np.isnan(got).all()
+    messages = " ".join(str(w.message) for w in caught)
+    assert "5 of the 5 bootstrap refits failed" in messages
+    assert "Only 0 bootstrap refits" in messages
+
+
+def test_a_weighted_turnbull_without_its_data_is_told_to_get_them_back():
+    left = [0.0, 1, 2, 3, 4, 5]
+    xi = np.c_[left, np.array(left) + 2]
+    model = fit_turnbull_quietly(x=xi, w=[1.0, 2, 1, 0.5, 1, 1])
+    restored = sp.from_dict(model.to_dict())
+    for call in (
+        lambda: restored.cb([2], method="bootstrap"),
+        lambda: restored.cb([2]),
+    ):
+        with pytest.raises(ValueError) as info:
+            call()
+        message = str(info.value)
+        assert "with_data=True" in message
+        assert "Use method='wald'" not in message
+
+
+def test_bootstrap_cb_wald_on_a_weighted_turnbull_does_not_name_cb():
+    left = [0.0, 1, 2, 3, 4, 5]
+    xi = np.c_[left, np.array(left) + 2]
+    model = fit_turnbull_quietly(x=xi, w=[1.0, 2, 1, 0.5, 1, 1])
+    with pytest.warns(DeprecationWarning):
+        with pytest.raises(ValueError, match="no variance formula") as info:
+            model.bootstrap_cb([2], method="wald")
+    assert "normal-approximation" not in str(info.value)
+
+
+@pytest.mark.parametrize("method", ["bca", "nope"])
+def test_a_weighted_turnbull_refuses_other_kinds_by_name(method):
+    left = [0.0, 1, 2, 3, 4, 5]
+    xi = np.c_[left, np.array(left) + 2]
+    model = fit_turnbull_quietly(x=xi, w=[1.0, 2, 1, 0.5, 1, 1])
+    with pytest.raises(ValueError, match=f"got '{method}'") as info:
+        model.cb([2], method=method)
+    assert "bootstrap" in str(info.value)

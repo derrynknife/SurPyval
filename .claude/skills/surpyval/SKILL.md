@@ -512,7 +512,7 @@ eh.summary(); eh.sf(5, [1]); eh.observed_sf(5, [1], age=70, stratum="F")
   Refused with weights: `method="lr"`/`"bootstrap"` bounds, `band`,
   `cb(method='bootstrap')`, `how` other than MLE, `aic`/`bic`/`aic_c`, `fit_best`,
   and for Cox strata, exact ties, residuals and `diagnose()`.
-  `Turnbull.fit(..., w=)` is the reverse: its `cb` refuses and its bounds
+  `Turnbull.fit(..., w=)` is the reverse: its Wald `cb` refuses and its bounds
   are `cb(x, method='bootstrap', random_state=seed)` (the weighted case bootstrap).
   Weighted models save as schema 4 (0.26 and older refuse them; weighted
   data is schema 3). `hess_inv` (dict key `"hess_inv"`) is the inverse

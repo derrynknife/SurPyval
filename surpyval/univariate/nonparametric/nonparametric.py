@@ -342,10 +342,24 @@ class NonParametric(
                 "a weighted Turnbull estimate has no variance formula "
                 "(Greenwood's would read the weights as units seen, and "
                 "no robust variance of the weighted EM is built)",
-                "Use cb(x, method='bootstrap', random_state=seed), the "
-                "weighted "
-                "case bootstrap, for its confidence bounds.",
+                self._weighted_bootstrap_advice(),
             )
+
+    def _weighted_bootstrap_advice(self) -> str:
+        """What a weighted Turnbull estimate's refusals say to use: the
+        weighted case bootstrap, which refits the data, so a model that
+        does not carry them is told how to get them back."""
+        advice = (
+            "cb(x, method='bootstrap', random_state=seed), the weighted "
+            "case bootstrap, for its confidence bounds"
+        )
+        if getattr(self, "data", None) is None or "x" not in self.data:
+            return (
+                "Its bounds are " + advice + ", which refits the data the "
+                "model was fitted to: refit it, or restore it from "
+                "to_dict(with_data=True)."
+            )
+        return "Use " + advice + "."
 
     def _lr_unavailable(self) -> tuple[str, str] | None:
         """Why this estimate has no empirical-likelihood (``method='lr'``)
@@ -427,7 +441,12 @@ class NonParametric(
                 "which this model does not carry (from_xrd, fit_from_ecdf, "
                 "or from_dict of a dictionary written without "
                 "with_data=True)",
-                "method='wald' (the default)",
+                (
+                    "a refit, or the model restored from "
+                    "to_dict(with_data=True)"
+                    if self._weighted_without_variance()
+                    else "method='wald' (the default)"
+                ),
             )
         return None
 
@@ -441,7 +460,9 @@ class NonParametric(
         its own words."""
         if canonical_bound_method(method, ("wald",)) == "wald":
             return "wald"
-        if canonical_bound_method(method, ("bootstrap",)) != "bootstrap":
+        if canonical_bound_method(method, ("wald", "lr")) == "lr":
+            # A weighted Turnbull estimate: the bootstrap is its only
+            # bound, and 'lr' (as 'wald') is refused in its own words.
             self._refuse_weighted_without_variance(name)
         bootstrap = self._bootstrap_unavailable(name, method)
         why: str | tuple[str, str] | None = (
@@ -549,7 +570,7 @@ class NonParametric(
           containing x, the last one);
         - outside ``[lower, upper]``, NaN.
 
-        ``cb`` (and ``bootstrap_cb``) follow the same rule,
+        ``cb`` (every ``method``) follows the same rule,
         collapsing onto the estimate's initial value before the first
         observed value and carrying the bounds at the last one. ``band``
         is unchanged: it is defined only between the first and last
@@ -631,8 +652,8 @@ class NonParametric(
         the step ``sf`` has a value there (#665); below the first value
         the step estimate is exactly ``start`` (``sf`` 1), so its bounds
         collapse onto it, as ``sf`` gives (the interpolated forms are NaN
-        there, as their ``sf`` is). ``cb`` and ``bootstrap_cb``
-        go through here so that they agree outside the data:
+        there, as their ``sf`` is). ``cb`` (every ``method``)
+        goes through here so that they agree outside the data:
         ``bootstrap_cb`` used to carry its step convention past the last
         value (#452)."""
         first, last = float(self.x[0]), float(self.x[-1])

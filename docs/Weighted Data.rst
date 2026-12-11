@@ -210,8 +210,9 @@ weighted Kaplan-Meier.
 What it does not have is a formula for its uncertainty. Greenwood's
 formula would read the weights as units seen, and the robust
 (infinitesimal jackknife) variance of the weighted Turnbull estimate is
-not built. So ``cb``, ``quantile_cb``, the bounds of ``rmst`` and
-``sf_diff`` refuse it, and its bounds come from ``cb(method='bootstrap')``: the
+not built. So the Wald and likelihood-ratio bounds of ``cb``,
+``quantile_cb``, the bounds of ``rmst`` and ``sf_diff`` refuse it, and
+its bounds come from ``cb(method='bootstrap')``: the
 units (a row with ``n = k`` is ``k`` units) are drawn with replacement,
 each keeping its weight, the estimate is refitted, and the bounds are
 the percentiles of the refits. Give a seed (``random_state``) and the
