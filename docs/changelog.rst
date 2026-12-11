@@ -172,7 +172,9 @@ v0.33 (unreleased)
   subjects drawn with all their visits; a covariate level no drawn
   subject has leaves that coefficient to the other refits, with a
   warning), with ``n_boot`` and ``random_state``; they were Wald only
-  (#1635).
+  (#1635). Both are also tested on a model with periods (``pci``) and a
+  shared covariate: the likelihood-ratio bounds against a profile of the
+  likelihood written out by hand, the bootstrap against refits by hand.
 - ``cb(method="lr")`` of a ``CoxPH`` full-likelihood fit
   (``CoxNPMLEModel``): the profile likelihood-ratio interval on the
   curve, offered only where its chi-square limit is proved: exact and
