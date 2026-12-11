@@ -224,6 +224,9 @@ def resolve_distribution(name: str, custom: bool = False) -> Any:
 # The most counts the discrete ``quantile_cb`` asks of a vectorised band at
 # once: the bisection's next 10 levels (see ``_first_reaching``).
 _QUANTILE_BLOCK = 2**10 - 1
+#: The bound methods that take ``method="pivotal"`` on a fit that has
+#: it (:meth:`Parametric._offers_pivotal`).
+_PIVOTAL_BOUNDS = ("param_cb", "cb", "quantile_cb")
 
 
 def _offset_upper(data: dict, zi: bool) -> float:
@@ -2103,10 +2106,8 @@ class Parametric(
             # A probability-plotting fit has no Wald bound: name the
             # bounds its parameters do have (it said only that the model
             # carries no covariance).
-            from ._pivotal import PIVOTAL_FAMILIES
-
             offered: tuple[str, ...] = ("bootstrap",)
-            if self.dist.name in PIVOTAL_FAMILIES and not self.offset:
+            if self._offers_pivotal():
                 offered += ("pivotal",)
             use = " or ".join(f"method={m!r}" for m in offered)
             why = (
@@ -4966,6 +4967,21 @@ class Parametric(
         probability-plotting fit (``_pivotal``)."""
         return isinstance(method, str) and method.lower() == "pivotal"
 
+    def _offers_pivotal(self) -> bool:
+        """Whether this fit has the pivotal bound (``_pivotal``): a plain
+        probability-plotting fit of a location-scale family, with every
+        parameter estimated. A refusal of ``method`` lists ``'pivotal'``
+        only where this holds (#1657)."""
+        from ._pivotal import PIVOTAL_FAMILIES
+
+        return (
+            self.method == "MPP"
+            and self.dist.canonical_name in PIVOTAL_FAMILIES
+            and not self.offset
+            and not (self.lfp or self.zi or getattr(self, "weighted", False))
+            and not self._user_fixed_idx()
+        )
+
     def _is_lr(self, name: str, method: Any, bootstrap: bool = False) -> bool:
         """Whether ``method`` asks the bound method ``name`` for the
         likelihood-ratio bound; ``"wald"`` (and, where the caller has it,
@@ -4993,6 +5009,8 @@ class Parametric(
             offered += ("bootstrap", "bca")
         if _exact.offers(self):
             offered += ("exact",)
+        if name in _PIVOTAL_BOUNDS and self._offers_pivotal():
+            offered += ("pivotal",)
         # (the alternative an 'exact' refusal names is one this fit has)
         why = _exact.refusal(self)
         exact: Any = why

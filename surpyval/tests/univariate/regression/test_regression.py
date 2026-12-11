@@ -573,3 +573,42 @@ def test_565_every_entry_point_refuses_a_negative_time():
         AcceleratedLife(Weibull, Power).fit(x, Z=np.abs(Z) + 1, c=c)
     with pytest.raises(ValueError, match="outside the support"):
         WeibullFrailty.fit(x, Z, c=c, groups=ids % 5)
+
+
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        "WeibullPH",
+        "WeibullAFT",
+        "WeibullPO",
+        "WeibullAH",
+        "WeibullDistributional",
+        "WeibullMixtureCure",
+        "RoystonParmarPH",
+    ],
+)
+def test_issue_1657_a_bound_refusal_names_the_fitter(fitter):
+    # Principle 2: the refusal names what the user called (WeibullPH),
+    # not the shared model class, also once the model is restored.
+    import pickle
+
+    rng = np.random.default_rng(1)
+    x = sp.Weibull.random(40, 10, 2, random_state=rng)
+    Z = rng.standard_normal((40, 1))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(sp, fitter).fit(x=x, Z=Z)
+    restored = [model, pickle.loads(pickle.dumps(model))]
+    restored.append(type(model).from_dict(model.to_dict()))
+    for each in restored:
+        assert each._bound_label == fitter
+        for name, args in (
+            ("param_cb", (each.parameter_names[-1],)),
+            ("cb", (5.0, Z[:1])),
+        ):
+            with pytest.raises(ValueError) as error:
+                getattr(each, name)(*args, method="exact")
+            message = str(error.value)
+            assert f"{fitter}.{name} has no exact bound" in message
+            assert "RegressionModel" not in message
+            assert "CureModel" not in message

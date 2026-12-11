@@ -74,6 +74,14 @@ __all__ = ["Dabrowska", "BivariateNonParametric"]
 
 # Elements of a (units x query points) influence matrix built at once.
 _CHUNK = 2_000_000
+# Why kendall_tau_cb has no Wald bound, and what to use (#1657): the
+# variances of Oakes (1982) and Wang and Wells (2000) are of other
+# estimators of tau, not of this plug-in integral of the surface.
+_NO_TAU_VARIANCE = (
+    "no closed-form variance exists for Kendall's tau of the Dabrowska "
+    "estimate",
+    "method='bootstrap' (the case bootstrap, and the default)",
+)
 
 
 def _inv(a: npt.NDArray) -> npt.NDArray:
@@ -941,10 +949,14 @@ class BivariateNonParametric(SerialisableMixin):
         resampled together), over the same region in every resample.
 
         ``method`` is the kind of bound. ``'bootstrap'`` (the default, and the
-        one offered) is the percentile bootstrap described above. ``'wald'`` (a
-        variance of the estimate is not built for it) and ``'lr'`` (the
-        estimate is non-parametric, with no likelihood to profile) are refused,
-        with a ``ValueError`` that says what to use instead.
+        one offered) is the percentile bootstrap described above. ``'wald'``
+        and ``'lr'`` are refused, with a ``ValueError`` that says why and what
+        to use instead. There is no Wald bound because no closed-form variance
+        exists for this tau, a plug-in integral of the Dabrowska surface over
+        a region; the variances of Oakes (1982) and Wang and Wells (2000)
+        belong to other estimators of tau. There is no likelihood-ratio bound
+        because the estimate is non-parametric, with no likelihood to
+        profile.
 
         Returns
         -------
@@ -952,7 +964,12 @@ class BivariateNonParametric(SerialisableMixin):
             ``[lower, upper]`` for a two-sided bound, else the one bound.
         """
         check_bound_method(
-            self, "kendall_tau_cb", method, ("bootstrap",), lr=NO_LIKELIHOOD
+            self,
+            "kendall_tau_cb",
+            method,
+            ("bootstrap",),
+            wald=_NO_TAU_VARIANCE,
+            lr=NO_LIKELIHOOD,
         )
         check_alpha_ci(alpha_ci)
         if bound not in ("two-sided", "upper", "lower"):

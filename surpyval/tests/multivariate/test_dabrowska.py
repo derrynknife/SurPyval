@@ -390,3 +390,22 @@ def test_tau_cb_counts_the_refits_with_no_tau():
     model = Dabrowska.fit(x)
     with pytest.warns(UserWarning, match=r"In \d+ of the 50 bootstrap refits"):
         model.kendall_tau_cb(t1_max=2.5, t2_max=2.6, n_boot=50, random_state=0)
+
+
+def test_issue_1657_tau_cb_wald_refusal_gives_the_reason():
+    # No closed-form variance exists for the plug-in tau of the surface
+    # (those of Oakes 1982 and Wang and Wells 2000 are of other
+    # estimators): the refusal says so and names the bootstrap.
+    x = np.array([[1.0, 2.0], [2.0, 1.0], [3.0, 4.0], [4.0, 3.0]])
+    model = Dabrowska.fit(x)
+    with pytest.raises(ValueError) as error:
+        model.kendall_tau_cb(method="wald")
+    message = str(error.value)
+    assert "kendall_tau_cb has no Wald bound: no closed-form variance " in (
+        message
+    )
+    assert "Kendall's tau of the Dabrowska estimate" in message
+    assert "Use method='bootstrap' (the case bootstrap" in message
+    assert "not built" not in message
+    with pytest.raises(ValueError, match="no likelihood to profile"):
+        model.kendall_tau_cb(method="lr")
