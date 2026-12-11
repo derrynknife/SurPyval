@@ -1615,6 +1615,7 @@ def _semi_parametric():
         coefficients=_beta,
         intercept=True,
     )
+
     # The inverse Gaussian and positive stable frailties (EM on the full
     # likelihood with Breslow's ties).
     laplace_cox = [

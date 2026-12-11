@@ -60,7 +60,10 @@ def is_lr(owner: Any, name: str, method: str | None) -> bool:
     the other option (and ``None``, the default, means it, #655), and
     anything else is refused by
     :func:`~surpyval.utils.validation.check_bound_method`."""
-    return check_bound_method(owner, name, method, ("wald", "lr")) == "lr"
+    from ._inference import offered_without_data
+
+    offered, reasons = offered_without_data(owner, name, ("wald", "lr"))
+    return check_bound_method(owner, name, method, offered, **reasons) == "lr"
 
 
 class RegionProblem(LikelihoodProblem):
