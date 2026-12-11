@@ -30,6 +30,9 @@ v0.33 (unreleased)
   those bounds can change. A model built from parameters, restored with
   ``from_dict`` or assembled with ``from_fitted`` (no rows to resample)
   refuses what it cannot do, naming ``method='wald'``.
+  ``ParametricCompetingRisksRegression.cb`` takes them too, on the
+  cumulative incidence and the all-cause functions at covariates, over
+  the product of the causes' regression likelihoods.
 - ``band`` of the non-parametric estimates takes ``bound='lower'`` or
   ``'upper'``, the one-sided Hall-Wellner and equal precision bands
   (Hall and Wellner, 1980), with the one-sided supremum's critical value
