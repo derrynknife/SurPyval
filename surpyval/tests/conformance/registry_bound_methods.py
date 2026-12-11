@@ -20,6 +20,10 @@ for a kind it offers and does not sweep.
 """
 
 ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
+    "CompetingRisks": {
+        "cb": ("bootstrap",),
+        "rmtl": ("bootstrap",),
+    },
     "CopulaModel": {
         "kendall_tau_cb": ("bootstrap",),
         "spearman_rho_cb": ("bootstrap",),
@@ -41,6 +45,9 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     "ExcessHazard": {
         "cb": ("bca",),
         "param_cb": ("bca",),
+    },
+    "RelativeSurvival": {
+        "cb": ("bootstrap",),
     },
     "RoystonParmarModel": {
         "cb": ("bca",),
@@ -64,6 +71,9 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("lr", "bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
         "rmst_cb": ("lr", "bootstrap", "bca"),
+    },
+    "MultiState": {
+        "cb": ("bootstrap",),
     },
     "ParametricCompetingRisks": {
         "cb": ("lr", "bootstrap"),

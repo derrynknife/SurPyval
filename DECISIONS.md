@@ -15,6 +15,17 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### The Aalen-Johansen and net-survival bootstraps (11 Dec 2026, #1637 part b1)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `CompetingRisks.cb` and `rmtl`, `MultiState.cb` and `RelativeSurvival.cb` take `method='bootstrap'` (`n_boot=200`, `random_state`): the case bootstrap's percentile interval (Efron 1981; Efron and Tibshirani 1993, ch. 13; Davison and Hinkley 1997, sections 3.5 and 5.2.2; Andersen, Borgan, Gill and Keiding 1993, section IV.4.1 for the Aalen-Johansen estimator), on `surpyval._bootstrap` (`Resampling`, `bootstrap_draws`, `percentile_interval`). The unit is the row's `n` units (`CompetingRisks`, `RelativeSurvival`), and a subject of `i` with all of its spells (`MultiState`; a subject of count `n` is `n` units). | maintainer (D3, 10 Dec 2026: the bootstrap everywhere); proposed (how) | The engines are the package's; nothing new is resampled or searched. | done |
+| A refit at a time past its own last time has no value there (`nan`), and is left out of that time's interval (`percentile_interval(..., nan_skip=True)`), as the model's own bounds are `nan` past its last time. `RelativeSurvival` holds its last value past the last time, as its estimate does, so its refits do too. | proposed | The parent's rule (11 Dec 2026): a value that does not exist in a resample is missing, never a made-up value. Where the full-data estimate defines it, the refit does too. | done |
+| `rmtl(method='bootstrap')` refuses a `tau` at or past the largest observed time (the default `tau` included), naming `tau`, the largest time, a `tau` strictly inside the data (as survRM2 asks) and `method='wald'`, which takes `tau` up to the last time. A resample that still stops short of an interior `tau` with units event-free is one the full-data `rmtl` refuses, so it is left out and counted in one `BootstrapRefitWarning` naming a smaller `tau`. `se` stays the delta method's. On PBC (312 units), 0 of 500 resamples are left out at `tau` = 10 or 12 years; at the default `tau` it would have been 182 of 500. | maintainer (11 Dec 2026, the ruling for the Kaplan-Meier `rmst`, #1637 a2; via the coordinator) | Follows the maintainer's 11 Dec ruling for `rmst` (principle 8; survRM2). | done |
+| A `RelativeSurvival` resample with no events (which `fit` refuses) is left out and counted in the engine's warning. | proposed | As above; rare on realistic data. | done |
+| A weighted `CompetingRisks` refuses the bootstrap (`WeightedRefusal`, naming `'wald'`, whose variance is the robust one), as a weighted Kaplan-Meier does (#1718). A model restored by `from_dict` (no rows) refuses it through `check_bound_method`, naming `'wald'` or a refit. The rows are not serialised. | proposed | A weighted case bootstrap of the estimate is not built; a restored model cannot be resampled. | done |
+| `MultiState` with no transition in its data (which raised `IndexError`) keeps every unit in its starting state. | proposed | A bootstrap resample can have none; the estimate is then the starting distribution, by the product integral of no increments. | done |
+
 ### A Turnbull estimate's bands (11 Dec 2026, #1682)
 
 | Decision | By | Reason | Status |

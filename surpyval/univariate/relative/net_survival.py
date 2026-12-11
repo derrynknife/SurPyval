@@ -74,12 +74,20 @@ relative survival. *Biometrics* 68, 113-120.
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+    percentile_interval,
+)
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -96,7 +104,7 @@ from surpyval.utils.validation import (
     check_option,
 )
 
-from ._data import REFUSAL, check_data, expected_on_grid
+from ._data import REFUSAL, RelativeData, check_data, expected_on_grid
 from .rate_table import RateTable
 
 #: The estimators of net survival.
@@ -121,10 +129,17 @@ def _estimate(
     year: Any,
     stratum: Any,
     method: str,
-) -> dict[str, npt.NDArray]:
+) -> dict[str, Any]:
     """The increments of the observed and expected cumulative hazards and
-    of the variance at each distinct time."""
+    of the variance at each distinct time, and the checked data."""
     data = check_data(x, c, n, table, age, year, stratum)
+    return _estimate_data(table, data, method)
+
+
+def _estimate_data(
+    table: RateTable, data: RelativeData, method: str
+) -> dict[str, Any]:
+    """:func:`_estimate` of data already checked."""
     grid = np.unique(data.x[data.x > 0])
     K = grid.size
     pos = np.searchsorted(grid, data.x)
@@ -165,6 +180,7 @@ def _estimate(
         "expected": expected,
         "variance": variance,
         "n_units": np.array(float(data.n.sum())),
+        "data": data,
     }
 
 
@@ -225,6 +241,10 @@ class RelativeSurvival(SerialisableMixin):
     _observed: npt.NDArray
     _expected: npt.NDArray
     _variance: npt.NDArray
+    #: The checked rows and the rate table the model was fitted to, which
+    #: the bootstrap resamples; None for a model restored by from_dict.
+    _data: RelativeData | None = None
+    _rate_table: RateTable | None = None
 
     # -- fitting ----------
     @classmethod
@@ -294,7 +314,10 @@ class RelativeSurvival(SerialisableMixin):
                 "surpyval.RateTable."
             )
         parts = _estimate(rate_table, x, c, n, age, year, stratum, method)
-        return cls._build(method, parts)
+        out = cls._build(method, parts)
+        out._data = parts["data"]
+        out._rate_table = rate_table
+        return out
 
     @classmethod
     def _build(cls, method: str, parts: dict) -> RelativeSurvival:
@@ -458,6 +481,8 @@ class RelativeSurvival(SerialisableMixin):
         bound: str = "two-sided",
         bound_type: str = "log",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         r"""
         Pointwise confidence bounds on net survival (or on ``ff`` or
@@ -489,13 +514,39 @@ class RelativeSurvival(SerialisableMixin):
             minus those on ``sf``, and those on ``Hf`` minus their
             logarithm, so a ``"normal"`` lower bound on survival below 0
             gives an upper bound on ``Hf`` of NaN.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the normal-approximation interval on the scale ``bound_type`` gives
-            (``method`` is the kind of bound, ``bound_type`` the scale of this
-            one). ``'lr'`` (the estimate is non-parametric, with no likelihood
-            to profile) and ``'bootstrap'`` (a bootstrap is not built for it)
-            are refused, with a ``ValueError`` that says what to use instead.
+        method : ('wald', 'bootstrap'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the
+            normal-approximation interval on the scale ``bound_type`` gives
+            (``method`` is the kind of bound, ``bound_type`` the scale of
+            this one), the expected part taken as known.
+
+            ``'bootstrap'`` is the case bootstrap's percentile interval
+            (Efron 1981; Efron and Tibshirani 1993, ch. 13; Davison and
+            Hinkley 1997, sections 3.5 and 5.2.2): the units (a row of
+            count ``n`` is ``n`` units), each with its time, censoring,
+            age, year and stratum, are drawn with replacement ``n_boot``
+            times, the estimate is refitted to each resample with the same
+            estimator and rate table, and the bounds at each ``x`` are the
+            ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels of the
+            refits' ``on`` there, each the ``(n_boot + 1) p``-th smallest.
+            The rate table is taken as known, as for ``'wald'``; the
+            refits differ in their expected part as well as their observed
+            one, as each resample's units have their own ages. Past a
+            refit's last time it holds its last value, as the estimate
+            does. A resample with no events, which ``fit`` refuses, is
+            left out and counted in one warning. ``bound_type`` does not
+            apply to it. A model restored by ``from_dict`` does not carry
+            its data, and refuses it, naming ``'wald'``.
+
+            ``'lr'`` is refused (the estimate is non-parametric, with no
+            likelihood to profile), with a ``ValueError`` that says what
+            to use instead.
+        n_boot : int, optional
+            The number of bootstrap resamples, with ``method='bootstrap'``.
+            Defaults to 200.
+        random_state : int or numpy.random.Generator, optional
+            The seed of the resampling, with ``method='bootstrap'``.
+            ``None`` (the default) seeds from numpy's global RNG.
 
         Returns
         -------
@@ -513,7 +564,23 @@ class RelativeSurvival(SerialisableMixin):
         >>> model.cb(3).round(3)
         array([0.37 , 1.258])
         """
-        check_bound_method(self, "cb", method, lr=NO_LIKELIHOOD)
+        bootstrap = (
+            None
+            if self._data is not None
+            else (
+                "the bootstrap refits the rows the model was fitted to, "
+                "which a model restored by from_dict does not carry",
+                "method='wald' (the default), or refit the model",
+            )
+        )
+        method = check_bound_method(
+            self,
+            "cb",
+            method,
+            ("wald",) if bootstrap else ("wald", "bootstrap"),
+            lr=NO_LIKELIHOOD,
+            bootstrap=bootstrap,
+        )
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
@@ -528,6 +595,15 @@ class RelativeSurvival(SerialisableMixin):
         )
         check_option("bound_type", bound_type, BOUND_TYPES)
         on = {"R": "sf", "F": "ff"}.get(on, on)
+        if method == "bootstrap":
+            return self._bootstrap_cb(
+                np.asarray(x, dtype=float),
+                on,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
         H, variance, _ = self._parts(np.asarray(x, dtype=float))
         se = np.sqrt(variance)
         alpha = alpha_ci / 2 if bound == "two-sided" else alpha_ci
@@ -549,6 +625,64 @@ class RelativeSurvival(SerialisableMixin):
         if bound == "upper":
             return high
         return np.stack([low, high], axis=-1)
+
+    def _resampling(self) -> Resampling:
+        """The case bootstrap of the estimate (:mod:`surpyval._bootstrap`):
+        the units drawn with replacement, each with its time, censoring,
+        age, year and stratum, and the estimate refitted to each resample
+        by the same estimator and rate table."""
+        data, table = self._data, self._rate_table
+        assert data is not None and table is not None
+        method = self.method
+
+        def refit(resample: Resample) -> RelativeSurvival:
+            keep = resample.counts > 0
+            rows = dataclasses.replace(
+                data,
+                x=data.x[keep],
+                c=data.c[keep],
+                n=resample.counts[keep].astype(float),
+                age=data.age[keep],
+                year=data.year[keep],
+                s=data.s[keep],
+            )
+            if not np.any(rows.c == 0):
+                # As fit refuses it: no excess hazard to estimate.
+                raise ValueError("The resample has no events.")
+            return RelativeSurvival._build(
+                method, _estimate_data(table, rows, method)
+            )
+
+        return Resampling(data.n, refit, multinomial=True)
+
+    def _bootstrap_cb(
+        self,
+        x: npt.NDArray,
+        on: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``cb(method='bootstrap')``: the percentile interval of the
+        refits' ``on`` at each ``x`` (see :meth:`cb`)."""
+        n_boot = check_n_boot(n_boot)
+        q = x.ravel()
+
+        def value(model: RelativeSurvival) -> npt.NDArray:
+            H = model._parts(q)[0]
+            return {"sf": np.exp(-H), "ff": -np.expm1(-H), "Hf": H}[on]
+
+        fits = bootstrap_draws(self._resampling(), value, n_boot, random_state)
+        fits.warn(
+            likelihood=False,
+            advice="a resample with no events has no excess hazard to "
+            "estimate; treat the bounds as rough",
+        )
+        out = percentile_interval(
+            fits.values.reshape(-1, q.size), alpha_ci, bound, value(self)
+        )
+        return out.reshape(x.shape + out.shape[1:])
 
     def standard_errors(self, x: npt.ArrayLike) -> Any:
         """
