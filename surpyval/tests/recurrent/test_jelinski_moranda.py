@@ -418,7 +418,8 @@ def test_rate_bounds_are_the_hull_of_the_union_over_N():
     # #1634: with N a whole number the rate's likelihood-ratio set is the
     # union over N of each N's set; the bounds are its hull. Here (N =
     # 15, n = 12) the walk of one profile read the flat stretches of the
-    # sawtooth as levelled off and gave inf for the 40% upper bound;
+    # sawtooth as levelled off and gave inf for the upper bound at
+    # alpha_ci = 0.6;
     # brute force puts it at 0.0710.
     model = JelinskiMoranda.fit(TIMES)
     assert (model.N, model.n) == (15, 12)
@@ -436,7 +437,8 @@ def test_rate_bounds_are_the_hull_of_the_union_over_N():
 
 
 def test_rate_set_with_a_gap_gives_its_hull():
-    # NTDS, one-sided lower at 20% (the two-sided set at 40%): the set is
+    # NTDS, one-sided lower at alpha_ci = 0.2 (the two-sided set at
+    # alpha_ci = 0.4): the set is
     # [0.01621, about 0.019] (from N = 28) and, past a gap, the rates
     # from about 0.0209 around the estimate. 0.0195 is in the gap. The
     # lower bound is the hull's, 0.01621.
@@ -462,6 +464,68 @@ def test_rate_bounds_where_no_fault_left_is_in_or_out():
     assert 0 < lower < model.current_rate() < upper
     _check_hull(model, 0.6, lower, upper)
     assert model.current_rate_cb(alpha_ci=0.5)[0] == 0.0
+
+
+def test_rate_hull_with_no_upper_end_on_N_and_none_found_inside():
+    # A campaign of 40 failures (simulated, N = 200, phi = 0.0005, seed
+    # 1, fixed for this path): at 95% the limit of many faults is in N's
+    # set (deviance 2.32) and N = n is not (11.7), so the union takes the
+    # whole numbers, the grid and the constant rate, and not 0.
+    rng = np.random.default_rng(1)
+    x = np.cumsum(
+        [rng.exponential(1 / (0.0005 * (200 - i))) for i in range(40)]
+    )
+    model = JelinskiMoranda.fit(x)
+    assert (model.N, model.n) == (70, 40)
+    first, last = model.param_cb("N")
+    assert first > model.n and np.isinf(last)
+    lower, upper = model.current_rate_cb()
+    assert 0 < lower < model.current_rate() < upper
+    _check_hull(model, 0.05, lower, upper)
+
+
+def test_lr_one_sided_bounds_are_the_two_sided_ends():
+    # On every bound: one side at alpha is the end of the two-sided bound
+    # at 2 alpha; above one half it is the other side's at 1 - alpha; at
+    # one half it is the estimate (crit 0, where every N's own maximum is
+    # below the floor but N-hat's, which is on it).
+    model = JelinskiMoranda.fit(NTDS, gaps=True)
+    calls = {
+        "N": (lambda *a: model.param_cb("N", *a), model.N),
+        "faults": (lambda *a: model.remaining_faults_cb(*a), model.N - 26),
+        "phi": (lambda *a: model.param_cb("phi", *a), model.phi),
+        "rate": (lambda *a: model.current_rate_cb(*a), model.current_rate()),
+        "mtbf": (lambda *a: model.mtbf_cb(*a), model.mtbf()),
+    }
+    for name, (cb, estimate) in calls.items():
+        two = cb(0.2)
+        assert cb(0.1, "lower") == pytest.approx(two[0], rel=1e-12), name
+        assert cb(0.1, "upper") == pytest.approx(two[1], rel=1e-12), name
+        assert cb(0.9, "lower") == pytest.approx(two[1], rel=1e-12), name
+        assert cb(0.9, "upper") == pytest.approx(two[0], rel=1e-12), name
+        for side in ("lower", "upper"):
+            assert cb(0.5, side) == pytest.approx(estimate, rel=1e-6), name
+
+
+def test_lr_bounds_with_n_set_finite_but_far():
+    # Where the limit of many faults is just outside N's set, N's last
+    # whole number is far (1.6e8 here): the union takes 1e5 of them one by
+    # one and a grid beyond (taking them all ran out of memory). The ends
+    # are still on the set's edge.
+    from scipy.stats import chi2
+
+    model = JelinskiMoranda.fit(TIMES)
+    stats = model._stats("test")
+    crit = 2 * (stats.profile(model.N) - stats.limit) * (1 - 1e-7)
+    alpha = float(chi2.sf(crit, 1))
+    first, last = model.param_cb("N", alpha)
+    assert 1e8 < last < np.inf
+    lower, upper = model.current_rate_cb(alpha)
+    # (N = n is in the set: the rate's lower bound is 0)
+    assert lower == 0.0
+    assert _rate_deviance(model, upper) == pytest.approx(crit, abs=1e-6)
+    assert _rate_deviance(model, upper * (1 + 1e-4)) > crit
+    assert 0 < model.param_cb("phi", alpha)[0]
 
 
 def test_phi_bounds_are_the_hull_of_the_union_over_N():

@@ -24,8 +24,9 @@ v0.33 (unreleased)
   set, the union over whole ``N`` of each ``N``'s set in closed form
   (Lambert's W). They are monotone in the level; the search they replace
   was not, and could stop at a later crossing, so these bounds change.
-  Both models' one-sided likelihood-ratio bounds on ``phi``, the rate,
-  ``alpha``, ``beta0`` and ``beta1`` at an ``alpha_ci`` above one half are
+  Both models' one-sided likelihood-ratio bounds (``N``, the faults
+  left, ``phi``, the rate, the MTBF; ``alpha``, ``beta0``, ``beta1``) at
+  an ``alpha_ci`` above one half are
   the other side's at ``1 - alpha_ci``, as every likelihood-ratio bound
   has them; they used to be the estimate. One campaign of ``JelinskiMoranda`` or
   ``LittlewoodVerrall`` refuses ``method="bootstrap"`` because it has no

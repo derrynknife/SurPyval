@@ -36,7 +36,6 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy.stats import chi2
 
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.serialisation import (
@@ -63,6 +62,10 @@ from surpyval.utils.validation import (
 #: The whole numbers of faults past which a profile is read from its
 #: limit: the likelihood there is within 1e-9 of the constant rate's.
 _FAR = 1e15
+
+#: How many whole numbers of faults the likelihood-ratio sets on ``phi``
+#: and the rate take one by one; past that, a geometric grid.
+_WHOLE = 100000
 
 #: Why a single campaign has no bootstrap bound (DECISIONS, D2, 10 Dec
 #: 2026).
@@ -928,16 +931,24 @@ class JelinskiMorandaModel(SerialisableMixin):
         # far side of the estimate)
         return np.where(out < N, np.ceil(out), np.floor(out))
 
-    @staticmethod
-    def _drop(alpha_ci: float, bound: str) -> float:
-        """How far below its maximum the log-likelihood may be inside
-        the bounds."""
+    def _N_lr(self, alpha_ci: float, bound: str, what: str) -> Any:
+        """The likelihood-ratio bound(s) on ``N``: the least and greatest
+        whole numbers in its set (a one-sided bound at an ``alpha_ci``
+        above one half is the other side's at ``1 - alpha_ci``, as every
+        likelihood-ratio bound has it)."""
+        from surpyval._likelihood_ratio.search import (
+            critical_value,
+            signed_side,
+        )
+
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        level = 1.0 - alpha_ci if bound == "two-sided" else 1.0 - 2 * alpha_ci
-        if level <= 0:
-            return 0.0
-        return 0.5 * float(chi2.ppf(level, 1))
+        self._stats(what)
+        level, side = signed_side(alpha_ci, bound)
+        pair = self._N_bounds(0.5 * critical_value(level, side))
+        if bound == "two-sided":
+            return np.array(pair, dtype=float)
+        return float(pair[0] if side == "lower" else pair[1])
 
     def _N_bounds(self, drop: float) -> tuple[float, float]:
         """The least and greatest whole ``N`` whose profile likelihood is
@@ -1007,32 +1018,50 @@ class JelinskiMorandaModel(SerialisableMixin):
         n = float(stats.n)
         zero = rate and first == n
         start = n + 1.0 if rate else n
-        if np.isfinite(last):
-            N = np.arange(max(first, start), last + 1.0)
+        low = max(first, start)
+        if last - low <= _WHOLE:
+            N = np.arange(low, last + 1.0)
         else:
-            # Every whole N to 1e5 past the first, then a geometric grid out
-            # to where the likelihood is the limit's (_FAR)
-            near = np.arange(max(first, start), max(first, start) + 1e5)
+            # Every whole N to _WHOLE past the first, then a geometric grid
+            # out to the last (where N is unbounded, to where the
+            # likelihood is the limit's, _FAR)
+            near = np.arange(low, low + _WHOLE)
+            far = min(last, _FAR)
             N = np.unique(
-                np.r_[near, np.round(np.geomspace(near[-1], _FAR, 400))]
+                np.r_[near, np.round(np.geomspace(near[-1], far, 400))]
             )
         k = N - n if rate else np.ones_like(N)
         c = stats.exposure(N) / k
-        d = _log_falling(N, stats.n) - n * np.log(k)
+        # (in pieces, so that the n terms of each N are not all held at
+        # once)
+        step = max(1, 2**20 // stats.n)
+        d = np.concatenate(
+            [
+                _log_falling(N[j : j + step], stats.n)
+                for j in range(0, N.size, step)
+            ]
+            or [np.empty(0)]
+        ) - n * np.log(k)
         if rate and not np.isfinite(last):
             # The constant rate: n log r - r T
-            c, d = np.r_[c, stats.T], np.r_[d, 0.0]
+            c, d, N = np.r_[c, stats.T], np.r_[d, 0.0], np.r_[N, np.inf]
         floor = best - 0.5 * crit
         h = floor - d
         # n u - c e^u = h at v = e^u = -(n / c) W(-(c / n) exp(h / n))
         with np.errstate(over="ignore", under="ignore"):
             z = -np.exp(np.log(c / n) + h / n)
-        inside = n * np.log(n / c) - n + d >= floor
-        z = np.maximum(z[inside], -np.exp(-1.0))
-        scale = n / c[inside]
+        # (N-hat is always in: its own maximum is the maximum, which the
+        # comparison can miss by a rounding when crit is 0)
+        inside = (n * np.log(n / c) - n + d >= floor) | (N == self.N)
+        z, scale = z[inside], n / c[inside]
         if z.size:
-            lows = -scale * lambertw(z, 0).real
-            highs = -scale * lambertw(z, -1).real
+            # At the branch point, -1/e (the N whose maximum is on the
+            # floor), both crossings are that maximum, v = n / c (lambertw
+            # gives nan there).
+            peak = z <= -np.exp(-1.0)
+            z = np.where(peak, -0.25, z)
+            lows = np.where(peak, scale, -scale * lambertw(z, 0).real)
+            highs = np.where(peak, scale, -scale * lambertw(z, -1).real)
             pair = (float(np.min(lows)), float(np.max(highs)))
             if zero or (not rate and not np.isfinite(last)):
                 pair = (0.0, pair[1])
@@ -1042,12 +1071,6 @@ class JelinskiMorandaModel(SerialisableMixin):
         if bound == "two-sided":
             return np.array(pair)
         return pair[0] if side == "lower" else pair[1]
-
-    @staticmethod
-    def _sided(pair: tuple[float, float], bound: str) -> Any:
-        if bound == "two-sided":
-            return np.array(pair, dtype=float)
-        return float(pair[0] if bound == "lower" else pair[1])
 
     def param_cb(
         self,
@@ -1134,9 +1157,7 @@ class JelinskiMorandaModel(SerialisableMixin):
             )
             return self._sided_array(out, bound)
         if name == "N":
-            drop = self._drop(alpha_ci, bound)
-            self._stats("param_cb")
-            return self._sided(self._N_bounds(drop), bound)
+            return self._N_lr(alpha_ci, bound, "param_cb")
         return self._lr_hull(False, alpha_ci, bound, "param_cb")
 
     @staticmethod
@@ -1173,9 +1194,7 @@ class JelinskiMorandaModel(SerialisableMixin):
                 - self.n,
                 bound,
             )
-        drop = self._drop(alpha_ci, bound)
-        lower, upper = self._N_bounds(drop)
-        return self._sided((lower - self.n, upper - self.n), bound)
+        return self._N_lr(alpha_ci, bound, "remaining_faults_cb") - self.n
 
     def current_rate_cb(
         self,
@@ -1204,6 +1223,17 @@ class JelinskiMorandaModel(SerialisableMixin):
         >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
         >>> JelinskiMoranda.fit(x).current_rate_cb().round(4)
         array([0.    , 0.1709])
+
+        On the NTDS data at ``alpha_ci=0.4`` the set is not an interval:
+        it is the rates from 0.0162 to about 0.019 (at ``N = 28``) and,
+        past a gap, from about 0.0209 to 0.0606 around the estimate,
+        0.0347 (a brute force over every ``N`` finds the same). The hull
+        is returned:
+
+        >>> ntds = [9, 12, 11, 4, 7, 2, 5, 8, 5, 7, 1, 6, 1, 9, 4, 1, 3, 3,
+        ...         6, 1, 11, 33, 7, 91, 2, 1]
+        >>> JelinskiMoranda.fit(ntds, gaps=True).current_rate_cb(0.4).round(4)
+        array([0.0162, 0.0606])
         """
         method = self._check_method(method, "current_rate_cb")
         if method == "wald":
