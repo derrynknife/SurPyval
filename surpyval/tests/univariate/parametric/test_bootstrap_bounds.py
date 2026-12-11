@@ -291,7 +291,7 @@ def test_1632_gamma_wald_is_the_inverse_observed_information(offset_model):
     # is gamma -+ z se, se from the inverse observed information over
     # (gamma, alpha, beta) (Cox & Hinkley 1974, section 9.3). The
     # reference Hessian is numdifftools' of the likelihood written out.
-    import numdifftools as nd
+    import numdifftools as nd  # type: ignore[import-untyped]
     from scipy.stats import norm
 
     m = offset_model
@@ -764,3 +764,78 @@ def test_1632_a_probability_plotting_fit_refuses_bounds_that_need_mle():
         message = str(refusal.value)
         assert "method='bootstrap' or 'bca'" in message
         assert "method='pivotal'" in message and "how='MLE'" in message
+
+
+def test_1632_gamma_wald_needs_a_maximum_likelihood_fit_to_data():
+    x = 50 + W.random(40, 100, 3, random_state=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        mse = W.fit(x, offset=True, how="MSE")
+        weighted = W.fit(x, offset=True, w=np.linspace(0.5, 1.5, 40))
+    with pytest.raises(ValueError, match="how='MLE'"):
+        mse.param_cb("gamma")
+    # (a model built from parameters has no bound: refused, not a crash)
+    with pytest.raises(ValueError, match="Only MLE"):
+        W.from_params([10.0, 4.0], gamma=20.0).param_cb("gamma")
+    # A weighted fit is pointed to the bootstrap alone (weights refuse
+    # the likelihood-ratio bound)
+    with pytest.raises(ValueError) as refusal:
+        weighted.param_cb("gamma")
+    assert "method='bootstrap'" in str(refusal.value)
+    assert "Use method='lr'" not in str(refusal.value)
+
+
+def test_1632_gamma_wald_warns_against_the_offsets_own_limit():
+    # Right-censored times below the failures do not limit gamma: the
+    # warning reads the smallest failure, not the smallest time.
+    x = 50 + W.random(40, 100, 3, random_state=0)
+    xs = np.concatenate([[5.0, 6.0], x])
+    c = np.concatenate([[1, 1], np.zeros(40, int)])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        m = W.fit(xs, c=c, offset=True)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        lo, hi = m.param_cb("gamma")
+    said = [str(w.message) for w in caught if "Wald upper" in str(w.message)]
+    if hi >= x.min():
+        assert said and f"{x.min():.6g}" in said[0]
+    else:
+        assert not said
+
+
+def test_1632_cs_bootstrap_of_an_offset_model_reads_every_refits_window():
+    # A window ending below the estimated gamma has no hazard at the
+    # estimate but some at refits with a smaller gamma: its interval is
+    # still the percentile interval of every refit's window hazard
+    # H(given + x) - H(given), not the point 0.
+    from surpyval._bootstrap import percentile_interval
+
+    x = 50 + W.random(40, 100, 3, random_state=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        m = W.fit(x, offset=True)
+    g = np.array([m.gamma - 10.0, m.gamma + 5.0])
+    w = np.array([9.0, 30.0])
+    got = _boot(m.cs_cb, w, g, on="Hf", random_state=4)
+    fits = m._bootstrap_refits[(40, 4)][1].fits
+    H = np.array([f.model.Hf(g + w) - f.model.Hf(g) for f in fits])
+    np.testing.assert_allclose(got, percentile_interval(H, 0.05), 1e-12)
+    assert m.Hf(g[0] + w[0]) == 0 and got[0, 1] > 0
+
+
+def test_1632_mps_mse_and_mom_fits_are_bootstrapped_by_their_method():
+    # The same refit-by-method path as MPP: each refit is a fit of the
+    # resample by the model's own method, and the interval holds the
+    # estimate; their Wald bounds refuse, naming the bootstrap.
+    x = W.random(30, 10, 2.5, random_state=6)
+    for how in ("MPS", "MSE", "MOM"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            m = W.fit(x, how=how)
+        lo, hi = _boot(m.mean_cb, random_state=2)
+        assert lo <= m.mean() <= hi
+        fit = m._bootstrap_refits[(40, 2)][1].fits[0].model
+        assert fit.method == how
+        with pytest.raises(ValueError, match="method='bootstrap'"):
+            m.param_cb("alpha")

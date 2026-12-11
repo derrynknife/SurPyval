@@ -377,7 +377,7 @@ def probability_bootstrap(
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
-    rs = Resampling([n - k, k], lambda r: r.counts[1] / n)
+    rs = Resampling([n - k, k], lambda r: r.counts[1] / r.counts.sum())
     fits = bootstrap_draws(rs, lambda p: [p], n_boot, random_state)
     draws = fits.values.reshape(-1, 1)
     if kind == "bootstrap":

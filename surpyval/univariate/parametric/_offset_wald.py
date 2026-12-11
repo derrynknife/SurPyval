@@ -21,7 +21,8 @@ inverse observed information over every fitted parameter (the offset's
 among them), as the likelihood-ratio searches take it
 (``ExtendedLikelihoodRatio.hess_inv``: the Hessian in the searches'
 coordinates, carried to ``gamma`` by the delta method). It is not
-clamped: an upper end past the smallest observation, outside the
+clamped: an upper end at or past the offset's upper limit (the smallest
+failure, left-censoring time or interval's upper end), outside the
 parameter space, is reported as computed, with a warning.
 """
 
@@ -56,7 +57,8 @@ def refusal(model: Any) -> str | None:
     if model.weighted:
         return (
             "a weighted fit's Wald bounds use the robust covariance, which "
-            "is not built for the offset."
+            "is not built for the offset. Use method='bootstrap' or 'bca' "
+            "(weights refuse the likelihood-ratio bound)."
         )
     if name in ALWAYS_REGULAR:
         return None
@@ -94,9 +96,10 @@ def param_cb(model: Any, alpha_ci: float, bound: str) -> npt.NDArray:
 
     why = refusal(model)
     if why is not None:
+        instead = "" if model.weighted else " " + INSTEAD
         raise ValueError(
             f"{model.dist.name}.param_cb('gamma') has no Wald bound: "
-            f"{why} {INSTEAD}"
+            f"{why}{instead}"
         )
     search = ExtendedLikelihoodRatio(model)
     j = search._gamma_idx
@@ -112,13 +115,18 @@ def param_cb(model: Any, alpha_ci: float, bound: str) -> npt.NDArray:
     if signs is None:
         signs = np.array([-1.0 if bound == "lower" else 1.0])
     out = float(model.gamma) + signs * float(ndtri(1 - alpha)) * np.sqrt(var)
-    x_min = float(np.min(np.asarray(model.data["x"], dtype=float)))
-    if signs[-1] > 0 and out[-1] >= x_min:
+    from .parametric import _offset_upper
+
+    # The offset's upper limit: the smallest value that constrains it (an
+    # exact failure, a left-censoring time, an interval's upper end)
+    edge = float(_offset_upper(model.data, bool(model.zi)))
+    if signs[-1] > 0 and out[-1] >= edge:
         warnings.warn(
             f"The Wald upper bound on gamma, {out[-1]:.6g}, is at or above "
-            f"the smallest observation, {x_min:.6g}: outside the parameter "
-            "space (gamma below every observation). It is reported as "
-            "computed; method='lr' gives a bound inside the space.",
+            f"{edge:.6g}, the smallest failure (or left-censoring time, or "
+            "interval's upper end): outside the parameter space, where "
+            "gamma is below it. It is reported as computed; method='lr' "
+            "gives a bound inside the space.",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )

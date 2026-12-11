@@ -87,7 +87,15 @@ def check_resamplable(model: Any, public: bool = False) -> None:
             "this model was built from parameters, or restored from a dict "
             "saved without its data (save it with to_dict(with_data=True) "
             "to keep them). "
-            + (REFITS_INSTEAD if public else "Use method='wald'.")
+            + (
+                REFITS_INSTEAD
+                if public
+                else (
+                    "Use method='wald'."
+                    if getattr(model, "method", "MLE") == "MLE"
+                    else "Refit to the data to bound it."
+                )
+            )
         )
 
 

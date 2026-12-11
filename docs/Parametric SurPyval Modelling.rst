@@ -2701,8 +2701,9 @@ The likelihood-ratio bounds of an offset, limited-failure-population or
 zero-inflated model profile the extra parameters with the others: the region is
 over ``gamma``, ``lfp_p`` and ``f0`` as well as the distribution's parameters,
 so every bound includes their uncertainty, and ``param_cb`` bounds them too
-(the offset ``gamma`` has no Wald bound: it is a threshold, so no standard error
-is estimated for it).
+(the offset ``gamma`` has a Wald bound only where its likelihood is regular,
+Smith 1985: a Weibull, Gamma or LogLogistic with shape above 2, and a
+LogNormal; elsewhere ``param_cb("gamma")`` refuses it and names these bounds).
 
 .. jupyter-execute::
 

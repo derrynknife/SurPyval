@@ -2140,6 +2140,14 @@ class Parametric(
             )
         if name == "gamma" and self.offset:
             check_option("bound", bound, BOUNDS)
+            self._refuse_unbounded_fit(method)
+            if self.data is None:
+                raise ValueError(
+                    "param_cb('gamma') needs the data the model was fitted "
+                    "to: this model was built from parameters, or restored "
+                    "from a dict saved without its data (save it with "
+                    "to_dict(with_data=True) to keep them)."
+                )
             if self._is_fixed_param("gamma"):
                 g = float(self.gamma)
                 return np.array([g, g] if bound == "two-sided" else [g])
@@ -2289,16 +2297,11 @@ class Parametric(
         if name == "gamma":
             if not self.offset:
                 raise ValueError("'gamma' is only estimated for offset models")
-            # mle holds gamma out of the covariance: the threshold of an
-            # offset model is non-regular (the likelihood's support moves
-            # with it), so a Wald variance for it would be misleading.
+            # The offset is out of the covariance (its Wald bound is
+            # param_cb's own, ``_offset_wald``)
             raise ValueError(
-                "No Wald bound is available for the offset 'gamma': it is "
-                "a threshold parameter whose likelihood is not regular, so "
-                "no standard error is estimated for it. "
-                "param_cb('gamma', method='lr') bounds it by its profile "
-                "likelihood, and method='bootstrap' or 'bca' by the case "
-                "bootstrap."
+                "The offset 'gamma' is not in the model's covariance: "
+                "bound it with param_cb('gamma')."
             )
         valid = list(self.dist.parameter_names)
         if self.lfp:
@@ -3155,6 +3158,11 @@ class Parametric(
             H_start = np.asarray(self.Hf(gs), dtype=float).reshape(-1)
         H_hat = np.where(np.isinf(H_start), np.nan, H_end - H_start)
         inside = np.isfinite(H_hat) & (H_hat > 0)
+        if self._boot_kind(method):
+            # A window of no hazard at the estimate (before an offset's
+            # gamma) can have some at a refit's: only an empty one is
+            # empty at every refit.
+            inside = np.isfinite(H_hat) & (xs > 0)
         n_out = 2 if bound == "two-sided" else 1
         Hd = np.repeat(H_hat[:, None], n_out, axis=1)
         # sf falls as the hazard rises: its one-sided bound is the
@@ -5137,6 +5145,16 @@ class Parametric(
                 + note[1:]
             )
         error = no_covariance_error(_NO_COVARIANCE_WHY)
+        from ._bootstrap import REFIT_METHODS
+
+        if self.method in REFIT_METHODS and self.data is not None:
+            return ValueError(
+                f"{str(error).rstrip('.')}: a fit by {self.method} "
+                "maximises no likelihood. Use method='bootstrap' or 'bca' "
+                "(the case bootstrap, refitting by the same method), or "
+                "refit with how='MLE' for the Wald and likelihood-ratio "
+                "bounds."
+            )
         if self.method != "MLE" or self.data is None:
             return error
         # A maximum likelihood fit still has the bounds that need no
