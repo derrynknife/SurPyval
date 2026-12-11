@@ -850,6 +850,8 @@ _NAMED: tuple[Group, ...] = (
     # Hall-Wellner coverage 6, the critical-value cells 13 s to 2 minutes
     # each (10 Dec 2026, on four workers of a shared four-core machine,
     # not a runner). The one-sided equal precision coverage is BY_HAND.
+    # The bootstrap band's coverage (#1640 part 3): about 6 minutes for
+    # each of its two sample sizes, estimated from 0.15 s a band.
     Group(
         "nonparametric-bands",
         (
@@ -863,6 +865,7 @@ _NAMED: tuple[Group, ...] = (
                 "test_coverage_nonparametric.py::"
                 "test_one_sided_band_coverage[hall-wellner]"
             ),
+            _c("test_coverage_nonparametric.py::test_bootstrap_band_coverage"),
         ),
         test_timeout=6600,
         job_timeout=120,
