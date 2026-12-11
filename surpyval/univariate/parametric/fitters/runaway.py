@@ -107,6 +107,89 @@ def search_derivatives(
         return None
 
 
+#: A parameter diverges along the run-off when its part of the run-off's
+#: direction, relative to its own size, is at least this share of the
+#: largest (``runaway_limits``, #1684).
+DIVERGES = 1e-3
+
+
+def runaway_limits(
+    neg_ll: Callable,
+    x: npt.ArrayLike,
+    positions: "dict[int, int]",
+    natural: Callable,
+    bounds: "list | tuple",
+    derivatives: "tuple[npt.NDArray, npt.NDArray] | None" = None,
+) -> "dict[int, float]":
+    """``{index: limit}`` of the parameters found running off at ``x``
+    (#1684): the limit of each one's range on its side, the estimate
+    where the likelihood has no finite maximum (Albert & Anderson 1984),
+    not the point the search stopped at; ``nan`` for one not shown to
+    diverge.
+
+    ``positions`` maps a position in the search vector ``x`` to the
+    parameter's index in the natural vector ``natural(x)``, whose bounds
+    are ``bounds`` (``(lower, upper)``, ``None`` open). The search's
+    coordinate of a parameter covers the whole line (a coefficient as it
+    is, a one-sided parameter by the log of its distance from the bound,
+    a two-sided one by its logit), so a run-off sends it to plus or minus
+    infinity there, the side of its sign where the search stopped: the
+    rule of ``surpyval._bootstrap.at_limit`` (#1683), carried to the end
+    of the parameter's range on that side through ``natural``.
+
+    A parameter is shown to diverge when it moves along the run-off: the
+    direction in which the likelihood is flat at ``x``, the eigenvector
+    of the Hessian of ``neg_ll`` (``derivatives``, else
+    :func:`search_derivatives`) with the eigenvalue nearest 0, which on a
+    run-off is the ray to the supremum (the flat direction of the
+    run-off test, :func:`runaway_coefficients`). Its part of that
+    direction, relative to its size ``max(|u|, 1)``, must be at least
+    :data:`DIVERGES` of the largest; and its coordinate at least 1 from 0,
+    so that its sign can be read. A parameter named on a joint run-off
+    that does not move along it (a coefficient that settles while
+    another runs), or whose side cannot be read, is ``nan``: that refit
+    has no value of it. No profile slope is read, so a profile flat to
+    rounding cannot mislead it. Without derivatives every one is
+    ``nan``."""
+    at = np.asarray(x, dtype=float)
+    if not positions:
+        return {}
+    out: "dict[int, float]" = {i: float("nan") for i in positions.values()}
+    if derivatives is None:
+        derivatives = search_derivatives(neg_ll, at)
+    if derivatives is None:
+        return out
+    H = np.asarray(derivatives[0], dtype=float)
+    if not np.all(np.isfinite(H)):
+        return out
+    with np.errstate(all="ignore"):
+        w, V = np.linalg.eigh(0.5 * (H + H.T))
+        ray = V[:, int(np.argmin(np.abs(w)))]
+        share = np.abs(ray) / np.maximum(np.abs(at), 1.0)
+        top = float(np.max(share))
+        base = np.asarray(natural(at), dtype=float)
+        for k, i in positions.items():
+            if not (
+                top > 0 and share[k] >= DIVERGES * top and abs(at[k]) >= 1
+            ):
+                continue
+            step = 1e-6 * max(1.0, abs(float(at[k])))
+            moved = at.copy()
+            moved[k] += step
+            change = float(
+                np.asarray(natural(moved), dtype=float)[i] - base[i]
+            )
+            side = float(np.sign(at[k]) * np.sign(change))
+            if not (np.isfinite(side) and side):
+                continue
+            low, high = bounds[i]
+            end = high if side > 0 else low
+            out[i] = (
+                float(np.copysign(np.inf, side)) if end is None else float(end)
+            )
+    return out
+
+
 def runaway_coefficients(
     neg_ll: Callable,
     x: npt.ArrayLike,

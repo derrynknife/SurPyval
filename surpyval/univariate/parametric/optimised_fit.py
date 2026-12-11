@@ -981,7 +981,8 @@ turnbull_estimator, hr
             maximum = "no finite maximum"
         # And any search that found a parameter running off (``mle``,
         # #584), where the family has not said so in its own words above.
-        runaway = results.pop("_runaway", {})
+        runaway = results.pop("_runaway", [])
+        limits = results.pop("_runaway_limits", {})
         by_limit = results.pop("_runaway_by_limit", False)
         if runaway and maximum != "no finite maximum":
             self._warn_runaway(surv_data, runaway, results, offset, by_limit)
@@ -994,11 +995,11 @@ turnbull_estimator, hr
             warn_unverified("The maximum-likelihood search", reason)
         # Only maximum likelihood seeks a maximum of the likelihood
         model.maximum = maximum if how == "MLE" else "not applicable"
-        # The parameters the search found running off, and the side each
-        # ran to (``fitters.mle._runaway_names``): a bootstrap reads such a
-        # refit's parameters at their limits there (#1684).
+        # The parameters the search found running off, at their limits
+        # (``fitters.mle._runaway_limits``): a bootstrap reads such a
+        # refit's parameters there (#1684).
         model._runaway = (
-            dict(runaway) if model.maximum == "no finite maximum" else {}
+            dict(limits) if model.maximum == "no finite maximum" else {}
         )
 
         for k, v in results.items():

@@ -282,8 +282,8 @@ def test_regression_separated_refits_are_kept_and_counted():
 def test_univariate_runoff_refits_enter_at_their_limit():
     # A Normal on rows whose windows are bounded above: as mu grows (and
     # sigma with it) the likelihood rises to a supremum it never reaches
-    # (#594). The fit records both running up, and so do the resamples
-    # that run off: their bootstrap end is the limit, inf.
+    # (#594). The fit records both at their limit, inf, and so do the
+    # resamples that run off: their bootstrap end is that limit.
     data = dict(
         x=[8.0, 15.0], c=[0, 1], n=[1, 2], tl=[5.0, 14.0], tr=[9.5, 19.0]
     )
@@ -291,7 +291,7 @@ def test_univariate_runoff_refits_enter_at_their_limit():
         warnings.simplefilter("ignore")
         model = sp.Normal.fit(**data)
     assert model.maximum == "no finite maximum"
-    assert model._runaway == {"mu": 1.0, "sigma": 1.0}
+    assert model._runaway == {"mu": np.inf, "sigma": np.inf}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         lo, hi = model.param_cb(
@@ -301,63 +301,159 @@ def test_univariate_runoff_refits_enter_at_their_limit():
     runoff = [f for f in fits.fits if f.model.maximum == "no finite maximum"]
     assert runoff
     for f in runoff:
-        for name, direction in f.model._runaway.items():
-            assert direction == 1.0
-            idx = 1 + f.model.dist.param_map[name]
-            assert f.point[idx] == np.inf
+        for name, limit in f.model._runaway.items():
+            assert limit == np.inf
+            assert f.point[1 + f.model.dist.param_map[name]] == np.inf
     assert hi == np.inf and np.isfinite(lo)
 
 
-def test_a_runoff_profile_records_its_direction():
+def test_a_runoff_profile_records_its_limit():
     # The ExpoWeibull's profile log-likelihood rises with beta without
-    # end on this sample (#584): beta runs up.
+    # end on this sample (#584): beta's limit is inf.
     x = np.random.default_rng(5).weibull(2, 50) * 100
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = sp.ExpoWeibull.fit(x)
     assert model.maximum == "no finite maximum"
-    assert model._runaway == {"beta": 1.0}
+    assert model._runaway == {"beta": np.inf}
     # A fit with a maximum records none
     assert sp.Weibull.fit(x)._runaway == {}
 
 
-def test_a_bounded_parameter_enters_at_the_end_of_its_range():
-    # The rule for a parameter with an end on the side it ran to: that
-    # end (no family in these tests runs a parameter down to a finite end
-    # on real data, so the verdict is set on a real refit).
-    from surpyval.univariate.parametric._bootstrap import (
-        _at_limits,
-        _point,
-    )
+def test_an_end_on_an_observation_is_where_the_fit_puts_it():
+    # A Beta4's end run onto the extreme observation (its likelihood is
+    # unbounded there) is at its limit already, a data point: not moved
+    # to the end of its declared range.
+    from surpyval.tests.conformance.registry_cases import unit_interval_data
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        refit = sp.Weibull.fit([2.0, 3.0, 5.0, 7.0, 11.0], lfp=True)
-    point = _point(refit)
-    refit._runaway = {"alpha": -1.0, "beta": 1.0, "lfp_p": 1.0}
-    assert _at_limits(refit, point)[1:] == (0.0, np.inf, 1.0)
-    refit._runaway = {"alpha": 0.0}  # it did not move: left where it is
-    assert _at_limits(refit, point) == point
+        model = sp.Beta4.fit(**unit_interval_data())
+    assert model.maximum == "no finite maximum"
+    assert model._runaway == {}
 
 
-def test_distributional_coefficients_enter_at_their_limit():
-    # No failures in the Z = 1 group: both linear predictors' coefficients
-    # run off. The baseline's parameters run off at the covariate means,
-    # where the search ran, but are reported at Z = 0, where the Z = 0
-    # group determines them: they keep their values.
-    rng = np.random.default_rng(1)
+def _separated():
+    # No failures left in the Z = 0 group: the coefficient runs off, and
+    # the baseline at Z = 0 with it; every resample does too.
+    rng = np.random.default_rng(3)
+    Z = np.repeat([0.0, 1.0], 15)[:, None]
+    t = 10 * rng.weibull(1.5, 30)
+    c = np.zeros(30, int)
+    c[:15] = 1
+    t[:15] = np.minimum(t[:15], 2.0)
+    return t, Z, c
+
+
+def test_refits_starting_out_on_the_ray_all_enter_at_its_limit():
+    # The model itself has no finite maximum (no failures in the Z = 0
+    # group), so each refit starts far out along the run-off, and may stop
+    # a little inside it. Every resample also has no Z = 0 failures: all
+    # 40 refits run off, and each coefficient enters at +inf, the side of
+    # its search coordinate's sign (#1683's rule), wherever it started.
+    t, Z, c = _separated()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullPH.fit(t, Z, c=c)
+        assert model._runaway[2] == np.inf
+        lo, hi = model.param_cb(
+            "coef_0", method="bootstrap", n_boot=40, random_state=0
+        )
+    fits = model._bootstrap_refits[(40, 0)]
+    runoff = [f for f in fits.draws.fits if f.maximum == "no finite maximum"]
+    assert len(runoff) == 40
+    assert all(f.limits[2] == np.inf for f in runoff)
+    assert lo == hi == np.inf
+
+
+def test_a_bounded_life_model_parameter_enters_at_the_end_of_its_range():
+    # An inverse power life model, a in (0, inf): resamples that lose the
+    # low stress's failures run a down to 0 with n up, the profile of a
+    # flat to 1e-6 from 1e-13 to 1e-4 (fixed-a refits): a enters at its
+    # end, 0 (not -inf), and n at inf.
+    from surpyval import life_models as lm
+
+    rng = np.random.default_rng(7)
+    s = np.repeat([2.0, 4.0], 8)
+    t = 10 * rng.weibull(2, 16) * (2 / s)
+    c = np.zeros(16, int)
+    c[:8] = 1
+    c[0] = c[1] = 0
+    t[2:8] = np.minimum(t[2:8], 0.5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.AcceleratedLife(sp.Weibull, lm.InversePower).fit(
+            t, s[:, None], c=c
+        )
+        lo, hi = model.param_cb(
+            "a", method="bootstrap", n_boot=60, random_state=0
+        )
+    assert model.maximum == "verified"
+    fits = model._bootstrap_refits[(60, 0)]
+    runoff = [f for f in fits.draws.fits if f.maximum == "no finite maximum"]
+    assert runoff
+    assert all(f.limits[2] == 0.0 and f.limits[3] == np.inf for f in runoff)
+    assert lo == 0.0 and 0.0 < hi < np.inf
+
+
+def test_a_parameter_that_does_not_diverge_on_the_run_off_is_missing():
+    # The Z = 1 group fails all at one time: its Weibull runs to a step,
+    # beta_coef to inf, while alpha_coef settles (alpha at Z = 1 is that
+    # time). Both are named, but only beta_coef moves along the run-off:
+    # alpha_coef has no value in this fit (nan), not an invented limit.
+    rng = np.random.default_rng(4)
     Z = np.repeat([0.0, 1.0], 20)
     t = 10 * rng.weibull(1.5, 40)
-    c = (t > 12).astype(int)
-    c[Z == 1] = 1
+    t[Z == 1] = 5.0
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = sp.WeibullDistributional.fit(
-            np.minimum(t, 12.0), Z[:, None], c=c
-        )
+        model = sp.WeibullDistributional.fit(t, Z[:, None])
     assert model.maximum == "no finite maximum"
-    assert set(model._runaway) == {2, 3}
-    assert np.all(np.isfinite(model.params[:2]))
+    names = model.parameter_names
+    assert model._runaway[names.index("beta_coef_0")] == np.inf
+    assert np.isnan(model._runaway[names.index("alpha_coef_0")])
+
+
+def test_a_bound_with_most_refits_missing_a_parameter_refuses(monkeypatch):
+    # More than half the refits without a value of the parameter: the
+    # interval of the others would be conditional on a resample having
+    # one, so it is refused, saying what to use. Under half, they are
+    # left out of its bound alone, and counted in the one warning.
+    from surpyval.univariate.parametric import _bootstrap as pb
+
+    x = [3.1, 4.7, 5.2, 6.9, 8.4, 9.0, 11.3, 12.8]
+    real = pb._at_limits
+
+    def missing_every(k):
+        calls = {"n": 0}
+
+        def at_limits(refit, point):
+            calls["n"] += 1
+            if calls["n"] % k == 0:
+                # (as a refit with no value of a parameter is: one that
+                # ran off)
+                refit.maximum = "no finite maximum"
+                return (point[0], float("nan"), *point[2:])
+            return real(refit, point)
+
+        return at_limits
+
+    monkeypatch.setattr(pb, "_at_limits", missing_every(1))
+    with pytest.raises(ValueError, match="method='lr'"):
+        sp.Weibull.fit(x).param_cb(
+            "alpha", method="bootstrap", n_boot=30, random_state=0
+        )
+    monkeypatch.setattr(pb, "_at_limits", missing_every(5))
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        lo, hi = sp.Weibull.fit(x).param_cb(
+            "alpha", method="bootstrap", n_boot=30, random_state=0
+        )
+    assert np.isfinite([lo, hi]).all()
+    said = [
+        str(w.message) for w in rec if "no value of alpha" in str(w.message)
+    ]
+    assert len(said) == 1 and "6 of them" in said[0]
 
 
 def _cox_sparse_group():

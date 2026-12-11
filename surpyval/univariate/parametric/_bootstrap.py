@@ -172,31 +172,21 @@ def _at_edges(refit: Any, rows: dict) -> tuple:
 
 def _at_limits(refit: Any, point: tuple) -> tuple:
     """``point``, ``refit``'s :func:`_point`, with each parameter its fit
-    found running off (``refit._runaway``, Newton's test along its
-    profile, the one that makes its ``maximum`` "no finite maximum") at
-    the limit of its range on the side it ran to: ``inf`` or ``-inf``
-    where the range is open there, else its end (0 for a scale, 1 for a
-    limited-failure ``lfp_p``). Where the likelihood has no finite
-    maximum the estimate is that limit, not the point the search stopped
-    at, which depends on the search's tolerance (Albert & Anderson 1984;
-    the rule of ``surpyval._bootstrap.at_limit``, #1683, #1684). The
-    offset, run onto the first failure by the family's own test, is left
-    where its fit put it, as are the parameters that did not run off."""
-    runaway = getattr(refit, "_runaway", None) or {}
-    if not runaway:
+    found running off (Newton's test along its profile, the one that
+    makes its ``maximum`` "no finite maximum") at its limit,
+    ``refit._runaway``: the end of its range on the side the likelihood
+    rises along it, ``inf`` or ``-inf`` where the range is open there.
+    Where the likelihood has no finite maximum the estimate is that
+    limit, not the point the search stopped at, which depends on the
+    search's tolerance (Albert & Anderson 1984; the rule of
+    ``surpyval._bootstrap.at_limit``, #1683, #1684). The others keep
+    their values."""
+    limits = getattr(refit, "_runaway", None) or {}
+    if not limits:
         return point
     out = list(point)
-    bounds = dict(zip(refit.dist.parameter_names, refit.dist.bounds))
-    bounds.update(lfp_p=(0, 1), f0=(0, 1))
-    for name, direction in runaway.items():
-        if name == "gamma" or not direction or name not in bounds:
-            continue
-        end = bounds[name][1 if direction > 0 else 0]
-        out[_point_index(refit, name)] = (
-            float(np.copysign(np.inf, direction))
-            if end is None
-            else float(end)
-        )
+    for name, limit in limits.items():
+        out[_point_index(refit, name)] = float(limit)
     return tuple(out)
 
 
@@ -401,7 +391,37 @@ UNIFORM_WARNING = (
 )
 
 
-def _warn(model: Any, fits: Refits, public: bool = False) -> None:
+def missing_note(name: str, missing: int) -> str:
+    """The part of the refits' one warning about the refits that have no
+    value of the parameter ``name``: their run-off does not move it, or
+    its side cannot be read (``runaway_limits``, #1684)."""
+    return (
+        f"; {missing} of them ran off along a direction {name} does not "
+        f"diverge along (or one whose side cannot be read), so they have "
+        f"no value of {name} and are left out of its bound: for {name}, "
+        "use method='lr', or a penalised fit where the model has one"
+    )
+
+
+def refuse_missing(name: str, missing: int, kept: int) -> None:
+    """Refuse a bootstrap bound on the parameter ``name`` when more than
+    half of the ``kept`` refits have no value of it (``missing``): the
+    interval of the rest would be conditional on the resample having
+    one."""
+    if 2 * missing > kept:
+        raise ValueError(
+            f"The bootstrap bound on {name} is refused: {missing} of the "
+            f"{kept} kept refits ran off along a direction {name} does not "
+            f"diverge along (or one whose side cannot be read), so they have "
+            f"no value of {name}, and the interval of the others would be "
+            "conditional on a resample having one. Use method='lr', or a "
+            "penalised fit where the model has one."
+        )
+
+
+def _warn(
+    model: Any, fits: Refits, public: bool = False, note: str = ""
+) -> None:
     """One warning about the refits: that the model itself has no finite
     maximum, so its refits gather about a meaningless estimate, or what
     happened to them (:meth:`Refits.warn`); and, for a Uniform, that the
@@ -420,7 +440,7 @@ def _warn(model: Any, fits: Refits, public: bool = False) -> None:
                 "the uncertainty of the fit."
                 if public
                 else "bounds are about a meaningless estimate. They are not "
-                "a confidence bound."
+                "a confidence bound" + note + "."
             ),
             UserWarning,
             stacklevel=caller_stacklevel(),
@@ -433,7 +453,8 @@ def _warn(model: Any, fits: Refits, public: bool = False) -> None:
             if public
             else "treat the bounds as rough, and compare them with "
             "method='lr', which needs no refits"
-        ),
+        )
+        + note,
     )
 
 
@@ -652,10 +673,15 @@ def param_cb_bootstrap(
         value = _point(model)[idx]
         return np.array([value, value] if bound == "two-sided" else [value])
     fits = refits(model, n_boot, random_state)
-    _warn(model, fits)
-    est = np.array([_at_edges(model, _rows(model))[idx]])
     draws = fits.values.reshape(len(fits.fits), len(_point(model)))
     draws = draws[:, idx][:, None]
+    # A refit whose run-off does not move this parameter has no value of
+    # it: left out of its bound alone, counted, and refused past half
+    missing = int(np.sum(np.isnan(draws[:, 0])))
+    refuse_missing(name, missing, draws.shape[0])
+    _warn(model, fits, note=missing_note(name, missing) if missing else "")
+    draws = draws[~np.isnan(draws[:, 0])]
+    est = np.array([_at_edges(model, _rows(model))[idx]])
     if kind == "bootstrap":
         cb = percentile_interval(draws, alpha_ci, bound, est)
     else:
@@ -702,8 +728,9 @@ class ParametricBootstrap:
         parameters), which the fit refuses; the bounds leave them out
         too, and say how many.
     no_maximum : int
-        The kept refits whose likelihood had no finite maximum (kept at
-        the estimate they reached, as the bounds keep them).
+        The kept refits whose likelihood had no finite maximum (kept with
+        their own estimates here; ``param_cb`` reads the parameters
+        their fits found running off at their limits, #1684).
     unverified : int
         The kept refits whose search did not reach a verified maximum.
 

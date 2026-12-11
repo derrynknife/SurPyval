@@ -54,13 +54,14 @@ from .._fit_skeleton import (
     finite_start,
     free_baseline,
     free_coefficients,
+    free_parameters,
     keep_information,
     make_objective,
     newton_finish,
     one_sided_positions,
     require_finite_fit,
-    runaway_directions,
     uniform_draws,
+    verdict_limits,
 )
 from .._regression_fitter import RegressionFitter
 from .._robust import note_source_rows
@@ -1065,12 +1066,15 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 values=dict(zip(self.param_map, model.params)),
             )
             model.maximum = verdict.maximum
-            # What ran off, and to which side, for a bootstrap (#1684)
-            model._runaway = runaway_directions(
+            # What ran off, at its limit, for a bootstrap (#1684): the
+            # life model's parameters' bounds among them
+            model._runaway = verdict_limits(
                 verdict,
+                fun,
+                list(free_parameters(self, fixed, phi_param_map)),
+                lambda u: inv_trans(const(u)),
+                bounds,
                 self.param_map,
-                inv_trans(const(start)),
-                inv_trans(const(verdict.res.x)),
             )
             # The exact observed information for the covariance, which
             # was a numerical Hessian.

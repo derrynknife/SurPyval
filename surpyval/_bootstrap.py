@@ -19,8 +19,10 @@ The interval is the percentile interval (Efron & Tibshirani 1993, ch.
 
 Edges, each by the textbook definition:
 
-- a refit whose likelihood has no finite maximum is kept at the estimate
-  it ran to (its limit), as it is a draw of the estimator;
+- a refit whose likelihood has no finite maximum is kept, as it is a
+  draw of the estimator: a parameter it ran off in enters a bound on
+  that parameter at its limit (:func:`at_limit`; #1683, #1684), and a
+  function of the parameters is of the refit as returned;
 - a refit that raises is left out, and the count said in one warning;
 - fewer than 2 usable refits give ``nan``, with a warning;
 - a degenerate resample (one unit drawn every time, say) goes to the

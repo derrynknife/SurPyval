@@ -77,9 +77,9 @@ from .._fit_skeleton import (
     natural_information,
     optimise_ph,
     require_finite_fit,
-    runaway_directions,
     say_verdict,
     uniform_draws,
+    verdict_limits,
 )
 from .._likelihood import regression_neg_ll
 from .._robust import note_source_rows
@@ -733,16 +733,19 @@ class DistributionalFitter(
             verdict, dict(zip(self.parameter_names, model.params))
         )
         model.maximum = verdict.maximum
-        # What ran off, and to which side, for a bootstrap (#1684)
-        with np.errstate(all="ignore"):
-            model._runaway = runaway_directions(
-                verdict,
-                {},
-                space.to_natural(init_t),
-                params_c,
-                list(model.parameter_names),
-                moved=bool(moves and not center),
-            )
+        # What ran off, at its limit, for a bootstrap (#1684). The
+        # baseline's run-offs are judged at the covariate means, where the
+        # search ran: left out where the model reports it at Z = 0.
+        model._runaway = verdict_limits(
+            verdict,
+            fun,
+            list(free),
+            space.to_natural,
+            [*self.dist.bounds, *[(None, None)] * len(coef_names)],
+            {},
+            list(model.parameter_names),
+            baseline=not (moves and not center),
+        )
 
         if not verdict.no_maximum and verdict.derivatives is not None:
             H_p = natural_information(

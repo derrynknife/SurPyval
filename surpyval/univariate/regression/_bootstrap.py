@@ -105,10 +105,10 @@ class Refits:
         """The baseline point of each kept refit."""
         return [f.center for f in self.draws.fits]
 
-    def warn(self) -> None:
+    def warn(self, note: str = "") -> None:
         """One warning: that the model itself has no finite maximum, or
-        what happened to its refits (:meth:`surpyval._bootstrap.Refits.warn`).
-        """
+        what happened to its refits (:meth:`surpyval._bootstrap.Refits.warn`),
+        with ``note`` (a parameter's refits with no value of it)."""
         if self.model.maximum == "no finite maximum":
             # On #583's test with 11 failures, such a fit's bootstrap
             # bounds closed onto its run-off estimate (#617; seen with the
@@ -118,7 +118,7 @@ class Refits:
                 "warned), so the bootstrap bounds are about its meaningless "
                 "estimate. They are not a confidence bound; the data do "
                 "not determine the model (too few failures at some "
-                "covariate values).",
+                "covariate values)" + note + ".",
                 UserWarning,
                 stacklevel=caller_stacklevel(),
             )
@@ -126,7 +126,7 @@ class Refits:
         self.draws.warn(
             advice="there are too few failures at some covariate values; "
             "treat the bounds as rough, and compare them with "
-            "method='lr', which needs no refits"
+            "method='lr', which needs no refits" + note
         )
 
 
@@ -207,25 +207,17 @@ def resampling(model: Any) -> Resampling:
 
 def _at_limits(fit: Any) -> npt.NDArray:
     """``fit``'s parameters (``_eval_params``) with each one its search
-    found running off (``fit._runaway``, the verdict that makes its
-    ``maximum`` "no finite maximum") at the limit of its range on the side
-    it ran to: ``inf`` or ``-inf`` for a coefficient or where the range is
-    open, else its end (0 for a scale). Where the likelihood has no finite
-    maximum the estimate is that limit, not the point the search stopped
-    at, which depends on the search's tolerance (Albert & Anderson 1984;
-    ``surpyval._bootstrap.at_limit``, #1683, #1684). The others keep their
-    values."""
+    found running off at its limit, ``fit._runaway`` (the verdict that
+    makes its ``maximum`` "no finite maximum"): the end of its range on
+    the side the likelihood rises along its profile, ``inf`` or ``-inf``
+    where the range is open. Where the likelihood has no finite maximum
+    the estimate is that limit, not the point the search stopped at,
+    which depends on the search's tolerance (Albert & Anderson 1984;
+    ``surpyval._bootstrap.at_limit``, #1683, #1684). The others keep
+    their values."""
     params = np.array(fit._eval_params(), dtype=float)
-    runaway = getattr(fit, "_runaway", None) or {}
-    if not runaway:
-        return params
-    bounds = list(getattr(fit.model, "bounds", ()))
-    for i, direction in runaway.items():
-        if not direction or i >= params.size:
-            continue
-        lo, hi = bounds[i] if i < len(bounds) else (None, None)
-        end = hi if direction > 0 else lo
-        params[i] = np.copysign(np.inf, direction) if end is None else end
+    for i, limit in (getattr(fit, "_runaway", None) or {}).items():
+        params[i] = limit
     return params
 
 
@@ -387,6 +379,7 @@ def function_bounds(
     bound: str,
     kind: str = "bootstrap",
     at_limits: bool = False,
+    note: str = "",
 ) -> npt.NDArray:
     """The ``kind`` interval (``"bootstrap"``, the percentile interval,
     or ``"bca"``) of ``value(params, center)``, a function of the
@@ -397,8 +390,10 @@ def function_bounds(
     cumulative hazard, and the one interval on it is carried to ``on``
     (``sf`` decreases in it, so its lower end is the hazard's upper).
     With ``at_limits``, each refit's parameters are read with those that
-    ran off at their limits (``_Fit.limits``)."""
-    fits.warn()
+    ran off at their limits (``_Fit.limits``), and a refit with no value
+    of the one parameter bounded (``nan``, #1684) left out of it; ``note``
+    goes into the refits' warning."""
+    fits.warn(note)
 
     def of(f: _Fit) -> npt.NDArray:
         return f.limits if at_limits and f.limits is not None else f.params
@@ -410,6 +405,8 @@ def function_bounds(
     with np.errstate(all="ignore"):
         for i, f in enumerate(fits.draws.fits):
             draws[i] = np.reshape(value(of(f), f.center), shape)
+    if at_limits:
+        draws = draws[~np.isnan(draws.reshape(draws.shape[0], -1)).any(axis=1)]
     flip = on == "sf" and bound != "two-sided"
     side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
     side = side if flip else bound
@@ -455,8 +452,24 @@ def param_cb_bootstrap(
     def param(p: npt.NDArray, center: Any = None) -> npt.NDArray:
         return np.asarray(p, dtype=float)[idx : idx + 1]
 
+    from surpyval.univariate.parametric._bootstrap import (
+        missing_note,
+        refuse_missing,
+    )
+
+    values = [f.limits[idx] for f in fits.draws.fits if f.limits is not None]
+    missing = int(np.sum(np.isnan(values)))
+    refuse_missing(names[idx], missing, len(fits.draws.fits))
     cb = function_bounds(
-        model, fits, param, None, alpha_ci, bound, kind, at_limits=True
+        model,
+        fits,
+        param,
+        None,
+        alpha_ci,
+        bound,
+        kind,
+        at_limits=True,
+        note=missing_note(names[idx], missing) if missing else "",
     )
     return np.atleast_1d(cb[0])
 

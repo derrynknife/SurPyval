@@ -21,6 +21,7 @@ from surpyval.univariate.parametric.fitters import (
 )
 from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
+    runaway_limits,
     search_derivatives,
 )
 from surpyval.utils.warnings import ignoring_warnings
@@ -1229,38 +1230,44 @@ def _covariance(
     return cov_matrix, hess_inv
 
 
-def _runaway_names(
-    model: "Parametric",
-    runaway: tuple[int, ...],
-    start: "npt.NDArray | None" = None,
-    stop: "npt.NDArray | None" = None,
-) -> dict:
-    """``{name: direction}`` of the parameters at ``runaway``, positions
-    in the search vector (the free parameters: ``gamma``, the
-    distribution's, ``p``, ``f0``), in ``param_map``'s order.
-
-    ``direction`` is the side each ran to: ``1.0`` up, ``-1.0`` down,
-    from the natural parameters ``start`` where the search began to
-    ``stop`` where it ended (both full vectors, ``param_map``'s order);
-    ``0.0`` where they are not given or the parameter did not move. It is
-    the side the likelihood rises along, so the estimate is the limit of
-    the parameter's range there (Albert & Anderson 1984), the rule of
-    ``surpyval._bootstrap.at_limit`` for a coefficient started at 0."""
+def _runaway_names(model: "Parametric", runaway: tuple[int, ...]) -> list:
+    """The names of the parameters at ``runaway``, positions in the search
+    vector (the free parameters: ``gamma``, the distribution's, ``p``,
+    ``f0``)."""
     if not runaway:
-        return {}
+        return []
     names = sorted(model.param_map, key=model.param_map.__getitem__)
     fixed_idx = model.fitting_info["fixed_idx"]
     free = [name for i, name in enumerate(names) if i not in fixed_idx]
-    out = {}
-    for k in runaway:
-        name = free[k]
-        direction = 0.0
-        if start is not None and stop is not None:
-            i = model.param_map[name]
-            step = float(stop[i]) - float(start[i])
-            direction = float(np.sign(step)) if np.isfinite(step) else 0.0
-        out[name] = direction
-    return out
+    return [free[k] for k in runaway]
+
+
+def _runaway_limits(
+    model: "Parametric",
+    fun: Callable[..., Any],
+    args: tuple,
+    x: npt.NDArray,
+    runaway: tuple[int, ...],
+) -> dict:
+    """``{name: limit}`` of the parameters at ``runaway`` (positions in
+    the search vector ``x``): each one's limit on the side the likelihood
+    rises along it, the end of the range the search gives it
+    (``runaway_limits``, #1684). One at an edge where the family's
+    likelihood is unbounded at a data point (a Beta4's end on an
+    observation, ``_at_unbounded_edge``), or an offset run onto the first
+    failure, is left out: the fit already sits at that limit."""
+    if not runaway:
+        return {}
+    natural, bounds, free, edge, corner = _space(model)
+    with np.errstate(all="ignore"):
+        at_data = set(edge(x)) | set(corner(x))
+    positions = {k: free[k] for k in runaway if k not in at_data}
+    with ignoring_warnings(message="Output seems independent"):
+        limits = runaway_limits(
+            lambda u: fun(u, *args), x, positions, natural, bounds
+        )
+    names = sorted(model.param_map, key=model.param_map.__getitem__)
+    return {names[i]: value for i, value in limits.items()}
 
 
 def mle(model: "Parametric") -> Any:
@@ -1322,11 +1329,9 @@ def mle(model: "Parametric") -> Any:
         results["_verified"] = bool(search.verified) and not use_initial
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
-        results["_runaway"] = _runaway_names(
-            model,
-            search.runaway,
-            np.asarray(inv_trans(const(init)), dtype=float),
-            np.asarray(inv_trans(u_full), dtype=float),
+        results["_runaway"] = _runaway_names(model, search.runaway)
+        results["_runaway_limits"] = _runaway_limits(
+            model, fun, args, res.x, search.runaway
         )
         results["_runaway_by_limit"] = search.by_limit
         results["_off_bound"] = search.off_bound
