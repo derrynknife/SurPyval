@@ -15,6 +15,16 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### A parametric bootstrap refit with no finite maximum enters at its limit (11 Dec 2026, #1684)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| One verdict: the parameters a refit's own fit found running off (the Newton/Kantorovich test along each profile, `fitters/runaway.py`, which sets its `maximum` to "no finite maximum") are kept on the model (`_runaway`: by name for a distribution, by index for a regression) with the side each ran to, from the natural parameters where the search began to where it ended. `param_cb(method='bootstrap'/'bca')` reads them at the limit of their range on that side: `inf`/`-inf` where the range is open, else its end (0, 1). Cox's information-collapse test (#1683) is not ported: it would be a second verdict on the same refit. | maintainer (via the coordinator, 11 Dec 2026) | Where the likelihood is monotone the MLE is the limit, not the tolerance-set stop (Albert & Anderson 1984; Heinze & Schemper 2001); the case bootstrap keeps every resample (Efron & Tibshirani 1993, ch. 6, 13). "The side it ran to from the start" is #1683's sign rule for a coefficient started at 0, and it holds where a profile is flat to rounding and has no slope to read. | done |
+| Only `param_cb` reads the limits; bounds on functions (`cb`, quantiles, a distributional parameter at `Z`) are of each refit as returned, as the Cox curves are (#1683). The parametric and regression models have no bootstrap covariance or standard errors, so `bootstrap_covariance` is not involved. | proposed | A function evaluated at an infinite parameter is not defined by these formulas; #1683's precedent. | done |
+| A baseline parameter judged as running off at the covariate means but reported at `Z = 0` (a centred search moved back) is not mapped: the run-off was judged where the search ran (a WeibullDistributional's `alpha` runs off at the means while at `Z = 0` its group determines it). Coefficients are the same in both and are mapped. | proposed | The verdict is of the point the search ran at. | done |
+| Unchanged, kept and counted: a "no finite maximum" from a family-specific path that names no parameter (an offset run onto the first failure, #487; the copula's perfect dependence), and the offset `gamma` named by Newton's test (its limit is the first failure, a finite end the fit already reaches). Fit paths whose verdict is not kept (frailty, additive hazards, the AFT time-varying fit) keep their refits as before. | maintainer (via the coordinator, 11 Dec 2026) | Scope of #1684. | gap |
+| The calibration studies are not run on the branch (11 Dec 2026, coverage does not gate a bounds merge). The changed fitting core and parametric bootstrap are shared code in `.github/calibration_plan.py`, so the release run re-runs every study. | maintainer (11 Dec 2026) | As the issue asks to re-run the bootstrap cells: they run in the release run. | done |
+
 ### The empirical likelihood of a Kaplan-Meier mean (11 Dec 2026, #1649)
 
 | Decision | By | Reason | Status |

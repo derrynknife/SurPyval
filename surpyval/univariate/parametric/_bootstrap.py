@@ -170,6 +170,36 @@ def _at_edges(refit: Any, rows: dict) -> tuple:
     return tuple(out)
 
 
+def _at_limits(refit: Any, point: tuple) -> tuple:
+    """``point``, ``refit``'s :func:`_point`, with each parameter its fit
+    found running off (``refit._runaway``, Newton's test along its
+    profile, the one that makes its ``maximum`` "no finite maximum") at
+    the limit of its range on the side it ran to: ``inf`` or ``-inf``
+    where the range is open there, else its end (0 for a scale, 1 for a
+    limited-failure ``lfp_p``). Where the likelihood has no finite
+    maximum the estimate is that limit, not the point the search stopped
+    at, which depends on the search's tolerance (Albert & Anderson 1984;
+    the rule of ``surpyval._bootstrap.at_limit``, #1683, #1684). The
+    offset, run onto the first failure by the family's own test, is left
+    where its fit put it, as are the parameters that did not run off."""
+    runaway = getattr(refit, "_runaway", None) or {}
+    if not runaway:
+        return point
+    out = list(point)
+    bounds = dict(zip(refit.dist.parameter_names, refit.dist.bounds))
+    bounds.update(lfp_p=(0, 1), f0=(0, 1))
+    for name, direction in runaway.items():
+        if name == "gamma" or not direction or name not in bounds:
+            continue
+        end = bounds[name][1 if direction > 0 else 0]
+        out[_point_index(refit, name)] = (
+            float(np.copysign(np.inf, direction))
+            if end is None
+            else float(end)
+        )
+    return tuple(out)
+
+
 def _point_index(model: Any, name: str) -> int:
     """The position of the parameter ``name`` in :func:`_point`."""
     if name == "gamma":
@@ -308,7 +338,7 @@ def resampling(model: Any, public: bool = False) -> Resampling:
                 **options,
                 **kwargs,
             )
-        return _Fit(fit, _at_edges(fit, sample))
+        return _Fit(fit, _at_limits(fit, _at_edges(fit, sample)))
 
     return Resampling(rows["n"], refit)
 

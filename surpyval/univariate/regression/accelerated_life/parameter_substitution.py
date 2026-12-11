@@ -59,6 +59,7 @@ from .._fit_skeleton import (
     newton_finish,
     one_sided_positions,
     require_finite_fit,
+    runaway_directions,
     uniform_draws,
 )
 from .._regression_fitter import RegressionFitter
@@ -1064,6 +1065,13 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 values=dict(zip(self.param_map, model.params)),
             )
             model.maximum = verdict.maximum
+            # What ran off, and to which side, for a bootstrap (#1684)
+            model._runaway = runaway_directions(
+                verdict,
+                self.param_map,
+                inv_trans(const(start)),
+                inv_trans(const(verdict.res.x)),
+            )
             # The exact observed information for the covariance, which
             # was a numerical Hessian.
             keep_information(

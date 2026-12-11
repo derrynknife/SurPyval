@@ -460,6 +460,19 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- A parametric distribution's or regression's bootstrap ``param_cb``
+  reads each refit whose likelihood has no finite maximum with the
+  parameters its fit found running off at their limits, on the side they
+  ran to (``inf``, ``-inf``, or the end of a bounded range), not at the
+  point the search stopped, as the Cox bootstraps do since #1683 (Albert
+  and Anderson 1984). **The bounds change** where a resample runs off: a
+  ``WeibullPH`` coefficient whose group lost its failures in a resample
+  has an open lower end, ``-inf``, where it had the search's stop value.
+  The parameters are named by the fit's own test (Newton's, along each
+  profile), now kept on the model; the other parameters, and the bounds
+  on functions (``cb`` and the rest, of each refit as returned), are
+  unchanged. A baseline parameter judged at the covariate means but
+  reported at ``Z = 0`` is left where it is (#1684).
 - The likelihood-ratio interval on a parameter (``param_cb(...,
   method="lr")``) is found by one search for every model: the profile
   deviance walked out from the estimate to its first crossing of the

@@ -72,12 +72,16 @@ def bound_method(
 @dataclass
 class _Fit:
     """A refit: its parameters (as the model reports its own,
-    ``_eval_params``), the covariate point its baseline is at, and what
-    its fit reached."""
+    ``_eval_params``), the covariate point its baseline is at, what its
+    fit reached, and its parameters with those that ran off at their
+    limits (:func:`_at_limits`), which ``param_cb`` reads (its functions,
+    ``cb`` and the rest, are of the refit as returned, as the Cox
+    bootstraps' curves are, #1683)."""
 
     params: npt.NDArray
     center: Any
     maximum: Any
+    limits: npt.NDArray | None = None
 
 
 @dataclass
@@ -195,9 +199,34 @@ def resampling(model: Any) -> Resampling:
             np.asarray(fit._eval_params(), dtype=float),
             fit.center,
             fit.maximum,
+            _at_limits(fit),
         )
 
     return Resampling(n, refit)
+
+
+def _at_limits(fit: Any) -> npt.NDArray:
+    """``fit``'s parameters (``_eval_params``) with each one its search
+    found running off (``fit._runaway``, the verdict that makes its
+    ``maximum`` "no finite maximum") at the limit of its range on the side
+    it ran to: ``inf`` or ``-inf`` for a coefficient or where the range is
+    open, else its end (0 for a scale). Where the likelihood has no finite
+    maximum the estimate is that limit, not the point the search stopped
+    at, which depends on the search's tolerance (Albert & Anderson 1984;
+    ``surpyval._bootstrap.at_limit``, #1683, #1684). The others keep their
+    values."""
+    params = np.array(fit._eval_params(), dtype=float)
+    runaway = getattr(fit, "_runaway", None) or {}
+    if not runaway:
+        return params
+    bounds = list(getattr(fit.model, "bounds", ()))
+    for i, direction in runaway.items():
+        if not direction or i >= params.size:
+            continue
+        lo, hi = bounds[i] if i < len(bounds) else (None, None)
+        end = hi if direction > 0 else lo
+        params[i] = np.copysign(np.inf, direction) if end is None else end
+    return params
 
 
 def refits(model: Any, n_boot: Any, random_state: Any) -> Refits:
@@ -357,6 +386,7 @@ def function_bounds(
     alpha_ci: float,
     bound: str,
     kind: str = "bootstrap",
+    at_limits: bool = False,
 ) -> npt.NDArray:
     """The ``kind`` interval (``"bootstrap"``, the percentile interval,
     or ``"bca"``) of ``value(params, center)``, a function of the
@@ -365,22 +395,28 @@ def function_bounds(
     each at its own baseline point, about its value at the model's
     parameters. With ``on`` (``sf``, ``ff`` or ``Hf``), ``value`` is the
     cumulative hazard, and the one interval on it is carried to ``on``
-    (``sf`` decreases in it, so its lower end is the hazard's upper)."""
+    (``sf`` decreases in it, so its lower end is the hazard's upper).
+    With ``at_limits``, each refit's parameters are read with those that
+    ran off at their limits (``_Fit.limits``)."""
     fits.warn()
+
+    def of(f: _Fit) -> npt.NDArray:
+        return f.limits if at_limits and f.limits is not None else f.params
+
     p_hat = np.asarray(model._eval_params(), dtype=float)
     est = np.asarray(value(p_hat), dtype=float)
     shape = est.shape
     draws = np.empty((len(fits.centers),) + shape)
     with np.errstate(all="ignore"):
         for i, f in enumerate(fits.draws.fits):
-            draws[i] = np.reshape(value(f.params, f.center), shape)
+            draws[i] = np.reshape(value(of(f), f.center), shape)
     flip = on == "sf" and bound != "two-sided"
     side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
     side = side if flip else bound
     if kind == "bca":
         jack, weights = jackknife_draws(
             resampling(model),
-            lambda f: np.ravel(value(f.params, f.center)),
+            lambda f: np.ravel(value(of(f), f.center)),
             _jackknife(model),
         )
         a = jackknife_acceleration(jack, weights).reshape(shape)
@@ -419,7 +455,9 @@ def param_cb_bootstrap(
     def param(p: npt.NDArray, center: Any = None) -> npt.NDArray:
         return np.asarray(p, dtype=float)[idx : idx + 1]
 
-    cb = function_bounds(model, fits, param, None, alpha_ci, bound, kind)
+    cb = function_bounds(
+        model, fits, param, None, alpha_ci, bound, kind, at_limits=True
+    )
     return np.atleast_1d(cb[0])
 
 

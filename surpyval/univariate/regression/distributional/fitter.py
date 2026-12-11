@@ -77,6 +77,7 @@ from .._fit_skeleton import (
     natural_information,
     optimise_ph,
     require_finite_fit,
+    runaway_directions,
     say_verdict,
     uniform_draws,
 )
@@ -732,6 +733,16 @@ class DistributionalFitter(
             verdict, dict(zip(self.parameter_names, model.params))
         )
         model.maximum = verdict.maximum
+        # What ran off, and to which side, for a bootstrap (#1684)
+        with np.errstate(all="ignore"):
+            model._runaway = runaway_directions(
+                verdict,
+                {},
+                space.to_natural(init_t),
+                params_c,
+                list(model.parameter_names),
+                moved=bool(moves and not center),
+            )
 
         if not verdict.no_maximum and verdict.derivatives is not None:
             H_p = natural_information(

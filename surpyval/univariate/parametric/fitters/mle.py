@@ -1229,16 +1229,38 @@ def _covariance(
     return cov_matrix, hess_inv
 
 
-def _runaway_names(model: "Parametric", runaway: tuple[int, ...]) -> list:
-    """The names of the parameters at ``runaway``, positions in the search
-    vector (the free parameters: ``gamma``, the distribution's, ``p``,
-    ``f0``)."""
+def _runaway_names(
+    model: "Parametric",
+    runaway: tuple[int, ...],
+    start: "npt.NDArray | None" = None,
+    stop: "npt.NDArray | None" = None,
+) -> dict:
+    """``{name: direction}`` of the parameters at ``runaway``, positions
+    in the search vector (the free parameters: ``gamma``, the
+    distribution's, ``p``, ``f0``), in ``param_map``'s order.
+
+    ``direction`` is the side each ran to: ``1.0`` up, ``-1.0`` down,
+    from the natural parameters ``start`` where the search began to
+    ``stop`` where it ended (both full vectors, ``param_map``'s order);
+    ``0.0`` where they are not given or the parameter did not move. It is
+    the side the likelihood rises along, so the estimate is the limit of
+    the parameter's range there (Albert & Anderson 1984), the rule of
+    ``surpyval._bootstrap.at_limit`` for a coefficient started at 0."""
     if not runaway:
-        return []
+        return {}
     names = sorted(model.param_map, key=model.param_map.__getitem__)
     fixed_idx = model.fitting_info["fixed_idx"]
     free = [name for i, name in enumerate(names) if i not in fixed_idx]
-    return [free[k] for k in runaway]
+    out = {}
+    for k in runaway:
+        name = free[k]
+        direction = 0.0
+        if start is not None and stop is not None:
+            i = model.param_map[name]
+            step = float(stop[i]) - float(start[i])
+            direction = float(np.sign(step)) if np.isfinite(step) else 0.0
+        out[name] = direction
+    return out
 
 
 def mle(model: "Parametric") -> Any:
@@ -1300,7 +1322,12 @@ def mle(model: "Parametric") -> Any:
         results["_verified"] = bool(search.verified) and not use_initial
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
-        results["_runaway"] = _runaway_names(model, search.runaway)
+        results["_runaway"] = _runaway_names(
+            model,
+            search.runaway,
+            np.asarray(inv_trans(const(init)), dtype=float),
+            np.asarray(inv_trans(u_full), dtype=float),
+        )
         results["_runaway_by_limit"] = search.by_limit
         results["_off_bound"] = search.off_bound
         results["optimizer"] = search.optimizer

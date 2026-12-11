@@ -1590,6 +1590,53 @@ class SearchVerdict(NamedTuple):
         return self.maximum == "no finite maximum"
 
 
+def runaway_directions(
+    verdict: SearchVerdict,
+    param_map: dict,
+    start: npt.ArrayLike,
+    stop: npt.ArrayLike,
+    names: "list[str] | None" = None,
+    moved: bool = False,
+) -> "dict[int, float]":
+    """``{index: direction}`` of the parameters ``verdict`` found running
+    off (#1684), by their index in the model's parameters (the baseline's,
+    in ``param_map``'s order, then the coefficients): ``1.0`` where it ran
+    up and ``-1.0`` down, from the natural parameters ``start`` where the
+    search began to ``stop`` where it ended; ``0.0`` where it did not
+    move. It is the side the likelihood rises along, so the estimate is
+    the limit of the parameter's range there (Albert & Anderson 1984; the
+    rule of ``surpyval._bootstrap.at_limit`` for a coefficient started at
+    0). A run-off named rather than numbered (the distributional fit's)
+    is found in the model's parameter ``names``. With ``moved`` (the
+    baseline the search ran at the covariate means is reported at
+    ``Z = 0``), the baseline's parameters are left out: the run-off was
+    judged where the search ran, not where the model reports them
+    (``alpha`` at the means can run off while at ``Z = 0`` it is well
+    determined), and a coefficient is the same in both. Empty unless the
+    verdict is "no finite maximum"."""
+    if not verdict.no_maximum:
+        return {}
+    k_dist = len(param_map)
+    names = list(names or ())
+    idx = []
+    baseline = () if moved else tuple(verdict.baseline)
+    for j in list(verdict.runaway) + list(baseline):
+        if isinstance(j, str):
+            if j in param_map:
+                idx.append(int(param_map[j]))
+            elif j in names:
+                idx.append(names.index(j))
+        else:
+            idx.append(k_dist + int(j))
+    a = np.asarray(start, dtype=float)
+    b = np.asarray(stop, dtype=float)
+    out = {}
+    for i in idx:
+        step = float(b[i] - a[i]) if i < min(a.size, b.size) else np.nan
+        out[i] = float(np.sign(step)) if np.isfinite(step) else 0.0
+    return out
+
+
 #: The most log-likelihood a verified maximum may be short of the maximum
 #: of its quadratic model (``newton_gain``): at least this many nats, and
 #: this much per observation (#634).
@@ -2596,6 +2643,14 @@ def fit_log_linear(
         values=dict(zip(fitter.param_map, model.params)),
     )
     model.maximum = verdict.maximum
+    # What ran off, and to which side, for a bootstrap's refits (#1684)
+    model._runaway = runaway_directions(
+        verdict,
+        fitter.param_map,
+        inv_trans(const(init_t)),
+        params,
+        moved=centring is not None and not model._has_center(),
+    )
     # The exact information for the model's covariance (#392).
     keep_information(
         model,
