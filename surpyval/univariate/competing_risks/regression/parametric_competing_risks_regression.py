@@ -451,11 +451,14 @@ class ParametricCompetingRisksRegression(
             \\prod_{j \\neq k} S_j\\left(F_k^{-1}(p \\mid Z) \\mid Z
             \\right) dp,
 
-        by adaptive quadrature to a relative accuracy of about
-        :math:`10^{-10}`, every (time, row) pair at once. The integrand
-        is bounded by 1 and monotone, so the result is as accurate for a
-        cause whose density is infinite at 0 (a Weibull shape below 1) or
-        heavy-tailed as for any other.
+        on :math:`\\log p`, split where the integrand can kink (the ends of
+        each cause's support) and where it crosses fixed fractions of its
+        largest value, by adaptive quadrature to a relative accuracy of
+        about :math:`10^{-11}` at each (time, row) pair, all at once. The
+        integrand is bounded by 1 and monotone, so the result is as
+        accurate where the other causes have ended far below the cause's
+        mass, and for a cause whose density is infinite at 0 (a Weibull
+        shape below 1) or heavy-tailed, as for any other.
 
         Parameters
         ----------

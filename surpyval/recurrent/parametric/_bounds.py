@@ -38,7 +38,9 @@ from surpyval._bootstrap import (
     bootstrap_draws,
     jackknife_acceleration,
     jackknife_draws,
+    past_half,
     percentile_interval,
+    refuse_past_half,
 )
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -186,14 +188,26 @@ def one_system(model: Any) -> bool:
     return int(codes.max()) == 0
 
 
-def resampling(model: Any, refit: Callable[[Any], Any]) -> Resampling:
+def resampling(
+    model: Any,
+    refit: Callable[..., Any],
+    units: npt.NDArray | None = None,
+) -> Resampling:
     """The case bootstrap of the fit's systems: each drawn with all its
     rows (all its windows), each copy a system of its own (its windows
     each an id of their own), and the model refitted to the resampled
-    data (an ``EventHistoryData``) by ``refit``."""
+    data (an ``EventHistoryData``) by ``refit``.
+
+    ``units``, each row's unit coded 0 to K - 1 (a cluster of systems
+    that share a frailty), replaces the system as the unit; ``refit`` is
+    then given the resampled data and ``{id: copy}``, the copy of the
+    unit each of its ids is in (each copy a cluster of its own)."""
     from surpyval.utils.event_history_data import EventHistoryData
 
     data, codes, window = _systems(model)
+    clustered = units is not None
+    if units is not None:
+        codes = np.asarray(units, dtype=int).reshape(-1)
     rows_of = [np.flatnonzero(codes == k) for k in range(codes.max() + 1)]
     n_windows = int(window.max()) + 1
 
@@ -219,7 +233,12 @@ def resampling(model: Any, refit: Callable[[Any], Any]) -> Resampling:
             # (each row's covariates go with it)
             drawn.Z = np.asarray(data.Z)[rows]
             drawn.covariate_names = data.covariate_names
-        return refit(drawn)
+        if not clustered:
+            return refit(drawn)
+        copy = np.concatenate(
+            [np.full(rows_of[k].size, j) for j, k in enumerate(resample.drawn)]
+        )
+        return refit(drawn, dict(zip(ids.tolist(), copy.tolist())))
 
     return Resampling(np.ones(codes.size, dtype=int), refit_drawn, units=codes)
 
@@ -268,8 +287,10 @@ def interval(
     ``model``, from the refits of ``rs``. A value a refit does not
     determine (``nan`` in its ``g``: a coefficient absent from its
     resample) is read from the refits that do, value by value, and the
-    count said in one warning; BCa's acceleration, value by value, from
-    the leave-one-out refits that determine it."""
+    count said in one warning; past half of them, its bound is refused
+    (the engine's rule, :func:`surpyval._bootstrap.past_half`). BCa's
+    acceleration is read value by value from the leave-one-out refits
+    that determine it."""
     estimate = np.asarray(g(model), dtype=float).reshape(-1)
     fits = bootstrap_draws(rs, g, n_boot, random_state)
     fits.warn()
@@ -278,7 +299,12 @@ def interval(
     if not bca:
         _warn_undetermined(missing, None)
         return percentile_interval(
-            draws, alpha_ci, bound, estimate, nan_skip=bool(missing.any())
+            draws,
+            alpha_ci,
+            bound,
+            estimate,
+            nan_skip=bool(missing.any()),
+            instead="method='lr'",
         )
 
     def or_nan(fit: Any) -> Any:
@@ -291,14 +317,25 @@ def interval(
     jack, weights = jackknife_draws(rs, or_nan)
     jack = jack.reshape(len(jack), -1)
     _warn_undetermined(missing, np.isnan(jack))
+    refused = past_half(missing.sum(axis=0), missing.shape[0])
+    refused &= ~np.isnan(estimate)
     out = []
     for j in range(estimate.size):
+        if refused[j]:
+            out.append(np.full(2 if bound == "two-sided" else (), np.nan))
+            continue
         d, jk = ~missing[:, j], ~np.isnan(jack[:, j])
         a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
         out.append(
             bca_interval(draws[d, j], estimate[j], a[0], alpha_ci, bound)
         )
-    return np.array(out, dtype=float)
+    return refuse_past_half(
+        draws,
+        np.array(out, dtype=float),
+        bound,
+        "method='lr'",
+        estimate,
+    )
 
 
 def _warn_undetermined(
@@ -328,8 +365,8 @@ def _warn_undetermined(
         "from their resample (no system in it has a nonzero value of its "
         "covariate), or a parameter its fit leaves undetermined. Each "
         "value's bounds are from the refits that determine it, "
-        "conditional on its being determined; use method='lr', which "
-        "needs no refits.",
+        "conditional on its being determined, and refused where more "
+        "than half do not; use method='lr', which needs no refits.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )

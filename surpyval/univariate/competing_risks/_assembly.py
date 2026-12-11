@@ -123,17 +123,29 @@ def incidence_on_probability_scale(
     def survivals(p: npt.NDArray) -> npt.NDArray:
         """The integrand on the probability scale, prod_j S_j(F_k^-1(p)),
         at one probability per point."""
-        with np.errstate(all="ignore"):
-            s = np.asarray(quantile(p), dtype=float).ravel()
-            val = np.ones_like(s)
-            far = np.isposinf(s)
-            for survival, end in zip(others, s_end):
-                sj = np.asarray(survival(s), dtype=float).ravel()
-                val = val * np.where(far, end, sj)
+        # (under the errstate of the whole integral, below: one context,
+        # not one per evaluation, #1695)
+        s = np.asarray(quantile(p), dtype=float).ravel()
+        val = np.ones_like(s)
+        far = np.isposinf(s)
+        for survival, end in zip(others, s_end):
+            sj = np.asarray(survival(s), dtype=float).ravel()
+            val = val * np.where(far, end, sj)
         # Below a model's support its survival formula can give NaN; it
         # is 1 there.
         return np.where(np.isfinite(val), val, 1.0)
 
+    with np.errstate(all="ignore"):
+        return _log_p_integral(survivals, upper, kinks)
+
+
+def _log_p_integral(
+    survivals: Callable[[npt.NDArray], npt.NDArray],
+    upper: npt.NDArray,
+    kinks: npt.ArrayLike | None,
+) -> npt.NDArray:
+    """The integral of ``survivals`` (g) over ``[0, upper]``, one per
+    point: see :func:`incidence_on_probability_scale`."""
     # Where the other causes have ended, or nearly, before F_k(t), or
     # change sharply far below it, the incidence lies in a part of
     # [0, F_k(t)] that can be many decades of p below F_k(t), and an
@@ -178,8 +190,7 @@ def incidence_on_probability_scale(
     cuts += [hi - k * np.log(2.0) for k in range(1, 7)]
     if kinks is not None:
         given = np.atleast_2d(np.asarray(kinks, dtype=float))
-        with np.errstate(all="ignore"):
-            cuts += list(np.log(given).T)
+        cuts += list(np.log(given).T)
     inner = np.stack(
         [
             np.where((c > lo) & (c < hi), c, hi) * np.ones_like(hi)

@@ -48,8 +48,8 @@ def probability_bounds(
 
     ``'log-log'`` works on the log(-log) scale, :math:`p^{\exp(\pm z\,
     \sigma / (p \log p))}`, which keeps the bounds in (0, 1); where ``p``
-    is 0 or 1, or ``se`` is 0, the bounds are ``p``. ``'plain'`` is
-    :math:`p \pm z \sigma`."""
+    is 0 or 1, or ``se`` is 0, the bounds are ``p``; where ``se`` is
+    ``nan`` they are ``nan``. ``'plain'`` is :math:`p \pm z \sigma`."""
     from scipy.stats import norm
 
     z = norm.ppf(1.0 - alpha_ci / (2.0 if bound == "two-sided" else 1.0))
@@ -64,7 +64,9 @@ def probability_bounds(
             s = z * se / (np.where(inside, p, 0.5) * np.abs(log_p))
             lower = np.where(inside, np.exp(log_p * np.exp(s)), p)
             upper = np.where(inside, np.exp(log_p * np.exp(-s)), p)
-    nan = np.isnan(p)
+    # (an undefined standard error, said where it was found, is an
+    # undefined bound, as in time_fraction_bounds)
+    nan = np.isnan(p) | np.isnan(se)
     lower = np.where(nan, np.nan, lower)
     upper = np.where(nan, np.nan, upper)
     if bound == "lower":
