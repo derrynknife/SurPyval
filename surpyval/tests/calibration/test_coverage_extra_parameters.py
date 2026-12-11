@@ -58,7 +58,12 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.tests.calibration._montecarlo import check_coverage, process_pool
+from surpyval.tests.calibration._montecarlo import (
+    Z_TOL,
+    check_coverage,
+    process_pool,
+    rate_se,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -263,17 +268,20 @@ def _boot_study(name, method="bootstrap", n_boot=N_BOOT):
 
 
 class KnownShortfall(AssertionError):
-    """Exactly the checks of ``BOOT_SHORTFALL`` are outside the rule."""
+    """A design whose failing cells are exactly its recorded ones, none
+    worse than recorded by more than its tolerance."""
 
 
-#: The designs whose percentile case bootstrap is outside the rule, with
-#: the checks outside it (each a group of cells ``check_coverage`` judges
-#: at once) and every cell's coverage, from the run at 2fe25ee (the same
-#: numbers at the merged head cd34ab6; #1630). A property of the
-#: textbook percentile case bootstrap at 100 units (the maintainer's
-#: decision of 10 Dec 2026, DECISIONS.md); each design's BCa is
-#: test_bca_coverage. Strict: a check that now passes leaves it, and a
-#: new one is investigated.
+#: The designs whose percentile case bootstrap is outside the rule. Each
+#: entry: (reason, cells), a cell (target, level, recorded coverage), its
+#: target "<check>[<index>]" as the study prints it, from the run at
+#: cd34ab6 (the same intervals, bit for bit, as at 2fe25ee; #1630). A
+#: property of the textbook percentile case bootstrap at 100 units (the
+#: maintainer's decision of 10 Dec 2026, DECISIONS.md); each design's BCa
+#: is test_bca_coverage. Strict, and only KnownShortfall is expected:
+#: another cell failing, a listed one passing or getting worse than
+#: recorded by more than its tolerance, or any other error, fails the
+#: test (as in test_coverage_plain_families).
 BOOT_SHORTFALL: dict = {
     "lfp_edge": (
         "property of the method (#1630): the percentile case bootstrap on a "
@@ -282,7 +290,10 @@ BOOT_SHORTFALL: dict = {
         "alpha 0.920 / 0.860, lfp_p on the edge 1.000 / 1.000 (targets "
         "0.975 / 0.950), cb and quantile_cb 0.930, 0.955, 0.930 at 95% and "
         "0.855, 0.895, 0.875 at 90%, all inside",
-        {"95% param_cb", "90% param_cb"},
+        (
+            ("param_cb[1]", 0.95, 0.890),
+            ("param_cb[1]", 0.90, 0.810),
+        ),
     ),
     "lognormal_lfp": (
         "property of the method (#1630): the percentile case bootstrap on a "
@@ -291,7 +302,11 @@ BOOT_SHORTFALL: dict = {
         "at 90% (from 0.826); mu 0.950 / 0.915, sigma at 90% 0.830, lfp_p "
         "0.960 / 0.925, cb and quantile_cb 0.910, 0.960, 0.970 at 95% and "
         "0.825, 0.915, 0.935 at 90%",
-        {"95% param_cb", "90% cb", "90% quantile_cb"},
+        (
+            ("param_cb[1]", 0.95, 0.885),
+            ("cb[0]", 0.90, 0.825),
+            ("quantile_cb[0]", 0.90, 0.825),
+        ),
     ),
 }
 
@@ -327,12 +342,27 @@ def test_bootstrap_coverage(name):
     names = list(truth)
     values = np.array([truth[k] for k in names])
     failed: dict = {}
+    cells: list = []
 
-    def check(key, *args, **kwargs):
+    def check(key, lower, upper, true_value, nominal, *args, **kwargs):
         try:
-            check_coverage(*args, **kwargs)
+            check_coverage(lower, upper, true_value, nominal, *args, **kwargs)
         except AssertionError as error:
             failed[key] = str(error)
+        # The same cells and rule as check_coverage, kept per cell
+        hit = (lower <= true_value) & (true_value <= upper)
+        tol = Z_TOL * rate_se(nominal, BOOT_REPS) + 0.01
+        at, what = key.split(" ", 1)
+        for k, c in enumerate(np.atleast_1d(hit.mean(axis=0))):
+            cells.append(
+                {
+                    "target": f"{what}[{k}]",
+                    "level": int(at.rstrip("%")) / 100,
+                    "coverage": float(c),
+                    "tolerance": tol,
+                    "ok": abs(c - nominal) <= tol,
+                }
+            )
 
     for level, a in enumerate(LEVELS):
         params = np.array([o[level][0] for o in out])
@@ -387,12 +417,33 @@ def test_bootstrap_coverage(name):
     if name not in BOOT_SHORTFALL:
         assert not failed, "\n".join(failed.values())
         return
-    reason, listed = BOOT_SHORTFALL[name]
-    assert set(failed) == listed, (
-        f"the checks outside the rule are {sorted(failed)}, and the known "
-        f"shortfall is {sorted(listed)}: a check that now passes leaves "
+    reason, known = BOOT_SHORTFALL[name]
+    listed = {(target, level) for target, level, _ in known}
+    bad = {(c["target"], c["level"]) for c in cells if not c["ok"]}
+    assert bad == listed, (
+        f"the cells outside the rule are {sorted(bad)}, and the known "
+        f"shortfall is {sorted(listed)}: a cell that now passes leaves "
         "BOOT_SHORTFALL, and a new one is investigated.\n"
         + "\n".join(failed.values())
+    )
+    # A listed cell may not fall by more than its tolerance below what
+    # was recorded.
+    now = {(c["target"], c["level"]): c for c in cells}
+    worse = [
+        "{} at {:.0%}: {:.4f}, recorded {:.4f} (tolerance {:.4f})".format(
+            target,
+            level,
+            now[(target, level)]["coverage"],
+            recorded,
+            now[(target, level)]["tolerance"],
+        )
+        for target, level, recorded in known
+        if now[(target, level)]["coverage"]
+        < recorded - now[(target, level)]["tolerance"]
+    ]
+    assert not worse, (
+        "a known shortfall has got worse by more than its tolerance:\n"
+        + "\n".join(worse)
     )
     raise KnownShortfall(reason)
 

@@ -95,7 +95,11 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.tests.calibration._montecarlo import check_coverage
+from surpyval.tests.calibration._montecarlo import (
+    Z_TOL,
+    check_coverage,
+    rate_se,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -180,24 +184,49 @@ def _study(family, n, method="bootstrap", n_boot=N_BOOT):
 # units was one on the first run, at 0.890 on the 95% quantile_cb of the
 # 90% quantile; with the correction that cell covers 0.915 and every
 # cell passes.)
+class KnownShortfall(AssertionError):
+    """A design whose failing cells are exactly its recorded ones, none
+    worse than recorded by more than its tolerance."""
+
+
+# Each entry: (reason, cells), a cell (target, level, recorded coverage),
+# its target "<bound>[<index>]" as the study prints it. The expected
+# failure is strict and raises only KnownShortfall: another cell failing,
+# a listed one passing or getting worse than recorded by more than its
+# tolerance, or any other error, fails the test (as in
+# test_coverage_plain_families).
 SHORTFALL = {
     # The case bootstrap's percentile interval (10 December 2026, #1630),
-    # the same seeds: a property of the textbook method at 30 units (its
-    # coverage error is of order 1/sqrt(n); Hall 1992, section 3.5; Efron
-    # & Tibshirani 1993, section 14.3), recorded by the maintainer's
-    # decision of 10 December 2026, not re-ruled.
+    # the same seeds: a property of the textbook method at 30 units,
+    # recorded by the maintainer's decision of 10 December 2026, not
+    # re-ruled. Cells from the run at 2fe25ee (the same intervals,
+    # bit for bit, at cd34ab6).
     ("Weibull", 30): (
         "known shortfall of the percentile case bootstrap at 30 units: the "
         "cb(sf) and quantile_cb at the 90% quantile covered 0.825 at 90% "
         "(tolerance from 0.826) and 0.870 at 95% (from 0.894); the design's "
-        "16 cells averaged 0.861 at 90% and 0.906 at 95%, all below nominal"
+        "16 cells averaged 0.861 at 90% and 0.906 at 95%, all below nominal",
+        (
+            ("cb(sf)[2]", 0.90, 0.825),
+            ("quantile_cb[2]", 0.90, 0.825),
+            ("cb(sf)[2]", 0.95, 0.870),
+            ("quantile_cb[2]", 0.95, 0.870),
+        ),
     ),
+    # Cells from the run at cd34ab6.
     ("LogNormal", 30): (
         "known shortfall of the percentile case bootstrap at 30 units: the "
         "cb(sf) and quantile_cb at the 10% quantile covered 0.770 at 90% "
         "(tolerance from 0.826) and 0.860 at 95% (from 0.894), and sigma's "
         "param_cb 0.890 at 95%; the design's 16 cells averaged 0.832 at 90% "
-        "and 0.906 at 95%, all below nominal"
+        "and 0.906 at 95%, all below nominal",
+        (
+            ("cb(sf)[0]", 0.90, 0.770),
+            ("quantile_cb[0]", 0.90, 0.770),
+            ("param_cb[1]", 0.95, 0.890),
+            ("cb(sf)[0]", 0.95, 0.860),
+            ("quantile_cb[0]", 0.95, 0.860),
+        ),
     ),
 }
 
@@ -208,7 +237,13 @@ def _cases(shortfall):
             family,
             n,
             marks=(
-                [pytest.mark.xfail(strict=True, reason=shortfall[(family, n)])]
+                [
+                    pytest.mark.xfail(
+                        strict=True,
+                        raises=KnownShortfall,
+                        reason=shortfall[(family, n)][0],
+                    )
+                ]
                 if (family, n) in shortfall
                 else []
             ),
@@ -217,14 +252,14 @@ def _cases(shortfall):
     ]
 
 
-def _check(family, n, method, n_boot=N_BOOT):
+def _check(family, n, method, shortfall=None, n_boot=N_BOOT):
     dist, params, _ = FAMILIES[family]
     true = dist.from_params(params)
     q_true = true.qf(PROBS)
     p_cb, s_cb, q_cb = _study(family, n, method, n_boot)
     # Every cell is checked (and printed) before any failure is raised,
     # so a run's log holds the whole table.
-    failures = []
+    cells, failures = [], []
     for i, a in enumerate(LEVELS):
         label = f"{family} n={n} {method} {1 - a:.0%}"
         for bounds, truth, what in [
@@ -242,12 +277,61 @@ def _check(family, n, method, n_boot=N_BOOT):
                 )
             except AssertionError as error:
                 failures.append(str(error))
-    assert not failures, "\n".join(failures)
+            # The same cells and rule as check_coverage, kept per cell
+            lo, hi = bounds[..., 0], bounds[..., 1]
+            cov = np.atleast_1d(((lo <= truth) & (truth <= hi)).mean(axis=0))
+            tol = Z_TOL * rate_se(1 - a, REPS) + 0.01
+            for k, c in enumerate(cov):
+                cells.append(
+                    {
+                        "target": f"{what}[{k}]",
+                        "level": round(1 - a, 2),
+                        "coverage": float(c),
+                        "tolerance": tol,
+                        "ok": abs(c - (1 - a)) <= tol,
+                    }
+                )
+    _judge(cells, failures, shortfall)
+
+
+def _judge(cells, bad, shortfall):
+    """Pass, fail, or raise ``KnownShortfall`` for a design's cells."""
+    if shortfall is None:
+        assert not bad, "\n".join(bad)
+        return
+    reason, known = shortfall
+    listed = {(target, level) for target, level, _ in known}
+    failed = {(c["target"], c["level"]) for c in cells if not c["ok"]}
+    assert failed == listed, (
+        f"the cells outside their tolerance are {sorted(failed)}, and the "
+        f"known shortfall is {sorted(listed)}: a cell that now passes "
+        "leaves SHORTFALL, and a new one is investigated.\n" + "\n".join(bad)
+    )
+    # A listed cell may not fall by more than its tolerance below what
+    # was recorded.
+    now = {(c["target"], c["level"]): c for c in cells}
+    worse = [
+        "{} at {:.0%}: {:.4f}, recorded {:.4f} (tolerance {:.4f})".format(
+            target,
+            level,
+            now[(target, level)]["coverage"],
+            recorded,
+            now[(target, level)]["tolerance"],
+        )
+        for target, level, recorded in known
+        if now[(target, level)]["coverage"]
+        < recorded - now[(target, level)]["tolerance"]
+    ]
+    assert not worse, (
+        "a known shortfall has got worse by more than its tolerance:\n"
+        + "\n".join(worse)
+    )
+    raise KnownShortfall(reason)
 
 
 @pytest.mark.parametrize("family, n", _cases(SHORTFALL))
 def test_bootstrap_coverage(family, n):
-    _check(family, n, "bootstrap")
+    _check(family, n, "bootstrap", SHORTFALL.get((family, n)))
 
 
 #: The BCa study's known shortfalls: none before its first run.
@@ -262,4 +346,4 @@ def test_bca_coverage(family, n):
     # two intervals are compared on the same data (and the BCa refits
     # begin with the percentile study's); the same replicates, levels
     # and rule; 1000 refits (BCA_N_BOOT). Fixed before its first run.
-    _check(family, n, "bca", BCA_N_BOOT)
+    _check(family, n, "bca", BCA_SHORTFALL.get((family, n)), BCA_N_BOOT)
