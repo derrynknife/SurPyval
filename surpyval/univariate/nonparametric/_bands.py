@@ -692,8 +692,10 @@ class BandsMixin:
         value is, it is found on the survival scale and used on every
         ``bound_type``. It takes the sample's own law in place of the
         bridge's limit, which is meant to help where the limit is poor, as
-        in small samples; its coverage there is measured in the
-        calibration study (see the changelog). Akritas's theory is for
+        in small samples. In SurPyval's calibration study it covered below
+        nominal, 0.912 two-sided at 95% for n = 30 and 0.932 for n = 100,
+        where the Brownian-bridge band covered 0.952 (see the changelog for
+        every cell). Akritas's theory is for
         the Kaplan-Meier estimate; the band is offered on Nelson-Aalen and
         Fleming-Harrington estimates too, which share its limit.
         The bootstrap is not offered with the equal precision band's

@@ -294,7 +294,30 @@ class KnownShortfall(AssertionError):
 #: (the design above, fixed 11 Dec 2026); a cell outside its tolerance on
 #: a run is recorded here as it fell, not met by a change of seed,
 #: sample size or tolerance.
-BOOTSTRAP_BAND_SHORTFALL: dict = {}
+BOOTSTRAP_BAND_SHORTFALL: dict = {
+    # The first run (11 Dec 2026, the code at 53e85e9; the same cells, bit
+    # for bit, on a rerun): a property of the textbook method at 30 units,
+    # not re-ruled. Every cell of both designs was below nominal (n = 30:
+    # 0.836 / 0.912 two-sided, 0.786 / 0.872 lower, at 90% / 95%; n = 100,
+    # passing: 0.864 / 0.932, 0.848 / 0.908). Investigated on the first 200
+    # samples at n = 30: the bootstrap critical value was a median 13%
+    # below the Brownian bridge's on the same samples (whose lower band
+    # covered 0.88 at 90% against the bootstrap's 0.77); the misses fall
+    # mid-range (a median of 14 at risk), not in the tail; 19 of 46 come
+    # only from the true curve's fall within a step, which the bootstrap
+    # world, whose truth is the step function, does not have.
+    30: (
+        "known shortfall of the bootstrap band at 30 units: two-sided 0.836 "
+        "at 90% (tolerance from 0.845), lower 0.786 at 90% (from 0.845) and "
+        "0.872 at 95% (from 0.906); its bootstrap critical value runs about "
+        "13% below the Brownian bridge's there",
+        (
+            ("two-sided", 0.90, 0.836),
+            ("lower", 0.90, 0.786),
+            ("lower", 0.95, 0.872),
+        ),
+    ),
+}
 
 _BOOT_LEVELS = (0.10, 0.05)
 _BOOT_SIDES = ("two-sided", "lower")
