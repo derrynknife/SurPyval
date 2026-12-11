@@ -106,6 +106,9 @@ def test_the_causes_named_are_capped_and_the_rest_counted():
     assert describe_causes({"ValueError: a": 1, "ValueError: b": 1}) == (
         "1 raised ValueError: a; 1 raised ValueError: b"
     )
+    # one more than the cap is named, not counted as "1 other"
+    four = dict(list(causes.items())[:4])
+    assert describe_causes(four).endswith("; 2 raised ValueError: d")
 
 
 def test_the_jackknife_warning_names_its_causes():
@@ -118,17 +121,42 @@ def test_the_jackknife_warning_names_its_causes():
     assert len(out) == 8
     assert (
         "2 of the 10 jackknife refits (one unit left out) failed and were "
-        "left out of the BCa acceleration (1 raised LinAlgError: singular "
-        "matrix; 1 raised NoFiniteMaximumError: no failures), which is "
-        "from the other 8."
+        "left out of the BCa acceleration (1 had no finite maximum at all; "
+        "1 raised LinAlgError: singular matrix), which is from the other 8."
     ) in said
 
 
-def test_refits_with_no_finite_maximum_are_kept_at_their_limit():
+def test_refits_with_no_finite_maximum_are_kept_where_the_caller_keeps_them():
+    # By default at the estimate the refit reached (the refit as returned,
+    # as the curves' bounds use it); where the caller moves such a refit
+    # onto its limit, at that limit.
     _, said = _message(lambda: warn_bootstrap_refits(200, no_maximum=3))
     assert (
-        "3 with no finite maximum, kept at the limit they ran to (a "
-        "parameter running off), so that they count toward that end of the "
-        "bounds"
+        "3 with no finite maximum, kept at the estimate they reached" in said
+    )
+    _, said = _message(
+        lambda: warn_bootstrap_refits(200, no_maximum=1, at_limit=True)
+    )
+    assert "1 with no finite maximum, kept at the limit it ran to" in said
+
+
+def test_the_copula_bootstrap_says_its_causes_with_the_others_apart():
+    from surpyval.multivariate.parametric.copula._bootstrap import Refits
+
+    refits = Refits(
+        models=[],
+        finite=np.zeros(0, bool),
+        n_boot=10,
+        no_maximum=0,
+        unverified=0,
+        failed=3,
+        no_estimate=1,
+        causes={"ValueError: the refit's parameters are not finite": 2},
+    )
+    _, said = _message(refits.warn)
+    assert said.startswith("3 of the 10 bootstrap refits")
+    assert "1 on a resample whose likelihood has no maximum at all" in said
+    assert (
+        "2 failed for another reason and left out (2 raised ValueError: "
+        "the refit's parameters are not finite)"
     ) in said
-    assert "the estimate they reached" not in said

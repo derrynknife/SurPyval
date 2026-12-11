@@ -403,15 +403,17 @@ def describe_causes(causes: dict) -> str:
     """The causes of the refits left out (``causes``: each
     :func:`refit_cause` with its count), most frequent first, for one
     warning: "2 raised LinAlgError: singular matrix; 1 raised ValueError:
-    ...", the first :data:`NAMED_CAUSES` named and the rest counted.
+    ...", the first :data:`NAMED_CAUSES` named and the rest counted (all
+    named where only one more would be).
 
     >>> from surpyval.utils.no_maximum import describe_causes
     >>> describe_causes({"LinAlgError: singular matrix": 2, "ValueError": 1})
     '2 raised LinAlgError: singular matrix; 1 raised ValueError'
     """
     ranked = sorted(causes.items(), key=lambda kv: (-kv[1], kv[0]))
-    parts = [f"{k} raised {cause}" for cause, k in ranked[:NAMED_CAUSES]]
-    rest = ranked[NAMED_CAUSES:]
+    named = len(ranked) if len(ranked) <= NAMED_CAUSES + 1 else NAMED_CAUSES
+    parts = [f"{k} raised {cause}" for cause, k in ranked[:named]]
+    rest = ranked[named:]
     if rest:
         count = sum(k for _, k in rest)
         parts.append(
@@ -431,12 +433,15 @@ def warn_bootstrap_refits(
     "refits",
     what: str = "bounds",
     causes: dict | None = None,
+    at_limit: bool = False,
 ) -> None:
     """One :class:`BootstrapRefitWarning` for the refits of a bootstrap
     that reached no verified maximum of the likelihood: always where any
-    had no finite maximum (``no_maximum`` kept at the limit it ran
-    to, ``no_estimate`` left out), and where more than
-    :data:`FAILED_SHARE` of the ``n_boot`` stopped at an unverified
+    had no finite maximum (``no_maximum`` kept at the estimate it
+    reached, or, with ``at_limit``, where the caller moves such a refit
+    onto its limit, at the limit it ran to; ``no_estimate`` left out),
+    and where more than :data:`FAILED_SHARE` of the ``n_boot`` stopped
+    at an unverified
     maximum or failed for another reason (``unverified``, kept;
     ``failed``, left out, each for one of ``causes``: the exception and
     its message, with its count, as
@@ -460,11 +465,17 @@ def warn_bootstrap_refits(
     parts = []
     if no_maximum:
         parts.append(
-            f"{no_maximum} with no finite maximum, kept at the limit "
-            + _plural(no_maximum, "it", "they")
-            + " ran to (a parameter running off), so that "
+            f"{no_maximum} with no finite maximum, kept at the "
+            + (
+                "limit " + _plural(no_maximum, "it", "they") + " ran to"
+                if at_limit
+                else "estimate "
+                + _plural(no_maximum, "it", "they")
+                + " reached"
+            )
+            + " (a parameter running off to its limit), so that "
             + _plural(no_maximum, "it counts", "they count")
-            + f" toward that end of the {what}"
+            + f" toward the end of the {what} it ran to"
         )
     if no_estimate:
         parts.append(

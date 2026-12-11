@@ -56,17 +56,16 @@ from surpyval.utils.no_maximum import NoFiniteMaximumError
 def refit_advice(model: Any) -> str:
     """What the refits' warning advises: the bounds that need no refits,
     where the model has them. A model whose own likelihood has no finite
-    maximum (a transition's intensity at its limit, 0 or infinity) has
-    neither a Wald bound nor a likelihood-ratio one, so the advice is to
-    refit it without what runs off."""
+    maximum has no meaningful Wald or likelihood-ratio bound either (as
+    its fit warned), so the advice is its fit's own: what to change, which
+    depends on what ran off (a transition, a covariate, a probability, a
+    hazard under truncation), and the fit's warning names it."""
     if getattr(model, "maximum", None) == "no finite maximum":
         return (
             "treat the bounds as rough. This model's own likelihood has no "
-            "finite maximum, so it has no Wald or likelihood-ratio bound "
-            "either: refit it without what runs off (leave the transition "
-            "out of 'transitions', which fixes its intensity at 0, or the "
-            "covariate or period out of the model; hold a misclassification "
-            "or initial probability that runs to 0 at a value)"
+            "finite maximum, so its Wald and likelihood-ratio bounds are "
+            "not meaningful either: change the model as its fit's warning "
+            "says, and bound the refitted model"
         )
     return "treat the bounds as rough, or use method='lr' or method='wald'"
 
@@ -401,7 +400,8 @@ def bootstrap_bounds(
     from surpyval._bootstrap import percentile_interval
 
     found = refits(model, n_boot, random_state)
-    found.warn(advice=refit_advice(model))
+    # (a refit whose hazard runs to 0 is the model without it: its limit)
+    found.warn(advice=refit_advice(model), at_limit=True)
     draws = np.empty((len(found.fits), est.size))
     with np.errstate(all="ignore"):
         for b, fit in enumerate(found.fits):

@@ -218,6 +218,7 @@ class Refits:
         "no refits",
         what: str = "bounds",
         likelihood: bool = True,
+        at_limit: bool = False,
     ) -> None:
         """The one warning about these refits, where one is due: every
         refit left out is said, with the count. For a maximum-likelihood
@@ -225,7 +226,10 @@ class Refits:
         ``FAILED_SHARE`` at an unverified one, are said too
         (:func:`surpyval.utils.no_maximum.warn_bootstrap_refits`);
         ``likelihood=False`` for an estimator with none, whose
-        ``unverified`` refits are those that did not converge."""
+        ``unverified`` refits are those that did not converge;
+        ``at_limit`` where the caller moves a refit with no finite maximum
+        onto the limit it ran to (else it is said to be kept at the
+        estimate it reached)."""
         bad = self.no_maximum + self.no_estimate + self.unverified
         bad += self.failed
         if likelihood and (
@@ -242,6 +246,7 @@ class Refits:
                 advice=advice,
                 what=what,
                 causes=self.causes,
+                at_limit=at_limit,
             )
             return
         left_out = self.failed + self.no_estimate
@@ -657,26 +662,32 @@ def jackknife_fits(rs: Resampling) -> list:
             leave.append((Resample(counts * (codes != j), others), 1.0))
     out = []
     causes: dict = {}
+    no_estimate = 0
     for resample, weight in leave:
         try:
             with ignoring_warnings(), np.errstate(all="ignore"):
                 out.append((rs.refit(resample), weight))
+        except NoFiniteMaximumError:
+            no_estimate += 1
         except rs.errors as err:
             cause = refit_cause(err)
             causes[cause] = causes.get(cause, 0) + 1
-            continue
     failed = len(leave) - len(out)
     if failed:
+        why = [f"{no_estimate} had no finite maximum at all"] * bool(
+            no_estimate
+        ) + [describe_causes(causes)] * bool(causes)
         warnings.warn(
             BootstrapRefitWarning(
                 f"{failed} of the {len(leave)} jackknife refits (one unit "
                 f"left out) failed and {'was' if failed == 1 else 'were'} "
-                f"left out of the BCa acceleration ({describe_causes(causes)}"
-                f"), which is from the other {len(out)}. Treat the BCa "
-                "bounds as rough, or use method='bootstrap', which needs no "
+                f"left out of the BCa acceleration ({'; '.join(why)}), "
+                f"which is from the other {len(out)}. Treat the BCa bounds "
+                "as rough, or use method='bootstrap', which needs no "
                 "jackknife.",
                 n_boot=len(leave),
-                failed=failed,
+                no_estimate=no_estimate,
+                failed=failed - no_estimate,
             ),
             stacklevel=caller_stacklevel(),
         )

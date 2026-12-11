@@ -287,7 +287,7 @@ def test_the_bootstrap_of_a_run_off_fit_advises_only_what_works():
     assert all(
         "method='lr'" not in m and "method='wald'" not in m for m in said
     )
-    assert any("leave the transition out of 'transitions'" in m for m in said)
+    assert any("change the model as its fit's warning says" in m for m in said)
     assert any("kept at the limit they ran to" in m for m in said)
     # The advice of a fit with a finite maximum names the bounds it has
     from types import SimpleNamespace

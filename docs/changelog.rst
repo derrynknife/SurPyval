@@ -705,9 +705,11 @@ v0.33 (unreleased)
   way count as one cause; the first three are named and the rest
   counted. The jackknife's warning (BCa's acceleration) does the same.
   Refits with no finite maximum are said to be kept at the limit they ran
-  to. A parametric multi-state fit whose own likelihood has no finite
-  maximum has no Wald or likelihood-ratio bound, so its bootstrap's
-  warning no longer advises them: it says to refit without what runs off
+  to where the bootstrap moves them there (the parametric multi-state
+  refits), and at the estimate they reached elsewhere. A multi-state fit
+  whose own likelihood has no finite maximum has no meaningful Wald or
+  likelihood-ratio bound, so its bootstrap's warning no longer advises
+  them: it says to change the model as the fit's own warning says
   (#1750).
 - **One past-half rule for every bootstrap bound.** Where more than half
   of the kept refits have no value of a quantity (a curve past a
