@@ -1217,10 +1217,19 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
             if side != "two-sided":
                 H = H[:, 0]
         else:
+
+            def value(m: Any) -> Any:
+                # A refit without a coefficient does not define the curve
+                # of a unit that has its covariate.
+                H = np.array(m.Hf(t, rows), dtype=float).reshape(-1)
+                lost = np.isnan(m.coef) & ~np.isnan(self.coef)
+                H[np.any(rows[:, lost] != 0, axis=1)] = np.nan
+                return H
+
             H = _excess_bounds.boot(
                 self,
                 method,
-                lambda m: m.Hf(t, rows),
+                value,
                 alpha_ci,
                 side,
                 n_boot,

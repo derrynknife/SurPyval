@@ -1033,7 +1033,22 @@ class CoxFrailtyFitter(FitterRepr):
         model.n_obs_weighted = float(w.sum())
         model.n_groups = n_groups
         model._data_summary = data_summary(c, w, x=x)
-        model._fit_data = {"x": x, "c": c, "n": w, "Z": Zfull}
+        model._fit_data = {
+            "x": x,
+            "c": c,
+            "n": w,
+            "Z": Zfull,
+            # the groups and the fit's options, for the cluster bootstrap
+            "inv": inv,
+            "theta": theta,
+            "center": center,
+        }
+        # The negative integrated log-likelihood at a theta, beta and the
+        # frailties profiled out (EM), for the likelihood-ratio bound on theta
+        # (not saved, nor pickled)
+        model._theta_profile = lambda t: (
+            em.profile(np.log(t)) if t > 0 else -no_frailty
+        )
         model.maximum = maximum
         return model
 
@@ -1207,6 +1222,89 @@ class CoxFrailtyModel(_SharedFrailty):
         self.log_likelihood_no_frailty: float = float("nan")
         self._data_summary: "str | None" = None
         self._fit_data: "dict | None" = None
+        # The integrated likelihood's profile in theta (``fit``), for the
+        # likelihood-ratio bound; not saved, nor pickled.
+        self._theta_profile: Any = None
+
+    # -- the bounds ---------------------------------------------------------
+
+    def _lr_param_cb(self, name: str, alpha_ci: float, bound: str) -> Any:
+        """``param_cb(method="lr")`` on ``theta``: the profile of the
+        integrated likelihood in ``theta``, the coefficients and the
+        frailties maximised at each value (Therneau & Grambsch 2000,
+        section 9.6), through ``profile_bounds``; ``theta >= 0`` (below 1
+        for the positive stable frailty). The interval inverts the
+        likelihood-ratio test: a value inside the space against
+        ``chi2_1``, ``theta = 0`` against the even mixture of a point mass
+        at 0 and ``chi2_1`` (Self & Liang 1987); the deviance being
+        continuous at 0, the lower end is 0 where the deviance at 0 is at
+        most ``chi2_1(1 - alpha)``, and 0 itself is in the set where it is
+        at most ``chi2_1(1 - 2 alpha)``. A ``theta`` given at fit time is
+        known: its likelihood-ratio and bootstrap intervals are its value
+        (its Wald bound is ``nan``: it has no standard error)."""
+        from .._likelihood_ratio import LikelihoodRegion, profile_bounds
+
+        if name != "theta":
+            raise ValueError(
+                f"method='lr' bounds theta, by its profile likelihood; a "
+                f"coefficient's ({name!r}) would need the integrated "
+                "likelihood maximised over theta and the frailties at each "
+                "value of it, which this fit's EM does not give. Use "
+                "method='bootstrap' (or 'bca'), or the default Wald bound."
+            )
+        profile = self.__dict__.get("_theta_profile")
+        if profile is None:
+            raise ValueError(
+                "Likelihood-ratio bounds need the data the model was fitted "
+                "to, which a model restored from a dict or unpickled does "
+                "not keep: refit it, or use method='wald'."
+            )
+        data = self.__dict__.get("_fit_data") or {}
+        if data.get("theta") is not None:
+            return np.full(2 if bound == "two-sided" else 1, self.theta)
+        if self.maximum == "no finite maximum":
+            raise ValueError(
+                "Likelihood-ratio bounds need a finite maximum of the "
+                "likelihood, and this fit has none (as it warned): act on "
+                "the fit's warning and refit."
+            )
+        theta = np.array([float(self.theta)])
+        point = theta.tobytes()
+        search = self.__dict__.get("_lr_search")
+        if search is None or search.point != point:
+            cov = self._covariance
+            var = np.nan if cov is None else float(cov[-1, -1])
+            search = LikelihoodRegion(
+                lambda v: float(profile(float(v[0]))),
+                theta,
+                ["theta"],
+                [(0, 1 if self.family == "positive_stable" else None)],
+                set(),
+                np.array([[var]]) if np.isfinite(var) and var > 0 else None,
+                point,
+            )
+            self.__dict__["_lr_search"] = search
+        return profile_bounds(search, "theta", alpha_ci, bound)
+
+    def _refit(self, rows: np.ndarray, labels: np.ndarray) -> Any:
+        data = self._fit_rows()
+        # The Laplace families' likelihood is Breslow's (a fit with Efron's
+        # ties is one with none, where the two are the same); a resample
+        # drawing a cluster twice has ties.
+        ties = (
+            "breslow" if self.family in LAPLACE_FAMILIES else self.tie_method
+        )
+        return CoxFrailty.fit(
+            data["x"][rows],
+            Z=data["Z"][rows] if data["Z"].shape[1] else None,
+            c=data["c"][rows],
+            n=data["n"][rows],
+            groups=labels,
+            tie_method=ties,
+            theta=data.get("theta"),
+            center=bool(data.get("center", False)),
+            family=self.family,
+        )
 
     # -- the step baseline --------------------------------------------------
 
