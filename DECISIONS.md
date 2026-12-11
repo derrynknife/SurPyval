@@ -15,6 +15,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### Recurrent-event likelihood bounds on the engines, part 2 (11 Dec 2026, #1634)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A parametric recurrence model's `method="lr"`: a parameter by `profile_bounds` over its likelihood; `cif_cb`, `iif_cb`, `mtbf_cb` and `remaining_faults_cb` by the extreme of the function's log over the likelihood-ratio region (`profile_bounds` with `psi` a function), one search per time; `mtbf_cb` is the reciprocal of `iif_cb`'s. Where the function is 0 at the estimate (the cumulative intensity at 0) the bound is 0. | proposed | Cox and Hinkley 1974, section 9.3; Meeker and Escobar 1998, section 8.3; Rigdon and Basu 2000, section 5.3. Checked against closed forms: the HPP rate's roots of `n log r - r T` (and the cumulative intensity, `x` times them), the CrowAMSAA shape's profile with the scale in closed form (to 1e-7), and the profile likelihood of the intensity and of the faults left with the one other parameter maximised by a search of the test's own (to 1e-6). | done |
+| `method="bootstrap"` and `"bca"` on the same bounds and on a renewal model's `param_cb`: the case bootstrap with the system as the unit (D1; Cook and Lawless 2007, section 3.6; Davison and Hinkley 1997, section 3.8): the systems drawn with replacement, each with all its rows and each copy a system of its own, the model refitted by its own fitter (by maximum likelihood, the default; a renewal model by its family with the same lifetime distribution or baseline, Kijima type and memory), through `surpyval._bootstrap`; BCa's acceleration by the jackknife over the systems. A `ChangePoint` whose `tau` was estimated is refitted with `tau` held where the fit set it, as its Wald and likelihood-ratio bounds hold it. One system refuses both (D2). | proposed | The textbook unit bootstrap of clustered recurrent data. Checked: the refits equal the closed-form CrowAMSAA estimates (and the G1 family's own fits) of the same resamples drawn as the engine draws them, and the BCa interval the engine's from the jackknife over the systems in closed form. | done |
+| A discrete growth model's `method="bootstrap"` (the parametric bootstrap of `reliability_cb` and `next_reliability_cb`) is deprecated in v0.33 with a FutureWarning naming `REMOVED_IN_NEXT`, and removed in v0.34. | coordinator (11 Dec 2026): follows D2; deprecated for one release per policy | D2: a growth test is one series of stages, with no independent units for the case bootstrap, and there is no parametric-bootstrap kind. Removing an option that works goes through the removal policy, as D3 did for renamed options. | open: removed in v0.34 |
+| No coverage cells are added (the issue's LR and bootstrap cells in `recurrent`). | maintainer (11 Dec 2026, "Coverage studies do not gate a bounds merge") | The release run reports coverage; these bounds are checked against their definitions. | done |
+
 ### `PanelCountRegression.param_cb`: `method='bootstrap'` (11 Dec 2026, #1637, D3)
 
 | Decision | By | Reason | Status |

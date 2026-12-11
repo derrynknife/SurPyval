@@ -5,6 +5,21 @@ v0.33 (unreleased)
 
 **Added.**
 
+- Likelihood-ratio and bootstrap bounds on a parametric recurrence model
+  (#1634, part 2). ``param_cb``, ``cif_cb``, ``iif_cb``, ``mtbf_cb`` and
+  ``remaining_faults_cb`` of ``HPP``, ``CrowAMSAA``, ``Duane``,
+  ``CoxLewis``, ``GoelOkumoto``, ``MusaOkumoto``, ``InflectionS``,
+  ``YamadaDelayedS``, ``RayleighDefects``, ``EffortClock`` and
+  ``ChangePoint`` take ``method="lr"`` (a parameter's profile-likelihood
+  interval; a function's extreme over the likelihood-ratio region, on its
+  log scale), and ``method="bootstrap"`` and ``"bca"`` (the case
+  bootstrap with the system as the unit: the systems drawn with
+  replacement and the model refitted; ``n_boot``, ``random_state``). A
+  renewal model's ``param_cb`` takes ``"bootstrap"`` and ``"bca"`` too.
+  One system refuses the bootstrap, saying why and to use ``"wald"`` or
+  ``"lr"``. A ``ChangePoint`` with an estimated ``tau`` holds it, as its
+  other bounds do.
+
 - A bootstrap resample with no unit at a dummy's level (its column all 0)
   is kept for every other parameter of ``ExcessHazard``, the frailty and
   mixed-effects models and ``ProportionalOdds``: that coefficient is
@@ -800,6 +815,14 @@ v0.33 (unreleased)
   numbers change.
 
 **Deprecated.**
+
+- ``method="bootstrap"`` of a discrete growth model (``CrowAMSAADiscrete``,
+  ``LloydLipow``, ``GompertzGrowth``, ``ModifiedGompertzGrowth``:
+  ``reliability_cb`` and ``next_reliability_cb``), the parametric
+  bootstrap, warns that it will be removed in v0.34. A growth test is one
+  series of stages, with no independent units for the case bootstrap to
+  resample, and the package has no parametric-bootstrap kind of bound
+  (D2). Use ``method="wald"`` or ``"lr"`` (#1634).
 
 - ``PanelCountRegression.param_cb`` takes ``method="bootstrap"`` (the
   default), the percentile bootstrap, as the other bootstrap bounds are

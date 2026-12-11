@@ -294,3 +294,67 @@ def test_a_model_pickles_after_its_likelihood_ratio_bounds():
     want = model.param_cb("beta", method="lr")
     back = pickle.loads(pickle.dumps(model))
     np.testing.assert_allclose(back.param_cb("beta", method="lr"), want)
+
+
+def test_hpp_bootstrap_against_its_exact_distribution():
+    # Four HPP systems, each to T = 60, with 1, 3, 4 and 8 events. A
+    # resample is four systems drawn with replacement, all 4**4 draws
+    # equally likely, and its refit the closed-form rate N* / (4 T).
+    # The exact bootstrap distribution is enumerated in fractions.
+    # (1) Each of the engine's refits is the exact rate of its draw (the
+    # draws replicated as the engine makes them). (2) Their empirical
+    # distribution is within the 99% DKW bound of the exact one. (3) Each
+    # percentile bound lies between the exact distribution's quantiles at
+    # p - eps and p + eps.
+    from collections import Counter
+    from fractions import Fraction
+    from itertools import product
+
+    from surpyval._bootstrap import percentile_interval
+    from surpyval.utils.rng import as_generator
+
+    events, T, k, n_boot, seed = (1, 3, 4, 8), 60, 4, 2000, 11
+    x, i, c = [], [], []
+    for system, e in enumerate(events):
+        x += [T * (j + 1) / (e + 1) for j in range(e)] + [T]
+        i += [system] * (e + 1)
+        c += [0] * e + [1]
+    model = HPP.fit(x, i, c)
+    assert model.params[0] == pytest.approx(16 / 240, rel=1e-12)
+
+    exact = Counter(
+        Fraction(sum(events[j] for j in d), k * T)
+        for d in product(range(k), repeat=k)
+    )
+    support = sorted(exact)
+    cdf = np.cumsum([Fraction(exact[v], k**k) for v in support])
+
+    def quantile(p):
+        return float(support[int(np.searchsorted(cdf, Fraction(p)))])
+
+    rng = as_generator(seed)
+    draws = [
+        Fraction(sum(events[j] for j in rng.integers(0, k, size=k)), k * T)
+        for _ in range(n_boot)
+    ]
+    floats = np.array([float(d) for d in draws])
+    for alpha in (0.05, 0.2):
+        got = model.param_cb(
+            "lambda",
+            alpha,
+            method="bootstrap",
+            n_boot=n_boot,
+            random_state=seed,
+        )
+        np.testing.assert_allclose(
+            got, percentile_interval(floats, alpha), rtol=1e-12
+        )
+        eps = np.sqrt(np.log(2 / 0.01) / (2 * n_boot))
+        for p, end in zip((alpha / 2, 1 - alpha / 2), got):
+            # (to a rounding: the fit's rate is a float)
+            low, high = quantile(max(p - eps, 0)), quantile(min(p + eps, 1))
+            assert low * (1 - 1e-12) <= end <= high * (1 + 1e-12)
+    counts = Counter(draws)
+    empirical = np.cumsum([Fraction(counts[v], n_boot) for v in support])
+    eps = np.sqrt(np.log(2 / 0.01) / (2 * n_boot))
+    assert max(abs(float(e - f)) for e, f in zip(empirical, cdf)) < eps
