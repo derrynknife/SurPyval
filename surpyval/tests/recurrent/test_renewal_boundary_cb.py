@@ -283,3 +283,21 @@ def test_lr_on_a_lifetime_parameter_of_an_edge_fit():
             ends = no_warnings(model.param_cb, name, method="lr")
             assert ends[0] < model.params[model.parameter_names.index(name)]
             assert np.all(np.isfinite(ends))
+
+
+#: The Kijima-II fit on the conformance data (q = 0): the 90% two-sided
+#: likelihood-ratio lower bound on alpha, the crossing of an independent
+#: L-BFGS-B profile (q in [0, inf), beta free, 18 starts; deviance 4.58
+#: at 10, 3.20 at 11, 1.45 at 12, 0.39 at 13) solved by brentq to 1e-9.
+KIJIMA_II_ALPHA_LOWER_90 = 11.2462352
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="#1733: the profile search reads alpha's profile as too flat "
+    "to solve beyond the walk (nan) with q on its edge",
+)
+def test_kijima_ii_alpha_lower_bound_on_an_edge_fit():
+    model = _kijima_ii_on_its_edge()
+    lower = model.param_cb("alpha", 0.1, method="lr")[0]
+    assert lower == pytest.approx(KIJIMA_II_ALPHA_LOWER_90, rel=1e-5)
