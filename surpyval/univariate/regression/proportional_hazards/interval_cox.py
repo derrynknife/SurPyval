@@ -368,8 +368,19 @@ def _inverse(info: npt.NDArray) -> npt.NDArray:
 def _runaway(fit: _Fit, scale: npt.NDArray, kept: npt.NDArray) -> npt.NDArray:
     """The positions in ``kept`` of the coefficients whose information
     has fallen below ``1e-4`` of their scale: they have run away, the
-    likelihood still rising as they grow."""
-    info = np.diag(np.atleast_2d(fit.schur()))
+    likelihood still rising as they grow. The information is the profile
+    likelihood's, the baseline profiled out: at a converged maximum the
+    Schur complement of the joint Hessian gives it exactly; where the
+    search stopped short it does not (a run-off whose baseline block is
+    near singular can show a sizeable Schur complement on a profile that
+    is flat), so it is the profile's own curvature there."""
+    info = np.diag(
+        np.atleast_2d(
+            fit.schur()
+            if fit.solution.converged
+            else fit.profile_information()
+        )
+    )
     d0 = np.asarray(scale, dtype=float)[kept]
     return np.flatnonzero(
         (d0 > 0) & ~(np.nan_to_num(info, nan=0.0) > 1e-4 * d0)

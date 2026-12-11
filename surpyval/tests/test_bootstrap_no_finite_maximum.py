@@ -291,13 +291,15 @@ def test_cox_separated_refits_are_kept_and_counted(cls):
     )
     assert len(msgs) == 1
     assert msgs[0].no_maximum > 0 and msgs[0].no_estimate == 0
-    # kept at their limit, -inf (no failure left in the Z = 1 group), not
-    # at the point the search stopped: the lower end is open
+    # kept at their limit, +-inf on the side they ran to (-inf with no
+    # failure left in the Z = 1 group), not at the point the search
+    # stopped: the lower end is open
     draws = model._bootstrap(40, 0)
     draws = (draws[0] if isinstance(draws, tuple) else draws)[:, 0]
     runaway = msgs[0].no_maximum
-    assert np.sum(draws == -np.inf) == runaway
-    assert lo == -np.inf and model.params[0] < hi < np.inf
+    assert np.sum(np.isinf(draws)) == runaway
+    assert np.all(np.abs(draws[np.isfinite(draws)]) < 5)
+    assert lo == -np.inf and model.params[0] < hi
     # and the bootstrap variance is infinite, said with the count
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")

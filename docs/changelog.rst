@@ -396,7 +396,13 @@ v0.33 (unreleased)
   bootstrap variance of that coefficient is ``inf`` (its covariances
   ``nan``), said in a warning with the count. ``kendall_tau_cb`` says,
   with the count, the refits it leaves out because the resample leaves
-  Kendall's tau undefined in the region. The curve
+  Kendall's tau undefined in the region. Their check for a coefficient
+  that ran off (its information, the baseline profiled out, below
+  ``1e-4`` of its scale) reads the profile likelihood's own curvature
+  where the search stopped without converging; it read the joint
+  Hessian's Schur complement, which there can be sizeable on a flat
+  profile, so a fit (or refit) that ran off was called ``"unverified"``
+  and kept at the point its search stopped. The curve
   bounds of ``CoxPH`` there, the bootstrap bounds of the
   ``CompetingRisks`` fitted to left- or interval-censored rows, and
   ``Dabrowska``'s ``cb`` and ``kendall_tau_cb`` read their ends by the
