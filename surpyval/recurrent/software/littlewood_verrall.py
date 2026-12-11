@@ -31,8 +31,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy.optimize import brentq, minimize
-from scipy.stats import chi2
+from scipy.optimize import minimize
 from scipy.stats import gamma as gamma_dist
 from scipy.stats import norm
 
@@ -61,13 +60,21 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
-from surpyval.utils.warnings import ignoring_warnings
 
 from .jelinski_moranda import _campaign, _from_data
 
 #: The forms of ``psi(i)``: the power of the failure number it is linear
 #: in.
 PSI = {"linear": 1, "quadratic": 2}
+
+#: Why a single campaign has no bootstrap bound (DECISIONS, D2, 10 Dec
+#: 2026).
+_ONE_SERIES = (
+    "one campaign is one series of failures, and the case bootstrap "
+    "resamples independent units, of which a single series has none: "
+    "its failures are one dependent sequence (Efron and Tibshirani 1993, "
+    "ch. 8; Davison and Hinkley 1997, section 8.2)"
+)
 
 #: A fit must beat the model's limit (exponential gaps, no scatter in the
 #: rates) by more than this much log-likelihood to have a finite alpha.
@@ -137,6 +144,12 @@ class _Gaps:
 
     def best_limit(self) -> float:
         """The greatest log-likelihood of the limit."""
+        return self.limit_fit()[0]
+
+    def limit_fit(self) -> tuple[float, float, float]:
+        """The limit's fit: its greatest log-likelihood, and the ends
+        ``(first, last)`` of the mean gaps, linear in ``g``, where it is
+        reached."""
         first, last = self.starts()
 
         def objective(u: np.ndarray) -> float:
@@ -149,7 +162,8 @@ class _Gaps:
             method="Nelder-Mead",
             options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 4000},
         )
-        return -float(res.fun)
+        ends = np.exp(res.x)
+        return -float(res.fun), float(ends[0]), float(ends[1])
 
     def search(self, alpha: float | None = None) -> tuple:
         """The maximum of the likelihood (over the two ends of psi only,
@@ -471,10 +485,11 @@ class LittlewoodVerrallModel(SerialisableMixin):
     >>> round(model.current_rate(), 4)
     0.007
 
-    Bounds: ``param_cb`` by the likelihood ratio for ``alpha`` (whose
-    likelihood is lopsided, and whose upper bound is ``inf`` where the
-    data do not rule out rates with no scatter) and by the delta method
-    (Wald) for all three. The predictions have no confidence bounds: see
+    Bounds: ``param_cb`` by the likelihood ratio (the default for
+    ``alpha``, whose likelihood is lopsided, and whose upper bound is
+    ``inf`` where the data do not rule out rates with no scatter) and by
+    the delta method (Wald), for all three. A single campaign has no
+    bootstrap bound. The predictions have no confidence bounds: see
     :meth:`next_failure_sf`.
     """
 
@@ -492,6 +507,13 @@ class LittlewoodVerrallModel(SerialisableMixin):
     @property
     def parameter_names(self) -> list[str]:
         return ["alpha", "beta0", "beta1"]
+
+    def __getstate__(self) -> dict:
+        """The state to pickle, without the likelihood-ratio searches,
+        which are rebuilt when needed."""
+        state = dict(vars(self))
+        state.pop("_lr_region", None)
+        return state
 
     def _parameter_bounds(self) -> list:
         return [(0, None), (None, None), (None, None)]
@@ -823,18 +845,26 @@ class LittlewoodVerrallModel(SerialisableMixin):
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are an array ``[lower, upper]``.
         method : {'lr', 'wald'}, optional
-            ``"lr"``: the likelihood ratio, for ``alpha`` only (its
-            default): the values of ``alpha`` whose profile likelihood
-            is within the chi-squared quantile of the maximum. The upper
-            bound is ``inf`` where the model's limit, rates with no
-            scatter, is inside. For ``beta0`` and ``beta1`` it is
-            refused (not built: use ``"wald"``).
+            ``"lr"``: the likelihood ratio (the default for ``alpha``):
+            the values of the parameter whose profile likelihood, the
+            likelihood maximised over the other two with it held there,
+            is within the chi-squared(1) quantile of the maximum (Cox and
+            Hinkley 1974, section 9.3; Meeker and Escobar 1998, section
+            8.3). The profiles keep ``psi`` positive at every failure,
+            the edge of the space. As ``alpha`` grows the model tends to
+            one with no scatter in the rates, with ``psi`` growing in
+            proportion: where that limit is within the quantile of the
+            maximum, ``alpha``'s upper bound is ``inf``, and so is the
+            bound on ``beta0`` or ``beta1`` on the side it runs to there.
 
             ``"wald"``: the delta method, from :meth:`covariance`
             (the default for ``beta0`` and ``beta1``): on the log scale
             for ``alpha``, which is positive. For ``alpha`` it is a poor
             bound where the likelihood is lopsided; compare it with
             ``"lr"``.
+
+            ``"bootstrap"`` is refused: one campaign is one series of
+            failures, with no independent units to resample.
 
         Examples
         --------
@@ -846,6 +876,8 @@ class LittlewoodVerrallModel(SerialisableMixin):
         array([ 2.38, 17.7 ])
         >>> model.param_cb("alpha", method="wald").round(2)
         array([ 2.01, 10.73])
+        >>> model.param_cb("beta0", method="lr").round(2)
+        array([ 2.4 , 91.85])
         """
         names = self.parameter_names
         check_option("name", name, tuple(names))
@@ -857,27 +889,28 @@ class LittlewoodVerrallModel(SerialisableMixin):
             "param_cb",
             chosen,
             ("lr", "wald"),
-            bootstrap=(
-                "a bootstrap is not built for it",
-                "method='wald', or method='lr' for alpha (its default)",
-            ),
+            bootstrap=(_ONE_SERIES, "method='wald' or method='lr'"),
             bca=(
                 f"method='bca' is offered by {BCA_OFFERED}",
-                "method='wald', or method='lr' for alpha (its default)",
+                "method='wald' or method='lr'",
             ),
             exact=(
                 "no closed-form (exact) interval is built for it",
-                "method='wald', or method='lr' for alpha (its default)",
+                "method='wald' or method='lr'",
             ),
         )
         if chosen == "lr":
-            if name != "alpha":
-                raise ValueError(
-                    "param_cb has a likelihood-ratio bound for alpha "
-                    "only: for {} it is not built (psi must stay positive "
-                    "along the profile). Use method='wald'.".format(name)
-                )
-            return self._alpha_lr(alpha_ci, bound)
+            from surpyval._likelihood_ratio.profile import profile_bounds
+
+            from ._likelihood_ratio import littlewood_verrall_region
+
+            self._fitted("A likelihood-ratio bound")
+            region = self.__dict__.get("_lr_region")
+            if region is None:
+                region = littlewood_verrall_region(self)
+                self.__dict__["_lr_region"] = region
+            out = profile_bounds(region, name, alpha_ci, bound)
+            return out if bound == "two-sided" else float(out[0])
         k = names.index(name)
         tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
         z = float(norm.ppf(1.0 - tail))
@@ -893,35 +926,3 @@ class LittlewoodVerrallModel(SerialisableMixin):
         if bound == "two-sided":
             return np.array(pair)
         return float(pair[0] if bound == "lower" else pair[1])
-
-    def _alpha_lr(self, alpha_ci: float, bound: str) -> Any:
-        data = self._fitted("A likelihood-ratio bound")
-        level = 1.0 - alpha_ci if bound == "two-sided" else 1.0 - 2 * alpha_ci
-        drop = 0.5 * float(chi2.ppf(level, 1)) if level > 0 else 0.0
-        floor = self.log_likelihood - drop
-
-        def gap(log_alpha: float) -> float:
-            with ignoring_warnings():
-                best, _ = data.search(alpha=float(np.exp(log_alpha)))
-            return -float(best.fun) - floor
-
-        at = float(self._u[0])
-        lo = at
-        lower = 0.0
-        for _ in range(60):
-            lo -= 1.0
-            if gap(lo) < 0:
-                lower = float(np.exp(brentq(gap, lo, lo + 1.0, xtol=1e-8)))
-                break
-        if data.best_limit() >= floor:
-            upper = np.inf
-        else:
-            hi = at
-            for _ in range(60):
-                hi += 1.0
-                if gap(hi) < 0:
-                    break
-            upper = float(np.exp(brentq(gap, hi - 1.0, hi, xtol=1e-8)))
-        if bound == "two-sided":
-            return np.array([lower, upper])
-        return lower if bound == "lower" else upper
