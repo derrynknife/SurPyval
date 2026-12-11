@@ -5568,6 +5568,23 @@ def _mcf_bounds(per_cause=False):
         )
         for bound_type in ("log", "plain")
         for interp in ("step", "linear")
+    ) + tuple(
+        # The case bootstrap over the items (#1637)
+        Bound(
+            "mcf_cb",
+            point="mcf",
+            kwargs={
+                "method": "bootstrap",
+                "interp": interp,
+                "n_boot": 40,
+                "random_state": 1,
+            },
+            wald=False,
+            nan_ok=True,
+            per_cause=per_cause,
+            label=f"mcf_cb[bootstrap,{interp}]",
+        )
+        for interp in ("step", "linear")
     )
 
 

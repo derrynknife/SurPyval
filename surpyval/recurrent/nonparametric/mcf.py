@@ -1,13 +1,19 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
 from surpyval import plotting
+from surpyval._bootstrap import (
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+    percentile_interval,
+)
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -39,6 +45,7 @@ from surpyval.utils.recurrent_utils import (
     reject_unsupported_nonparametric,
 )
 from surpyval.utils.removed_names import RemovedName
+from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import label_axes, takes_unit
 from surpyval.utils.validation import (
@@ -60,6 +67,87 @@ _MCF_RANGE = (
     "the origin of the MCF, where observation begins",
     "the last observed time",
 )
+
+
+def _item_resampling(
+    data: EventHistoryData,
+    curve: Callable[[EventHistoryData], NonParametricCounting],
+) -> Resampling:
+    """The case bootstrap of recurrent-event data (Efron and Tibshirani
+    1993, ch. 13; Davison and Hinkley 1997, section 3.5): the items drawn
+    with replacement, each with all its rows (every observation window of
+    a gapped item), and ``curve`` given the resampled data. An item drawn
+    twice is two items, with ids of their own."""
+    window_map = getattr(data, "window_map", None) or {}
+    real = np.array(
+        [window_map[i][0] if i in window_map else i for i in data.i.tolist()],
+        dtype=object,
+    )
+    _, codes = np.unique(real.astype(str), return_inverse=True)
+    codes = codes.reshape(-1)
+    rows_of = [np.flatnonzero(codes == k) for k in range(codes.max() + 1)]
+
+    def resampled(drawn: npt.NDArray) -> EventHistoryData:
+        rows, ids, new_map = [], [], {}
+        for copy, k in enumerate(drawn.tolist()):
+            picked = rows_of[k]
+            rows.append(picked)
+            for row in picked.tolist():
+                item = data.i[row]
+                new = f"{copy}:{item}"
+                ids.append(new)
+                if item in window_map:
+                    new_map[new] = (copy, window_map[item][1])
+        index = np.concatenate(rows)
+        out = EventHistoryData(
+            data.x[index],
+            np.array(ids, dtype=object),
+            data.c[index],
+            data.n[index],
+            None if data.e is None else data.e[index],
+            tl=data.tl[index],
+            tr=data.tr[index],
+        )
+        if window_map:
+            out.window_map = new_map
+        return out
+
+    return Resampling(
+        np.ones(codes.size),
+        lambda resample: curve(resampled(resample.drawn)),
+        units=codes,
+    )
+
+
+def _bootstrap_mcf_bounds(
+    data: EventHistoryData,
+    curve: Callable[[EventHistoryData], NonParametricCounting],
+    x: npt.ArrayLike,
+    bound: str,
+    interp: str,
+    alpha_ci: float,
+    n_boot: int,
+    random_state: Any,
+) -> npt.NDArray:
+    """The percentile bootstrap bounds of an MCF at ``x``: the items
+    resampled (:func:`_item_resampling`), ``curve`` refitted to each
+    resample, and the percentile interval of the refits' MCF at each
+    ``x``, each level the ``(n_boot + 1) p``-th smallest (Davison and
+    Hinkley 1997, section 5.2.2). A refit says nothing past its own last
+    time (its MCF is NaN there): it is left out at those times only, as
+    the Cox NPMLE curves' refits are (``nan_skip``)."""
+    q = np.atleast_1d(np.asarray(x, dtype=float))
+    fits = bootstrap_draws(
+        _item_resampling(data, curve),
+        lambda fit: fit._mcf(q, interp),
+        n_boot,
+        as_generator(random_state),
+    )
+    fits.warn(likelihood=False, advice="treat the bounds as rough")
+    draws = fits.values.reshape(-1, q.size)
+    return np.asarray(
+        percentile_interval(draws, alpha_ci, bound, nan_skip=True)
+    )
 
 
 @singleton_fitter
@@ -155,6 +243,11 @@ class NonParametricCounting(
     #: The ``(lower, upper)`` interval the MCF is defined on, set by
     #: :meth:`set_support`; ``None`` (the default) when it has not been set.
     support: tuple[float, float] | None = None
+    #: Where ``mcf_cb(method='bootstrap')`` resamples, when it is not this
+    #: model's own data: ``(data, curve)``, the data and the refit of a
+    #: resample. A cause of a ``CauseSpecificMCF`` resamples the items of
+    #: the whole data and refits its own cause's curve.
+    _bootstrap_source: tuple | None = None
 
     # -- serialisation -----------------------------------------------------
 
@@ -374,6 +467,8 @@ class NonParametricCounting(
         bound_type: str = "log",
         dist: str = "z",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
         Confidence bounds for the MCF at the query times ``x``.
@@ -412,13 +507,32 @@ class NonParametricCounting(
             the old names of these, were removed in v0.31.)
         dist : str, optional
             Only ``"z"``, the normal critical value.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the normal-approximation interval on the scale ``bound_type`` gives
-            (``method`` is the kind of bound, ``bound_type`` the scale of this
-            one). ``'lr'`` (the estimate is non-parametric, with no likelihood
-            to profile) and ``'bootstrap'`` (a bootstrap is not built for it)
-            are refused, with a ``ValueError`` that says what to use instead.
+        method : ('wald', 'bootstrap'), str, optional
+            The kind of bound. ``'wald'`` (the default) is the
+            normal-approximation interval on the scale ``bound_type`` gives
+            (``method`` is the kind of bound, ``bound_type`` the scale of
+            this one), with the Lawless-Nadeau robust variance.
+            ``'bootstrap'`` is the case bootstrap's percentile interval
+            (Efron and Tibshirani 1993, ch. 13; Davison and Hinkley 1997,
+            sections 3.5 and 5.2): the items are drawn with replacement
+            ``n_boot`` times, each with all its rows (and windows), the
+            MCF refitted to each resample, and the bounds at each ``x``
+            are the ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels of
+            the refits' MCF there, each the ``(n_boot + 1) p``-th
+            smallest. Like the robust variance, it does not assume the
+            items share one Poisson process (Nelson 2003, section 8.4;
+            Cook and Lawless 2007, section 3.7). A refit's MCF is not
+            defined past its own last time; it is left out there.
+            ``bound_type`` and ``dist`` do not apply to it. A model without
+            its data (``from_xrd``, ``from_dict``) refuses it, naming
+            ``'wald'``. ``'lr'`` (the estimate is non-parametric, with no
+            likelihood to profile) is refused, with a ``ValueError`` that
+            says what to use instead.
+        n_boot : int, optional
+            The number of bootstrap resamples, with ``method='bootstrap'``
+            (200).
+        random_state : int or numpy.random.Generator, optional
+            The seed of the resampling, with ``method='bootstrap'``.
 
         Returns
         -------
@@ -436,10 +550,48 @@ class NonParametricCounting(
         # Up front, as unknown values: 'both' used to fail as an
         # UnboundLocalError ('stat'), and an unknown interp returned the
         # unselected bounds (#416).
-        check_bound_method(self, "mcf_cb", method, lr=NO_LIKELIHOOD)
+        if self._bootstrap_source is not None:
+            data, curve = self._bootstrap_source
+        else:
+            data = event_data(self)
+            curve = NonParametricCounting._point_estimate
+        bootstrap = (
+            None
+            if data is not None
+            else (
+                "the bootstrap refits the data the model was fitted to, "
+                "which this model does not carry (from_xrd, or from_dict)",
+                "method='wald' (the default)",
+            )
+        )
+        method = check_bound_method(
+            self,
+            "mcf_cb",
+            method,
+            ("wald",) if bootstrap else ("wald", "bootstrap"),
+            lr=NO_LIKELIHOOD,
+            bootstrap=bootstrap,
+        )
         check_option("bound", bound, BOUNDS)
         check_option("interp", interp, _MCF_INTERP)
         check_alpha_ci(alpha_ci)
+        if method == "bootstrap":
+            check_option("bound_type", bound_type, ("log", "plain"))
+            check_option("dist", dist, ("z",))
+            n_boot = check_n_boot(n_boot)
+            return self._within_support(
+                x,
+                lambda q: self._bootstrap_mcf_cb(
+                    q,
+                    data,
+                    curve,
+                    bound,
+                    interp,
+                    alpha_ci,
+                    n_boot,
+                    random_state,
+                ),
+            )
         from surpyval.utils.removed_names import removed_value
 
         bound_type = removed_value(
@@ -454,6 +606,31 @@ class NonParametricCounting(
             lambda q: self._mcf_cb(
                 q, bound, interp, alpha_ci, bound_type, dist
             ),
+        )
+
+    def _bootstrap_mcf_cb(
+        self,
+        x: npt.ArrayLike,
+        data: EventHistoryData,
+        curve: Callable[[EventHistoryData], NonParametricCounting],
+        bound: str,
+        interp: str,
+        alpha_ci: float,
+        n_boot: int,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``mcf_cb(method='bootstrap')`` without the support (see
+        :func:`_bootstrap_mcf_bounds`), NaN where this estimate's MCF is
+        (past its last time, before its origin, at a missing ``x``)."""
+        q = np.atleast_1d(np.asarray(x, dtype=float))
+        out = _bootstrap_mcf_bounds(
+            data, curve, q, bound, interp, alpha_ci, n_boot, random_state
+        )
+        undefined = np.isnan(self._mcf(q, interp))
+        return np.where(
+            undefined[:, None] if bound == "two-sided" else undefined,
+            np.nan,
+            out,
         )
 
     def _mcf_cb(
