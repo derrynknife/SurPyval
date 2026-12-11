@@ -19,6 +19,10 @@ v0.33 (unreleased)
   tails (from the distribution's own survival and log survival): ``sf``
   was ``1 - ff``, which rounds to 0 where ``ff`` rounds to 1, and ``Hf``
   stopped at 708.4 (#1633).
+- A conformance case, ``CoxPH[right-truncated]``: CoxPH's NPMLE fitted to
+  right-truncated exact times with no estimated coefficient, so that the
+  option sweeps cover its Wald bound (#1650) and its bootstrap on every
+  curve.
 - A bootstrap resample with no unit at a dummy's level (its column all 0)
   is kept for every other parameter of ``ExcessHazard``, the frailty and
   mixed-effects models and ``ProportionalOdds``: that coefficient is
@@ -169,8 +173,11 @@ v0.33 (unreleased)
   over refits to the subjects drawn with replacement, each with every
   row it has; a transition no drawn subject makes is at its limit, a
   hazard of 0, and counted in the warning). The parametric panel models
-  take ``method='lr'`` (over the likelihood of the visits); their
-  bootstrap follows (#1635).
+  take ``method='lr'`` (over the likelihood of the visits) and
+  ``method='bootstrap'``, refitted to the subjects drawn with all their
+  visits and with every transition (one with no move seen between two
+  visits can still be made unseen, so it is refitted, not left out)
+  (#1635).
 - ``cb(method="lr")`` of a ``CoxPH`` full-likelihood fit
   (``CoxNPMLEModel``): the profile likelihood-ratio interval on the
   curve, offered only where its chi-square limit is proved: exact and
@@ -756,9 +763,7 @@ v0.33 (unreleased)
   ``param_cb``, ``kendall_tau_cb`` and ``spearman_rho_cb``; ``iif_cb``
   and ``mtbf_cb`` of the recurrent models; ``band``; the degradation
   path model's ``cb`` (``"wald"`` names ``method="analytic"``, its
-  delta-method bound); ``PanelCountRegression.param_cb``
-  (``"bootstrap"`` names ``method="percentile"``, the percentile
-  bootstrap); ``param_cb`` of the renewal, frailty, Littlewood-Verrall,
+  delta-method bound); ``param_cb`` of the renewal, frailty, Littlewood-Verrall,
   equivalence, mixture and probability models;
   ``CauseSpecificAndersenGill.cif_cb``; Dabrowska's ``cb``; the
   equivalent-scale models' ``cb``. They name the model as it was
@@ -814,6 +819,13 @@ v0.33 (unreleased)
 
 **Deprecated.**
 
+- ``PanelCountRegression.param_cb`` takes ``method="bootstrap"`` (the
+  default), the percentile bootstrap, as the other bootstrap bounds are
+  named (#1637, D3). ``method="percentile"``, its old name, gives the
+  same bound and ``method="normal"`` (the estimate plus or minus z
+  bootstrap standard errors) is dropped; each warns with a
+  ``FutureWarning`` and is removed in v0.34.
+
 - ``method="crow"`` on ``mtbf_cb`` and ``iif_cb`` (``CrowAMSAA`` and the
   other growth models, ``CauseSpecificNHPP``) warns with a
   ``FutureWarning`` and is removed in v0.34: use ``method="exact"`` (the
@@ -856,6 +868,15 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``PanelCountRegression.param_cb(method="wald")`` and the panel-count
+  ``mcf_cb(method="wald")`` refuse with the real reason (#1658): the
+  coefficients are root-n normal (Wellner and Zhang 2007, Theorem 3.3) but
+  no estimator of their variance is given for these step-function
+  estimators, and the mean function converges more slowly than root-n,
+  with a non-normal limit at a point where that is known (Wellner and Zhang
+  2000). Each names ``method='bootstrap'``, the mean function's with the
+  caveat that its validity is not established with continuously
+  distributed inspection times.
 - A likelihood-ratio bound (``param_cb``, ``cb``, ``quantile_cb``, ...) of an
   offset fit whose likelihood is unbounded at the first failure (a
   Weibull, Gamma or LogLogistic shape below 1, or a LogNormal run up to
