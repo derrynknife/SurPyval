@@ -74,12 +74,12 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "length_of_stay_cb": ("lr", "bootstrap"),
     },
     "ParametricPanelMultiState": {
-        "cb": ("lr",),
-        "length_of_stay_cb": ("lr",),
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
     },
     "ParametricPanelMultiStateRegression": {
-        "cb": ("lr",),
-        "length_of_stay_cb": ("lr",),
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
     },
     "ParametricRegressionModel": {
         "cb": ("lr", "bootstrap", "bca"),

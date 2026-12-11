@@ -23,7 +23,13 @@ known, a transition no drawn subject makes has its likelihood highest as
 its hazard runs to 0: the refit is the model without it (its limit), and
 is counted in the warning. With right-truncated units the chance of
 reaching the state depends on that hazard too, so it is not at 0 there:
-the resample is left out, and counted.
+the fitter refuses such data, and the resample is left out, and counted.
+Where the states are seen at visits (Kalbfleisch & Lawless 1985), each
+drawn subject comes with all its visits, and every resample is refitted
+with every transition: a transition with no move seen between two visits
+can still be made unseen between them, so it is not at a known limit,
+and the fit decides (a hazard it runs to 0 is kept and counted, as the
+engine keeps any refit short of a verified maximum).
 """
 
 from __future__ import annotations
@@ -162,13 +168,8 @@ def likelihood_region(model: Any) -> Any:
 
 
 def check_rows(model: Any) -> None:
-    """Refuse the bootstrap of a model it is not built for."""
-    if getattr(model, "_panel", None) is not None:
-        raise ValueError(
-            "method='bootstrap' is not built for a model fitted to states "
-            "seen at visits yet (its resampling of the subjects' visits is "
-            "#1635 part b2). Use method='wald' or method='lr'."
-        )
+    """Refuse the bootstrap of a model that does not hold how it was
+    fitted."""
     if getattr(model, "_fitters", None) is None:
         raise no_data_error(
             "bootstrap",
@@ -189,10 +190,39 @@ class Refit:
         self.maximum = maximum
 
 
-def refit(model: Any, counts: npt.NDArray) -> Refit:
+def panel_resample(pdata: Any, drawn: npt.NDArray) -> Any:
+    """The visits of the subjects ``drawn`` (unit codes, in the order
+    drawn), each draw a unit of its own with every visit the subject
+    has."""
+    first = pdata.first_rows()
+    ends = np.r_[first[1:], pdata.size]
+    rows = np.concatenate([np.arange(first[u], ends[u]) for u in drawn])
+    sizes = (ends - first)[drawn]
+    changes: dict = {
+        "x": pdata.x[rows],
+        "unit": np.repeat(np.arange(drawn.size), sizes),
+        # (a subject drawn twice is two units, so each draw is labelled
+        # by its place in the draw)
+        "ids": list(range(drawn.size)),
+        "labels": [pdata.labels[r] for r in rows],
+        "obs": pdata.obs[rows],
+        "kind": pdata.kind[rows],
+        "Z": pdata.Z[rows],
+    }
+    if pdata.coded is not None:
+        changes["coded"] = pdata.coded[rows]
+    return replace(pdata, **changes)
+
+
+def refit(model: Any, counts: npt.NDArray, drawn: npt.NDArray) -> Refit:
     """``model`` fitted again to its rows with the counts ``counts`` (each
-    drawn subject's rows, as many times as it was drawn)."""
+    drawn subject's rows, as many times as it was drawn), or, fitted to
+    states seen at visits, to the visits of the subjects ``drawn``."""
     from surpyval.multistate.transitions import TransitionMatrix
+
+    if getattr(model, "_panel", None) is not None:
+        fitted = model._refit_panel(panel_resample(model._panel, drawn))
+        return Refit(fitted, fitted.maximum)
 
     data = model._data
     keep = counts > 0
@@ -253,16 +283,22 @@ def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
     kept = model.__dict__.setdefault("_boot_refits", {})
     if key is not None and key in kept:
         return kept[key]
-    data = model._data
-    # (the subjects where they are named; without ``i`` each row stands
-    # for its ``n`` identical units, each drawn on its own)
-    units = (
-        np.unique(data.cluster, return_inverse=True)[1]
-        if data.ids_given
-        else None
-    )
+    if getattr(model, "_panel", None) is not None:
+        # (the subjects, each with every visit it has)
+        counts = np.ones(model._panel.size)
+        units = model._panel.unit
+    else:
+        data = model._data
+        # (the subjects where they are named; without ``i`` each row
+        # stands for its ``n`` identical units, each drawn on its own)
+        counts = np.asarray(data.n)
+        units = (
+            np.unique(data.cluster, return_inverse=True)[1]
+            if data.ids_given
+            else None
+        )
     rs = Resampling(
-        np.asarray(data.n), lambda r: refit(model, r.counts), units=units
+        counts, lambda r: refit(model, r.counts, r.drawn), units=units
     )
     found = bootstrap_draws(rs, None, n_boot, random_state)
     if key is not None:

@@ -80,8 +80,11 @@ v0.33 (unreleased)
   over refits to the subjects drawn with replacement, each with every
   row it has; a transition no drawn subject makes is at its limit, a
   hazard of 0, and counted in the warning). The parametric panel models
-  take ``method='lr'`` (over the likelihood of the visits); their
-  bootstrap follows (#1635).
+  take ``method='lr'`` (over the likelihood of the visits) and
+  ``method='bootstrap'``, refitted to the subjects drawn with all their
+  visits and with every transition (one with no move seen between two
+  visits can still be made unseen, so it is refitted, not left out)
+  (#1635).
 - ``band`` of the non-parametric estimates takes ``bound='lower'`` or
   ``'upper'``, the one-sided Hall-Wellner and equal precision bands
   (Hall and Wellner, 1980), with the one-sided supremum's critical value
