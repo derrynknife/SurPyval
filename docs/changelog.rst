@@ -926,6 +926,17 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A bootstrap bound of a fit with an estimated offset warns, once, that
+  the case bootstrap is inconsistent at a threshold (Bickel and Freedman,
+  1981, §6), with how many refits put the offset beyond the data's first
+  failure (the percentile bound on the offset can lie above it), and
+  names a fixed offset, as a Uniform's bootstrap warns at its ends. The
+  bound itself is unchanged (#1716).
+- A LogNormal offset fit on the first failure refuses a likelihood-ratio
+  bound as unbounded, citing Hill (1963): its likelihood is unbounded for
+  every sample, along a path. With ``mu`` and ``sigma`` held, the probe
+  towards the first failure could turn down, and the refusal then said
+  the fit was not the maximum and to refit (#1716).
 - A renewal model's likelihood (``GeneralizedRenewal``, ``ARA``) is nan
   where a virtual age passes the largest double (a Kijima-II ``q`` of
   ``exp(150)`` does in five failures), as its gradient already was. It
