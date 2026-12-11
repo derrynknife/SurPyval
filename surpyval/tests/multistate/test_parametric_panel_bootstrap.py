@@ -188,9 +188,7 @@ def test_regression_bootstrap_is_the_percentile_of_subject_refits():
     fit = ParametricPanelMultiStateRegression.fit
 
     def fitted(rows):
-        return _quiet(
-            lambda: fit(**rows, transitions=ID, model=ExponentialPH)
-        )
+        return _quiet(lambda: fit(**rows, transitions=ID, model=ExponentialPH))
 
     model = fitted(d)
     t = np.array([3.0])
