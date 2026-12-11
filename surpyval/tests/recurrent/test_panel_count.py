@@ -449,7 +449,7 @@ def test_param_cb_normal_is_deprecated_and_still_given_one_release():
     "method, why",
     [
         ("wald", "Wellner and Zhang 2007, Theorem 3.3"),
-        ("lr", "no likelihood to profile"),
+        ("lr", "no likelihood-ratio limit is known"),
         ("exact", "no exact bound"),
         ("bca", "no BCa bound"),
     ],

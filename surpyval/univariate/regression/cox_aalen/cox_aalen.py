@@ -672,9 +672,9 @@ class CoxAalenModel(
         the refit is kept for the others. ``robust`` does not apply to
         it. A model restored by ``from_dict`` refuses it.
 
-        There is no likelihood-ratio bound: the model has no likelihood
-        to profile (with the baseline alone additive, fit ``CoxPH`` for
-        one).
+        There is no likelihood-ratio bound: no likelihood-ratio limit is
+        proved for Scheike and Zhang's (2002) estimator (with the baseline
+        alone additive, fit ``CoxPH`` for one).
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
@@ -940,8 +940,8 @@ class CoxAalenModel(
         last time the bounds are those at it, as the curve holds its
         value. ``bound_type`` does not apply to it.
 
-        There is no likelihood-ratio bound: the model has no likelihood
-        to profile.
+        There is no likelihood-ratio bound: no likelihood-ratio limit is
+        proved for Scheike and Zhang's (2002) estimator.
         """
         check_option("on", on, _ON)
         on = _ON_ALIASES.get(on, on)
@@ -993,8 +993,16 @@ class CoxAalenModel(
             name,
             method,
             ("wald",) if reason else ("wald", "bootstrap"),
-            lr="the model has no likelihood to profile (fit CoxPH for one "
-            "when the additive part is the baseline alone)",
+            lr=(
+                "the model is fitted by Scheike and Zhang's (2002) score "
+                "equations, the additive part by least squares, and no "
+                "likelihood-ratio limit is proved for that estimator "
+                "(Martinussen and Scheike 2006, ch. 7, give Wald and "
+                "resampling inference)",
+                "method='wald' (the default); where the additive part is "
+                "the baseline alone, fit CoxPH, whose bounds take "
+                "method='lr'",
+            ),
             bootstrap=reason,
         )
 

@@ -104,6 +104,18 @@ _CB_ON = ("sf", "R", "ff", "F", "Hf")
 _ON_ALIASES = {"R": "sf", "F": "ff"}
 #: How close a level must be to a grid level to be read as it.
 _TAU_TOL = 1e-9
+#: Why the estimators have no Wald bound.
+_NO_WALD = (
+    "the coefficients' asymptotic covariance involves the conditional "
+    "density of the life at the quantile, and neither Peng and Huang (2008) "
+    "nor Portnoy (2003) estimate it: both use resampling"
+)
+#: Why they have no likelihood-ratio bound.
+_NO_LR = (
+    "both estimators solve estimating equations (Peng and Huang 2008; "
+    "Portnoy 2003): neither is a maximum-likelihood estimate, so there is "
+    "no likelihood ratio to invert"
+)
 #: The names of the estimators in a printout.
 _METHOD_NAMES = {"peng-huang": "Peng-Huang", "portnoy": "Portnoy"}
 
@@ -578,10 +590,12 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             The level, at most :attr:`tau_max`. Keyword only.
         method : ('bootstrap',), str, optional
             The kind of bound. ``'bootstrap'`` (the default, and the one
-            offered) is the percentile bootstrap described above. ``'wald'`` (a
-            variance of the estimate is not built for it) and ``'lr'`` (the
-            estimator has no likelihood to profile) are refused, with a
-            ``ValueError`` that says what to use instead.
+            offered) is the percentile bootstrap described above. ``'wald'``
+            (the asymptotic covariance involves the conditional density,
+            which neither Peng and Huang 2008 nor Portnoy 2003 estimate)
+            and ``'lr'`` (neither estimator is a maximum-likelihood
+            estimate) are refused, with a ``ValueError`` that says what to
+            use instead.
 
         Returns
         -------
@@ -611,7 +625,8 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             "param_cb",
             method,
             ("bootstrap",),
-            lr="the estimator has no likelihood to profile",
+            wald=_NO_WALD,
+            lr=_NO_LR,
         )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
@@ -687,10 +702,12 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             The seed of the resampling.
         method : ('bootstrap',), str, optional
             The kind of bound. ``'bootstrap'`` (the default, and the one
-            offered) is the percentile bootstrap described above. ``'wald'`` (a
-            variance of the estimate is not built for it) and ``'lr'`` (the
-            estimator has no likelihood to profile) are refused, with a
-            ``ValueError`` that says what to use instead.
+            offered) is the percentile bootstrap described above. ``'wald'``
+            (the asymptotic covariance involves the conditional density,
+            which neither Peng and Huang 2008 nor Portnoy 2003 estimate)
+            and ``'lr'`` (neither estimator is a maximum-likelihood
+            estimate) are refused, with a ``ValueError`` that says what to
+            use instead.
 
         Returns
         -------
@@ -718,7 +735,8 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             "quantile_cb",
             method,
             ("bootstrap",),
-            lr="the estimator has no likelihood to profile",
+            wald=_NO_WALD,
+            lr=_NO_LR,
         )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
@@ -784,10 +802,12 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             The seed of the resampling.
         method : ('bootstrap',), str, optional
             The kind of bound. ``'bootstrap'`` (the default, and the one
-            offered) is the percentile bootstrap described above. ``'wald'`` (a
-            variance of the estimate is not built for it) and ``'lr'`` (the
-            estimator has no likelihood to profile) are refused, with a
-            ``ValueError`` that says what to use instead.
+            offered) is the percentile bootstrap described above. ``'wald'``
+            (the asymptotic covariance involves the conditional density,
+            which neither Peng and Huang 2008 nor Portnoy 2003 estimate)
+            and ``'lr'`` (neither estimator is a maximum-likelihood
+            estimate) are refused, with a ``ValueError`` that says what to
+            use instead.
 
         Returns
         -------
@@ -814,7 +834,8 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             "cb",
             method,
             ("bootstrap",),
-            lr="the estimator has no likelihood to profile",
+            wald=_NO_WALD,
+            lr=_NO_LR,
         )
         check_option("on", on, _CB_ON)
         on = _ON_ALIASES.get(on, on)
