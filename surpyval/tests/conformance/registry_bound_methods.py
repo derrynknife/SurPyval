@@ -136,6 +136,41 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cb": ("lr", "bootstrap"),
         "length_of_stay_cb": ("lr", "bootstrap"),
     },
+    # The likelihood ratio and the case bootstrap over the systems
+    # (#1634), swept on CrowAMSAA and GoelOkumoto (registry_cases.py).
+    "ParametricRecurrenceModel": {
+        method: ("lr", "bootstrap", "bca")
+        for method in (
+            "param_cb",
+            "cif_cb",
+            "iif_cb",
+            "mtbf_cb",
+            "remaining_faults_cb",
+        )
+    },
+    # The case bootstrap over the systems (#1634).
+    "RenewalModel": {"param_cb": ("bootstrap", "bca")},
+    # The likelihood ratio and the case bootstrap over the systems
+    # (#1634), each type's and the totals'.
+    "CauseSpecificNHPP": {
+        method: ("lr", "bootstrap", "bca")
+        for method in (
+            "cif_cb",
+            "iif_cb",
+            "mtbf_cb",
+            "total_cif_cb",
+            "total_iif_cb",
+            "total_mtbf_cb",
+        )
+    },
+    "CauseSpecificProportionalIntensity": {
+        method: ("lr", "bootstrap", "bca")
+        for method in ("cif_cb", "iif_cb", "total_cif_cb", "total_iif_cb")
+    },
+    "ProportionalIntensityModel": {
+        method: ("lr", "bootstrap", "bca")
+        for method in ("param_cb", "cif_cb", "iif_cb")
+    },
     "ParametricRegressionModel": {
         "cb": ("lr", "bootstrap", "bca"),
         "cs_cb": ("lr", "bootstrap", "bca"),

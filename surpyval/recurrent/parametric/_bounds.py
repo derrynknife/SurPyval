@@ -1,0 +1,335 @@
+"""The likelihood-ratio and bootstrap bounds of a parametric recurrence
+model (``ParametricRecurrenceModel``): an NHPP's intensity family fitted
+by maximum likelihood to one or more systems.
+
+Likelihood ratio (the one front door,
+``surpyval._likelihood_ratio.profile.profile_bounds``). The bound on a
+parameter is its profile-likelihood interval; the bound on a positive
+function of the parameters (the cumulative intensity, the intensity, the
+faults left) is the extreme of its log over the likelihood-ratio region
+``{theta : 2[l(theta_hat) - l(theta)] <= c}`` (Cox and Hinkley 1974,
+section 9.3; Meeker and Escobar 1998, section 8.3; for the NHPP, Rigdon
+and Basu 2000, section 5.3; Cook and Lawless 2007, section 2.4).
+
+Bootstrap. The case bootstrap with the system as the unit (Cook and
+Lawless 2007, section 3.6 for recurrent events; Davison and Hinkley
+1997, section 3.8 for clustered data): the systems are drawn with
+replacement, each with all its rows, each copy a system of its own, and
+the model is refitted to each resample by its own fitter. The interval
+is the percentile interval, or the BCa interval with the acceleration
+from the jackknife over the systems (``surpyval._bootstrap``). One system
+is one series of failures, with no independent units to resample, so its
+bootstrap is refused (DECISIONS, D2).
+"""
+
+from __future__ import annotations
+
+import warnings
+from collections.abc import Callable
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bca_interval,
+    bootstrap_draws,
+    jackknife_acceleration,
+    jackknife_draws,
+    percentile_interval,
+)
+from surpyval.utils.warnings import caller_stacklevel
+
+#: Why one system has no bootstrap bound, and what to use (D2).
+ONE_SYSTEM = (
+    "the data are one system, one series of failures, and the case "
+    "bootstrap resamples independent systems, of which there is one: the "
+    "failures of a series are one dependent sequence (Efron and "
+    "Tibshirani 1993, ch. 8; Davison and Hinkley 1997, section 8.2)",
+    "method='wald' or method='lr'",
+)
+#: The same for ``method='bca'``, which reads that bootstrap's refits.
+ONE_SYSTEM_BCA = (
+    "method='bca' reads the case bootstrap's refits, and " + ONE_SYSTEM[0],
+    ONE_SYSTEM[1],
+)
+
+
+# -- the likelihood ratio --------------------------------------------------
+
+
+def lr_region(
+    model: Any, params: Any = None, held: tuple[int, ...] = ()
+) -> Any:
+    """The likelihood-ratio searches over the fit's parameters
+    (``LikelihoodRegion``; ``params`` the full vector, by default
+    ``_mle``, with the positions ``held`` fixed: an aliased coefficient),
+    kept on the model while its parameters are as they are."""
+    from surpyval.univariate.regression._likelihood_ratio import (
+        LikelihoodRegion,
+    )
+    from surpyval.utils.warnings import ignoring_warnings
+
+    params = np.asarray(model._mle if params is None else params, dtype=float)
+    point = params.tobytes()
+    kept = model.__dict__.get("_lr_region_kept")
+    if kept is not None and kept.point == point:
+        return kept
+    neg_ll = model._neg_ll
+    with ignoring_warnings():
+        try:
+            cov = model.covariance()
+        except ValueError:
+            cov = None
+    region = LikelihoodRegion(
+        lambda theta: float(neg_ll(theta)),
+        params,
+        list(model.parameter_names),
+        model._parameter_bounds(),
+        set(held),
+        cov,
+        point=point,
+    )
+    model.__dict__["_lr_region_kept"] = region
+    return region
+
+
+def lr_param_cb(
+    model: Any, name: str, alpha_ci: float, bound: str, region: Any = None
+) -> npt.NDArray:
+    """The profile-likelihood bound(s) on the parameter ``name`` (``nan``
+    for one ``region`` holds, as its Wald bound is)."""
+    from surpyval._likelihood_ratio.profile import profile_bounds
+
+    region = lr_region(model) if region is None else region
+    return profile_bounds(region, name, alpha_ci, bound)
+
+
+def lr_function_cb(
+    model: Any,
+    f: Callable[[npt.NDArray, npt.NDArray], npt.NDArray],
+    x: npt.NDArray,
+    alpha_ci: float,
+    bound: str,
+    zero: Callable[[float], bool] = lambda at: False,
+    region: Any = None,
+) -> npt.NDArray:
+    """The likelihood-ratio bound(s) on ``f(x, theta)``, positive, at each
+    of ``x``: the extreme of ``log f`` over the region, its exponential
+    returned. Two-sided bounds are ``(len(x), 2)``; one side has the shape
+    of ``x``. Where ``f`` is 0 at ``x`` for every parameter (``zero``:
+    the cumulative intensity at 0) the bound is 0. Elsewhere, where ``f``
+    is 0 or not finite at the estimate (a power law's intensity at 0),
+    its log has no value to search from, and the bound is ``nan``, with a
+    warning, as the Wald bound is."""
+    from surpyval._likelihood_ratio.profile import profile_bounds
+
+    region = lr_region(model) if region is None else region
+    x = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
+    width = 2 if bound == "two-sided" else 1
+    out = np.empty((x.size, width))
+    missing: list[float] = []
+    for k, at in enumerate(x):
+
+        def psi(theta: npt.NDArray, at: float = at) -> float:
+            with np.errstate(all="ignore"):
+                return float(np.log(f(np.array([at]), theta)[0]))
+
+        if zero(at):
+            out[k] = 0.0
+            continue
+        if not np.isfinite(psi(region.params)):
+            missing.append(at)
+            out[k] = np.nan
+            continue
+        out[k] = np.exp(profile_bounds(region, psi, alpha_ci, bound))
+    if missing:
+        warnings.warn(
+            f"The likelihood-ratio bound is nan at {len(missing)} of the "
+            f"{x.size} times ({missing[:5]}): the function is 0 or "
+            "infinite there at the estimate, so its log has no value to "
+            "search from. Ask at a time inside the data's range.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    return out if bound == "two-sided" else out[:, 0]
+
+
+# -- the bootstrap ---------------------------------------------------------
+
+
+def _systems(model: Any) -> tuple[Any, npt.NDArray, npt.NDArray]:
+    """The fit's data (as the fit worked on it), each row's system coded
+    0 to K - 1, and each row's window coded 0 to W - 1. A system observed
+    in several windows (``windows=``) has a row id per window, which
+    ``window_map`` maps to the system: the system is the unit."""
+    from surpyval.utils.model_data import event_data
+
+    data = event_data(model)
+    ids = np.asarray(data.i).reshape(-1)
+    windows = getattr(data, "window_map", None)
+    system = (
+        ids
+        if windows is None
+        else np.array([windows[i][0] for i in ids.tolist()])
+    )
+    _, codes = np.unique(system, return_inverse=True)
+    _, window = np.unique(ids, return_inverse=True)
+    return data, codes.reshape(-1), window.reshape(-1)
+
+
+def one_system(model: Any) -> bool:
+    """Whether the fit is of one system."""
+    _, codes, _ = _systems(model)
+    return int(codes.max()) == 0
+
+
+def resampling(model: Any, refit: Callable[[Any], Any]) -> Resampling:
+    """The case bootstrap of the fit's systems: each drawn with all its
+    rows (all its windows), each copy a system of its own (its windows
+    each an id of their own), and the model refitted to the resampled
+    data (an ``EventHistoryData``) by ``refit``."""
+    from surpyval.utils.event_history_data import EventHistoryData
+
+    data, codes, window = _systems(model)
+    rows_of = [np.flatnonzero(codes == k) for k in range(codes.max() + 1)]
+    n_windows = int(window.max()) + 1
+
+    def refit_drawn(resample: Resample) -> Any:
+        rows = np.concatenate([rows_of[k] for k in resample.drawn])
+        ids = np.concatenate(
+            [
+                j * n_windows + window[rows_of[k]]
+                for j, k in enumerate(resample.drawn)
+            ]
+        )
+        drawn = EventHistoryData(
+            data.x[rows],
+            ids,
+            data.c[rows],
+            data.n[rows],
+            None if data.e is None else data.e[rows],
+            tl=data.tl[rows],
+            tr=data.tr[rows],
+            unit=getattr(data, "unit", None),
+        )
+        if getattr(data, "Z", None) is not None:
+            # (each row's covariates go with it)
+            drawn.Z = np.asarray(data.Z)[rows]
+            drawn.covariate_names = data.covariate_names
+        return refit(drawn)
+
+    return Resampling(np.ones(codes.size, dtype=int), refit_drawn, units=codes)
+
+
+def bootstrap_cb(
+    model: Any,
+    g: Callable[[Any], npt.NDArray],
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+    bca: bool,
+    refit: Callable[[Any], Any] | None = None,
+) -> npt.NDArray:
+    """The percentile (or, with ``bca``, BCa) bootstrap bound(s) on
+    ``g(model)``, a flat array of values, from the refits to the
+    resampled systems (two-sided bounds on a last axis of 2). ``refit``
+    refits the model to resampled data; by default its fitter's ``fit``,
+    by maximum likelihood (the fitters' default), as the model was
+    fitted."""
+    if refit is None:
+        refit = model.dist.fit
+    return interval(
+        resampling(model, refit),
+        g,
+        model,
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        bca,
+    )
+
+
+def interval(
+    rs: Resampling,
+    g: Callable[[Any], npt.NDArray],
+    model: Any,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+    bca: bool,
+) -> npt.NDArray:
+    """The percentile (or BCa) bootstrap bound(s) on ``g`` of the fit
+    ``model``, from the refits of ``rs``. A value a refit does not
+    determine (``nan`` in its ``g``: a coefficient absent from its
+    resample) is read from the refits that do, value by value, and the
+    count said in one warning; BCa's acceleration, value by value, from
+    the leave-one-out refits that determine it."""
+    estimate = np.asarray(g(model), dtype=float).reshape(-1)
+    fits = bootstrap_draws(rs, g, n_boot, random_state)
+    fits.warn()
+    draws = fits.values.reshape(len(fits.fits), -1)
+    missing = np.isnan(draws)
+    if not bca:
+        _warn_undetermined(missing, None)
+        return percentile_interval(
+            draws, alpha_ci, bound, estimate, nan_skip=bool(missing.any())
+        )
+
+    def or_nan(fit: Any) -> Any:
+        try:
+            return g(fit)
+        except ValueError:
+            # (a leave-one-out refit left out, as a refit that fails is)
+            return np.full(estimate.shape, np.nan)
+
+    jack, weights = jackknife_draws(rs, or_nan)
+    jack = jack.reshape(len(jack), -1)
+    _warn_undetermined(missing, np.isnan(jack))
+    out = []
+    for j in range(estimate.size):
+        d, jk = ~missing[:, j], ~np.isnan(jack[:, j])
+        a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
+        out.append(
+            bca_interval(draws[d, j], estimate[j], a[0], alpha_ci, bound)
+        )
+    return np.array(out, dtype=float)
+
+
+def _warn_undetermined(
+    missing: npt.NDArray, jack_missing: npt.NDArray | None
+) -> None:
+    """One warning counting the refits (and leave-one-out refits) that do
+    not determine a value of the bound."""
+    k = int(missing.sum(axis=0).max()) if missing.size else 0
+    m = (
+        0
+        if jack_missing is None or not jack_missing.size
+        else int(jack_missing.sum(axis=0).max())
+    )
+    if not (k or m):
+        return
+    parts = []
+    if k:
+        parts.append(f"{k} of the {missing.shape[0]} bootstrap refits")
+    if m and jack_missing is not None:
+        parts.append(
+            f"{m} of the {jack_missing.shape[0]} leave-one-out refits "
+            "(BCa's acceleration)"
+        )
+    warnings.warn(
+        f"{' and '.join(parts)} leave a value of the bound undetermined "
+        "(counted at the value most often left so): a coefficient absent "
+        "from their resample (no system in it has a nonzero value of its "
+        "covariate), or a parameter its fit leaves undetermined. Each "
+        "value's bounds are from the refits that determine it, "
+        "conditional on its being determined; use method='lr', which "
+        "needs no refits.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )

@@ -120,10 +120,12 @@ LR_ALIASES = ("likelihood", "likelihood-ratio", "profile")
 #: bound that does not offer it says so, and names these.
 BCA_OFFERED = (
     "the bootstrap bounds of the parametric distributions (cb, "
-    "cs_cb, param_cb, quantile_cb, mean_cb, mrl_cb, rmst_cb) and of the "
+    "cs_cb, param_cb, quantile_cb, mean_cb, mrl_cb, rmst_cb), of the "
     "parametric regressions (cb, param_cb, quantile_cb, the mean, "
     "restricted-mean "
-    "and window bounds, cb_tvc)"
+    "and window bounds, cb_tvc), of the parametric recurrence models of "
+    "several systems (param_cb, cif_cb, iif_cb, mtbf_cb, "
+    "remaining_faults_cb) and of the renewal models' param_cb"
 )
 
 
@@ -282,7 +284,7 @@ def check_bound_method(
     and the method, why the bound is not there and what to use instead.
     The reason and the alternative are the keyword named after it: a
     clause (why), or a ``(why, use)`` pair where the alternative is not
-    the default ``method`` (another method, such as ``bootstrap_cb``).
+    the default ``method`` (another method, such as ``band``).
     Left out, the reason is that the bound is not built, and the
     alternative is the default. ``'bca'`` is refused the same way, by
     ``bca=``: left out, the reason is where BCa is offered and the
@@ -300,34 +302,34 @@ def check_bound_method(
     >>> from surpyval.utils.validation import check_bound_method
     >>> def check(method):
     ...     return check_bound_method(
-    ...         "KaplanMeier",
+    ...         "Model",
     ...         "cb",
     ...         method,
     ...         lr="the estimate has no likelihood to profile",
-    ...         bootstrap=("it is a method of its own", "bootstrap_cb(x)"),
+    ...         bootstrap=("it is a method of its own", "resample(x)"),
     ...     )
     >>> check("wald"), check(None), check("Wald")
     ('wald', 'wald', 'wald')
     >>> check("lr")
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'lr'. KaplanMeier.cb has no likelihood-ratio bound: the estimate has no likelihood to profile. Use method='wald' (the default).
+    ValueError: 'method' must be 'wald'; got 'lr'. Model.cb has no likelihood-ratio bound: the estimate has no likelihood to profile. Use method='wald' (the default).
     >>> check("bootstrap")
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'bootstrap'. KaplanMeier.cb has no bootstrap bound: it is a method of its own. Use bootstrap_cb(x).
+    ValueError: 'method' must be 'wald'; got 'bootstrap'. Model.cb has no bootstrap bound: it is a method of its own. Use resample(x).
     >>> check("exact")
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'exact'. KaplanMeier.cb has no exact bound: no closed-form (exact) interval is built for it. Use method='wald' (the default).
+    ValueError: 'method' must be 'wald'; got 'exact'. Model.cb has no exact bound: no closed-form (exact) interval is built for it. Use method='wald' (the default).
     >>> check("no-such")
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'no-such'. A bound is 'wald', 'lr', 'bootstrap' or 'exact' (None is the default, and case does not matter); KaplanMeier.cb offers 'wald'.
+    ValueError: 'method' must be 'wald'; got 'no-such'. A bound is 'wald', 'lr', 'bootstrap' or 'exact' (None is the default, and case does not matter); Model.cb offers 'wald'.
     >>> check("BCa")  # doctest: +ELLIPSIS
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'BCa'. KaplanMeier.cb has no BCa bound: method='bca' is offered by the bootstrap bounds of the parametric distributions ... Use method='wald'.
+    ValueError: 'method' must be 'wald'; got 'BCa'. Model.cb has no BCa bound: method='bca' is offered by the bootstrap bounds of the parametric distributions ... Use method='wald'.
     """  # noqa: E501
     asked = canonical_bound_method(method, offered)
     if isinstance(asked, str) and asked in offered:

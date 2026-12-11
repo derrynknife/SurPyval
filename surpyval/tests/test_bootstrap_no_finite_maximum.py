@@ -5,9 +5,16 @@ fewer distinct failure times than parameters, a covariate group with no
 failures. Every bootstrap that refits resamples treats such refits the
 same way:
 
-* a refit that returns with ``maximum == "no finite maximum"`` is kept
-  at the estimate it reached, so that it counts toward the end of the
-  bounds it ran to (the rule since #617);
+* a refit that returns with ``maximum == "no finite maximum"`` is kept,
+  so that it counts toward the end of the bounds it ran to (the rule
+  since #617). In ``param_cb``, where the linear predictor ran off
+  (separation), each coefficient enters at the infinity on the side of
+  its sign, not at the point the search stopped, the baseline parameter
+  the origin moves has no value alone, and the others keep their values
+  (Albert & Anderson 1984; #1683 for the Cox models, #1684 for the
+  parametric and regression ones); where any other parameter ran off,
+  the refit has no value of any (no limit is defined), is left out of
+  each bound and counted, and past half the refits a bound refuses;
 * a resample the fit refuses because its likelihood has no maximum at
   all (``NoFiniteMaximumError``) is left out, as it has no estimate;
 * both are counted, in one ``BootstrapRefitWarning`` that says how many
@@ -24,6 +31,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
 from surpyval.utils.no_maximum import (
     BootstrapRefitWarning,
     NoFiniteMaximumError,
@@ -257,8 +265,353 @@ def test_regression_separated_refits_are_kept_and_counted():
     assert len(msgs) == 1
     assert msgs[0].no_maximum == fits.draws.no_maximum > 0
     assert fits.params.shape[0] == 40  # kept
-    # kept at the estimate they ran off to: the lower bound is far out
-    assert lo < -5 < model.params[2] < hi
+    # A resample with neither of the Z = 1 group's failures has a hazard
+    # ratio running to 0: its coefficient enters at -inf, its limit, not
+    # at the point its search stopped, and the lower end is open (#1684).
+    runoff = [f for f in fits.draws.fits if f.maximum == "no finite maximum"]
+    assert len(runoff) == msgs[0].no_maximum
+    for f in runoff:
+        assert f.limits[2] == -np.inf and np.isfinite(f.params[2])
+        np.testing.assert_array_equal(f.limits[:2], f.params[:2])
+    assert lo == -np.inf and model.params[2] < hi < np.inf
+    # The functions are of the refits as returned (as the Cox curves are)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        sf = model.cb(
+            5.0, [1.0], method="bootstrap", n_boot=40, random_state=0
+        )
+    assert np.all(np.isfinite(sf))
+
+
+def test_a_distribution_parameter_running_off_has_no_value():
+    # A Normal on rows whose windows are bounded above: as mu grows (and
+    # sigma with it) the likelihood rises to a supremum it never reaches
+    # (#594). No source defines a limit for a distribution's parameter on
+    # a run-off, so the fit records each as having none (nan), and the
+    # bootstrap bound on mu, most of whose refits run off, is refused,
+    # saying what to use.
+    data = dict(
+        x=[8.0, 15.0], c=[0, 1], n=[1, 2], tl=[5.0, 14.0], tr=[9.5, 19.0]
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Normal.fit(**data)
+        assert model.maximum == "no finite maximum"
+        assert set(model._runaway) == {"mu", "sigma"}
+        assert all(np.isnan(v) for v in model._runaway.values())
+        with pytest.raises(ValueError, match="method='lr'"):
+            model.param_cb("mu", method="bootstrap", n_boot=40, random_state=0)
+        # The ExpoWeibull whose profile rises with beta without end
+        # (#584): mu, which moves with it, is missing too
+        x = np.random.default_rng(5).weibull(2, 50) * 100
+        expo = sp.ExpoWeibull.fit(x)
+        assert set(expo._runaway) == {"alpha", "beta", "mu"}
+        assert all(np.isnan(v) for v in expo._runaway.values())
+        # A fit with a maximum records none
+        assert sp.Weibull.fit(x)._runaway == {}
+
+
+def test_an_end_on_an_observation_is_where_the_fit_puts_it():
+    # A Beta4's end run onto the extreme observation (its likelihood is
+    # unbounded there) is a limit the fit reaches, not a run-off: it is
+    # not marked missing.
+    from surpyval.tests.conformance.registry_cases import unit_interval_data
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Beta4.fit(**unit_interval_data())
+    assert model.maximum == "no finite maximum"
+    assert model._runaway == {}
+
+
+def _separated():
+    # No failures left in the Z = 0 group: the coefficient runs off, and
+    # the baseline at Z = 0 with it; every resample does too.
+    rng = np.random.default_rng(3)
+    Z = np.repeat([0.0, 1.0], 15)[:, None]
+    t = 10 * rng.weibull(1.5, 30)
+    c = np.zeros(30, int)
+    c[:15] = 1
+    t[:15] = np.minimum(t[:15], 2.0)
+    return t, Z, c
+
+
+def _verdict(model):
+    return {
+        k: ("nan" if np.isnan(v) else v) for k, v in model._runaway.items()
+    }
+
+
+def test_separation_with_the_origin_outside_the_failing_group():
+    # No failures in the Z = 0 group: the coefficient runs off, and with
+    # it the baseline at Z = 0, the parameter the covariate's origin
+    # moves (the linear predictor's own). Separation still: the
+    # coefficient enters at +inf, its sign's infinity, in the model and
+    # in all 40 refits (each started out on the ray); alpha at Z = 0 has
+    # no value, alone, so its own bound refuses; beta keeps its values.
+    t, Z, c = _separated()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullPH.fit(t, Z, c=c)
+        assert _verdict(model) == {2: np.inf, 0: "nan"}
+        lo, hi = model.param_cb(
+            "coef_0", method="bootstrap", n_boot=40, random_state=0
+        )
+        with pytest.raises(ValueError, match="method='lr'"):
+            model.param_cb(
+                "alpha", method="bootstrap", n_boot=40, random_state=0
+            )
+        beta = model.param_cb(
+            "beta", method="bootstrap", n_boot=40, random_state=0
+        )
+    fits = model._bootstrap_refits[(40, 0)]
+    runoff = [f for f in fits.draws.fits if f.maximum == "no finite maximum"]
+    assert len(runoff) == 40
+    assert all(f.limits[2] == np.inf and np.isnan(f.limits[0]) for f in runoff)
+    assert lo == hi == np.inf and np.isfinite(beta).all()
+
+
+def test_the_coefficient_bound_does_not_depend_on_the_covariate_origin():
+    # Separation is a property of the linear predictor: the same data
+    # coded Z, Z - 1, Z + 0.5 give the same bound on the coefficient
+    # (the baseline at Z = 0 runs off or not with the origin, and is not
+    # what decides it), and 2Z - 1 the same open end and half the
+    # finite end, to within the fits' accuracy.
+    rng = np.random.default_rng(2)
+    Z = np.repeat([0.0, 1.0], 20)
+    t = 10 * rng.weibull(1.5, 40) * np.exp(-1.5 * Z)
+    x, c = np.minimum(t, 10.0), (t > 10.0).astype(int)
+    c[Z == 1] = 1
+    c[np.flatnonzero(Z == 1)[:2]] = 0
+    kw = dict(method="bootstrap", n_boot=40, random_state=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        bounds = {
+            shift: sp.WeibullPH.fit(x, Z + shift, c=c).param_cb("coef_0", **kw)
+            for shift in (0.0, -1.0, 0.5)
+        }
+        doubled = sp.WeibullPH.fit(x, 2 * Z - 1, c=c).param_cb("coef_0", **kw)
+    for shift in (-1.0, 0.5):
+        np.testing.assert_allclose(bounds[shift], bounds[0.0], rtol=1e-6)
+    assert bounds[0.0][0] == -np.inf
+
+    # Coded 2Z - 1 the coefficient is half the one on Z, exactly; the
+    # same open end, and the finite end half Z's to within the fits'
+    # accuracy. That accuracy is the stopping rule's: a fit stops where
+    # each component of the gradient of -loglik / n, in the search's
+    # coordinates u scaled by max(|u|, 1) (both ranges are between 1
+    # and 100, so every floor is 1; coefficient_floor), is below
+    # OPTIMUM_GTOL. A gradient g left at the stop puts the estimate
+    # H^-1 g from the optimum, H the Hessian of -loglik in u, so the
+    # coefficient is within n * gtol * sum_j |H^-1[c, j]| / max(|u_j|, 1)
+    # of it. The search is on the centred covariate, alpha and beta
+    # mapped linearly above 1 (bounds_convert), so H^-1 in u is the
+    # covariance of the fit on the centred covariate, checked below.
+    # Every refit is within that of its optimum (linearised at the
+    # point fit's curvature, which the resamples share to first order),
+    # so each order statistic, and the percentile end interpolated
+    # between two, is too.
+    def accuracy(Zc):
+        point = sp.WeibullPH.fit(x, Zc, c=c)
+        centred = sp.WeibullPH.fit(x, Zc - Zc.mean(), c=c)
+        u = np.asarray(point.res["x"])
+        np.testing.assert_allclose(
+            np.asarray(centred.params) - [1.0, 1.0, 0.0], u, atol=1e-8
+        )
+        H_inv = np.asarray(centred.covariance())
+        scale = np.maximum(np.abs(u), 1.0)
+        return len(x) * OPTIMUM_GTOL * np.sum(np.abs(H_inv[-1]) / scale)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tolerance = accuracy(Z) / 2 + accuracy(2 * Z - 1)
+    assert doubled[0] == -np.inf
+    assert abs(doubled[1] - bounds[0.0][1] / 2) <= tolerance
+
+
+def test_a_distributional_separation_on_alpha_agrees_with_the_ph_fit():
+    # The same separation with the covariate on the Weibull's alpha in a
+    # distributional fit: the same refits enter at its coefficient's
+    # infinity, alpha (the parameter its linear predictor acts on) has no
+    # value in them alone, and the bound has the open end.
+    rng = np.random.default_rng(2)
+    Z = np.repeat([0.0, 1.0], 20)
+    t = 10 * rng.weibull(1.5, 40) * np.exp(-1.5 * Z)
+    x, c = np.minimum(t, 10.0), (t > 10.0).astype(int)
+    c[Z == 1] = 1
+    c[np.flatnonzero(Z == 1)[:2]] = 0
+    kw = dict(method="bootstrap", n_boot=40, random_state=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ph = sp.WeibullPH.fit(x, Z, c=c)
+        ph.param_cb("coef_0", **kw)
+        dist = sp.WeibullDistributional.fit(
+            x, Z[:, None], c=c, covariates={"alpha": [0]}
+        )
+        bound = dist.param_cb("alpha_coef_0", **kw)
+    at_limit = [
+        np.isinf(f.limits[2]) for f in ph._bootstrap_refits[(40, 0)].draws.fits
+    ]
+    dist_limit = [
+        np.isinf(f.limits[2])
+        for f in dist._bootstrap_refits[(40, 0)].draws.fits
+    ]
+    assert sum(at_limit) == sum(dist_limit) > 0
+    assert np.isinf(bound).sum() == 1
+
+
+def test_mixture_cure_incidence_separation_enters_at_its_limit():
+    # Every unit of one group fails: the cure fraction's coefficient
+    # runs off, logistic separation (Albert & Anderson 1984). It enters
+    # at its sign's infinity, lfp_p (the parameter its linear predictor
+    # acts on) has no value alone, and the others keep theirs.
+    rng = np.random.default_rng(3)
+    g = np.repeat([0.0, 1.0], 30)
+    t = 5 * rng.weibull(1.5, 60)
+    c = np.where(rng.random(60) < 0.6, 1, 0)
+    c[g == 1] = 0
+    t[c == 1] = 20.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullMixtureCure.fit(t, g[:, None], c=c)
+    names = model.parameter_names
+    k = names.index("lfp_p_coef_0")
+    assert model._runaway[k] == np.copysign(np.inf, model.params[k])
+    assert np.isnan(model._runaway[names.index("lfp_p")])
+    assert set(model._runaway) == {k, names.index("lfp_p")}
+
+
+def test_the_verdict_does_not_depend_on_units_or_the_start():
+    # The same data in other units of time, or of the covariate, and a
+    # search started out on the run-off, give the same verdict.
+    t, Z, c = _separated()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullPH.fit(t, Z, c=c)
+        want = _verdict(model)
+        for scale in (1e-3, 1e-6):
+            assert _verdict(sp.WeibullPH.fit(t * scale, Z, c=c)) == want
+        assert _verdict(sp.WeibullPH.fit(t, Z * 100, c=c)) == want
+        # Started at the run-off estimate itself, on the ray, as each
+        # bootstrap refit is (a point off the ray, the coefficient alone
+        # moved, is another start, from which the search finds another
+        # point)
+        on_ray = np.array(model.params, dtype=float)
+        assert _verdict(sp.WeibullPH.fit(t, Z, c=c, init=on_ray)) == want
+        x = np.random.default_rng(5).weibull(2, 50) * 100
+        expo = sp.ExpoWeibull.fit(x)
+        far = sp.ExpoWeibull.fit(x, init=[147.7, 1e8, 3e-6])
+    assert set(far._runaway) == set(expo._runaway) == {"alpha", "beta", "mu"}
+
+
+def test_a_life_model_parameter_running_off_is_missing_and_counted():
+    # An inverse power life model: resamples that lose the low stress's
+    # failures run a and n off. They are not covariate coefficients, so
+    # they have no value in those refits: left out of their bounds and
+    # counted in the one warning.
+    from surpyval import life_models as lm
+
+    rng = np.random.default_rng(7)
+    s = np.repeat([2.0, 4.0], 8)
+    t = 10 * rng.weibull(2, 16) * (2 / s)
+    c = np.zeros(16, int)
+    c[:8] = 1
+    c[0] = c[1] = 0
+    t[2:8] = np.minimum(t[2:8], 0.5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.AcceleratedLife(sp.Weibull, lm.InversePower).fit(
+            t, s[:, None], c=c
+        )
+    assert model.maximum == "verified"
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        lo, hi = model.param_cb(
+            "a", method="bootstrap", n_boot=60, random_state=0
+        )
+    fits = model._bootstrap_refits[(60, 0)]
+    runoff = [f for f in fits.draws.fits if f.maximum == "no finite maximum"]
+    missing = sum(np.isnan(f.limits[2]) for f in fits.draws.fits)
+    assert runoff and missing == len(runoff)
+    said = [str(w.message) for w in rec if "no value of a " in str(w.message)]
+    assert (
+        len(said) == 1 and f"In {missing} of the refits the run-off" in said[0]
+    )
+    assert np.isfinite([lo, hi]).all()
+
+
+def test_a_shape_coefficient_that_separates_enters_at_its_limit():
+    # The Z = 1 group fails all at one time: its Weibull runs to a step,
+    # its shape's coefficient to inf. The shape's coefficient separates
+    # like any covariate coefficient: each named coefficient enters at
+    # its sign's infinity, and a named baseline parameter its linear
+    # predictor acts on has no value, alone.
+    rng = np.random.default_rng(4)
+    Z = np.repeat([0.0, 1.0], 20)
+    t = 10 * rng.weibull(1.5, 40)
+    t[Z == 1] = 5.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullDistributional.fit(t, Z[:, None])
+    assert model.maximum == "no finite maximum"
+    k = model.k_dist
+    names = model.parameter_names
+    assert model._runaway[names.index("beta_coef_0")] == np.inf
+    for i, limit in model._runaway.items():
+        if i >= k:
+            assert limit == np.copysign(np.inf, model.params[i])
+        else:
+            assert np.isnan(limit)
+
+
+def test_a_bound_with_most_refits_missing_a_parameter_refuses(monkeypatch):
+    # More than half the refits without a value of the parameter: the
+    # interval of the others would be conditional on a resample having
+    # one, so it is refused, saying what to use. Under half, they are
+    # left out of its bound alone, and counted in the one warning.
+    from surpyval.univariate.parametric import _bootstrap as pb
+
+    x = [3.1, 4.7, 5.2, 6.9, 8.4, 9.0, 11.3, 12.8]
+    real = pb._at_limits
+
+    def missing_every(k):
+        calls = {"n": 0}
+
+        def at_limits(refit, point):
+            calls["n"] += 1
+            if calls["n"] % k == 0:
+                # (as a refit with no value of a parameter is: one that
+                # ran off)
+                refit.maximum = "no finite maximum"
+                return (point[0], float("nan"), *point[2:])
+            return real(refit, point)
+
+        return at_limits
+
+    monkeypatch.setattr(pb, "_at_limits", missing_every(1))
+    with pytest.raises(ValueError, match="method='lr'"):
+        sp.Weibull.fit(x).param_cb(
+            "alpha", method="bootstrap", n_boot=30, random_state=0
+        )
+    # Exactly half (15 of 30) is not past half: no refusal
+    monkeypatch.setattr(pb, "_at_limits", missing_every(2))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lo, hi = sp.Weibull.fit(x).param_cb(
+            "alpha", method="bootstrap", n_boot=30, random_state=0
+        )
+    assert np.isfinite([lo, hi]).all()
+    monkeypatch.setattr(pb, "_at_limits", missing_every(5))
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        lo, hi = sp.Weibull.fit(x).param_cb(
+            "alpha", method="bootstrap", n_boot=30, random_state=0
+        )
+    assert np.isfinite([lo, hi]).all()
+    said = [
+        str(w.message) for w in rec if "no value of alpha" in str(w.message)
+    ]
+    assert len(said) == 1 and "In 6 of the refits the run-off" in said[0]
 
 
 def _cox_sparse_group():
@@ -426,3 +779,33 @@ def test_univariate_goodness_of_fit_counts_no_maximum():
     total = boot["no_estimate"] + boot["no_maximum"]
     assert note.startswith(f"{total} of the 100 bootstrap refits had no")
     assert no_maximum_note({"n_boot": 10, "failed": 0}) is None
+
+
+def test_a_weighted_fit_is_told_to_use_its_wald_bound():
+    # A weighted fit refuses the likelihood ratio, so the refusal names
+    # its (robust) Wald bound instead.
+    t, Z, c = _separated()
+    w = np.linspace(0.5, 1.5, 30)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullPH.fit(t, Z, c=c, w=w)
+        with pytest.raises(ValueError, match="method='wald'"):
+            model.param_cb(
+                "alpha", method="bootstrap", n_boot=40, random_state=0
+            )
+
+
+def test_an_offset_run_down_is_missing_and_one_on_the_first_failure_kept():
+    # An offset LogNormal on symmetric data runs its offset down without
+    # end: every parameter missing. A Weibull offset whose profile rises
+    # to the first failure (#487) stops there, a limit the fit reaches:
+    # not marked.
+    rng = np.random.default_rng(0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        down = sp.LogNormal.fit(rng.normal(100, 5, 60), offset=True)
+        corner = sp.Weibull.fit([55, 60, 70, 80, 95, 120, 140], offset=True)
+    assert down.maximum == "no finite maximum"
+    assert set(down._runaway) == {"gamma", "mu", "sigma"}
+    assert all(np.isnan(v) for v in down._runaway.values())
+    assert corner._runaway == {}

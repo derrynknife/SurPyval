@@ -438,3 +438,56 @@ def _held_maximum(model, k, value):
         options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 10000},
     )
     return float(res.fun)
+
+
+def test_bootstrap_refits_the_resampled_systems():
+    # #1634: param_cb(method="bootstrap") is the percentile interval of
+    # the family refitted to the systems drawn with replacement (each
+    # copy a system of its own), drawn here as the engine draws them.
+    from surpyval._bootstrap import percentile_interval
+    from surpyval.utils.rng import as_generator
+
+    x = np.array([1, 3, 6, 9, 10, 1.4, 3, 6.7, 8.9, 11, 1, 2])
+    c = np.array([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1])
+    i = np.array([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3])
+    model = rc.GeneralizedOneRenewal.fit(x, i, c)
+    rng = as_generator(4)
+    refits = []
+    for _ in range(12):
+        drawn = rng.integers(0, 3, size=3)
+        rows = [np.flatnonzero(i == k + 1) for k in drawn]
+        try:
+            refit = rc.GeneralizedOneRenewal.fit(
+                np.concatenate([x[r] for r in rows]),
+                np.concatenate(
+                    [np.full(r.size, j) for j, r in enumerate(rows)]
+                ),
+                np.concatenate([c[r] for r in rows]),
+            )
+        except ValueError:
+            # (a resample of the third system alone has one gap: no fit,
+            # left out and counted, as the engine does)
+            continue
+        refits.append(refit.params)
+    refits = np.array(refits)
+    left_out = 12 - len(refits)
+    assert left_out > 0
+    for k, name in enumerate(model.parameter_names):
+        with pytest.warns(UserWarning, match=f"{left_out} of the 12"):
+            got = model.param_cb(
+                name, method="bootstrap", n_boot=12, random_state=4
+            )
+        np.testing.assert_allclose(
+            got, percentile_interval(refits[:, k], 0.05), rtol=1e-6
+        )
+
+
+@pytest.mark.parametrize("how", ["bootstrap", "bca"])
+def test_one_system_refuses_the_bootstrap(how):
+    # D2: one system's failures are one series, with no independent units
+    # to resample.
+    x = np.array([3.0, 9, 20, 35, 56, 60])
+    model = rc.GeneralizedOneRenewal.fit(x, c=[0, 0, 0, 0, 0, 1])
+    with pytest.raises(ValueError, match="one system") as e:
+        model.param_cb("alpha", method=how)
+    assert "method='lr'" in str(e.value)
