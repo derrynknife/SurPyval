@@ -5,6 +5,18 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``CoxPH``'s NPMLE fit (``CoxNPMLEModel``) takes ``cb(method="wald")``
+  for right-truncated exact times with no estimated covariate and one
+  cause: the product-limit estimator of the distribution in reversed time
+  (Lynden-Bell 1971) with Greenwood's variance (Keiding and Gill 1990,
+  Section 3a and Theorem 5.1; Lagakos, Barraj and De Gruttola 1988), on
+  the log-log scale, as R ``survfit`` gives it on the reversed-time data
+  (matched to 1e-13). With an estimated covariate it is refused: the
+  baseline is root-n normal (Rennert and Xie 2022, Theorem 2), but no
+  estimator of its variance is published. Right-censored rows under right
+  truncation, double truncation and several causes are refused too, each
+  naming the bootstrap. Its refusals name ``CoxPH``, not the model class
+  (#1650).
 - ``ExcessHazard``'s ``param_cb`` and ``cb``, and ``RoystonParmarModel``'s
   ``cb``, take ``method="lr"`` (the profile likelihood ratio, through
   ``profile_bounds``), ``method="bootstrap"`` and ``method="bca"`` (the
@@ -499,6 +511,24 @@ v0.33 (unreleased)
   end on an observation is not a run-off and is kept. The functions
   (``cb`` and the rest) stay of each refit as returned, and the public
   ``bootstrap()`` keeps each refit's own estimates (#1684).
+- **A Turnbull estimate's bands refuse interval- and left-censored,
+  and right-truncated, data** (#1682). ``band(method='hall-wellner' |
+  'nair' | 'equal-precision')`` on a Turnbull fit whose data have any
+  interval- or left-censored units raises a ``ValueError`` with their
+  count: the bands rest on the Kaplan-Meier process's Brownian-bridge
+  limit, and with such units the NPMLE converges at ``n^(1/3)`` to a
+  non-Gaussian limit (Groeneboom and Wellner, 1992). So does one of
+  right-truncated data (``tr``), where the Turnbull estimate is not the
+  Kaplan-Meier (which refuses such data). Each points to the pointwise
+  ``cb``. On exact and right-censored data, left truncated or not, the
+  bands are as before (with ``turnbull_estimator='Kaplan-Meier'`` they
+  are the Kaplan-Meier's). A Turnbull ``to_dict`` stores the two counts
+  (``"interval_or_left_units"``, ``"right_truncated_units"``), so a model
+  restored without its data does the same; one restored from a
+  dictionary written before cannot tell, and refuses, saying to refit and
+  save it again. Before, these bands were built, with a caveat in the
+  docstring. The bootstrap band was already refused; its message now
+  also names Kaplan-Meier's bootstrap band for right-censored data.
 - The likelihood-ratio interval on a parameter (``param_cb(...,
   method="lr")``) is found by one search for every model: the profile
   deviance walked out from the estimate to its first crossing of the
