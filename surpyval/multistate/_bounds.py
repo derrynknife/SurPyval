@@ -53,6 +53,24 @@ from surpyval.univariate.competing_risks.parametric._bounds import (
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 
+def refit_advice(model: Any) -> str:
+    """What the refits' warning advises: the bounds that need no refits,
+    where the model has them. A model whose own likelihood has no finite
+    maximum (a transition's intensity at its limit, 0 or infinity) has
+    neither a Wald bound nor a likelihood-ratio one, so the advice is to
+    refit it without what runs off."""
+    if getattr(model, "maximum", None) == "no finite maximum":
+        return (
+            "treat the bounds as rough. This model's own likelihood has no "
+            "finite maximum, so it has no Wald or likelihood-ratio bound "
+            "either: refit it without what runs off (leave the transition "
+            "out of 'transitions', which fixes its intensity at 0, or the "
+            "covariate or period out of the model; hold a misclassification "
+            "or initial probability that runs to 0 at a value)"
+        )
+    return "treat the bounds as rough, or use method='lr' or method='wald'"
+
+
 def rebuild(models: list, values: npt.NDArray) -> list:
     """Each transition's model at its part of ``values`` (in the order of
     the models' ``covariance_names``), by its own ``with_params``."""
@@ -383,10 +401,7 @@ def bootstrap_bounds(
     from surpyval._bootstrap import percentile_interval
 
     found = refits(model, n_boot, random_state)
-    found.warn(
-        advice="treat the bounds as rough, or use method='lr' or "
-        "method='wald'"
-    )
+    found.warn(advice=refit_advice(model))
     draws = np.empty((len(found.fits), est.size))
     with np.errstate(all="ignore"):
         for b, fit in enumerate(found.fits):

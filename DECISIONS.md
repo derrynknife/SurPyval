@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### Why a bootstrap's refits were left out (11 Dec 2026, #1750)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The engine records, for each refit left out because it raised, its cause: the exception's type and the first line of its message (at most 120 characters), so refits failing the same way are one cause. The one warning (`Refits.warn`, `warn_bootstrap_refits`) and the jackknife's give the count per cause, most frequent first, naming the first three and counting the rest ("2 raised LinAlgError: singular matrix; 1 raised ValueError: ..."). Resamples whose likelihood has no maximum at all (`NoFiniteMaximumError`) are counted apart, as before. The copula bootstrap passes those apart too, so its warning now always says them, as the engine's does. | maintainer (via the coordinator, 11 Dec 2026, #1750) | Principle 22: the warning says what happened, with counts, so that a user can tell a data reason (no events in a group, separation, a level absent) from a numerical one (a singular matrix, an optimiser failure). | done |
+| Refits with no finite maximum are said to be kept at the limit they ran to (not "at the estimate they reached"), the #1683/#1684 rule. A parametric multi-state fit (and a panel one) whose own likelihood has no finite maximum has neither a Wald nor a likelihood-ratio bound, so its bootstrap's warning advises refitting without what runs off (leaving the transition out of `transitions`, which fixes its intensity at 0, or the covariate or period out; holding a misclassification or initial probability at a value) instead of `method='lr'`/`'wald'`. | maintainer (comment on #1750, 11 Dec 2026) | Advise only what works on that fit (principle 2). | done |
+
 ### One past-half rule for every bootstrap bound (11 Dec 2026, #1752)
 
 | Decision | By | Reason | Status |

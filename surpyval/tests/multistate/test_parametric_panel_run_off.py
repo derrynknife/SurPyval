@@ -255,3 +255,44 @@ def test_a_wald_bound_through_a_run_off_is_nan_and_said():
     assert any(
         "is undefined" in m and "nan is returned" in m for m in messages
     )
+
+
+def test_the_bootstrap_of_a_run_off_fit_advises_only_what_works():
+    """A fit whose own hazard of A -> C runs to 0 has no Wald or
+    likelihood-ratio bound, so its bootstrap's warning does not advise
+    them: it says to refit without the transition (#1750). A fit with a
+    finite maximum still names them."""
+    from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+    tm = TransitionMatrix([("A", "B"), ("A", "C")])
+    x, s, i = [], [], []
+    for u in range(20):
+        x += [0.0, 1.0, 2.0]
+        s += ["A", "A", "B"] if u % 2 else ["A", "B", "B"]
+        i += [u] * 3
+    d = dict(x=np.array(x), s=np.array(s, dtype=object), i=np.array(i))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fit(**d, transitions=tm, dist=Exponential)
+    assert model.maximum == "no finite maximum"
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.cb(1.0, "B", method="bootstrap", n_boot=10, random_state=0)
+    said = [
+        str(w.message)
+        for w in caught
+        if isinstance(w.message, BootstrapRefitWarning)
+    ]
+    assert said
+    assert all(
+        "method='lr'" not in m and "method='wald'" not in m for m in said
+    )
+    assert any("leave the transition out of 'transitions'" in m for m in said)
+    assert any("kept at the limit they ran to" in m for m in said)
+    # The advice of a fit with a finite maximum names the bounds it has
+    from types import SimpleNamespace
+
+    from surpyval.multistate._bounds import refit_advice
+
+    verified = SimpleNamespace(maximum="verified")
+    assert "method='lr' or method='wald'" in refit_advice(verified)

@@ -698,6 +698,17 @@ v0.33 (unreleased)
   are not run-offs. The functions (``cb`` and the rest) stay of each
   refit as returned, and the public ``bootstrap()`` keeps each refit's
   own estimates (#1684).
+- **The bootstrap's warning says why refits were left out.** It counts
+  each cause: the resamples whose likelihood has no maximum at all, and
+  for the others the exception's type and the first line of its message
+  (``2 raised LinAlgError: singular matrix``). Refits that fail the same
+  way count as one cause; the first three are named and the rest
+  counted. The jackknife's warning (BCa's acceleration) does the same.
+  Refits with no finite maximum are said to be kept at the limit they ran
+  to. A parametric multi-state fit whose own likelihood has no finite
+  maximum has no Wald or likelihood-ratio bound, so its bootstrap's
+  warning no longer advises them: it says to refit without what runs off
+  (#1750).
 - **One past-half rule for every bootstrap bound.** Where more than half
   of the kept refits have no value of a quantity (a curve past a
   refit's last time, a coefficient absent from its resample, a

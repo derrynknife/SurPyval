@@ -648,8 +648,8 @@ def bootstrap_cb(
     model), so the bound reflects life-fit and extrapolation
     variability, not path re-selection. Refits whose curve is not
     finite everywhere are dropped rather than poisoning the quantiles.
-    Refits whose life fit has no finite maximum are kept at the estimate
-    they reached and counted, and resamples whose life fit has no
+    Refits whose life fit has no finite maximum are kept at the limit
+    they ran to and counted, and resamples whose life fit has no
     maximum at all are left out and counted, in one warning
     (``warn_bootstrap_refits``), as the distributions' bootstrap bounds
     do.
