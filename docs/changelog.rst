@@ -728,6 +728,12 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A likelihood-ratio bound could stop short where a profile's search for
+  the other parameters met a point where the likelihood is 0 and stopped
+  where it was: an ``ARI``'s 95% lower bound on ``alpha`` with ``rho``
+  at 1 was 0.973, where the profile's first crossing is 0.635. The
+  search now goes on from there without derivatives (#1697).
+
 - Bound refusals of models without their data, and of seven more
   regressions, say what the user called and what can run (#1693). The
   parametric frailty (``WeibullFrailty``, ``Frailty(Weibull,

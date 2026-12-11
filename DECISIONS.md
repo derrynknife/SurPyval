@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### A profile search that meets a zero likelihood (11 Dec 2026, #1697)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where a profile's L-BFGS-B search over the other parameters meets a point where the likelihood is 0 (an infinite objective), a Nelder-Mead search, within the same bounds, goes on from where it stopped, and is kept where it is lower (`_profile_neg_ll`). | Claude (proposed) | A gradient search cannot step past an infinite objective: its line search stops where it was. An ARI fit with `rho` at 1: at `alpha` 0.9732 the profile's minimum is at `rho` 1, `beta` 1.4522, deviance 0.783 (L-BFGS-B on the natural scale from 30 starts); the search's first step in `log beta` (unscaled, with no Wald standard error at an edge fit) fell where the likelihood is 0, and it read 3.84 where it began. The 95% lower bound on `alpha` was 0.9732; it is 0.63493, the first crossing. The derivative-free search only rejects such points. It runs only where a zero was met. | done |
+
 ### The likelihood-ratio cost test holds work, not seconds (11 Dec 2026, #1701)
 
 | Decision | By | Reason | Status |
