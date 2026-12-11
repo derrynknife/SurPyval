@@ -5,6 +5,23 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``ExcessHazard``'s ``param_cb`` and ``cb``, and ``RoystonParmarModel``'s
+  ``cb``, take ``method="lr"`` (the profile likelihood ratio, through
+  ``profile_bounds``), ``method="bootstrap"`` and ``method="bca"`` (the
+  case bootstrap's percentile and BCa intervals, with ``n_boot`` and
+  ``random_state``); they were Wald only. The refits keep the fit's
+  intervals (``ExcessHazard``) and knots and scale (``RoystonParmar``).
+  A Royston-Parmar model's bounds are on its linear predictor, mapped
+  through the link (#1633).
+- ``mean_cb`` and ``rmst`` of a Kaplan-Meier estimate take
+  ``method='lr'``, the empirical likelihood interval of the restricted
+  mean (and of the mean, where the estimate reaches 0): the values whose
+  censored-data empirical likelihood ratio is within the chi-squared (1)
+  quantile (Zhou's Wilks theorem for the censored empirical likelihood of
+  means), as R emplik's ``el.cen.EM2`` gives it, which the tests match to
+  1e-10. ``tau`` is read as for the Wald interval. Nelson-Aalen and
+  Fleming-Harrington estimates, truncated or weighted data and a model
+  without its data refuse it, naming the Wald (#1649).
 - The copula models have profile-likelihood bounds, ``method='lr'``, on
   ``param_cb``, ``cb`` (the joint ``sf`` and ``ff``), ``kendall_tau_cb``
   and ``spearman_rho_cb`` (a vine on ``param_cb``, a Gaussian or
@@ -742,6 +759,12 @@ v0.33 (unreleased)
     (``'Z'``), and Dabrowska points of the wrong width (``'x'``).
 
 **Fixed.**
+
+- A likelihood-ratio bound could stop short where a profile's search for
+  the other parameters met a point where the likelihood is 0 and stopped
+  where it was: an ``ARI``'s 95% lower bound on ``alpha`` with ``rho``
+  at 1 was 0.973, where the profile's first crossing is 0.635. The
+  search now goes on from there without derivatives (#1697).
 
 - Bound refusals of models without their data, and of seven more
   regressions, say what the user called and what can run (#1693). The
