@@ -5551,6 +5551,31 @@ def _nonparametric_bounds(case):
                 label="median_cb[lr]",
             )
         )
+    if case.name == "KaplanMeier":
+        # The empirical likelihood of the (restricted) mean (#1649), the
+        # Kaplan-Meier's alone; the others refuse it, naming the Wald.
+        out.append(
+            Bound(
+                "mean_cb",
+                kind="summary",
+                sides=False,
+                query=((),),
+                kwargs={"method": "lr"},
+                wald=False,
+                label="mean_cb[lr]",
+            )
+        )
+        out.append(
+            Bound(
+                "rmst",
+                kind="summary",
+                sides=False,
+                query=((6.0,), (12.0,)),
+                kwargs={"method": "lr"},
+                wald=False,
+                label="rmst[lr]",
+            )
+        )
     return tuple(out)
 
 
