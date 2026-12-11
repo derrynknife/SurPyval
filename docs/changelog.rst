@@ -5,6 +5,17 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``CompetingRisks.cb`` (every ``on``) and ``rmtl``, ``MultiState.cb``
+  and ``RelativeSurvival.cb`` take ``method='bootstrap'``, with
+  ``n_boot`` (default 200) and ``random_state``: the case bootstrap's
+  percentile interval, the units (a ``MultiState`` subject with all of
+  its spells) drawn with replacement and the estimate refitted to each
+  resample. A refit has no value past its own last time unless no unit
+  is left event-free there, and is left out where it has none.
+  ``rmtl``'s bootstrap needs a ``tau`` inside the data. A
+  ``CompetingRisks`` fitted with weights, or restored by ``from_dict``,
+  refuses it, naming ``'wald'``. ``MultiState`` with no
+  transition in its data no longer raises ``IndexError`` (#1637).
 - The Wiener and gamma process models' ``param_cb`` and ``cb`` take
   ``method="lr"`` (the profile likelihood of the increments the fit
   maximised; ``sf``, ``ff`` and ``Hf`` bounded as the extreme of ``Hf``
