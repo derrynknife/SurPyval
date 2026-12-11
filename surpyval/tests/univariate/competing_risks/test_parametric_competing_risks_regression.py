@@ -518,10 +518,8 @@ def test_net_bounds_are_the_causes_own(fitted):
         )
     lo, hi = model.cb(5.0, row, on="sf")
     assert lo < model.sf(5.0, row) < hi
-    with pytest.raises(ValueError, match="Wald bounds only"):
-        model.cb(t, row, 1, method="lr")
-    with pytest.raises(ValueError, match="Wald bounds only"):
-        model.cb(t, row, on="sf", method="bootstrap")
+    with pytest.raises(ValueError, match="'method'.*'bootstrap'"):
+        model.cb(t, row, 1, method="bca")
     with pytest.raises(ValueError):
         model.cb(t, row, on="cif")
 
