@@ -631,7 +631,8 @@ def test_a_constant_nonzero_column_leaves_the_refit_out():
 
 
 # -- periods (pci) and a shared covariate: the same code path, pinned -------
-CUT = 3.0
+#: Not a visit time, so gaps cross it.
+CUT = 2.5
 
 
 def _q_pci(theta, z, late):
@@ -670,6 +671,10 @@ def _nll_pci(theta, d):
 @pytest.fixture(scope="module")
 def pci_shared():
     d = _simulate(80, 41)
+    # (the covariate changes at the visit at 4, so a gap's covariates are
+    # its first visit's; some gaps cross CUT)
+    d["Z"] = d["Z"] + 0.5 * (d["x"] >= 4)
+    assert np.any((d["x"][:-1] < CUT) & (d["x"][1:] > CUT))
     kw = dict(transitions=ID, shared=0, pci=[CUT])
     model = _quiet(lambda: PanelMultiStateRegression.fit(**d, **kw))
     return model, d, kw
@@ -684,7 +689,7 @@ def test_pci_shared_hand_likelihood_is_the_models(pci_shared):
     model, d, _ = pci_shared
     assert model.maximum == "verified"
     assert model.parameter_names[3] == "z0"
-    assert model.parameter_names[4].endswith("period [3, inf)")
+    assert model.parameter_names[4].endswith("period [2.5, inf)")
     np.testing.assert_allclose(
         _nll_pci(_theta_pci(model), d), model.neg_ll(), rtol=1e-8
     )
