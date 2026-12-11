@@ -1,0 +1,390 @@
+"""The likelihood-ratio and bootstrap bounds of ``ParametricCompetingRisks``
+on a cause's cumulative incidence, the all-cause functions and the
+restricted mean time lost (#1635), each against its textbook definition:
+
+- the likelihood-ratio bound is the set of values whose profile deviance
+  over every cause's parameters is within the chi-squared critical value
+  (Cox & Hinkley 1974 §9.3; Meeker & Escobar 1998 §8.3). With exponential
+  causes the profile is a closed form: the all-cause hazard's is the
+  one-sample exponential deviance ``2d(r - 1 - log r)``, solved by the
+  Lambert W function, and the cumulative incidence's and the time lost's
+  are one-dimensional (the causes' rates are the all-cause rate and the
+  share of failures, Kalbfleisch & Prentice 2002 §8.2);
+- with one cause, the model is the univariate fit: its bounds are the
+  univariate likelihood-ratio bounds on ``ff`` and on ``tau - rmst``;
+- with Weibull causes, the deviance at each end, found by an independent
+  constrained maximisation (SLSQP), is the critical value;
+- the bootstrap is the percentile interval of the model refitted to
+  multinomial resamples of the units (Efron & Tibshirani 1993 ch. 13),
+  with a cause that has no failure in a resample at its limit (a
+  cumulative hazard of 0).
+"""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy.optimize import minimize, minimize_scalar
+from scipy.special import lambertw
+from scipy.stats import chi2
+
+import surpyval as sp
+from surpyval._bootstrap import percentile_interval
+from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.utils.rng import as_generator
+
+X = np.arange(1.0, 17.0)
+E = np.array(["a", "b", "a", None, "a", "b", "a", "b"] * 2, dtype=object)
+CRIT = float(chi2.ppf(0.95, 1))
+
+
+def _fit(x=X, e=E, dist=sp.Exponential, **kw):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return ParametricCompetingRisks.fit(x, e, dist=dist, **kw)
+
+
+@pytest.fixture(scope="module")
+def expo():
+    return _fit()
+
+
+# -- the exponential closed forms ------------------------------------------
+# d failures (d_a, d_b by cause) in a total time T on test: the rates'
+# estimates are d_k / T, and the log-likelihood in the all-cause rate L
+# and the share p of cause a is d_a log p + d_b log(1 - p) + d log L - L T.
+D_A = float(np.sum(E == "a"))
+D_B = float(np.sum(E == "b"))
+D = D_A + D_B
+T = float(X.sum())
+
+
+def _loglik(p, L):
+    return D_A * np.log(p) + D_B * np.log1p(-p) + D * np.log(L) - L * T
+
+
+LL_HAT = _loglik(D_A / D, D / T)
+
+
+def _profile_deviance(psi_of, value):
+    """The profile deviance of ``psi_of(p, L) = value`` (increasing in p):
+    p solved for at each L, the log-likelihood maximised over log L."""
+
+    def neg(logL):
+        L = np.exp(logL)
+        lo, hi = 1e-15, 1 - 1e-15
+        if not psi_of(lo, L) < value < psi_of(hi, L):
+            return 1e10
+        # psi_of is linear in p for the CIF and the time lost
+        p = value / psi_of(1.0, L)
+        return -_loglik(p, L)
+
+    res = minimize_scalar(
+        neg,
+        bracket=(np.log(D / T) - 1, np.log(D / T)),
+        tol=1e-12,
+    )
+    return 2.0 * (LL_HAT + res.fun)
+
+
+def test_exponential_all_cause_hazard_is_the_lambert_w_closed_form(expo):
+    # 2d (r - 1 - log r) = c at r = L / L_hat: r = -W_k(-exp(-1 - c/2d)),
+    # the principal branch below the estimate and the -1 branch above.
+    t = np.array([2.0, 5.0, 10.0])
+    arg = -np.exp(-1.0 - CRIT / (2.0 * D))
+    r = np.array([-lambertw(arg, 0).real, -lambertw(arg, -1).real])
+    expected = (D / T) * t[:, None] * r[None, :]
+    np.testing.assert_allclose(
+        expo.cb(t, on="Hf", method="lr"), expected, rtol=1e-6
+    )
+    np.testing.assert_allclose(
+        expo.cb(t, on="sf", method="lr"), np.exp(-expected[:, ::-1]), rtol=1e-6
+    )
+    np.testing.assert_allclose(
+        expo.cb(t, on="ff", method="lr"),
+        -np.expm1(-expected),
+        rtol=1e-6,
+    )
+
+
+@pytest.mark.parametrize("t", [3.0, 12.0])
+def test_exponential_cif_bound_is_on_the_profile_deviance(expo, t):
+    # CIF_a(t) = p (1 - exp(-L t)); at each end the profile deviance is
+    # the critical value, and halfway to the estimate it is below it.
+    lo, hi = expo.cb(t, "a", method="lr")
+    F = float(expo.cif(t, "a"))
+    assert lo < F < hi
+
+    def cif(p, L):
+        return p * -np.expm1(-L * t)
+
+    for end in (lo, hi):
+        assert _profile_deviance(cif, end) == pytest.approx(CRIT, abs=1e-5)
+        assert _profile_deviance(cif, 0.5 * (end + F)) < CRIT - 0.5
+
+
+def test_exponential_rmtl_bound_is_on_the_profile_deviance(expo):
+    # RMTL_a(tau) = p (tau - (1 - exp(-L tau)) / L).
+    tau = 8.0
+    res = expo.rmtl("a", tau=tau, method="lr")
+    assert res["lower"] < res["rmtl"] < res["upper"]
+    # (the estimate and its standard error are the Wald fit's)
+    wald = expo.rmtl("a", tau=tau)
+    assert res["rmtl"] == wald["rmtl"] and res["se"] == wald["se"]
+
+    def rmtl(p, L):
+        return p * (tau + np.expm1(-L * tau) / L)
+
+    assert rmtl(D_A / D, D / T) == pytest.approx(res["rmtl"], rel=1e-8)
+    for end in (res["lower"], res["upper"]):
+        assert _profile_deviance(rmtl, end) == pytest.approx(CRIT, abs=1e-5)
+
+
+def test_one_sided_bound_is_the_end_of_the_two_sided_at_twice_alpha(expo):
+    t = np.array([3.0, 9.0])
+    two = expo.cb(t, "a", alpha_ci=0.1, method="lr")
+    np.testing.assert_allclose(
+        expo.cb(t, "a", bound="lower", method="lr"), two[:, 0], rtol=1e-6
+    )
+    np.testing.assert_allclose(
+        expo.cb(t, "a", bound="upper", method="lr"), two[:, 1], rtol=1e-6
+    )
+    sf = expo.cb(t, on="sf", alpha_ci=0.1, method="lr")
+    np.testing.assert_allclose(
+        expo.cb(t, on="sf", bound="lower", method="lr"), sf[:, 0], rtol=1e-6
+    )
+
+
+def test_where_nothing_can_have_failed_the_bound_is_the_estimate(expo):
+    for method in ("lr", "bootstrap"):
+        kw = {"n_boot": 10, "random_state": 0} if method == "bootstrap" else {}
+        np.testing.assert_array_equal(
+            expo.cb([0.0], "a", method=method, **kw), [[0.0, 0.0]]
+        )
+        np.testing.assert_array_equal(
+            expo.cb([0.0], on="sf", method=method, **kw), [[1.0, 1.0]]
+        )
+        res = expo.rmtl("a", tau=0.0, method=method, **kw)
+        assert res["lower"] == res["upper"] == 0.0
+    assert expo.cb([], "a", method="lr").shape == (0, 2)
+
+
+# -- one cause: the univariate fit -----------------------------------------
+def test_one_cause_is_the_univariate_likelihood_ratio_bound():
+    x = X
+    e = np.where(E == None, None, "fail").astype(object)  # noqa: E711
+    c = np.where(E == None, 1, 0)  # noqa: E711
+    model = _fit(x, e, dist=sp.Weibull)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        uni = sp.Weibull.fit(x=x, c=c)
+    t = np.array([3.0, 10.0])
+    np.testing.assert_allclose(
+        model.cb(t, "fail", method="lr"),
+        uni.cb(t, on="ff", method="lr"),
+        rtol=1e-5,
+    )
+    np.testing.assert_allclose(
+        model.cb(t, on="sf", method="lr"),
+        uni.cb(t, on="sf", method="lr"),
+        rtol=1e-5,
+    )
+    # The time lost is tau less the restricted mean survival time.
+    tau = 10.0
+    res = model.rmtl("fail", tau=tau, method="lr")
+    lo, hi = uni.rmst_cb(tau, method="lr")
+    assert res["lower"] == pytest.approx(tau - hi, rel=1e-5)
+    assert res["upper"] == pytest.approx(tau - lo, rel=1e-5)
+
+
+# -- Weibull causes: the definition, by an independent search --------------
+def test_weibull_cif_bound_is_where_the_constrained_deviance_is_crit():
+    # The Weibull log-likelihood written out, each cause's failures
+    # observed and every other row right censored, maximised by SLSQP
+    # with the cumulative incidence held at each end.
+    model = _fit(dist=sp.Weibull)
+    t = 5.0
+    lo, hi = model.cb(t, "a", method="lr")
+    theta_hat = model._estimates()
+
+    def nll(v):
+        total = 0.0
+        for k, (alpha, beta) in zip(model.causes, np.exp(v).reshape(2, 2)):
+            z = X / alpha
+            mine = E == k
+            total -= np.sum(
+                np.log(beta / alpha) + (beta - 1) * np.log(z[mine])
+            )
+            total += np.sum(z**beta)
+        return total
+
+    nll_hat = nll(np.log(theta_hat))
+    assert nll_hat == pytest.approx(model.neg_ll(), rel=1e-12)
+
+    def cif(v):
+        return float(model.with_params(np.exp(v)).cif(t, "a"))
+
+    def deviance(value):
+        res = minimize(
+            nll,
+            np.log(theta_hat),
+            method="SLSQP",
+            constraints=[
+                {"type": "eq", "fun": lambda v: (cif(v) - value) / value}
+            ],
+            options={"ftol": 1e-12, "maxiter": 500},
+        )
+        assert res.success, res.message
+        return 2.0 * (res.fun - nll_hat)
+
+    for end in (lo, hi):
+        assert deviance(end) == pytest.approx(CRIT, abs=2e-3)
+
+
+# -- the bootstrap ---------------------------------------------------------
+def _refits_by_hand(x, e, n_boot, seed, dist=sp.Exponential):
+    """The model refitted to each multinomial resample of the units, as
+    the docstring says it is drawn; ``None`` for a resample with no
+    failure of cause ``"b"``."""
+    rng = as_generator(seed)
+    out = []
+    for _ in range(n_boot):
+        drawn = rng.multinomial(x.size, np.full(x.size, 1.0 / x.size))
+        keep = drawn > 0
+        if not np.any(e[keep] == "b"):
+            out.append(None)
+            continue
+        out.append(_fit(x[keep], e[keep], dist=dist, n=drawn[keep]))
+    return out
+
+
+def test_bootstrap_is_the_percentile_interval_of_the_refits(expo):
+    t = np.array([3.0, 9.0])
+    by_hand = _refits_by_hand(X, E, 40, 7)
+    assert all(m is not None for m in by_hand)
+    cif = np.array([m.cif(t, "a") for m in by_hand])
+    sf = np.array([m.sf(t) for m in by_hand])
+    np.testing.assert_allclose(
+        expo.cb(t, "a", method="bootstrap", n_boot=40, random_state=7),
+        percentile_interval(cif, 0.05),
+        rtol=1e-6,
+    )
+    np.testing.assert_allclose(
+        expo.cb(
+            t,
+            on="sf",
+            bound="upper",
+            method="bootstrap",
+            n_boot=40,
+            random_state=7,
+        ),
+        percentile_interval(sf, 0.05, "upper"),
+        rtol=1e-6,
+    )
+    rmtl = np.array([[m._rmtl_at("b", 8.0)] for m in by_hand])
+    res = expo.rmtl(
+        "b", tau=8.0, method="bootstrap", n_boot=40, random_state=7
+    )
+    np.testing.assert_allclose(
+        [res["lower"], res["upper"]],
+        percentile_interval(rmtl, 0.05)[0],
+        rtol=1e-6,
+    )
+
+
+def test_bootstrap_keeps_a_cause_with_no_failure_at_its_limit():
+    # Cause b fails once in 12 units, so about a third of the resamples
+    # have no failure of it: its likelihood is then highest as its hazard
+    # runs to 0, so the refit is kept there (its cumulative incidence 0,
+    # cause a's that of cause a alone), and counted in the warning.
+    x = np.arange(1.0, 13.0)
+    e = np.array(["a"] * 5 + ["b"] + ["a"] * 4 + [None] * 2, dtype=object)
+    model = _fit(x, e)
+    t = np.array([4.0])
+    with pytest.warns(UserWarning, match="no finite maximum") as record:
+        band = model.cb(t, "b", method="bootstrap", n_boot=60, random_state=2)
+    by_hand = _refits_by_hand(x, e, 60, 2)
+    at_limit = sum(m is None for m in by_hand)
+    assert 10 < at_limit < 40
+    message = " ".join(str(w.message) for w in record)
+    assert str(at_limit) in message
+    cif_b = np.array([[0.0] if m is None else m.cif(t, "b") for m in by_hand])
+    np.testing.assert_allclose(band, percentile_interval(cif_b, 0.05))
+    assert band[0, 0] == 0.0
+    # Cause a's cumulative incidence there is that of cause a alone.
+    alone = _alone(x, e, 60, 2, t)
+    cif_a = np.array(
+        [
+            alone[i] if m is None else m.cif(t, "a")
+            for i, m in enumerate(by_hand)
+        ]
+    )
+    np.testing.assert_allclose(
+        model.cb(t, "a", method="bootstrap", n_boot=60, random_state=2),
+        percentile_interval(cif_a, 0.05),
+        rtol=1e-6,
+    )
+
+
+def _alone(x, e, n_boot, seed, t):
+    """Cause a's failure probability fitted alone to each resample (its
+    cumulative incidence where cause b is at its limit)."""
+    rng = as_generator(seed)
+    out = []
+    for _ in range(n_boot):
+        drawn = rng.multinomial(x.size, np.full(x.size, 1.0 / x.size))
+        keep = drawn > 0
+        c = np.where(e[keep] == "a", 0, 1)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            fit = sp.Exponential.fit(x[keep], c=c, n=drawn[keep])
+        out.append(np.asarray(fit.ff(t), dtype=float))
+    return out
+
+
+# -- refusals --------------------------------------------------------------
+def test_a_model_without_its_data_refuses_and_says_what_to_use():
+    built = ParametricCompetingRisks.from_fitted(
+        {
+            "a": sp.Weibull.from_params([10.0, 2.0]),
+            "b": sp.Weibull.from_params([15.0, 1.0]),
+        }
+    )
+    with pytest.raises(
+        ValueError, match="method='lr'.*built from parameters.*method='wald'"
+    ):
+        built.cb(5.0, "a", method="lr")
+    with pytest.raises(ValueError, match="method='bootstrap'.*from_fitted"):
+        built.cb(5.0, "a", method="bootstrap")
+    with pytest.raises(ValueError, match="method='wald'"):
+        built.rmtl("a", tau=5.0, method="bootstrap")
+
+
+def test_from_fitted_causes_profile_their_own_likelihoods(expo):
+    # The causes' own fits, assembled: the same likelihood, so the same
+    # likelihood-ratio bound; no rows to resample.
+    built = ParametricCompetingRisks.from_fitted(dict(expo.models))
+    np.testing.assert_allclose(
+        built.cb(5.0, "a", method="lr"), expo.cb(5.0, "a", method="lr")
+    )
+    with pytest.raises(ValueError, match="no rows to resample"):
+        built.cb(5.0, "a", method="bootstrap")
+
+
+def test_weighted_causes_refuse_the_likelihood_ratio():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        a = sp.Exponential.fit(
+            X, c=np.where(E == "a", 0, 1), w=np.linspace(0.5, 1.5, X.size)
+        )
+        b = sp.Exponential.fit(X, c=np.where(E == "b", 0, 1))
+    built = ParametricCompetingRisks.from_fitted({"a": a, "b": b})
+    with pytest.raises(ValueError, match="sampling weights.*method='wald'"):
+        built.cb(5.0, "a", method="lr")
+
+
+def test_bca_is_refused_by_name(expo):
+    with pytest.raises(ValueError, match="method='bca'.*method='bootstrap'"):
+        expo.cb(5.0, "a", method="bca")
+    with pytest.raises(ValueError, match="method"):
+        expo.rmtl("a", tau=5.0, method="bca")

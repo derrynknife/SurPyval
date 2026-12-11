@@ -360,6 +360,28 @@ def test_lr_net_bound_with_one_cause_is_the_univariate_lr_bound():
                 )
 
 
+def test_lr_cif_with_one_cause_is_the_univariate_lr_bound_on_ff():
+    # One cause: its cumulative incidence is the univariate ff, and the
+    # all-cause survival the univariate sf, over the same likelihood.
+    x, c = _inspected()
+    e = np.where(CAUSE == 0, None, "fail").astype(object)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisks.fit(x, e, c=c, dist=Weibull)
+        uni = Weibull.fit(x=x, c=c)
+    t = LR_TIMES[1:3]
+    np.testing.assert_allclose(
+        model.cb(t, "fail", method="lr"),
+        uni.cb(t, on="ff", method="lr"),
+        rtol=1e-5,
+    )
+    np.testing.assert_allclose(
+        model.cb(t, on="sf", method="lr"),
+        uni.cb(t, on="sf", method="lr"),
+        rtol=1e-5,
+    )
+
+
 def test_lr_net_bound_is_on_the_edge_of_the_profile_likelihood(model):
     # The bounds on cause 1's net cumulative hazard at t, checked by an
     # independent profile: hold H_1(t) at a value (the scale given by the
@@ -439,8 +461,8 @@ def test_bootstrap_resamples_the_units_and_refits_jointly():
     band = model.cb(
         LR_TIMES, 1, on="sf", method="bootstrap", n_boot=20, random_state=3
     )
-    refits = model._joint_refits[(20, 3)]
-    assert len(refits) == 20
+    refits = model._boot_refits[(20, 3)]
+    assert len(refits.fits) == 20
     drawn = as_generator(3).multinomial(X.size, np.full(X.size, 1 / X.size))
     keep = drawn > 0
     with warnings.catch_warnings():
@@ -448,13 +470,15 @@ def test_bootstrap_resamples_the_units_and_refits_jointly():
         first = ParametricCompetingRisks.fit(
             x[keep], E[keep], c=c[keep], n=drawn[keep], dist=Weibull
         )
-    np.testing.assert_allclose(refits[0], first.params, rtol=1e-6)
+    np.testing.assert_allclose(
+        refits.fits[0].model.params, first.params, rtol=1e-6
+    )
     # The refits are reused: the other cause and other functions read them.
     again = model.cb(
         LR_TIMES, 1, on="ff", method="bootstrap", n_boot=20, random_state=3
     )
     np.testing.assert_allclose(again, 1.0 - band[:, ::-1], rtol=1e-12)
-    assert model._joint_refits[(20, 3)] is refits
+    assert model._boot_refits[(20, 3)] is refits
     S = model.sf(LR_TIMES, event=1)
     assert np.all((band[:, 0] <= S) & (S <= band[:, 1]))
     assert np.all((0 <= band) & (band <= 1))
@@ -473,11 +497,13 @@ def test_bootstrap_resamples_the_units_and_refits_jointly():
 def test_lr_and_bootstrap_need_the_data(model):
     back = ParametricCompetingRisks.from_dict(model.to_dict())
     for method in ("lr", "bootstrap"):
-        with pytest.raises(ValueError, match="from_dict does not keep"):
-            back.cb(5.0, 1, on="sf", method=method)
-    # The cumulative incidence and the all-cause functions stay Wald.
-    with pytest.raises(ValueError, match="have Wald bounds only"):
-        model.cb(5.0, 1, method="lr")
+        for event, on in ((1, "sf"), (1, "cif"), (None, "sf")):
+            with pytest.raises(ValueError, match="from_dict") as err:
+                back.cb(5.0, event, on=on, method=method)
+            assert f"method={method!r}" in str(err.value)
+            assert "method='wald'" in str(err.value)
+        with pytest.raises(ValueError, match="from_dict"):
+            back.rmtl(1, tau=5.0, method=method)
 
 
 def test_standard_errors_and_information_criteria(model):

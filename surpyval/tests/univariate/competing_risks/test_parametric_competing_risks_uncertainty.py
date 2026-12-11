@@ -337,10 +337,8 @@ def test_net_bounds_are_the_causes_own(model):
 def test_cb_refusals(model):
     with pytest.raises(ValueError, match="pass `event`"):
         model.cb(TIMES)
-    with pytest.raises(ValueError, match="Wald bounds only"):
-        model.cb(TIMES, 1, method="lr")
-    with pytest.raises(ValueError, match="Wald bounds only"):
-        model.cb(TIMES, on="sf", method="bootstrap")
+    with pytest.raises(ValueError, match="'method'.*'bootstrap'"):
+        model.cb(TIMES, 1, method="bca")
     with pytest.raises(ValueError, match="'on'"):
         model.cb(TIMES, 1, on="hf")
     with pytest.raises(ValueError, match="'method'"):

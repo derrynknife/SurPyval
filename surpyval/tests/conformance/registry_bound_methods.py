@@ -55,6 +55,10 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("lr", "bootstrap", "bca"),
         "rmst_cb": ("lr", "bootstrap", "bca"),
     },
+    "ParametricCompetingRisks": {
+        "cb": ("lr", "bootstrap"),
+        "rmtl": ("lr", "bootstrap"),
+    },
     "ParametricRegressionModel": {
         "cb": ("lr", "bootstrap", "bca"),
         "cs_cb": ("lr", "bootstrap", "bca"),

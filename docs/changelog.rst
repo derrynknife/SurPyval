@@ -5,6 +5,19 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``ParametricCompetingRisks.cb`` takes ``method='lr'`` and
+  ``method='bootstrap'`` on a cause's cumulative incidence and on the
+  all-cause ``sf``, ``ff`` and ``Hf`` (they were Wald only), and
+  ``rmtl`` takes them too (#1635). The likelihood-ratio bound is the
+  profile-likelihood interval over every cause's parameters, through the
+  one front door ``profile_bounds``, and the bootstrap the percentile
+  interval of the model refitted to case resamples of the units. A
+  resample with no failure of some cause is kept at its limit (that
+  cause's cumulative incidence 0) and counted in the warning; the joint
+  fit's bootstrap of a cause's net functions used to leave it out, so
+  those bounds can change. A model built from parameters, restored with
+  ``from_dict`` or assembled with ``from_fitted`` (no rows to resample)
+  refuses what it cannot do, naming ``method='wald'``.
 - ``band`` of the non-parametric estimates takes ``bound='lower'`` or
   ``'upper'``, the one-sided Hall-Wellner and equal precision bands
   (Hall and Wellner, 1980), with the one-sided supremum's critical value

@@ -32,14 +32,13 @@ parameters at once, so with such rows the causes are fitted together (see
 
 from __future__ import annotations
 
-import warnings
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from scipy.integrate import IntegrationWarning, quad
 from scipy.optimize import brentq
+from scipy.special import expit
 
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
@@ -68,6 +67,9 @@ from surpyval.univariate.competing_risks.labels import (
     ordered_labels,
 )
 from surpyval.univariate.competing_risks.parametric import (
+    _bounds,
+)
+from surpyval.univariate.competing_risks.parametric import (
     _interval_likelihood as joint,
 )
 from surpyval.univariate.competing_risks.rmtl import rmtl_result
@@ -80,10 +82,7 @@ from surpyval.utils.data_formats import resolve_cr_censoring
 from surpyval.utils.dataframe import exact_or_range_frame, frame_column
 from surpyval.utils.deprecation import positional_option
 from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import (
-    combined_maximum,
-    quiet_maximum_warnings,
-)
+from surpyval.utils.no_maximum import combined_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -99,7 +98,7 @@ from surpyval.utils.validation import (
     validate_cif_event,
     warn_outside_unit_interval,
 )
-from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.warnings import ignoring_warnings
 
 _CB_ON = ("cif", "sf", "ff", "Hf", "R", "F")
 _CB_METHODS = ("wald", "lr", "bootstrap")
@@ -267,12 +266,13 @@ class ParametricCompetingRisks(
     # ``from_dict`` (which keeps ``_joint`` but not this) is refused as
     # restored. Not saved.
     _fitted_jointly: bool = False
-    # A joint fit's data and estimate, for the likelihood-ratio and
-    # bootstrap bounds of a cause's net functions; and the bootstrap's
-    # refits, by ``(n_boot, random_state)`` for an integer seed. Not
-    # saved by ``to_dict``.
+    # A joint fit's prepared data and estimate, for the likelihood-ratio
+    # bounds; and the rows of a fit, its distributions and ``how``, for
+    # the bootstrap's resamples (whose refits are kept in ``_boot_refits``
+    # by ``(n_boot, random_state)`` for an integer seed). Not saved by
+    # ``to_dict``.
     _joint_state: dict | None = None
-    _joint_refits: dict | None = None
+    _fit_rows: dict | None = None
 
     # -- serialisation -----------------------------------------------------
 
@@ -1297,22 +1297,41 @@ class ParametricCompetingRisks(
           error, whichever is larger);
         - one cause's net ``sf``, ``ff`` and ``Hf`` (``event=k``) are
           functions of that cause's parameters alone: the bound is the
-          cause's own ``models[k].cb``, which also offers
-          ``method="lr"`` and ``"bootstrap"``. For a model fitted to
-          left- or interval-censored rows, whose causes were fitted
-          jointly, the Wald bound is the cause's block of the joint
-          covariance, and the other two are over the joint likelihood:
-          ``"lr"`` the extreme of the cause's cumulative hazard over
-          every cause's parameters whose deviance from the maximum is
-          within the chi-squared critical value (the univariate fits'
-          ``z ** 2``; with one cause, the univariate fit's bound), and
-          ``"bootstrap"`` the percentile interval over ``n_boot``
-          case-bootstrap refits: the units resampled with
-          replacement, each with its window, cause and entry, and the
-          causes fitted together again. A resample with no failure of
-          some cause is left out, with a warning counting such
-          resamples. Both need the data, which ``from_dict`` does not
-          restore.
+          cause's own ``models[k].cb``. For a model fitted to left- or
+          interval-censored rows, whose causes were fitted jointly, it
+          is the cause's block of the joint covariance.
+
+        ``method="lr"`` is the profile-likelihood bound (Cox & Hinkley
+        1974 §9.3; Meeker & Escobar 1998 §8.3): the values of the
+        function whose profile deviance over every cause's parameters is
+        within the chi-squared critical value with one degree of freedom
+        (``z ** 2`` for one side). The likelihood is the model's: the
+        product of the causes' own likelihoods, each with the other
+        causes' failures right censored, where it factorises
+        (Kalbfleisch & Prentice 2002 §8.2), the joint likelihood of a
+        fit to left- or interval-censored rows otherwise. The search is
+        on the logit of the cumulative incidence, and on the log of the
+        cumulative hazard for ``sf``, ``ff`` and ``Hf`` (each a monotone
+        function of it), so the bounds stay in range. With one cause it
+        is the univariate fit's bound. A cause's net function of causes
+        fitted a cause at a time is its own model's bound, as above: the
+        profile over the product likelihood is over its parameters alone.
+
+        ``method="bootstrap"`` is the percentile interval over ``n_boot``
+        case-bootstrap refits (Efron & Tibshirani 1993 ch. 13; Davison &
+        Hinkley 1997 §5.2): the units resampled with replacement, each
+        with its time or window, cause and entry, and the model fitted
+        again to each resample. A resample with no failure of some cause
+        has no finite maximum of that cause's likelihood, which is
+        highest as its hazard runs to 0: the refit is kept at that limit
+        (the cause's cumulative incidence 0, its net survival 1), and
+        such refits are counted in a warning.
+
+        Both need the data the model was fitted to: ``"lr"`` the causes'
+        (or the joint fit's), which ``from_dict`` does not restore, and
+        ``"bootstrap"`` the rows of :meth:`fit`, which ``from_fitted``
+        and ``from_dict`` do not have. A model without them refuses, and
+        says to use ``method="wald"``.
 
         The bounds hold at each ``x`` separately.
 
@@ -1335,17 +1354,14 @@ class ParametricCompetingRisks(
             and the columns ``[lower, upper]``, or one side, which puts all
             of ``alpha_ci`` on that side.
         method : ('wald', 'lr', 'bootstrap'), str, optional
-            ``"wald"`` (the default). ``"lr"`` and ``"bootstrap"`` are
-            available for a cause's net function (``event=k``, ``on`` not
-            ``"cif"``), from its own model or, for a joint fit, from the
-            joint likelihood (above); elsewhere they raise a
-            ``ValueError`` saying so.
+            ``"wald"`` (the default), ``"lr"`` or ``"bootstrap"``
+            (above).
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``.
         random_state : int or numpy Generator, optional
-            The seed of the bootstrap's resamples (for a joint fit, its
-            refits are kept on the model for each ``n_boot`` and integer
-            seed and reused at other times).
+            The seed of the bootstrap's resamples (the refits are kept on
+            the model for each ``n_boot`` and integer seed, and reused at
+            other times, for other functions and by :meth:`rmtl`).
 
         Returns
         -------
@@ -1405,9 +1421,7 @@ class ParametricCompetingRisks(
             _CB_METHODS,
             bca=(
                 f"method='bca' is offered by {BCA_OFFERED}",
-                "method='wald' (the default), or method='bootstrap' for one "
-                "cause's net sf, ff or Hf (cb(x, event=k, on='sf', "
-                "method='bootstrap'))",
+                "method='wald' (the default), or method='bootstrap'",
             ),
         )
         if event is not None:
@@ -1418,17 +1432,14 @@ class ParametricCompetingRisks(
             if self._joint is not None and method != "wald":
                 # The causes were fitted together: the bound profiles or
                 # refits the joint likelihood.
-                return self._cb_net_joint(
-                    t,
-                    event,
-                    on,
-                    alpha_ci,
-                    bound,
-                    method,
-                    n_boot,
-                    random_state,
+                return self._cb_by(
+                    t, event, on, alpha_ci, bound, method, n_boot, random_state
                 )
-            # A net function: the cause's own model and its own bounds.
+            # A net function: the cause's own model and its own bounds
+            # (for causes fitted a cause at a time the likelihood
+            # factorises, so its profile over the model's likelihood is
+            # over its own parameters alone; for a joint fit, its Wald
+            # bound is from its block of the joint covariance).
             try:
                 return np.asarray(
                     self.models[event].cb(
@@ -1447,13 +1458,8 @@ class ParametricCompetingRisks(
         if on == "cif":
             validate_cif_event(event)
         if method != "wald":
-            raise ValueError(
-                f"method={method!r} is available for one cause's net sf, "
-                "ff and Hf (cb(x, event=k, on='sf', method=...)), from that "
-                "cause's model; the cumulative incidence and the all-cause "
-                "functions depend on every cause's parameters at once and "
-                "have Wald bounds only: use method='wald', or the "
-                "non-parametric CompetingRisks.cb on the same data."
+            return self._cb_by(
+                t, event, on, alpha_ci, bound, method, n_boot, random_state
             )
         if t.size == 0:
             return np.empty((0, 2) if bound == "two-sided" else (0,))
@@ -1467,7 +1473,7 @@ class ParametricCompetingRisks(
                 return self._cb_cif(t, event, cov, alpha_ci, bound)
             return self._cb_all_cause(t, on, alpha_ci, bound)
 
-    def _cb_net_joint(
+    def _cb_by(
         self,
         t: npt.NDArray,
         event: Any,
@@ -1478,193 +1484,133 @@ class ParametricCompetingRisks(
         n_boot: Any,
         random_state: Any,
     ) -> npt.NDArray:
-        """The likelihood-ratio or bootstrap bound on cause ``event``'s
-        net ``sf``, ``ff`` or ``Hf`` of a model fitted to left- or
-        interval-censored rows: found on the cause's cumulative hazard,
-        which every one of the three is a monotone function of, over the
-        joint likelihood (see :meth:`cb`)."""
-        if self._joint_state is None:
-            raise ValueError(
-                f"method={method!r} on a model fitted to left- or "
-                "interval-censored rows profiles or refits the joint "
-                "likelihood, which needs the data the model was fitted to; "
-                "a model restored with from_dict does not keep them. Refit "
-                "it with ParametricCompetingRisks.fit, or use "
-                "method='wald', which reads the saved joint covariance."
-            )
+        """``cb`` by ``method="lr"`` or ``"bootstrap"``."""
+        if method == "lr":
+            # (a model without its likelihood refuses before any time)
+            region = _bounds.likelihood_region(self)
+        else:
+            _bounds.check_rows(self)
         if t.size == 0:
             return np.empty((0, 2) if bound == "two-sided" else (0,))
-        # The side of the cumulative hazard each asked side comes from: the
-        # survival falls as it rises.
+        if method == "lr":
+            return self._cb_lr(t, event, on, alpha_ci, bound, region)
+        return self._cb_bootstrap(
+            t, event, on, alpha_ci, bound, n_boot, random_state
+        )
+
+    def _profile(
+        self,
+        psi: Any,
+        alpha_ci: float,
+        side: str,
+        region: Any = None,
+    ) -> npt.NDArray:
+        """The profile-likelihood bound (``profile_bounds``) on ``psi``, a
+        function of a model at every cause's parameters (on the scale it
+        is searched on), over the model's likelihood
+        (:func:`_bounds.likelihood_region`): ``[lower, upper]`` or the one
+        ``side``."""
+        from surpyval._likelihood_ratio.profile import profile_bounds
+
+        if region is None:
+            region = _bounds.likelihood_region(self)
+
+        def psi_of(theta: npt.NDArray) -> float:
+            with np.errstate(all="ignore"), ignoring_warnings():
+                return float(psi(self.with_params(theta)))
+
+        return profile_bounds(region, psi_of, alpha_ci, side)
+
+    def _cb_lr(
+        self,
+        t: npt.NDArray,
+        event: Any,
+        on: str,
+        alpha_ci: float,
+        bound: str,
+        region: Any,
+    ) -> npt.NDArray:
+        """The likelihood-ratio bound on cause ``event``'s cumulative
+        incidence (searched on its logit), or on the all-cause
+        (``event=None``) or a cause's net ``sf``, ``ff`` or ``Hf``
+        (searched on the log of the cumulative hazard, which each is a
+        monotone function of), over the model's likelihood: see
+        :meth:`cb`."""
+        # The side on the searched scale each asked side comes from: the
+        # survival falls as the cumulative hazard rises.
         side = bound
         if on == "sf" and bound != "two-sided":
             side = {"lower": "upper", "upper": "lower"}[bound]
-        if method == "lr":
-            H = self._lr_net_Hf(event, t, alpha_ci, side)
+        if on == "cif":
+            est = np.asarray(self.cif(t, event), dtype=float)
+        elif event is None:
+            est = np.asarray(self.Hf(t), dtype=float)
         else:
-            H = self._bootstrap_net_Hf(
-                event, t, alpha_ci, side, n_boot, random_state
-            )
-        with np.errstate(over="ignore"):
-            if on == "sf":
-                return np.exp(-(H[..., ::-1] if bound == "two-sided" else H))
-            if on == "ff":
-                return -np.expm1(-H)
-        return H
-
-    def _lr_net_Hf(
-        self, event: Any, t: npt.NDArray, alpha_ci: float, side: str
-    ) -> npt.NDArray:
-        """The likelihood-ratio bound on cause ``event``'s cumulative
-        hazard at each ``t``: its extreme over the parameters (every
-        cause's) whose deviance from the joint maximum is within the
-        chi-squared critical value, the univariate fits' ``z ** 2``."""
-        from scipy.special import ndtri
-
-        state = self._joint_state
-        assert state is not None
-        i = self.causes.index(event)
-        dist = state["dists"][i]
-        sizes = state["data"].sizes
-        z = ndtri(
-            1.0 - alpha_ci / 2.0 if side == "two-sided" else 1 - alpha_ci
-        )
-        rise = 0.5 * float(z) ** 2
-        est = np.asarray(self.models[event].Hf(t), dtype=float)
-        sides = ("lower", "upper") if side == "two-sided" else (side,)
-        out = np.repeat(est[:, None], len(sides), axis=1)
-        unsettled = 0
+            est = np.asarray(self.models[event].Hf(t), dtype=float)
+        width = 2 if side == "two-sided" else 1
+        out = np.repeat(est[:, None], width, axis=1)
+        ceiling = float(self.cif(np.inf, event)) if on == "cif" else np.inf
         for j, tj in enumerate(t):
-            if not (np.isfinite(est[j]) and est[j] > 0):
+            if not (np.isfinite(est[j]) and 0 < est[j] < ceiling):
                 # No failure possible yet (or certain): nothing to bound.
                 continue
             point = np.array([tj])
+            if on == "cif":
 
-            def log_H(theta: Any, point: npt.NDArray = point) -> Any:
-                p = joint.split(theta, sizes)[i]
-                return anp.log(anp.sum(dist.Hf(point, *p)))
+                def psi(m: Any, point: npt.NDArray = point) -> float:
+                    F = float(np.ravel(m.cif(point, event))[0])
+                    return float(np.log(F) - np.log1p(-F))
 
-            for s, which in enumerate(sides):
-                found = joint.likelihood_extreme(
-                    state["data"], state["theta"], log_H, rise, which
-                )
-                if np.isnan(found):
-                    unsettled += 1
-                out[j, s] = np.exp(found)
-        if unsettled:
-            warnings.warn(
-                f"{unsettled} likelihood-ratio bound(s) of cause {event!r} "
-                "could not be settled (the constrained search did not end "
-                "on the edge of the likelihood region) and are nan; use "
-                "method='wald' or method='bootstrap' at those times.",
-                RuntimeWarning,
-                stacklevel=caller_stacklevel(),
-            )
-        return out if side == "two-sided" else out[:, 0]
+            elif event is None:
 
-    def _bootstrap_net_Hf(
+                def psi(m: Any, point: npt.NDArray = point) -> float:
+                    return float(np.log(np.ravel(m.Hf(point))[0]))
+
+            else:
+
+                def psi(m: Any, point: npt.NDArray = point) -> float:
+                    H = m.models[event].Hf(point)
+                    return float(np.log(np.ravel(H)[0]))
+
+            found = self._profile(psi, alpha_ci, side, region)
+            out[j] = expit(found) if on == "cif" else np.exp(found)
+        if on == "sf":
+            out = np.exp(-(out[:, ::-1] if side == "two-sided" else out))
+        elif on == "ff":
+            out = -np.expm1(-out)
+        return out if bound == "two-sided" else out[:, 0]
+
+    def _cb_bootstrap(
         self,
-        event: Any,
         t: npt.NDArray,
+        event: Any,
+        on: str,
         alpha_ci: float,
-        side: str,
+        bound: str,
         n_boot: Any,
         random_state: Any,
     ) -> npt.NDArray:
-        """The percentile bound on cause ``event``'s cumulative hazard at
-        each ``t`` over the case-bootstrap refits of the joint fit
-        (:meth:`_joint_bootstrap`)."""
+        """The percentile bound on the function over the case-bootstrap
+        refits of the model (:func:`_bounds.refits`): see :meth:`cb`."""
         from surpyval._bootstrap import percentile_interval
 
-        refits = self._joint_bootstrap(n_boot, random_state)
-        model = self.models[event]
-        est = np.asarray(model.Hf(t), dtype=float)
-        sizes = self._joint_state["data"].sizes  # type: ignore[index]
-        start = int(sum(sizes[: self.causes.index(event)]))
-        stop = start + sizes[self.causes.index(event)]
-        draws = np.empty((len(refits), t.size))
-        with np.errstate(all="ignore"):
-            for b, theta in enumerate(refits):
-                rebuilt = _rebuild_cause(event, model, theta[start:stop], None)
-                draws[b] = np.asarray(rebuilt.Hf(t), dtype=float)
-        return percentile_interval(draws, alpha_ci, side, est)
-
-    def _joint_bootstrap(self, n_boot: Any, random_state: Any) -> list:
-        """The joint fit's parameters refitted to ``n_boot`` case-bootstrap
-        resamples: the units drawn with replacement, each with its own
-        window, cause and entry, and the causes fitted together again from
-        the estimate. A resample with no failure of some cause has no
-        estimate of that cause and is left out; a refit that is not a
-        verified maximum is kept; both are counted in one warning. Cached
-        for an integer seed, so bounds at other times reuse the refits."""
-        from surpyval.univariate.regression._bootstrap import (
-            REFIT_ERRORS,
-            check_n_boot,
-        )
-        from surpyval.utils.no_maximum import warn_bootstrap_refits
-
-        n_boot = check_n_boot(n_boot)
-        key = (
-            (n_boot, int(random_state))
-            if isinstance(random_state, (int, np.integer))
-            and not isinstance(random_state, bool)
-            else None
-        )
-        if self._joint_refits is None:
-            self._joint_refits = {}
-        if key is not None and key in self._joint_refits:
-            return self._joint_refits[key]
-        state = self._joint_state
-        assert state is not None
-        x, c, n, e, t = state["rows"]
-        dists, theta = state["dists"], state["theta"]
-        rng = as_generator(random_state)
-        units = int(round(float(n.sum())))
-        share = n / n.sum()
-        failed = c != 1
-        refits = []
-        counts = {"no estimate": 0, "unverified": 0, "failed": 0}
-        for _ in range(n_boot):
-            drawn = rng.multinomial(units, share).astype(float)
-            keep = drawn > 0
-            if any(
-                not (keep & failed & label_mask(e, k)).any()
-                for k in self.causes
-            ):
-                counts["no estimate"] += 1
-                continue
-            try:
-                with ignoring_warnings(), quiet_maximum_warnings():
-                    data = joint.prepare(
-                        self.causes,
-                        dists,
-                        x[keep],
-                        c[keep],
-                        drawn[keep],
-                        e[keep],
-                        t[keep],
-                    )
-                    found = joint.fit(data, theta)
-            except REFIT_ERRORS:
-                counts["failed"] += 1
-                continue
-            if not np.all(np.isfinite(found.theta)):
-                counts["failed"] += 1
-                continue
-            if found.maximum != "verified":
-                counts["unverified"] += 1
-            refits.append(np.asarray(found.theta, dtype=float))
-        warn_bootstrap_refits(
-            n_boot,
-            no_estimate=counts["no estimate"],
-            unverified=counts["unverified"],
-            failed=counts["failed"],
+        found = _bounds.refits(self, n_boot, random_state)
+        found.warn(
             advice="treat the bounds as rough, or use method='lr' or "
-            "method='wald'",
+            "method='wald'"
         )
-        if key is not None:
-            self._joint_refits[key] = refits
-        return refits
+        if on == "cif":
+            est = self.cif(t, event)
+        elif event is None:
+            est = getattr(self, on)(t)
+        else:
+            est = getattr(self.models[event], on)(t)
+        est = np.asarray(est, dtype=float)
+        draws = np.empty((len(found.fits), t.size))
+        with np.errstate(all="ignore"):
+            for b, fit in enumerate(found.fits):
+                draws[b] = _bounds.refit_value(fit, on, t, event)
+        return np.asarray(percentile_interval(draws, alpha_ci, bound, est))
 
     def _cb_all_cause(
         self, t: npt.NDArray, on: str, alpha_ci: float, bound: str
@@ -1805,6 +1751,8 @@ class ParametricCompetingRisks(
         tau: float | None = None,
         alpha_ci: float = 0.05,
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> dict:
         r"""
         Restricted mean time lost to cause ``event`` up to ``tau``, with
@@ -1831,17 +1779,29 @@ class ParametricCompetingRisks(
             extrapolate.
         alpha_ci : scalar, optional
             Significance level for the interval (default 0.05).
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : ('wald', 'lr', 'bootstrap'), str, optional
+            The kind of interval. ``'wald'`` (the default) is the
+            delta-method interval described above. ``'lr'`` is the
+            profile-likelihood interval: the values of the time lost
+            whose profile deviance over every cause's parameters is
+            within the chi-squared critical value (searched on the logit
+            of ``rmtl / tau``), as :meth:`cb` takes it. ``'bootstrap'``
+            is the percentile interval over ``n_boot`` case-bootstrap
+            refits, as :meth:`cb` takes it (a resample with no failure of
+            ``event`` has lost no time to it: 0). ``'lr'`` needs the
+            causes' data and ``'bootstrap'`` the rows of a fit, which
+            ``from_dict`` does not restore.
+        n_boot : int, optional
+            The number of bootstrap refits, with ``method='bootstrap'``.
+        random_state : int or numpy Generator, optional
+            The seed of the bootstrap's resamples.
 
         Returns
         -------
         dict
-            ``{"rmtl", "se", "lower", "upper", "tau"}``.
+            ``{"rmtl", "se", "lower", "upper", "tau"}``. ``se`` is the
+            delta-method standard error whatever the ``method`` (``nan``
+            where the model has no covariance).
 
         Raises
         ------
@@ -1863,12 +1823,63 @@ class ParametricCompetingRisks(
         >>> print(round(res["rmtl"], 4), round(res["se"], 4))
         2.0452 0.7458
         """
-        check_bound_method(self, "rmtl", method)
+        method = check_bound_method(self, "rmtl", method, _CB_METHODS)
         check_alpha_ci(alpha_ci)
         if tau is None:
             tau = self._rmtl_default_tau("rmtl")
-        mu, var = self._rmtl_estimate(event, float(tau))
-        return rmtl_result(mu, var, float(tau), alpha_ci, "logit")
+        tau = float(tau)
+        if method == "wald":
+            mu, var = self._rmtl_estimate(event, tau)
+            return rmtl_result(mu, var, tau, alpha_ci, "logit")
+        validate_cif_event(event)
+        self._check_event(event)
+        if not np.isfinite(tau) or tau < 0:
+            raise ValueError(
+                f"tau must be a finite number at least 0; got {tau!r}."
+            )
+        if method == "lr":
+            region = _bounds.likelihood_region(self)
+        else:
+            _bounds.check_rows(self)
+        try:
+            mu, var = self._rmtl_estimate(event, tau)
+        except ValueError:
+            # (no covariance: no standard error, the interval regardless)
+            mu, var = self._rmtl_at(event, tau), np.nan
+        out = rmtl_result(mu, var, tau, alpha_ci, "logit")
+        if not 0 < mu < tau:
+            # No time can be lost yet (or all of it): nothing to bound.
+            out["lower"] = out["upper"] = mu
+            return out
+        if method == "lr":
+
+            def psi(m: Any) -> float:
+                v = m._rmtl_at(event, tau)
+                return float(np.log(v) - np.log(tau - v))
+
+            lo, hi = tau * expit(
+                self._profile(psi, alpha_ci, "two-sided", region)
+            )
+        else:
+            from surpyval._bootstrap import percentile_interval
+
+            found = _bounds.refits(self, n_boot, random_state)
+            found.warn(
+                advice="treat the interval as rough, or use method='lr' or "
+                "method='wald'",
+                what="interval",
+            )
+            draws = np.empty((len(found.fits), 1))
+            with np.errstate(all="ignore"):
+                for b, fit in enumerate(found.fits):
+                    draws[b] = _bounds.refit_value(
+                        fit, "rmtl", np.array([tau]), event
+                    )
+            lo, hi = np.ravel(
+                percentile_interval(draws, alpha_ci, "two-sided", [mu])
+            )
+        out["lower"], out["upper"] = float(lo), float(hi)
+        return out
 
     # -- goodness of fit (the joint likelihood factorises over causes) ----
 
@@ -2128,8 +2139,34 @@ class ParametricCompetingRisks(
             "(dist={cause: Exponential, ...}), or use the non-parametric "
             "CompetingRisks.",
         )
+        model = cls._fit_arrays(x, c, n, e, t, dist, how, truncated)
+        # The rows, for the bootstrap's resamples (not saved by to_dict).
+        model._fit_rows = {
+            "rows": (x, c, n, e, t),
+            "dist": dist,
+            "how": how,
+            "truncated": truncated,
+        }
+        return model
+
+    @classmethod
+    def _fit_arrays(
+        cls,
+        x: npt.NDArray,
+        c: npt.NDArray,
+        n: npt.NDArray,
+        e: npt.NDArray,
+        t: npt.NDArray,
+        dist: Any,
+        how: str,
+        truncated: bool,
+        init: npt.NDArray | None = None,
+    ) -> ParametricCompetingRisks:
+        """The fit of :meth:`fit` to checked rows: jointly with left- or
+        interval-censored rows (from ``init``, where given), else a cause
+        at a time."""
         if ((c == -1) | (c == 2)).any():
-            return cls._fit_joint(x, c, n, e, t, dist, how)
+            return cls._fit_joint(x, c, n, e, t, dist, how, init)
 
         causes = ordered_labels(e[c == 0])
         if not causes:
@@ -2268,9 +2305,11 @@ class ParametricCompetingRisks(
         t: npt.NDArray,
         dist: Any,
         how: str,
+        init: npt.NDArray | None = None,
     ) -> ParametricCompetingRisks:
         """The fit of data with left- or interval-censored rows: every
-        cause's parameters at once (see the Notes of :meth:`fit`)."""
+        cause's parameters at once (see the Notes of :meth:`fit`), from
+        ``init`` where given (a bootstrap refit, from the estimate)."""
         if how != "MLE":
             raise ValueError(
                 f"how={how!r}: data with left- or interval-censored rows "
@@ -2288,7 +2327,8 @@ class ParametricCompetingRisks(
                 )
         dists = [dist[k] if isinstance(dist, dict) else dist for k in causes]
         data = joint.prepare(causes, dists, x, c, n, e, t)
-        init = joint.start(causes, dists, x, c, n, e, t)
+        if init is None:
+            init = joint.start(causes, dists, x, c, n, e, t)
         found = joint.fit(data, init)
         models = {}
         start = 0
@@ -2315,14 +2355,12 @@ class ParametricCompetingRisks(
             "k": found.k,
             "n": found.n_ic,
         }
-        # What the likelihood-ratio and bootstrap bounds of a cause's net
-        # functions need: the prepared data (its quadrature set at the
-        # estimate), the estimate, and the rows to resample.
+        # What the likelihood-ratio bounds need: the prepared data (its
+        # quadrature set at the estimate) and the estimate.
         out._joint_state = {
             "data": data,
             "theta": np.asarray(found.theta, dtype=float),
             "dists": dists,
-            "rows": (x, c, n, e, t),
         }
         return out
 
