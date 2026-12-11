@@ -5,6 +5,14 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``ExcessHazard``'s ``param_cb`` and ``cb``, and ``RoystonParmarModel``'s
+  ``cb``, take ``method="lr"`` (the profile likelihood ratio, through
+  ``profile_bounds``), ``method="bootstrap"`` and ``method="bca"`` (the
+  case bootstrap's percentile and BCa intervals, with ``n_boot`` and
+  ``random_state``); they were Wald only. The refits keep the fit's
+  intervals (``ExcessHazard``) and knots and scale (``RoystonParmar``).
+  A Royston-Parmar model's bounds are on its linear predictor, mapped
+  through the link (#1633).
 - The missing bound kinds of the parametric models (#1632).
   ``cs_cb`` and ``mean_cb`` of a parametric distribution take
   ``method="bootstrap"`` and ``"bca"``: the case bootstrap's percentile
