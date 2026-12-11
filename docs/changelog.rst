@@ -854,6 +854,15 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``PanelCountRegression.param_cb(method="wald")`` and the panel-count
+  ``mcf_cb(method="wald")`` refuse with the real reason (#1658): the
+  coefficients are root-n normal (Wellner and Zhang 2007, Theorem 3.3) but
+  no estimator of their variance is given for these step-function
+  estimators, and the mean function converges more slowly than root-n,
+  with a non-normal limit at a point where that is known (Wellner and Zhang
+  2000). Each names ``method='bootstrap'``, the mean function's with the
+  caveat that its validity is not established with continuously
+  distributed inspection times.
 - A likelihood-ratio bound (``param_cb``, ``cb``, ``quantile_cb``, ...) of an
   offset fit whose likelihood is unbounded at the first failure (a
   Weibull, Gamma or LogLogistic shape below 1, or a LogNormal run up to
