@@ -1235,11 +1235,14 @@ def test_a_generalised_family_offset_limit_is_the_normal_without_sides(name):
     # closure of either family: a candidate, with no parameter sides
     # (the family's other limits as the offset runs off are not listed).
     # Members along the lognormal's valley rise to the Normal's deviance,
-    # below the 99% critical value. The GeneralizedGamma's offset's lower
-    # side is the edge, -inf, and the limit is taken (its profile search
-    # met a zero likelihood along that valley and stopped short, and the
-    # side was nan, the limit not taken, until #1697). The GeneralizedF's
-    # is not found on these data (nan, as before), so its limit is not.
+    # below the 99% critical value (4.51 against 6.63 for the
+    # GeneralizedGamma), so the limit is in the region: the
+    # GeneralizedGamma's offset's lower side is the edge, -inf, and the
+    # limit is taken. (Its profile search along that valley used to stop
+    # where it met a zero likelihood, the side read nan and the limit was
+    # not taken, #1697.) The GeneralizedF's lower side is not found on
+    # these data (nan; #1697 does not reach it), so its limit, 5.52, is
+    # not taken.
     x = _normal_like(name)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
