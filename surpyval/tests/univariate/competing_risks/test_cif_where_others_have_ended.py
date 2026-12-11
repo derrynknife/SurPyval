@@ -102,6 +102,22 @@ CASES = {
             0.16171442678213247,
         ],
     ),
+    # A steep drop of the other cause just before t, where the integrand
+    # is still above 1/2 at F_k(t) (the second independent review).
+    "steep normal": (
+        sp.Exponential.from_params([0.1]),
+        sp.Normal.from_params([5.0, 0.01]),
+        [4.97, 4.98, 4.99, 5.0, 5.003, 5.05, 6.0],
+        [
+            3.916467836422089e-01,
+            3.922499031624919e-01,
+            3.928118994351634e-01,
+            3.932272178494877e-01,
+            3.933073782143462e-01,
+            3.934690369897023e-01,
+            3.934690370219609e-01,
+        ],
+    ),
     # The other cause's survival falls double-exponentially.
     "gumbel": (
         W([50.0, 2.0]),
@@ -196,6 +212,61 @@ def test_a_zero_inflated_cause_matches_its_closed_form():
     np.testing.assert_allclose(one, exact, rtol=RTOL)
     assert np.all(np.diff(one) >= -RTOL * one[1:])
     assert model.cif(np.inf, "k") == pytest.approx(0.36, rel=RTOL)
+
+
+def test_three_causes_with_a_steep_gumbel():
+    # (the second independent review's random sweep) mpmath at 30 digits
+    # on the time scale, with breakpoints every s/10 around the drop.
+    model = ParametricCompetingRisks.from_fitted(
+        {
+            "c0": sp.Gumbel.from_params(
+                [-0.009512572255518357, 0.007711420694040698]
+            ),
+            "c1": sp.Gumbel.from_params(
+                [-12.711737076472831, 17.26673473945323]
+            ),
+            "c2": sp.Weibull.from_params(
+                [0.010321331763566328, 0.4324165022671202],
+                gamma=0.0014121570885015488,
+                lfp_p=0.7160068629064897,
+            ),
+        }
+    )
+    t = np.array([-0.07197, -0.03, -0.01, 0.0])
+    want = [
+        0.87498192182375783,
+        0.87560499447755216,
+        0.87582546899602201,
+        0.87585273256956988,
+    ]
+    np.testing.assert_allclose(model.cif(t, "c1"), want, rtol=RTOL, atol=0)
+    one = [model.cif(v, "c1") for v in t]
+    np.testing.assert_allclose(one, want, rtol=RTOL, atol=0)
+
+
+def test_a_zero_inflated_cause_where_the_other_has_nearly_ended():
+    # The other cause's survival at 0 is about 3e-68, so the integrand is
+    # far below 1 everywhere, and the cause's continuous part sits in a
+    # sliver just above f0. The reference: the atom f0 S_o(0) in closed
+    # form plus mpmath of the continuous part (30 digits), as the review
+    # computed it.
+    model = ParametricCompetingRisks.from_fitted(
+        {
+            "k": sp.LogLogistic.from_params(
+                [0.04765741345218727, 3.22585715649118],
+                f0=0.19294529676080305,
+            ),
+            "o": sp.Gumbel.from_params(
+                [-0.03832923427513075, 0.007595262828055526]
+            ),
+        }
+    )
+    want = 5.8182306281497406e-69
+    for t in (1e-2, 1.0):
+        assert model.cif(t, "k") == pytest.approx(want, rel=RTOL)
+    np.testing.assert_allclose(
+        model.cif(np.array([1e-2, 1.0]), "k"), want, rtol=RTOL, atol=0
+    )
 
 
 @pytest.mark.parametrize("name", ["issue", "bounded", "cure one half"])

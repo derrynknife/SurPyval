@@ -38,6 +38,14 @@ from scipy.special import ndtri
 from surpyval.utils.linalg import bound_signs, warn_wald_undefined
 from surpyval.utils.warnings import caller_stacklevel
 
+# Where the integrand of the incidence is split: the levels it crosses,
+# from the highest (the first crossed) down; 0.5 gives p_h.
+_LEVELS = (
+    tuple(1.0 - 10.0**-k for k in (9, 6, 3))
+    + (0.5,)
+    + tuple(10.0**-k for k in (3, 6, 9))
+)
+
 
 def incidence_on_probability_scale(
     upper: npt.NDArray,
@@ -134,20 +142,40 @@ def incidence_on_probability_scale(
     # decade has its own share of the range. Its top is F_k(t), brought
     # down to the first probability at which g is exactly 0 where it is 0
     # at F_k(t) (the part cut off is exactly 0). Its bottom is 36 below
-    # log p_h, with g(p_h) >= 1/2: the integral is then at least p_h / 2,
-    # and the part below, between e^v_lo g(e^v_lo) and e^v_lo (g does not
-    # increase), is taken as their mean, within e^v_lo / 2 < 1.2e-16 p_h
-    # of it: below 5e-16 relative.
+    # log p_h, with g(p_h) >= G / 2, G = g(0+) the supremum of g: the
+    # integral is then at least p_h G / 2, and the part below, between
+    # e^v_lo g(e^v_lo) and e^v_lo G (g does not increase), is taken as
+    # their mean, within e^v_lo G / 2 < 1.2e-16 p_h G of it: below 5e-16
+    # relative.
     top = _last_mass(survivals, upper)
-    half = _half_mass(survivals, top)
+    # The range is split where g crosses each of _LEVELS times g(0+):
+    # 1 - 10^-k and 10^-k for k = 3, 6, 9, and 1/2 (found by bisection,
+    # each to 1e-6 in log p). A steep drop of another cause, wherever it falls,
+    # then runs from one end of a piece to the other, where the
+    # integrator's error estimate sees it, not inside an interval in a
+    # gap between its nodes. Each point's piece s is mapped onto u in
+    # [s, s + 1], so that the splits are the same for every point
+    # (Piessens et al. 1983, QUADPACK, the breakpoints of qagp).
+    # The levels are of g's supremum, g(0+) (1 unless another cause has
+    # a mass at the start, or has all but ended before the cause's own
+    # mass begins).
+    smallest = np.finfo(float).smallest_subnormal
+    peak = survivals(np.full(top.shape, smallest))
+    levels = {}
+    floor_log = np.full(top.shape, np.log(smallest))
+    for level in _LEVELS:
+        levels[level] = _crossing(survivals, top, level * peak, floor_log)
+        # g falls, so the next (lower) level is crossed at or above this
+        floor_log = np.log(levels[level])
+    half = levels[0.5]
     lo = np.log(half) - 36.0
     hi = np.log(top)
-    # The range is split at log p_h and at the given kinks (an adaptive
-    # rule's error estimate can miss a kink inside an interval), each
-    # point's piece s mapped onto u in [s, s + 1], so that the splits are
-    # the same for every point (Piessens et al. 1983, QUADPACK, the
-    # breakpoints of qagp).
-    cuts = [np.log(half)]
+    # and at top 2^-k, k = 1, ..., 6: each of the top six octaves has a
+    # unit of the range to itself, at least the share a range linear in p
+    # gives it, which log p alone would spread over 36 and more; below
+    # top / 64, log p gives each part more than a linear range would.
+    cuts = [np.log(p) for p in levels.values()]
+    cuts += [hi - k * np.log(2.0) for k in range(1, 7)]
     if kinks is not None:
         given = np.atleast_2d(np.asarray(kinks, dtype=float))
         with np.errstate(all="ignore"):
@@ -160,6 +188,9 @@ def incidence_on_probability_scale(
         axis=0,
     )
     knots = np.vstack([lo, np.sort(inner, axis=0), hi])
+    # (a piece empty at every point is dropped: it adds nothing but cost)
+    keep = np.r_[True, np.any(np.diff(knots, axis=0) > 0, axis=1)]
+    knots = knots[keep]
     widths = np.diff(knots, axis=0)
     pieces = widths.shape[0]
 
@@ -170,11 +201,11 @@ def incidence_on_probability_scale(
         return survivals(p) * p * widths[s]
 
     # Each point's integrand is divided by a rough value of its own
-    # integral (Gauss-Legendre, 16 nodes a piece; at least the largest
+    # integral (Gauss-Legendre, 4 nodes a piece; at least the largest
     # g(p) p seen, which is no more than the integral, since
     # int_0^p g >= g(p) p), so that the integrator's one relative
     # tolerance, on the largest of them, is that tolerance on each point.
-    nodes, weights = np.polynomial.legendre.leggauss(16)
+    nodes, weights = np.polynomial.legendre.leggauss(4)
     rough = np.zeros_like(upper)
     least = np.zeros_like(upper)
     for s in range(pieces):
@@ -197,37 +228,39 @@ def incidence_on_probability_scale(
         points=list(range(1, pieces)),
     )
     floor = np.exp(lo)
-    below = floor * (1.0 + survivals(floor)) / 2
+    below = floor * (peak + survivals(floor)) / 2
     return scale * np.asarray(value, dtype=float) + below
 
 
-def _half_mass(
-    survivals: Callable[[npt.NDArray], npt.NDArray], top: npt.NDArray
+def _crossing(
+    survivals: Callable[[npt.NDArray], npt.NDArray],
+    top: npt.NDArray,
+    level: npt.NDArray,
+    floor_log: npt.NDArray,
 ) -> npt.NDArray:
-    """``top`` where ``survivals`` (non-increasing) is at least 1/2
-    there; elsewhere a probability ``p`` in ``(0, top)`` with
-    ``survivals(p) >= 1/2`` and ``survivals(2 p) < 1/2`` (or the smallest
-    positive double, where it is below 1/2 even there). Bisection on
-    ``log p`` to a factor of 2: any such point splits the integral
-    exactly; it only has to leave ``survivals`` within [1/2, 1] below
-    it."""
-    below = survivals(top) < 0.5
+    """``top`` where ``survivals`` (non-increasing) is at least ``level``
+    (one per point) there; elsewhere a probability ``p`` in ``(0, top)`` with
+    ``survivals(p) >= level`` and ``survivals(p (1 + 1e-6)) < level`` (or
+    ``exp(floor_log)``, where it is below ``level`` even there; the
+    caller's ``floor_log`` has ``survivals >= level`` or is the smallest
+    positive double). Bisection on ``log p`` from ``floor_log``."""
+    below = survivals(top) < level
     if not below.any():
         return top
 
-    def under_half(log_p: npt.NDArray) -> npt.NDArray:
+    def under(log_p: npt.NDArray) -> npt.NDArray:
         # (every point evaluated, each at its own probability)
         p = top.copy()
         p[below] = np.exp(log_p)
-        return survivals(p)[below] < 0.5
+        return survivals(p)[below] < level[below]
 
     hi = np.log(top[below])
-    lo = np.full(hi.shape, np.log(np.finfo(float).smallest_subnormal))
-    # Invariant: g(exp(lo)) >= 1/2 > g(exp(hi)), or lo the floor.
-    lo_under = under_half(lo)
-    while np.any((hi - lo > np.log(2.0)) & ~lo_under):
+    lo = np.minimum(floor_log[below], hi)
+    # Invariant: g(exp(lo)) >= level > g(exp(hi)), or lo the floor.
+    lo_under = under(lo)
+    while np.any((hi - lo > 1e-6) & ~lo_under):
         mid = (hi + lo) / 2
-        at_mid = under_half(mid)
+        at_mid = under(mid)
         hi = np.where(at_mid & ~lo_under, mid, hi)
         lo = np.where(at_mid | lo_under, lo, mid)
     out = top.copy()
