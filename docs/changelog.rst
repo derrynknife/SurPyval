@@ -705,6 +705,12 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A likelihood-ratio bound could stop short where a profile's search for
+  the other parameters met a point where the likelihood is 0 and stopped
+  where it was: an ``ARI``'s 95% lower bound on ``alpha`` with ``rho``
+  at 1 was 0.973, where the profile's first crossing is 0.635. The
+  search now goes on from there without derivatives (#1697).
+
 - Three bound refusals now say what the user called and why (#1657). A
   parametric regression's refusal names its fitter (``WeibullPH.param_cb
   has no exact bound``), not ``ParametricRegressionModel``, also after

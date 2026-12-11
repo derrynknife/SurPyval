@@ -677,8 +677,13 @@ class LikelihoodRatioSearches:
             scale = np.ones(len(free))
         z_bounds = _scaled_bounds(bounds, np.zeros(len(free)), scale)
 
+        # Whether the search has met a point where the likelihood is 0
+        met_zero = [False]
+
         def obj_z(z: npt.NDArray) -> float:
-            return obj(scale * z)
+            v = obj(scale * z)
+            met_zero[0] = met_zero[0] or v == np.inf
+            return v
 
         # The model's exact gradient where it gives one (one pass in place
         # of 2p + 1 likelihoods), else three-point differences.
@@ -744,6 +749,7 @@ class LikelihoodRatioSearches:
                         options={"ftol": 1e-13, "maxiter": 1000},
                     )
                 else:
+                    met_zero[0] = False
                     res = minimize(
                         obj_z,
                         start_z(x0),
@@ -752,6 +758,27 @@ class LikelihoodRatioSearches:
                         bounds=z_bounds,
                         options={"ftol": 1e-13, "gtol": 1e-9, "maxiter": 1000},
                     )
+                    if met_zero[0] and np.isfinite(res.fun):
+                        # Its line search met a point where the likelihood
+                        # is 0, which a gradient search cannot step past
+                        # (it stops where it was): the derivative-free
+                        # search, which only rejects such points, goes on
+                        # from there (an ARI's ``beta`` with ``rho`` held
+                        # at 1, whose first step fell where the likelihood
+                        # is 0, read 3.84 for 0.78, #1697).
+                        more = minimize(
+                            obj_z,
+                            res.x,
+                            method="Nelder-Mead",
+                            bounds=z_bounds,
+                            options={
+                                "xatol": 1e-10,
+                                "fatol": 1e-12,
+                                "maxiter": 4000,
+                            },
+                        )
+                        if more.fun < res.fun:
+                            res = more
                 zero = zero or res.fun == np.inf
                 if np.isfinite(res.fun) and res.fun < best:
                     best, best_u = float(res.fun), scale * res.x
