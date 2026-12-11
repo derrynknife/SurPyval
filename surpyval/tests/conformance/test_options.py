@@ -397,6 +397,9 @@ def _call(case, spec, model, side, alpha, fname, event, k):
             rows.append((out["lower"], out["upper"]))
         elif "Z" in spec.kwargs:  # param_cb at one covariate row a call
             rows.append(np.asarray(out, float)[0])
+        elif side != "two-sided" and np.size(out) == 1:
+            # (one side of a param_cb that keeps its array shape, [value])
+            rows.append(np.ravel(np.asarray(out, float))[0])
         else:
             rows.append(out)
     return np.asarray(rows, float)
