@@ -250,7 +250,10 @@ def test_no_event_is_the_one_value_tau():
 
 def test_refusals_name_the_bound_called_and_a_fit_that_takes_it():
     na = sp.NelsonAalen.fit(AML_T, c=1 - np.array(AML_S))
-    with pytest.raises(ValueError, match=r"KaplanMeier.fit\(...\).rmst\("):
+    with pytest.raises(
+        ValueError,
+        match=r"fit a KaplanMeier to the same data and use its rmst\(",
+    ):
         na.rmst(tau=20, method="lr")
     turnbull = sp.Turnbull.fit(
         [1, 2, 3, 4, 5, 6, 7, 8], c=[-1, 1, -1, 1, -1, -1, 1, -1]

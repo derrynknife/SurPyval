@@ -79,6 +79,7 @@ from .._fit_skeleton import (
     require_finite_fit,
     say_verdict,
     uniform_draws,
+    verdict_limits,
 )
 from .._likelihood import regression_neg_ll
 from .._robust import note_source_rows
@@ -732,6 +733,29 @@ class DistributionalFitter(
             verdict, dict(zip(self.parameter_names, model.params))
         )
         model.maximum = verdict.maximum
+        # What ran off, at its limit, for a bootstrap (#1684)
+        # A covariate coefficient's linear predictor acts on its own
+        # parameter: that baseline parameter is the one the origin moves
+        base = list(self.parameter_names)
+        k_dist = len(base)
+        all_names = list(model.parameter_names)
+
+        def acted_on(named: list) -> set:
+            return {
+                k
+                for k, name in enumerate(base)
+                for i in named
+                if str(all_names[i]).startswith(f"{name}_")
+            }
+
+        model._runaway = verdict_limits(
+            verdict,
+            model.params,
+            {name: k for k, name in enumerate(base)},
+            all_names,
+            is_coefficient=lambda i: i >= k_dist,
+            moved=acted_on,
+        )
 
         if not verdict.no_maximum and verdict.derivatives is not None:
             H_p = natural_information(

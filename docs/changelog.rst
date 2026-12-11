@@ -5,6 +5,12 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``CoxFrailty`` (every family) and ``CoxMixedEffects`` ``param_cb`` take
+  ``method="lr"`` on a coefficient: its profile likelihood, the model's
+  own fit with the coefficient held as an offset (the variances, the
+  other coefficients and the frailties refitted at each value), through
+  the one profile search. It matches R's ``coxph(... + frailty())`` and
+  ``coxme`` fitted with ``offset()`` (#1726).
 - ``cb(method='bootstrap')`` of the Kaplan-Meier, Nelson-Aalen,
   Fleming-Harrington and Turnbull estimates: the case bootstrap's
   percentile interval (Efron 1981; Efron and Tibshirani 1993, ch. 13),
@@ -56,6 +62,18 @@ v0.33 (unreleased)
   time-varying covariates by its start-stop rows; a cause-specific model
   every type refitted to the same resamples). One system refuses the
   bootstrap.
+- Likelihood-ratio and bootstrap bounds on the recurrence models with a
+  frailty (#1634, part 4). A shared-frailty fit's (``frailty=``)
+  ``cif_cb``, ``iif_cb`` and ``mcf_cb``, and ``JointFrailty``'s and its
+  ``sf_cb``, take ``method="lr"`` (the function's extreme over the
+  likelihood-ratio region, one search per time), and these and
+  ``param_cb`` take ``"bootstrap"`` and ``"bca"`` (the clusters, or the
+  joint model's units, resampled, each copy with a frailty of its own,
+  and the model refitted; ``n_boot``, ``random_state``). The
+  likelihood-ratio region now holds ``theta`` on ``[0, inf)`` where it is
+  estimated at 0, so ``param_cb("theta", method="lr")`` is ``[0, upper]``
+  there (it was ``nan``), and the joint model's ``alpha``, undetermined
+  there, the whole line.
 - ``CoxPH.cb`` (the curve at ``Z``), ``CoxAalen.cb`` and ``param_cb``,
   ``AalenAdditive.cb``, ``LandmarkCox.cb``, the recurrent Cox models'
   ``cif_cb`` and ``CauseSpecificAndersenGill``'s ``cif_cb`` and
@@ -657,6 +675,29 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- A parametric distribution's or regression's bootstrap ``param_cb``
+  reads a refit whose likelihood has no finite maximum by what ran off,
+  as its fit's own run-off test names it. Separation, a run-off of the
+  linear predictor (covariate coefficients, and the baseline parameter
+  they act on where the covariate's origin lies outside the group that
+  keeps its failures): each coefficient enters at the infinity on the
+  side of its sign, as the Cox bootstraps' do since #1683 (Albert and
+  Anderson 1984; Heinze and Schemper 2001), the baseline parameter the
+  origin moves has no value alone, and the others keep their refit
+  values. **The bounds change**: a ``WeibullPH`` coefficient whose group
+  lost its failures in a resample has an open end, where it had the
+  search's stop value, the same whatever the covariate's units or
+  origin; a mixture cure's incidence coefficient on logistic separation
+  likewise. Any other run-off (a distribution's shape or scale, an
+  offset, a covariate-free shape, a life model's parameters): no source
+  defines its limit, and the refit has no value of any parameter: it is
+  left out of each parameter's bound, counted in the one warning (which
+  says to use ``method='lr'``, or ``method='wald'`` for a weighted fit,
+  or to fix the parameter), and past half the refits a bound is refused.
+  A Beta4 end on an observation and an offset run onto the first failure
+  are not run-offs. The functions (``cb`` and the rest) stay of each
+  refit as returned, and the public ``bootstrap()`` keeps each refit's
+  own estimates (#1684).
 - A renewal model's ``param_cb(method="wald")`` on a restoration
   parameter fitted on the edge of its range (a ``q`` of 0, a ``rho`` of
   0 or 1) is ``nan`` with a warning naming ``method="lr"``. It used to
@@ -983,14 +1024,40 @@ v0.33 (unreleased)
   its variance grows (``FrailtyModel`` and the shared-frailty processes);
   the Littlewood-Verrall model's exponential gaps on ``beta0``'s and
   ``beta1``'s other sides too, whose 99.99999999% lower bound on
-  ``beta1`` is now ``-inf`` where it was ``nan``. The GeneralizedF's limit is decided after the walk too. Sides that read
-  noise far along the valley to a limit as a crossing are the edge
-  (#1690).
+  ``beta1`` is now ``-inf`` where it was ``nan``. The GeneralizedF's
+  limit is decided after the walk too. Sides that read noise far along
+  the valley to a limit as a crossing are the edge (#1690).
 - A likelihood-ratio side whose profile rises above the fitted maximum
   (an offset model's, running to the first failure, where the likelihood
   is unbounded) is the edge of the parameter's space, with a warning that
   says so and names ``fixed={'gamma': value}``; it was ``nan``, or noise
   read as a crossing (#1690).
+- ``ParametricPanelMultiState`` and its regression report a hazard that
+  runs to 0 as ``maximum == "no finite maximum"``, with a warning that
+  names the transition. Before, such a fit was labelled ``"verified"`` or
+  ``"unverified"``, depending on where the search stopped. The fit
+  checks each transition with its hazard at 0 (the model without it, the
+  others at the fit). Where the likelihood there is at least the fit's,
+  the maximum over hazards ``>= 0`` is on that edge (the first-order
+  condition at a boundary, Self and Liang 1987). The transition's
+  variances are then ``nan``, and the others' are conditional on it, as
+  under right truncation. A well-posed fit is unchanged, bit for bit. A
+  panel bootstrap refit so flagged enters the bound at that limit, the
+  model without the transition, and is counted as having no finite
+  maximum (#1710).
+- A multi-state model's Wald ``cb`` on an occupation probability is
+  ``nan`` where its delta-method variance is undefined, as its warning
+  says. It was the estimate at both ends (#1710).
+- The refusal of ``method='lr'`` on a Nelson-Aalen or Fleming-Harrington
+  ``mean_cb`` or ``rmst`` says to fit a ``KaplanMeier`` to the same data
+  and use its ``method='lr'``, in words a reader (and the conformance
+  suite, which follows a call it names on the model itself) does not take
+  for the model's own ``fit(...)``.
+
+
+- The shared-frailty coverage study declares
+  ``surpyval/recurrent/shared_frailty.py`` in its ``MODULES``, so the
+  release run re-runs it when that file alone changes (#1754).
 - A renewal model's likelihood (``GeneralizedRenewal``, ``ARA``) is nan
   where a virtual age passes the largest double (a Kijima-II ``q`` of
   ``exp(150)`` does in five failures), as its gradient already was. It

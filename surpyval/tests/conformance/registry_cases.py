@@ -6151,8 +6151,9 @@ _MULTISTATE_BOOTSTRAP = Bound(
 def _cox_frailty_bounds(cls):
     """The bounds of a Cox frailty or mixed-effects model."""
     # (CoxMixedEffectsModel's variance_cb, a table, is not swept: see
-    # test_options.NOT_SWEPT.) The cluster bootstrap (#1633); a Cox
-    # frailty model's likelihood-ratio bound is on theta alone.
+    # test_options.NOT_SWEPT.) The cluster bootstrap (#1633); the
+    # coefficients' profile likelihood, the fit with one held as an offset
+    # (#1726).
     out = [
         _PARAM_CB,
         Bound(
@@ -6162,6 +6163,16 @@ def _cox_frailty_bounds(cls):
             label="param_cb[bootstrap]",
             wald=False,
             nan_ok=True,
+            slow=True,
+        ),
+        Bound(
+            "param_cb",
+            kind="param",
+            kwargs={"method": "lr"},
+            label="param_cb[lr]",
+            wald=False,
+            nan_ok=True,
+            rtol=1e-3,
             slow=True,
         ),
     ]
@@ -6483,6 +6494,14 @@ def _bounds(case):
             Bound("cif_cb", point="cif"),
             Bound("iif_cb", point="iif"),
             Bound("mcf_cb", point="mcf"),
+            # The likelihood ratio (#1634)
+            Bound(
+                "cif_cb",
+                point="cif",
+                label="cif_cb[lr]",
+                rtol=1e-6,
+                **_LR_ONLY,
+            ),
             _PARAM_CB,
             Bound(
                 "param_cb",
@@ -6500,6 +6519,15 @@ def _bounds(case):
             Bound("iif_cb", point="iif"),
             Bound("mcf_cb", point="mcf"),
             Bound("sf_cb", point="sf"),
+            # The likelihood ratio (#1634)
+            Bound(
+                "sf_cb",
+                point="sf",
+                label="sf_cb[lr]",
+                rtol=1e-6,
+                slow=True,
+                **_LR_ONLY,
+            ),
             _PARAM_CB,
             Bound(
                 "param_cb",
