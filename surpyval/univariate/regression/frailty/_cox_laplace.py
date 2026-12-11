@@ -102,7 +102,7 @@ def _em_class() -> Any:
             event = self.c == 0
             with np.errstate(divide="ignore"):
                 jumps = float(np.sum(d[d > 0] * np.log(h0[d > 0])))
-            linear = float(np.sum((self.w * (self.Z @ beta))[event]))
+            linear = float(np.sum((self.w * self._lin(beta))[event]))
             groups = laplace_log_integral(self.family, self.D, A, theta)
             return jumps + linear + float(np.sum(groups))
 
@@ -179,7 +179,7 @@ def _information(
     K = t.size
     kidx = np.searchsorted(t, x, side="right") - 1
     ok = kidx >= 0
-    risk = w * np.exp(Z @ beta)
+    risk = w * np.exp(em._lin(beta))
     H0x = np.where(ok, np.cumsum(h)[np.maximum(kidx, 0)], 0.0)
     A = np.bincount(inv, weights=risk * H0x, minlength=G)
     psi_a, psi_aa, psi_at, psi_tt = _psi_derivatives(family, em.D, A, theta)
