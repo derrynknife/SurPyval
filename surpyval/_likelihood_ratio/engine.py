@@ -1169,8 +1169,10 @@ class LikelihoodRatioSearches:
         (``d_edge``, ``_lr_edge_limit``), that is the deviance there: the
         likelihood evaluated at the end of the coordinate has lost its
         digits (an offset LogNormal's offset at -2.6e12 read round-off as
-        a crossing on the way to the Normal). Returns the side, as the
-        parameter, and whether it is settled."""
+        a crossing on the way to the Normal). A last point ``w`` at the end
+        itself is the edge, settled: there is no distance left to solve a
+        crossing in. Returns the side, as the parameter, and whether it is
+        settled."""
         edge = float(coord.edge(direction))
 
         def at(v: float) -> float:
@@ -1184,8 +1186,9 @@ class LikelihoodRatioSearches:
         if not (d_end >= crit and (infinite_above or np.isfinite(d_end))):
             return edge, bool(d_end < crit or not infinite_above)
         if w == w_end:
-            # The walk solved the end itself below crit; a search can only
-            # overstate a profile deviance, so the lower reading stands.
+            # The walk reached the end itself below crit: the bound is the
+            # edge (a crossing, if a known limit there, ``d_edge``, is above
+            # crit, lies within the end's last double).
             return edge, True
 
         def out(t: float) -> float:
