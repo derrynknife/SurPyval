@@ -1543,7 +1543,14 @@ class ParametricCompetingRisks(
                 return float(np.ravel(of(m).Hf(t[j : j + 1]))[0])
 
         return _bounds.lr_curve(
-            self, region, on, est, ceiling, value_at, alpha_ci, bound
+            self.with_params,
+            region,
+            on,
+            est,
+            ceiling,
+            value_at,
+            alpha_ci,
+            bound,
         )
 
     def _cb_bootstrap(
@@ -1824,7 +1831,9 @@ class ParametricCompetingRisks(
                 return float(np.log(v) - np.log(tau - v))
 
             lo, hi = tau * expit(
-                _bounds.profile(self, region, psi, alpha_ci, "two-sided")
+                _bounds.profile(
+                    self.with_params, region, psi, alpha_ci, "two-sided"
+                )
             )
         else:
             from surpyval._bootstrap import percentile_interval

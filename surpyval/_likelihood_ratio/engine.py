@@ -1051,9 +1051,12 @@ class LikelihoodRatioSearches:
         # The fit's own deviance: 0, but where the fit is not the maximum
         # the deviance there from the supremum (``_lr_reference_nll``)
         d_hat = self._lr_reference_deviance()
-        if d_hat >= crit:
-            # The fit is outside the region: the walk out from it finds no
-            # piece of the region around it (``_param_cb_lr`` warns)
+        if d_hat > crit:
+            # The fit is outside the region, ``{D <= crit}``: the walk out
+            # from it finds no piece of the region around it
+            # (``_param_cb_lr`` warns). At ``crit`` 0 (a one-sided level of
+            # one half) the fit at the maximum is the region, and the walk
+            # returns it (#1698).
             self.__dict__.setdefault("_lr_outside", set()).add(key)
             cache[key] = np.nan
             self.__dict__.setdefault("_lr_points", {})[key] = []
