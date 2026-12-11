@@ -170,6 +170,24 @@ def _at_edges(refit: Any, rows: dict) -> tuple:
     return tuple(out)
 
 
+def _at_limits(refit: Any, point: tuple) -> tuple:
+    """``point``, ``refit``'s :func:`_point`, with each parameter its fit
+    found running off (Newton's test along its profile, the one that
+    makes its ``maximum`` "no finite maximum"; ``refit._runaway``) as
+    ``nan``: where its fit found any parameter running off, every one
+    (a distribution's parameter is not a covariate coefficient, and no
+    source defines the limit of a run-off along it), so that refit has no
+    value of any, rather than the point its search stopped at, which
+    depends on the search's tolerance (#1684)."""
+    limits = getattr(refit, "_runaway", None) or {}
+    if not limits:
+        return point
+    out = list(point)
+    for name, limit in limits.items():
+        out[_point_index(refit, name)] = float(limit)
+    return tuple(out)
+
+
 def _point_index(model: Any, name: str) -> int:
     """The position of the parameter ``name`` in :func:`_point`."""
     if name == "gamma":
@@ -308,7 +326,7 @@ def resampling(model: Any, public: bool = False) -> Resampling:
                 **options,
                 **kwargs,
             )
-        return _Fit(fit, _at_edges(fit, sample))
+        return _Fit(fit, _at_limits(fit, _at_edges(fit, sample)))
 
     return Resampling(rows["n"], refit)
 
@@ -400,7 +418,45 @@ def _offset_warning(model: Any, fits: Refits) -> str | None:
     )
 
 
-def _warn(model: Any, fits: Refits, public: bool = False) -> None:
+def _instead(weighted: bool) -> str:
+    """What to use for a parameter the bootstrap has too few values of:
+    the likelihood-ratio bound, which a weighted fit refuses (it is not
+    valid under weights), so the robust Wald bound there."""
+    first = "method='wald'" if weighted else "method='lr'"
+    return f"{first}, or fix the parameter (fixed=) where the model allows"
+
+
+def missing_note(name: str, missing: int, weighted: bool = False) -> str:
+    """The part of the refits' one warning about the refits that have no
+    value of the parameter ``name``: their run-off has no limit defined
+    for it (#1684)."""
+    return (
+        f". In {missing} of the refits the run-off has no limit defined "
+        f"for {name}, so they have no value of {name} and are left out of "
+        f"its bound: for {name}, use {_instead(weighted)}"
+    )
+
+
+def refuse_missing(
+    name: str, missing: int, kept: int, weighted: bool = False
+) -> None:
+    """Refuse a bootstrap bound on the parameter ``name`` when more than
+    half of the ``kept`` refits have no value of it (``missing``): the
+    interval of the rest would be conditional on the resample having
+    one."""
+    if 2 * missing > kept:
+        raise ValueError(
+            f"The bootstrap bound on {name} is refused: in {missing} of the "
+            f"{kept} kept refits the run-off has no limit defined for "
+            f"{name}, so they have no value of it, and the interval of the "
+            "others would be conditional on a resample having one. Use "
+            f"{_instead(weighted)}."
+        )
+
+
+def _warn(
+    model: Any, fits: Refits, public: bool = False, note: str = ""
+) -> None:
     """One warning about the refits: that the model itself has no finite
     maximum, so its refits gather about a meaningless estimate, or what
     happened to them (:meth:`Refits.warn`); and, for a Uniform or a fit
@@ -423,7 +479,7 @@ def _warn(model: Any, fits: Refits, public: bool = False) -> None:
                 "the uncertainty of the fit."
                 if public
                 else "bounds are about a meaningless estimate. They are not "
-                "a confidence bound."
+                "a confidence bound" + note + "."
             ),
             UserWarning,
             stacklevel=caller_stacklevel(),
@@ -436,7 +492,8 @@ def _warn(model: Any, fits: Refits, public: bool = False) -> None:
             if public
             else "treat the bounds as rough, and compare them with "
             "method='lr', which needs no refits"
-        ),
+        )
+        + note,
     )
 
 
@@ -655,10 +712,20 @@ def param_cb_bootstrap(
         value = _point(model)[idx]
         return np.array([value, value] if bound == "two-sided" else [value])
     fits = refits(model, n_boot, random_state)
-    _warn(model, fits)
-    est = np.array([_at_edges(model, _rows(model))[idx]])
     draws = fits.values.reshape(len(fits.fits), len(_point(model)))
     draws = draws[:, idx][:, None]
+    # A refit with no value of this parameter (its fit ran off, #1684):
+    # left out of its bound alone, counted, and refused past half
+    missing = int(np.sum(np.isnan(draws[:, 0])))
+    weighted = bool(getattr(model, "weighted", False))
+    refuse_missing(name, missing, draws.shape[0], weighted)
+    _warn(
+        model,
+        fits,
+        note=missing_note(name, missing, weighted) if missing else "",
+    )
+    draws = draws[~np.isnan(draws[:, 0])]
+    est = np.array([_at_edges(model, _rows(model))[idx]])
     if kind == "bootstrap":
         cb = percentile_interval(draws, alpha_ci, bound, est)
     else:
@@ -705,8 +772,9 @@ class ParametricBootstrap:
         parameters), which the fit refuses; the bounds leave them out
         too, and say how many.
     no_maximum : int
-        The kept refits whose likelihood had no finite maximum (kept at
-        the estimate they reached, as the bounds keep them).
+        The kept refits whose likelihood had no finite maximum (kept with
+        their own estimates here; ``param_cb`` reads the parameters
+        their fits found running off as missing, #1684).
     unverified : int
         The kept refits whose search did not reach a verified maximum.
 

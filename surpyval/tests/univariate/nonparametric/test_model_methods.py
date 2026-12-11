@@ -156,7 +156,7 @@ def test_bootstrap_cb_kaplan_meier():
     c = np.array([0, 0, 1, 0, 0, 1, 0, 1, 0, 0])
     model = surpyval.KaplanMeier.fit(x, c=c)
     x_test = [10.0, 30.0]
-    cb = model.bootstrap_cb(x_test, n_boot=100, random_state=42)
+    cb = model.cb(x_test, method="bootstrap", n_boot=100, random_state=42)
     assert cb.shape == (2, 2)
     assert (cb[:, 0] <= cb[:, 1]).all()
     # Bootstrap interval should contain the point estimate
@@ -164,7 +164,7 @@ def test_bootstrap_cb_kaplan_meier():
     assert (cb[:, 0] <= sf).all()
     assert (sf <= cb[:, 1]).all()
     # Reproducible with the same seed
-    cb2 = model.bootstrap_cb(x_test, n_boot=100, random_state=42)
+    cb2 = model.cb(x_test, method="bootstrap", n_boot=100, random_state=42)
     assert np.allclose(cb, cb2)
 
 
@@ -172,7 +172,7 @@ def test_bootstrap_cb_turnbull():
     left = np.array([1, 8, 8, 7, 7, 17, 37, 46, 46, 45.0])
     right = np.array([7, 8, 10, 16, 14, np.inf, 44, np.inf, np.inf, np.inf])
     model = surpyval.Turnbull.fit(xl=left, xr=right)
-    cb = model.bootstrap_cb([10.0, 20.0], n_boot=30, random_state=7)
+    cb = model.cb([10.0, 20.0], method="bootstrap", n_boot=30, random_state=7)
     assert cb.shape == (2, 2)
     assert (cb[:, 0] <= cb[:, 1]).all()
     sf = model.sf([10.0, 20.0])
@@ -183,18 +183,22 @@ def test_bootstrap_cb_turnbull():
 def test_bootstrap_cb_one_sided():
     x = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
     model = surpyval.KaplanMeier.fit(x)
-    lower = model.bootstrap_cb([2.5], bound="lower", n_boot=50, random_state=1)
-    upper = model.bootstrap_cb([2.5], bound="upper", n_boot=50, random_state=1)
+    lower = model.cb(
+        [2.5], method="bootstrap", bound="lower", n_boot=50, random_state=1
+    )
+    upper = model.cb(
+        [2.5], method="bootstrap", bound="upper", n_boot=50, random_state=1
+    )
     assert lower.shape == (1,)
     assert (lower <= upper).all()
     with pytest.raises(ValueError):
-        model.bootstrap_cb([2.5], bound="middle")
+        model.cb([2.5], method="bootstrap", bound="middle")
 
 
 def test_bootstrap_cb_requires_data():
     model = surpyval.KaplanMeier.from_xrd([1, 2, 3], [10, 8, 6], [2, 1, 1])
     with pytest.raises(ValueError, match="data"):
-        model.bootstrap_cb([2.0])
+        model.cb([2.0], method="bootstrap")
 
 
 def test_plot_with_bounds_and_censors():
@@ -312,7 +316,7 @@ class TestBootstrapSettings:
         calls = self._record(monkeypatch)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
-            model.bootstrap_cb([6.0], n_boot=3, random_state=1)
+            model.cb([6.0], method="bootstrap", n_boot=3, random_state=1)
         assert len(calls) == 3
         for kwargs in calls:
             assert kwargs["estimator"] == "Nelson-Aalen"
@@ -329,7 +333,7 @@ class TestBootstrapSettings:
         calls = self._record(monkeypatch)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
-            restored.bootstrap_cb([6.0], n_boot=2, random_state=1)
+            restored.cb([6.0], method="bootstrap", n_boot=2, random_state=1)
         assert all(k["tol"] == 1e-8 and k["max_iter"] == 50 for k in calls)
 
 
@@ -373,13 +377,13 @@ def test_qf_tiny_p_does_not_match_a_zero_cdf():
 @pytest.mark.parametrize("n_boot", [0, -3, 2.5])
 def test_bootstrap_cb_rejects_bad_n_boot(n_boot):
     with pytest.raises(ValueError, match="'n_boot'"):
-        small_kaplan_meier().bootstrap_cb(2, n_boot=n_boot)
+        small_kaplan_meier().cb(2, method="bootstrap", n_boot=n_boot)
 
 
 def test_bootstrap_cb_error_names_with_data():
     restored = sp.from_dict(small_kaplan_meier().to_dict())
     with pytest.raises(ValueError, match="with_data=True"):
-        restored.bootstrap_cb(2, n_boot=5)
+        restored.cb(2, method="bootstrap", n_boot=5)
 
 
 def test_restored_turnbull_model_plots():

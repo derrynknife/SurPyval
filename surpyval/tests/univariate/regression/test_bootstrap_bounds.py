@@ -401,9 +401,9 @@ def test_617_refuses_what_it_cannot_resample(ph):
 
 def test_617_refits_without_a_maximum_are_kept_counted_and_warned():
     # Few failures in the Z = 1 group: many resamples have none there, so
-    # the coefficient runs off (no finite maximum). Those refits are kept
-    # at the estimate they reached, at their end of the bounds, and
-    # counted in one warning.
+    # the coefficient runs off (no finite maximum). Those refits are kept,
+    # the coefficient at its sign's infinity (#1684), at their end of the
+    # bounds, and counted in one warning.
     rng = np.random.default_rng(2)
     Z = np.repeat([0.0, 1.0], 20)
     t = 10 * rng.weibull(1.5, 40) * np.exp(-1.5 * Z)
