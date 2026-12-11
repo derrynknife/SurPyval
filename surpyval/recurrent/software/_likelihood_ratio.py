@@ -99,6 +99,8 @@ def littlewood_verrall_region(model: Any) -> LikelihoodRegion:
     region.support = lambda theta: np.array(
         data.ends(float(theta[1]), float(theta[2]))
     )
+    # The likelihood at 50 digits, for the check of a far root
+    region.mp_neg_ll = lambda theta: -data.mp_log_likelihood(*theta)
     ll, first, last = data.limit_fit()
     m0, m1 = data.betas(first, last)
     nlls = {(0, 1.0): -ll}

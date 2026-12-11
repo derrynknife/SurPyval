@@ -31,6 +31,9 @@ dependencies = [
     "joblib",
     # The units= label (#845), imported only when a unit is given
     "pint>=0.24",
+    # The likelihood-ratio searches' check of a far root at 50 digits
+    # (#1690), imported only there (``_likelihood_ratio.precision``)
+    "mpmath>=1.3",
 ]
 
 [project.optional-dependencies]

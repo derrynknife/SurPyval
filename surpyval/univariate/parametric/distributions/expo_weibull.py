@@ -1006,6 +1006,43 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
     ) -> Boxable:
         return _log_sf(x, alpha, beta, mu)
 
+    # The functions at 50 digits for the check of a far likelihood-ratio
+    # root (``_likelihood_ratio.precision``), with z = (x / alpha)**beta
+    # and log q = log(1 - e^-z) kept as logs: on the valley to the
+    # Frechet law alpha is near exp(-1 / beta), e^-1107 at beta = 0.0052,
+    # and mu near exp(1.6 / beta), and q**mu is 1 - e^-z to the e^320.
+    @staticmethod
+    def _mp_log_parts(x: Any, alpha: Any, beta: Any) -> tuple:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        log_z = beta * (mpmath.log(x) - mpmath.log(alpha))
+        z = mpmath.exp(log_z)
+        return log_z, z, mpmath.log1p(-mpmath.exp(-z))
+
+    @classmethod
+    def _mp_log_df(cls, x: Any, alpha: Any, beta: Any, mu: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        log_z, z, log_q = cls._mp_log_parts(x, alpha, beta)
+        return (
+            mpmath.log(mu)
+            + mpmath.log(beta)
+            - mpmath.log(x)
+            + log_z
+            - z
+            + (mu - 1) * log_q
+        )
+
+    @classmethod
+    def _mp_log_ff(cls, x: Any, alpha: Any, beta: Any, mu: Any) -> Any:
+        return mu * cls._mp_log_parts(x, alpha, beta)[2]
+
+    @classmethod
+    def _mp_log_sf(cls, x: Any, alpha: Any, beta: Any, mu: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        return mpmath.log(-mpmath.expm1(cls._mp_log_ff(x, alpha, beta, mu)))
+
     def moment(
         self, m: int, alpha: Boxable, beta: Boxable, mu: Boxable
     ) -> Boxable:

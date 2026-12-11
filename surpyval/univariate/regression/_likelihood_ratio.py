@@ -84,6 +84,12 @@ class RegionProblem(LikelihoodProblem):
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         return float(self.region.neg_ll(theta))
 
+    def mp_neg_ll(self) -> Callable[[list], Any] | None:
+        """The region's likelihood at 50 digits, where its model gives one
+        (``LikelihoodRegion.mp_neg_ll``, a function of every parameter as
+        mpmath numbers), for the check of a far root."""
+        return getattr(self.region, "mp_neg_ll", None)
+
     def gives_gradient(self) -> bool:
         """Whether ``neg_ll_gradient`` gives the gradient."""
         return self.region.neg_ll_grad is not None
@@ -153,6 +159,9 @@ class LikelihoodRegion(LikelihoodRatioSearches):
     # search scales (``dist._lr_limit_nlls``, ``_lr_search_sd``,
     # ``_lr_profile_starts``) and find none.
     dist: Any = None
+    # The likelihood at 50 digits, a function of every parameter as
+    # mpmath numbers, where the model gives one (``RegionProblem``)
+    mp_neg_ll: Callable[[list], Any] | None = None
 
     def __init__(
         self,

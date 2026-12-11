@@ -2239,6 +2239,13 @@ class LikelihoodProblem:
         ``None``."""
         return getattr(self.family, "_lr_search_sd", None)
 
+    def mp_neg_ll(self) -> Callable[[list], Any] | None:
+        """The negative log-likelihood at 50 digits, a function of every
+        parameter as mpmath numbers, for the check of a far root
+        (``precision.check_root``), or ``None`` for none (a far root is
+        then kept as the doubles find it)."""
+        return None
+
     def gives_gradient(self) -> bool:
         """Whether ``neg_ll_gradient`` gives the exact gradient."""
         return False

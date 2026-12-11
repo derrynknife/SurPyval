@@ -947,6 +947,16 @@ class LikelihoodRatioSearches:
             )
             return
         opened = self.__dict__.get("_lr_open", {}).get(key)
+        # A crossing the doubles found and the check at 50 digits did not
+        # (``_lr_check_root``)
+        rejected = ""
+        if key in self.__dict__.get("_lr_rejected", {}):
+            at, d50 = self.__dict__["_lr_rejected"][key]
+            rejected = (
+                f" (The walk read a crossing at {name} = {at:.6g}, where "
+                f"at 50 digits the deviance is {d50:.6g}, not {crit:.4g}: "
+                "the doubles had lost the profile there.)"
+            )
         if opened is not None and not np.isnan(value):
             where, reached = opened
             warnings.warn(
@@ -957,7 +967,7 @@ class LikelihoodRatioSearches:
                 f"{name} = {where:.6g}), and could not be solved at the "
                 f"edge, so the edge, {value}, is returned for it. The "
                 "bound is beyond the points solved; method='wald' gives a "
-                "finite bound in its place.",
+                "finite bound in its place." + rejected,
                 RuntimeWarning,
                 stacklevel=caller_stacklevel(),
             )
@@ -1145,6 +1155,14 @@ class LikelihoodRatioSearches:
             d_hat=d_hat,
             limit=self._lr_side_limit(idx, direction, nll_hat),
         )
+        if status == "root":
+            # A far root is checked at 50 digits (``precision``): where it
+            # is not the critical value there, the doubles lost the
+            # profile, and the side is as it is short of a crossing, from
+            # the last point walked below crit (#1690)
+            status, w = self._lr_check_root(
+                idx, coord, path, float(w), crit, reached[0], key
+            )
         side = (idx, float(np.sign(direction)))
         if status == "limit" and any(
             side == fit.path or side in fit.sides
@@ -1309,6 +1327,53 @@ class LikelihoodRatioSearches:
         if not _lr_steady(above, root, 0.0, slope):
             return edge, False
         return coord.from_u(root), True
+
+    def _lr_check_root(
+        self,
+        idx: int,
+        coord: _LRCoord,
+        path: _LRPath,
+        w: float,
+        crit: float,
+        last: float,
+        key: tuple,
+    ) -> tuple[str, float]:
+        """A walk's root ``w`` on parameter ``idx`` (``coord``), checked at
+        50 digits where it is far (``precision.check_root``): ``("root",
+        w)`` where it stands, else ``("steps", last)``, ``last`` the
+        farthest point the walk solved below ``crit``, with the root and
+        its deviance at 50 digits kept for the side's warning
+        (``_lr_rejected``)."""
+        from surpyval._likelihood_ratio import precision
+
+        neg_ll = self._lr_problem().mp_neg_ll()
+        if neg_ll is None or not path.w:
+            return "root", w
+        coords, _ = self._lr_coords()
+        held = self._user_fixed_idx()
+        free = [j for j in range(len(coords)) if j != idx and j not in held]
+        # The profile's nuisance point at the root: the path's point there
+        # (the walk's last solve)
+        k = int(np.argmin(np.abs(np.asarray(path.w) - w)))
+        theta = np.array(self.params, dtype=float)
+        theta[idx] = coord.from_u(w)
+        theta[free] = [coords[j].from_u(v) for j, v in zip(free, path.u[k])]
+        kept, d50 = precision.check_root(
+            neg_ll,
+            theta,
+            np.asarray(self.params, dtype=float),
+            free,
+            coords,
+            crit,
+            _LR_RESOLVED,
+        )
+        if kept:
+            return "root", w
+        self.__dict__.setdefault("_lr_rejected", {})[key] = (
+            float(theta[idx]),
+            d50,
+        )
+        return "steps", float(last)
 
     def _lr_edge_limit(
         self, idx: int, direction: Any, nll_hat: float

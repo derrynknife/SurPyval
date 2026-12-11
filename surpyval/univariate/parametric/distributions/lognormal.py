@@ -488,6 +488,35 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
         inside = -log_x + norm.logpdf(log_x, mu, sigma)
         return on_support(x, inside, -np.inf)
 
+    # The functions at 50 digits for the check of a far likelihood-ratio
+    # root (``_likelihood_ratio.precision``; an offset model's: its
+    # profile runs out to the first failure, #1690).
+    @staticmethod
+    def _mp_log_df(x: Any, mu: Any, sigma: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        z = (mpmath.log(x) - mu) / sigma
+        return (
+            -mpmath.log(x)
+            - mpmath.log(sigma)
+            - mpmath.log(2 * mpmath.pi) / 2
+            - z * z / 2
+        )
+
+    @staticmethod
+    def _mp_log_ff(x: Any, mu: Any, sigma: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        z = (mpmath.log(x) - mu) / sigma
+        return mpmath.log(mpmath.erfc(-z / mpmath.sqrt(2)) / 2)
+
+    @staticmethod
+    def _mp_log_sf(x: Any, mu: Any, sigma: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        z = (mpmath.log(x) - mu) / sigma
+        return mpmath.log(mpmath.erfc(z / mpmath.sqrt(2)) / 2)
+
     def log_ff(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
         return on_support(x, norm.logcdf(_log_pos(x), mu, sigma), -np.inf)
 

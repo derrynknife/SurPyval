@@ -123,6 +123,30 @@ class _Gaps:
             ) - alpha * np.log1p(self.since / after)
         return float(value) if np.isfinite(value) else -np.inf
 
+    def mp_log_likelihood(self, alpha: Any, beta0: Any, beta1: Any) -> Any:
+        """``log_likelihood`` at 50 digits, for the check of a far
+        likelihood-ratio root (``_likelihood_ratio.precision``): ``alpha``
+        and ``psi`` run to infinity together along the valley to the
+        limit (#1690). Minus infinity where ``psi`` is not positive at
+        every gap."""
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        power = self.power
+        total = mpmath.mpf(0)
+        for i, t in enumerate(self.t, start=1):
+            psi = beta0 + beta1 * mpmath.mpf(i) ** power
+            if psi <= 0:
+                return mpmath.ninf
+            total += (
+                mpmath.log(alpha)
+                - alpha * mpmath.log1p(mpmath.mpf(t) / psi)
+                - mpmath.log(psi + mpmath.mpf(t))
+            )
+        after = beta0 + beta1 * mpmath.mpf(self.n + 1) ** power
+        if after <= 0:
+            return mpmath.ninf
+        return total - alpha * mpmath.log1p(mpmath.mpf(self.since) / after)
+
     def limit_log_likelihood(self, first: float, last: float) -> float:
         """The log-likelihood of exponential gaps with means linear from
         ``first`` to ``last``: the model as alpha grows without bound."""
