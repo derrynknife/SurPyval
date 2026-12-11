@@ -1257,7 +1257,7 @@ def _runaway_limits(
     those, nothing is marked."""
     if not runaway:
         return {}
-    _, _, free, edge, corner = _space(model)
+    _, _, _, edge, corner = _space(model)
     with np.errstate(all="ignore"):
         at_data = set(edge(x)) | set(corner(x))
     if all(k in at_data for k in runaway):

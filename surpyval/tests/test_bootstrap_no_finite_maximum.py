@@ -7,9 +7,10 @@ same way:
 
 * a refit that returns with ``maximum == "no finite maximum"`` is kept,
   so that it counts toward the end of the bounds it ran to (the rule
-  since #617). In ``param_cb``, where only covariate coefficients ran
-  off (separation), each enters at the infinity on the side of its sign,
-  not at the point the search stopped, and the others at their values
+  since #617). In ``param_cb``, where the linear predictor ran off
+  (separation), each coefficient enters at the infinity on the side of
+  its sign, not at the point the search stopped, the baseline parameter
+  the origin moves has no value alone, and the others keep their values
   (Albert & Anderson 1984; #1683 for the Cox models, #1684 for the
   parametric and regression ones); where any other parameter ran off,
   the refit has no value of any (no limit is defined), is left out of
@@ -340,27 +341,112 @@ def _verdict(model):
     }
 
 
-def test_a_run_off_beyond_the_coefficients_leaves_the_refit_no_values():
-    # No failures in the Z = 0 group: the baseline at Z = 0 runs off with
-    # the coefficient, so the run-off is not separation alone, and no
-    # source defines its limit: the fit has no value of any parameter.
-    # The model itself, and each of its 40 refits (every resample has no
-    # Z = 0 failures), started out on the ray: all are missing, and each
-    # bootstrap bound refuses, saying what to use.
+def test_separation_with_the_origin_outside_the_failing_group():
+    # No failures in the Z = 0 group: the coefficient runs off, and with
+    # it the baseline at Z = 0, the parameter the covariate's origin
+    # moves (the linear predictor's own). Separation still: the
+    # coefficient enters at +inf, its sign's infinity, in the model and
+    # in all 40 refits (each started out on the ray); alpha at Z = 0 has
+    # no value, alone, so its own bound refuses; beta keeps its values.
     t, Z, c = _separated()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = sp.WeibullPH.fit(t, Z, c=c)
-        assert _verdict(model) == {0: "nan", 1: "nan", 2: "nan"}
-        for name in ("coef_0", "alpha"):
-            with pytest.raises(ValueError, match="method='lr'"):
-                model.param_cb(
-                    name, method="bootstrap", n_boot=40, random_state=0
-                )
+        assert _verdict(model) == {2: np.inf, 0: "nan"}
+        lo, hi = model.param_cb(
+            "coef_0", method="bootstrap", n_boot=40, random_state=0
+        )
+        with pytest.raises(ValueError, match="method='lr'"):
+            model.param_cb(
+                "alpha", method="bootstrap", n_boot=40, random_state=0
+            )
+        beta = model.param_cb(
+            "beta", method="bootstrap", n_boot=40, random_state=0
+        )
     fits = model._bootstrap_refits[(40, 0)]
     runoff = [f for f in fits.draws.fits if f.maximum == "no finite maximum"]
     assert len(runoff) == 40
-    assert all(np.isnan(f.limits).all() for f in runoff)
+    assert all(f.limits[2] == np.inf and np.isnan(f.limits[0]) for f in runoff)
+    assert lo == hi == np.inf and np.isfinite(beta).all()
+
+
+def test_the_coefficient_bound_does_not_depend_on_the_covariate_origin():
+    # Separation is a property of the linear predictor: the same data
+    # coded Z, Z - 1, Z + 0.5 give the same bound on the coefficient
+    # (the baseline at Z = 0 runs off or not with the origin, and is not
+    # what decides it), and 2Z - 1 the same open end.
+    rng = np.random.default_rng(2)
+    Z = np.repeat([0.0, 1.0], 20)
+    t = 10 * rng.weibull(1.5, 40) * np.exp(-1.5 * Z)
+    x, c = np.minimum(t, 10.0), (t > 10.0).astype(int)
+    c[Z == 1] = 1
+    c[np.flatnonzero(Z == 1)[:2]] = 0
+    kw = dict(method="bootstrap", n_boot=40, random_state=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        bounds = {
+            shift: sp.WeibullPH.fit(x, Z + shift, c=c).param_cb("coef_0", **kw)
+            for shift in (0.0, -1.0, 0.5)
+        }
+        doubled = sp.WeibullPH.fit(x, 2 * Z - 1, c=c).param_cb("coef_0", **kw)
+    for shift in (-1.0, 0.5):
+        np.testing.assert_allclose(bounds[shift], bounds[0.0], rtol=1e-6)
+    assert bounds[0.0][0] == -np.inf
+    # In other units, the same open end (its finite end is the refits'
+    # estimates, in another coordinate of the search)
+    assert doubled[0] == -np.inf and np.isfinite(doubled[1])
+
+
+def test_a_distributional_separation_on_alpha_agrees_with_the_ph_fit():
+    # The same separation with the covariate on the Weibull's alpha in a
+    # distributional fit: the same refits enter at its coefficient's
+    # infinity, alpha (the parameter its linear predictor acts on) has no
+    # value in them alone, and the bound has the open end.
+    rng = np.random.default_rng(2)
+    Z = np.repeat([0.0, 1.0], 20)
+    t = 10 * rng.weibull(1.5, 40) * np.exp(-1.5 * Z)
+    x, c = np.minimum(t, 10.0), (t > 10.0).astype(int)
+    c[Z == 1] = 1
+    c[np.flatnonzero(Z == 1)[:2]] = 0
+    kw = dict(method="bootstrap", n_boot=40, random_state=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ph = sp.WeibullPH.fit(x, Z, c=c)
+        ph.param_cb("coef_0", **kw)
+        dist = sp.WeibullDistributional.fit(
+            x, Z[:, None], c=c, covariates={"alpha": [0]}
+        )
+        bound = dist.param_cb("alpha_coef_0", **kw)
+    at_limit = [
+        np.isinf(f.limits[2]) for f in ph._bootstrap_refits[(40, 0)].draws.fits
+    ]
+    dist_limit = [
+        np.isinf(f.limits[2])
+        for f in dist._bootstrap_refits[(40, 0)].draws.fits
+    ]
+    assert sum(at_limit) == sum(dist_limit) > 0
+    assert np.isinf(bound).sum() == 1
+
+
+def test_mixture_cure_incidence_separation_enters_at_its_limit():
+    # Every unit of one group fails: the cure fraction's coefficient
+    # runs off, logistic separation (Albert & Anderson 1984). It enters
+    # at its sign's infinity, lfp_p (the parameter its linear predictor
+    # acts on) has no value alone, and the others keep theirs.
+    rng = np.random.default_rng(3)
+    g = np.repeat([0.0, 1.0], 30)
+    t = 5 * rng.weibull(1.5, 60)
+    c = np.where(rng.random(60) < 0.6, 1, 0)
+    c[g == 1] = 0
+    t[c == 1] = 20.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullMixtureCure.fit(t, g[:, None], c=c)
+    names = model.parameter_names
+    k = names.index("lfp_p_coef_0")
+    assert model._runaway[k] == np.copysign(np.inf, model.params[k])
+    assert np.isnan(model._runaway[names.index("lfp_p")])
+    assert set(model._runaway) == {k, names.index("lfp_p")}
 
 
 def test_the_verdict_does_not_depend_on_units_or_the_start():
@@ -416,16 +502,18 @@ def test_a_life_model_parameter_running_off_is_missing_and_counted():
     missing = sum(np.isnan(f.limits[2]) for f in fits.draws.fits)
     assert runoff and missing == len(runoff)
     said = [str(w.message) for w in rec if "no value of a " in str(w.message)]
-    assert len(said) == 1 and f"In {missing} of the refits" in said[0]
+    assert (
+        len(said) == 1 and f"In {missing} of the refits the run-off" in said[0]
+    )
     assert np.isfinite([lo, hi]).all()
 
 
-def test_a_coefficient_riding_a_shape_run_off_is_missing():
+def test_a_shape_coefficient_that_separates_enters_at_its_limit():
     # The Z = 1 group fails all at one time: its Weibull runs to a step,
-    # its shape's coefficient beta_coef_0 to inf. A coefficient on the
-    # shape is not a covariate coefficient of separation, so the run-off
-    # has no defined limit: alpha_coef_0, which rides it, is missing, not
-    # -inf, and so is every other parameter.
+    # its shape's coefficient to inf. The shape's coefficient separates
+    # like any covariate coefficient: each named coefficient enters at
+    # its sign's infinity, and a named baseline parameter its linear
+    # predictor acts on has no value, alone.
     rng = np.random.default_rng(4)
     Z = np.repeat([0.0, 1.0], 20)
     t = 10 * rng.weibull(1.5, 40)
@@ -434,8 +522,14 @@ def test_a_coefficient_riding_a_shape_run_off_is_missing():
         warnings.simplefilter("ignore")
         model = sp.WeibullDistributional.fit(t, Z[:, None])
     assert model.maximum == "no finite maximum"
-    assert len(model._runaway) == len(model.params)
-    assert all(np.isnan(v) for v in model._runaway.values())
+    k = model.k_dist
+    names = model.parameter_names
+    assert model._runaway[names.index("beta_coef_0")] == np.inf
+    for i, limit in model._runaway.items():
+        if i >= k:
+            assert limit == np.copysign(np.inf, model.params[i])
+        else:
+            assert np.isnan(limit)
 
 
 def test_a_bound_with_most_refits_missing_a_parameter_refuses(monkeypatch):
@@ -485,7 +579,7 @@ def test_a_bound_with_most_refits_missing_a_parameter_refuses(monkeypatch):
     said = [
         str(w.message) for w in rec if "no value of alpha" in str(w.message)
     ]
-    assert len(said) == 1 and "In 6 of the refits" in said[0]
+    assert len(said) == 1 and "In 6 of the refits the run-off" in said[0]
 
 
 def _cox_sparse_group():

@@ -1961,11 +1961,13 @@ class Parametric(
           ``"bca"`` is the BCa interval of the same refits (Efron 1987;
           Davison & Hinkley 1997, section 5.3), its acceleration from
           the jackknife (the model refitted without each unit in turn).
-          A refit whose likelihood has no finite maximum is kept, but
+          A refit whose fit found a parameter running off is kept, but
           has no value of any parameter (no source defines the limit of
           a run-off along a distribution's parameters): it is left out
           of each parameter's bound, and counted in the refits' warning;
-          past half the refits the bound is refused (#1684).
+          past half the refits the bound is refused (#1684). (A Beta4 end
+          on an observation and an offset on the first failure are not
+          run-offs.)
           Neither is chosen over the other by its coverage; both are
           offered. They are the one bound on an offset's ``gamma``, and
           the one on another parameter of an offset model that includes

@@ -1596,22 +1596,29 @@ def verdict_limits(
     param_map: dict,
     names: "list[str] | None" = None,
     is_coefficient: "Callable[[int], bool] | None" = None,
+    moved: "Callable[[list[int]], set[int]] | None" = None,
 ) -> "dict[int, float]":
     """``{index: limit}`` of a refit's parameters where ``verdict`` found
     a run-off (#1684), by their index in the model's ``params`` (the
     baseline's, in ``param_map``'s order, then the coefficients).
 
-    Where every parameter it names is a covariate coefficient (by
-    default those after the baseline's; ``is_coefficient(index)`` where
-    given), the run-off is separation: each named coefficient's limit is
-    the infinity on the side of its sign (``surpyval._bootstrap
-    .at_limit``, #1683; Albert & Anderson 1984; Heinze & Schemper 2001),
-    which does not depend on the covariate's units (``nan`` at exactly
-    0), and the others keep their values, the limiting model's estimate.
-    Where it names any other parameter (a baseline's shape or scale, a
-    life model's), no source defines the limit of the run-off, so the
-    refit has no value of any parameter: every one is ``nan``. A run-off
-    named rather than numbered (the distributional fit's) is found in the
+    Separation is a property of the linear predictor (Albert & Anderson
+    1984; Heinze & Schemper 2001): it runs off in covariate coefficients
+    (by default those after the baseline's; ``is_coefficient(index)``
+    where given), and with them, where the covariate's origin lies
+    outside the group that keeps its failures, in the baseline parameter
+    the linear predictor acts on, the one the origin moves
+    (``moved(coefficients named)``, a set of indices). Where the run-off
+    names only such parameters, each named coefficient's limit is the
+    infinity on the side of its sign (``surpyval._bootstrap.at_limit``,
+    #1683; ``nan`` at exactly 0), which does not depend on the
+    covariate's units or origin; a named origin-moved parameter is
+    ``nan`` alone (it runs off at the reported ``Z = 0``); and the
+    others keep their values, the limiting model's estimate. Where it
+    names any other parameter (a covariate-free shape, an offset, a life
+    model's), no source defines the limit of the run-off, so the refit
+    has no value of any parameter: every one is ``nan``. A run-off named
+    rather than numbered (the distributional fit's) is found in the
     model's parameter ``names``. Empty unless the verdict is "no finite
     maximum"."""
     if not verdict.no_maximum:
@@ -1634,14 +1641,16 @@ def verdict_limits(
     def coefficient(i: int) -> bool:
         return is_coefficient(i) if is_coefficient else i >= k_dist
 
-    if not all(coefficient(i) for i in named):
+    coefficients = [i for i in named if coefficient(i)]
+    origin = moved(coefficients) if moved and coefficients else set()
+    if not all(i in coefficients or i in origin for i in named):
         return {i: float("nan") for i in range(values.size)}
     out: "dict[int, float]" = {}
     for i in named:
         value = float(values[i]) if i < values.size else float("nan")
         out[i] = (
             float(np.copysign(np.inf, value))
-            if np.isfinite(value) and value != 0
+            if i in coefficients and np.isfinite(value) and value != 0
             else float("nan")
         )
     return out
@@ -2654,7 +2663,13 @@ def fit_log_linear(
     )
     model.maximum = verdict.maximum
     # What ran off, at its limit, for a bootstrap's refits (#1684)
-    model._runaway = verdict_limits(verdict, model.params, fitter.param_map)
+    origin = ORIGIN_MAPS.get((kind, getattr(fitter.dist, "name", "")))
+    model._runaway = verdict_limits(
+        verdict,
+        model.params,
+        fitter.param_map,
+        moved=lambda named: set(origin[0]) if origin else set(),
+    )
     # The exact information for the model's covariance (#392).
     keep_information(
         model,

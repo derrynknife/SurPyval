@@ -614,16 +614,18 @@ class InferenceMixin:
           same units).
 
           A refit whose likelihood has no finite maximum is kept. Where
-          only covariate coefficients run off (separation), each enters
-          at the infinity on the side of its sign, its estimate there,
-          and the others at their refit values (Albert & Anderson 1984;
-          as the Cox bootstraps, #1683). Where any other parameter runs
-          off (the baseline's, a life model's, a distributional fit's
-          shape coefficients), no source defines the limit, and the
-          refit has no value of any parameter: it is left out of each
-          parameter's bound and counted in the refits' warning, and past
-          half the refits a bound is refused (#1684). A parameter held
-          at fit time has its value as its interval.
+          the linear predictor runs off (separation: its coefficients,
+          and with them the baseline parameter it acts on, the one the
+          covariate's origin moves), each coefficient enters at the
+          infinity on the side of its sign, its estimate there, that
+          baseline parameter has no value alone, and the others keep
+          their refit values (Albert & Anderson 1984; as the Cox
+          bootstraps, #1683). Where any other parameter runs off (a
+          covariate-free shape, a life model's), no source defines the
+          limit, and the refit has no value of any parameter: it is left
+          out of each parameter's bound and counted in the refits'
+          warning, and past half the refits a bound is refused (#1684).
+          A parameter held at fit time has its value as its interval.
           Both need the data.
 
         Parameters

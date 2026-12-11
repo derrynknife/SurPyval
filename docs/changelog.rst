@@ -550,16 +550,20 @@ v0.33 (unreleased)
 
 - A parametric distribution's or regression's bootstrap ``param_cb``
   reads a refit whose likelihood has no finite maximum by what ran off,
-  as its fit's own run-off test names it. Where only covariate
-  coefficients ran off (separation), each enters at the infinity on the
+  as its fit's own run-off test names it. Separation, a run-off of the
+  linear predictor (covariate coefficients, and the baseline parameter
+  they act on where the covariate's origin lies outside the group that
+  keeps its failures): each coefficient enters at the infinity on the
   side of its sign, as the Cox bootstraps' do since #1683 (Albert and
-  Anderson 1984; Heinze and Schemper 2001), and the other parameters at
-  their refit values; they had the search's stop value: **the bounds
-  change**, a ``WeibullPH`` coefficient whose group lost its failures in
-  a resample has an open end. Where any other parameter ran off (a
-  distribution's shape or scale, an offset, a regression baseline's, a
-  life model's, a distributional fit's shape coefficients), no source
-  defines the limit, and the refit has no value of any parameter: it is
+  Anderson 1984; Heinze and Schemper 2001), the baseline parameter the
+  origin moves has no value alone, and the others keep their refit
+  values. **The bounds change**: a ``WeibullPH`` coefficient whose group
+  lost its failures in a resample has an open end, where it had the
+  search's stop value, the same whatever the covariate's units or
+  origin; a mixture cure's incidence coefficient on logistic separation
+  likewise. Any other run-off (a distribution's shape or scale, an
+  offset, a covariate-free shape, a life model's parameters): no source
+  defines its limit, and the refit has no value of any parameter: it is
   left out of each parameter's bound, counted in the one warning (which
   says to use ``method='lr'``, or ``method='wald'`` for a weighted fit,
   or to fix the parameter), and past half the refits a bound is refused.
