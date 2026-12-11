@@ -94,7 +94,6 @@ import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad, hessian, jacobian
-from scipy.optimize import brentq
 from scipy.special import expit
 from scipy.stats import chi2, norm
 
@@ -103,6 +102,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
+from surpyval.univariate import _equivalence_bounds
 from surpyval.univariate.information_criteria import (
     InformationCriteriaMixin,
     ic_sample_size,
@@ -589,7 +589,10 @@ class _Data:
                 "there is nothing to fit a lifetime to."
             )
         self._check_identifiable()
-        # Index sets of the likelihood's terms
+        self._index_terms()
+
+    def _index_terms(self) -> None:
+        """The index sets of the likelihood's terms."""
         obs = self.c == 0
         self.i_obs_h = np.flatnonzero(obs & (self.h > 0))
         self.i_obs_0 = np.flatnonzero(obs & (self.h == 0))
@@ -600,6 +603,23 @@ class _Data:
         self.i_tl = np.flatnonzero((self.hl > 0) | (self.sl > 0))
         with np.errstate(divide="ignore", invalid="ignore"):
             self.rho = np.where(self.h > 0, self.s / self.h, np.inf)
+
+    def resample(self, counts: np.ndarray) -> _Data:
+        """The rows drawn ``counts`` times each (those drawn none left
+        out), as data of their own: a bootstrap resample. Raises the
+        ``ValueError`` of the checks of a fit where the resample cannot
+        identify ``k`` (every unit at one rate, say)."""
+        keep = np.asarray(counts) > 0
+        out = object.__new__(_Data)
+        for name in ("h", "s", "c", "h_lo", "s_lo", "hl", "sl"):
+            setattr(out, name, getattr(self, name)[keep])
+        out.n = np.asarray(counts, dtype=float)[keep]
+        out.clocks = self.clocks
+        if not (out.c != 1).any():
+            raise ValueError("The resample has no failures.")
+        out._check_identifiable()
+        out._index_terms()
+        return out
 
     def _check_identifiable(self) -> None:
         a, b = self.clocks
@@ -1644,9 +1664,10 @@ class LifeAtUsage:
 
     def cb(self, x: npt.ArrayLike, **kwargs: Any) -> Any:
         """
-        Wald confidence bounds on ``sf``, ``ff`` or ``Hf`` at ages ``x``
-        on the first clock: ``model.cb_at_usage(x, rate, **kwargs)``
-        (``on="sf"`` by default, and its ``alpha_ci`` and ``bound``).
+        Confidence bounds on ``sf``, ``ff`` or ``Hf`` at ages ``x`` on the
+        first clock: ``model.cb_at_usage(x, rate, **kwargs)`` (``on="sf"``
+        by default, and its ``alpha_ci``, ``bound``, ``method``,
+        ``n_boot`` and ``random_state``).
 
         Examples
         --------
@@ -1662,8 +1683,9 @@ class LifeAtUsage:
         return self.model.cb_at_usage(x, self.rate, **kwargs)
 
     def quantile_cb(self, p: npt.ArrayLike, **kwargs: Any) -> Any:
-        """Wald confidence bounds on the life ``qf(p)``:
-        ``model.quantile_cb_at_usage(p, rate, **kwargs)``."""
+        """Confidence bounds on the life ``qf(p)``:
+        ``model.quantile_cb_at_usage(p, rate, **kwargs)`` (its
+        ``method``, Wald by default, among them)."""
         return self.model.quantile_cb_at_usage(p, self.rate, **kwargs)
 
     def __repr__(self) -> str:
@@ -1768,6 +1790,10 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
     def __getstate__(self) -> dict:
         state = dict(self.__dict__)
         state.pop("_base_model", None)
+        # Kept likelihood-ratio searches and bootstrap refits hold
+        # closures over the model; they are rebuilt where asked for.
+        state.pop("_lr_search", None)
+        state.pop("_refit_bounds", None)
         return state
 
     def __setstate__(self, state: dict) -> None:
@@ -2084,6 +2110,8 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> Any:
         """
         The confidence bound on a parameter, ``k`` or one of the
@@ -2092,9 +2120,21 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         ``method="wald"`` (the default) is a symmetric bound from the
         standard error on the log scale of a positive parameter (so it
         stays positive). Where ``k`` is fitted at 0 (the second clock
-        does not matter) it has no Wald bound: ``method="lr"`` gives the
-        profile-likelihood bound on ``k``, which starts at 0 there and
-        holds its level near the boundary.
+        does not matter) it has no Wald bound.
+
+        ``method="lr"`` is the profile-likelihood bound: the parameter's
+        profile deviance walked out from the estimate to the chi-squared
+        critical value (Cox & Hinkley 1974, section 9.3; Meeker & Escobar
+        1998, section 8.3). On ``k`` it starts at 0 where the deviance
+        stays below the critical value down to ``k = 0``.
+
+        ``method="bootstrap"`` and ``method="bca"`` are the percentile
+        and BCa intervals of the case bootstrap: the units resampled
+        ``n_boot`` times (seeded by ``random_state``), each with its
+        readings on both clocks, and the model refitted to each. Where
+        ``k`` is fitted at 0 the BCa interval's normal-theory corrections
+        do not hold on the edge (Efron & Tibshirani 1993, ch. 14 assume an
+        interior estimate): use ``method="lr"`` or ``"bootstrap"`` for it.
 
         Examples
         --------
@@ -2111,26 +2151,18 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        asked = method
         method = check_bound_method(
-            self,
-            "param_cb",
-            method,
-            ("wald", "lr"),
-            bootstrap=(
-                "a bootstrap is not built for it",
-                "method='wald' (the default), or method='lr' for k",
-            ),
+            self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
         )
         i = self._index(name)
         if method == "lr":
-            if name != "k":
-                # (the value as given: "profile" is shown as "profile")
-                raise ValueError(
-                    f"method={asked!r} is available for k only: use the "
-                    f"default Wald bound for {name!r}."
-                )
-            return self._k_lr_bound(alpha_ci, bound)
+            out = _equivalence_bounds.lr_param_cb(self, name, alpha_ci, bound)
+            return out if bound == "two-sided" else out[0]
+        if method != "wald":
+            out = _equivalence_bounds.boot_param_cb(
+                self, i, method, alpha_ci, bound, n_boot, random_state
+            )
+            return out if bound == "two-sided" else out[0]
         p_hat = float(self.params[i])
         var = float(self.covariance()[i, i])
         lower: float | None
@@ -2149,71 +2181,6 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         )
         out = np.asarray(out, dtype=float)
         return out if bound == "two-sided" else out[0]
-
-    def _profile_ll(self, k: float) -> float:
-        d = self.__dict__.get("_data")
-        if d is None:
-            raise ValueError(
-                "Likelihood-ratio bounds on k need the data the model was "
-                "fitted to, which a model restored from a dictionary or "
-                "built from parameters does not have: refit it, or use the "
-                "Wald bound (method='wald')."
-            )
-        return _profile(self.dist, d, float(k))[0]
-
-    def _k_lr_bound(self, alpha_ci: float, bound: str) -> Any:
-        from surpyval._likelihood_ratio.search import (
-            critical_value,
-            signed_side,
-        )
-
-        alpha_ci, bound = signed_side(alpha_ci, bound)
-        crit = critical_value(alpha_ci, bound)
-        ll_hat = -self.neg_ll()
-        k_hat = self.k
-        d = self.__dict__.get("_data")
-        k_ref = d.k_ref() if d is not None else max(k_hat, 1.0)
-        target = ll_hat - crit / 2.0
-
-        def gap(k: float) -> float:
-            return self._profile_ll(k) - target
-
-        with np.errstate(all="ignore"):
-            # lower end
-            if k_hat <= 0:
-                lower = 0.0
-            else:
-                at_zero = (
-                    self._profile_ll(0.0)
-                    if self._null_neg_ll is not None
-                    else -np.inf
-                )
-                if at_zero >= target:
-                    lower = 0.0
-                else:
-                    lo = 0.0 if np.isfinite(at_zero) else k_hat * 1e-12
-                    if not np.isfinite(at_zero):
-                        while gap(lo) > 0 and lo > 0:
-                            lo *= 1e-3
-                    lower = brentq(gap, lo, k_hat, xtol=1e-10 * k_ref)
-            # upper end
-            hi = max(k_hat, 1e-3 * k_ref) * 2.0
-            upper = np.inf
-            for _ in range(60):
-                if gap(hi) < 0:
-                    upper = brentq(
-                        gap,
-                        hi / 2.0 if hi > 2 * k_hat else k_hat,
-                        hi,
-                        xtol=1e-10 * k_ref,
-                    )
-                    break
-                hi *= 2.0
-                if hi > 1e12 * k_ref:
-                    break
-        if bound == "two-sided":
-            return np.array([lower, upper])
-        return lower if bound == "lower" else upper
 
     def k_lr_test(self) -> dict:
         """
@@ -2254,23 +2221,38 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             "reference": "0.5 chi2(0) + 0.5 chi2(1)",
         }
 
-    def _check_cb(self, method: Any, on: str, name: str) -> None:
-        alone = (
-            "the bounds of an equivalent-scale model are Wald "
-            "(delta-method) bounds, which carry the uncertainty of k and "
-            "the distribution together, and a {} bound of the distribution "
-            "alone would hold k fixed and be too narrow"
-        )
-        check_bound_method(
-            self,
-            name,
-            method,
-            ("wald",),
-            lr=alone.format("likelihood-ratio"),
-            bootstrap=alone.format("bootstrap"),
+    def _check_cb(self, method: Any, on: str, name: str) -> str:
+        """The bound ``name`` is asked for, each carrying the uncertainty
+        of ``k`` and the distribution together."""
+        method = check_bound_method(
+            self, name, method, ("wald", "lr", "bootstrap", "bca")
         )
         if on not in _CB_ON:
             raise option_error("on", on, _CB_ON)
+        return method
+
+    def _other_sf_band(
+        self,
+        method: str,
+        t: np.ndarray,
+        rate: np.ndarray | None,
+        on: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> np.ndarray:
+        """``cb`` or ``cb_at_usage`` (``rate`` given) by the likelihood
+        ratio or the bootstrap (``_equivalence_bounds``)."""
+        on = {"R": "sf", "F": "ff"}.get(on, on)
+        if method == "lr":
+            out = _equivalence_bounds.lr_sf_band(
+                self, t, rate, on, alpha_ci, bound
+            )
+            return out if bound == "two-sided" else out[:, 0]
+        return _equivalence_bounds.boot_sf_band(
+            self, t, rate, on, method, alpha_ci, bound, n_boot, random_state
+        )
 
     def _sf_band(
         self,
@@ -2314,11 +2296,21 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> Any:
         """
-        Wald confidence bounds on ``sf``, ``ff`` or ``Hf`` at combined
-        ages ``x``. A two-sided bound puts ``[lower, upper]`` on the last
-        axis.
+        Confidence bounds on ``sf``, ``ff`` or ``Hf`` at combined ages
+        ``x``. A two-sided bound puts ``[lower, upper]`` on the last
+        axis. Each carries the uncertainty of ``k`` and the distribution
+        together.
+
+        ``method="wald"`` (the default) is the delta method over every
+        parameter. ``method="lr"`` is the profile-likelihood bound, the
+        extreme of ``log Hf`` over the likelihood-ratio region (Meeker &
+        Escobar 1998, section 8.3.2). ``method="bootstrap"`` and
+        ``method="bca"`` are the percentile and BCa intervals of the
+        refits' ``Hf`` (``n_boot`` refits, seeded by ``random_state``).
 
         Examples
         --------
@@ -2334,11 +2326,16 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        self._check_cb(method, on, "cb")
+        method = self._check_cb(method, on, "cb")
         xb = np.asarray(x, dtype=float)
         flat = xb.ravel()
         if flat.size == 0:
             return np.empty(xb.shape + ((2,) if bound == "two-sided" else ()))
+        if method != "wald":
+            out = self._other_sf_band(
+                method, flat, None, on, alpha_ci, bound, n_boot, random_state
+            )
+            return _reshape(out, xb.shape, bound == "two-sided")
         out = self._sf_band(lambda p: flat, flat.size, alpha_ci, bound, on)
         return _reshape(out, xb.shape, bound == "two-sided")
 
@@ -2350,12 +2347,16 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> Any:
         """
-        Wald bounds on ``sf``, ``ff`` or ``Hf`` at age ``x`` on the first
+        Bounds on ``sf``, ``ff`` or ``Hf`` at age ``x`` on the first
         clock of a unit used at ``rate`` (see :meth:`sf_at_usage`). They
-        include the uncertainty in ``k`` (the delta method over every
-        parameter).
+        include the uncertainty in ``k``: ``method="wald"`` (the default)
+        by the delta method over every parameter, ``method="lr"`` by the
+        likelihood ratio and ``method="bootstrap"`` or ``"bca"`` by the
+        case bootstrap, as :meth:`cb`.
 
         Examples
         --------
@@ -2370,10 +2371,15 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        self._check_cb(method, on, "cb_at_usage")
+        method = self._check_cb(method, on, "cb_at_usage")
         tb, rb, shape = _broadcast(x, rate)
         if tb.size == 0:
             return np.empty(shape + ((2,) if bound == "two-sided" else ()))
+        if method != "wald":
+            out = self._other_sf_band(
+                method, tb, rb, on, alpha_ci, bound, n_boot, random_state
+            )
+            return _reshape(out, shape, bound == "two-sided")
         out = self._sf_band(
             lambda p: tb * (1.0 + p[-1] * rb), tb.size, alpha_ci, bound, on
         )
@@ -2386,19 +2392,22 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
     ) -> Any:
         """
-        Wald bounds on the B-life along a usage path,
-        :meth:`qf_at_usage`: the age on the first clock by which a
-        fraction ``p`` of units used at ``rate`` have failed. The bound
-        is formed on the log of the life, by the delta method over every
-        parameter (``k`` included), so it stays positive.
+        Bounds on the B-life along a usage path, :meth:`qf_at_usage`: the
+        age on the first clock by which a fraction ``p`` of units used at
+        ``rate`` have failed, ``qf(p) / (1 + k rate)``.
 
-        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
-        offered) is the delta-method (normal-approximation) interval described
-        above. ``'lr'`` (a likelihood-ratio search is not built for it) and
-        ``'bootstrap'`` (a bootstrap is not built for it) are refused, with a
-        ``ValueError`` that says what to use instead.
+        ``method`` is the kind of bound. ``'wald'`` (the default) is
+        formed on the log of the life, by the delta method over every
+        parameter (``k`` included), so it stays positive. ``'lr'`` is
+        the profile-likelihood bound, the extreme of the log life over
+        the likelihood-ratio region (Meeker & Escobar 1998, section
+        8.3.2). ``'bootstrap'`` and ``'bca'`` are the percentile and BCa
+        intervals of the refits' lives (``n_boot`` refits, seeded by
+        ``random_state``).
 
         Examples
         --------
@@ -2411,14 +2420,29 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         >>> model.quantile_cb_at_usage(0.1, rate=0.1).round(0)
         array([273., 356.])
         """
-        check_bound_method(self, "quantile_cb_at_usage", method)
+        method = check_bound_method(
+            self,
+            "quantile_cb_at_usage",
+            method,
+            ("wald", "lr", "bootstrap", "bca"),
+        )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        cov = self.covariance()
         pb, rb, shape = _broadcast(p, rate)
         two = bound == "two-sided"
         if pb.size == 0:
             return np.empty(shape + ((2,) if two else ()))
+        if method == "lr":
+            out = _equivalence_bounds.lr_life_band(
+                self, pb, rb, alpha_ci, bound
+            )
+            return _reshape(out if two else out[:, 0], shape, two)
+        if method != "wald":
+            out = _equivalence_bounds.boot_life_band(
+                self, pb, rb, method, alpha_ci, bound, n_boot, random_state
+            )
+            return _reshape(out, shape, two)
+        cov = self.covariance()
         phi = np.asarray(self.params, dtype=float)
         theta, k = phi[:-1], phi[-1]
         dist = self.dist

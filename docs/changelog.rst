@@ -5,6 +5,18 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``MixtureModel``'s ``cb``, ``param_cb`` and ``quantile_cb`` take
+  ``method="lr"`` (the profile likelihood ratio, through the one front
+  door ``profile_bounds``), ``method="bootstrap"`` and ``method="bca"``
+  (the case bootstrap's percentile and BCa intervals, with ``n_boot`` and
+  ``random_state``); they were Wald only. Each refit's components are put
+  in the fit's order before its parameters or weights are read (label
+  switching; McLachlan and Peel 2000, §2.16). ``EquivalenceModel``'s
+  ``param_cb``, ``cb``, ``cb_at_usage`` and ``quantile_cb_at_usage`` (and
+  ``LifeAtUsage.cb`` / ``quantile_cb``) take the same three; its
+  likelihood-ratio bound, on ``k`` alone before, is on every parameter,
+  and the one on ``k`` moves onto ``profile_bounds`` with its values
+  unchanged (#1633).
 - ``band`` of the non-parametric estimates takes ``bound='lower'`` or
   ``'upper'``, the one-sided Hall-Wellner and equal precision bands
   (Hall and Wellner, 1980), with the one-sided supremum's critical value
