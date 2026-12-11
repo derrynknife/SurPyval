@@ -15,7 +15,7 @@ from scipy.special import lambertw
 from scipy.stats import chi2
 
 import surpyval as sp
-from surpyval._likelihood_ratio import engine
+from surpyval._likelihood_ratio import engine, search
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import _LRCoord, critical_value
 from surpyval.tests._helpers import fresh_conformance_fit
@@ -346,6 +346,78 @@ def test_a_side_levelling_off_to_a_limit_is_the_edge():
         offset = model.param_cb("gamma", alpha_ci=1e-10, method="lr")
     assert got.tolist() == [-np.inf, np.inf]
     assert offset[0] == -np.inf
+
+
+def test_a_nuisance_held_on_its_edge_is_profiled_past_a_zero_likelihood(
+    monkeypatch,
+):
+    # #1697: an ARI's rho is estimated at 1, on its edge. At alpha =
+    # 0.9732 the profile's minimum is there too, with beta at 1.4522 and
+    # a deviance of 0.783 (solved apart: L-BFGS-B on the natural scale
+    # from 30 starts). The search's first step in log beta fell where the
+    # likelihood is 0, and it stopped where it was, reading 3.84: the 95%
+    # lower bound on alpha was 0.9732, short of its crossing at 0.63493.
+    from surpyval.recurrent import ARI
+
+    x = np.array([1, 3, 6, 9, 10, 1.4, 3, 6.7, 8.9, 11, 1, 2])
+    c = np.array([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1])
+    i = np.array([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ARI.fit(x, i, c)
+    region = LikelihoodRegion(
+        lambda t: float(model._neg_ll(t)),
+        model._mle,
+        list(model.parameter_names),
+        model._parameter_bounds(),
+        set(),
+        model.covariance(),
+    )
+    calls = []
+    real = engine.minimize
+
+    def recorded(*args, **kwargs):
+        calls.append((kwargs.get("method"), kwargs.get("bounds")))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(engine, "minimize", recorded)
+    nll_hat = region._lr_reference_nll()
+    path = search._LRPath()
+    nll = region._profile_neg_ll(1, 0.97321111, path=path)
+    assert 2.0 * (nll - nll_hat) == pytest.approx(0.78327, abs=1e-4)
+    # The derivative-free search ran, within the gradient search's own
+    # bounds (scipy >= 1.7 bounds Nelder-Mead), and its minimum is a point
+    # of the space: rho on its held edge, 1 (the held coordinate is the
+    # edge at and beyond its end, as for every search)
+    bounds = {method: b for method, b in calls}
+    assert bounds["Nelder-Mead"] == bounds["L-BFGS-B"]
+    coords, _ = region._lr_coords()
+    assert coords[0].from_u(path.u[-1][0]) == 1.0
+    monkeypatch.undo()
+    got = profile_bounds(region, "alpha", 0.05, "two-sided")
+    np.testing.assert_allclose(got, [0.6349311068, 2.83801246], rtol=1e-6)
+
+
+def test_a_profile_that_meets_no_zero_likelihood_is_searched_as_before(
+    monkeypatch,
+):
+    # #1697's derivative-free search runs only where a gradient search has
+    # met a zero likelihood: a Weibull's and a WeibullPH's intervals never
+    # do, and are found by the gradient searches alone, as before.
+    methods = []
+    real = engine.minimize
+
+    def counted(*args, **kwargs):
+        methods.append(kwargs.get("method"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(engine, "minimize", counted)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        sp.Weibull.fit(_X, c=_C).param_cb("beta", method="lr")
+        fresh_conformance_fit("WeibullPH").param_cb("coef_0", method="lr")
+    assert "L-BFGS-B" in methods
+    assert "Nelder-Mead" not in methods
 
 
 @pytest.mark.parametrize(
