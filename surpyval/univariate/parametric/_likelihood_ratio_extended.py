@@ -515,9 +515,12 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
     ) -> float | None:
         """The offset's lower side runs to the family's limit as the
         offset runs to -inf: its deviance there is the limit's
-        (``_limit_deviance``)."""
+        (``_limit_deviance``), from ``nll_hat``."""
         if idx == self._gamma_idx and direction < 0:
-            return self._limit_deviance()
+            nll = self._lr_limit_nll()
+            if self._limit_deviance() is None or nll is None:
+                return None
+            return float(2.0 * (nll - nll_hat))
         return super()._lr_edge_limit(idx, direction, nll_hat)
 
     def _limit_side(self, idx: int, crit: float, direction: Any) -> bool:

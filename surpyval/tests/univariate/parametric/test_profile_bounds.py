@@ -309,6 +309,28 @@ def test_a_last_point_on_the_edge_is_the_edge():
     assert got == (np.inf, False)
 
 
+def test_a_known_edge_deviance_above_crit_is_crossed():
+    # Where the family knows the deviance at the edge (its limit there)
+    # and it is above crit, the crossing between the last point and the
+    # edge is solved, though the likelihood evaluated at the end of the
+    # coordinate reads round-off (0) there: deviance w^2 / 1e4 crosses
+    # 3.84 at sqrt(38400).
+    coord = _LRCoord(None, None)
+    w_end = coord.ends[1]
+
+    def deviance(w):
+        return 0.0 if w == w_end else w * w / 1e4
+
+    beyond = engine.LikelihoodRatioSearches._lr_beyond_steps
+    assert beyond(coord, deviance, 10.0, w_end, 1.0, 3.84, False) == (
+        np.inf,
+        True,
+    )
+    got, settled = beyond(coord, deviance, 10.0, w_end, 1.0, 3.84, False, 50.0)
+    assert settled
+    assert got == pytest.approx(np.sqrt(38400.0), rel=1e-10)
+
+
 def test_a_side_levelling_off_to_a_limit_is_the_edge():
     # An offset LogNormal's offset levels off on its way to -inf, where
     # the family tends to the Normal, whose deviance is below the critical
@@ -320,4 +342,6 @@ def test_a_side_levelling_off_to_a_limit_is_the_edge():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         got = model.param_cb("mu", alpha_ci=1e-10, method="lr")
+        offset = model.param_cb("gamma", alpha_ci=1e-10, method="lr")
     assert got.tolist() == [-np.inf, np.inf]
+    assert offset[0] == -np.inf

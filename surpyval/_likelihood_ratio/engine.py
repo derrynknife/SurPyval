@@ -1091,18 +1091,22 @@ class LikelihoodRatioSearches:
             # flat for three steps that turns up later, the one shape the
             # walk misreads, ``_lr_walk``: a WeibullAH's 1e-10 lower bound
             # on its shape, flat at 16.2 from 0.5 to 0.05 and 51.5 at
-            # 0.001), and the crossing beyond the last point is solved.
-            # Where the family knows the deviance at that edge as a limit
-            # (``_lr_edge_limit``), that is the deviance there: the
-            # likelihood evaluated at the end of the coordinate has lost
-            # its digits (an offset LogNormal's offset at -2.6e12 reads
-            # round-off as a crossing on the way to the Normal).
-            d_lim = self._lr_edge_limit(idx, direction, nll_hat)
-            if d_lim is not None and d_lim < crit:
-                value = float(coord.edge(direction))
-            else:
-                value, _ = self._lr_beyond_steps(
-                    coord, beyond(), reached[0], w_end, direction, crit, False
+            # 0.001), and the crossing beyond the last point is solved;
+            # not solved, the side is open, with a warning.
+            value, settled = self._lr_beyond_steps(
+                coord,
+                beyond(),
+                reached[0],
+                w_end,
+                direction,
+                crit,
+                False,
+                self._lr_edge_limit(idx, direction, nll_hat),
+            )
+            if not settled:
+                self.__dict__.setdefault("_lr_open", {})[key] = (
+                    float(coord.from_u(reached[0])),
+                    reached[1],
                 )
         elif self._lr_limit_inside(idx, crit, direction, nll_hat):
             # The walk lost the profile along the valley to a limit of the
@@ -1111,7 +1115,14 @@ class LikelihoodRatioSearches:
             value = float(coord.edge(direction))
         elif status == "steps":
             value, settled = self._lr_beyond_steps(
-                coord, beyond(), float(w), w_end, direction, crit, True
+                coord,
+                beyond(),
+                float(w),
+                w_end,
+                direction,
+                crit,
+                True,
+                self._lr_edge_limit(idx, direction, nll_hat),
             )
             if not settled:
                 self.__dict__.setdefault("_lr_open", {})[key] = (
@@ -1138,6 +1149,7 @@ class LikelihoodRatioSearches:
         direction: Any,
         crit: float,
         infinite_above: bool,
+        d_edge: float | None = None,
     ) -> tuple[float, bool]:
         """A side whose walk is still below ``crit`` at its last point
         ``w`` (``"steps"``): the deviance at the end of the coordinate,
@@ -1149,15 +1161,23 @@ class LikelihoodRatioSearches:
         of magnitude) and checked as the walk checks its roots
         (``_lr_steady``); below it,
         the edge. Otherwise (not solved there, or a crossing in noise) the
-        edge too, not settled: the caller marks the side open. Returns the
-        side, as the parameter, and whether it is settled."""
+        edge too, not settled: the caller marks the side open. Where the
+        family knows the deviance at the edge as a limit (``d_edge``,
+        ``_lr_edge_limit``), that is the deviance there: the likelihood
+        evaluated at the end of the coordinate has lost its digits (an
+        offset LogNormal's offset at -2.6e12 read round-off as a crossing
+        on the way to the Normal). Returns the side, as the parameter, and
+        whether it is settled."""
         edge = float(coord.edge(direction))
 
+        def at(v: float) -> float:
+            return d_edge if d_edge is not None and v == w_end else deviance(v)
+
         def above(v: float) -> float:
-            d = deviance(v)
+            d = at(v)
             return (_LR_UNREACHABLE if d == np.inf else d) - crit
 
-        d_end = deviance(w_end)
+        d_end = at(w_end)
         if not (d_end >= crit and (infinite_above or np.isfinite(d_end))):
             return edge, bool(d_end < crit or not infinite_above)
         if w == w_end:
