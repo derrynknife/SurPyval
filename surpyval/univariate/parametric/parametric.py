@@ -1271,6 +1271,11 @@ class Parametric(
     #: ``method="bca"`` (``_bootstrap.refits``), by ``(n_boot,
     #: random_state)``; not pickled.
     _bootstrap_refits: dict | None = None
+    #: The parameters a maximum-likelihood fit with no finite maximum
+    #: found running off: every parameter, by name, ``nan`` (no limit is
+    #: defined for a run-off along a distribution's parameters), which a
+    #: bootstrap's ``param_cb`` reads as missing (#1684); empty otherwise.
+    _runaway: dict = {}
 
     #: The simulated fits drawn for ``method="pivotal"``
     #: (``_pivotal.pivots``), by ``(n_sim, random_state)``; not pickled.
@@ -1959,6 +1964,13 @@ class Parametric(
           ``"bca"`` is the BCa interval of the same refits (Efron 1987;
           Davison & Hinkley 1997, section 5.3), its acceleration from
           the jackknife (the model refitted without each unit in turn).
+          A refit whose fit found a parameter running off is kept, but
+          has no value of any parameter (no source defines the limit of
+          a run-off along a distribution's parameters): it is left out
+          of each parameter's bound, and counted in the refits' warning;
+          past half the refits the bound is refused (#1684). (A Beta4 end
+          on an observation and an offset on the first failure are not
+          run-offs.)
           Neither is chosen over the other by its coverage; both are
           offered. They are the one bound on an offset's ``gamma``, and
           the one on another parameter of an offset model that includes

@@ -665,6 +665,29 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- A parametric distribution's or regression's bootstrap ``param_cb``
+  reads a refit whose likelihood has no finite maximum by what ran off,
+  as its fit's own run-off test names it. Separation, a run-off of the
+  linear predictor (covariate coefficients, and the baseline parameter
+  they act on where the covariate's origin lies outside the group that
+  keeps its failures): each coefficient enters at the infinity on the
+  side of its sign, as the Cox bootstraps' do since #1683 (Albert and
+  Anderson 1984; Heinze and Schemper 2001), the baseline parameter the
+  origin moves has no value alone, and the others keep their refit
+  values. **The bounds change**: a ``WeibullPH`` coefficient whose group
+  lost its failures in a resample has an open end, where it had the
+  search's stop value, the same whatever the covariate's units or
+  origin; a mixture cure's incidence coefficient on logistic separation
+  likewise. Any other run-off (a distribution's shape or scale, an
+  offset, a covariate-free shape, a life model's parameters): no source
+  defines its limit, and the refit has no value of any parameter: it is
+  left out of each parameter's bound, counted in the one warning (which
+  says to use ``method='lr'``, or ``method='wald'`` for a weighted fit,
+  or to fix the parameter), and past half the refits a bound is refused.
+  A Beta4 end on an observation and an offset run onto the first failure
+  are not run-offs. The functions (``cb`` and the rest) stay of each
+  refit as returned, and the public ``bootstrap()`` keeps each refit's
+  own estimates (#1684).
 - A renewal model's ``param_cb(method="wald")`` on a restoration
   parameter fitted on the edge of its range (a ``q`` of 0, a ``rho`` of
   0 or 1) is ``nan`` with a warning naming ``method="lr"``. It used to
@@ -977,6 +1000,9 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- The shared-frailty coverage study declares
+  ``surpyval/recurrent/shared_frailty.py`` in its ``MODULES``, so the
+  release run re-runs it when that file alone changes (#1754).
 - A renewal model's likelihood (``GeneralizedRenewal``, ``ARA``) is nan
   where a virtual age passes the largest double (a Kijima-II ``q`` of
   ``exp(150)`` does in five failures), as its gradient already was. It
