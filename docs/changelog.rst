@@ -5,6 +5,20 @@ v0.33 (unreleased)
 
 **Added.**
 
+- Likelihood-ratio and bootstrap bounds on a parametric recurrence model
+  (#1634, part 2). ``param_cb``, ``cif_cb``, ``iif_cb``, ``mtbf_cb`` and
+  ``remaining_faults_cb`` of ``HPP``, ``CrowAMSAA``, ``Duane``,
+  ``CoxLewis``, ``GoelOkumoto``, ``MusaOkumoto``, ``InflectionS``,
+  ``YamadaDelayedS``, ``RayleighDefects``, ``EffortClock`` and
+  ``ChangePoint`` take ``method="lr"`` (a parameter's profile-likelihood
+  interval; a function's extreme over the likelihood-ratio region, on its
+  log scale), and ``method="bootstrap"`` and ``"bca"`` (the case
+  bootstrap with the system as the unit: the systems drawn with
+  replacement and the model refitted; ``n_boot``, ``random_state``). A
+  renewal model's ``param_cb`` takes ``"bootstrap"`` and ``"bca"`` too.
+  One system refuses the bootstrap, saying why and to use ``"wald"`` or
+  ``"lr"``. A ``ChangePoint`` with an estimated ``tau`` holds it, as its
+  other bounds do.
 - ``CoxPH.cb`` (the curve at ``Z``), ``CoxAalen.cb`` and ``param_cb``,
   ``AalenAdditive.cb``, ``LandmarkCox.cb``, the recurrent Cox models'
   ``cif_cb`` and ``CauseSpecificAndersenGill``'s ``cif_cb`` and
@@ -8573,8 +8587,7 @@ are all optional. What can look different:
   ``NormalDistributional``    1e-05! / 2e-05 / 1e-05 / 3!     3e-06 / 5e-06 / 1e-05 / 2e-05
   ``HPP``                     1! / 3e-13 / 1! / 1e7!          9e-16 / 3e-16 / 3e-16 / 2e-15
   ``GammaProcess`` ``hf``     0.01 / 2e-05 / 0.01 / 2e-05     2e-05 / 2e-05 / 2e-05 / 2e-05
-  =========================== =============================== ======================
-  In the data's own units the likelihood at the answer is unchanged to
+  =========================== =============================== ===============  In the data's own units the likelihood at the answer is unchanged to
   1e-12. The changed searches stop elsewhere along flat directions
   within their tolerance. Largest change in a parameter on the test
   data: ``LogNormalDistributional`` 1.05e-5 (a coefficient -0.0990699,
@@ -8618,8 +8631,7 @@ are all optional. What can look different:
   =========  ===============  ========  30         0.868 / 0.918    0.880 / 0.930
   100        0.879 / 0.934    0.891 / 0.947
   300        0.878 / 0.938    0.888 / 0.946
-  =========  ===============  ========
-  On 8,000 simulated data sets of 300 Weibull units (an independent
+  =========  ===============  =  On 8,000 simulated data sets of 300 Weibull units (an independent
   implementation of the same bootstrap), the 90% / 95% intervals covered
   89.0% / 94.0% with the old rule and 90.0% / 95.0% with the new one. The
   Weibull 30-unit design of that study, a known shortfall before, now
