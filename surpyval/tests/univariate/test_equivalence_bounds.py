@@ -211,3 +211,29 @@ def test_refusals_say_why_and_what_to_do():
             model.cb_at_usage(500.0, 0.1, method=method)
     with pytest.raises(ValueError, match="no exact bound"):
         model.quantile_cb_at_usage(0.1, 0.1, method="exact")
+
+
+def test_a_fit_with_no_finite_maximum_has_no_lr_or_bootstrap_bound():
+    h, s = _fleet()
+    model = sp.WeibullEquivalence.fit(h, s)
+    model.maximum = "no finite maximum"
+    for method in ("lr", "bootstrap", "bca"):
+        with pytest.raises(ValueError, match="finite maximum.*alone"):
+            model.param_cb("k", method=method)
+
+
+def test_a_one_sided_bootstrap_sf_bound_is_the_hf_bound_mapped():
+    h, s = _fleet()
+    model = sp.WeibullEquivalence.fit(h[:80], s[:80])
+    kw = dict(n_boot=30, random_state=2)
+    x = [1000.0, 2000.0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for kind in ("bootstrap", "bca"):
+            lower = model.cb_at_usage(x, 0.1, bound="lower", method=kind, **kw)
+            upper_h = model.cb_at_usage(
+                x, 0.1, on="Hf", bound="upper", method=kind, **kw
+            )
+            np.testing.assert_allclose(lower, np.exp(-upper_h))
+            both = model.cb_at_usage(x, 0.1, alpha_ci=0.1, method=kind, **kw)
+            np.testing.assert_allclose(lower, both[..., 0])

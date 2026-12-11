@@ -203,7 +203,7 @@ def test_bootstrap_bounds_hold_the_estimate_and_repeat(two):
 def test_refusals_say_why_and_what_to_do(two):
     restored = sp.MixtureModel.from_dict(two.to_dict())
     for method in ("lr", "bootstrap"):
-        with pytest.raises(ValueError, match="needs the data"):
+        with pytest.raises(ValueError, match="needs a mixture fitted to data"):
             restored.param_cb("alpha_0", method=method)
     with pytest.raises(ValueError, match="no exact bound"):
         two.cb([5.0], method="exact")
@@ -216,3 +216,18 @@ def test_refusals_say_why_and_what_to_do(two):
     for method in ("lr", "bootstrap", "bca"):
         with pytest.raises(ValueError, match="finite maximum.*smaller m"):
             point_mass.cb([5.0], method=method)
+
+
+def test_a_one_sided_bootstrap_sf_bound_is_the_hf_bound_mapped(two):
+    # sf = exp(-Hf) falls as Hf rises: the lower bound on sf is the upper
+    # one on Hf, and each side at alpha is the two-sided end at 2 alpha.
+    kw = dict(n_boot=30, random_state=2)
+    x = [5.0, 15.0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for kind in ("bootstrap", "bca"):
+            lower = two.cb(x, bound="lower", method=kind, **kw)
+            upper_h = two.cb(x, on="Hf", bound="upper", method=kind, **kw)
+            np.testing.assert_allclose(lower, np.exp(-upper_h))
+            both = two.cb(x, alpha_ci=0.1, method=kind, **kw)
+            np.testing.assert_allclose(lower, both[:, 0])

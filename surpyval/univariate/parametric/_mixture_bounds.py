@@ -67,13 +67,12 @@ if TYPE_CHECKING:
 def _check(model: MixtureModel, kind: str) -> None:
     """Refuse a mixture with nothing to bound from: no data, or no
     finite maximum."""
-    if model.params is not None and model.data is None:
+    if model.params is None or model.data is None:
         raise ValueError(
-            f"A {kind} bound needs the data the mixture was fitted to, "
-            "which a mixture restored with from_dict does not carry: "
-            "refit it to the data (MixtureModel.fit) to bound it."
+            f"A {kind} bound needs a mixture fitted to data, and this one "
+            "has none (unfitted, built with from_params, or restored with "
+            "from_dict): fit it to the data (MixtureModel.fit) to bound it."
         )
-    model._require_data(f"A {kind} bound")
     if model.maximum == "no finite maximum":
         raise ValueError(
             f"{kind.capitalize()} bounds need a finite maximum of the "

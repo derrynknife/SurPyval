@@ -53,6 +53,14 @@ def _data(model: EquivalenceModel, kind: str) -> Any:
             "does not have: refit it, or use the Wald bound "
             "(method='wald')."
         )
+    if model.maximum == "no finite maximum":
+        a, b = model.clocks
+        raise ValueError(
+            f"{kind} bounds need a finite maximum of the likelihood, and "
+            f"this fit has none (k runs off to infinity: {a} adds nothing "
+            f"beside {b}): fit the distribution to {b} alone, or swap the "
+            f"clocks (fit({b}, {a})), where the same finding is k = 0."
+        )
     return d
 
 

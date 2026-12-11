@@ -1664,9 +1664,10 @@ class LifeAtUsage:
 
     def cb(self, x: npt.ArrayLike, **kwargs: Any) -> Any:
         """
-        Wald confidence bounds on ``sf``, ``ff`` or ``Hf`` at ages ``x``
-        on the first clock: ``model.cb_at_usage(x, rate, **kwargs)``
-        (``on="sf"`` by default, and its ``alpha_ci`` and ``bound``).
+        Confidence bounds on ``sf``, ``ff`` or ``Hf`` at ages ``x`` on the
+        first clock: ``model.cb_at_usage(x, rate, **kwargs)`` (``on="sf"``
+        by default, and its ``alpha_ci``, ``bound``, ``method``,
+        ``n_boot`` and ``random_state``).
 
         Examples
         --------
@@ -1682,8 +1683,9 @@ class LifeAtUsage:
         return self.model.cb_at_usage(x, self.rate, **kwargs)
 
     def quantile_cb(self, p: npt.ArrayLike, **kwargs: Any) -> Any:
-        """Wald confidence bounds on the life ``qf(p)``:
-        ``model.quantile_cb_at_usage(p, rate, **kwargs)``."""
+        """Confidence bounds on the life ``qf(p)``:
+        ``model.quantile_cb_at_usage(p, rate, **kwargs)`` (its
+        ``method``, Wald by default, among them)."""
         return self.model.quantile_cb_at_usage(p, self.rate, **kwargs)
 
     def __repr__(self) -> str:
@@ -2129,7 +2131,10 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         ``method="bootstrap"`` and ``method="bca"`` are the percentile
         and BCa intervals of the case bootstrap: the units resampled
         ``n_boot`` times (seeded by ``random_state``), each with its
-        readings on both clocks, and the model refitted to each.
+        readings on both clocks, and the model refitted to each. Where
+        ``k`` is fitted at 0 the BCa interval's normal-theory corrections
+        do not hold on the edge (Efron & Tibshirani 1993, ch. 14 assume an
+        interior estimate): use ``method="lr"`` or ``"bootstrap"`` for it.
 
         Examples
         --------
