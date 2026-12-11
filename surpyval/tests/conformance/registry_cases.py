@@ -5891,6 +5891,52 @@ _REMAINING_FAULTS = dict.fromkeys(
     (Bound("remaining_faults_cb", point="remaining_faults"),),
 )
 
+# The likelihood ratio and the case bootstrap over the systems (#1634),
+# swept on two representatives: CrowAMSAA (and its bootstrap) and
+# GoelOkumoto (with the faults left); the other families declare them in
+# registry_bound_methods.py. A search of a function is one per time, so
+# at two times.
+_PRM_LR = {
+    name: tuple(
+        Bound(
+            method,
+            kind="param" if method == "param_cb" else "function",
+            point=point,
+            query=() if method == "param_cb" else (10.0, 50.0),
+            kwargs={"method": "lr"},
+            wald=False,
+            rtol=1e-6,
+            label=f"{method}[lr]",
+        )
+        for method, point in (
+            ("param_cb", "sf"),
+            ("cif_cb", "cif"),
+            ("iif_cb", "iif"),
+            ("mtbf_cb", "mtbf"),
+            *(
+                (("remaining_faults_cb", "remaining_faults"),)
+                if faults
+                else ()
+            ),
+        )
+    )
+    for name, faults in (("CrowAMSAA", False), ("GoelOkumoto", True))
+}
+_PRM_BOOTSTRAP = tuple(
+    Bound(
+        method,
+        kind="param" if method == "param_cb" else "function",
+        point=point,
+        query=() if method == "param_cb" else (10.0, 50.0),
+        kwargs={"method": how, **_BOOT},
+        wald=False,
+        slow=True,
+        label=f"{method}[{how}]",
+    )
+    for method, point in (("param_cb", "sf"), ("cif_cb", "cif"))
+    for how in ("bootstrap", "bca")
+)
+
 # Crow's exact bounds on the demonstrated MTBF (and the intensity): at
 # the end of the test only, t = 60 for every item of ``recurrent_data``
 # (a time-terminated test). They do not close onto the estimate as
@@ -6907,6 +6953,8 @@ def _bounds(case):
             *_REMAINING_FAULTS.get(case.name, ()),
             *(_CROW_EXACT if case.name == "CrowAMSAA" else ()),
             *(_HPP_EXACT if case.name == "HPP" else ()),
+            *_PRM_LR.get(case.name, ()),
+            *(_PRM_BOOTSTRAP if case.name == "CrowAMSAA" else ()),
         )
     if cls == "ProportionalIntensityModel":
         return (
@@ -7001,9 +7049,42 @@ def _bounds(case):
         )
     if cls in ("WienerProcessModel", "GammaProcessModel"):
         return (
-            # Wald bounds from the fit's covariance (#666)
+            # Wald bounds from the fit's covariance (#666); the profile
+            # likelihood and the path bootstrap (#1633)
             Bound("cb", on=_ON_SURVIVAL),
             _PARAM_CB,
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={"method": "lr"},
+                wald=False,
+                rtol=1e-3,
+                label="cb[lr]",
+            ),
+            Bound(
+                "param_cb",
+                kind="param",
+                kwargs={"method": "lr"},
+                wald=False,
+                rtol=1e-3,
+                label="param_cb[lr]",
+            ),
+            Bound(
+                "cb",
+                on=("sf", "ff"),
+                kwargs={"method": "bootstrap", **_BOOT},
+                wald=False,
+                slow=True,
+                label="cb[bootstrap]",
+            ),
+            Bound(
+                "param_cb",
+                kind="param",
+                kwargs={"method": "bootstrap", **_BOOT},
+                wald=False,
+                slow=True,
+                label="param_cb[bootstrap]",
+            ),
             Bound(
                 "predict_rul",
                 kind="rul",

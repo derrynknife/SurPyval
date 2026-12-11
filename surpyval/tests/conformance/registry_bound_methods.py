@@ -20,6 +20,21 @@ for a kind it offers and does not sweep.
 """
 
 ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
+    "AalenAdditiveModel": {
+        "cb": ("bootstrap",),
+    },
+    "CauseSpecificAndersenGill": {
+        "cif_cb": ("bootstrap",),
+        "total_cif_cb": ("bootstrap",),
+    },
+    "CompetingRisks": {
+        "cb": ("bootstrap",),
+        "rmtl": ("bootstrap",),
+    },
+    "CoxAalenModel": {
+        "cb": ("bootstrap",),
+        "param_cb": ("bootstrap",),
+    },
     "CopulaModel": {
         "kendall_tau_cb": ("bootstrap",),
         "spearman_rho_cb": ("bootstrap",),
@@ -52,6 +67,15 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cb": ("bca",),
         "param_cb": ("bca",),
     },
+    "RecurrentCoxModel": {
+        "cif_cb": ("bootstrap",),
+    },
+    "RelativeSurvival": {
+        "cb": ("bootstrap",),
+    },
+    "SemiParametricRegressionModel": {
+        "cb": ("bootstrap",),
+    },
     "RoystonParmarModel": {
         "cb": ("bca",),
     },
@@ -61,11 +85,16 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("wald", "bca"),
         "quantile_cb_at_usage": ("bca",),
     },
+    "LandmarkCox": {
+        "cb": ("bootstrap",),
+    },
     "MixtureModel": {
         "cb": ("bca",),
         "param_cb": ("wald", "bca"),
         "quantile_cb": ("bca",),
     },
+    "GammaProcessModel": {"cb": ("bca",), "param_cb": ("bca",)},
+    "WienerProcessModel": {"cb": ("bca",), "param_cb": ("bca",)},
     "Parametric": {
         "cb": ("lr", "bootstrap", "bca"),
         "cs_cb": ("lr", "bootstrap", "bca"),
@@ -74,6 +103,9 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("lr", "bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
         "rmst_cb": ("lr", "bootstrap", "bca"),
+    },
+    "MultiState": {
+        "cb": ("bootstrap",),
     },
     "PanelMultiState": {
         "cb": ("lr", "bootstrap"),
@@ -108,6 +140,20 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cb": ("lr", "bootstrap"),
         "length_of_stay_cb": ("lr", "bootstrap"),
     },
+    # The likelihood ratio and the case bootstrap over the systems
+    # (#1634), swept on CrowAMSAA and GoelOkumoto (registry_cases.py).
+    "ParametricRecurrenceModel": {
+        method: ("lr", "bootstrap", "bca")
+        for method in (
+            "param_cb",
+            "cif_cb",
+            "iif_cb",
+            "mtbf_cb",
+            "remaining_faults_cb",
+        )
+    },
+    # The case bootstrap over the systems (#1634).
+    "RenewalModel": {"param_cb": ("bootstrap", "bca")},
     "ParametricRegressionModel": {
         "cb": ("lr", "bootstrap", "bca"),
         "cs_cb": ("lr", "bootstrap", "bca"),
