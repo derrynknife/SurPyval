@@ -46,6 +46,12 @@ import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    check_n_boot,
+    percentile_interval,
+)
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -65,7 +71,12 @@ from surpyval.utils.shapes import (
 )
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import canonical_bound_method, check_option
+from surpyval.utils.validation import (
+    canonical_bound_method,
+    check_bound_method,
+    check_option,
+    refuse_unused_bootstrap_options,
+)
 from surpyval.utils.weights import (
     check_weights,
     effective_sample_size,
@@ -85,6 +96,10 @@ from .._prediction import (
     unique_rows,
 )
 from .._summary import coefficient_names, coefficient_table
+from ..proportional_hazards._cox_bootstrap import (
+    curve_draws,
+    on_scale,
+)
 from ..regression_data import (
     FrameDesign,
     NoLikelihoodMixin,
@@ -826,6 +841,8 @@ class AalenAdditiveModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int | None = None,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
         Pointwise confidence bounds on a unit's predicted ``sf``, ``ff``
@@ -837,9 +854,27 @@ class AalenAdditiveModel(
         ``(0, 1]``, and ``sf`` and ``ff`` are taken from it. Where the
         predicted ``Hf`` is 0 (before the first event) both bounds are 0.
 
-        Only Wald bounds are available: there is no likelihood for a
-        likelihood-ratio bound, and no bootstrap is implemented; for one,
-        refit the model to resampled rows.
+        ``method='bootstrap'`` is the case bootstrap's percentile interval
+        instead (Efron 1981; Efron and Tibshirani 1993, ch. 13; for this
+        model, Martinussen and Scheike 2006, section 5.3, resampling the
+        units): the units (a row of count ``n`` is ``n`` units), each with
+        its time, censoring, entry and covariates, are drawn with
+        replacement ``n_boot`` times, the model is refitted to each
+        resample with the same ``penalizer``, and the bounds at each time
+        are the ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels of the
+        refits' ``on`` there, each the ``(n_boot + 1) p``-th smallest. A
+        refit's value is missing, and left out of that time's interval,
+        where it has none: past where its fit stopped
+        (:attr:`stopped_at`), where ``Z`` uses a coefficient it could not
+        estimate (counted in one warning), or past its own last
+        observed time (no unit is at risk there). Past the model's last
+        time the bounds are those at it, as the curve holds its value. A
+        fit with weights ``w`` refuses it (a weighted bootstrap is not
+        built), naming ``'wald'``, as does a model restored by
+        ``from_dict``.
+
+        There is no likelihood-ratio bound: the model has no likelihood
+        to profile.
 
         Parameters
         ----------
@@ -854,8 +889,14 @@ class AalenAdditiveModel(
             The total tail probability. Default 0.05.
         bound : ('two-sided', 'lower', 'upper'), optional
             Two-sided bounds put ``[lower, upper]`` on the last axis.
-        method : 'wald', optional
-            The only method.
+        method : ('wald', 'bootstrap'), optional
+            The kind of bound, as above. Default ``'wald'``.
+        n_boot : int, optional
+            The number of bootstrap resamples, with ``method='bootstrap'``
+            (200 if left out); refused with the Wald bound.
+        random_state : int or numpy.random.Generator, optional
+            The seed of the resampling, with ``method='bootstrap'``;
+            refused with the Wald bound.
 
         Returns
         -------
@@ -866,16 +907,13 @@ class AalenAdditiveModel(
         check_option("on", on, _ON)
         on = _ON_ALIASES.get(on, on)
         check_option("bound", bound, _BOUNDS)
-        asked = method  # (shown as given in a refusal)
-        method = canonical_bound_method(method, ("wald",))
-        if method != "wald":
-            raise ValueError(
-                "Aalen's additive model has Wald bounds only "
-                "(method='wald'): there is no likelihood for a "
-                "likelihood-ratio bound and no bootstrap is implemented; "
-                "got method={!r}.".format(asked)
-            )
+        method = self._check_cb_method(method)
         _check_alpha(alpha_ci)
+        if method == "bootstrap":
+            return self._bootstrap_cb(
+                x, Z, on, alpha_ci, bound, n_boot, random_state
+            )
+        refuse_unused_bootstrap_options(n_boot, random_state, method)
         x_arr = np.asarray(x, dtype=float)
         shape = x_arr.shape
         t = np.atleast_1d(x_arr).ravel()
@@ -898,6 +936,104 @@ class AalenAdditiveModel(
         if bound == "two-sided":
             return out.reshape(shape + (2,))
         return out.reshape(shape)
+
+    def _check_cb_method(self, method: Any) -> str:
+        """``cb``'s ``method``: ``'wald'``, or ``'bootstrap'`` where the
+        model can be refitted (its data, no weights)."""
+        if self.weighted and (
+            canonical_bound_method(method, ("bootstrap",)) == "bootstrap"
+        ):
+            raise refuse_weighted(
+                "cb(method='bootstrap')",
+                "a weighted bootstrap of Aalen's additive model is not "
+                "built",
+                "Use method='wald' (the default), whose covariance is the "
+                "robust one.",
+            )
+        reason = (
+            None
+            if getattr(self, "_fit_data", None) is not None
+            else (
+                "the bootstrap refits the data the model was fitted to, "
+                "which a model restored by from_dict does not keep",
+                "method='wald' (the default), or refit the model",
+            )
+        )
+        return check_bound_method(
+            self,
+            "cb",
+            method,
+            ("wald",) if reason else ("wald", "bootstrap"),
+            lr="the model has no likelihood to profile",
+            bootstrap=reason,
+        )
+
+    def _resampling(self) -> Resampling:
+        """The case bootstrap (:mod:`surpyval._bootstrap`): the units drawn
+        with replacement, each with its time, censoring, entry and
+        covariates, and the model refitted to each resample with the same
+        ``penalizer``."""
+        assert self._fit_data is not None
+        x, c, n, tl, Z = self._fit_data
+        penalizer = self.penalizer
+
+        def refit(resample: Resample) -> AalenAdditiveModel:
+            keep = resample.counts > 0
+            return AalenAdditive.fit(
+                x[keep],
+                Z[keep],
+                c=c[keep],
+                n=resample.counts[keep].astype(float),
+                tl=tl[keep],
+                penalizer=penalizer,
+            )
+
+        return Resampling(n, refit)
+
+    def _bootstrap_cb(
+        self,
+        x: npt.ArrayLike,
+        Z: Any,
+        on: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``cb(method='bootstrap')`` (see :meth:`cb`)."""
+        assert self._fit_data is not None
+        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        x_arr = np.asarray(x, dtype=float)
+        shape = x_arr.shape
+        t = np.atleast_1d(x_arr).ravel()
+        Zp = prepare_Z(Z, self.feature_names, self._model_spec)
+        check_covariate_width(Zp, self.parameter_names)
+        p = int(self.B.shape[1]) - 1
+        rows = np.asarray(covariate_rows(Zp, p), dtype=float)
+        check_paired_rows(t.size, rows.shape[0], grid=False)
+        if t.size == 1 and rows.shape[0] > 1:
+            t = np.repeat(t, rows.shape[0])
+            shape = t.shape
+        rows = np.broadcast_to(rows, (t.size, p))
+        # Past the model's last time the curve holds its value there.
+        q = np.minimum(t, float(np.max(self._fit_data[0])))
+        draws = curve_draws(
+            self._resampling(),
+            q,
+            rows != 0,
+            on,
+            n_boot,
+            random_state,
+            lambda fit: fit._cumulative_hazard(q, rows)[0],
+            lambda fit: np.isin(np.arange(p), fit.aliased),
+            lambda fit: float(np.max(fit._fit_data[0])),
+            list(self.parameter_names),
+        )
+        estimate = on_scale(self._cumulative_hazard(q, rows)[0], on)
+        out = percentile_interval(
+            draws, alpha_ci, bound, estimate, nan_skip=True
+        )
+        return out.reshape(shape + out.shape[1:])
 
     def _H_se(self, t: npt.NDArray, rows: npt.NDArray) -> npt.NDArray:
         idx = self._index(t)
