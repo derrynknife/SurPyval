@@ -13,8 +13,8 @@ v0.33 (unreleased)
   where the fit placed them (Rizopoulos 2012's pseudo-adaptive rule), and
   on ``cb`` the extremes of the item's survival over that region; it is
   refused for a two-stage fit, which has no likelihood of the whole model,
-  and on a parameter the fit holds on the edge of its range (a spread at
-  0, a correlation at +-1). The bootstrap resamples the items, each with
+  and on a fit that holds a parameter on the edge of its range (a spread
+  at 0, a correlation at +-1). The bootstrap resamples the items, each with
   all its readings and its lifetime, and refits each resample as the
   model was fitted. These bounds need the data, which a model restored
   from a dict does not keep (#1637).
