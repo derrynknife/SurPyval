@@ -15,6 +15,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### Excess hazard and Royston-Parmar bounds onto the engines (11 Dec 2026, #1633 part b1)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `ExcessHazard`'s `param_cb` and `cb` and `RoystonParmarModel`'s `cb` take `method="lr"`, `"bootstrap"` and `"bca"`. LR is `profile_bounds` over each model's own likelihood (the excess hazard's in the rates and kept coefficients; the spline coefficients'), a parameter by its profile, `Hf` (excess hazard) and the linear predictor `eta(x)` (Royston-Parmar) by the extreme over the region. | #1633 (the methods); proposed (how) | The textbook definitions (Cox & Hinkley 1974 §9.3; Meeker & Escobar 1998 §8.3.2) through the one front door; `sf` is monotone in `Hf` and in `eta` on every scale, so one bound serves `sf`, `ff` and `Hf`. | done |
+| The bootstrap refits keep the fit's intervals (`ExcessHazard`) and knots and scale (`RoystonParmar`), rather than placing them again on each resample. | proposed | The parameters are each interval's rate and each knot's spline coefficient: placed again, a refit's `rate_0` or `gamma_1` would be another quantity. The curves would allow either; one rule for both. | done |
+| Both models keep their data (`_data`; not in `to_dict`), and `ExcessHazard.fit` runs its fit through `_fit_checked`, which a refit calls on a resample (a pure split of `fit`). LR and bootstrap refuse a model without data, and an `ExcessHazard` fit with no finite maximum, saying what to do. | proposed | A refit needs the data; the split leaves `fit` as it was (its doctests unchanged). | done |
+
 ### The empirical likelihood of a Kaplan-Meier mean (11 Dec 2026, #1649)
 
 | Decision | By | Reason | Status |
