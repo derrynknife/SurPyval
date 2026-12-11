@@ -500,17 +500,18 @@ def test_walks_at_two_levels_share_their_steps(monkeypatch):
 # fresh fit (as a user's call is), and the likelihoods each call asks
 # for are held within half as many again as when the budgets were
 # recorded (2 Dec 2026): deterministic, and so tight enough to catch a
-# search that takes three times as many steps. A likelihood growing dear
-# is held the same way, by work and not by seconds: the likelihoods
-# evaluated on the full path rather than the lean one (``_FULL``), whose
-# zeros on a plain distribution catch the lean path lost (#519). The
-# seconds the calls took were held within two and a half times their
-# recorded values until #1701: that failed under load (xdist workers, a
-# shared runner), and a test that depends on the machine's load is not
-# deterministic. Work inside one lean likelihood, an O(n) pass over the
-# data, has no count; the lean path's own tests above hold what it
-# evaluates. Change a budget only with the search it measures, and with
-# the before and after in the change.
+# search that takes three times as many steps. The work inside those
+# likelihoods is held the same way, by counts and not by seconds
+# (``_WORK``): how many were evaluated on the full path rather than the
+# lean one, whose zeros on a plain distribution catch the lean path lost
+# (#519), and the rows of data their terms were evaluated on, which
+# catch a likelihood doing more each call. The seconds the calls took
+# were held within two and a half times their recorded values until
+# #1701: that failed under load (xdist workers, a shared runner), and a
+# test that depends on the machine's load is not deterministic. Not held
+# by any count: the cost of one row, a formula grown dearer, which only
+# a clock sees. Change a budget only with the search it measures, and
+# with the before and after in the change.
 # ---------------------------------------------------------------------------
 _RNG = np.random.default_rng(3)
 _X = np.round(10 * _RNG.weibull(2.0, 25), 3)
@@ -693,36 +694,133 @@ _BUDGETS = {
         (3723, 0),
     ],
 }
-#: The likelihoods each call evaluated on the full path rather than the
-#: lean one (``_lr_full_neg_ll``), in the order of ``_LEVELS``, recorded
-#: on 11 Dec 2026 (#1701). A plain distribution's searches take the lean
-#: path only (``_lr_lean_data``), so its zeros stay zeros: losing the
-#: lean path made a Weibull band of 1000 units take 20 s (#519). A
-#: zero-inflated model, a regression and a likelihood given as a
-#: function have no lean path, and every likelihood the searches
-#: evaluate (not kept from before) is on the full one.
-_FULL = {
-    "exponential-zi-param": [1117, 592, 442, 985, 559, 427, 877, 760, 505],
-    "normal-region": [917, 638, 668, 1232, 485, 494, 848, 605, 572],
-    "normal-region-gradient": [301, 214, 220, 407, 161, 165, 275, 193, 194],
-    "weibull-cb": [0] * 9,
-    "weibull-param": [0] * 9,
-    "weibull-ph-param": [6163, 3982, 4015, 7059, 2997, 3090, 5358, 3442, 3577],
+#: The work inside the likelihoods each call evaluated, in the order of
+#: ``_LEVELS``, recorded on 11 Dec 2026 (#1701): ``(full, rows)``, the
+#: likelihoods evaluated on the full path rather than the lean one
+#: (``_lr_full_neg_ll``), and the rows of data their terms were evaluated
+#: on (``_counted_call``), the band's function of the parameters among
+#: them. A plain distribution's searches take the lean path only
+#: (``_lr_lean_data``), so its zeros stay zeros: losing the lean path
+#: made a Weibull band of 1000 units take 20 s (#519). A zero-inflated
+#: model, a regression and a likelihood given as a function have no lean
+#: path, so there ``full`` is the likelihoods not kept from before (a
+#: partial guard on the memo, ``_lr_raw_neg_ll``). The rows hold the
+#: work each likelihood does on either path: an extra term, data not
+#: merged, a regression evaluating more rows a call. A likelihood given
+#: as a function (the regions) is the test's own, with no rows counted.
+_WORK = {
+    "exponential-zi-param": [
+        (1117, 25792),
+        (592, 13717),
+        (442, 10267),
+        (985, 22756),
+        (559, 12958),
+        (427, 9922),
+        (877, 20272),
+        (760, 17581),
+        (505, 11716),
+    ],
+    "normal-region": [
+        (917, 0),
+        (638, 0),
+        (668, 0),
+        (1232, 0),
+        (485, 0),
+        (494, 0),
+        (848, 0),
+        (605, 0),
+        (572, 0),
+    ],
+    "normal-region-gradient": [
+        (301, 0),
+        (214, 0),
+        (220, 0),
+        (407, 0),
+        (161, 0),
+        (165, 0),
+        (275, 0),
+        (193, 0),
+        (194, 0),
+    ],
+    "weibull-cb": [
+        (0, 72321),
+        (0, 84060),
+        (0, 84381),
+        (0, 81239),
+        (0, 69967),
+        (0, 70048),
+        (0, 59499),
+        (0, 76340),
+        (0, 76565),
+    ],
+    "weibull-param": [
+        (0, 27784),
+        (0, 16951),
+        (0, 15847),
+        (0, 28934),
+        (0, 12489),
+        (0, 12581),
+        (0, 20148),
+        (0, 14766),
+        (0, 12627),
+    ],
+    "weibull-ph-param": [
+        (6163, 246520),
+        (3982, 159280),
+        (4015, 160600),
+        (7059, 282360),
+        (2997, 119880),
+        (3090, 123600),
+        (5358, 214320),
+        (3442, 137680),
+        (3577, 143080),
+    ],
 }
+
+
+def _term_functions():
+    """``(class, name)`` of every function a likelihood's terms are
+    evaluated with on its full path: a distribution's guarded functions
+    (``_support_guarded``) and a regression's hazard identities. The lean
+    path takes its own from ``_unguarded``."""
+    from surpyval.univariate.parametric.parametric_fitter import (
+        ParametricFitter,
+    )
+    from surpyval.univariate.regression._fit_skeleton import (
+        HazardIdentitiesMixin,
+    )
+
+    def classes(cls):
+        yield cls
+        for sub in cls.__subclasses__():
+            yield from classes(sub)
+
+    seen = set()
+    for cls in classes(ParametricFitter):
+        for name, fn in vars(cls).items():
+            if getattr(fn, "_support_guarded", False):
+                seen.add((cls, name))
+    terms = ("log_df", "log_sf", "log_ff", "df", "sf", "ff")
+    for cls in classes(HazardIdentitiesMixin):
+        seen.update((cls, name) for name in terms if name in vars(cls))
+    return sorted(seen, key=lambda pair: (pair[0].__qualname__, pair[1]))
 
 
 def _counted_call(make, alpha, bound, monkeypatch):
     """A fresh fit's call at ``(alpha, bound)`` and the work its searches
     asked for: the likelihoods and exact gradients (every request,
-    whether or not it was kept from before), and those of the
-    likelihoods evaluated on the full path rather than the lean one
-    (``_lr_full_neg_ll``)."""
+    whether or not it was kept from before), those evaluated on the full
+    path rather than the lean one (``_lr_full_neg_ll``), and the rows of
+    data their terms were evaluated on (the size of ``x`` in each call of
+    a term function, ``_term_functions`` and the lean path's
+    ``_unguarded``)."""
+    import surpyval.univariate.parametric._likelihood_ratio as lean_module
     from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
     from surpyval.univariate.regression._likelihood_ratio import (
         LikelihoodRegion,
     )
 
-    asked = {"nll": 0, "grad": 0, "full": 0}
+    asked = {"nll": 0, "grad": 0, "full": 0, "rows": 0}
 
     def counted(kind, fn):
         @functools.wraps(fn)
@@ -731,6 +829,19 @@ def _counted_call(make, alpha, bound, monkeypatch):
             return fn(self, *args, **kwargs)
 
         return call
+
+    def rows_of(fn):
+        @functools.wraps(fn)
+        def call(self, x, *args, **kwargs):
+            asked["rows"] += int(np.size(x))
+            return fn(self, x, *args, **kwargs)
+
+        for flag in ("_support_guarded", "_inside"):
+            if hasattr(fn, flag):
+                setattr(call, flag, getattr(fn, flag))
+        return call
+
+    unguarded = lean_module._unguarded
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -743,6 +854,13 @@ def _counted_call(make, alpha, bound, monkeypatch):
                 (LikelihoodRatioSearches, "_lr_full_neg_ll", "full"),
             ):
                 patch.setattr(owner, name, counted(kind, vars(owner)[name]))
+            for owner, name in _term_functions():
+                patch.setattr(owner, name, rows_of(vars(owner)[name]))
+            patch.setattr(
+                lean_module,
+                "_unguarded",
+                lambda dist, name: rows_of(unguarded(dist, name)),
+            )
             out = call(alpha, bound)
     return out, asked
 
@@ -756,8 +874,8 @@ def test_each_level_searches_within_its_budget(fixture, monkeypatch):
         )
         assert np.isfinite(np.concatenate([np.ravel(v) for v in out])).all()
         level = _LEVELS.index((alpha, bound))
-        budget = _BUDGETS[fixture][level] + (_FULL[fixture][level],)
-        for kind, recorded in zip(("nll", "grad", "full"), budget):
+        budget = _BUDGETS[fixture][level] + _WORK[fixture][level]
+        for kind, recorded in zip(("nll", "grad", "full", "rows"), budget):
             if asked[kind] > 1.5 * recorded:
                 over.append((alpha, bound, kind, asked[kind], recorded))
     assert not over, f"more work than budgeted: {over}"
@@ -776,4 +894,4 @@ def test_the_budget_catches_a_lost_lean_path(monkeypatch):
         _FIXTURES["weibull-param"], 0.05, "two-sided", monkeypatch
     )
     level = _LEVELS.index((0.05, "two-sided"))
-    assert asked["full"] > 1.5 * _FULL["weibull-param"][level]
+    assert asked["full"] > 1.5 * _WORK["weibull-param"][level][0]

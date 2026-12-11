@@ -958,10 +958,11 @@ v0.33 (unreleased)
 **Maintenance.**
 
 - ``test_likelihood_ratio_cost`` holds the searches' work, not their
-  seconds: the wall-clock backstop failed under load (#1701). A likelihood
-  growing dear is held by the count of likelihoods evaluated on the full
-  path rather than the lean one, none for a plain distribution (#519);
-  the likelihood budgets are unchanged.
+  seconds: the wall-clock backstop failed under load (#1701). The work
+  inside the likelihoods is held by counts: those evaluated on the full
+  path rather than the lean one (none for a plain distribution, #519)
+  and the rows of data their terms were evaluated on. The likelihood
+  budgets are unchanged; the cost of one row is not held.
 - A calibration study of the panel multi-state model with a way back
   that fits a hosted runner and is in the release run again
   (``test_coverage_multistate_panel_cycles_identified.py``, #1599): 600
