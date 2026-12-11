@@ -155,8 +155,11 @@ v0.33 (unreleased)
   over refits to the subjects drawn with replacement, each with every
   row it has; a transition no drawn subject makes is at its limit, a
   hazard of 0, and counted in the warning). The parametric panel models
-  take ``method='lr'`` (over the likelihood of the visits); their
-  bootstrap follows (#1635).
+  take ``method='lr'`` (over the likelihood of the visits) and
+  ``method='bootstrap'``, refitted to the subjects drawn with all their
+  visits and with every transition (one with no move seen between two
+  visits can still be made unseen, so it is refitted, not left out)
+  (#1635).
 - ``cb(method="lr")`` of a ``CoxPH`` full-likelihood fit
   (``CoxNPMLEModel``): the profile likelihood-ratio interval on the
   curve, offered only where its chi-square limit is proved: exact and
