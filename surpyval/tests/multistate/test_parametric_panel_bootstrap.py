@@ -258,11 +258,10 @@ def test_a_runaway_refit_enters_the_bound_at_its_limit():
     forward clock): healthy -> dead is seen twice, and about one resample
     in six (15.8% of 2,000) has no such move; with ``random_state=0``,
     two of the 12. Each is refitted with every transition and
-    kept; where its hazard runs off towards 0 the refit's occupation is
-    its value in that limit (the hazard at 0, to 1e-9), as #1683 reads a
-    refit at its limit, and the warning counts every refit short of a
-    verified maximum. (The fitter reports such a run-off as
-    'unverified', not 'no finite maximum': #1710.)"""
+    kept; its fit finds that hazard running to 0 ('no finite maximum'),
+    and it enters the bound at that limit, the model without the
+    transition (as #1683 reads a refit at its limit); the warning counts
+    every refit short of a verified maximum."""
     from surpyval.tests.multistate.test_parametric_panel_cycles import (
         TM as CYCLES,
     )
@@ -280,19 +279,15 @@ def test_a_runaway_refit_enters_the_bound_at_its_limit():
     draws, short, runaway = [], 0, 0
     for drawn in _draws(20, n_boot, seed):
         m = _quiet(lambda: fit(**_rows_of(d, drawn), **kw))
-        value = m.occupancy(t, "dead", 0.0, "healthy")
-        draws.append(value)
         short += m.maximum != "verified"
         if observed_moves(m._panel)[h] == 0:
-            rate = m.models[("healthy", "dead")].params[0]
-            if rate < 1e-6:
-                runaway += 1
-                limit = copy_with_rate(m, ("healthy", "dead"), 1e-300)
-                np.testing.assert_allclose(
-                    value, limit.occupancy(t, "dead", 0.0, "healthy"),
-                    atol=1e-9,
-                )  # fmt: skip
-    assert runaway > 0
+            assert m.maximum == "no finite maximum"
+            assert m._joint.run_off == (h,)
+            runaway += 1
+            # (its limit: the hazard at 1e-300 is 0 to rounding)
+            m = copy_with_rate(m, ("healthy", "dead"), 1e-300)
+        draws.append(m.occupancy(t, "dead", 0.0, "healthy"))
+    assert runaway == 2
     with pytest.warns(UserWarning, match=f"{short} of the {n_boot}"):
         band = model.cb(
             t, "dead", s=0.0, from_state="healthy", method="bootstrap",
@@ -303,6 +298,7 @@ def test_a_runaway_refit_enters_the_bound_at_its_limit():
     np.testing.assert_allclose(
         band, percentile_interval(np.array(draws), 0.05), rtol=1e-6
     )
+    assert found.no_maximum == runaway
 
 
 def copy_with_rate(model, pair, rate):

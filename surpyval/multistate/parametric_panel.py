@@ -235,6 +235,81 @@ def _coarsen(Z: npt.NDArray, names: list, coarsen: Any) -> tuple:
     return Z, out
 
 
+class _AtZero:
+    """A transition's hazard at its limit 0, the model without that
+    transition, as the panel likelihood reads a model (``hf`` and ``Hf``,
+    with or without covariates)."""
+
+    @staticmethod
+    def hf(t: Any, *_: Any) -> npt.NDArray:
+        return np.zeros(np.shape(t))
+
+    Hf = hf
+
+
+def flag_run_off(joint: Any, neg_ll: Any, tm: Any) -> Any:
+    """The joint fit, with each transition whose hazard runs to 0 flagged:
+    a warning that there is no finite maximum, naming it, ``maximum =
+    "no finite maximum"``, its positions in ``run_off``, and ``nan`` for
+    its parameters' variances and covariances (the others' conditional on
+    it, as ``_truncation.flag_boundary`` gives them).
+
+    A hazard runs to 0 where the likelihood with it at 0 (the model
+    without that transition, the others at the fit) is at least the
+    fit's. The maximum of the likelihood over the closed set of hazards
+    (``>= 0``) is then at that edge, which no finite value of the
+    parameters reaches: the first-order (Karush-Kuhn-Tucker) condition of
+    a maximum on the boundary of the parameter space (Self and Liang
+    1987, *JASA* 82, 605-610; Nocedal and Wright 2006, *Numerical
+    Optimization*, Theorem 12.1). At an interior maximum the edge is
+    strictly lower, so a well-posed fit is not touched. With panel data
+    a transition with no move seen is not at 0 by itself (a unit can make
+    it unseen between visits), and this decides from the likelihood."""
+    from surpyval.multistate._truncation import _conditional_cov
+    from surpyval.utils.no_maximum import warn_no_maximum
+    from surpyval.utils.warnings import ignoring_warnings
+
+    flagged, at_zero = [], []
+    for h in range(len(joint.models)):
+        models = list(joint.models)
+        models[h] = _AtZero()
+        try:
+            with np.errstate(all="ignore"), ignoring_warnings():
+                value = float(neg_ll(models))
+        except (ValueError, FloatingPointError, ZeroDivisionError):
+            continue
+        if value <= joint.neg_ll:
+            flagged.append(h)
+            at_zero.append(value)
+    if not flagged:
+        return joint
+    sizes = [len(m.covariance_names) for m in joint.models]
+    edges = np.r_[0, np.cumsum(sizes)]
+    boundary = np.zeros(int(edges[-1]), dtype=bool)
+    for h in flagged:
+        boundary[edges[h] : edges[h + 1]] = True
+    cov = _conditional_cov(joint, boundary, neg_ll)
+    names = tm.transition_names()
+    listed = ", ".join(
+        f"{names[h]} (the negative log-likelihood {joint.neg_ll - v:.2g} "
+        "lower at 0 than at the fit)"
+        for h, v in zip(flagged, at_zero)
+    )
+    warn_no_maximum(
+        f"the hazard of {len(flagged)} of the {len(names)} transitions "
+        f"runs to 0, {listed}: the likelihood is highest with it at 0, "
+        "the model without that transition",
+        "That transition's estimates, standard errors (nan) and bounds "
+        "mean nothing; the other transitions' standard errors are "
+        "conditional on that hazard held at its estimate",
+        "leave the transition out of 'transitions', or add units or "
+        "follow-up that show the move",
+    )
+    return replace(
+        joint, cov=cov, maximum="no finite maximum", run_off=tuple(flagged)
+    )
+
+
 class _PanelFit:
     """The fit to states seen at visits that the parametric panel models
     share (with or without covariates): the likelihood on either clock,
@@ -402,9 +477,19 @@ class _PanelFit:
                     central=True,
                     units=units,
                 ).models
-        return _joint.fit(
-            models, lik.neg_ll, what, polish=True, central=True, units=units
+        joint = _joint.fit(
+            models,
+            lik.neg_ll,
+            what,
+            polish=True,
+            central=True,
+            units=units,
+            warn=False,
         )
+        joint = flag_run_off(joint, lik.neg_ll, pdata.tm)
+        if joint.maximum == "unverified":
+            _joint.warn_not_definite(what)
+        return joint
 
     def _refit_panel(self, pdata: Any) -> Any:
         """The model fitted again, as it was, to the visits ``pdata``
@@ -678,7 +763,11 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
     Every transition is fitted at once (BFGS on the log of positive
     parameters, from each distribution fitted to the exponential of a
     time-homogeneous fit), with the covariance from the whole
-    likelihood's Hessian.
+    likelihood's Hessian. A transition whose hazard runs to 0 (the
+    likelihood with it at 0 at least the fit's, the maximum then on that
+    edge) makes the fit's ``maximum`` ``"no finite maximum"``, with a
+    warning naming it; a transition with no move seen is not at 0 by
+    itself, as a unit can make it unseen between visits.
 
     Call the class method ``ParametricPanelMultiState.fit`` (or
     ``fit_from_df``); it returns a fitted instance.

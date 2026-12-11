@@ -1,0 +1,167 @@
+"""A hazard of a parametric panel multi-state fit that runs to 0.
+
+The maximum of the likelihood over the closed set of hazards (``>= 0``)
+is at the edge where the likelihood with the hazard at 0 (the model
+without that transition, the others at the fit) is at least the fit's:
+the first-order condition of a maximum on the boundary of the parameter
+space (Self and Liang 1987). The fit then has no finite maximum, and says
+which transition runs to 0 (``parametric_panel.flag_run_off``). At an
+interior maximum the edge is strictly lower, so a well-posed fit is not
+touched, nor is a transition with no move seen whose hazard the hidden
+paths through it determine.
+"""
+
+import warnings
+
+import numpy as np
+import pytest
+
+from surpyval import Exponential, ExponentialPH
+from surpyval.multistate import (
+    ParametricPanelMultiState,
+    ParametricPanelMultiStateRegression,
+    TransitionMatrix,
+    parametric_panel,
+)
+from surpyval.multistate.parametric_panel import observed_moves
+from surpyval.tests.multistate.test_parametric_panel_bootstrap import (
+    ID,
+    _draws,
+    _illness_death,
+    _rows_of,
+)
+
+fit = ParametricPanelMultiState.fit
+
+
+def _caught(call):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = call()
+    return out, [str(w.message) for w in caught]
+
+
+def _no_maximum(messages):
+    return [m for m in messages if m.startswith("No finite maximum")]
+
+
+def test_a_transition_never_seen_and_unreachable_runs_to_0():
+    """A -> B seen in every unit that moves, A -> C never (and C can only
+    be entered from A, where it would be seen): the hazard of A -> C runs
+    to 0, named in the one warning."""
+    tm = TransitionMatrix([("A", "B"), ("A", "C")])
+    x, s, i = [], [], []
+    for u in range(20):
+        x += [0.0, 1.0, 2.0]
+        s += ["A", "A", "B"] if u % 2 else ["A", "B", "B"]
+        i += [u] * 3
+    d = dict(x=np.array(x), s=np.array(s, dtype=object), i=np.array(i))
+    model, messages = _caught(
+        lambda: fit(**d, transitions=tm, dist=Exponential)
+    )
+    assert model.maximum == "no finite maximum"
+    assert model._joint.run_off == (1,)
+    (said,) = _no_maximum(messages)
+    assert "the hazard of 1 of the 2 transitions runs to 0, A -> C" in said
+    assert "leave the transition out of 'transitions'" in said
+    # its parameters' variances are nan, the other's conditional on it
+    cov = model.covariance()
+    assert np.isnan(cov[1, 1]) and np.isnan(cov[0, 1])
+    assert np.isfinite(cov[0, 0]) and cov[0, 0] > 0
+    # the regression has the same check (both of A -> C's parameters)
+    d["Z"] = np.tile([0.0, 0.0, 1.0], 20)
+    reg, messages = _caught(
+        lambda: ParametricPanelMultiStateRegression.fit(
+            **d, transitions=tm, model=ExponentialPH
+        )
+    )
+    assert reg.maximum == "no finite maximum"
+    assert reg._joint.run_off == (1,)
+    assert "A -> C" in _no_maximum(messages)[0]
+
+
+def test_a_hidden_transition_with_an_interior_maximum_is_not_flagged():
+    """A -> B is never seen between two visits (the units that start in A
+    are seen in A or C), but A -> B -> C is the only way to C, so its
+    hazard is that of leaving A, and its maximum is interior: with it at
+    0 the moves to C are impossible."""
+    tm = TransitionMatrix([("A", "B"), ("B", "C")])
+    x, s, i, u = [], [], [], 0
+    for first, rate in (("A", 0.5), ("B", 2.0)):
+        for t in (0.5, 1.0, 2.0):
+            stay = int(round(20 * np.exp(-rate * t)))
+            for k in range(20):
+                x += [0.0, t]
+                s += [first, first if k < stay else "C"]
+                i += [u, u]
+                u += 1
+    d = dict(x=np.array(x), s=np.array(s, dtype=object), i=np.array(i))
+    model, messages = _caught(
+        lambda: fit(**d, transitions=tm, dist=Exponential)
+    )
+    assert observed_moves(model._panel)[0] == 0
+    assert model.maximum == "verified"
+    assert model._joint.run_off == ()
+    assert not _no_maximum(messages)
+    assert 0.3 < model.models[("A", "B")].params[0] < 0.8
+
+
+@pytest.mark.parametrize("draw", [2, 9])
+def test_recovery_resamples_without_a_death_run_to_0(draw):
+    """The 20-unit illness-death fixture with recovery (forward clock):
+    the resamples of ``random_state=0`` with no healthy -> dead move,
+    which were labelled 'verified' (draw 2) and 'unverified' (draw 9)."""
+    from surpyval.tests.multistate.test_parametric_panel_cycles import (
+        TM as CYCLES,
+    )
+    from surpyval.tests.multistate.test_parametric_panel_cycles import (
+        _markov_visits,
+    )
+
+    d = _markov_visits(20, 7)
+    rows = _rows_of(d, _draws(20, 12, 0)[draw])
+    model, messages = _caught(
+        lambda: fit(**rows, transitions=CYCLES, dist=Exponential)
+    )
+    h = CYCLES.transitions.index(("healthy", "dead"))
+    assert observed_moves(model._panel)[h] == 0
+    assert model.maximum == "no finite maximum"
+    assert model._joint.run_off == (h,)
+    (said,) = _no_maximum(messages)
+    assert "1 of the 4 transitions runs to 0, healthy -> dead" in said
+    # (the 'unverified' warning is not given as well)
+    assert not [m for m in messages if "verified maximum" in m]
+
+
+def test_a_stiff_resample_runs_to_0_in_the_hazard_not_seen():
+    """The third resample of ``n_boot=40, random_state=2`` of the
+    25-unit illness-death fixture: no move into or out of ill seen, 12
+    healthy -> dead. The fit ran healthy -> dead to 1e-8 (the deaths
+    explained through ill, left at once) and was labelled 'verified'."""
+    d, _ = _illness_death(25, 13, q=(0.04, 0.08, 0.5))
+    rows = _rows_of(d, _draws(25, 40, 2)[2])
+    model, messages = _caught(
+        lambda: fit(**rows, transitions=ID, dist=Exponential)
+    )
+    np.testing.assert_array_equal(observed_moves(model._panel), [0, 12, 0])
+    assert model.maximum == "no finite maximum"
+    assert model._joint.run_off == (1,)
+    assert "healthy -> dead" in _no_maximum(messages)[0]
+
+
+def test_a_well_posed_fit_is_untouched(monkeypatch):
+    """Every hazard at an interior maximum: 'verified', nothing flagged,
+    and the fit bit for bit what it is without the check."""
+    d, _ = _illness_death(25, 13, q=(0.04, 0.08, 0.5))
+    kw = dict(transitions=ID, dist=Exponential)
+    model, messages = _caught(lambda: fit(**d, **kw))
+    assert model.maximum == "verified"
+    assert model._joint.run_off == ()
+    assert not _no_maximum(messages)
+    monkeypatch.setattr(
+        parametric_panel, "flag_run_off", lambda joint, *_: joint
+    )
+    plain, _ = _caught(lambda: fit(**d, **kw))
+    np.testing.assert_array_equal(model._joint.est, plain._joint.est)
+    np.testing.assert_array_equal(model._joint.cov, plain._joint.cov)
+    assert model._joint.neg_ll == plain._joint.neg_ll

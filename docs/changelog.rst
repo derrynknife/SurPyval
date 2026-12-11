@@ -881,6 +881,19 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``ParametricPanelMultiState`` and its regression report a hazard that
+  runs to 0 as ``maximum == "no finite maximum"``, with a warning that
+  names the transition. Before, such a fit was labelled ``"verified"`` or
+  ``"unverified"``, depending on where the search stopped. The fit
+  checks each transition with its hazard at 0 (the model without it, the
+  others at the fit). Where the likelihood there is at least the fit's,
+  the maximum over hazards ``>= 0`` is on that edge (the first-order
+  condition at a boundary, Self and Liang 1987). The transition's
+  variances are then ``nan``, and the others' are conditional on it, as
+  under right truncation. A well-posed fit is unchanged, bit for bit. A
+  panel bootstrap refit so flagged enters the bound at that limit, the
+  model without the transition, and is counted as having no finite
+  maximum (#1710).
 - ``PanelCountRegression.param_cb(method="wald")`` and the panel-count
   ``mcf_cb(method="wald")`` refuse with the real reason (#1658): the
   coefficients are root-n normal (Wellner and Zhang 2007, Theorem 3.3) but

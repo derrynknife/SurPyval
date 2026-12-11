@@ -15,6 +15,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### A panel hazard that runs to 0 (11 Dec 2026, #1710)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `ParametricPanelMultiState` (and the regression) flags a transition whose hazard runs to 0 (`parametric_panel.flag_run_off`): after the joint fit, the likelihood is evaluated with that transition's hazard at 0 (the model without it, the others at the fit). Where it is at least the fit's, the fit has `maximum = "no finite maximum"`, with one warning naming the transition and the size of the rise. The transition's variances are `nan` and the others' conditional on it (`_truncation._conditional_cov`, as `flag_boundary`). The fit's `"unverified"` warning is not given as well. Hazards to 0 only: coefficients and hazards to infinity are not judged here. | coordinator (approved, 11 Dec 2026); proposed (the covariance and the one warning) | The maximum over the closed set of hazards (`>= 0`) is at the edge where the likelihood there is at least the best finite point's: the first-order (KKT) condition at a boundary of the parameter space (Self & Liang 1987; Nocedal & Wright 2006, Thm 12.1). It needs no threshold and costs one evaluation per transition. The univariate rule (`runaway.runaways_in_units`, Newton's test along each profile) needs autograd derivatives, which the panel likelihood (scipy `expm`) has not. `PanelMultiState`'s fixed `_RUNAWAY_LOG_Q` depends on where the search stopped (one case sat at -18.45 against -18). | done |
+| A panel bootstrap refit so flagged enters the bound at that limit, the model without the transition (`_bounds.at_limit`), as a spell refit without a transition no drawn subject makes; counted as having no finite maximum. | coordinator (11 Dec 2026) | #1683's rule: a run-off enters at its limit, not where its search stopped. | done |
+| The stiff-rate observation of the bootstrap review was checked against `mpmath.expm` at 50 digits (`scripts/reference/panel_stiff_rate_mpmath.py`). `expm` is accurate, and the fit is the maximum in that rate. The lower value seen was the forward likelihood on a grid planned at the fit, where a step's increment passed `_forward._CERTAIN` (700) and was clipped. This is out of scope here and filed on its own. | coordinator (11 Dec 2026) | The likelihood was right where it was evaluated on its own grid. | open (stale grid) |
+
 ### Degradation bounds (11 Dec 2026, #1633 part c1)
 
 | Decision | By | Reason | Status |

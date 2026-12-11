@@ -31,10 +31,10 @@ drawn subject comes with all its visits (covariates coarsened again as
 ``fit`` did), and every resample is refitted with every transition: a
 transition with no move seen between two visits can still be made
 unseen between them, so it is not at a known limit, and the fit decides.
-Its refit is kept as it returns, a hazard run off towards 0 read at its
-limit (#1683); it is counted in the warning where the fit reports it
-short of a verified maximum (a run-off may be reported as verified or
-unverified there, #1710).
+Its refit is kept; a hazard its fit finds running to 0 (the likelihood
+with it at 0 at least the fit's, ``parametric_panel.flag_run_off``)
+enters at its limit, the model without that transition (#1683's rule),
+and the refit is counted in the warning as having no finite maximum.
 """
 
 from __future__ import annotations
@@ -229,7 +229,7 @@ def refit(model: Any, counts: npt.NDArray, drawn: npt.NDArray) -> Refit:
         raw = getattr(model, "_raw_panel", None)
         pdata = model._panel if raw is None else raw
         fitted = model._refit_panel(panel_resample(pdata, drawn))
-        return Refit(fitted, fitted.maximum)
+        return Refit(at_limit(fitted), fitted.maximum)
 
     data = model._data
     keep = counts > 0
@@ -271,6 +271,27 @@ def refit(model: Any, counts: npt.NDArray, drawn: npt.NDArray) -> Refit:
     fitted = model._refit_spells(sub, Z, fitters)
     state = "no finite maximum" if not all(made) else fitted.maximum
     return Refit(fitted, state)
+
+
+def at_limit(fitted: Any) -> Any:
+    """A panel refit at its limit: without the transitions whose hazard
+    its fit found running to 0 (``JointFit.run_off``), as a spell refit
+    is without those no drawn subject makes; ``None`` where every hazard
+    runs to 0 (no one moves)."""
+    from surpyval.multistate.transitions import TransitionMatrix
+
+    gone = fitted._joint.run_off
+    if not gone:
+        return fitted
+    tm = fitted.transitions
+    kept = [p for h, p in enumerate(tm.transitions) if h not in gone]
+    if not kept:
+        return None
+    out = copy.copy(fitted)
+    out.transitions = TransitionMatrix(kept, states=tm.states)
+    out.models = {p: fitted.models[p] for p in kept}
+    out._cache = {}
+    return out
 
 
 def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
