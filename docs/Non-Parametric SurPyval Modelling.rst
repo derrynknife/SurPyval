@@ -1992,8 +1992,10 @@ The returned dictionary has keys ``'rmst'``, ``'se'``, ``'lower'``, ``'upper'`` 
 ``alpha_ci`` sets the interval's level. ``mean(tau)`` returns just the point estimate and
 ``mean_cb(tau, alpha_ci)`` just the interval. With ``method='bootstrap'`` (and ``n_boot``,
 ``random_state``) the interval is the percentile interval of the refits' restricted means and
-``'se'`` their standard deviation; a resample whose data end before ``tau`` with its curve above 0
-has no area to ``tau`` and is left out, with a warning giving the count. If ``tau`` is omitted it defaults to the largest
+``'se'`` their standard deviation. It needs a ``tau`` strictly inside the data, below the largest
+time, as survRM2 requires (a resample that misses the last units has no area to the largest time,
+so that ``tau``, the default, is refused); a resample that still ends before ``tau`` with its curve
+above 0 is left out, with a warning giving the count. If ``tau`` is omitted it defaults to the largest
 observed value, where the curve (with no censoring here) has reached zero, so the RMST is then the
 ordinary mean:
 

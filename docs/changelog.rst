@@ -21,11 +21,13 @@ v0.33 (unreleased)
   200, and ``random_state``): the case bootstrap's percentile interval
   of the refitted estimate's quantile or restricted mean (Efron 1981;
   Efron and Tibshirani 1993, ch. 13). A refit that never reaches ``p``
-  has quantile ``inf``, and an end there is NaN (the interval open). A
-  resample whose data end before ``tau`` with its estimate above 0 has
-  no restricted mean to ``tau`` and is left out, with a warning giving
-  the count. ``rmst``'s ``se`` is then the bootstrap standard error
-  (#1637, D3).
+  has quantile ``inf``, and an end there is NaN (the interval open). The
+  bootstrap of the restricted mean needs ``tau`` strictly inside the
+  data, below the largest time (as survRM2 requires): the default
+  ``tau``, the largest time, is refused, naming a ``tau`` to pass; a
+  resample that still ends before ``tau`` with its estimate above 0 is
+  left out and counted in a ``BootstrapRefitWarning``. ``rmst``'s
+  ``se`` is then the bootstrap standard error (#1637, D3).
 
 
 - A conformance case, ``CoxPH[right-truncated]``: CoxPH's NPMLE fitted to

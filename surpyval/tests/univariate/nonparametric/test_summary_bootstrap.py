@@ -19,6 +19,7 @@ import pytest
 
 import surpyval as sp
 from surpyval import KaplanMeier
+from surpyval.utils.no_maximum import BootstrapRefitWarning
 
 # Five units in four rows (the time 3 counted twice), the second
 # censored. A row of count 2 is two units: drawing rows would give other
@@ -159,7 +160,7 @@ def test_rmst_is_the_ideal_bootstraps_percentile_interval(alpha_ci, want):
     mean = sum(v * p for v, p in dist)
     sd = math.sqrt(sum((v - mean) ** 2 * p for v, p in dist))
     model = KaplanMeier.fit(X5, c=C5, n=N5)
-    with pytest.warns(UserWarning, match="before tau") as caught:
+    with pytest.warns(BootstrapRefitWarning, match="before tau") as caught:
         got = model.rmst(
             3,
             alpha_ci=alpha_ci,
@@ -171,7 +172,8 @@ def test_rmst_is_the_ideal_bootstraps_percentile_interval(alpha_ci, want):
     # The count left out: Binomial(4999, 31/3125), mean 49.6 and standard
     # deviation 7.0, within five of them (holding each refit flat past its
     # data instead would leave none out).
-    left_out = int(str(caught[0].message).split(" of the ")[0])
+    left_out = caught[0].message.failed
+    assert caught[0].message.n_boot == B
     assert abs(left_out - B * 31 / 3125) <= 5 * math.sqrt(
         B * 31 / 3125 * (1 - 31 / 3125)
     )
@@ -408,3 +410,37 @@ def test_a_weighted_turnbull_bootstraps_its_summaries_and_names_them():
         with pytest.raises(ValueError, match="no variance formula") as info:
             call()
         assert name in str(info.value)
+
+
+@pytest.mark.parametrize("name", ["mean_cb", "rmst"])
+@pytest.mark.parametrize("tau", [None, 50.0, 60.0])
+def test_the_bootstrap_of_the_mean_needs_tau_inside_the_data(name, tau):
+    # The maintainer's ruling (11 Dec 2026): at or past the largest time
+    # (50 here), the default included, many resamples have no restricted
+    # mean to tau, so the bootstrap refuses, naming tau and that time.
+    model = KaplanMeier.fit(X10, c=C10)
+    with pytest.raises(ValueError, match="'tau' strictly inside") as info:
+        getattr(model, name)(tau, method="bootstrap")
+    message = str(info.value)
+    assert "below the largest time 50" in message
+    assert "method='wald'" in message
+    if tau is not None and tau <= 50:
+        # ... where the Wald bound takes tau up to the largest time
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            assert np.all(
+                np.isfinite(
+                    np.ravel(
+                        model.mean_cb(tau)
+                        if name == "mean_cb"
+                        else [model.rmst(tau)[k] for k in ("lower", "upper")]
+                    )
+                )
+            )
+
+
+def test_inside_the_data_the_bootstrap_centres_on_the_estimate():
+    model = KaplanMeier.fit(X10, c=C10)
+    r = model.rmst(45, method="bootstrap", n_boot=200, random_state=2)
+    assert r["rmst"] == model.mean(45)
+    assert r["lower"] <= r["rmst"] <= r["upper"]

@@ -2260,6 +2260,30 @@ class NonParametric(
         surv = np.hstack([[1.0], self.R[: xs.size]])
         return float(np.sum(np.diff(times) * surv))
 
+    def _check_bootstrap_tau(self, name: str, tau: float | None) -> None:
+        """Refuse the bootstrap of the restricted mean to ``tau`` unless
+        ``tau`` is strictly inside the data (the maintainer's ruling, 11
+        Dec 2026): at or past the largest time, every resample that does
+        not draw the units at the end has no restricted mean to ``tau``
+        (as ``mean`` refuses it), a large share of them."""
+        last = float(np.max(self.x))
+        if tau is not None and tau < last:
+            return
+        got = (
+            "no tau (the default is the largest time)"
+            if tau is None
+            else (f"tau = {tau:g}")
+        )
+        raise ValueError(
+            f"{name}(method='bootstrap') needs 'tau' strictly inside the "
+            f"data, below the largest time {last:g}; got {got}. A resample "
+            "that does not draw the units at the end of the data has no "
+            "restricted mean to such a tau, so the bootstrap is not "
+            f"defined there. Pass a tau below {last:g} (as survRM2 "
+            "requires of its tau); method='wald' (and, for a Kaplan-Meier "
+            "estimate, method='lr') takes tau up to the largest time."
+        )
+
     def mean_cb(
         self,
         tau: float | None = None,
@@ -2326,9 +2350,13 @@ class NonParametric(
             ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels of the
             refits' areas to ``tau``. A resample whose data end before
             ``tau`` with its estimate above 0 has no area to ``tau`` (as
-            ``mean`` refuses it); it is left out, with a warning giving the
-            count, so the bounds are those of the resamples that reach
-            ``tau`` (a smaller ``tau`` leaves none out). It is refused,
+            ``mean`` refuses it); so ``tau`` must be strictly inside the
+            data, below the largest time (as survRM2 requires; the default,
+            the largest time, is refused, naming a ``tau`` to pass). A
+            resample that still ends before ``tau`` with its estimate
+            above 0 is left out, counted in a ``BootstrapRefitWarning``,
+            and the bounds are those of the resamples that reach ``tau``.
+            It is refused,
             naming ``'wald'``, by a weighted Kaplan-Meier, Nelson-Aalen or
             Fleming-Harrington estimate and by a model without its data.
         n_boot : int, optional
@@ -2353,6 +2381,8 @@ class NonParametric(
         """
         method = self._check_method("mean_cb", method, lr="mean")
         check_alpha_ci(alpha_ci)
+        if method == "bootstrap":
+            self._check_bootstrap_tau("mean_cb", tau)
         if tau is None:
             # warned here, as mean() warns: rmst() names its horizon
             self._warn_restricted_default("mean_cb()")
@@ -2487,9 +2517,13 @@ class NonParametric(
             ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels of the
             refits' areas to ``tau``. A resample whose data end before
             ``tau`` with its estimate above 0 has no area to ``tau`` (as
-            ``mean`` refuses it); it is left out, with a warning giving the
-            count, so the bounds are those of the resamples that reach
-            ``tau`` (a smaller ``tau`` leaves none out). It is refused,
+            ``mean`` refuses it); so ``tau`` must be strictly inside the
+            data, below the largest time (as survRM2 requires; the default,
+            the largest time, is refused, naming a ``tau`` to pass). A
+            resample that still ends before ``tau`` with its estimate
+            above 0 is left out, counted in a ``BootstrapRefitWarning``,
+            and the bounds are those of the resamples that reach ``tau``.
+            It is refused,
             naming ``'wald'``, by a weighted Kaplan-Meier, Nelson-Aalen or
             Fleming-Harrington estimate and by a model without its data.
         n_boot : int, optional
@@ -2523,6 +2557,8 @@ class NonParametric(
         check_alpha_ci(alpha_ci)
         from scipy.stats import norm
 
+        if method == "bootstrap":
+            self._check_bootstrap_tau("rmst", tau)
         if tau is None:
             tau = float(np.max(self.x))
         mu = self.mean(tau=tau)
@@ -2538,15 +2574,21 @@ class NonParametric(
             if short:
                 # A resample whose data end before tau, with its estimate
                 # above 0 there, has no restricted mean to tau (as mean()
-                # refuses it): left out.
+                # refuses it): left out and counted (the maintainer's
+                # residual rule, 11 Dec 2026).
+                from surpyval.utils.no_maximum import BootstrapRefitWarning
+
                 warnings.warn(
-                    f"{short} of the {areas.size} bootstrap resamples end "
-                    f"before tau = {t:g} with their estimate above 0, where "
-                    "the restricted mean to tau is not estimable; they are "
-                    "left out, so the bounds are from the other "
-                    f"{areas.size - short}, which reach tau. A tau at which "
-                    "fewer units are still at risk leaves fewer out.",
-                    UserWarning,
+                    BootstrapRefitWarning(
+                        f"{short} of the {areas.size} bootstrap resamples "
+                        f"end before tau = {t:g} with their estimate above "
+                        "0, where the restricted mean to tau is not "
+                        "estimable; they are left out, so the bounds are "
+                        f"from the other {areas.size - short}, which reach "
+                        "tau. Use a smaller tau to leave fewer out.",
+                        n_boot=n_boot,
+                        failed=short,
+                    ),
                     stacklevel=caller_stacklevel(),
                 )
             draws = areas[~np.isnan(areas)]
