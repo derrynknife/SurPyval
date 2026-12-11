@@ -99,6 +99,21 @@ v0.33 (unreleased)
   hazard of 0, and counted in the warning). The parametric panel models
   take ``method='lr'`` (over the likelihood of the visits); their
   bootstrap follows (#1635).
+- ``cb(method="lr")`` of a ``CoxPH`` full-likelihood fit
+  (``CoxNPMLEModel``): the profile likelihood-ratio interval on the
+  curve, offered only where its chi-square limit is proved: exact and
+  right-censored rows, one cause, no covariate estimated and no
+  truncation term, where it is Thomas and Grunkemeier's (1975)
+  Kaplan-Meier interval within the data (such rows reach this model only
+  with a truncation time, so in practice one past every time). Elsewhere
+  it refuses with the reason, naming the bootstrap: with an estimated
+  covariate, a truncation term or several causes no limit theorem for
+  the baseline at a point is confirmed; with current-status data
+  the limit D is proved without covariates only (Banerjee and Wellner
+  2001) and conjectured for the Cox model (Banerjee 2007); with other
+  interval censoring none is published. The constrained NPMLE behind it
+  (the curve held at a point) is built and tested, for this bound and
+  for the Wald bound of #1650.
 - ``band`` of the non-parametric estimates takes ``bound='lower'`` or
   ``'upper'``, the one-sided Hall-Wellner and equal precision bands
   (Hall and Wellner, 1980), with the one-sided supremum's critical value
@@ -763,6 +778,24 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A likelihood-ratio bound (``param_cb``, ``cb``, ``quantile_cb``, ...) of an
+  offset fit whose likelihood is unbounded at the first failure (a
+  Weibull, Gamma or LogLogistic shape below 1, or a LogNormal run up to
+  it) refuses, saying there is no maximum-likelihood estimate and so no
+  likelihood-ratio interval, and naming ``how='MPS'`` with
+  ``method='bootstrap'``, or a fixed offset. It was ``nan`` with warnings
+  that blamed a flat profile (#1689).
+
+- A restored ``IntervalCoxPH``, ``ProportionalOdds``, parametric frailty
+  or interval-data ``CoxPH`` (``CoxNPMLE``) model lists only
+  ``method='wald'``, which it runs from its stored covariance, and refuses
+  the likelihood-ratio and bootstrap bounds for want of the data. One with
+  no covariance either (built with ``with_params``, or restored from a fit
+  that had none) refuses every bound, saying why and naming only the
+  bounds the model has; a bound it lacks even when fitted (the
+  proportional odds and frailty bootstrap) keeps its own reason. No call
+  that ran is refused, or the reverse: only the listing and the wording
+  change (follow-up to #1693).
 - A likelihood-ratio bound could stop short where a profile's search for
   the other parameters met a point where the likelihood is 0 and stopped
   where it was: an ``ARI``'s 95% lower bound on ``alpha`` with ``rho``

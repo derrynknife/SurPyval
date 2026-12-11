@@ -2596,7 +2596,7 @@ def test_issue_1693_a_regression_without_data_offers_what_it_runs():
                 assert "has no bound here: its Wald bound is refused" in (
                     message
                 )
-                assert "Refit the model to its data" in message
+                assert "refit the model to its data" in message
             elif kind == "nonsense":
                 assert message.endswith(f"{label}.param_cb offers 'wald'.")
             else:
@@ -2666,3 +2666,72 @@ def test_issue_1693_frailty_label_is_the_fitter_called():
     assert model._bound_label == "Frailty(Weibull, family='lognormal')"
     message = _refusal(lambda: model.param_cb("alpha", method="exact"))
     assert "Frailty(Weibull, family='lognormal').param_cb" in message
+
+
+@pytest.mark.parametrize(
+    "fitter", ["IntervalCoxPH", "ProportionalOdds", "WeibullFrailty"]
+)
+def test_issue_1693_followup_a_restored_model_lists_what_it_runs(fitter):
+    # Follow-up to #1693: a model restored from a dict runs the Wald bound
+    # alone (from its stored covariance), and lists that alone; the
+    # bounds computed from the data are refused for want of them. A
+    # bound it has not even when fitted keeps its own reason.
+    import surpyval as sp
+
+    x, Z, groups = _regression_data()
+    kwargs = {"groups": groups} if "Frailty" in fitter else {}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(sp, fitter).fit(x=x, Z=Z, **kwargs)
+    name = list(model.parameter_names)[-1]
+    import pickle
+
+    restored = type(model).from_dict(model.to_dict())
+    # (a pickled restored model is the same)
+    restored = pickle.loads(pickle.dumps(restored))
+    # (it runs; a frailty variance at 0 has the Wald interval [0, inf])
+    assert np.shape(restored.param_cb(name, method="wald")) == (2,)
+    assert _refusal(
+        lambda: restored.param_cb(name, method="nonsense")
+    ).endswith(f"{fitter}.param_cb offers 'wald'.")
+    message = _refusal(lambda: restored.param_cb(name, method="lr"))
+    assert "computed from the data" in message
+    assert message.endswith("from the stored covariance.")
+    message = _refusal(lambda: restored.param_cb(name, method="bootstrap"))
+    has_bootstrap = fitter == "IntervalCoxPH"
+    if has_bootstrap:
+        assert "computed from the data" in message
+    else:
+        assert "a bootstrap is not built for it" in message
+    assert "'method' must be 'wald'" in _refusal(
+        lambda: restored.param_cb(name, method="bca")
+    )
+    # With no covariance either (built with with_params, or restored from
+    # a fit that had none), nothing runs: every call says so, naming only
+    # the bounds the model has.
+    bare = []
+    if hasattr(model, "with_params"):
+        bare.append(model.with_params(model.params))
+    if fitter == "WeibullFrailty":
+        # (a frailty fit restored from a dict that had no covariance)
+        saved = model.to_dict()
+        saved.pop("covariance")
+        bare.append(type(model).from_dict(saved))
+    for each in bare:
+        for method in ("wald", "lr", "nonsense"):
+            message = _refusal(lambda: each.param_cb(name, method=method))
+            assert f"{fitter}.param_cb has no bound here." in message
+            assert "refit the model to its data" in message
+            assert ("bootstrap" in message) == has_bootstrap
+
+
+def test_issue_1693_followup_restored_rmst_cb_lr_says_it_needs_data():
+    import surpyval as sp
+
+    x, Z, _ = _regression_data()
+    model = sp.WeibullPH.fit(x=x, Z=Z)
+    assert np.all(np.isfinite(model.rmst_cb(5.0, Z[:1], method="lr")))
+    restored = type(model).from_dict(model.to_dict())
+    message = _refusal(lambda: restored.rmst_cb(5.0, Z[:1], method="lr"))
+    assert "computed from the data" in message
+    assert np.all(np.isfinite(restored.rmst_cb(5.0, Z[:1], method="wald")))
