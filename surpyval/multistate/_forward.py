@@ -57,9 +57,17 @@ DEFAULT_TOL = 1e-8
 #: The most grid nodes the refinement adds before it stops (with a
 #: warning).
 MAX_NODES = 2**16
-# A cumulative hazard increment above this is a certain transition: the
-# probability of staying is exp(-700), below the smallest double.
-_CERTAIN = 700.0
+# The largest cumulative hazard increment a step's generator takes (a
+# larger one, an infinite one included, is held at it). It only keeps
+# the matrix exponential finite: scipy's scaling and squaring (Al-Mohy &
+# Higham 2009) is exact to rounding for increments to 1e38 against
+# mpmath at 80 digits, and nan from 1e40 (numpy 2.5.3, scipy 1.18.1), so
+# 1e30 leaves eight decades of margin. A cap must not be small: holding
+# a rate's increment at it changes the chances of the paths through its
+# state (about rate / increment), not only of staying, and the old cap
+# of 700 gave a wrong likelihood wherever a step's increment passed it
+# (#1741). ``test_forward_cap`` checks the exponential at the cap.
+_CERTAIN = 1e30
 
 
 def _generators(

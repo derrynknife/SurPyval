@@ -1010,6 +1010,15 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- On the forward clock, a multi-state model's step matrices no longer hold
+  a transition's cumulative hazard increment at 700. Holding it there
+  changed the chances of the paths through that state, not only of
+  staying, so a panel likelihood evaluated at rates stiffer than its grid
+  was planned at was wrong: 33.32 where mpmath gives 37.5095. The cap is
+  now 1e30, which only keeps the matrix exponential finite: scipy's is
+  exact to rounding up to 1e38. A fit whose search reached such rates can
+  move slightly; in the test suite, one fit whose likelihood has no finite
+  maximum moved by 6e-12 in its negative log-likelihood (#1741).
 - ``ParametricPanelMultiState`` and its regression report a hazard that
   runs to 0 as ``maximum == "no finite maximum"``, with a warning that
   names the transition. Before, such a fit was labelled ``"verified"`` or
