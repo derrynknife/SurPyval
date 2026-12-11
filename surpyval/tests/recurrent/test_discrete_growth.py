@@ -322,24 +322,6 @@ def test_repr_and_plot():
 # -- bootstrap bounds ---------------------------------------------------------
 
 
-def test_bootstrap_is_deprecated():
-    # D2: a growth test is one series of stages, with no independent
-    # units for the case bootstrap to resample, and the package has no
-    # parametric-bootstrap kind: deprecated in v0.33, removed in v0.34.
-    from surpyval.utils.deprecation import REMOVED_IN_NEXT
-
-    model = LloydLipow.fit(LL_FAILURES, LL_TRIALS)
-    for call in (
-        lambda: model.reliability_cb(3, method="bootstrap", n_boot=20),
-        lambda: model.next_reliability_cb(method="bootstrap", n_boot=20),
-    ):
-        with pytest.warns(FutureWarning, match="one series") as got:
-            call()
-        message = str(got[0].message)
-        assert f"v{REMOVED_IN_NEXT}" in message
-        assert "method='wald' or method='lr'" in message
-
-
 def _ll_least_squares(failures, trials):
     """Lloyd-Lipow's closed-form least squares fit, written out again."""
     y = 1 - np.asarray(failures, float) / trials
@@ -351,9 +333,6 @@ def _ll_least_squares(failures, trials):
     return (y.sum() + alpha * x.sum()) / K, alpha
 
 
-@pytest.mark.filterwarnings(
-    "ignore:method='bootstrap' of a discrete growth model:FutureWarning"
-)
 def test_bootstrap_is_the_percentiles_of_refits():
     # Least squares Lloyd-Lipow refits in closed form, so the bootstrap
     # can be repeated by hand, draw for draw.
@@ -384,9 +363,6 @@ def test_bootstrap_is_the_percentiles_of_refits():
     assert lower == pytest.approx(expected[1, 0], rel=1e-12)
 
 
-@pytest.mark.filterwarnings(
-    "ignore:method='bootstrap' of a discrete growth model:FutureWarning"
-)
 def test_bootstrap_is_seeded_and_agrees_with_wald_for_large_samples():
     fitter, truth, curve = CASES["crow-amsaa-discrete"]
     rng = np.random.default_rng(11)
@@ -404,9 +380,6 @@ def test_bootstrap_is_seeded_and_agrees_with_wald_for_large_samples():
     assert nxt[0] < model.next_reliability() < nxt[1]
 
 
-@pytest.mark.filterwarnings(
-    "ignore:method='bootstrap' of a discrete growth model:FutureWarning"
-)
 @pytest.mark.parametrize("name", list(CASES))
 def test_bootstrap_starts_from_the_fit(name):
     # Each replicate's search starts at the fit's parameters, so the map
@@ -428,9 +401,6 @@ def test_bootstrap_starts_from_the_fit(name):
     np.testing.assert_allclose(fitter._to_params(u, data), truth, rtol=1e-12)
 
 
-@pytest.mark.filterwarnings(
-    "ignore:method='bootstrap' of a discrete growth model:FutureWarning"
-)
 def test_bootstrap_refusals():
     model = GompertzGrowth.fit(
         reliability=[0.58, 0.66, 0.725, 0.78, 0.82, 0.85],

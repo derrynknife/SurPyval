@@ -358,3 +358,30 @@ def test_hpp_bootstrap_against_its_exact_distribution():
     empirical = np.cumsum([Fraction(counts[v], n_boot) for v in support])
     eps = np.sqrt(np.log(2 / 0.01) / (2 * n_boot))
     assert max(abs(float(e - f)) for e, f in zip(empirical, cdf)) < eps
+
+
+def test_change_point_bounds_hold_an_estimated_tau():
+    # With tau estimated (from one system), every bound holds it at its
+    # estimate: the likelihood-ratio bounds equal those of the same data
+    # fitted with tau given at that value. One system has no bootstrap.
+    from surpyval.recurrent import ChangePoint
+
+    truth = ChangePoint(GoelOkumoto, tau=30.0).from_params([80, 0.01, 4.0])
+    d = truth.time_terminated_simulation_data(100.0, random_state=1)
+    estimated = ChangePoint(GoelOkumoto).fit(d.x, c=d.c)
+    tau = estimated.change_point["tau"]
+    given = ChangePoint(GoelOkumoto, tau=tau).fit(d.x, c=d.c)
+    np.testing.assert_allclose(given.params, estimated.params, rtol=1e-6)
+    for name in estimated.parameter_names:
+        np.testing.assert_allclose(
+            estimated.param_cb(name, method="lr"),
+            given.param_cb(name, method="lr"),
+            rtol=1e-5,
+        )
+    np.testing.assert_allclose(
+        estimated.cif_cb([30.0, 60.0], method="lr"),
+        given.cif_cb([30.0, 60.0], method="lr"),
+        rtol=1e-5,
+    )
+    with pytest.raises(ValueError, match="one system"):
+        estimated.param_cb("ratio", method="bootstrap")

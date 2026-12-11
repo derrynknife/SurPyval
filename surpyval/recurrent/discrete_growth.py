@@ -27,16 +27,13 @@ reliabilities alone). Bounds on a reliability are Wald bounds on its
 logit (from the observed information, or for least squares from the
 residual variance), for maximum likelihood fits likelihood-ratio bounds
 (the reliability profiled), and, for data given as failures and trials,
-parametric bootstrap bounds (percentile, seeded by ``random_state``),
-deprecated in v0.33: a growth test is one series, with no independent
-units to resample (DECISIONS.md, D2). A
+parametric bootstrap bounds (percentile, seeded by ``random_state``). A
 fitted model saves and restores with ``to_dict`` / ``from_dict`` (and
 ``surpyval.from_dict``).
 """
 
 from __future__ import annotations
 
-import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -53,11 +50,9 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
-from surpyval.utils.deprecation import REMOVED_IN_NEXT
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.validation import check_alpha_ci
-from surpyval.utils.warnings import caller_stacklevel
 
 #: What a growth model's fit says when given a SurpyvalData.
 _COUNTS_NOT_ROWS = (
@@ -261,8 +256,12 @@ class DiscreteGrowthModel(SerialisableMixin):
         which the profile log-likelihood falls
         :math:`\\chi^2_{1}(1 - \\alpha) / 2` below its maximum
         (``1 - 2 alpha_ci`` for a one-sided bound), maximum likelihood fits
-        only. ``method="bootstrap"`` (deprecated in v0.33, to be removed:
-        use ``"wald"`` or ``"lr"``): the parametric bootstrap. Each of
+        only. ``method="bootstrap"``: the parametric bootstrap, which
+        simulates from the fitted model and so is conditional on it (a
+        growth test is one series of stages, with no independent units for
+        a case bootstrap to resample; the parametric bootstrap is the
+        textbook one for that case: Efron and Tibshirani 1993, section
+        6.5; Davison and Hinkley 1997, section 2.2). Each of
         ``n_boot`` replicates draws every stage's failures from a binomial
         with that stage's trials and its fitted chance of failure, refits
         the model by the same method, and gives the reliability at
@@ -372,18 +371,7 @@ class DiscreteGrowthModel(SerialisableMixin):
         random_state: Any,
     ) -> np.ndarray:
         """``f`` of each of ``n_boot`` parametric bootstrap refits: one
-        row a replicate. Deprecated in v0.33 (D2), with a FutureWarning."""
-        warnings.warn(
-            "method='bootstrap' of a discrete growth model, the parametric "
-            "bootstrap, is deprecated and will be removed in "
-            f"v{REMOVED_IN_NEXT}: a growth test is one series of stages, "
-            "with no independent units for the case bootstrap to resample "
-            "(Efron and Tibshirani 1993, ch. 8), and the package has no "
-            "parametric-bootstrap kind of bound (DECISIONS.md, D2). Use "
-            "method='wald' or method='lr' (reliability_cb).",
-            FutureWarning,
-            stacklevel=caller_stacklevel(),
-        )
+        row a replicate."""
         if (
             isinstance(n_boot, bool)
             or not isinstance(n_boot, (int, np.integer))

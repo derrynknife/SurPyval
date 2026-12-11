@@ -1198,6 +1198,15 @@ class ParametricRecurrenceModel(
 
             ``"exact"``: for an ``HPP`` only, the rate's exact interval
             (see :meth:`iif_cb`).
+
+            A ``ChangePoint`` whose ``tau`` was estimated (from one
+            system, which has no bootstrap) holds it at its estimate in
+            every bound, the likelihood ratio too: the estimate of a
+            change point
+            converges at rate ``n``, faster than the others' root ``n``,
+            so their limits are those with ``tau`` known (Hinkley 1970;
+            Csörgő and Horváth 1997, ch. 1). The bounds do not reflect
+            ``tau``'s own uncertainty; :func:`change_point_cb` bounds it.
         n_boot : int, optional
             The bootstrap's refits (``"bootstrap"`` and ``"bca"`` only).
             Default 1000.

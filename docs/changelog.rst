@@ -816,14 +816,6 @@ v0.33 (unreleased)
 
 **Deprecated.**
 
-- ``method="bootstrap"`` of a discrete growth model (``CrowAMSAADiscrete``,
-  ``LloydLipow``, ``GompertzGrowth``, ``ModifiedGompertzGrowth``:
-  ``reliability_cb`` and ``next_reliability_cb``), the parametric
-  bootstrap, warns that it will be removed in v0.34. A growth test is one
-  series of stages, with no independent units for the case bootstrap to
-  resample, and the package has no parametric-bootstrap kind of bound
-  (D2). Use ``method="wald"`` or ``"lr"`` (#1634).
-
 - ``PanelCountRegression.param_cb`` takes ``method="bootstrap"`` (the
   default), the percentile bootstrap, as the other bootstrap bounds are
   named (#1637, D3). ``method="percentile"``, its old name, gives the
