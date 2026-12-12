@@ -767,10 +767,11 @@ def test_a_lower_branch_the_walk_never_carried_is_not_found(var):
     assert got == pytest.approx(np.sqrt(CRIT_95 - 1.0), rel=1e-6)
 
 
-def test_a_failed_start_where_the_guard_binds_is_not_confirmed():
+def test_a_root_where_the_guard_binds_is_not_confirmed():
     # The likelihood is not computed past b = 50 (nan, its guard bound):
-    # a search from a point carried there finds no value, and the guard
-    # at its start leaves the crossing unconfirmed
+    # the root's own point is there, its search finds no value, and the
+    # guard at it leaves the crossing unconfirmed. (A guard at another
+    # carried point does not: ``..._off_the_valley_...``)
     hits = [0]
 
     def neg_ll(th):
@@ -791,7 +792,7 @@ def test_a_failed_start_where_the_guard_binds_is_not_confirmed():
     region.guard_count = lambda: hits[0]
     coord = region._lr_coords()[0][0]
     a = np.sqrt(CRIT_95 / 2)
-    path = _carried(coord, [(1.0, 100.0), (a, -5.0)])
+    path = _carried(coord, [(1.0, -5.0), (a, 100.0)])
     outcome, _, _ = region._lr_confirm_root(
         0, coord, path, coord.to_u(a), CRIT_95
     )
@@ -887,3 +888,31 @@ def test_a_guard_met_only_on_the_way_does_not_unconfirm_a_crossing():
         0, coord, path, coord.to_u(a), CRIT_95
     )
     assert outcome == "kept"
+
+
+def test_a_guard_off_the_valley_does_not_unconfirm_a_crossing():
+    # (an independent review) One branch, the valley b = -a, D = 2 a^2
+    # (crossing sqrt(crit / 2), by hand); the likelihood is not computed
+    # where a + b > 0.5, never on the valley. A carried point taken to
+    # the crossing lands there, and its search finds no value: that says
+    # nothing of the profile, and the crossing stands.
+    hits = [0]
+
+    def neg_ll(th):
+        a, b = th
+        if a + b > 0.5:
+            hits[0] += 1
+            return np.nan
+        return 5.0 + a * a + (b + a) ** 2 / 2
+
+    region = LikelihoodRegion(
+        neg_ll,
+        [0.0, 0.0],
+        ["a", "b"],
+        [(None, None), (None, None)],
+        set(),
+        np.array([[0.5, 0.0], [0.0, 1.0]]),
+    )
+    region.guard_count = lambda: hits[0]
+    got = region._lr_param_side(0, CRIT_95, 1.0)
+    assert got == pytest.approx(np.sqrt(CRIT_95 / 2), rel=1e-6)

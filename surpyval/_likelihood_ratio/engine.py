@@ -1746,9 +1746,10 @@ class LikelihoodRatioSearches:
     ) -> tuple[str, float, tuple | None]:
         """Whether a walk's crossing ``w`` on parameter ``idx`` stands as
         the profile's: its minimum over the other parameters is solved
-        again there from every point the walk carried (``path``: each
-        point's, and the line through each two neighbours), the nearest
-        to ``w`` first, at most ``_LR_CONFIRM_STARTS`` of them.
+        again there from points the walk carried (``path``), at most
+        ``_LR_CONFIRM_STARTS`` of them, chosen for their spread over the
+        other parameters: the root's own first, then each the farthest
+        from those chosen.
 
         ``("kept", nan, None)`` where every start gives a deviance at or
         above ``crit`` (to ``_LR_RESOLVED``) and none met the likelihood's
@@ -1814,9 +1815,14 @@ class LikelihoodRatioSearches:
             scratch = _LRPath()
             nll = self._profile_neg_ll(idx, value, path=scratch, only=[x0])
             if not scratch.w:
-                # A search that found no value: its start, where the
-                # likelihood's guard may be what stopped it
-                if guarded(x0):
+                # A search that found no value. From the root's own point
+                # the guard binding there is what stopped it; another
+                # start is a point the walk solved at another value of the
+                # parameter, where the guard says nothing of the profile
+                # here (a valley clear of the guard, with the fit's
+                # nuisances taken to the crossing in it, opened a side
+                # whose crossing is right)
+                if k == first and guarded(x0):
                     return "guard", float("nan"), None
                 continue
             # The guard is judged where the search ended (its trial
