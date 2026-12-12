@@ -1444,6 +1444,16 @@ v0.33 (unreleased)
 
 **Known limitations.**
 
+- A quadratic or spline degradation path that the fit places on the
+  failed side of the threshold at age 0 is given, as its failure time,
+  the age at which it crosses back out, and the failure side is read from
+  those crossings. Readings at ages far from 0 can then give a rising
+  failure side and pseudo failure times before the first reading: the
+  example in #1794, the same units read at ages 10100 to 11000 rather
+  than 100 to 1000. Check ``model._failure_side`` and the pseudo failure
+  times against the readings. A linear path is not affected. The fix
+  (the first passage into the failed side after age 0, a unit on that
+  side at age 0 having failed at 0) follows this release (#1794).
 - The coverage study of the one-sided equal precision band
   (``test_coverage_nonparametric.py::test_one_sided_band_coverage[nair]``)
   is not in the release run: each of its 500 samples finds its own
