@@ -344,14 +344,23 @@ def _failure_truncated(
 
 
 def simulation(
-    model: Any, refit: Callable[[Any], Any] | None = None
+    model: Any,
+    refit: Callable[[Any], Any] | None = None,
+    cif_of: Callable[[Any], Callable] | None = None,
+    inv_of: Callable[[Any], Callable] | None = None,
+    Z_of: Callable[[Any], Any] | None = None,
 ) -> Simulation:
     """The parametric bootstrap of the fit (the module docstring): each
     draw the fit's data simulated again from its intensity, window by
     window (``EventHistoryData``), and the model refitted to it by
     ``refit`` (by default its fitter's ``fit``, as the case bootstrap
     refits). Refused, saying why, for data the simulation cannot
-    reproduce (interval- or left-censored rows, right truncation)."""
+    reproduce (interval- or left-censored rows, right truncation).
+
+    By default every item has the model's cumulative intensity; a
+    regression gives each item's own, ``cif_of(item)`` and its inverse
+    ``inv_of(item)`` (functions of time and of cumulative intensity), and
+    its covariate row ``Z_of(item)``, carried on the simulated data."""
     from surpyval.recurrent import diagnostics
     from surpyval.utils.event_history_data import EventHistoryData
     from surpyval.utils.model_data import event_data
@@ -359,25 +368,40 @@ def simulation(
     data = event_data(model)
     diagnostics.validate_diagnostic_data(data, "The parametric bootstrap")
     windows = diagnostics._per_item_windows(data)
-    params = np.asarray(model.params, dtype=float)
-    dist = model.dist
-    refit = dist.fit if refit is None else refit
+    if cif_of is None or inv_of is None:
+        params = np.asarray(model.params, dtype=float)
+        dist = model.dist
+
+        def cif_of(item: Any) -> Callable:
+            return lambda t: dist.cif(t, *params)
+
+        def inv_of(item: Any) -> Callable:
+            return lambda u: dist.inv_cif(u, *params)
+
+        refit = dist.fit if refit is None else refit
+    assert refit is not None
+    items = [w[0] for w in windows]
+    cifs = {item: cif_of(item) for item in items}
+    invs = {item: inv_of(item) for item in items}
     # The expected number of failures over all time: finite for a model
     # with a finite number of faults (Goel-Okumoto and the others).
     with np.errstate(all="ignore"):
-        ceiling = float(np.ravel(dist.cif(np.inf, *params))[0])
+        ceilings = {
+            item: float(np.ravel(cifs[item](np.inf))[0]) for item in items
+        }
 
     def simulate(rng: np.random.Generator) -> Any:
-        x, i, c, tl = [], [], [], []
-        for k, (_, events, entry, close, timed) in enumerate(windows):
-            start = float(dist.cif(entry, *params))
+        x, i, c, tl, Z = [], [], [], [], []
+        for k, (item, events, entry, close, timed) in enumerate(windows):
+            cif, ceiling = cifs[item], ceilings[item]
+            start = float(np.ravel(cif(entry))[0])
             if timed:
-                span = float(dist.cif(close, *params)) - start
+                span = float(np.ravel(cif(close))[0]) - start
                 count = rng.poisson(span) if span > 0 else 0
                 at = start + span * rng.uniform(size=count)
             else:
                 at = _failure_truncated(rng, start, ceiling, events.size)
-            times = np.sort(np.asarray(dist.inv_cif(at, *params), float))
+            times = np.sort(np.asarray(invs[item](at), float).reshape(-1))
             times = np.atleast_1d(times)
             if not np.all(np.isfinite(times)):
                 raise ValueError(
@@ -392,7 +416,9 @@ def simulation(
             n_rows = times.size + int(timed)
             i.extend([k] * n_rows)
             tl.extend([entry] * n_rows)
-        return EventHistoryData(
+            if Z_of is not None:
+                Z.extend([Z_of(item)] * n_rows)
+        out = EventHistoryData(
             np.asarray(x, dtype=float),
             np.asarray(i),
             np.asarray(c),
@@ -400,6 +426,9 @@ def simulation(
             tl=np.asarray(tl, dtype=float),
             unit=getattr(data, "unit", None),
         )
+        if Z_of is not None:
+            out.Z = np.asarray(Z, dtype=float)
+        return out
 
     return Simulation(simulate, refit)
 
