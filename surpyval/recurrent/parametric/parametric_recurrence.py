@@ -802,7 +802,9 @@ class ParametricRecurrenceModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : {'wald', 'lr', 'bootstrap', 'bca', 'exact'}, optional
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'``,
+            ``'parametric_bootstrap'`` and ``'exact'``.
             The kind of bound. ``'wald'`` (the default) is the
             delta-method (normal-approximation) interval described above.
             ``'lr'``: the extreme of the CIF over the likelihood-ratio
@@ -812,8 +814,11 @@ class ParametricRecurrenceModel(
             section 8.3). ``'bootstrap'`` and ``'bca'``: the percentile
             and BCa intervals of the CIF of the model refitted to
             resamples of the systems (see :meth:`param_cb`); refused for
-            one system. ``'exact'``, for an ``HPP`` only, is ``x`` times
-            the bounds of its rate (see :meth:`iif_cb`).
+            one system. ``'parametric_bootstrap'``: the percentile
+            interval of the CIF of the model refitted to data simulated
+            from the fit (see :meth:`param_cb`); one system has it, and it
+            is conditional on the model. ``'exact'``, for an ``HPP`` only,
+            is ``x`` times the bounds of its rate (see :meth:`iif_cb`).
         n_boot, random_state : optional
             The bootstrap's refits (default 1000) and seed.
 
@@ -922,12 +927,15 @@ class ParametricRecurrenceModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method: {'wald', 'lr', 'bootstrap', 'bca', 'exact'}, optional
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'``,
+            ``'parametric_bootstrap'`` and ``'exact'``.
             ``"wald"`` (default): the delta method on the log of the
             intensity, from the parameter covariance (the inverse observed
             information), as :meth:`cif_cb`; it cannot go negative.
-            ``"lr"``, ``"bootstrap"`` and ``"bca"``: as :meth:`cif_cb`'s,
-            of the intensity. ``"exact"``: Crow's (1982) exact bounds, for
+            ``"lr"``, ``"bootstrap"``, ``"bca"`` and
+            ``"parametric_bootstrap"``: as :meth:`cif_cb`'s, of the
+            intensity. ``"exact"``: Crow's (1982) exact bounds, for
             a ``CrowAMSAA`` model at the end of its test only; the
             reciprocals of the :meth:`mtbf_cb` bounds (see there).
             ``"crow"``, its old name, is deprecated and will be removed in
@@ -1027,10 +1035,13 @@ class ParametricRecurrenceModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method: {'wald', 'lr', 'bootstrap', 'bca', 'exact'}, optional
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'``,
+            ``'parametric_bootstrap'`` and ``'exact'``.
             ``"wald"`` (default): the reciprocals of the delta-method
             bounds of :meth:`iif_cb`, for any model and any ``x``;
-            ``"lr"``, ``"bootstrap"`` and ``"bca"`` are the reciprocals of
+            ``"lr"``, ``"bootstrap"``, ``"bca"`` and
+            ``"parametric_bootstrap"`` are the reciprocals of
             :meth:`iif_cb`'s by the same method (each is unchanged by a
             monotone map of the quantity).
 
@@ -1150,31 +1161,72 @@ class ParametricRecurrenceModel(
         (D2)."""
         from surpyval.utils.model_data import event_data
 
-        from ._bounds import ONE_SYSTEM, ONE_SYSTEM_BCA, one_system
+        from ._bounds import (
+            ONE_SYSTEM,
+            ONE_SYSTEM_BCA,
+            ONE_SYSTEM_FIX,
+            one_system,
+        )
 
         one = (
             self.how == "MLE"
             and event_data(self) is not None
             and one_system(self)
         )
-        if canonical_bound_method(method, base + ("lr",)) == "lr" or (
-            not one
-            and canonical_bound_method(
-                method, base + ("lr", "bootstrap", "bca")
-            )
-            in ("bootstrap", "bca")
+        resampled = ("bootstrap", "bca", "parametric_bootstrap")
+        asked = canonical_bound_method(method, base + ("lr",) + resampled)
+        if asked in ("lr", "parametric_bootstrap") or (
+            not one and asked in ("bootstrap", "bca")
         ):
             # The likelihood or the data, which a model restored from a
             # dict does not keep: refused, saying to refit
             self._check_fitted()
-        offered = base + ("lr",) + (() if one else ("bootstrap", "bca"))
+        simulated = self._parametric_bootstrap_refusal()
+        offered = (
+            base
+            + ("lr",)
+            + (() if one else ("bootstrap", "bca"))
+            + (("parametric_bootstrap",) if simulated is None else ())
+        )
         refusals: dict[str, Any] = {}
         if "exact" not in base:
             refusals["exact"] = EXACT_REFUSAL
         if one:
-            refusals["bootstrap"] = ONE_SYSTEM
-            refusals["bca"] = ONE_SYSTEM_BCA
+            fix = ONE_SYSTEM_FIX if simulated is None else ONE_SYSTEM[1]
+            refusals["bootstrap"] = (ONE_SYSTEM[0], fix)
+            refusals["bca"] = (ONE_SYSTEM_BCA[0], fix)
+        if simulated is not None:
+            refusals["parametric_bootstrap"] = simulated
         return check_bound_method(self, name, method, offered, **refusals)
+
+    def _parametric_bootstrap_refusal(self) -> Any:
+        """Why the parametric bootstrap is not offered (a fit not by
+        maximum likelihood, or data it cannot simulate again), with what
+        to use; ``None`` where it is."""
+        from surpyval.recurrent import diagnostics
+        from surpyval.utils.model_data import event_data
+
+        if self.how != "MLE":
+            return (
+                "it refits the model by maximum likelihood to data "
+                f"simulated from the fit, and this one was fitted by "
+                f"how={self.how!r}",
+                "method='wald'",
+            )
+        data = event_data(self)
+        if data is None:
+            # (the fitted-data refusal of _check_fitted says it first)
+            return None
+        try:
+            diagnostics.validate_diagnostic_data(data, "It")
+        except ValueError as err:
+            return (
+                "it simulates the data again event by event, and "
+                + str(err)[0].lower()
+                + str(err)[1:].rstrip("."),
+                "method='wald' or method='lr'",
+            )
+        return None
 
     def __getstate__(self) -> dict:
         """The state to pickle, without the likelihood-ratio searches,
@@ -1204,7 +1256,9 @@ class ParametricRecurrenceModel(
             The total tail probability of the bound(s). Default is 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are returned as ``[lower, upper]``.
-        method : {'wald', 'lr', 'bootstrap', 'bca', 'exact'}, optional
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'``,
+            ``'parametric_bootstrap'`` and ``'exact'``.
             ``"wald"`` (the default): the delta method, from the observed
             information, on the log scale of a positive parameter (so the
             bounds stay in its range).
@@ -1220,9 +1274,22 @@ class ParametricRecurrenceModel(
             refitted to resamples of the systems, each drawn with all its
             failures (Cook and Lawless 2007, section 3.6); ``"bca"``: the
             BCa interval of the same refits, with the acceleration from
-            the jackknife over the systems. One system has no bootstrap
-            bound: its failures are one series, with no independent units
-            to resample, and both are refused.
+            the jackknife over the systems. One system has no case
+            bootstrap: its failures are one series, with no independent
+            units to resample, and both are refused.
+
+            ``"parametric_bootstrap"``: the percentile interval of the
+            parameter refitted to data simulated from the fit (Efron and
+            Tibshirani 1993, section 6.5; Davison and Hinkley 1997,
+            section 2.2), each system's window as the data recorded it:
+            to its closing time (a ``c = 1`` row), its count Poisson, or
+            to its last failure, the same number of failures. It needs no
+            independent units, so one system has it, and it is
+            conditional on the model: on the fitted family being the one
+            that made the data, and on the observation as recorded. It
+            needs exact event times (interval or left censored counts,
+            and right truncation, refuse it), and a fit by maximum
+            likelihood.
 
             ``"exact"``: for an ``HPP`` only, the rate's exact interval
             (see :meth:`iif_cb`).
@@ -1236,8 +1303,8 @@ class ParametricRecurrenceModel(
             Csörgő and Horváth 1997, ch. 1). The bounds do not reflect
             ``tau``'s own uncertainty; :func:`change_point_cb` bounds it.
         n_boot : int, optional
-            The bootstrap's refits (``"bootstrap"`` and ``"bca"`` only).
-            Default 1000.
+            The bootstrap's refits (``"bootstrap"``, ``"bca"`` and
+            ``"parametric_bootstrap"`` only). Default 1000.
         random_state : optional
             The bootstrap's seed (see the conventions on seeds).
 
@@ -1278,6 +1345,16 @@ class ParametricRecurrenceModel(
         if method == "lr":
             return _bounds.lr_param_cb(self, name, alpha_ci, bound)
         k = names.index(name)
+        if method == "parametric_bootstrap":
+            out = _bounds.parametric_cb(
+                self,
+                lambda model: np.asarray(model.params, dtype=float)[k : k + 1],
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
+            return np.atleast_1d(out[0])
         out = _bounds.bootstrap_cb(
             self,
             lambda model: np.asarray(model.params, dtype=float)[k : k + 1],
@@ -1306,6 +1383,15 @@ class ParametricRecurrenceModel(
         x = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
         if method == "lr":
             return _bounds.lr_function_cb(self, f, x, alpha_ci, bound)
+        if method == "parametric_bootstrap":
+            return _bounds.parametric_cb(
+                self,
+                lambda model: f(x, np.asarray(model.params, dtype=float)),
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
         return _bounds.bootstrap_cb(
             self,
             lambda model: f(x, np.asarray(model.params, dtype=float)),

@@ -207,11 +207,13 @@ class GrowthAnswersMixin:
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are an ``(len(x), 2)`` array of ``[lower,
             upper]``; a one-sided bound has the shape of ``x``.
-        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'`` and
+            ``'parametric_bootstrap'``.
             The kind of bound. ``'wald'`` (the default) is the delta-method
             (normal-approximation) interval described above; ``'lr'``,
-            ``'bootstrap'`` and ``'bca'`` are :meth:`cif_cb`'s, of the
-            faults left.
+            ``'bootstrap'``, ``'bca'`` and ``'parametric_bootstrap'`` are
+            :meth:`cif_cb`'s, of the faults left.
         n_boot, random_state : optional
             The bootstrap's refits (default 1000) and seed.
 

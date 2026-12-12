@@ -6006,7 +6006,8 @@ _PRM_BOOTSTRAP = tuple(
         label=f"{method}[{how}]",
     )
     for method, point in (("param_cb", "sf"), ("cif_cb", "cif"))
-    for how in ("bootstrap", "bca")
+    # (the parametric bootstrap, data simulated from the fit: #1730)
+    for how in ("bootstrap", "bca", "parametric_bootstrap")
 )
 
 # Crow's exact bounds on the demonstrated MTBF (and the intensity): at

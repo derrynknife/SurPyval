@@ -147,6 +147,15 @@ _BOUND_METHOD_NAMES = {
     "bootstrap": "bootstrap",
     "exact": "exact",
 }
+#: Why ``method='parametric_bootstrap'`` is not there, where a method gives
+#: no reason of its own: it is offered where the data are one series, with
+#: no independent units for the case bootstrap (and alongside it on the
+#: recurrent models of several systems).
+_PARAMETRIC_NOT_BUILT = (
+    "the parametric bootstrap (data simulated from the fit and refitted) "
+    "is offered by the recurrent-event models, whose data can be one "
+    "series with no independent units to resample, and is not built here"
+)
 # Why a bound is not there, where a method gives no reason of its own.
 _NOT_BUILT = {
     "wald": "a variance of the estimate is not built for it",
@@ -265,6 +274,7 @@ def check_bound_method(
     bootstrap: str | tuple[str, str] | None = None,
     exact: str | tuple[str, str] | None = None,
     bca: str | tuple[str, str] | None = None,
+    parametric_bootstrap: str | tuple[str, str] | None = None,
 ) -> str:
     """The check of a bound method's ``method``: is it one the method
     offers? Returns it as ``offered`` spells it.
@@ -290,7 +300,9 @@ def check_bound_method(
     alternative is the default. ``'bca'`` is refused the same way, by
     ``bca=``: left out, the reason is where BCa is offered and the
     alternative the default, with the percentile ``'bootstrap'`` where
-    it is offered. Any other value is refused with the kinds a bound
+    it is offered. ``'parametric_bootstrap'`` (data simulated from the fit
+    and refitted, offered where the data are one series) is refused the
+    same way, by ``parametric_bootstrap=``. Any other value is refused with the kinds a bound
     comes in and those this method offers.
 
     ``owner`` is the model (named by :func:`bound_owner`) or the name to
@@ -352,6 +364,16 @@ def check_bound_method(
         note = "{} has no {} bound: {}. Use {}.".format(
             what, _BOUND_METHOD_NAMES[asked], why, use
         )
+    elif asked == "parametric_bootstrap":
+        why, use = (
+            _PARAMETRIC_NOT_BUILT,
+            f"method={offered[0]!r} (the default)",
+        )
+        if isinstance(parametric_bootstrap, str):
+            why = parametric_bootstrap
+        elif parametric_bootstrap is not None:
+            why, use = parametric_bootstrap
+        note = f"{what} has no parametric bootstrap bound: {why}. Use {use}."
     elif asked == "bca":
         why, use = f"method='bca' is offered by {BCA_OFFERED}", None
         if isinstance(bca, str):

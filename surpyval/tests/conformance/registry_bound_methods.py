@@ -141,9 +141,10 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "length_of_stay_cb": ("lr", "bootstrap"),
     },
     # The likelihood ratio and the case bootstrap over the systems
-    # (#1634), swept on CrowAMSAA and GoelOkumoto (registry_cases.py).
+    # (#1634), and the parametric bootstrap (#1730), swept on CrowAMSAA
+    # and GoelOkumoto (registry_cases.py).
     "ParametricRecurrenceModel": {
-        method: ("lr", "bootstrap", "bca")
+        method: ("lr", "bootstrap", "bca", "parametric_bootstrap")
         for method in (
             "param_cb",
             "cif_cb",

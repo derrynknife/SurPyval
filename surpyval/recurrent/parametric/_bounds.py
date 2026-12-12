@@ -19,7 +19,22 @@ the model is refitted to each resample by its own fitter. The interval
 is the percentile interval, or the BCa interval with the acceleration
 from the jackknife over the systems (``surpyval._bootstrap``). One system
 is one series of failures, with no independent units to resample, so its
-bootstrap is refused (DECISIONS, D2).
+case bootstrap is refused (DECISIONS, D2).
+
+Parametric bootstrap (``method='parametric_bootstrap'``; Efron and
+Tibshirani 1993, section 6.5; Davison and Hinkley 1997, section 2.2):
+each draw is data simulated from the fitted intensity over the data's own
+observation, system by system and window by window, and the model refitted
+to it as the data were; the interval is the percentile interval of the
+refits. It needs no independent units, so one system has it; it is
+conditional on the fitted model (its family, and the observation as
+recorded). A window closed at a time (a censoring row) is simulated as
+time-truncated: its count is Poisson with the window's cumulative
+intensity, its times the inverse cumulative intensity of uniform points.
+A window that ends at its last failure is failure-truncated: it is
+simulated to the same number of failures, its times the inverse
+cumulative intensity of the arrivals of a unit-rate Poisson process
+(Rigdon and Basu 2000, section 2.3). Exact event times only.
 """
 
 from __future__ import annotations
@@ -34,6 +49,7 @@ import numpy.typing as npt
 from surpyval._bootstrap import (
     Resample,
     Resampling,
+    Simulation,
     bca_interval,
     bootstrap_draws,
     jackknife_acceleration,
@@ -51,6 +67,13 @@ ONE_SYSTEM = (
     "failures of a series are one dependent sequence (Efron and "
     "Tibshirani 1993, ch. 8; Davison and Hinkley 1997, section 8.2)",
     "method='wald' or method='lr'",
+)
+#: What ``method='parametric_bootstrap'`` is, for the refusal that names
+#: it as the fix for one system (the maintainer, 12 Dec 2026).
+ONE_SYSTEM_FIX = (
+    "method='parametric_bootstrap' (data simulated from the fit and "
+    "refitted, conditional on the model), or method='wald' or "
+    "method='lr'"
 )
 #: The same for ``method='bca'``, which reads that bootstrap's refits.
 ONE_SYSTEM_BCA = (
@@ -273,8 +296,85 @@ def bootstrap_cb(
     )
 
 
+def simulation(
+    model: Any, refit: Callable[[Any], Any] | None = None
+) -> Simulation:
+    """The parametric bootstrap of the fit (the module docstring): each
+    draw the fit's data simulated again from its intensity, window by
+    window (``EventHistoryData``), and the model refitted to it by
+    ``refit`` (by default its fitter's ``fit``, as the case bootstrap
+    refits). Refused, saying why, for data the simulation cannot
+    reproduce (interval- or left-censored rows, right truncation)."""
+    from surpyval.recurrent import diagnostics
+    from surpyval.utils.event_history_data import EventHistoryData
+    from surpyval.utils.model_data import event_data
+
+    data = event_data(model)
+    diagnostics.validate_diagnostic_data(data, "The parametric bootstrap")
+    windows = diagnostics._per_item_windows(data)
+    params = np.asarray(model.params, dtype=float)
+    dist = model.dist
+    refit = dist.fit if refit is None else refit
+
+    def simulate(rng: np.random.Generator) -> Any:
+        x, i, c, tl = [], [], [], []
+        for k, (_, events, entry, close, timed) in enumerate(windows):
+            start = float(dist.cif(entry, *params))
+            if timed:
+                span = float(dist.cif(close, *params)) - start
+                count = rng.poisson(span) if span > 0 else 0
+                at = start + span * rng.uniform(size=count)
+            else:
+                # (failure-truncated: to the same number of failures)
+                at = start + np.cumsum(rng.exponential(size=events.size))
+            times = np.sort(np.asarray(dist.inv_cif(at, *params), float))
+            times = np.atleast_1d(times)
+            x.extend(times.tolist())
+            c.extend([0] * times.size)
+            if timed:
+                x.append(close)
+                c.append(1)
+            n_rows = times.size + int(timed)
+            i.extend([k] * n_rows)
+            tl.extend([entry] * n_rows)
+        return EventHistoryData(
+            np.asarray(x, dtype=float),
+            np.asarray(i),
+            np.asarray(c),
+            np.ones(len(x), dtype=int),
+            tl=np.asarray(tl, dtype=float),
+            unit=getattr(data, "unit", None),
+        )
+
+    return Simulation(simulate, refit)
+
+
+def parametric_cb(
+    model: Any,
+    g: Callable[[Any], npt.NDArray],
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+    refit: Callable[[Any], Any] | None = None,
+) -> npt.NDArray:
+    """The parametric bootstrap's percentile bound(s) on ``g(model)``, a
+    flat array of values, from the refits to data simulated from the fit
+    (:func:`simulation`; two-sided bounds on a last axis of 2)."""
+    return interval(
+        simulation(model, refit),
+        g,
+        model,
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        False,
+    )
+
+
 def interval(
-    rs: Resampling,
+    rs: Resampling | Simulation,
     g: Callable[[Any], npt.NDArray],
     model: Any,
     alpha_ci: float,

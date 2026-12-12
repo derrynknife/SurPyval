@@ -711,6 +711,18 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- **The parametric bootstrap of the recurrence models.** The NHPP
+  families (``HPP``, ``CrowAMSAA``, ``Duane``, ``CoxLewis``, the software
+  reliability growth models and the rest of ``ParametricRecurrenceModel``)
+  take ``method='parametric_bootstrap'`` on ``param_cb``, ``cif_cb``,
+  ``iif_cb``, ``mtbf_cb`` and ``remaining_faults_cb``: the percentile
+  interval of the model refitted to data simulated from the fit, each
+  window as the data recorded it (to its closing time, its count Poisson;
+  or to its last failure, the same number of failures). It needs no
+  independent units, so one system, whose case bootstrap is refused, has
+  it; the case bootstrap's refusal now names it. It is conditional on the
+  model, and needs exact event times and a fit by maximum likelihood
+  (#1730).
 - ``ParametricCompetingRisks.cif`` calls a plain continuous cause's
   distribution formulas without the model's checks on every node of its
   quadrature, and the integral runs under one floating-point context: the

@@ -13,6 +13,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-12
+
+### The parametric bootstrap, `method='parametric_bootstrap'` (12 Dec 2026, #1730)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Single-series models offer the parametric bootstrap: simulate from the fit and refit (Efron & Tibshirani 1993, §6.5; Davison & Hinkley 1997, §2.2), under its own method name, `method='parametric_bootstrap'`. `'bootstrap'` always means the case bootstrap; on a single series it keeps refusing, and its message names `method='parametric_bootstrap'` as the fix. `CrowAMSAADiscrete.cb(method='bootstrap')` moves to `'parametric_bootstrap'` with a one-release `FutureWarning`. `ParametricRecurrenceModel.release_time_cb` offers both, `'bootstrap'` the case bootstrap over systems where there are several. The same naming everywhere a parametric bootstrap exists. The draw is a simulate-and-refit in the engine (`surpyval._bootstrap.Simulation`, run by `bootstrap_draws`, no new loop); docstrings say the bound is conditional on the model; tests against an exact law where one exists. | maintainer (12 Dec 2026, on #1730) | Every bound where feasible; the case bootstrap needs independent units, which one series has not, and the parametric one is the textbook bootstrap there. | open (first part done: the engine and `ParametricRecurrenceModel`) |
+| The recurrence models' simulation reproduces each window as the data recorded it: a window closed by a `c = 1` row is time-truncated (its count Poisson with the window's cumulative intensity, its times the inverse cumulative intensity of uniform points); one that ends at its last failure is failure-truncated (the same number of failures, at the inverse cumulative intensity of a unit-rate process's arrivals; Rigdon & Basu 2000, §2.3). The refit is the fitter's `fit`, as the case bootstrap refits; the interval is the percentile one (no BCa: its acceleration is the case jackknife's). It is offered with several systems too, beside the case bootstrap. Exact event times and a maximum-likelihood fit only; other data refuse it, saying why. | proposed | The parametric bootstrap repeats the experiment under the fitted model, design included; the HPP's exact laws (Poisson count over `T`; `n` over a Gamma(`n`) arrival) are matched draw by draw and in distribution (DKW at 1e-6). | done |
+
 ## 2026-12-11
 
 ### Joint model likelihood-ratio bounds on and near an edge (11 Dec 2026, #1746, #1772)
