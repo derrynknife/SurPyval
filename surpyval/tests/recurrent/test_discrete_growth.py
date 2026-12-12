@@ -514,3 +514,12 @@ def test_from_dict_refusals():
     del bad["cov"]
     with pytest.raises(ValueError, match="'cov'"):
         DiscreteGrowthModel.from_dict(bad)
+
+
+def test_percentiles_of_fewer_than_two_replicates_are_nan_with_a_warning():
+    # (#1730) every refit left out: the bounds are nan, said, not an error
+    from surpyval.recurrent.discrete_growth import _percentiles
+
+    with pytest.warns(UserWarning, match="need 2 or more"):
+        out = _percentiles(np.empty((0, 3)), 0.05)
+    assert out.shape == (3, 2) and np.isnan(out).all()

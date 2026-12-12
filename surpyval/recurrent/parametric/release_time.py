@@ -485,9 +485,18 @@ class ReleaseTimeMixin:
 
         from ._bounds import ONE_SYSTEM, ONE_SYSTEM_FIX, one_system
 
+        # (a model with no inference at all, from parameters or a how='MSE'
+        # fit, is refused for that first, whatever the method)
+        self._check_inference()
         data = event_data(self)
         one = data is not None and one_system(self)
         simulated = self._parametric_bootstrap_refusal()
+        if data is None and simulated is None:
+            simulated = (
+                "it simulates the data again, and this model carries none "
+                "(it was restored with from_dict / from_json)",
+                "method='wald', or refit it to the data",
+            )
         said = isinstance(method, str) and method.lower() == "bootstrap"
         if one and said and simulated is None:
             import warnings
@@ -509,13 +518,19 @@ class ReleaseTimeMixin:
             )
             method = "parametric_bootstrap"
         offered: tuple[str, ...] = ("wald",)
-        offered += () if one else ("bootstrap",)
+        offered += () if one or data is None else ("bootstrap",)
         offered += ("parametric_bootstrap",) if simulated is None else ()
         refusals: dict[str, Any] = {}
         if one:
             # (with no parametric bootstrap either, the Wald bound is left)
             fix = ONE_SYSTEM_FIX if simulated is None else "method='wald'"
             refusals["bootstrap"] = (ONE_SYSTEM[0], fix)
+        elif data is None:
+            refusals["bootstrap"] = (
+                "this model carries no data to resample (it was restored "
+                "with from_dict / from_json)",
+                "method='wald', or refit it to the data",
+            )
         if simulated is not None:
             refusals["parametric_bootstrap"] = simulated
         method = check_bound_method(
@@ -572,11 +587,24 @@ class ReleaseTimeMixin:
 
         if method == "parametric_bootstrap":
             cb = _bounds.parametric_cb(
-                self, time, alpha_ci, bound, n_boot, random_state
+                self,
+                time,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                instead="method='wald'",
             )
         else:
             cb = _bounds.bootstrap_cb(
-                self, time, alpha_ci, bound, n_boot, random_state, False
+                self,
+                time,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                False,
+                instead="method='wald'",
             )
         cb = np.asarray(cb, dtype=float)[0]
         return cb if bound == "two-sided" else float(cb)

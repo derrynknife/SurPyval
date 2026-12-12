@@ -280,6 +280,7 @@ def bootstrap_cb(
     random_state: Any,
     bca: bool,
     refit: Callable[[Any], Any] | None = None,
+    instead: str = "method='lr'",
 ) -> npt.NDArray:
     """The percentile (or, with ``bca``, BCa) bootstrap bound(s) on
     ``g(model)``, a flat array of values, from the refits to the
@@ -298,6 +299,7 @@ def bootstrap_cb(
         n_boot,
         random_state,
         bca,
+        instead,
     )
 
 
@@ -316,8 +318,12 @@ def _failure_truncated(
     ``K ~ Poisson(ceiling - start)``, at ``K`` independent points uniform
     on ``(start, ceiling)`` (Cox & Lewis 1966, section 2.3); given
     ``K >= n``, ``K`` is drawn by inversion from that truncated Poisson
-    law and the first ``n`` points are kept. So no draw is left out
-    because the model's faults run out first."""
+    law and the first ``n`` points are kept, drawn without the other
+    ``K - n``: the first ``n`` of ``K`` uniform order statistics are
+    ``S_j / (S_n + R)``, ``S`` the running sums of ``n`` unit
+    exponentials and ``R`` Gamma(``K + 1 - n``) (Devroye 1986, section
+    V.2). So no draw is left out because the model's faults run out
+    first."""
     from scipy.stats import poisson
 
     if not np.isfinite(ceiling):
@@ -332,8 +338,9 @@ def _failure_truncated(
     # P(K > k | K >= n) = sf(k) / reach: the least k with sf(k) <= u reach
     u = 1.0 - rng.uniform()
     count = max(int(poisson.isf(u * reach, mass)), n)
-    points = np.sort(start + mass * rng.uniform(size=count))
-    return points[:n]
+    sums = np.cumsum(rng.exponential(size=n))
+    rest = rng.gamma(count + 1 - n)
+    return start + mass * sums / (sums[-1] + rest)
 
 
 def simulation(
@@ -405,6 +412,7 @@ def parametric_cb(
     n_boot: Any,
     random_state: Any,
     refit: Callable[[Any], Any] | None = None,
+    instead: str = "method='lr'",
 ) -> npt.NDArray:
     """The parametric bootstrap's percentile bound(s) on ``g(model)``, a
     flat array of values, from the refits to data simulated from the fit
@@ -418,6 +426,7 @@ def parametric_cb(
         n_boot,
         random_state,
         False,
+        instead,
     )
 
 
@@ -430,6 +439,7 @@ def interval(
     n_boot: Any,
     random_state: Any,
     bca: bool,
+    instead: str = "method='lr'",
 ) -> npt.NDArray:
     """The percentile (or BCa) bootstrap bound(s) on ``g`` of the fit
     ``model``, from the refits of ``rs`` (a :class:`Simulation`, the
@@ -440,7 +450,7 @@ def interval(
     count said in one warning; past half of them, its bound is refused
     (the engine's rule, :func:`surpyval._bootstrap.past_half`). BCa's
     acceleration is read value by value from the leave-one-out refits
-    that determine it."""
+    that determine it. ``instead`` is the bound a refused one names."""
     if bca and isinstance(rs, Simulation):
         raise ValueError(
             "The BCa interval reads the case bootstrap's jackknife, and the "
@@ -459,7 +469,7 @@ def interval(
             bound,
             estimate,
             nan_skip=bool(missing.any()),
-            instead="method='lr'",
+            instead=instead,
         )
 
     def or_nan(fit: Any) -> Any:
@@ -489,7 +499,7 @@ def interval(
         draws,
         np.array(out, dtype=float),
         bound,
-        "method='lr'",
+        instead,
         estimate,
     )
 

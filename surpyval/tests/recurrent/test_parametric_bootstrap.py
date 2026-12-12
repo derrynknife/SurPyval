@@ -103,10 +103,15 @@ def test_failure_truncated_hpp_rate_is_n_over_a_gamma_arrival():
 def test_param_cb_is_the_percentile_interval_of_the_draws():
     model = HPP.fit(X, c=C)
     name = model.parameter_names[0]
+    # (the package's mean, as it computes it: on the edge of numpy's two
+    # Poisson samplers, so not rounded to 10)
+    rate_t = float(model.dist.cif(T, *model.params)) - float(
+        model.dist.cif(0.0, *model.params)
+    )
     rng = np.random.default_rng(1)
     counts = []
     for _ in range(200):
-        count = rng.poisson(10.0)
+        count = rng.poisson(rate_t)
         rng.uniform(size=count)
         counts.append(count)
     counts = np.array(counts)

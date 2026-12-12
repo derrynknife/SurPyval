@@ -424,7 +424,8 @@ class DiscreteGrowthModel(SerialisableMixin):
             random_state,
         )
         fits.warn(likelihood=False)
-        return fits.values
+        width = np.asarray(f(self.params), dtype=float).size
+        return fits.values.reshape(len(fits.fits), width)
 
     def _at(self, stage: float) -> Callable[[Any], Any]:
         def r(params: Any) -> Any:
@@ -662,6 +663,16 @@ def _percentiles(draws: np.ndarray, tail: float) -> np.ndarray:
             stacklevel=4,
         )
         draws = draws[np.all(finite, axis=1)]
+    if len(draws) < 2:
+        import warnings
+
+        warnings.warn(
+            f"{len(draws)} bootstrap replicate(s) were left to read the "
+            "percentiles from, and they need 2 or more, so the bounds are "
+            "nan. Use more trials a stage, or method='lr'.",
+            stacklevel=4,
+        )
+        return np.full((draws.shape[1], 2), np.nan)
     lo = np.quantile(draws, tail, axis=0)
     hi = np.quantile(draws, 1 - tail, axis=0)
     return np.column_stack([lo, hi])

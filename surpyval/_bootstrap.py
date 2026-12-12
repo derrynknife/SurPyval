@@ -1,5 +1,8 @@
 """The case bootstrap: the units drawn with replacement, the model refitted
-to each resample, and the percentile interval of what the refits give.
+to each resample, and the percentile interval of what the refits give;
+and the parametric bootstrap (:class:`Simulation`): data simulated from
+the fitted model and refitted, through the same loop
+(:func:`bootstrap_draws`).
 
 The method is Efron's (1979, "Bootstrap methods: another look at the
 jackknife", Annals of Statistics 7), applied to censored data by drawing
@@ -209,11 +212,11 @@ class Simulation:
     refit : callable
         ``refit(data)``: the model refitted to one simulated data set. It
         raises (one of ``errors``) where the data cannot be fitted (too
-        few events, say); that draw is left out and counted. So is one
-        ``simulate`` raises (one of ``errors``) for: a data set the
-        fitted model cannot make. The bound is then conditional on the
-        data set being made and the refit existing, said with the counts
-        in the one warning.
+        few events, say); that draw is left out and counted. A draw for
+        which ``simulate`` raises one of ``errors`` (a data set the
+        fitted model cannot make) is left out and counted the same way.
+        The bound is then conditional on the data set being made and the
+        refit existing, said with the counts in the one warning.
     errors : tuple of exception types, optional
         What a failed refit raises.
 
@@ -380,13 +383,17 @@ def bootstrap_draws(
     values, fits, index = [], [], []
     no_maximum = unverified = no_estimate = failed = 0
     causes: dict = {}
+    simulated = isinstance(rs, Simulation)
     for b in range(n_boot):
+        # (a case resample is drawn outside the guard, so an error in
+        # drawing it is raised)
+        resample = None if simulated else rs.draw(rng)
         try:
             with ignoring_warnings(), np.errstate(all="ignore"):
                 # (a simulated data set that cannot be made is left out and
-                # counted as a refit that fails is; a Resampling's draw
-                # raises none of these errors)
-                resample = rs.draw(rng)
+                # counted as a refit that fails is)
+                if simulated:
+                    resample = rs.draw(rng)
                 fit = rs.refit(resample)
                 value = None if g is None else g(fit)
         except NoFiniteMaximumError:

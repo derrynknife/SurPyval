@@ -299,10 +299,10 @@ def check_bound_method(
     alternative is the default. ``'bca'`` is refused the same way, by
     ``bca=``: left out, the reason is where BCa is offered and the
     alternative the default, with the percentile ``'bootstrap'`` where
-    it is offered. ``'parametric_bootstrap'`` (data simulated from the fit
-    and refitted, offered where the data are one series) is refused the
-    same way, by ``parametric_bootstrap=``. Any other value is refused with the kinds a bound
-    comes in and those this method offers.
+    it is offered. ``'parametric_bootstrap'`` (data simulated from the
+    fit and refitted) is refused the same way, by
+    ``parametric_bootstrap=``. Any other value is refused with the kinds
+    a bound comes in and those this method offers.
 
     ``owner`` is the model (named by :func:`bound_owner`) or the name to
     use for it, and ``name`` the bound method's own. Call it after the

@@ -12,6 +12,7 @@ import warnings
 import numpy as np
 import pytest
 
+import surpyval
 from surpyval.recurrent import (
     HPP,
     CrowAMSAA,
@@ -351,3 +352,30 @@ def test_method_is_read_by_the_one_rule_of_every_bound_method(fitted):
         fitted.release_time_cb(C3, C1, C2, method="profile")
     with pytest.raises(ValueError, match="got 'EXACT'"):
         fitted.release_time_cb(C3, C1, C2, method="EXACT")
+
+
+def test_a_model_without_inference_is_refused_for_that_first():
+    # A how='MSE' fit has no likelihood, whatever the method: it is
+    # refused for that before the method is read, with no notice and no
+    # alternative that also refuses.
+    truth = GoelOkumoto.from_params([A, B])
+    one = truth.time_terminated_simulation_data(60.0, random_state=1)
+    two = truth.time_terminated_simulation_data(60.0, random_state=2)
+    x = np.concatenate([one.x, two.x])
+    c = np.concatenate([one.c, two.c])
+    i = np.concatenate([np.zeros(one.x.size), np.ones(two.x.size)])
+    mse = GoelOkumoto.fit(x, i=i, c=c, how="MSE")
+    for method in ("wald", "bootstrap", "parametric_bootstrap"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            with pytest.raises(ValueError, match="how='MLE'"):
+                mse.release_time_cb(C3, C1, C2, method=method)
+
+
+def test_a_restored_model_has_the_wald_bound_and_says_why_not_more(fitted):
+    restored = surpyval.from_dict(fitted.to_dict())
+    assert restored.release_time_cb(C3, C1, C2).shape == (2,)
+    for method in ("bootstrap", "parametric_bootstrap"):
+        with pytest.raises(ValueError, match="carries no") as err:
+            restored.release_time_cb(C3, C1, C2, method=method)
+        assert "method='wald'" in str(err.value)
