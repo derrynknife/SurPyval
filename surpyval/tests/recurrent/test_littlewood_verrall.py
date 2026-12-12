@@ -566,7 +566,7 @@ def test_parametric_bootstrap_flags_only_campaigns_that_reach_psi_zero():
     assert np.isfinite(lo) and np.isfinite(hi)
 
 
-def test_parametric_bootstrap_untimed_psi_not_positive_has_no_value(fitted):
+def test_parametric_bootstrap_untimed_psi_not_positive_has_no_value():
     # The same for a campaign run to its n failures, with psi hand-set to
     # 0 at the last of them: every draw reaches it, so the bound is nan.
     model = LittlewoodVerrall.fit(
@@ -581,3 +581,17 @@ def test_parametric_bootstrap_untimed_psi_not_positive_has_no_value(fitted):
         )
     assert np.isnan(out).all()
     assert "psi(i) <= 0" in " ".join(str(w.message) for w in caught)
+
+
+def test_parametric_bootstrap_untimed_psi_zero_past_n_is_not_reached():
+    # psi(n) > 0 and psi(n + 1) = 0: a campaign run to its n failures never
+    # reaches the failure where the model is not defined, so no draw is
+    # flagged.
+    model = LittlewoodVerrall.fit(
+        LittlewoodVerrall.from_params(TRUTH).random(40, random_state=4),
+        gaps=True,
+    )
+    model.params = np.array([model.alpha, 41.0, -1.0])
+    sim = model._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    assert all(sim.draw(rng) is not None for _ in range(200))

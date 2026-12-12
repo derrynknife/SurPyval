@@ -516,7 +516,7 @@ def interval(
     assert isinstance(rs, Resampling)  # (a Simulation is refused above)
     jack, weights = jackknife_draws(rs, or_nan)
     jack = jack.reshape(len(jack), -1)
-    _warn_undetermined(missing, np.isnan(jack))
+    _warn_undetermined(missing, np.isnan(jack), None, instead)
     refused = past_half(missing.sum(axis=0), missing.shape[0])
     refused &= ~np.isnan(estimate)
     out = []

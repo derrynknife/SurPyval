@@ -779,9 +779,9 @@ class LittlewoodVerrallModel(SerialisableMixin):
         same ``psi``. A refit whose ``alpha`` has no finite estimate runs
         off: it has no value of any parameter (:class:`_RunOff`), left
         out of each bound and counted, and past half a bound is refused,
-        as the engine has any other run-off (#1684). A draw that would
-        need ``psi(i) <= 0`` past the data, where the fitted model is not
-        defined, has no value either, and is counted and refused past
+        as the engine has any other run-off (#1684). A draw that
+        reaches a failure whose ``psi(i) <= 0``, where the fitted model is
+        not defined, has no value either, and is counted and refused past
         half the same way. One the fit cannot take (fewer than 5
         failures) is left out and counted."""
         from surpyval._bootstrap import Simulation
@@ -1045,8 +1045,8 @@ class LittlewoodVerrallModel(SerialisableMixin):
                 "method='wald' or method='lr'",
                 why="a simulated campaign whose gaps are no more scattered "
                 "than exponential ones, whose alpha has no finite estimate "
-                "(it runs off), or one that would need psi(i) <= 0 past the "
-                "data, where the fitted model is not defined",
+                "(it runs off), or one that reaches a failure whose psi(i) "
+                "<= 0, where the fitted model is not defined",
                 names=[name],
             )
             out = np.asarray(out, dtype=float)[0]
