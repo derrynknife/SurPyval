@@ -960,3 +960,68 @@ def test_a_start_ending_in_a_finite_guard_is_passed_over(inside):
         0, coord, path, coord.to_u(a), CRIT_95
     )
     assert outcome == "kept"
+
+
+def _two_wells(second, limit=None):
+    # D = 2 a^2 about b = -5 (crossing sqrt(crit / 2)), and a second well
+    # about b = 10 given by ``second(a, b)``; ``limit``, a data-set limit on
+    # b (as an offset's first failure is one), declared to the searches
+    def neg_ll(th):
+        a, b = th
+        return 5.0 + min(a * a + (b + 5.0) ** 2 / 2, second(a, b))
+
+    region = LikelihoodRegion(
+        neg_ll,
+        [0.0, -5.0],
+        ["a", "b"],
+        [(None, None), (None, None)],
+        set(),
+        np.array([[0.5, 0.0], [0.0, 1.0]]),
+    )
+    if limit is not None:
+        region._lr_limits = lambda: [(-np.inf, np.inf), (-np.inf, limit)]
+    return region
+
+
+def test_a_lower_solve_on_a_data_limit_is_not_a_branch():
+    # The second well lies beyond the data's limit b <= 3; held there, a
+    # search into it ends on the limit at D = 2 (0.5 + 0.5 a^2 / 100 +
+    # (3 - 10)^2 / 100) < crit. That is the limit's (the wall's, for an
+    # offset at the first failure), not a branch: the crossing is kept.
+    region = _two_wells(
+        lambda a, b: 0.5 + a * a / 200 + (b - 10.0) ** 2 / 100, limit=3.0
+    )
+    coord = region._lr_coords()[0][0]
+    a = np.sqrt(CRIT_95 / 2)
+    path = _carried(coord, [(0.5, -5.0), (1.0, 2.99), (a, -5.0)])
+    outcome, _, _ = region._lr_confirm_root(
+        0, coord, path, coord.to_u(a), CRIT_95
+    )
+    assert outcome == "kept"
+
+
+def test_a_lower_solve_at_the_fits_level_is_not_a_branch():
+    # The second well is as high as the fit (D = 0 there, flat in a): a
+    # search into it ends at the fit's own level, which is the wall's (the
+    # fit is not the only maximum), not a branch below the crossing
+    region = _two_wells(lambda a, b: (b - 10.0) ** 2 / 2)
+    coord = region._lr_coords()[0][0]
+    a = np.sqrt(CRIT_95 / 2)
+    path = _carried(coord, [(0.5, -5.0), (1.0, 10.0), (a, -5.0)])
+    outcome, _, _ = region._lr_confirm_root(
+        0, coord, path, coord.to_u(a), CRIT_95
+    )
+    assert outcome == "kept"
+
+
+def test_a_lower_solve_above_the_fits_level_is_a_branch():
+    # The control: the same well 0.25 above the fit (D = 0.5, by hand) is a
+    # branch
+    region = _two_wells(lambda a, b: 0.25 + (b - 10.0) ** 2 / 2)
+    coord = region._lr_coords()[0][0]
+    a = np.sqrt(CRIT_95 / 2)
+    path = _carried(coord, [(0.5, -5.0), (1.0, 10.0), (a, -5.0)])
+    outcome, d, _ = region._lr_confirm_root(
+        0, coord, path, coord.to_u(a), CRIT_95
+    )
+    assert outcome == "branch" and d == pytest.approx(0.5, abs=1e-6)
