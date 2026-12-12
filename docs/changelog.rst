@@ -1068,11 +1068,15 @@ v0.33 (unreleased)
   LogNormal or LogLogistic tail, a cure fraction) or change sharply there.
   The integral over ``p`` is now taken on ``log p``, split where the
   integrand can kink (the ends of each cause's support, a zero-inflated
-  cause's ``f0``), with each time held to its own relative accuracy in a
-  vector call. This also fixes errors of up to 5e-7 relative near a
-  zero-inflated cause's ``f0`` and 5e-9 near a bounded support's start.
-  Checked against mpmath (and a closed form) to 1e-11 on fourteen cases,
-  at one time and as a vector, and non-decreasing in ``t`` (#1766).
+  cause's ``f0``), where it crosses fixed fractions of its largest value,
+  and at the top six octaves of ``p``, with each time held to its own
+  relative accuracy in a vector call. This also fixes errors of up to
+  5e-7 relative near a zero-inflated cause's ``f0`` and 5e-9 near a
+  bounded support's start. Checked against mpmath (and a closed form) to
+  1e-11 on seventeen cases, at one time and as a vector, and
+  non-decreasing in ``t``. Elsewhere values move by about 1e-14 relative;
+  the likelihood-ratio bound of a cause's incidence takes about a third
+  longer than with the faster integrand of #1695 (#1766).
 
 - A bootstrap bound of a fit with an estimated offset warns, once, that
   the case bootstrap is inconsistent at a threshold (Bickel and Freedman,

@@ -37,6 +37,7 @@ def _reference(model, t, event):
         cause.qf,
         [m.sf for m in others],
         [1.0 - pcr._ff_limit(m) for m in others],
+        pcr._support_kinks(cause, others),
     )
     return out
 

@@ -269,6 +269,48 @@ def test_a_zero_inflated_cause_where_the_other_has_nearly_ended():
     )
 
 
+def test_a_cliff_to_a_cure_plateau_and_a_discrete_cause():
+    # (the third independent review) The other cause's survival falls
+    # from 1 to its cure fraction 0.1 within a hair of t = 0.4: with a
+    # Uniform(0, 1) cause, CIF(t) = 0.1 t + 0.9 (a / b) P(1 / b, (t / a)^b)
+    # with P the lower incomplete gamma, a = 0.4, b = 1e4 (mpmath, 40
+    # digits). A discrete cause jumps at each count: Poisson(5) against
+    # Weibull(4, 20) is sum_{x <= t} pmf(x) S_o(x).
+    cliff = ParametricCompetingRisks.from_fitted(
+        {
+            "k": sp.Uniform.from_params([0.0, 1.0]),
+            "o": sp.Weibull.from_params([0.4, 1e4], lfp_p=0.9),
+        }
+    )
+    t = np.array([0.399, 0.4, 0.401, 0.5, 1.0])
+    want = [
+        3.989999999999995e-01,
+        3.999713256224519e-01,
+        4.000792237963385e-01,
+        4.099792237963385e-01,
+        4.599792237963385e-01,
+    ]
+    np.testing.assert_allclose(cliff.cif(t, "k"), want, rtol=RTOL, atol=0)
+    one = [cliff.cif(v, "k") for v in t]
+    np.testing.assert_allclose(one, want, rtol=RTOL, atol=0)
+    np.testing.assert_allclose(
+        cliff.cif(t, "k") + cliff.cif(t, "o"), cliff.ff(t), rtol=RTOL
+    )
+    counts = ParametricCompetingRisks.from_fitted(
+        {
+            "k": sp.Poisson.from_params([5.0]),
+            "o": sp.Weibull.from_params([4.0, 20.0]),
+        }
+    )
+    t = np.array([2.0, 5.0, np.inf])
+    want = [
+        1.246519391605013e-01,
+        3.291322226299669e-01,
+        3.291322226299669e-01,
+    ]
+    np.testing.assert_allclose(counts.cif(t, "k"), want, rtol=RTOL, atol=0)
+
+
 @pytest.mark.parametrize("name", ["issue", "bounded", "cure one half"])
 def test_the_causes_still_sum_to_the_all_cause_ff(name):
     model = _model(name)

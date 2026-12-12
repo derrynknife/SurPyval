@@ -1681,13 +1681,12 @@ def _support_kinks(own: Any, others: list[Any], at: npt.NDArray) -> Any:
     """F_k, at each row's covariates, at the finite ends of the supports
     where the integrand of the incidence can kink or jump: the cause's
     own lower end (a mass there, a zero-inflation) and each other cause's
-    two ends. ``None`` where every support is the whole line or from 0
-    with no mass at 0."""
+    two ends. ``None`` where every support is the whole line."""
 
     def support(m: Any) -> tuple[float, float]:
+        # (a regression model's functions apply no offset)
         lo, hi = getattr(m.dist, "support", (-np.inf, np.inf))
-        shift = float(getattr(m, "gamma", 0.0) or 0.0)
-        return float(lo) + shift, float(hi) + shift
+        return float(lo), float(hi)
 
     ends = [support(own)[0]]
     for m in others:
