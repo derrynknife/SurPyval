@@ -89,14 +89,18 @@ demonstration needs):
 - ``method="lr"``, for maximum likelihood fits, finds the reliabilities
   at which the profile likelihood has fallen by the chi-squared amount.
   It is the better bound with few trials or a reliability near 1.
-- ``method="bootstrap"``, for data given as failures and trials, is the
-  parametric bootstrap: the test is rerun ``n_boot`` times (1000 by
+- ``method="parametric_bootstrap"``, for data given as failures and
+  trials, is the parametric bootstrap (``"bootstrap"``, its old name
+  here, is deprecated and will be removed in v0.34: ``"bootstrap"`` is
+  the case bootstrap everywhere else, and a growth test, one series of
+  stages, has none): the test is rerun ``n_boot`` times (1000 by
   default) with the fitted model as the truth, each rerun refitted, and
   the bounds are the percentiles of the refitted reliabilities. Give
   ``random_state`` to repeat it exactly.
 
 ``param_cb`` gives bounds on the parameters, and
-``next_reliability_cb`` on the projection (Wald or bootstrap).
+``next_reliability_cb`` on the projection (Wald or the parametric
+bootstrap).
 
 A fitted model saves with ``model.to_dict()`` (or ``to_json``) and comes
 back with ``surpyval.from_dict`` (or ``from_json``): its parameters,

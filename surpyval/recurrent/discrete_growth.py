@@ -50,7 +50,6 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
-from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.validation import check_alpha_ci
 
@@ -70,7 +69,7 @@ __all__ = [
 ]
 
 _BOUNDS = ("two-sided", "lower", "upper")
-_CB_METHODS = ("wald", "lr", "bootstrap")
+_CB_METHODS = ("wald", "lr", "parametric_bootstrap")
 
 
 class _Data:
@@ -256,7 +255,8 @@ class DiscreteGrowthModel(SerialisableMixin):
         which the profile log-likelihood falls
         :math:`\\chi^2_{1}(1 - \\alpha) / 2` below its maximum
         (``1 - 2 alpha_ci`` for a one-sided bound), maximum likelihood fits
-        only. ``method="bootstrap"``: the parametric bootstrap, which
+        only. ``method="parametric_bootstrap"``: the parametric bootstrap,
+        which
         simulates from the fitted model and so is conditional on it (a
         growth test is one series of stages, with no independent units for
         a case bootstrap to resample; the parametric bootstrap is the
@@ -283,10 +283,13 @@ class DiscreteGrowthModel(SerialisableMixin):
             ``"two-sided"`` (rows of lower and upper), ``"lower"`` or
             ``"upper"``.
         method : str, optional
-            ``"wald"`` (the default), ``"lr"`` or ``"bootstrap"``.
+            ``"wald"`` (the default), ``"lr"`` or
+            ``"parametric_bootstrap"``. ``"bootstrap"``, its old name here,
+            is deprecated and will be removed in v0.34 (``"bootstrap"`` is
+            the case bootstrap everywhere else).
         n_boot : int, optional
             Keyword only: the bootstrap's replicates, by default 1000
-            (``method="bootstrap"`` only).
+            (``method="parametric_bootstrap"`` only).
         random_state : None, int or numpy.random.Generator, optional
             Keyword only: the bootstrap's seed (see the conventions on
             random draws); ``None`` draws from numpy's global generator.
@@ -303,7 +306,10 @@ class DiscreteGrowthModel(SerialisableMixin):
         s = np.asarray(stage, dtype=float)
         flat = s.reshape(-1)
         tail = alpha_ci / 2 if bound == "two-sided" else alpha_ci
-        if method == "bootstrap":
+        method = _renamed_bootstrap(
+            f"{type(self._fitter).__name__.rstrip('_')}.reliability_cb", method
+        )
+        if method == "parametric_bootstrap":
             for si in flat:
                 self._fitter._r(self.params, si, self._d)  # a valid stage
             draws = self._bootstrap(
@@ -340,21 +346,27 @@ class DiscreteGrowthModel(SerialisableMixin):
     ) -> np.ndarray:
         """Bounds on :meth:`next_reliability`: Wald bounds on its logit
         (``method="wald"``, the default), or the parametric bootstrap's
-        percentiles (``method="bootstrap"``, as for
-        :meth:`reliability_cb`)."""
+        percentiles (``method="parametric_bootstrap"``, as for
+        :meth:`reliability_cb`; ``"bootstrap"``, its old name, is
+        deprecated and will be removed in v0.34)."""
         check_alpha_ci(alpha_ci)
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
         tail = alpha_ci / 2 if bound == "two-sided" else alpha_ci
+        method = _renamed_bootstrap(
+            f"{type(self._fitter).__name__.rstrip('_')}.next_reliability_cb",
+            method,
+        )
         if method == "wald":
             out = self._wald(
                 lambda p: self._fitter._next(p, self._d, trials), tail
             )
             return _shape(np.array([out]), (), bound)
-        if method != "bootstrap":
+        if method != "parametric_bootstrap":
             raise ValueError(
-                "method must be 'wald' or 'bootstrap' for the next stage "
-                f"(its likelihood-ratio bound is not built), got {method!r}."
+                "method must be 'wald' or 'parametric_bootstrap' for the next "
+                "stage (its likelihood-ratio bound is not built), got "
+                f"{method!r}."
             )
         self._fitter._next(self.params, self._d, trials)  # valid trials
         draws = self._bootstrap(
@@ -382,27 +394,37 @@ class DiscreteGrowthModel(SerialisableMixin):
             )
         if not self._d.counts:
             raise ValueError(
-                "method='bootstrap' draws new failures from each stage's "
-                "trials, and this model was fitted to reliabilities alone. "
-                "Fit the failures and trials, or use method='wald'."
+                "method='parametric_bootstrap' draws new failures from each "
+                "stage's trials, and this model was fitted to reliabilities "
+                "alone. Fit the failures and trials, or use method='wald'."
             )
+        from surpyval._bootstrap import Simulation, bootstrap_draws
+
         fitter, data = self._fitter, self._d
-        rng = as_generator(random_state)
         chance = 1 - np.clip(
             np.asarray(fitter._stage_reliability(self.params, data)), 0, 1
         )
         trials = data.trials.astype(np.int64)
         u0 = fitter._from_params(self.params, data)
-        out = []
-        for _ in range(int(n_boot)):
+
+        def simulate(rng: np.random.Generator) -> Any:
             failures = rng.binomial(trials, chance).astype(float)
             frame = data.frame.copy()
             frame["failures"] = failures
             frame["reliability"] = 1 - failures / data.trials
-            params = fitter._refit(_Data(frame), self.method, u0)
-            with np.errstate(all="ignore"):
-                out.append(np.asarray(f(params), dtype=float))
-        return np.array(out)
+            return frame
+
+        def refit(frame: Any) -> Any:
+            return fitter._refit(_Data(frame), self.method, u0)
+
+        fits = bootstrap_draws(
+            Simulation(simulate, refit),
+            lambda params: np.asarray(f(params), dtype=float),
+            n_boot,
+            random_state,
+        )
+        fits.warn(likelihood=False)
+        return fits.values
 
     def _at(self, stage: float) -> Callable[[Any], Any]:
         def r(params: Any) -> Any:
@@ -605,6 +627,24 @@ class DiscreteGrowthModel(SerialisableMixin):
         lines.append(f"Stages : {len(self.data)}")
         lines.append(f"Next   : {self.next_reliability():.6g}")
         return "\n".join(lines)
+
+
+def _renamed_bootstrap(where: str, method: Any) -> Any:
+    """``method``, with ``"bootstrap"``, the old name of this model's
+    parametric bootstrap, read as ``"parametric_bootstrap"`` and a
+    ``FutureWarning`` (deprecated in v0.33: ``"bootstrap"`` is the case
+    bootstrap everywhere, and a growth test, one series of stages, has
+    none; the maintainer, 12 Dec 2026)."""
+    from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
+
+    return renamed_value(
+        where,
+        "method",
+        method,
+        {"bootstrap": "parametric_bootstrap"},
+        removed_in=REMOVED_IN_NEXT,
+        same="the same bound, the parametric bootstrap's",
+    )
 
 
 def _percentiles(draws: np.ndarray, tail: float) -> np.ndarray:
