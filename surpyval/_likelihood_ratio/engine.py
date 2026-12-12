@@ -1721,8 +1721,8 @@ class LikelihoodRatioSearches:
         """Whether a walk's crossing ``w`` on parameter ``idx`` stands as
         the profile's: its minimum over the other parameters is solved
         again there from every point the walk carried (``path``: each
-        point's, and the line through each two neighbours), at most
-        ``_LR_CONFIRM_STARTS`` of them.
+        point's, and the line through each two neighbours), the nearest
+        to ``w`` first, at most ``_LR_CONFIRM_STARTS`` of them.
 
         ``("kept", nan, None)`` where every start gives a deviance at or
         above ``crit`` (to ``_LR_RESOLVED``) and none met the likelihood's
@@ -1739,26 +1739,27 @@ class LikelihoodRatioSearches:
         nll_hat = self._lr_reference_nll()
         value = coord.from_u(w)
         pts = sorted(zip(path.w, path.u), key=lambda p: p[0])
-        starts = [np.asarray(u, dtype=float) for _, u in pts]
+        # Each start with how far from ``w`` its point (or the nearer of
+        # its line's two) was solved: the nearest first, the search from
+        # it the shortest
+        ranked: list[tuple[float, npt.NDArray]] = [
+            (abs(wp - w), np.asarray(u, dtype=float)) for wp, u in pts
+        ]
         for (w0, u0), (w1, u1) in zip(pts, pts[1:]):
             if w1 != w0:
                 with np.errstate(over="ignore", invalid="ignore"):
                     line = u1 + (u1 - u0) * (w - w1) / (w1 - w0)
                 if np.all(np.isfinite(line)):
-                    starts.append(line)
+                    ranked.append((min(abs(w0 - w), abs(w1 - w)), line))
+        ranked.sort(key=lambda r: r[0])
+        starts = [x for _, x in ranked]
         distinct: list[npt.NDArray] = []
         for x in starts:
             if not any(
                 np.allclose(x, y, rtol=1e-9, atol=1e-12) for y in distinct
             ):
                 distinct.append(x)
-        if len(distinct) > _LR_CONFIRM_STARTS:
-            pick = np.unique(
-                np.round(
-                    np.linspace(0, len(distinct) - 1, _LR_CONFIRM_STARTS)
-                ).astype(int)
-            )
-            distinct = [distinct[i] for i in pick]
+        distinct = distinct[:_LR_CONFIRM_STARTS]
         # (the first start that decides it ends the check: each is a
         # search of its own, 60 s and more for a JointFrailty)
         for x0 in distinct:
