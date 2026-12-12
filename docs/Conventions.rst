@@ -356,6 +356,25 @@ An infinite covariate is not missing: it is dropped at fit time along with the m
         refit = surv.WeibullPH.fit(x, Z)
     print([str(w.message) for w in caught if "Dropped" in str(w.message)])
 
+Bootstrap names
+~~~~~~~~~~~~~~~
+
+Two bootstraps are named apart, the same way on every bound that takes
+``method=``:
+
+- ``method='bootstrap'`` (and ``'bca'``) resamples the data: the cases,
+  units, clusters or systems are drawn with replacement, each as it was
+  recorded, and the model is refitted to each resample (Efron &
+  Tibshirani 1993, ch. 6; Davison & Hinkley 1997, section 2.3). It needs
+  several independent units, so a model fitted to one series refuses it
+  and names the other bounds.
+- ``method='parametric_bootstrap'`` simulates data from the fitted model,
+  design included, and refits the model to each simulated data set
+  (Efron & Tibshirani 1993, section 6.5; Davison & Hinkley 1997, section
+  2.2). Its bound is conditional on the fitted model.
+
+A bound that offers neither refuses the name it is given and says why.
+
 Random draws and seeds
 ~~~~~~~~~~~~~~~~~~~~~~
 
