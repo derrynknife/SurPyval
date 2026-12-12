@@ -418,3 +418,68 @@ def test_one_sided_lr_at_one_half_is_the_estimate(fitted, name):
     for bound in ("lower", "upper"):
         got = fitted.param_cb(name, 0.5, bound, method="lr")
         assert got == pytest.approx(fitted.params[k], rel=1e-6)
+
+
+# -- the parametric bootstrap (#1730) -------------------------------------
+#
+# The campaign simulated again under the fit: failure i's rate is gamma
+# (alpha, psi(i)) and its gap exponential at that rate, so the gap is
+# Pareto, P(gap > t) = (psi(i) / (psi(i) + t))**alpha (Littlewood and
+# Verrall 1973), and 1 - that is uniform. Checked by the Dvoretzky-Kiefer-
+# Wolfowitz bound (Massart 1990) at 1e-6; seed and sizes fixed first.
+
+PB_SEED = 20261212
+PB_DRAWS = 4000
+PB_LEVEL = 1e-6
+
+
+def test_parametric_bootstrap_gaps_are_pareto_at_each_psi(fitted):
+    sim = fitted._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    psi = fitted.psi(np.arange(1, fitted.n + 1))
+    u = []
+    for _ in range(PB_DRAWS // fitted.n + 1):
+        x, c = sim.draw(rng)
+        assert c is None and x.size == fitted.n
+        u.append(1.0 - (psi / (psi + x)) ** fitted.alpha)
+    u = np.sort(np.concatenate(u))
+    ecdf = np.arange(1, u.size + 1) / u.size
+    gap = np.maximum(np.abs(ecdf - u), np.abs(ecdf - 1 / u.size - u))
+    assert np.max(gap) <= np.sqrt(np.log(2.0 / PB_LEVEL) / (2.0 * u.size))
+
+
+def test_parametric_bootstrap_runs_to_the_same_end_of_testing(gaps):
+    model = LittlewoodVerrall.fit(
+        np.append(gaps, 30.0), c=[0] * len(gaps) + [1], gaps=True
+    )
+    T = float(np.sum(gaps) + 30.0)
+    sim = model._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    for _ in range(50):
+        x, c = sim.draw(rng)
+        assert c[-1] == 1 and not np.any(c[:-1])
+        np.testing.assert_allclose(x.sum(), T, rtol=1e-12)
+        assert np.all(x[:-1] > 0) and x[-1] >= 0
+
+
+def test_parametric_bootstrap_keeps_a_runaway_alpha_at_its_limit(gaps):
+    # A refit with no finite alpha is a draw of the estimator at its
+    # limit: alpha infinite, as the likelihood ratio's upper bound is.
+    from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+    model = LittlewoodVerrall.fit(gaps[:60], gaps=True)
+    with pytest.warns(BootstrapRefitWarning, match="no finite maximum"):
+        lo, hi = model.param_cb(
+            "alpha", method="parametric_bootstrap", n_boot=40, random_state=1
+        )
+    assert lo <= model.alpha and hi == np.inf
+    assert model.param_cb("alpha")[1] == np.inf
+
+
+def test_parametric_bootstrap_refusals(fitted):
+    with pytest.raises(ValueError, match="one series") as e:
+        fitted.param_cb("beta0", method="bootstrap")
+    assert "method='parametric_bootstrap'" in str(e.value)
+    given = LittlewoodVerrall.from_params(TRUTH, n=20)
+    with pytest.raises(ValueError, match="does not hold its failure times"):
+        given.param_cb("alpha", method="parametric_bootstrap")
