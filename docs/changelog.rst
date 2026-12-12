@@ -539,8 +539,10 @@ v0.33 (unreleased)
   random_state=None)``: the percentile interval of a state occupation
   probability over refits to resamples of the units, on either clock.
   On the reset clock it is the only bound: ``method="wald"`` (the
-  default) and ``occupancy_se`` refuse there, naming it, as the sums
-  have no closed-form standard error. ``method="lr"`` refuses on both
+  default) and ``occupancy_se`` refuse there, naming it: no variance
+  estimator of the semi-Markov sums is offered (Spitoni, Verduijn and
+  Putter 2012 derive their limit and propose resampling for the bands).
+  ``method="lr"`` refuses on both
   clocks, saying why and what to use.
 - Every bound method the conformance suite sweeps takes ``method=``.
   Each of ``"wald"``, ``"lr"`` and ``"bootstrap"`` either works or is
