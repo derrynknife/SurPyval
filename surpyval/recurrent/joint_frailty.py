@@ -125,6 +125,10 @@ _MCF_DROP = 40.0
 _MCF_BATCH = 32
 _EXP_CAP = 700.0
 
+#: The most safeguarded Newton steps the frailty integrand's mode takes
+#: (``_mode``); a mode not found within them is ``nan``.
+_MODE_STEPS = 500
+
 
 # ---------------------------------------------------------------------------
 # The frailty integral
@@ -184,14 +188,29 @@ def _mode(
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """The mode ``w*`` of ``D w - A e^w - B e^{alpha w} + log g(w)`` and
     its curvature ``-h''(w*)`` (the function is concave), by safeguarded
-    Newton steps."""
+    Newton steps.
+
+    The slope ``h'`` falls strictly (``h'' < 0`` for any ``alpha``), so
+    its root is bracketed by stepping out from the start, and each Newton
+    step that leaves the bracket is replaced by its midpoint, to a step of
+    1e-12 relative. The start is the least of the mode's upper bounds:
+    ``log((D + k) / (A + k))`` (gamma), and for ``alpha > 0``,
+    ``log((D + k) / (alpha B)) / alpha``, where the terminal term alone
+    takes the slope to zero. From the first alone, with ``alpha w`` near
+    230, each Newton step moved by about ``1 / alpha`` and 200 of them
+    fell short of the mode: past ``alpha`` near 109 a unit with ``D`` =
+    113 and ``B`` = 4.8e-8 had its integral's nodes off its peak, a
+    log-integral of -221.0 where it is 11.88 (#1798). A mode not found
+    within ``_MODE_STEPS`` steps is ``nan``, so the integral has no value
+    there rather than a wrong one."""
     if family == "gamma":
         k = 1.0 / theta
-        w = np.log((D + k) / (A + k))
+        start = np.log((D + k) / (A + k))
     else:
         k = 0.0
-        w = np.zeros_like(D)
-    for _ in range(200):
+        start = np.zeros_like(D, dtype=float)
+
+    def slope(w: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
         ew = np.exp(np.clip(w, -_EXP_CAP, _EXP_CAP))
         eaw = np.exp(np.clip(alpha * w, -_EXP_CAP, _EXP_CAP))
         if family == "gamma":
@@ -200,10 +219,43 @@ def _mode(
         else:
             g1 = D - A * ew - alpha * B * eaw - w / theta
             g2 = -A * ew - alpha**2 * B * eaw - 1.0 / theta
-        step = np.clip(-g1 / g2, -2.0, 2.0)
-        w = w + step
-        if np.all(np.abs(step) < 1e-12 * (1.0 + np.abs(w))):
+        return g1, g2
+
+    w = np.array(np.broadcast_to(start, np.shape(D)), dtype=float)
+    if alpha > 0:
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            side = np.log(np.maximum(D + k, 1e-300) / (alpha * B)) / alpha
+        w = np.where(np.isfinite(side) & (B > 0), np.minimum(w, side), w)
+    # The bracket: ``lo`` where the slope is positive, ``hi`` where it is
+    # not, stepped out from the start in doubling steps
+    g1, _ = slope(w)
+    lo = np.where(g1 > 0, w, np.nan)
+    hi = np.where(g1 > 0, np.nan, w)
+    reach = 1.0
+    for _ in range(80):
+        need_lo, need_hi = np.isnan(lo), np.isnan(hi)
+        if not (np.any(need_lo) or np.any(need_hi)):
             break
+        probe = np.where(need_lo, w - reach, w + reach)
+        gp, _ = slope(probe)
+        lo = np.where(need_lo & (gp > 0), probe, lo)
+        hi = np.where(need_hi & ~(gp > 0), probe, hi)
+        reach *= 2.0
+    done = np.zeros(np.shape(w), dtype=bool)
+    for _ in range(_MODE_STEPS):
+        g1, g2 = slope(w)
+        lo = np.where(g1 > 0, w, lo)
+        hi = np.where(g1 > 0, hi, w)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            new = w - g1 / g2
+        outside = ~((new > lo) & (new < hi))
+        new = np.where(outside, 0.5 * (lo + hi), new)
+        settled = np.abs(new - w) <= 1e-12 * (1.0 + np.abs(w))
+        w = np.where(done, w, new)
+        done = done | settled
+        if np.all(done):
+            break
+    w = np.where(done, w, np.nan)
     ew = np.exp(np.clip(w, -_EXP_CAP, _EXP_CAP))
     eaw = np.exp(np.clip(alpha * w, -_EXP_CAP, _EXP_CAP))
     if family == "gamma":

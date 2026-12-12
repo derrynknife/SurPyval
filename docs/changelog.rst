@@ -1189,6 +1189,18 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A joint frailty model's frailty integral finds its integrand's mode for
+  any ``alpha``: Newton's method, bracketed and started from the least of
+  the mode's upper bounds, to a step of 1e-12. From the old start it took
+  steps of about ``1 / alpha``, and 200 of them fell short where
+  ``alpha w`` is large: a unit with 113 events and a terminal hazard of
+  4.8e-8 had a log-integral of -221.0 at ``alpha`` = 109.5, where it is
+  11.88, and the likelihood jumped (a deviance of 5.23 at ``alpha`` = 109,
+  894 at 109.5). Likelihood-ratio bounds whose profile reached such
+  ``alpha`` (a ``terminal_shape`` profile, level at 5.1, has ``alpha``
+  growing with the shape) read the jump as a crossing. A mode not found
+  is ``nan``, no value, rather than a wrong one. The fit of the
+  conformance case is unchanged to its precision (#1798).
 - The joint model's likelihood-ratio bounds place each item's nodes at
   every point of the search, not once at the estimate: the held nodes
   were accurate near the estimate only, and a spread's interval reaching

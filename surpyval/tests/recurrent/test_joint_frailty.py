@@ -123,6 +123,84 @@ def test_integral_matches_adaptive_quadrature(D, A, B, alpha, theta):
     assert got == pytest.approx(want, abs=1e-10)
 
 
+def _mp_log_integral(D, A, B, alpha, theta, family):
+    """``log int exp(h(w)) dw`` at 50 digits, split about the peak (the
+    adaptive quadrature above starts at -1000 and is 6e-9 off for a peak
+    only 0.009 wide)."""
+    mpmath = pytest.importorskip("mpmath")
+    with mpmath.workdps(50):
+        D, A, B = mpmath.mpf(D), mpmath.mpf(A), mpmath.mpf(B)
+        alpha, theta = mpmath.mpf(alpha), mpmath.mpf(theta)
+        k = 1 / theta if family == "gamma" else 0
+
+        if family == "gamma":
+
+            def h(w):
+                return (
+                    (D + k) * w
+                    - (A + k) * mpmath.exp(w)
+                    - B * mpmath.exp(alpha * w)
+                    + k * mpmath.log(k)
+                    - mpmath.loggamma(k)
+                )
+
+        else:
+
+            def h(w):
+                return (
+                    D * w
+                    - A * mpmath.exp(w)
+                    - B * mpmath.exp(alpha * w)
+                    - w**2 / (2 * theta)
+                    - mpmath.log(2 * mpmath.pi * theta) / 2
+                )
+
+        def slope(w):
+            if family == "gamma":
+                return (
+                    D
+                    + k
+                    - (A + k) * mpmath.exp(w)
+                    - alpha * B * mpmath.exp(alpha * w)
+                )
+            return (
+                D
+                - A * mpmath.exp(w)
+                - alpha * B * mpmath.exp(alpha * w)
+                - w / theta
+            )
+
+        # (the slope falls strictly: its root by bisection)
+        lo, hi = mpmath.mpf(-20), mpmath.mpf(3)
+        for _ in range(200):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if slope(mid) > 0 else (lo, mid)
+        peak = (lo + hi) / 2
+        top = h(peak)
+        cuts = [peak + d for d in (-6, -1, -0.2, -0.04, 0, 0.04, 0.2, 2)]
+        value = mpmath.quad(lambda w: mpmath.exp(h(w) - top), cuts)
+        return float(top + mpmath.log(value))
+
+
+@pytest.mark.parametrize("family", ["gamma", "lognormal"])
+@pytest.mark.parametrize(
+    "alpha", [100.0, 108.0, 109.0, 109.5, 110.0, 115.0, 120.0, 130.0, 217.0]
+)
+def test_integral_of_a_unit_with_a_large_count_and_a_small_hazard(
+    alpha, family
+):
+    # #1798: a unit with D = 113 and B = 4.8e-8 (the conformance fit's, at
+    # a terminal shape of 16), whose integrand's peak is narrow and far
+    # from the old Newton start for the mode: 200 steps of about 1 / alpha
+    # fell short past alpha near 109, the nodes missed the peak, and the
+    # gamma log-integral was -221.0 at 109.5, -3e20 at 125, where it is
+    # 11.88 and 9.74. Against the integral at 50 digits.
+    D, A, B, theta = 113.0, 0.8960384143886208, 4.788646417085572e-08, 0.068856
+    got = log_frailty_integral(D, A, B, alpha, theta, family)
+    want = _mp_log_integral(D, A, B, alpha, theta, family)
+    assert got == pytest.approx(want, abs=1e-10)
+
+
 @pytest.mark.parametrize("theta", [1e-9, 0.3, 4.0])
 def test_gamma_integral_closed_form_at_alpha_one(theta):
     # E[u^D e^{-c u}] for a gamma frailty of mean 1, variance theta:
