@@ -316,7 +316,9 @@ def test_a_level_stretch_whose_scale_runs_past_the_doubles_is_open():
     # have (test_a_weibull_ah_level_stretch_is_level_to_its_edge). With
     # a nuisance more than 1e8 times its estimate the walk stops (#1690
     # rule (1)), and the model gives no likelihood at 50 digits to check
-    # further: the side is open, with the far-stop warning.
+    # further: the side is open, with the far-stop warning. (The limit
+    # the side runs to, the baseline vanishing, is #1784: declared, it
+    # would make the side the edge, 0, without a warning.)
     model = fresh_conformance_fit("WeibullAH")
     for bound, crit in (("two-sided", "41.82"), ("lower", "40.47")):
         with pytest.warns(RuntimeWarning) as caught:
