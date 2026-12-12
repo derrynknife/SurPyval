@@ -444,3 +444,40 @@ def test_inside_the_data_the_bootstrap_centres_on_the_estimate():
     r = model.rmst(45, method="bootstrap", n_boot=200, random_state=2)
     assert r["rmst"] == model.mean(45)
     assert r["lower"] <= r["rmst"] <= r["upper"]
+
+
+@pytest.mark.parametrize("n_short, refused", [(4, False), (5, True)])
+def test_rmst_past_half_short_of_tau_is_refused(monkeypatch, n_short, refused):
+    # The engine's past-half rule (#1752) under the residual rule, on
+    # resamples given, not drawn: without the last unit (12) a resample
+    # ends at 11, a censoring, with its estimate above 0, short of
+    # tau = 11.5. Exactly half of 8 short is kept (left out and counted,
+    # as before); one more is refused (nan), suggesting a smaller tau.
+    from surpyval.tests._helpers import script_resamples, without
+    from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+    x = np.arange(1.0, 13.0)
+    c = np.zeros(12, int)
+    c[10] = 1
+    model = sp.KaplanMeier.fit(x, c=c)
+    script_resamples(
+        monkeypatch, without(11, 12, n_with=8 - n_short, n_without=n_short)
+    )
+    with pytest.warns(BootstrapRefitWarning) as caught:
+        res = model.rmst(
+            tau=11.5, method="bootstrap", n_boot=8, random_state=0
+        )
+    messages = [str(w.message) for w in caught]
+    refusal = [m for m in messages if "refused (nan)" in m]
+    if refused:
+        assert np.isnan([res["lower"], res["upper"], res["se"]]).all()
+        assert len(refusal) == 1
+        assert "restricted mean to tau = 11.5" in refusal[0]
+        assert "5 of the 8 kept refits" in refusal[0]
+        assert "a smaller tau, or method='wald' or method='lr'" in refusal[0]
+    else:
+        assert np.isfinite([res["lower"], res["upper"]]).all()
+        assert not refusal
+        assert any(
+            "4 of the 8 bootstrap resamples end before" in m for m in messages
+        )

@@ -168,6 +168,9 @@ class SemiParametricRegressionModel(
     #: The covariate means the fit centred on, which the residuals and
     #: diagnostics centre on too; not saved (they need the fitted data).
     _fit_center: npt.NDArray | None = None
+    #: The ``tol`` a Cox fit was made with, which its bootstrap refits
+    #: keep (#1745); the default for a model saved before it was kept.
+    _fit_tol: float = 1e-10
     #: What the fit reached, one of ``MAXIMUM_STATES``
     #: (``surpyval.utils.no_maximum``): ``"verified"`` (a zero score and a
     #: positive-definite information), ``"unverified"`` or ``"no finite
@@ -1366,24 +1369,30 @@ class SemiParametricRegressionModel(
 
         ``method='bootstrap'`` gives the case bootstrap's percentile
         interval instead (Efron 1981; Efron and Tibshirani 1993, ch. 13;
-        Davison and Hinkley 1997, sections 3.5, 5.2.2 and 7.3): the units
+        Davison and Hinkley 1997, sections 3.5, 5.3.1 and 7.3): the units
         (a row of count ``n`` is ``n`` units), each with its time,
         censoring, entry, covariates and stratum, are drawn with
         replacement ``n_boot`` times, the model is refitted to each
-        resample by the same partial likelihood (ties and strata), and the
+        resample as it was fitted (its ties, strata and ``tol``; a
+        penalised fit with the same penalty, Firth's fit with Firth's
+        penalty; a fit to time-varying covariates draws its subjects, each
+        with all its (start, stop] rows, a subject drawn twice being two),
+        and the
         bounds at each time are the ``alpha_ci / 2`` and ``1 - alpha_ci /
         2`` levels of the refits' ``on`` there, each the ``(n_boot + 1)
         p``-th smallest. A refit's value is missing, and left out of that
         time's interval, where it does not have one: the stratum has no
         unit in the resample; a coefficient the resample cannot estimate
         (its covariate does not vary there; counted, by coefficient, in one
-        warning) where ``Z`` uses it (is not 0); or a time past the
-        refit's own last observed time (no unit is at risk there).
+        warning) where ``Z`` uses it (is not 0); a time past the
+        refit's own last observed time (no unit is at risk there); or,
+        with delayed entry, a time before the refit's earliest entry at
+        which the model has units at risk (counted in one warning).
         Past the model's last time the bounds are those at it, as the
         curve holds its value. ``bound_type`` does not apply to it. A fit
-        with weights, a penalty, Firth's correction or time-varying
-        covariates refuses it (its bootstrap is not built), as does a
-        model restored by ``from_dict``.
+        with weights refuses it (a case bootstrap of a survey-weighted fit
+        needs the design, which the model does not have), as does a model
+        restored by ``from_dict``.
 
         There is no likelihood-ratio bound: the baseline has no likelihood
         of its own to profile. The Wald bounds need the data the model
@@ -1572,6 +1581,7 @@ class SemiParametricRegressionModel(
         from surpyval._bootstrap import check_n_boot, percentile_interval
 
         from .proportional_hazards._cox_bootstrap import (
+            _first_entry,
             _last_time,
             cox_resampling,
             curve_draws,
@@ -1615,10 +1625,17 @@ class SemiParametricRegressionModel(
             lambda fit: _last_time(fit, stratum),
             list(getattr(self, "feature_names", None) or []),
             onp.isnan(onp.asarray(self.params, dtype=float)),
+            lambda fit: _first_entry(self if fit is None else fit, stratum),
         )
         estimate = on_scale(onp.asarray(self.Hf(q, rows, stratum)), on)
         return percentile_interval(
-            draws, alpha_ci, bound, estimate, nan_skip=True
+            draws,
+            alpha_ci,
+            bound,
+            estimate,
+            nan_skip=True,
+            instead="method='wald'",
+            names=[f"time {v:g}" for v in t],
         )
 
     def _curve_parts(self, stratum: Any) -> dict:

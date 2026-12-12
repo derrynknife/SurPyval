@@ -34,7 +34,6 @@ from surpyval._likelihood_ratio.search import (
     _LR_FD_FINE,
     _LR_MEMO_SIZE,
     _LR_NOISE,
-    _LR_RESOLVED,
     _LR_UNREACHABLE,
     LikelihoodProblem,
     LimitFit,
@@ -1151,11 +1150,10 @@ class LikelihoodRatioSearches:
             for fit in self._lr_limit_fits()
         ):
             # A limit fitted as a model is a candidate of the band's own
-            # (``_lr_widen``): its searches start from the walk's points
-            # short of it only (``_lr_keep_points``, ``_lr_find_region``).
-            # A limit known by its likelihood alone (a NegativeBinomial's
-            # shifted Poisson, which is no model of the package's) is
-            # approached by the members, from the walk's points on it.
+            # (``_lr_widen``): the side is not walked on further along the
+            # valley to it (``_lr_find_region``). A limit known by its
+            # likelihood alone (a NegativeBinomial's shifted Poisson, which
+            # is no model of the package's) is approached by the members.
             self.__dict__.setdefault("_lr_on_limit", {})[key] = (
                 self._lr_side_limit(idx, direction, nll_hat)
             )
@@ -1232,15 +1230,7 @@ class LikelihoodRatioSearches:
                     coord.from_u(w)
                 )
         cache[key] = value
-        self._lr_keep_points(
-            idx,
-            key,
-            coord,
-            path,
-            crit,
-            nll_hat,
-            self.__dict__.get("_lr_on_limit", {}).get(key),
-        )
+        self._lr_keep_points(idx, key, coord, path, crit, nll_hat)
         return value
 
     @staticmethod
@@ -1376,18 +1366,10 @@ class LikelihoodRatioSearches:
         path: _LRPath,
         crit: float,
         nll_hat: float,
-        on_limit: float | None = None,
     ) -> None:
         """Keep the points the walk on parameter ``idx`` solved inside the
         region (``path``, under the side's ``key``), for the band's
-        searches to start from (see ``_cb_lr``). On a side whose walk
-        stopped on reaching its limit (``on_limit``, the limit's
-        deviance), the points on the limit are not kept: the limit is a
-        candidate of its own (``LimitFit``, ``_lr_widen``), and a band's
-        search started that far along the valley to it went on to where
-        the parameters lose the times' digits (an offset LogNormal's
-        sf(18) read 0.5 at an offset of -e^42, against 0.7745 at the
-        Normal)."""
+        searches to start from (see ``_cb_lr``)."""
         coords, _ = self._lr_coords()
         user_fixed = self._user_fixed_idx()
         free = [
@@ -1397,10 +1379,7 @@ class LikelihoodRatioSearches:
         ]
         points = []
         for w_i, u_i, f_i in zip(path.w, path.u, path.f):
-            d_i = 2.0 * (f_i - nll_hat)
-            if on_limit is not None and abs(d_i - on_limit) <= _LR_RESOLVED:
-                continue
-            if d_i <= crit:
+            if 2.0 * (f_i - nll_hat) <= crit:
                 theta = np.array(self.params, dtype=float)
                 theta[idx] = coord.from_u(w_i)
                 theta[free] = [coords[j].from_u(v) for j, v in zip(free, u_i)]
@@ -2004,7 +1983,11 @@ class LikelihoodRatioSearches:
                         "_lr_on_limit", {}
                     )
                     # (not along a side whose walk reached its limit: the
-                    # limit is a candidate of its own, ``_lr_keep_points``)
+                    # limit is a candidate of its own, ``_lr_widen``; walked
+                    # on, a band's search went from those points on to an
+                    # offset of -e^42, where the times lose their digits,
+                    # and read an offset LogNormal's sf(18) as 0.5 against
+                    # the Normal's 0.7745)
                     if not np.isfinite(edge) and not reached:
                         seeds[2 * k + s] += self._lr_walk_on(
                             free, k, d, crit, seeds[2 * k + s]

@@ -5,6 +5,37 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``CoxPH.cb(method='bootstrap')`` for penalised, Firth and
+  time-varying-covariate fits: each refit is the fit as it was made (the
+  same penalty, Firth's penalty; a time-varying fit draws its subjects,
+  each with all its (start, stop] rows). Every refit keeps the fit's own
+  ``tol``, which the model now stores. With delayed entry, a refit's curve
+  before its earliest entry is missing, not held at 1: counted in a
+  warning that names the times, and a time where more than half the
+  refits miss it is refused (``nan``) (#1745).
+- ``NonParametricCounting.mcf_cb`` and ``CauseSpecificMCF.mcf_cb`` take
+  ``method='bootstrap'`` (with ``n_boot``, 200, and ``random_state``): the
+  case bootstrap's percentile interval of the MCF, the items drawn with
+  replacement with all their rows (and observation windows), and the MCF
+  (of the one cause, over the shared risk set) refitted to each (Cook
+  and Lawless 2007, section 3.7). A refit says nothing past its own last
+  time, and is left out there. A model without its data (``from_xrd``,
+  ``from_dict``) refuses it, naming ``'wald'`` (#1637, D3).
+
+
+- ``JointModel.param_cb``, new: the Wald (the summary's), likelihood-ratio,
+  bootstrap and BCa bounds on each parameter. ``JointModel.cb`` takes
+  ``method="lr"``, ``"bootstrap"`` and ``"bca"`` too (with ``n_boot`` and
+  ``random_state``); it offered the Wald bound alone. The likelihood ratio
+  is the profile of the joint likelihood, each item's adaptive nodes held
+  where the fit placed them (Rizopoulos 2012's pseudo-adaptive rule), and
+  on ``cb`` the extremes of the item's survival over that region; it is
+  refused for a two-stage fit, which has no likelihood of the whole model,
+  and on a fit that holds a parameter on the edge of its range (a spread
+  at 0, a correlation at +-1). The bootstrap resamples the items, each with
+  all its readings and its lifetime, and refits each resample as the
+  model was fitted. These bounds need the data, which a model restored
+  from a dict does not keep (#1637).
 - ``CoxFrailty`` (every family) and ``CoxMixedEffects`` ``param_cb`` take
   ``method="lr"`` on a coefficient: its profile likelihood, the model's
   own fit with the coefficient held as an offset (the variances, the
@@ -675,6 +706,13 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``ParametricCompetingRisks.cif`` calls a plain continuous cause's
+  distribution formulas without the model's checks on every node of its
+  quadrature, and the integral runs under one floating-point context: the
+  same values, bit for bit. The likelihood-ratio ``cb`` on a cause's
+  incidence is about twice as fast (two Weibull causes, 60 rows: 17.4 s to
+  8.7 s for two times) (#1695).
+
 - A parametric distribution's or regression's bootstrap ``param_cb``
   reads a refit whose likelihood has no finite maximum by what ran off,
   as its fit's own run-off test names it. Separation, a run-off of the
@@ -698,6 +736,26 @@ v0.33 (unreleased)
   are not run-offs. The functions (``cb`` and the rest) stay of each
   refit as returned, and the public ``bootstrap()`` keeps each refit's
   own estimates (#1684).
+- **One past-half rule for every bootstrap bound.** Where more than half
+  of the kept refits have no value of a quantity (a curve past a
+  refit's last time, a coefficient absent from its resample, a
+  parameter whose refit ran off), its percentile or BCa bound is
+  refused: ``nan``, with one warning that gives the count and names the
+  bound to use instead (``method='wald'`` or ``method='lr'``). Exactly
+  half is kept; below half nothing changes. It applies to the
+  Aalen-Johansen, multi-state, net-survival, Cox-family,
+  absent-coefficient, quantile-regression and recurrent (percentile
+  and BCa) bootstraps, and to the restricted-mean bootstraps (``rmst``
+  and ``mean_cb`` of the non-parametric estimates,
+  ``CompetingRisks.rmtl``), where a resample short of ``tau`` lacks the
+  value; these used to read such a bound from the minority of refits
+  that had the value. For the restricted means it suggests a smaller
+  ``tau``. The parametric and
+  regression ``param_cb(method='bootstrap')`` on a parameter whose
+  refits mostly ran off now return ``nan`` with that warning; this
+  changes #1731's behaviour, which raised ``ValueError``. The warning
+  is a ``BootstrapRefitWarning`` naming each refused value with its
+  count (#1752).
 - A renewal model's ``param_cb(method="wald")`` on a restoration
   parameter fitted on the edge of its range (a ``q`` of 0, a ``rho`` of
   0 or 1) is ``nan`` with a warning naming ``method="lr"``. It used to
@@ -1047,6 +1105,50 @@ v0.33 (unreleased)
   is unbounded) is the edge of the parameter's space, with a warning that
   says so and names ``fixed={'gamma': value}``; it was ``nan``, or noise
   read as a crossing (#1690).
+- The refusals of bounds a model does not offer now give the reason and
+  its source, and name an alternative that runs. ``AalenAdditive.cb``,
+  ``CoxAalen.cb``/``param_cb``, ``BuckleyJames.param_cb`` and
+  ``RankAFT.param_cb`` with ``method='lr'`` cite the estimating equations
+  each model is fitted by. The interval-censored ``CompetingRisks.cb``
+  refuses ``'wald'`` because, with continuously distributed inspection
+  times, its NPMLE is not root-n normal (Groeneboom, Maathuis and Wellner
+  2008). It and the panel-count bounds refuse
+  ``'lr'`` because no likelihood-ratio limit is known for those
+  estimators; they no longer say the estimators have no likelihood,
+  which was wrong. ``MultiStateProportionalHazards`` with
+  ``clock='reset'`` refuses the Wald bound because it is semi-Markov
+  (Spitoni, Verduijn and Putter 2012). ``QuantileRegression``'s
+  ``param_cb``, ``quantile_cb`` and ``cb`` refuse ``'wald'`` with the
+  reason: the asymptotic covariance needs the conditional density
+  (Peng and Huang 2008; Portnoy 2003). (#1637)
+- ``ParametricPanelMultiState`` and its regression: ``cb`` and
+  ``length_of_stay_cb`` with ``method="lr"`` on a fit where a
+  transition's hazard runs to 0 (no finite maximum). For an Exponential
+  transition (as a regression's baseline too), the likelihood-ratio set is
+  searched over the closed space: the rate on ``[0, inf)``, its 0 the
+  model without the transition. Before, the bound raised or was nan. A
+  family whose hazard reaches 0 only as a limit (a Weibull's) refuses
+  ``"lr"``, saying why and to use ``"bootstrap"`` (#1749).
+- On the forward clock, a multi-state model's step matrices no longer hold
+  a transition's cumulative hazard increment at 700. Holding it there
+  changed the chances of the paths through that state, not only of
+  staying, so a panel likelihood evaluated at rates stiffer than its grid
+  was planned at was wrong: 33.32 where mpmath gives 37.5095. The cap is
+  now 1e30, which only keeps the matrix exponential finite: scipy's is
+  exact to rounding up to 1e38. A fit whose search reached such rates can
+  move slightly; in the test suite, one fit whose likelihood has no finite
+  maximum moved by 6e-12 in its negative log-likelihood (#1741).
+- A bootstrap bound of a fit with an estimated offset warns, once, that
+  the case bootstrap is inconsistent at a threshold (Bickel and Freedman,
+  1981, §6), with how many refits put the offset beyond the data's first
+  failure (the percentile bound on the offset can lie above it), and
+  names a fixed offset, as a Uniform's bootstrap warns at its ends. The
+  bound itself is unchanged (#1716).
+- A LogNormal offset fit on the first failure refuses a likelihood-ratio
+  bound as unbounded, citing Hill (1963): its likelihood is unbounded for
+  every sample, along a path. With ``mu`` and ``sigma`` held, the probe
+  towards the first failure could turn down, and the refusal then said
+  the fit was not the maximum and to refit (#1716).
 - ``ParametricPanelMultiState`` and its regression report a hazard that
   runs to 0 as ``maximum == "no finite maximum"``, with a warning that
   names the transition. Before, such a fit was labelled ``"verified"`` or

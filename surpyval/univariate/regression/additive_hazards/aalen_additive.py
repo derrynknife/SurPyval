@@ -873,8 +873,8 @@ class AalenAdditiveModel(
         built), naming ``'wald'``, as does a model restored by
         ``from_dict``.
 
-        There is no likelihood-ratio bound: the model has no likelihood
-        to profile.
+        There is no likelihood-ratio bound: the estimates are least-squares
+        ones (Aalen 1989), not maximum-likelihood ones.
 
         Parameters
         ----------
@@ -965,7 +965,12 @@ class AalenAdditiveModel(
             "cb",
             method,
             ("wald",) if reason else ("wald", "bootstrap"),
-            lr="the model has no likelihood to profile",
+            lr=(
+                "the cumulative regression functions are least-squares "
+                "estimates (Aalen 1989; Martinussen and Scheike 2006, "
+                "ch. 5), not maximum-likelihood ones, so there is no "
+                "likelihood ratio to invert"
+            ),
             bootstrap=reason,
         )
 
@@ -1033,7 +1038,12 @@ class AalenAdditiveModel(
         )
         estimate = on_scale(self._cumulative_hazard(q, rows)[0], on)
         out = percentile_interval(
-            draws, alpha_ci, bound, estimate, nan_skip=True
+            draws,
+            alpha_ci,
+            bound,
+            estimate,
+            nan_skip=True,
+            instead="method='wald'",
         )
         return out.reshape(shape + out.shape[1:])
 

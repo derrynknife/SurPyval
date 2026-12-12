@@ -76,8 +76,8 @@ def _require_cox(model: "SemiParametricRegressionModel") -> dict:
                 "Residuals, the proportional-hazards test and robust "
                 "standard errors need the rows the model was fitted to, "
                 "which this stratified model does not keep (it was "
-                "restored with from_dict / from_json, or fitted with "
-                "a penalizer). Call them on a model fitted with "
+                "restored with from_dict / from_json). Call them on a "
+                "model fitted with "
                 "CoxPH.fit(..., strata=) or fit_tvc(..., strata=)."
             )
         raise ValueError(
