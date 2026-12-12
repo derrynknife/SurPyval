@@ -1199,8 +1199,11 @@ v0.33 (unreleased)
   894 at 109.5). Likelihood-ratio bounds whose profile reached such
   ``alpha`` (a ``terminal_shape`` profile, level at 5.1, has ``alpha``
   growing with the shape) read the jump as a crossing. A mode not found
-  is ``nan``, no value, rather than a wrong one. The fit of the
-  conformance case is unchanged to its precision (#1798).
+  is ``nan``, no value, with a warning naming the unit and ``alpha`` and
+  what to do, rather than a wrong one. A joint frailty value or bound
+  that reached ``alpha`` above about 109 changes; the conformance case's
+  fit, standard errors and 95% likelihood-ratio bounds are unchanged to
+  their precision (#1798).
 - The joint model's likelihood-ratio bounds place each item's nodes at
   every point of the search, not once at the estimate: the held nodes
   were accurate near the estimate only, and a spread's interval reaching

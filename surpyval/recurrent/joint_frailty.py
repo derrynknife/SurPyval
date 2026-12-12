@@ -185,10 +185,10 @@ def _mode(
     alpha: float,
     theta: float,
     family: str,
-) -> tuple[npt.NDArray, npt.NDArray]:
-    """The mode ``w*`` of ``D w - A e^w - B e^{alpha w} + log g(w)`` and
-    its curvature ``-h''(w*)`` (the function is concave), by safeguarded
-    Newton steps.
+) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+    """The mode ``w*`` of ``D w - A e^w - B e^{alpha w} + log g(w)``, its
+    curvature ``-h''(w*)`` (the function is concave), and where it was not
+    found, by safeguarded Newton steps.
 
     The slope ``h'`` falls strictly (``h'' < 0`` for any ``alpha``), so
     its root is bracketed by stepping out from the start, and each Newton
@@ -201,8 +201,9 @@ def _mode(
     fell short of the mode: past ``alpha`` near 109 a unit with ``D`` =
     113 and ``B`` = 4.8e-8 had its integral's nodes off its peak, a
     log-integral of -221.0 where it is 11.88 (#1798). A mode not found
-    within ``_MODE_STEPS`` steps is ``nan``, so the integral has no value
-    there rather than a wrong one."""
+    within ``_MODE_STEPS`` steps is ``nan``, and flagged in the third
+    array, so the integral has no value there rather than a wrong one,
+    and says so (``log_frailty_integral``)."""
     if family == "gamma":
         k = 1.0 / theta
         start = np.log((D + k) / (A + k))
@@ -255,6 +256,7 @@ def _mode(
         done = done | settled
         if np.all(done):
             break
+    unfound = ~done & np.isfinite(D) & np.isfinite(A) & np.isfinite(B)
     w = np.where(done, w, np.nan)
     ew = np.exp(np.clip(w, -_EXP_CAP, _EXP_CAP))
     eaw = np.exp(np.clip(alpha * w, -_EXP_CAP, _EXP_CAP))
@@ -262,7 +264,7 @@ def _mode(
         curv = (A + k) * ew + alpha**2 * B * eaw
     else:
         curv = A * ew + alpha**2 * B * eaw + 1.0 / theta
-    return w, curv
+    return w, curv, unfound
 
 
 def log_frailty_integral(
@@ -365,7 +367,22 @@ def log_frailty_integral(
     shape = Dv.shape
     Dr, Ar, Br = Dv.ravel(), Av.ravel(), Bv.ravel()
     with np.errstate(all="ignore"):
-        m, curv = _mode(Dr, Ar, Br, av, tv, family)
+        m, curv, unfound = _mode(Dr, Ar, Br, av, tv, family)
+    if np.any(unfound):
+        rows = np.flatnonzero(unfound)
+        warnings.warn(
+            f"The joint frailty model's frailty integral could not find "
+            f"its integrand's mode for {rows.size} unit(s) (the first at "
+            f"position {int(rows[0])}: D = {Dr[rows[0]]:.6g}, A = "
+            f"{Ar[rows[0]]:.6g}, B = {Br[rows[0]]:.6g}) at alpha = "
+            f"{float(av):.6g}, theta = {float(tv):.6g}, within "
+            f"{_MODE_STEPS} steps; the likelihood there is nan, not a "
+            "value. A fit or bound that reaches these parameters is not "
+            "computed there: refit from another start (init=...), or use "
+            "method='wald' or method='bootstrap' for its bounds.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
     with np.errstate(divide="ignore", invalid="ignore"):
         s = 1.0 / np.sqrt(curv)
     if not (np.all(np.isfinite(m)) and np.all(np.isfinite(s) & (s > 0))):

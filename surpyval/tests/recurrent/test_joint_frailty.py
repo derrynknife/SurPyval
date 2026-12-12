@@ -816,3 +816,18 @@ def test_lr_bound_of_a_model_with_no_distribution_family():
     np.testing.assert_allclose(
         model.param_cb("alpha", method="lr"), [0.06, 2.57], atol=0.005
     )
+
+
+def test_a_mode_not_found_is_said_and_has_no_value(monkeypatch):
+    # #1798: where the mode's search stops short the integral has no
+    # value (nan), with a warning naming the unit, alpha and what to do,
+    # never a value from a mode it did not find
+    from surpyval.recurrent import joint_frailty as jf
+
+    monkeypatch.setattr(jf, "_MODE_STEPS", 1)
+    with pytest.warns(RuntimeWarning, match="could not find") as caught:
+        got = log_frailty_integral(113.0, 0.896, 4.79e-8, 109.5, 0.069)
+    assert np.isnan(got)
+    message = str(caught[0].message)
+    assert "alpha = 109.5" in message and "D = 113" in message
+    assert "init=" in message and "method='wald'" in message
