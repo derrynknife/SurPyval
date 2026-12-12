@@ -307,25 +307,76 @@ def test_an_edge_solved_below_crit_is_silent():
     assert got[0] == 0.0 and got[1] > 0
 
 
-def test_a_level_stretch_that_turns_up_is_crossed():
-    # WeibullAH's shape at 1e-10: its profile deviance is flat at 16.2
-    # from 0.5 down to 0.05 (the walk reads it as levelling off) and turns
-    # up through the critical value between 0.002 and 0.001. The deviance
-    # solved at the edge contradicts the levelling off, and the crossing
-    # is solved, continued from the walk's path: two-sided (41.82) about
-    # 0.00129, the bound dev's region search gave; one-sided (40.47)
-    # about 0.00137, not the edge, 0. Solved from the estimate alone, the
-    # minimiser loses the valley there and the deviance jumps from 4.4
-    # below the critical value to above it.
+def test_a_level_stretch_whose_scale_runs_past_the_doubles_is_open():
+    # WeibullAH's shape at 1e-10: its profile deviance is level at 16.19
+    # as the shape falls, its scale running to infinity with it (the
+    # baseline hazard vanishing). The doubles pin the scale at their
+    # largest, 1.8e308, below 0.5, and the profile solved there rose to
+    # a crossing at 0.00129 (two-sided) that the true profile does not
+    # have (test_a_weibull_ah_level_stretch_is_level_to_its_edge). With
+    # a nuisance more than 1e8 times its estimate the walk stops (#1690
+    # rule (1)), and the model gives no likelihood at 50 digits to check
+    # further: the side is open, with the far-stop warning.
     model = fresh_conformance_fit("WeibullAH")
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        two = model.param_cb("beta", alpha_ci=1e-10, method="lr")[0]
-        one = model.param_cb(
-            "beta", alpha_ci=1e-10, bound="lower", method="lr"
-        )[0]
-    assert 0.00128 < two < 0.00130
-    assert 0.00136 < one < 0.00138
+    for bound, crit in (("two-sided", "41.82"), ("lower", "40.47")):
+        with pytest.warns(RuntimeWarning) as caught:
+            got = model.param_cb(
+                "beta", alpha_ci=1e-10, bound=bound, method="lr"
+            )
+        assert got[0] == 0.0
+        message = " ".join(str(w.message) for w in caught)
+        assert f"below the critical value {crit}" in message
+        assert "the farthest a crossing can be shown" in message
+
+
+def test_a_weibull_ah_level_stretch_is_level_to_its_edge():
+    # The profile of WeibullAH's shape, solved by a search of the test's
+    # own on the fitter's likelihood written so that its scale cannot
+    # overflow: (x / alpha)**beta = exp(beta log x - ell), ell = beta log
+    # alpha. Continued from the estimate down the valley, its deviance is
+    # level at the value it reaches by beta = 0.01 down to 0.0006, below
+    # 1e-10's critical value: there is no crossing at 0.00129 (the scale
+    # there is e^29000, far past the doubles' 1.8e308).
+    from scipy.optimize import minimize
+
+    model = fresh_conformance_fit("WeibullAH")
+    data = model.data
+    x = np.asarray(data.x, float).ravel()
+    c = np.asarray(data.c).ravel()
+    n = np.asarray(data.n, float).ravel()
+    Z = np.asarray(data.Z, float)
+    alpha, beta, *coef = model.params
+
+    def neg_ll(ell, b, cf):
+        H0 = np.exp(b * np.log(x) - ell)
+        lin = Z @ cf
+        h, H = b / x * H0 + lin, H0 + x * lin
+        if np.any(H < 0) or np.any(h[c == 0] <= 0):
+            return 1e300
+        return -(np.sum(n * np.where(c == 0, np.log(h), 0.0)) - n @ H)
+
+    u = np.array([beta * np.log(alpha), *coef])
+    f_hat = neg_ll(u[0], beta, u[1:])
+    # (the fitter's own likelihood at the fit, to every digit)
+    assert f_hat == pytest.approx(
+        float(sp.WeibullAH.neg_ll(data, *model.params)), rel=1e-13
+    )
+    level = {}
+    for b in np.geomspace(beta, 0.0006, 90):
+
+        def g(z, b=b):
+            return neg_ll(z[0], b, z[1:])
+
+        opts = {"xatol": 1e-12, "fatol": 1e-12, "maxiter": 20000}
+        res = minimize(g, u, method="Nelder-Mead", options=opts)
+        res = minimize(g, res.x, method="Nelder-Mead", options=opts)
+        u = res.x
+        level[b] = 2 * (res.fun - f_hat)
+    late = [d for b, d in level.items() if b < 0.01]
+    assert max(late) - min(late) < 1e-6
+    assert max(late) < chi2.ppf(1 - 1e-10, 1)
+    # the deviance the walk reads level, 16.19, is this plateau
+    assert late[-1] == pytest.approx(16.19, abs=0.01)
 
 
 def test_a_last_point_on_the_edge_is_the_edge():

@@ -1417,10 +1417,25 @@ class LikelihoodRatioSearches:
 
         if self._lr_problem().mp_neg_ll() is not None:
             return None
+        coords, _ = self._lr_coords()
+        held = self._user_fixed_idx()
+        free = [j for j in range(len(coords)) if j != idx and j not in held]
         hat = np.asarray(self.params, dtype=float)
 
         def far(w: float) -> bool:
-            return precision.is_far([coord.from_u(w)], [hat[idx]])
+            # every parameter: the walked one, and the nuisances at the
+            # path's point nearest ``w`` (a WeibullAH's scale pinned at the
+            # largest double, 1.8e308, as its shape falls, where the true
+            # profile needs e^4627 and more, read a crossing at 0.00129 for
+            # a profile level at 16.19)
+            theta = np.array(self.params, dtype=float)
+            theta[idx] = coord.from_u(w)
+            if path.w:
+                k = int(np.argmin(np.abs(np.asarray(path.w) - w)))
+                theta[free] = [
+                    coords[j].from_u(v) for j, v in zip(free, path.u[k])
+                ]
+            return precision.is_far(theta, hat)
 
         return far
 
@@ -1455,12 +1470,6 @@ class LikelihoodRatioSearches:
         theta = np.array(self.params, dtype=float)
         theta[idx] = coord.from_u(w)
         theta[free] = [coords[j].from_u(v) for j, v in zip(free, path.u[k])]
-        if neg_ll is None:
-            # (no check: judged by the parameter walked alone, as the walk
-            # is, ``_lr_far_test``)
-            far = self._lr_far_test(idx, coord, path)
-            if far is None or not far(w):
-                return "root", w
         kept, d50 = precision.check_root(
             neg_ll,
             theta,
