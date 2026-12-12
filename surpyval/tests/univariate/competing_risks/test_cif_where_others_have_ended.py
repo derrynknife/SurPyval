@@ -361,8 +361,8 @@ def test_a_discrete_cause_in_a_vector_call():
     # whole piece; scipy's error estimate overflowed on that next to a
     # point with values near 1e-300 there. The reference is the exact sum
     # of pmf(x) S_o(x) over x <= t (mpmath, 40 digits). The tolerance was
-    # written before the result: measured 1.6e-7 at t = 5 (dev: 4.3e-10);
-    # a discrete cause's accuracy is #1781.
+    # written before the result: 4.3e-10 at t = 5, as on dev; a discrete
+    # cause's accuracy is #1781.
     model = ParametricCompetingRisks.from_fitted(
         {
             "k": sp.Geometric.from_params([0.01]),

@@ -121,14 +121,21 @@ def incidence_on_probability_scale(
         # is 1 there.
         return np.where(np.isfinite(val), val, 1.0)
 
+    def on_unit(u: npt.NDArray) -> npt.NDArray:
+        """g at p = u F_k: the integrand on [0, 1], as the rule takes it."""
+        return survivals(u * upper)
+
     with np.errstate(all="ignore"):
-        # The integral linear in p over [0, F_k], as an adaptive rule
-        # bisects it: its lowest subinterval [0, u_1 F_k] holds everything
-        # below its lowest node, which can be decades of p where the
-        # incidence lies (#1766), and is taken on log p instead; every
-        # other subinterval is kept as the linear rule found it.
+        # The integral linear in p over [0, F_k] (on u = p / F_k in
+        # [0, 1]), as an adaptive rule bisects it: its lowest subinterval
+        # [0, u_1] holds everything below its lowest node, which can be
+        # decades of p where the incidence lies (#1766), and is taken on
+        # log u instead; every other subinterval is kept as the linear
+        # rule found it. The rule's value on [0, u_1] is its 21-point
+        # Gauss-Kronrod sum there, evaluated again (scipy's record of
+        # each subinterval's value is a cache that can drop the oldest).
         linear, _, info = quad_vec(
-            lambda u: survivals(u * upper),
+            on_unit,
             0.0,
             1.0,
             epsabs=1e-13,
@@ -138,11 +145,60 @@ def incidence_on_probability_scale(
             full_output=True,
         )
         intervals = np.asarray(info.intervals, dtype=float)
-        lowest = int(np.argmin(intervals[:, 0]))
-        u_1 = float(intervals[lowest, 1])
-        bottom = np.asarray(info.integrals[lowest], dtype=float)
-        above = upper * (np.asarray(linear, dtype=float) - bottom)
-        return above + _log_p_integral(survivals, u_1 * upper)
+        u_1 = float(intervals[int(np.argmin(intervals[:, 0])), 1])
+        bottom = _kronrod_21(on_unit, 0.0, u_1)
+        deep = _log_p_integral(on_unit, np.full(upper.shape, u_1))
+        return upper * (np.asarray(linear, dtype=float) - bottom + deep)
+
+
+#: The 21-point Gauss-Kronrod rule on [-1, 1]: the nodes from 1 down to 0
+#: and their weights (QUADPACK's qk21, Piessens et al. 1983, as scipy's
+#: quad_vec uses it); the rule is symmetric about 0.
+_KRONROD_21_NODES = (
+    0.995657163025808080735527280689003,
+    0.973906528517171720077964012084452,
+    0.930157491355708226001207180059508,
+    0.865063366688984510732096688423493,
+    0.780817726586416897063717578345042,
+    0.679409568299024406234327365114874,
+    0.562757134668604683339000099272694,
+    0.433395394129247190799265943165784,
+    0.294392862701460198131126603103866,
+    0.148874338981631210884826001129720,
+    0.0,
+)
+_KRONROD_21_WEIGHTS = (
+    0.011694638867371874278064396062192,
+    0.032558162307964727478818972459390,
+    0.054755896574351996031381300244580,
+    0.075039674810919952767043140916190,
+    0.093125454583697605535065465083366,
+    0.109387158802297641899210590325805,
+    0.123491976262065851077958109831074,
+    0.134709217311473325928054001771707,
+    0.142775938577060080797094273138717,
+    0.147739104901338491374841515972068,
+    0.149445554002916905664936468389821,
+)
+
+
+def _kronrod_21(
+    f: Callable[[npt.NDArray], npt.NDArray], a: float, b: float
+) -> npt.NDArray:
+    """The 21-point Gauss-Kronrod sum of ``f`` over ``[a, b]``, in the
+    order scipy's ``quad_vec`` takes it (nodes from ``+1`` to ``-1``)."""
+    nodes = (
+        _KRONROD_21_NODES[:-1]
+        + (0.0,)
+        + tuple(-x for x in reversed(_KRONROD_21_NODES[:-1]))
+    )
+    weights = _KRONROD_21_WEIGHTS + tuple(reversed(_KRONROD_21_WEIGHTS[:-1]))
+    c = 0.5 * (a + b)
+    h = 0.5 * (b - a)
+    total: Any = 0.0
+    for x, w in zip(nodes, weights):
+        total = total + w * f(c + h * x)
+    return np.asarray(total * h, dtype=float)
 
 
 def _log_p_integral(
