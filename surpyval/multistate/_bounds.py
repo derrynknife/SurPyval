@@ -13,6 +13,16 @@ Kalbfleisch & Lawless 1985 for states seen at visits), else the joint
 likelihood the model was fitted by. The search is on the logit of the
 probability (of the fraction of the time spent in the state), which keeps
 the bounds in range; the interval itself does not depend on the scale.
+The set is over the closed parameter space: where a transition's hazard
+runs to 0 (``parametric_panel.flag_run_off``), its maximum is on the edge
+of ``[0, inf)``, and the set holds that edge, the model without the
+transition, and the hazards above it within the quantile. An Exponential
+transition (as a multiplicative regression's baseline too) reaches it at
+its rate 0, from which the search starts (the engine takes a parameter
+on its edge, #1703). Another model (a family whose hazard reaches 0 only
+as a limit no member reaches, as a Weibull's; one whose 0 is not built
+here; an additive-hazards regression) has the likelihood-ratio bounds
+refused (``no_lr_at_limit``), pointing to the bootstrap.
 
 **Bootstrap.** The percentile interval (Efron & Tibshirani 1993 ch. 13;
 Davison & Hinkley 1997 §5.2) over case-bootstrap refits, the unit being
@@ -56,38 +66,118 @@ from surpyval.utils.no_maximum import NoFiniteMaximumError
 def refit_advice(model: Any) -> str:
     """What the refits' warning advises: the bounds that need no refits,
     where the model has them. A model whose own likelihood has no finite
-    maximum has no meaningful Wald or likelihood-ratio bound either (as
-    its fit warned), so the advice is its fit's own: what to change, which
+    maximum has no Wald bound (its covariance is not defined at the edge).
+    Its likelihood-ratio bound stands where what ran off is a transition
+    whose hazard the search reaches at 0 (``run_off``, with
+    ``no_lr_at_limit`` ``None``: an Exponential's rate), so the advice
+    names it; elsewhere it is refused too, and the
+    advice is the fit's own: change the model as its warning says, which
     depends on what ran off (a transition, a covariate, a probability, a
-    hazard under truncation), and the fit's warning names it."""
-    if getattr(model, "maximum", None) == "no finite maximum":
+    hazard under truncation)."""
+    if getattr(model, "maximum", None) != "no finite maximum":
+        return "treat the bounds as rough, or use method='lr' or method='wald'"
+    # (only a transition's hazard at 0 is an edge the search reaches; a
+    # fit with no finite maximum for another reason, or a model without
+    # the transitions' own fits, has no likelihood-ratio bound here)
+    lr = bool(run_off(model)) and no_lr_at_limit(model) is None
+    if lr:
         return (
-            "treat the bounds as rough. This model's own likelihood has no "
-            "finite maximum, so its Wald and likelihood-ratio bounds are "
-            "not meaningful either: change the model as its fit's warning "
-            "says, and bound the refitted model"
+            "treat the bounds as rough, or use method='lr', whose set "
+            "includes the hazard at 0 (this model's likelihood has no "
+            "finite maximum, so it has no Wald bound)"
         )
-    return "treat the bounds as rough, or use method='lr' or method='wald'"
+    return (
+        "treat the bounds as rough. This model's own likelihood has no "
+        "finite maximum, so its Wald and likelihood-ratio bounds are not "
+        "available either: change the model as its fit's warning says, "
+        "and bound the refitted model"
+    )
+
+
+def zero_at(model: Any) -> int | None:
+    """The position (in ``covariance_names``) of the parameter at whose 0
+    a transition's hazard is 0 at every time, the model without that
+    transition: the rate of an Exponential (as a regression's baseline
+    too, where the hazard is the rate times a function of the
+    covariates); ``None`` otherwise: a family whose hazard reaches 0 only
+    as a limit no member reaches (a Weibull's), one whose 0 this search
+    does not build, or an additive-hazards regression, whose hazard at
+    the rate 0 is ``beta'Z``, not 0."""
+    dist = getattr(model, "dist", None)
+    names = list(model.covariance_names)
+    additive = getattr(model, "_is_additive", None)
+    if additive is not None and additive():
+        return None
+    if getattr(dist, "name", None) == "Exponential" and names[:1] == [
+        "failure_rate"
+    ]:
+        return 0
+    return None
 
 
 def rebuild(models: list, values: npt.NDArray) -> list:
     """Each transition's model at its part of ``values`` (in the order of
-    the models' ``covariance_names``), by its own ``with_params``."""
+    the models' ``covariance_names``), by its own ``with_params``; one
+    whose hazard is 0 there (``zero_at``) is the model without that
+    transition (``parametric_panel._AtZero``)."""
+    from surpyval.multistate.parametric_panel import _AtZero
+
     out, start = [], 0
     for m in models:
         size = len(m.covariance_names)
-        out.append(m.with_params(values[start : start + size]))
+        part = values[start : start + size]
+        z = zero_at(m)
+        if z is not None and part[z] == 0:
+            out.append(_AtZero())
+        else:
+            out.append(m.with_params(part))
         start += size
     return out
+
+
+def run_off(model: Any) -> tuple:
+    """The positions of the transitions whose hazard the fit found
+    running to 0 (``JointFit.run_off``); none for a fit without them."""
+    joint = getattr(model, "_joint", None)
+    return tuple(getattr(joint, "run_off", ()) or ())
+
+
+def no_lr_at_limit(model: Any) -> tuple[str, str] | None:
+    """Why the likelihood-ratio bounds cannot be searched, where a
+    transition's hazard runs to 0 and its family reaches 0 only as a
+    limit no member reaches (``None`` where they can)."""
+    models = model._models()
+    names = model.transitions.transition_names()
+    gone = [names[h] for h in run_off(model) if zero_at(models[h]) is None]
+    if not gone:
+        return None
+    return (
+        f"the hazard of {', '.join(gone)} runs to 0 (no finite maximum), "
+        "an edge the likelihood-ratio set includes, and the search here "
+        "reaches a hazard of 0 only at an Exponential rate of 0 (a "
+        "regression's too, its covariates acting as a multiplier), not "
+        "in this model",
+        "method='bootstrap' (its refits take such a hazard at its limit)",
+    )
 
 
 def at_params(model: Any, values: npt.NDArray) -> Any:
     """``model`` with every transition's parameters at ``values``: it
     predicts (its cache of predictions emptied), and has no fit."""
+    from surpyval.multistate.parametric_panel import _AtZero
+    from surpyval.multistate.transitions import TransitionMatrix
+
     out = copy.copy(model)
-    out.models = dict(
-        zip(model.transitions.transitions, rebuild(model._models(), values))
-    )
+    tm = model.transitions
+    models = rebuild(model._models(), values)
+    kept = [k for k, m in enumerate(models) if not isinstance(m, _AtZero)]
+    if len(kept) < len(models):
+        # (a hazard at 0: the model without that transition, as a refit
+        # at its limit is, ``at_limit``)
+        out.transitions = TransitionMatrix(
+            [tm.transitions[k] for k in kept], states=tm.states
+        )
+    out.models = {tm.transitions[k]: models[k] for k in kept}
     out._cache = {}
     return out
 
@@ -134,6 +224,13 @@ def likelihood_region(model: Any) -> Any:
         # (a parameter the fit held, such as an aliased coefficient, nan
         # in the estimates, is held where its model holds it: 0)
         est = np.where(np.isnan(packer.est), 0.0, packer.est)
+        # (a hazard the fit found running to 0 is at that edge, the
+        # maximum over the closed space, where its family has one)
+        sizes = np.r_[0, np.cumsum([len(m.covariance_names) for m in models])]
+        for h in run_off(model):
+            z = zero_at(models[h])
+            if z is not None:
+                est[sizes[h] + z] = 0.0
         held = set(np.flatnonzero(~packer.free).tolist())
         bounds = [b for m in models for b in _bounds(m)]
 

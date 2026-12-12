@@ -60,7 +60,6 @@ from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
-    NO_LIKELIHOOD,
     check_bound_method,
     check_option,
 )
@@ -1429,9 +1428,9 @@ class PanelCountMCF(SerialisableMixin):
             offered) is the percentile bootstrap described above. ``'wald'``
             (the estimate converges more slowly than root-n, Wellner and
             Zhang 2000, and its limit at a point is not normal where it is
-            known) and ``'lr'`` (the estimate is non-parametric, with no
-            likelihood to profile) are refused, with a ``ValueError`` that
-            says what to use instead.
+            known) and ``'lr'`` (no likelihood-ratio limit is known for
+            these estimators) are refused, with a ``ValueError`` that says
+            what to use instead.
 
         Returns
         -------
@@ -1454,7 +1453,11 @@ class PanelCountMCF(SerialisableMixin):
             method,
             ("bootstrap",),
             wald=_MCF_NO_WALD,
-            lr=NO_LIKELIHOOD,
+            lr=(
+                "no likelihood-ratio limit is known for these step-"
+                "function (pseudo-)likelihood estimators (Wellner and "
+                "Zhang 2000, 2007)"
+            ),
         )
         check_option("bound", bound, BOUNDS)
         check_option("interp", interp, _INTERP)
@@ -1923,7 +1926,8 @@ class PanelCountRegression(SerialisableMixin):
             (Wellner and Zhang 2007, Theorem 3.3), but no estimator of their
             variance is given for these step-function estimators
             (:meth:`standard_errors` are the bootstrap's); ``"lr"`` is
-            refused too (the estimator has no likelihood to profile). Each
+            refused too (no likelihood-ratio limit is known for these
+            estimators). Each
             refusal says what to use instead. Deprecated in v0.33 and
             removed in v0.34, each with a ``FutureWarning``:
             ``"percentile"``, the old name of ``"bootstrap"`` (the same
@@ -1981,7 +1985,11 @@ class PanelCountRegression(SerialisableMixin):
                 method,
                 ("bootstrap",),
                 wald=_COEF_NO_WALD,
-                lr="the estimator has no likelihood to profile",
+                lr=(
+                    "no likelihood-ratio limit is known for these step-"
+                    "function (pseudo-)likelihood estimators (Wellner and "
+                    "Zhang 2007)"
+                ),
             )
         k = self.parameter_names.index(name)
         betas, _ = self.bootstrap(n_boot, random_state)
@@ -2027,9 +2035,9 @@ class PanelCountRegression(SerialisableMixin):
         ``method`` is the kind of bound. ``'bootstrap'`` (the default, and the
         one offered) is the percentile bootstrap described above. ``'wald'``
         (the baseline converges more slowly than root-n, Wellner and Zhang
-        2007, Theorem 3.2) and ``'lr'`` (the estimator has no likelihood to
-        profile) are refused, with a ``ValueError`` that says what to use
-        instead.
+        2007, Theorem 3.2) and ``'lr'`` (no likelihood-ratio limit is known
+        for these estimators) are refused, with a ``ValueError`` that says
+        what to use instead.
         """
         check_bound_method(
             self,
@@ -2037,7 +2045,11 @@ class PanelCountRegression(SerialisableMixin):
             method,
             ("bootstrap",),
             wald=_MCF_NO_WALD,
-            lr="the estimator has no likelihood to profile",
+            lr=(
+                "no likelihood-ratio limit is known for these step-"
+                "function (pseudo-)likelihood estimators (Wellner and "
+                "Zhang 2000, 2007)"
+            ),
         )
         check_option("bound", bound, BOUNDS)
         check_option("interp", interp, _INTERP)
