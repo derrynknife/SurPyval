@@ -185,32 +185,7 @@ def test_the_incidence_matches_mpmath(name):
     )
 
 
-# Pre-existing on dev (the same values to the digit), tracked in #1781: a
-# kink or fall of g between the nodes of a subinterval the linear rule
-# accepted. Strict, so each turns red when #1781 fixes it (parent's ruling,
-# 12 Dec 2026); the tolerances stay as written.
-_FALLS_AS_ON_DEV = {
-    "bounded": "#1781: falls by 8.7e-11 relative at t = 38.24, as on dev",
-    "early start": "#1781: falls by 8.7e-11 relative at t = 38.24, as on dev",
-}
-
-
-@pytest.mark.parametrize(
-    "name",
-    [
-        (
-            pytest.param(
-                n,
-                marks=pytest.mark.xfail(
-                    strict=True, reason=_FALLS_AS_ON_DEV[n]
-                ),
-            )
-            if n in _FALLS_AS_ON_DEV
-            else n
-        )
-        for n in sorted(CASES)
-    ],
-)
+@pytest.mark.parametrize("name", sorted(CASES))
 def test_the_incidence_does_not_fall_in_t(name):
     # Non-decreasing, to the integrator's relative accuracy: on a plateau
     # two times' values can differ in their last digits.
@@ -224,11 +199,6 @@ def test_the_incidence_does_not_fall_in_t(name):
         assert np.all(np.diff(values) >= -RTOL * values[1:])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#1781: single calls 5.6e-7 off (1.1e-7 absolute) at the f0 "
-    "kink, as on dev",
-)
 def test_a_zero_inflated_cause_matches_its_closed_form():
     # A mass f0 = 0.2 of cause k at 0 makes its quantile flat below
     # p = 0.2, a kink in the integrand there. With Weibull shapes 2 the
@@ -276,11 +246,6 @@ def test_three_causes_with_a_steep_gumbel():
     np.testing.assert_allclose(one, want, rtol=RTOL, atol=0)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#1781: 1.6e-3 off at t = 0.01, as on dev (the mass lies just "
-    "above f0, not in the rule's lowest subinterval)",
-)
 def test_a_zero_inflated_cause_where_the_other_has_nearly_ended():
     # The other cause's survival at 0 is about 3e-68, so the integrand is
     # far below 1 everywhere, and the cause's continuous part sits in a
