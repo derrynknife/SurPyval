@@ -198,9 +198,10 @@ def _mode(
     ``log((D + k) / (alpha B)) / alpha``, where the terminal term alone
     takes the slope to zero. From the first alone, with ``alpha w`` near
     230, each Newton step moved by about ``1 / alpha`` and 200 of them
-    fell short of the mode: past ``alpha`` near 109 a unit with ``D`` =
+    fell short of the mode: from ``alpha`` near 109 a unit with ``D`` =
     113 and ``B`` = 4.8e-8 had its integral's nodes off its peak, a
-    log-integral of -221.0 where it is 11.88 (#1798). A mode not found
+    gamma log-integral of -5578 at ``alpha`` = 110 where it is 11.80
+    (#1798). A mode not found
     within ``_MODE_STEPS`` steps is ``nan``, and flagged in the third
     array, so the integral has no value there rather than a wrong one,
     and says so (``log_frailty_integral``)."""
@@ -224,9 +225,15 @@ def _mode(
 
     w = np.array(np.broadcast_to(start, np.shape(D)), dtype=float)
     if alpha > 0:
+        # (an upper bound of the mode: always for the gamma, ``D + k`` >
+        # 0; for the log-normal, whose slope has ``-w / theta`` in place
+        # of ``k (1 - e^w)``, only where it is not negative)
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-            side = np.log(np.maximum(D + k, 1e-300) / (alpha * B)) / alpha
-        w = np.where(np.isfinite(side) & (B > 0), np.minimum(w, side), w)
+            side = np.log((D + k) / (alpha * B)) / alpha
+        bound = np.isfinite(side) & (B > 0) & (D + k > 0)
+        if family != "gamma":
+            bound &= side >= 0
+        w = np.where(bound, np.minimum(w, side), w)
     # The bracket: ``lo`` where the slope is positive, ``hi`` where it is
     # not, stepped out from the start in doubling steps
     g1, _ = slope(w)
@@ -242,21 +249,41 @@ def _mode(
         lo = np.where(need_lo & (gp > 0), probe, lo)
         hi = np.where(need_hi & ~(gp > 0), probe, hi)
         reach *= 2.0
+    # Newton's steps, safeguarded as ``rtsafe`` (Press et al., Numerical
+    # Recipes, 9.4): the midpoint of the bracket wherever a step leaves it
+    # or would not halve the step before it, so a step of about
+    # ``1 / |alpha|`` where an exponential term dominates (alpha of -100,
+    # or 1000 for the log-normal) gives way to bisection
     done = np.zeros(np.shape(w), dtype=bool)
+    before = hi - lo
     for _ in range(_MODE_STEPS):
         g1, g2 = slope(w)
         lo = np.where(g1 > 0, w, lo)
         hi = np.where(g1 > 0, hi, w)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            new = w - g1 / g2
-        outside = ~((new > lo) & (new < hi))
-        new = np.where(outside, 0.5 * (lo + hi), new)
-        settled = np.abs(new - w) <= 1e-12 * (1.0 + np.abs(w))
-        w = np.where(done, w, new)
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            newton = w - g1 / g2
+            slow = np.abs(2.0 * g1) > np.abs(before * g2)
+        # (a curvature that overflows, ``alpha^2 B e^{alpha w}`` past
+        # 1e308 at alpha of -300, makes Newton's step zero, not small)
+        bisect = ~((newton >= lo) & (newton <= hi)) | slow
+        bisect |= ~np.isfinite(newton) | ~np.isfinite(g2)
+        new = np.where(bisect, 0.5 * (lo + hi), newton)
+        tol = 1e-12 * (1.0 + np.abs(w))
+        settled = (np.abs(new - w) <= tol) | (hi - lo <= tol) | (g1 == 0.0)
+        before = np.where(done, before, new - w)
+        w = np.where(done, w, np.where(g1 == 0.0, w, new))
         done = done | settled
         if np.all(done):
             break
-    unfound = ~done & np.isfinite(D) & np.isfinite(A) & np.isfinite(B)
+    # Not found: the search ran out of steps on a finite slope. Where the
+    # slope itself is not finite (parameters so extreme, an optimiser's
+    # trial step, that its terms overflow) there is no mode to find, and
+    # no value, which a search steps back from, as before.
+    g1, g2 = slope(w)
+    with np.errstate(invalid="ignore"):
+        finite = np.isfinite(g1) & np.isfinite(g2) & np.isfinite(w)
+    unfound = ~done & finite & np.isfinite(D) & np.isfinite(A)
+    unfound &= np.isfinite(B)
     w = np.where(done, w, np.nan)
     ew = np.exp(np.clip(w, -_EXP_CAP, _EXP_CAP))
     eaw = np.exp(np.clip(alpha * w, -_EXP_CAP, _EXP_CAP))
@@ -383,6 +410,10 @@ def log_frailty_integral(
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
         )
+        # (those units alone are nan: the others' integrals are placed and
+        # computed as ever, about a stand-in mode for these)
+        m = np.where(unfound, 0.0, m)
+        curv = np.where(unfound, 1.0, curv)
     with np.errstate(divide="ignore", invalid="ignore"):
         s = 1.0 / np.sqrt(curv)
     if not (np.all(np.isfinite(m)) and np.all(np.isfinite(s) & (s > 0))):
@@ -430,7 +461,10 @@ def log_frailty_integral(
         e_aw = anp.exp(anp.clip(alpha * nodes, -_EXP_CAP, _EXP_CAP))
         h = Dx * nodes - Ax * e_w - Bx * e_aw
         h = h + _log_density(nodes, theta, family)
-        return log_step + logsumexp(h, axis=-1)
+        value = log_step + logsumexp(h, axis=-1)
+    if np.any(unfound):
+        value = value + np.where(unfound.reshape(shape), np.nan, 0.0)
+    return value
 
 
 def _h_values(
