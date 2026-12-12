@@ -23,7 +23,9 @@ from surpyval._bootstrap import (
     jackknife_acceleration,
     jackknife_draws,
     jackknife_fits,
+    past_half,
     percentile_interval,
+    refuse_past_half,
 )
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -89,11 +91,14 @@ class RefitBounds:
         n_boot: Any,
         random_state: Any,
         fits: Refits | None = None,
+        names: Any = None,
     ) -> npt.NDArray:
         """The ``kind`` interval (``"bootstrap"``, the percentile one, or
         ``"bca"``) of ``value(g(refit))`` over the refits (``fits``, or
         those of ``n_boot`` and ``random_state``), about ``estimate``,
-        the model's own value (one per query point)."""
+        the model's own value (one per query point). ``names`` (one per
+        value) name a value whose bound the engine's past-half rule
+        refuses (:func:`surpyval._bootstrap.refuse_past_half`)."""
         if fits is None:
             fits = self.refits(n_boot, random_state)
         est = np.asarray(estimate, dtype=float)
@@ -108,7 +113,7 @@ class RefitBounds:
         missing = bool(np.isnan(draws).any())
         if kind == "bootstrap":
             return percentile_interval(
-                draws, alpha_ci, bound, est, nan_skip=missing
+                draws, alpha_ci, bound, est, nan_skip=missing, names=names
             )
 
         def jack_value(fit: Any) -> Any:
@@ -124,12 +129,18 @@ class RefitBounds:
                 draws, est, a.reshape(est.shape), alpha_ci, bound
             )
         flat, e = draws.reshape(draws.shape[0], -1), est.reshape(-1)
+        refused = past_half(np.sum(np.isnan(flat), axis=0), flat.shape[0])
+        refused &= ~np.isnan(e)
         out = []
         for j in range(e.size):
+            if refused[j]:
+                out.append(np.full(2 if bound == "two-sided" else (), np.nan))
+                continue
             d, jk = ~np.isnan(flat[:, j]), ~np.isnan(jack[:, j])
             a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
             out.append(bca_interval(flat[d, j], e[j], a[0], alpha_ci, bound))
         cb = np.array(out, dtype=float)
+        cb = refuse_past_half(flat, cb, bound, estimate=e, names=names)
         return cb.reshape(est.shape + cb.shape[1:])
 
 

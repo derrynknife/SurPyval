@@ -773,7 +773,15 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
                     float,
                 )
             )[0]
-        if not onp.isposinf(origin) and not self._lr_rises_to_edge(theta):
+        # A family whose theory has its likelihood unbounded for all data
+        # (the LogNormal's, along a path: Hill 1963) is unbounded whatever
+        # the probe with the rest held finds.
+        theory = getattr(self.dist, "_offset_unbounded", None)
+        if (
+            theory is None
+            and not onp.isposinf(origin)
+            and not self._lr_rises_to_edge(theta)
+        ):
             # The density at the offset is 0 (a Weibull shape above 1):
             # the likelihood rises towards the first failure from the fit
             # and turns down before it, so the fit is short of a maximum
@@ -785,15 +793,20 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
                 "it. Refit (from another start, init=...), or fix the "
                 "offset with fixed={'gamma': value}."
             )
+        why = (
+            "the density at the offset is infinite, or grows without "
+            "bound, as a shape below 1 makes it"
+            if theory is None
+            else "for every sample, along a path to it"
+        )
         raise ValueError(
             "method='lr': the likelihood of this offset fit is unbounded "
-            f"as the offset approaches the first failure ({hi:.6g}; the "
-            "density at the offset is infinite, or grows without bound, "
-            "as a shape below 1 makes it), so there is no "
-            "maximum-likelihood estimate and no likelihood-ratio interval "
-            "(Smith 1985). Fit with how='MPS' (maximum product of "
-            "spacings, Cheng and Amin 1983) and use method='bootstrap', or "
-            "fix the offset with fixed={'gamma': value}."
+            f"as the offset approaches the first failure ({hi:.6g}; {why}), "
+            "so there is no maximum-likelihood estimate and no "
+            f"likelihood-ratio interval ({theory or 'Smith 1985'}). Fit "
+            "with how='MPS' (maximum product of spacings, Cheng and Amin "
+            "1983) and use method='bootstrap', or fix the offset with "
+            "fixed={'gamma': value}."
         )
 
     # -- the offset's corner ------------------------------------------------

@@ -112,6 +112,13 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
     #: of the distance to the offset) up, ``sigma`` down (``LimitFit``).
     _offset_limit_sides = ((0, 1.0), (1, -1.0))
 
+    #: With an estimated offset the likelihood is unbounded for all data,
+    #: along a path on which the offset approaches the first failure
+    #: (Hill, 1963): an offset fit there has no maximum short of it,
+    #: whatever the likelihood does with ``mu`` and ``sigma`` held
+    #: (``ExtendedLikelihoodRatio._refuse_unbounded_fit``).
+    _offset_unbounded = "Hill 1963"
+
     def _offset_limit_family(self) -> Any:
         """The ``Normal``: as the offset runs to -inf with sigma -> 0,
         ``gamma + exp(mu + sigma Z)`` tends to a Normal distribution

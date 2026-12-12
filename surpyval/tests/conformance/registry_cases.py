@@ -5740,6 +5740,23 @@ def _mcf_bounds(per_cause=False):
         )
         for bound_type in ("log", "plain")
         for interp in ("step", "linear")
+    ) + tuple(
+        # The case bootstrap over the items (#1637)
+        Bound(
+            "mcf_cb",
+            point="mcf",
+            kwargs={
+                "method": "bootstrap",
+                "interp": interp,
+                "n_boot": 40,
+                "random_state": 1,
+            },
+            wald=False,
+            nan_ok=True,
+            per_cause=per_cause,
+            label=f"mcf_cb[bootstrap,{interp}]",
+        )
+        for interp in ("step", "linear")
     )
 
 
@@ -7142,12 +7159,15 @@ def _bounds(case):
             ),
         )
     if cls == "JointModel":
+        # The likelihood-ratio and bootstrap bounds (#1637) are declared
+        # in registry_bound_methods: each searches or refits per call.
         return (
             Bound(
                 "cb",
                 on=("sf", "ff"),
                 kwargs=dict(case.call_kwargs or JOINT_ITEM),
             ),
+            Bound("param_cb", kind="param"),
         )
     if cls == "DestructiveDegradationModel":
         # Every bootstrap call refits the model n_boot times; the Wald and
