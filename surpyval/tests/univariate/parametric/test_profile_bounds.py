@@ -206,18 +206,52 @@ def test_a_crossing_beyond_the_walks_steps_is_solved():
     # A deviance rising as 0.01 log(1 + b^2) is still below crit after
     # the walk's steps, and crosses it at b = +-sqrt(expm1(crit / 0.01)),
     # 2.6e83, which is a double: the bound is that crossing, not the edge.
+    # The crossing is far (#1690 step 2), so it stands where the
+    # likelihood at 50 digits (the same function in mpmath) agrees.
+    from surpyval._likelihood_ratio.precision import mpmath
+
     def neg_ll(theta):
         return float(0.005 * np.log1p(theta[0] ** 2))
 
     region = LikelihoodRegion(
         neg_ll, [0.0], ["b"], [(None, None)], set(), np.array([[100.0]])
     )
+    region.mp_neg_ll = lambda theta: 0.005 * mpmath.log1p(theta[0] ** 2)
     crit = chi2.ppf(0.95, 1)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         got = profile_bounds(region, "b", 0.05, "two-sided")
     edge = np.sqrt(np.expm1(crit / 0.01))
     np.testing.assert_allclose(got, [-edge, edge], rtol=1e-6)
+
+
+def test_a_far_crossing_no_likelihood_at_50_digits_checks_is_open():
+    # The same deviance with no likelihood at 50 digits: its crossing, at
+    # 2.6e83, is beyond where double precision resolves the parameter,
+    # and nothing can check it, so it is not reported as a bound (#1690
+    # step 2): the side is open, with a warning that says so and what to
+    # use instead.
+    def neg_ll(theta):
+        return float(0.005 * np.log1p(theta[0] ** 2))
+
+    region = LikelihoodRegion(
+        neg_ll, [0.0], ["b"], [(None, None)], set(), np.array([[100.0]])
+    )
+    with pytest.warns(RuntimeWarning) as caught:
+        got = profile_bounds(region, "b", 0.05, "upper")
+    assert got.tolist() == [np.inf]
+    (message,) = [str(w.message) for w in caught]
+    assert message.startswith(
+        "The likelihood-ratio interval on 'b' has no upper end short of the "
+        "edge of the parameter's space"
+    )
+    assert "the farthest a crossing can be shown in double precision" in (
+        message
+    )
+    assert "no likelihood at 50 digits to check one beyond" in message
+    assert "method='wald' or method='bootstrap' gives a finite bound" in (
+        message
+    )
 
 
 def test_a_side_not_solvable_at_the_edge_is_open_with_a_warning():

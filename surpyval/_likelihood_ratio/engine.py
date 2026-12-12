@@ -970,15 +970,39 @@ class LikelihoodRatioSearches:
                 )
         if opened is not None and not np.isnan(value):
             where, reached = opened
+            if key in self.__dict__.get("_lr_far_stop", set()):
+                end = self.__dict__.get("_lr_end_deviance", {}).get(
+                    (idx, float(np.sign(direction)))
+                )
+                unsolved = (
+                    ", and its deviance could not be solved at the edge"
+                    if end is not None and not np.isfinite(end)
+                    else ""
+                )
+                why = (
+                    f"{name} = {where:.6g}), the farthest a crossing can "
+                    "be shown in double precision (1e8 times the "
+                    "estimate's scale); the model gives no likelihood "
+                    f"at 50 digits to check one beyond{unsolved}, so the "
+                    "edge, "
+                    f"{value}, is returned for it. The bound is beyond "
+                    "the points solved; method='wald' or "
+                    "method='bootstrap' gives a finite bound in its place."
+                )
+            else:
+                why = (
+                    f"{name} = {where:.6g}), and could not be solved at "
+                    f"the edge, so the edge, {value}, is returned for it. "
+                    "The bound is beyond the points solved; method='wald' "
+                    "gives a finite bound in its place."
+                )
             warnings.warn(
                 f"The likelihood-ratio interval on '{name}' has no {side} "
                 "end short of the edge of the parameter's space: its "
                 "profile deviance is still below the critical value "
                 f"{crit:.4g} after the walk's last step ({reached:.4g} at "
-                f"{name} = {where:.6g}), and could not be solved at the "
-                f"edge, so the edge, {value}, is returned for it. The "
-                "bound is beyond the points solved; method='wald' gives a "
-                "finite bound in its place." + rejected,
+                + why
+                + rejected,
                 RuntimeWarning,
                 stacklevel=caller_stacklevel(),
             )
@@ -1240,14 +1264,26 @@ class LikelihoodRatioSearches:
             # family at the edge of this parameter's space, and that limit
             # is inside the region: no value out to the edge is excluded.
             value = float(coord.edge(direction))
-        elif status == "steps" and far is not None and far(float(w)):
+        elif (
+            status == "steps"
+            and far is not None
+            and far(float(w))
+            and not self._lr_end_below(idx, direction, w_end, deviance, crit)
+        ):
             # The walk stopped where a crossing could no longer be shown
-            # (``_lr_far_test``): open, not searched beyond
+            # (``_lr_far_test``), and the deviance at the end of the
+            # coordinate is not solved below crit: open, not searched
+            # beyond
             value = float(coord.edge(direction))
+            self.__dict__.setdefault("_lr_far_stop", set()).add(key)
             self.__dict__.setdefault("_lr_open", {})[key] = (
                 float(coord.from_u(reached[0])),
                 reached[1],
             )
+        elif status == "steps" and far is not None and far(float(w)):
+            # ... and solved below crit there: the edge, settled, as the
+            # side search reads it (``_lr_beyond_steps``)
+            value = float(coord.edge(direction))
         elif status == "steps":
             value, settled = self._lr_beyond_steps(
                 coord,
@@ -1350,6 +1386,28 @@ class LikelihoodRatioSearches:
             return edge, False
         return coord.from_u(root), True
 
+    def _lr_end_below(
+        self,
+        idx: int,
+        direction: Any,
+        w_end: float,
+        deviance: Callable[[float], float],
+        crit: float,
+    ) -> bool:
+        """Whether the profile deviance at the end of parameter ``idx``'s
+        coordinate on side ``direction`` (``w_end``), or the family's
+        limit there (``_lr_edge_limit``), is solved below ``crit``: the
+        side is then the edge, as ``_lr_beyond_steps`` reads it. Solved
+        once a side, whatever the level (it does not depend on it)."""
+        kept = self.__dict__.setdefault("_lr_end_deviance", {})
+        side = (idx, float(np.sign(direction)))
+        if side not in kept:
+            known = self._lr_edge_limit(
+                idx, direction, self._lr_reference_nll()
+            )
+            kept[side] = float(deviance(w_end)) if known is None else known
+        return bool(np.isfinite(kept[side]) and kept[side] < crit)
+
     def _lr_far_test(
         self, idx: int, coord: _LRCoord, path: _LRPath
     ) -> Callable[[float], bool] | None:
@@ -1368,20 +1426,10 @@ class LikelihoodRatioSearches:
 
         if self._lr_problem().mp_neg_ll() is not None:
             return None
-        coords, _ = self._lr_coords()
-        held = self._user_fixed_idx()
-        free = [j for j in range(len(coords)) if j != idx and j not in held]
         hat = np.asarray(self.params, dtype=float)
 
         def far(w: float) -> bool:
-            theta = np.array(self.params, dtype=float)
-            theta[idx] = coord.from_u(w)
-            if path.w:
-                k = int(np.argmin(np.abs(np.asarray(path.w) - w)))
-                theta[free] = [
-                    coords[j].from_u(v) for j, v in zip(free, path.u[k])
-                ]
-            return precision.is_far(theta, hat)
+            return precision.is_far([coord.from_u(w)], [hat[idx]])
 
         return far
 
@@ -1416,6 +1464,12 @@ class LikelihoodRatioSearches:
         theta = np.array(self.params, dtype=float)
         theta[idx] = coord.from_u(w)
         theta[free] = [coords[j].from_u(v) for j, v in zip(free, path.u[k])]
+        if neg_ll is None:
+            # (no check: judged by the parameter walked alone, as the walk
+            # is, ``_lr_far_test``)
+            far = self._lr_far_test(idx, coord, path)
+            if far is None or not far(w):
+                return "root", w
         kept, d50 = precision.check_root(
             neg_ll,
             theta,
