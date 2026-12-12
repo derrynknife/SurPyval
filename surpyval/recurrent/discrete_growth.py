@@ -643,7 +643,7 @@ def _renamed_bootstrap(where: str, method: Any) -> Any:
         method,
         {"bootstrap": "parametric_bootstrap"},
         removed_in=REMOVED_IN_NEXT,
-        same="the same bound, the parametric bootstrap's",
+        same="the same seeded draws and bound",
     )
 
 

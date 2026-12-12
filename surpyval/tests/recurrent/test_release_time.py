@@ -7,8 +7,6 @@ near-best times, the bounds and the refusals. The bounds' coverage is in
 ``calibration/test_coverage_growth_answers.py``.
 """
 
-import warnings
-
 import numpy as np
 import pytest
 
@@ -273,9 +271,27 @@ def test_several_systems_have_the_case_bootstrap_and_the_parametric_one():
     i = np.concatenate([np.zeros(one.x.size), np.ones(two.x.size)])
     model = GoelOkumoto.fit(x, i=i, c=c)
     kw = {"n_boot": 40, "random_state": 4}
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", FutureWarning)
+    import surpyval
+    from surpyval.utils.deprecation import REMOVED_IN_NEXT
+
+    def release(version):
+        return tuple(int(p) for p in version.split(".")[:2])
+
+    # For one release each fleet 'bootstrap' call says its meaning changed
+    # (it was the simulation); the notice goes at REMOVED_IN_NEXT, when
+    # this test fails until it is removed.
+    assert release(surpyval.__version__) < release(REMOVED_IN_NEXT), (
+        "remove release_time_cb's one-release notice that 'bootstrap' now "
+        "resamples systems, and this check"
+    )
+    with pytest.warns(FutureWarning) as caught:
         case = model.release_time_cb(C3, C1, C2, method="bootstrap", **kw)
+    (said,) = [str(w.message) for w in caught]
+    assert (
+        "method='bootstrap' now resamples systems (the case bootstrap); the "
+        "earlier simulation from the fitted model is "
+        "method='parametric_bootstrap'"
+    ) in said
     simulated = model.release_time_cb(
         C3, C1, C2, method="parametric_bootstrap", **kw
     )

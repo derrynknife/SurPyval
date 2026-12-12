@@ -711,6 +711,15 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- **``release_time_cb``'s simulation follows the bootstrap engine's
+  rules.** Its percentile is the engine's ``(n + 1) p``-th refit (it was
+  ``numpy.quantile``'s lower and higher); a refit that fails is left out
+  and counted in the engine's warning (it counted as an infinite release
+  time; one with no best release time still does); and a bound that more
+  than half the kept refits leave undefined is ``nan`` with a warning
+  (the past-half rule). The documented example, a ``GoelOkumoto`` fit,
+  50 refits, seed 1, gives ``[53.5, 81.2]`` (it gave ``[54.9, 79.9]``)
+  (#1730).
 - **The parametric bootstrap of the recurrence models.** The NHPP
   families (``HPP``, ``CrowAMSAA``, ``Duane``, ``CoxLewis``, the software
   reliability growth models and the rest of ``ParametricRecurrenceModel``)
@@ -736,13 +745,12 @@ v0.33 (unreleased)
     Stein projections): ``'parametric_bootstrap'`` is the default;
     ``'bootstrap'`` is deprecated the same way;
   - ``release_time_cb``: ``'parametric_bootstrap'`` simulates from the
-    fit; with several systems ``'bootstrap'`` is now the case bootstrap
-    over them (**its bounds change** there: they were the simulation's);
-    on one system ``'bootstrap'`` is deprecated as above. Both now run on
-    the bootstrap engine: the percentile is its ``(n + 1) p``-th refit
-    (it was ``numpy.quantile``'s lower and higher), and a refit that fails
-    is left out and counted (it counted as an infinite release time);
-    one with no best release time still counts as ``inf``.
+    fit. **With several systems, ``method='bootstrap'`` now gives
+    different values**: it is the case bootstrap over the systems (it
+    was the simulation); to keep the old bound, pass
+    ``method='parametric_bootstrap'``. Until v0.34 each such call says so
+    with a ``FutureWarning``. On one system ``'bootstrap'`` is
+    deprecated as above, giving the simulation.
 - ``ParametricCompetingRisks.cif`` calls a plain continuous cause's
   distribution formulas without the model's checks on every node of its
   quadrature, and the integral runs under one floating-point context: the

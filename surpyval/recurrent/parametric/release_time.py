@@ -407,7 +407,10 @@ class ReleaseTimeMixin:
 
             ``"bootstrap"``: the case bootstrap, the systems resampled
             (Cook and Lawless 2007, section 3.6), for a fit of several
-            systems; one system has none, and refuses it. On one system,
+            systems; one system has none, and refuses it. Until v0.33
+            ``"bootstrap"`` was the simulation here, so a fleet's
+            ``"bootstrap"`` bounds change; until v0.34 each such call says
+            so with a ``FutureWarning``. On one system,
             ``"bootstrap"``, which named the parametric bootstrap here
             until v0.33, is read as ``"parametric_bootstrap"`` with a
             ``FutureWarning`` until v0.34.
@@ -484,7 +487,7 @@ class ReleaseTimeMixin:
                 "bootstrap",
                 {"bootstrap": "parametric_bootstrap"},
                 removed_in=REMOVED_IN_NEXT,
-                same="the same bound, the parametric bootstrap's",
+                same="the same seeded draws and bound",
             )
         simulated = self._parametric_bootstrap_refusal()
         offered = ("wald",)
@@ -495,9 +498,26 @@ class ReleaseTimeMixin:
             refusals["bootstrap"] = (ONE_SYSTEM[0], ONE_SYSTEM_FIX)
         if simulated is not None:
             refusals["parametric_bootstrap"] = simulated
-        return check_bound_method(
+        method = check_bound_method(
             self, "release_time_cb", method, offered, **refusals
         )
+        if method == "bootstrap":
+            # (one release: the meaning changed here, from the simulation
+            # to the case bootstrap; removed in REMOVED_IN_NEXT)
+            import warnings
+
+            from surpyval.utils.warnings import caller_stacklevel
+
+            warnings.warn(
+                f"{self._bound_label}.release_time_cb: method='bootstrap' "
+                "now resamples systems (the case bootstrap); the earlier "
+                "simulation from the fitted model is "
+                "method='parametric_bootstrap'. This notice is removed in "
+                f"v{REMOVED_IN_NEXT}.",
+                FutureWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        return method
 
     def _release_bootstrap(
         self,
