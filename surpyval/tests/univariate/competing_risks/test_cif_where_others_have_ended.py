@@ -2,7 +2,9 @@
 the probability scale (#1766): where the other causes have ended, or
 nearly, before the cause's own mass, or change sharply there. The
 integral over [0, F_k(t)] in p could miss that part, returning 0 or less
-than at an earlier time; it is now taken on log p.
+than at an earlier time; the lowest subinterval of the adaptive rule over
+it, which holds everything below the rule's lowest node, is now taken on
+log p.
 
 The references are mpmath's quadrature, at 40 digits, of the incidence on
 the time scale, int_0^t f_k(s) S_o(s) ds: a different formula and a

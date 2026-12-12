@@ -1113,7 +1113,9 @@ v0.33 (unreleased)
   value is the old rule's. Checked against mpmath and closed forms to
   1e-11 on the collapse cases, at one time and as a vector. A kink or
   jump of the integrand, or a steep fall just below ``F_k(t)``, can still
-  be missed as before (#1781). A single ``cif`` call takes 1.6 to 4
+  be missed as before; where another cause ends at a finite time, the
+  CIF can still fall slightly in ``t`` (less than before) (#1781). A
+  single ``cif`` call takes 1.6 to 6
   times as long (the most for the cheapest models) (#1766).
 
 - The joint model's likelihood-ratio bounds place each item's nodes at
