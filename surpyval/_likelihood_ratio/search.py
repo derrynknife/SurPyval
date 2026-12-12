@@ -58,6 +58,11 @@ _LR_EDGE_FLAT = 1e-9
 # (``_lr_walk``).
 _LR_HAIR = 1e-6
 _LR_RESOLVED = 1e-3
+# The most points a walk carried from which a crossing's profile is solved
+# again (``_lr_confirm_root``), and how many times a walk goes on from a
+# lower branch it found there.
+_LR_CONFIRM_STARTS = 12
+_LR_BRANCH_RESTARTS = 4
 # The scale of the deviance constraint in the scaled search for a
 # function's extreme (``_PsiBoundSearch.extreme``): SLSQP holds it to its
 # ftol of 1e-10, which is 1e-8 of deviance.
@@ -2263,6 +2268,15 @@ class LikelihoodProblem:
     def gives_gradient(self) -> bool:
         """Whether ``neg_ll_gradient`` gives the exact gradient."""
         return False
+
+    def guard_count(self) -> int | None:
+        """How many times the likelihood's own guard has bound so far
+        (where it could not be computed in double precision, and returned
+        something else: a JointFrailty's frailty integral wanting more
+        nodes than it takes), or ``None`` for a likelihood with no such
+        guard. A crossing whose check met it is not kept
+        (``_lr_confirm_root``)."""
+        return None
 
     def neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
         """The exact gradient of the negative log-likelihood at ``theta``,

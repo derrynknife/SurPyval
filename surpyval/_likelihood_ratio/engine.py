@@ -30,6 +30,8 @@ from scipy.special import expit
 from surpyval._likelihood_ratio.search import (
     _LN_MAX,
     _LN_TINY,
+    _LR_BRANCH_RESTARTS,
+    _LR_CONFIRM_STARTS,
     _LR_EDGE_FLAT,
     _LR_FD_FINE,
     _LR_MEMO_SIZE,
@@ -413,24 +415,49 @@ class LikelihoodRatioSearches:
         # point again (SLSQP's function and gradient calls, a result
         # checked after the search), a quarter of a band's evaluations,
         # each O(n).
+        # The points where the likelihood's own guard bound
+        # (``LikelihoodProblem.guard_count``) are kept with it, and each
+        # call at one is counted (``_lr_guard_met``), memo or not, for the
+        # check of a crossing (``_lr_confirm_root``).
         key = np.asarray(theta, dtype=float).tobytes()
         memo = self.__dict__.get("_lr_nll_memo")
         if memo is None or memo[0] is not self.surv_data:
-            memo = (self.surv_data, {})
+            memo = (self.surv_data, {}, set())
             self.__dict__["_lr_nll_memo"] = memo
         kept: dict[bytes, float] = memo[1]
+        # (a memo set by hand, without the third entry, keeps its own)
+        guarded: set[bytes] = (
+            memo[2]
+            if len(memo) > 2
+            else self.__dict__.setdefault("_lr_guarded", set())
+        )
         if key in kept:
+            if key in guarded:
+                self._lr_count_guard()
             return kept[key]
+        problem = self._lr_problem()
+        before = problem.guard_count()
         with np.errstate(all="ignore"):
             lean = self._lr_lean_data()
             if lean is not None:
-                nll = self._lr_problem().lean_neg_ll(lean, theta)
+                nll = problem.lean_neg_ll(lean, theta)
             else:
                 nll = self._lr_full_neg_ll(theta)
         if len(kept) >= _LR_MEMO_SIZE:
             kept.clear()
+            guarded.clear()
         kept[key] = nll
+        if before is not None and (problem.guard_count() or 0) > before:
+            guarded.add(key)
+            self._lr_count_guard()
         return nll
+
+    def _lr_count_guard(self) -> None:
+        """Count a call of the likelihood where its own guard bound
+        (``_lr_guard_met``)."""
+        self.__dict__["_lr_guard_met"] = (
+            self.__dict__.get("_lr_guard_met", 0) + 1
+        )
 
     def _lr_full_neg_ll(self, theta: npt.NDArray) -> float:
         """``ParametricProblem.full_neg_ll``."""
@@ -609,7 +636,11 @@ class LikelihoodRatioSearches:
         return x0
 
     def _profile_neg_ll(
-        self, idx: int, value: Any, path: _LRPath | None = None
+        self,
+        idx: int,
+        value: Any,
+        path: _LRPath | None = None,
+        only: list[npt.NDArray] | None = None,
     ) -> float:
         """Profile negative log-likelihood with core parameter ``idx`` fixed.
 
@@ -624,6 +655,9 @@ class LikelihoodRatioSearches:
         minimum out along its valley: a NegativeBinomial profile deviance
         of 3.05 at ``p`` = 0.999999 where it is 2.35, and ExpoWeibull ones
         of 49 and 42 where they are 3.9 and 0.29 (#421).
+
+        ``only``: the searches start from these points alone (the check of
+        a crossing from the points a walk carried, ``_lr_confirm_root``).
 
         ``nan`` if every search fails; ``inf`` where the likelihood is 0
         from every start. ``theta`` is the vector the searches move: the
@@ -660,12 +694,14 @@ class LikelihoodRatioSearches:
         u_hat = np.array([coords[j].to_u(self.params[j]) for j in free])
         w = coords[idx].to_u(value)
         starts = [] if path is None else path.starts(w)
+        if only is not None:
+            starts = [np.asarray(x, dtype=float) for x in only]
         # A family can add starts of its own: the GeneralizedF's from P of
         # 1 where the fit is at its generalised gamma edge, P near 0, where
         # the likelihood is flat in log P and a search started there does
         # not leave it.
         extra = self._lr_problem().profile_starts()
-        if extra is not None:
+        if extra is not None and only is None:
             for th in extra(self, theta, idx):
                 starts.append(
                     np.array(
@@ -731,7 +767,7 @@ class LikelihoodRatioSearches:
             return z0
 
         with np.errstate(all="ignore"):
-            for x0 in starts + [u_hat]:
+            for x0 in starts + ([u_hat] if only is None else []):
                 if cons:
                     # (differences in steps of 1e-8, as the region's own
                     # constrained searches take them: wider ones step out
@@ -951,6 +987,40 @@ class LikelihoodRatioSearches:
         # keep (``_lr_check_root``): its own warning, which says what the
         # check found there and what to do
         rejected = self.__dict__.get("_lr_rejected", {}).get(key)
+        why_rejected = self.__dict__.get("_lr_rejected_why", {}).get(key)
+        if (
+            rejected is not None
+            and opened is not None
+            and why_rejected in ("guard", "branch")
+        ):
+            at, d_low, _ = rejected
+            found = (
+                "solved again from the other points the walk carried, "
+                "the search for the minimum over the other parameters met "
+                "the likelihood's own guard, where it is not computed in "
+                "double precision, so a lower branch of the profile there "
+                "cannot be ruled out"
+                if why_rejected == "guard"
+                else "solved again from another point the walk carried, "
+                f"the profile there is {d_low:.6g}, below the critical "
+                "value: the crossing was on a higher branch of the profile, "
+                "not its minimum, and the walk could not follow the lower "
+                "one to a crossing"
+            )
+            warnings.warn(
+                f"The likelihood-ratio interval on '{name}' has no {side} "
+                "end that could be shown short of the edge of the "
+                "parameter's space: the walk read a crossing of the "
+                f"critical value {crit:.4g} at {name} = {at:.6g}, but "
+                f"{found}. The bound is open: the edge of the space, "
+                f"{value}, is returned for it. method='wald' or "
+                "method='bootstrap' gives a finite bound in its place, or "
+                "refit the model in a parametrisation that keeps the "
+                "likelihood within double precision there.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+            return
         if rejected is not None and opened is not None:
             at, d50, has_mp = rejected
             missing = self._lr_mp_neg_ll()[1]
@@ -1215,6 +1285,8 @@ class LikelihoodRatioSearches:
             )
             if status_w == "root":
                 return value, settled
+            # (a lower branch past the walk is not walked: no crossing)
+            self.__dict__.get("_lr_branch", {}).pop(key, None)
             # not kept: open, with the rejected root's warning
             self.__dict__.setdefault("_lr_open", {})[key] = (
                 float(coord.from_u(reached[0])),
@@ -1282,6 +1354,42 @@ class LikelihoodRatioSearches:
             status, w = self._lr_check_root(
                 idx, coord, path, float(w), crit, reached[0], key
             )
+        for _ in range(_LR_BRANCH_RESTARTS):
+            if status != "branch":
+                break
+            # A lower branch of the profile at the crossing
+            # (``_lr_confirm_root``): the walk goes on from it
+            u_low, f_low = self.__dict__["_lr_branch"].pop(key)
+            self.__dict__["_lr_rejected"].pop(key, None)
+            self.__dict__["_lr_rejected_why"].pop(key, None)
+            keep = [k for k, wk in enumerate(path.w) if wk != w]
+            path.w = [path.w[k] for k in keep]
+            path.u = [path.u[k] for k in keep]
+            path.f = [path.f[k] for k in keep]
+            path.add(w, u_low, f_low)
+            d_low = 2.0 * (f_low - nll_hat)
+            if direction * (w - reached[0]) >= 0:
+                reached[:] = [float(w), float(d_low)]
+            status, w = _lr_walk(
+                deviance,
+                float(w),
+                step,
+                direction,
+                crit,
+                end=w_end,
+                stop=limits[idx][1] if direction > 0 else limits[idx][0],
+                d_hat=d_low,
+                limit=self._lr_side_limit(idx, direction, nll_hat),
+                far=far,
+            )
+            if status == "root":
+                status, w = self._lr_check_root(
+                    idx, coord, path, float(w), crit, reached[0], key
+                )
+        if status == "branch":
+            # (still a lower branch after the restarts: not a crossing)
+            self.__dict__["_lr_branch"].pop(key, None)
+            status, w = "steps", float(reached[0])
         side = (idx, float(np.sign(direction)))
         # A walk's root not kept at 50 digits (``_lr_check_root``): the
         # side is open, unless the profile there at 50 digits is below
@@ -1602,6 +1710,74 @@ class LikelihoodRatioSearches:
 
         return far
 
+    def _lr_confirm_root(
+        self,
+        idx: int,
+        coord: _LRCoord,
+        path: _LRPath,
+        w: float,
+        crit: float,
+    ) -> tuple[str, float, tuple | None]:
+        """Whether a walk's crossing ``w`` on parameter ``idx`` stands as
+        the profile's: its minimum over the other parameters is solved
+        again there from every point the walk carried (``path``: each
+        point's, and the line through each two neighbours), at most
+        ``_LR_CONFIRM_STARTS`` of them.
+
+        ``("kept", nan, None)`` where every start gives a deviance at or
+        above ``crit`` (to ``_LR_RESOLVED``) and none met the likelihood's
+        own guard (``LikelihoodProblem.guard_count``); ``("branch", d,
+        (u, f))`` where a start solved cleanly to ``d`` below it, a branch
+        of the profile lower than the one the walk followed, at ``u``
+        (``f`` its negative log-likelihood); else ``("guard", nan,
+        None)``: a start's search met the guard, where the likelihood is
+        not computed in double precision, so a lower branch cannot be
+        ruled out. A JointFrailty's ``terminal_shape`` at 1e-10: level at
+        5.1 out to 15, with ``alpha`` growing with it, the profile is not
+        computed past ``alpha`` near 109, and the walk jumped to a branch
+        that reached 40.47 at 49.51."""
+        nll_hat = self._lr_reference_nll()
+        value = coord.from_u(w)
+        pts = sorted(zip(path.w, path.u), key=lambda p: p[0])
+        starts = [np.asarray(u, dtype=float) for _, u in pts]
+        for (w0, u0), (w1, u1) in zip(pts, pts[1:]):
+            if w1 != w0:
+                with np.errstate(over="ignore", invalid="ignore"):
+                    line = u1 + (u1 - u0) * (w - w1) / (w1 - w0)
+                if np.all(np.isfinite(line)):
+                    starts.append(line)
+        distinct: list[npt.NDArray] = []
+        for x in starts:
+            if not any(
+                np.allclose(x, y, rtol=1e-9, atol=1e-12) for y in distinct
+            ):
+                distinct.append(x)
+        if len(distinct) > _LR_CONFIRM_STARTS:
+            pick = np.unique(
+                np.round(
+                    np.linspace(0, len(distinct) - 1, _LR_CONFIRM_STARTS)
+                ).astype(int)
+            )
+            distinct = [distinct[i] for i in pick]
+        lost = False
+        low: tuple[float, npt.NDArray, float] | None = None
+        for x0 in distinct:
+            met = self.__dict__.get("_lr_guard_met", 0)
+            scratch = _LRPath()
+            nll = self._profile_neg_ll(idx, value, path=scratch, only=[x0])
+            if self.__dict__.get("_lr_guard_met", 0) > met:
+                lost = True
+                continue
+            d = 2.0 * (nll - nll_hat)
+            if np.isfinite(d) and d < crit - _LR_RESOLVED and scratch.w:
+                if low is None or d < low[0]:
+                    low = (float(d), scratch.u[-1], float(scratch.f[-1]))
+        if low is not None:
+            return "branch", low[0], (low[1], low[2])
+        if lost:
+            return "guard", float("nan"), None
+        return "kept", float("nan"), None
+
     def _lr_mp_neg_ll(self) -> tuple[Any, bool]:
         """The model's likelihood at 50 digits for the check of a far root
         (``LikelihoodProblem.mp_neg_ll``), or ``None``, and whether it is
@@ -1638,6 +1814,21 @@ class LikelihoodRatioSearches:
         (``_lr_rejected``)."""
         from surpyval._likelihood_ratio import precision
 
+        # Confirmed first, from every point the walk carried
+        # (``_lr_confirm_root``): a lower branch there, or a check that met
+        # the likelihood's guard, is no crossing
+        outcome, d_low, low = self._lr_confirm_root(idx, coord, path, w, crit)
+        if outcome != "kept":
+            self.__dict__.setdefault("_lr_rejected", {})[key] = (
+                float(coord.from_u(w)),
+                d_low,
+                False,
+            )
+            self.__dict__.setdefault("_lr_rejected_why", {})[key] = outcome
+            if outcome == "branch":
+                self.__dict__.setdefault("_lr_branch", {})[key] = low
+                return "branch", w
+            return "steps", float(last)
         neg_ll, _ = self._lr_mp_neg_ll()
         coords, _ = self._lr_coords()
         held = self._user_fixed_idx()

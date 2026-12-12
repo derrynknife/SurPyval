@@ -94,6 +94,12 @@ class RegionProblem(LikelihoodProblem):
         """Whether ``neg_ll_gradient`` gives the gradient."""
         return self.region.neg_ll_grad is not None
 
+    def guard_count(self) -> int | None:
+        """The region's likelihood's own count of its guard binding
+        (``LikelihoodRegion.guard_count``, where its model gives one)."""
+        count = getattr(self.region, "guard_count", None)
+        return None if count is None else int(count())
+
     def neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
         """The exact gradient of ``neg_ll`` at ``theta``, from
         ``neg_ll_grad``; ``None`` without one."""
@@ -150,6 +156,11 @@ class LikelihoodRegion(LikelihoodRatioSearches):
     (#617), through the one front door, ``profile_bounds``
     (``surpyval._likelihood_ratio.profile``).
     """
+
+    #: The likelihood's own count of its guard binding, where its model
+    #: gives one (``LikelihoodProblem.guard_count``: a JointFrailty's
+    #: frailty integral, ``joint_frailty.guard_hits``); ``None`` for none.
+    guard_count: Callable[[], int] | None = None
 
     method = "MLE"
     offset = False
