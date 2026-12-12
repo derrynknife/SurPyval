@@ -184,8 +184,9 @@ def incidence_on_probability_scale(
             live = ws > 0
             x_low = np.where(live, (low_end - s) * ws, 1.0)
             x_high = np.where(live, (s + 1.0 - high_start) * ws, 1.0)
-            from_a = _log_p_integral(lambda x: on_unit(a + x), x_low)
-            from_b = _log_p_integral(lambda x: on_unit(b - x), x_high)
+            whole = np.abs(np.asarray(linear, dtype=float))
+            from_a = _log_p_integral(lambda x: on_unit(a + x), x_low, whole)
+            from_b = _log_p_integral(lambda x: on_unit(b - x), x_high, whole)
             total = total + np.where(live, from_a + from_b, 0.0)
         return upper * total
 
@@ -243,6 +244,7 @@ def _kronrod_21(
 def _log_p_integral(
     survivals: Callable[[npt.NDArray], npt.NDArray],
     upper: npt.NDArray,
+    whole: Any = 0.0,
 ) -> npt.NDArray:
     """The integral of ``survivals`` (g) over ``[0, upper]``, one per
     point: see :func:`incidence_on_probability_scale`."""
@@ -324,7 +326,7 @@ def _log_p_integral(
             g = survivals(p)
             rough += weight / 2 * g * dp
             least = np.maximum(least, g * p)
-    scale = np.maximum(rough, least)
+    scale = np.maximum(np.maximum(rough, least), whole)
     # Guards a point where g is 0 at every probe (the other causes end
     # before the cause starts): its integral is 0, and 0 / 0 would be NaN.
     scale = np.where(scale > 0, scale, 1.0)
