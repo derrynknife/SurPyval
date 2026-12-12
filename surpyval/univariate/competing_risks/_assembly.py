@@ -273,10 +273,10 @@ def _log_p_integral(
 ) -> npt.NDArray:
     """The integral of ``survivals`` (g) over ``[0, upper]``, one per
     point, on the log of the variable: see
-    :func:`incidence_on_probability_scale`. Each point is held to its
-    relative accuracy of ``whole`` (its whole incidence) or of its own
-    value, whichever is larger. ``survivals`` is monotone in the
-    variable."""
+    :func:`incidence_on_probability_scale`. Each point is held to 1e-11
+    of ``whole`` (its whole incidence) or of its own value, whichever is
+    larger (in a vector call, of the smallest ``whole`` against its
+    point's own value). ``survivals`` is monotone in the variable."""
     # The variable x is the distance from a piece's end, so the range is
     # [0, X], X = ``upper``. Its part near 0 can hold decades of x where
     # the integral lies (#1766), which a rule sampling [0, X] linearly
@@ -365,6 +365,7 @@ def _log_p_integral(
     # on its own value, so that the pieces below do not spend the budget
     # it needs (the integrator refines the piece with the largest error
     # estimate against one tolerance for the whole range).
+    target = max(1e-11 * float(np.min(whole / scale)), np.finfo(float).tiny)
     value = np.zeros_like(upper)
     for a, b in ((0, pieces - 1), (pieces - 1, pieces)):
         if b == a:
@@ -373,11 +374,11 @@ def _log_p_integral(
             scaled,
             float(a),
             float(b),
-            # (no absolute floor above the smallest normal double: the
-            # incidence can be 1e-50 and is wanted to its relative
-            # accuracy; the floor ends the integral where g is 0 on the
-            # whole range)
-            epsabs=np.finfo(float).tiny,
+            # 1e-11 of each point's whole incidence, in the scaled units
+            # (the strictest over the points); where that is 0 (the
+            # collapse cases, the rule's value 0), the smallest normal
+            # double, which ends the integral where g is 0 on the range
+            epsabs=target,
             epsrel=1e-11,
             norm="max",
             limit=2000,
