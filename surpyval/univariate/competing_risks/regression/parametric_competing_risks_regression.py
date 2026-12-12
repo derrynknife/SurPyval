@@ -498,8 +498,16 @@ class ParametricCompetingRisksRegression(
         t, rows = self._pairs(x, Z)
         own = self.models[event]
         others = [self.models[k] for k in self.causes if k != event]
+        # F_k for each (time, row) pair on its own, as a call with that
+        # pair alone gives it (a row's value can differ in its last bit
+        # when computed with others)
         with np.errstate(all="ignore"), ignoring_warnings():
-            top = np.asarray(own.ff(t, rows), dtype=float).ravel()
+            top = np.array(
+                [
+                    float(np.asarray(own.ff(t[i : i + 1], rows[i : i + 1]))[0])
+                    for i in range(len(t))
+                ]
+            )
         missing = np.isnan(t) | np.isnan(rows).any(axis=1) | np.isnan(top)
         top = np.clip(np.where(missing, 0.0, top), 0.0, 1.0)
         out = np.where(missing, np.nan, 0.0)
@@ -1679,8 +1687,10 @@ def _incidence_at(
 
         return sf
 
-    # (no regression family has a cure fraction, an offset or an f0:
-    # every cause's survival falls to 0 and has no kink)
+    # (no regression family has a cure fraction, an offset or an f0: no
+    # known kink is passed; a kink where another cause's support starts
+    # within the cause's, as a positive-support cause against one on the
+    # whole line, is left to the rule)
     return float(
         incidence_on_probability_scale(
             np.array([upper]), quantile, [survival(m) for m in others]

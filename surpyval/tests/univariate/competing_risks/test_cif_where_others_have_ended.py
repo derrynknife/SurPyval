@@ -499,3 +499,40 @@ def test_an_incidence_below_the_smallest_normal_double_is_0_at_once():
     start = time.perf_counter()
     assert model.cif(19337.187037783624, "k") == 0.0
     assert time.perf_counter() - start < 2.0
+
+
+def test_a_regression_vector_call_is_its_single_calls_bit_for_bit():
+    from surpyval import ParametricCompetingRisksRegression
+
+    rng = np.random.default_rng(7)
+    Z = rng.normal(size=(300, 2))
+    t_a = rng.weibull(2.0, 300) * 10 * np.exp(-0.4 * Z[:, 0])
+    t_b = np.exp(rng.normal(2.0 + 0.3 * Z[:, 1], 0.5, 300))
+    t_c = rng.exponential(30, 300)
+    x = np.minimum(np.minimum(t_a, t_b), t_c).round(4)
+    e = np.where((t_a < t_b) & (t_a < t_c), "a", np.where(t_b < t_c, "b", "c"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisksRegression.fit(x, Z, e)
+    times = np.array([0.0, 1e-6, 1e-3, 0.1, 1.0, 3.0, 7.0, 15.0, 1e3, np.inf])
+    row = [-3.0, 3.0]
+    np.testing.assert_array_equal(
+        model.cif(times, [row], "c"),
+        [model.cif(float(t), [row], "c") for t in times],
+    )
+
+
+def test_a_subnormal_incidence_is_kept():
+    # Uniform(100, 101) with Exponential(rate 7.07): the incidence by 101
+    # is exp(-707) (1 - exp(-7.07)) / 7.07, 1.270610593855836e-308 (closed
+    # form, mpmath at 40 digits), below the smallest normal double; it is
+    # given to the precision of the number, not taken as 0.
+    model = ParametricCompetingRisks.from_fitted(
+        {
+            "k": sp.Uniform.from_params([100.0, 101.0]),
+            "o": sp.Exponential.from_params([7.07]),
+        }
+    )
+    assert model.cif(101.0, "k") == pytest.approx(
+        1.270610593855836e-308, rel=1e-12
+    )

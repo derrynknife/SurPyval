@@ -113,6 +113,10 @@ def incidence_on_probability_scale(
     True
     """
     upper = np.asarray(upper, dtype=float)
+    # The absolute floor of the incidence: 1e-11 of the smallest normal
+    # double (no relative accuracy is held below it), in the units of the
+    # integral on u = p / F_k.
+    floor = _FLOOR / upper
     s_end = [0.0] * len(others) if ends is None else list(ends)
 
     def survivals(p: npt.NDArray) -> npt.NDArray:
@@ -210,13 +214,13 @@ def incidence_on_probability_scale(
 
             total = (
                 total
-                + _log_p_integral(from_a, x_low, whole)
-                + _log_p_integral(from_b, x_high, whole)
+                + _log_p_integral(from_a, x_low, whole, floor)
+                + _log_p_integral(from_b, x_high, whole, floor)
             )
-        # Below the smallest normal double an incidence holds no relative
-        # accuracy: it is 0, as the integral of the old rule gave it.
+        # Below the absolute floor an incidence is 0 (a true value below
+        # it is not resolved; it was 0 before too, where it underflowed).
         out = upper * total
-        return np.where(np.abs(out) < np.finfo(float).tiny, 0.0, out)
+        return np.where(np.abs(out) < _FLOOR, 0.0, out)
 
 
 #: The 21-point Gauss-Kronrod rule on [-1, 1]: the nodes from 1 down to 0
@@ -269,10 +273,15 @@ def _kronrod_21(
     return np.asarray(total * h, dtype=float)
 
 
+#: The absolute floor of an incidence: 1e-11 of the smallest normal double.
+_FLOOR = 1e-11 * np.finfo(float).tiny
+
+
 def _log_p_integral(
     survivals: Callable[[npt.NDArray], npt.NDArray],
     upper: npt.NDArray,
     whole: Any = 0.0,
+    absolute: Any = 0.0,
 ) -> npt.NDArray:
     """The integral of ``survivals`` (g) over ``[0, upper]``, one per
     point, on the log of the variable: see
@@ -368,11 +377,10 @@ def _log_p_integral(
     # on its own value, so that the pieces below do not spend the budget
     # it needs (the integrator refines the piece with the largest error
     # estimate against one tolerance for the whole range).
-    # 1e-11 of the point's whole incidence, and at least the smallest
-    # normal double (nothing below it holds a relative accuracy), in the
-    # scaled units
+    # 1e-11 of the point's whole incidence, and at least its absolute
+    # floor (``absolute``), in the scaled units
     target = float(
-        np.min(np.maximum(1e-11 * whole, np.finfo(float).tiny) / scale)
+        np.min(np.maximum(np.maximum(1e-11 * whole, absolute), _FLOOR) / scale)
     )
     value = np.zeros_like(upper)
     for a, b in ((0, pieces - 1), (pieces - 1, pieces)):
