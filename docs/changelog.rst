@@ -731,14 +731,15 @@ v0.33 (unreleased)
 - **A sensitivity fit refuses the bootstrap.** ``sensitivity_fit``'s
   model refuses ``method='bootstrap'`` and ``'bca'`` on every bound, and
   ``bootstrap()``, naming the likelihood-ratio and Wald bounds: a
-  sensitivity test chooses each stress from the earlier responses (the
+  sensitivity test may choose each stress from the earlier responses (the
   up-and-down test, Neyer's), so a resample of its units is not a run of
-  the test, while the likelihood does not depend on that rule. Since the
-  case bootstrap took censored data, these bounds had been computed from
-  such resamples. The refusal is kept by ``rescale_time`` and in the
-  saved dict. For go/no-go data at stresses fixed in advance, fit the
-  distribution to the censored thresholds directly for its bootstrap. A
-  ``method='bca'`` refusal now says its own reason where it gives one.
+  the test, while the likelihood does not depend on that rule. It keeps
+  the refusal v0.32 gave, now with this reason, under the case bootstrap
+  that takes censored data. The refusal is kept by ``rescale_time`` and
+  in the saved dict. For go/no-go data at stresses fixed in advance, fit
+  the distribution to the censored thresholds directly for its
+  bootstrap. A ``method='bca'`` refusal now says its own reason where it
+  gives one.
 - **One past-half rule for every bootstrap bound.** Where more than half
   of the kept refits have no value of a quantity (a curve past a
   refit's last time, a coefficient absent from its resample, a

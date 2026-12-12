@@ -153,7 +153,7 @@ def test_the_bootstrap_is_refused_for_a_sequential_design():
             with pytest.raises(ValueError) as info:
                 call(m)
             message = str(info.value)
-            assert "a sensitivity test chooses each stress" in message
+            assert "a sensitivity test may choose each stress" in message
             assert "Use method='lr' or method='wald'." in message
     with pytest.raises(
         ValueError, match="bootstrap\\(\\) is refused on this fit"
@@ -166,6 +166,12 @@ def test_the_bootstrap_is_refused_for_a_sequential_design():
         xr=np.where(np.asarray(WU_TIAN_Y) == 1, WU_TIAN_X, np.inf),
     )
     assert direct._bootstrap_refusal is None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lo, hi = direct.quantile_cb(
+            0.5, method="bootstrap", n_boot=50, random_state=1
+        )
+    assert lo < direct.qf(0.5) < hi
 
 
 def test_fit_with_one_response_below_a_non_response():

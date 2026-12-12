@@ -173,10 +173,12 @@ def _fit(
 #: Why a sensitivity fit refuses the case bootstrap's bounds (the
 #: alternative, the Wald or likelihood-ratio bound, is named with it).
 SEQUENTIAL = (
-    "a sensitivity test chooses each stress from the responses before it, "
-    "so its units are not independent draws and a resample of them is "
-    "not a run of the test; the likelihood, and so its bounds, does not "
-    "depend on that rule"
+    "a sensitivity test may choose each stress from the responses before "
+    "it (an up-and-down or Neyer test), and this fit cannot tell: then "
+    "its units are not independent draws and a resample of them is not a "
+    "run of the test, which the case bootstrap assumes; the likelihood "
+    "does not depend on such a rule, so the likelihood-ratio and Wald "
+    "bounds can be computed (their level is asymptotic)"
 )
 
 
@@ -201,14 +203,17 @@ def sensitivity_fit(
     Wald or the likelihood-ratio method; the likelihood-ratio bounds,
     ``method="lr"``, are the ones to use for the small samples of a
     sensitivity test, where the Wald bounds' quadratic approximation is
-    poor). The bootstrap bounds are refused: a sensitivity test chooses
-    each stress from the responses before it (the up-and-down test,
-    Neyer's), so its units are not independent draws, and a resample of
-    them is not a run of the test. The likelihood, and so the Wald and
-    likelihood-ratio bounds, does not depend on such a rule (it depends
-    on the data only through the responses at the stresses tested).
-    For go/no-go data at stresses fixed in advance, fit the distribution
-    to the censored thresholds directly, as above, for its bootstrap.
+    poor). The bootstrap bounds are refused: a sensitivity test may
+    choose each stress from the responses before it (the up-and-down
+    test, Neyer's), and this fit cannot tell. Its units are then not
+    independent draws, and a resample of them is not a run of the test,
+    as the case bootstrap assumes. The likelihood does not depend on
+    such a rule (it depends on the data only through the responses at the
+    stresses tested), so the Wald and likelihood-ratio bounds can be
+    computed; their level is asymptotic. A parametric bootstrap that
+    re-runs the design's rule is not built. For go/no-go data at
+    stresses fixed in advance, fit the distribution to the censored
+    thresholds directly, as above, for its bootstrap.
 
     Parameters
     ----------
