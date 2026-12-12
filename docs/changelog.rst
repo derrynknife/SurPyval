@@ -5,6 +5,14 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``CoxPH.cb(method='bootstrap')`` for penalised, Firth and
+  time-varying-covariate fits: each refit is the fit as it was made (the
+  same penalty, Firth's penalty; a time-varying fit draws its subjects,
+  each with all its (start, stop] rows). Every refit keeps the fit's own
+  ``tol``, which the model now stores. With delayed entry, a refit's curve
+  before its earliest entry is missing, not held at 1: counted in a
+  warning that names the times, and a time where more than half the
+  refits miss it is refused (``nan``) (#1745).
 - ``NonParametricCounting.mcf_cb`` and ``CauseSpecificMCF.mcf_cb`` take
   ``method='bootstrap'`` (with ``n_boot``, 200, and ``random_state``): the
   case bootstrap's percentile interval of the MCF, the items drawn with
@@ -1077,6 +1085,39 @@ v0.33 (unreleased)
   and as a vector, and non-decreasing in ``t`` to that accuracy. Values
   that were right before move by about 1e-14 relative (#1766).
 
+- The refusals of bounds a model does not offer now give the reason and
+  its source, and name an alternative that runs. ``AalenAdditive.cb``,
+  ``CoxAalen.cb``/``param_cb``, ``BuckleyJames.param_cb`` and
+  ``RankAFT.param_cb`` with ``method='lr'`` cite the estimating equations
+  each model is fitted by. The interval-censored ``CompetingRisks.cb``
+  refuses ``'wald'`` because, with continuously distributed inspection
+  times, its NPMLE is not root-n normal (Groeneboom, Maathuis and Wellner
+  2008). It and the panel-count bounds refuse
+  ``'lr'`` because no likelihood-ratio limit is known for those
+  estimators; they no longer say the estimators have no likelihood,
+  which was wrong. ``MultiStateProportionalHazards`` with
+  ``clock='reset'`` refuses the Wald bound because it is semi-Markov
+  (Spitoni, Verduijn and Putter 2012). ``QuantileRegression``'s
+  ``param_cb``, ``quantile_cb`` and ``cb`` refuse ``'wald'`` with the
+  reason: the asymptotic covariance needs the conditional density
+  (Peng and Huang 2008; Portnoy 2003). (#1637)
+- ``ParametricPanelMultiState`` and its regression: ``cb`` and
+  ``length_of_stay_cb`` with ``method="lr"`` on a fit where a
+  transition's hazard runs to 0 (no finite maximum). For an Exponential
+  transition (as a regression's baseline too), the likelihood-ratio set is
+  searched over the closed space: the rate on ``[0, inf)``, its 0 the
+  model without the transition. Before, the bound raised or was nan. A
+  family whose hazard reaches 0 only as a limit (a Weibull's) refuses
+  ``"lr"``, saying why and to use ``"bootstrap"`` (#1749).
+- On the forward clock, a multi-state model's step matrices no longer hold
+  a transition's cumulative hazard increment at 700. Holding it there
+  changed the chances of the paths through that state, not only of
+  staying, so a panel likelihood evaluated at rates stiffer than its grid
+  was planned at was wrong: 33.32 where mpmath gives 37.5095. The cap is
+  now 1e30, which only keeps the matrix exponential finite: scipy's is
+  exact to rounding up to 1e38. A fit whose search reached such rates can
+  move slightly; in the test suite, one fit whose likelihood has no finite
+  maximum moved by 6e-12 in its negative log-likelihood (#1741).
 - A bootstrap bound of a fit with an estimated offset warns, once, that
   the case bootstrap is inconsistent at a threshold (Bickel and Freedman,
   1981, §6), with how many refits put the offset beyond the data's first

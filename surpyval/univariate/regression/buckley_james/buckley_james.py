@@ -474,9 +474,9 @@ class BuckleyJamesModel(ResidualAFTModel):
             numpy's global generator, so ``np.random.seed`` reproduces it.
         method : ('bootstrap', 'wald'), str, optional
             The kind of bound, both described above; ``'bootstrap'`` is
-            the default. ``'lr'`` (the estimator has no likelihood to
-            profile) is refused, with a ``ValueError`` that says what to
-            use instead.
+            the default. ``'lr'`` (the estimator is not a
+            maximum-likelihood estimate) is refused, with a ``ValueError``
+            that says what to use instead.
 
         Returns
         -------
@@ -490,7 +490,14 @@ class BuckleyJamesModel(ResidualAFTModel):
             "param_cb",
             method,
             ("bootstrap", "wald"),
-            lr="the estimator has no likelihood to profile",
+            lr=(
+                "the estimator solves Buckley and James's (1979) "
+                "estimating equation and is not a maximum-likelihood "
+                "estimate, so there is no likelihood ratio to invert",
+                "method='bootstrap' (the default), or fit a parametric AFT "
+                "model (WeibullAFT, LogNormalAFT, ...) for a "
+                "profile-likelihood interval",
+            ),
         )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
