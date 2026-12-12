@@ -1538,6 +1538,16 @@ v0.33 (unreleased)
   run, run by hand, and is recorded as failed: ill to dead had 2 to 13
   observed moves a replicate and is not identified there.
 
+**Known issues.**
+
+- Four likelihood-ratio band ends of an ExpoWeibull fit lie far down the
+  valley to its Frechet limit, where double precision may have lost the
+  profile, and are not checked at 50 digits: the 99% lower bound on
+  ``hf``, and at ``alpha_ci=1e-10`` the lower bound on ``qf(0.95)`` and
+  the upper bounds on ``qf(0.2)``, one- and two-sided. The check of a
+  far root (#1690) covers a parameter's bounds, not a band's extreme;
+  use ``method='wald'`` or ``method='bootstrap'`` for these bands (#1791).
+
 v0.32 (6 December 2026)
 -----------------------
 
