@@ -1107,16 +1107,26 @@ v0.33 (unreleased)
   ended (with causes ``Weibull(100, 3)`` and ``Weibull(1, 3)``,
   ``cif(100, k)`` was 0 while ``cif(5, k)`` was 1e-6) or nearly ended
   (a LogNormal or LogLogistic tail, a cure fraction). The adaptive rule
-  linear in ``p`` runs as before; its lowest subinterval, which holds
-  everything below the rule's lowest node, is now taken on ``log p``,
-  each time in a vector call to its own relative accuracy. Every other
-  value is the old rule's. Checked against mpmath and closed forms to
-  1e-11 on the collapse cases, at one time and as a vector. A kink or
-  jump of the integrand, or a steep fall just below ``F_k(t)``, can still
-  be missed as before; where another cause ends at a finite time, the
-  CIF can still fall slightly in ``t`` (less than before) (#1781). A
-  single ``cif`` call takes 1.6 to 6
-  times as long (the most for the cheapest models) (#1766).
+  linear in ``p`` is now split where the integrand jumps or kinks at a
+  known time (a cause's ``f0``, an offset ``gamma``, the end of a bounded
+  support), and in each piece the subintervals at its ends, which hold
+  everything between the end and the rule's outermost node, are taken on
+  the log of the distance from the end. Each time of a call is
+  integrated on its own, so a vector call gives each time exactly its
+  single-call value. The incidence no longer falls in ``t`` at such a
+  kink, and a cause with ``f0`` where the others have nearly ended is
+  right (it was 1.6e-3 off). Checked against mpmath and closed forms to
+  1e-11. A discrete cause's jumps (at every count) are not split at, and
+  where a cause's incidence is tiny next to its own failure probability
+  and the other causes fall steeply in between, the incidence can be
+  less accurate than 1e-11 and can fall slightly in ``t``, as before but
+  less so (#1781). An incidence below 1e-11 of the smallest normal
+  double is 0. Correct answers first: ``cif`` with many times is much
+  slower. On one machine a single call took 24 to 39 ms (15 to 33 ms
+  before), 60 times 2.3 to 3.2 s (0.04 s) and 2000 times 80 s for two
+  Weibulls and 270 to 280 s for a LogNormal with a Gamma (0.1 s and
+  0.5 s); a faster vector call that keeps these values is a follow-up
+  (#1766).
 
 - The joint model's likelihood-ratio bounds place each item's nodes at
   every point of the search, not once at the estimate: the held nodes

@@ -452,13 +452,17 @@ class ParametricCompetingRisksRegression(
             \\right) dp,
 
         by adaptive quadrature to a relative accuracy of about
-        :math:`10^{-11}`, every (time, row) pair at once, the subintervals
+        :math:`10^{-11}`, each (time, row) pair on its own (a vector call
+        gives each pair its single-call value), the subintervals
         at the ends of the range on the log of the distance from the end,
         so that mass decades of :math:`p` from an end (where the other
         causes have ended) or a steep fall just inside one is not missed.
         The integrand is bounded by 1 and monotone, so the result is as
         accurate for a cause whose density is infinite at 0 (a Weibull
-        shape below 1) or heavy-tailed as for any other.
+        shape below 1) or heavy-tailed as for any other. Where the incidence
+        is tiny next to the cause's own failure probability and the other
+        causes fall steeply in between, it can be less accurate and can fall
+        slightly in ``t`` (as before, and less so; #1781).
 
         Parameters
         ----------

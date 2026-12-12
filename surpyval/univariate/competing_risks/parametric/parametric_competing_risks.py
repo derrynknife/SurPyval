@@ -835,7 +835,12 @@ class ParametricCompetingRisks(
         monotone, so the result is accurate also where a cause's density
         is infinite (a Weibull shape below 1) or very heavy-tailed. A
         discrete cause's jumps, at every count, are not split at and can
-        be missed between the rule's nodes (#1781). The causes' CIFs sum to the
+        be missed between the rule's nodes (#1781). Where a cause's
+        incidence is tiny next to its own failure probability and the other
+        causes fall steeply in between, the incidence can be less accurate
+        than :math:`10^{-11}` and can fall slightly in ``t`` (as before,
+        and less so; #1781). Each time is computed on its own, so a vector
+        call gives each time its single-call value. The causes' CIFs sum to the
         all-cause ``ff`` to that accuracy. Each cause's model needs a
         quantile function ``qf``.
 

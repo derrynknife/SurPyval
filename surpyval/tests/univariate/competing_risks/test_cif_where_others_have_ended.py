@@ -536,3 +536,61 @@ def test_a_subnormal_incidence_is_kept():
     assert model.cif(101.0, "k") == pytest.approx(
         1.270610593855836e-308, rel=1e-12
     )
+
+
+# The #1781 remainder: an incidence tiny next to F_k(t), with a steep fall
+# of the integrand inside a piece, can miss 1e-11 (the adaptive rule's
+# absolute tolerance in u = p / F_k is 1e-13, as on dev). Pinned as no
+# worse than dev: (causes, time, reference, dev's value). The references
+# are a composite 24-point Gauss-Legendre quadrature on the time scale,
+# breakpoints at many quantiles of each cause and the supports' ends,
+# unchanged when every segment is halved (mpmath agrees to 2e-14 on the
+# last); dev's values are from dev at dbf5fe94.
+REMAINDER = {
+    "weibull, lognormal and normal": (
+        {
+            "k": W([100.0, 3.0]),
+            "o1": sp.LogNormal.from_params([-8.0, 1.5]),
+            "o2": sp.Normal.from_params([20.0, 0.2]),
+        },
+        60.324088025917675,
+        9.409559114283309e-13,
+        9.409526721409424e-13,
+    ),
+    "weibull, loglogistic and offset weibull": (
+        {
+            "k": W([2.0, 3.0]),
+            "o1": sp.LogLogistic.from_params([1e-10, 1.2]),
+            "o2": sp.Weibull.from_params([0.05, 30.0], gamma=1.0),
+        },
+        3.153660249817682,
+        2.1533908067252367e-13,
+        2.1523006519649976e-13,
+    ),
+    "uniform, loglogistic and normal": (
+        {
+            "k": sp.Uniform.from_params([0.0, 1.0]),
+            "o1": sp.LogLogistic.from_params([1e-9, 1.5]),
+            "o2": sp.Normal.from_params([0.6, 0.001]),
+        },
+        0.9307692307692308,
+        2.4183175025691457e-09,
+        2.418317818710366e-09,
+    ),
+    "lognormal and offset weibull": (
+        {
+            "k": sp.LogNormal.from_params([5.0, 0.3]),
+            "o": sp.Weibull.from_params([1.0, 3.0], gamma=2.0),
+        },
+        5.629185745413674,
+        2.6845325313834822e-36,
+        2.6845325285419407e-36,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(REMAINDER))
+def test_the_1781_remainder_is_no_worse_than_dev(name):
+    causes, t, reference, dev = REMAINDER[name]
+    model = ParametricCompetingRisks.from_fitted(causes)
+    assert abs(model.cif(t, "k") - reference) <= abs(dev - reference)
