@@ -146,7 +146,8 @@ _MODE_STEPS = 500
 
 class FrailtyIntegralWarning(UserWarning):
     """The joint frailty model's frailty integral could not find its
-    integrand's mode for some unit, so the likelihood there is ``nan``."""
+    integrand's mode for some unit, so the likelihood there is ``nan``, or
+    could not resolve it to its tolerance, so it may be off."""
 
 
 #: The not-found modes met in the public call under way, collected so that
@@ -486,8 +487,13 @@ def log_frailty_integral(
     (``log u ~ N(0, theta)``) frailty distribution, by an ``n_nodes``-point
     trapezoid rule in ``w = log u`` over the range where the integrand
     matters: from its mode (found by Newton's method; the log-integrand is
-    concave) out to where it has fallen by ``e^-36`` on either side. The
-    mode and the range only place the nodes, so they are not
+    concave) out to where it has fallen by ``e^-36`` on either side.
+    Where that rule would need more than 4000 nodes (a terminal term
+    ``e^(alpha w)`` steep over a wide range, a long gamma tail) it is an
+    adaptive Gauss-Kronrod rule in its place, to a relative error of
+    1e-13 or round-off, said with a ``FrailtyIntegralWarning`` where not
+    met within 400 panels. The mode, the range and the panels only place
+    the nodes, so they are not
     differentiated: autograd's derivatives are those of the rule with the
     nodes held, which is a valid quadrature wherever they are.
     ``theta <= 0`` is the model without frailty, ``u = 1``:
@@ -508,8 +514,9 @@ def log_frailty_integral(
     family : {'gamma', 'lognormal'}, optional
         The frailty distribution. Default ``'gamma'``.
     n_nodes : int, optional
-        The least number of nodes. Default 64; more are taken where a
-        unit's integrand is wide, for steps of at most 0.3 in ``w``.
+        The least number of nodes of the trapezoid rule. Default 64; more
+        are taken where a unit's integrand is wide, for steps of at most
+        0.3 in ``w`` (and ``0.3 / |alpha|``).
 
     Returns
     -------

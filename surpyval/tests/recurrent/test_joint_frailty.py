@@ -285,6 +285,180 @@ def test_integral_of_units_with_d_plus_k_below_zero_beside_others():
     np.testing.assert_allclose(got, want, rtol=0, atol=1e-10)
 
 
+# (D, A, B, alpha, theta, family): integrands the uniform rule needs more
+# than its 4000 nodes for (#1800), where it was off by up to 4e-3: the
+# fuzz of #1799's review (alpha of -470 to 490, theta to 27), a log-normal
+# at alpha 1000, and one that was nan before #1798 (alpha 1000, B 50)
+_WIDE_UNITS = [
+    (
+        1.0,
+        0.0,
+        2.434937280572968e-07,
+        -231.11921066648418,
+        2.063259238971474,
+        "lognormal",
+    ),
+    (
+        0.0,
+        7.945318073732046e-07,
+        5.80780637397094e-06,
+        -472.51679313770705,
+        9.593756068002714,
+        "lognormal",
+    ),
+    (
+        0.0,
+        0.0,
+        0.38661071449041123,
+        367.82549023413935,
+        1.3720137478446108,
+        "gamma",
+    ),
+    (
+        1.0,
+        0.0,
+        0.0003853940397052828,
+        155.82697899482812,
+        7.548406002295406,
+        "gamma",
+    ),
+    (
+        0.0,
+        0.0,
+        0.21608600965604477,
+        171.55348308845916,
+        3.9889133768918192,
+        "gamma",
+    ),
+    (
+        0.0,
+        0.0,
+        17.516418821086734,
+        489.89067975331216,
+        0.39736954484515924,
+        "gamma",
+    ),
+    (
+        0.0,
+        0.0,
+        1.1072074022932592e-10,
+        7.964619564621354,
+        12.688543010256756,
+        "gamma",
+    ),
+    (
+        0.0,
+        1.028349194066947,
+        1.9012177982000653,
+        268.2891638936836,
+        27.0585043337483,
+        "gamma",
+    ),
+    (
+        0.0,
+        0.0,
+        5.8807216399723186e-12,
+        174.47235850899713,
+        27.74644170281503,
+        "gamma",
+    ),
+    (
+        0.0,
+        0.0,
+        3.4177341983979777e-06,
+        162.78284189029128,
+        11.61505426392571,
+        "lognormal",
+    ),
+    (
+        0.0,
+        0.0,
+        0.00018750995916252977,
+        48.245044862397265,
+        1.2382065630188184,
+        "gamma",
+    ),
+    (
+        2.0,
+        0.0,
+        0.7218254602897782,
+        490.07926367786206,
+        12.927978142720441,
+        "lognormal",
+    ),
+    (
+        0.0,
+        0.0,
+        4.855711661851454e-09,
+        235.79437327993102,
+        21.265964020828,
+        "lognormal",
+    ),
+    (
+        2.0,
+        0.0,
+        0.012794233437852843,
+        466.36926401645474,
+        14.074225301429644,
+        "lognormal",
+    ),
+    (
+        2.0,
+        0.0,
+        106.16506128046069,
+        294.9489753941226,
+        1.586842630668224,
+        "lognormal",
+    ),
+    (5.0, 1.0, 1e-3, 1000.0, 1.0, "lognormal"),
+    (1.0, 1e-8, 50.0, 1000.0, 1.0, "gamma"),
+]
+
+
+@pytest.mark.parametrize("unit", _WIDE_UNITS)
+def test_integral_the_uniform_rule_cannot_resolve(unit):
+    # #1800: the adaptive rule's stated tolerance, a relative error of
+    # 1e-13 (``_QUAD_TOL``), met with room against the integral at 50
+    # digits, and said by no warning
+    *args, family = unit
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = log_frailty_integral(*args, family=family)
+    want = _mp_log_integral(*args, family)
+    assert got == pytest.approx(want, rel=1e-12, abs=1e-12)
+
+
+def test_an_integral_not_resolved_is_said(monkeypatch):
+    # #1800: where the adaptive rule meets its most panels the value is
+    # computed, and said to be short of the tolerance, with what to do
+    from surpyval.recurrent import joint_frailty as jf
+
+    monkeypatch.setattr(jf, "_MAX_PANELS", 3)
+    with pytest.warns(
+        jf.FrailtyIntegralWarning, match="could not be resolved"
+    ):
+        got = log_frailty_integral(5.0, 1.0, 1e-3, 1000.0, 1.0, "lognormal")
+    assert np.isfinite(got)
+
+
+def test_gradient_where_the_uniform_rule_cannot_resolve():
+    # The adaptive rule's nodes are held, as the uniform rule's: autograd's
+    # derivative is the rule's, against finite differences
+    D, A, B, family = 2.0, 0.0, 0.7218254602897782, "lognormal"
+
+    def f(v):
+        return log_frailty_integral(D, A * v[2], B * v[2], v[1], v[0], family)
+
+    v = np.array([12.927978142720441, 490.07926367786206, 1.0])
+    g = grad(f)(v)
+    h = 1e-5 * np.abs(v)
+    fd = [
+        (f(v + h[i] * e) - f(v - h[i] * e)) / (2 * h[i])
+        for i, e in enumerate(np.eye(3))
+    ]
+    np.testing.assert_allclose(g, fd, rtol=1e-5, atol=1e-8)
+
+
 @pytest.mark.parametrize("theta", [1e-9, 0.3, 4.0])
 def test_gamma_integral_closed_form_at_alpha_one(theta):
     # E[u^D e^{-c u}] for a gamma frailty of mean 1, variance theta:
