@@ -120,6 +120,7 @@ doctest_optionflags = "NORMALIZE_WHITESPACE"
 # For Black pre-commit hook
 [tool.black]
 line-length = 79
+target-version = ["py311"]
 
 # So isort is compatible with black
 [tool.isort]
