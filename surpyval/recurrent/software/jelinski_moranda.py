@@ -913,10 +913,12 @@ class JelinskiMorandaModel(SerialisableMixin):
         bound: str,
         n_boot: Any,
         random_state: Any,
+        what: str,
     ) -> Any:
         """The parametric bootstrap's percentile bound(s) on ``g`` of the
-        fit, from the refits to the campaigns :meth:`_simulation` draws:
-        an array ``[lower, upper]``, or a number for one side."""
+        fit (``what``, its name in a refusal), from the refits to the
+        campaigns :meth:`_simulation` draws: an array ``[lower, upper]``,
+        or a number for one side."""
         from surpyval.recurrent.parametric._bounds import interval
 
         check_alpha_ci(alpha_ci)
@@ -931,6 +933,9 @@ class JelinskiMorandaModel(SerialisableMixin):
             random_state,
             False,
             "method='lr'",
+            why="a simulated campaign that shows no reliability growth, "
+            "whose N has no estimate (it runs off)",
+            names=[what],
         )
         out = np.asarray(out, dtype=float)[0]
         return out if bound == "two-sided" else float(out)
@@ -1279,6 +1284,7 @@ class JelinskiMorandaModel(SerialisableMixin):
                 bound,
                 n_boot,
                 random_state,
+                name,
             )
         if method == "wald":
             if name == "N":
@@ -1331,7 +1337,12 @@ class JelinskiMorandaModel(SerialisableMixin):
         method = self._check_method(method, "remaining_faults_cb")
         if method == "parametric_bootstrap":
             return self._parametric_bootstrap(
-                lambda m: m.N - m.n, alpha_ci, bound, n_boot, random_state
+                lambda m: m.N - m.n,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                "the faults left",
             )
         if method == "wald":
             return self._sided_array(
@@ -1393,6 +1404,7 @@ class JelinskiMorandaModel(SerialisableMixin):
                 bound,
                 n_boot,
                 random_state,
+                "the failure rate now",
             )
         if method == "wald":
             what = ("current_rate_cb", "the failure rate now")
@@ -1442,7 +1454,12 @@ class JelinskiMorandaModel(SerialisableMixin):
                 return np.inf if rate == 0 else 1.0 / rate
 
             return self._parametric_bootstrap(
-                mtbf, alpha_ci, bound, n_boot, random_state
+                mtbf,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                "the mean time to the next failure",
             )
         opposite = {
             "two-sided": "two-sided",

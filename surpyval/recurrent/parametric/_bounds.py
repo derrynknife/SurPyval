@@ -469,6 +469,8 @@ def interval(
     random_state: Any,
     bca: bool,
     instead: str = "method='lr'",
+    why: str | None = None,
+    names: Any = None,
 ) -> npt.NDArray:
     """The percentile (or BCa) bootstrap bound(s) on ``g`` of the fit
     ``model``, from the refits of ``rs`` (a :class:`Simulation`, the
@@ -479,7 +481,9 @@ def interval(
     count said in one warning; past half of them, its bound is refused
     (the engine's rule, :func:`surpyval._bootstrap.past_half`). BCa's
     acceleration is read value by value from the leave-one-out refits
-    that determine it. ``instead`` is the bound a refused one names."""
+    that determine it. ``instead`` is the bound a refused one names,
+    ``why`` what leaves a value undetermined where the caller knows it
+    (a run-off), and ``names`` the values' names for the refusal."""
     if bca and isinstance(rs, Simulation):
         raise ValueError(
             "The BCa interval reads the case bootstrap's jackknife, and the "
@@ -491,7 +495,7 @@ def interval(
     draws = fits.values.reshape(len(fits.fits), -1)
     missing = np.isnan(draws)
     if not bca:
-        _warn_undetermined(missing, None)
+        _warn_undetermined(missing, None, why)
         return percentile_interval(
             draws,
             alpha_ci,
@@ -499,6 +503,7 @@ def interval(
             estimate,
             nan_skip=bool(missing.any()),
             instead=instead,
+            names=names,
         )
 
     def or_nan(fit: Any) -> Any:
@@ -534,7 +539,9 @@ def interval(
 
 
 def _warn_undetermined(
-    missing: npt.NDArray, jack_missing: npt.NDArray | None
+    missing: npt.NDArray,
+    jack_missing: npt.NDArray | None,
+    why: str | None = None,
 ) -> None:
     """One warning counting the refits (and leave-one-out refits) that do
     not determine a value of the bound."""
@@ -556,9 +563,15 @@ def _warn_undetermined(
         )
     warnings.warn(
         f"{' and '.join(parts)} leave a value of the bound undetermined "
-        "(counted at the value most often left so): a coefficient absent "
-        "from their resample (no system in it has a nonzero value of its "
-        "covariate), or a parameter its fit leaves undetermined. Each "
+        "(counted at the value most often left so): "
+        + (
+            why
+            if why is not None
+            else "a coefficient absent from their resample (no system in "
+            "it has a nonzero value of its covariate), or a parameter its "
+            "fit leaves undetermined"
+        )
+        + ". Each "
         "value's bounds are from the refits that determine it, "
         "conditional on its being determined, and refused where more "
         "than half do not; use method='lr', which needs no refits.",
@@ -577,11 +590,10 @@ def causes_refusal(data: Any) -> Any:
     if data is None:
         return None
     item = np.asarray(data.i)
-    x = np.asarray(data.x, dtype=float).reshape(len(item), -1)[:, -1]
     c = np.asarray(data.c)
-    ended = [
-        c[item == k][np.argmax(x[item == k])] == 1 for k in np.unique(item)
-    ]
+    # (an item with a c = 1 row was watched to that time, even one at the
+    # time of its last failure)
+    ended = [bool(np.any(c[item == k] == 1)) for k in np.unique(item)]
     if all(ended):
         return None
     return (

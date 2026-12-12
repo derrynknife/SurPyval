@@ -1028,6 +1028,10 @@ class LittlewoodVerrallModel(SerialisableMixin):
                 random_state,
                 False,
                 "method='wald' or method='lr'",
+                why="a simulated campaign whose gaps are no more scattered "
+                "than exponential ones, whose alpha has no finite estimate "
+                "(it runs off)",
+                names=[name],
             )
             out = np.asarray(out, dtype=float)[0]
             return out if bound == "two-sided" else float(out)

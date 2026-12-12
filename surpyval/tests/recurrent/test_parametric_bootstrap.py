@@ -334,3 +334,12 @@ def test_several_causes_observed_to_a_last_failure_refuse_it():
     assert "method='wald'" in str(err.value)
     with pytest.raises(ValueError, match="last failure"):
         ended.cif_cb(50.0, "a", method="parametric_bootstrap")
+    # A c=1 row at the time of the last failure is an end of observation:
+    # offered.
+    tied = CauseSpecificNHPP.fit(
+        np.r_[x, x[-1]], c=[0] * len(x) + [1], e=e + [None], dist=HPP
+    )
+    lo, hi = tied.total_cif_cb(
+        50.0, method="parametric_bootstrap", n_boot=20, random_state=1
+    )
+    assert lo <= hi
