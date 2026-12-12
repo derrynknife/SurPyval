@@ -213,7 +213,10 @@ def incidence_on_probability_scale(
                 + _log_p_integral(from_a, x_low, whole)
                 + _log_p_integral(from_b, x_high, whole)
             )
-        return upper * total
+        # Below the smallest normal double an incidence holds no relative
+        # accuracy: it is 0, as the integral of the old rule gave it.
+        out = upper * total
+        return np.where(np.abs(out) < np.finfo(float).tiny, 0.0, out)
 
 
 #: The 21-point Gauss-Kronrod rule on [-1, 1]: the nodes from 1 down to 0
@@ -365,7 +368,12 @@ def _log_p_integral(
     # on its own value, so that the pieces below do not spend the budget
     # it needs (the integrator refines the piece with the largest error
     # estimate against one tolerance for the whole range).
-    target = max(1e-11 * float(np.min(whole / scale)), np.finfo(float).tiny)
+    # 1e-11 of the point's whole incidence, and at least the smallest
+    # normal double (nothing below it holds a relative accuracy), in the
+    # scaled units
+    target = float(
+        np.min(np.maximum(1e-11 * whole, np.finfo(float).tiny) / scale)
+    )
     value = np.zeros_like(upper)
     for a, b in ((0, pieces - 1), (pieces - 1, pieces)):
         if b == a:
@@ -374,10 +382,6 @@ def _log_p_integral(
             scaled,
             float(a),
             float(b),
-            # 1e-11 of each point's whole incidence, in the scaled units
-            # (the strictest over the points); where that is 0 (the
-            # collapse cases, the rule's value 0), the smallest normal
-            # double, which ends the integral where g is 0 on the range
             epsabs=target,
             epsrel=1e-11,
             norm="max",

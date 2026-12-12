@@ -32,13 +32,16 @@ def _reference(model, t, event):
     tops = np.clip(tops, 0.0, 1.0)
     out = np.zeros(t.shape)
     todo = tops > 0
-    out[todo] = incidence_on_probability_scale(
-        tops[todo],
-        cause.qf,
-        [m.sf for m in others],
-        [1.0 - pcr._ff_limit(m) for m in others],
-        pcr._known_points(cause, others),
-    )
+    out[todo] = [
+        incidence_on_probability_scale(
+            np.array([top]),
+            cause.qf,
+            [m.sf for m in others],
+            [1.0 - pcr._ff_limit(m) for m in others],
+            pcr._known_points(cause, others),
+        )[0]
+        for top in tops[todo]
+    ]
     return out
 
 

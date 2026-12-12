@@ -877,13 +877,18 @@ class ParametricCompetingRisks(
             upper = top[todo]
             # The survival of the other causes at the far end of a cause's
             # support, used where its quantile is infinite.
-            out[todo] = incidence_on_probability_scale(
-                upper,
-                _formula(model, "qf"),
-                [_formula(m, "sf") for m in others],
-                [1.0 - _ff_limit(m) for m in others],
-                _known_points(model, others),
-            )
+            quantile = _formula(model, "qf")
+            survivals = [_formula(m, "sf") for m in others]
+            ends = [1.0 - _ff_limit(m) for m in others]
+            known = _known_points(model, others)
+            # Each time on its own, as a call with that time alone: a
+            # vector call gives each time the same value, bit for bit.
+            out[todo] = [
+                incidence_on_probability_scale(
+                    np.array([u]), quantile, survivals, ends, known
+                )[0]
+                for u in upper
+            ]
         if np.ndim(x) == 0:
             return float(out[0])
         return out.reshape(x_arr.shape)

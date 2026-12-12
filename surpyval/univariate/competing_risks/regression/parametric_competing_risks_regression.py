@@ -505,24 +505,12 @@ class ParametricCompetingRisksRegression(
         out = np.where(missing, np.nan, 0.0)
         todo = (top > 0) & ~missing
         if todo.any():
-            upper, at = top[todo], rows[todo]
-
-            def quantile(p: npt.NDArray) -> npt.NDArray:
-                with ignoring_warnings():
-                    return own.qf(p, at)
-
-            def survival(m: Any) -> Any:
-                def sf(t: npt.NDArray) -> npt.NDArray:
-                    with ignoring_warnings():
-                        return m.sf(t, at)
-
-                return sf
-
-            # (no regression family has a cure fraction: every cause's
-            # survival falls to 0)
-            out[todo] = incidence_on_probability_scale(
-                upper, quantile, [survival(m) for m in others]
-            )
+            # Each (time, row) pair on its own, as a call with that pair
+            # alone: a vector call gives each the same value, bit for bit.
+            out[todo] = [
+                _incidence_at(own, others, u, row)
+                for u, row in zip(top[todo], rows[todo])
+            ]
         return out
 
     def probability_of_cause(self, Z: Any, event: Any) -> Any:
@@ -1672,3 +1660,29 @@ class ParametricCompetingRisksRegression(
             method=method,
             importance=importance,
         )
+
+
+def _incidence_at(
+    own: Any, others: list[Any], upper: float, row: Any
+) -> float:
+    """A cause's incidence at one (time, row) pair, from its own F_k(t)."""
+    at = np.asarray(row, dtype=float).reshape(1, -1)
+
+    def quantile(p: npt.NDArray) -> npt.NDArray:
+        with ignoring_warnings():
+            return own.qf(p, at)
+
+    def survival(m: Any) -> Any:
+        def sf(t: npt.NDArray) -> npt.NDArray:
+            with ignoring_warnings():
+                return m.sf(t, at)
+
+        return sf
+
+    # (no regression family has a cure fraction, an offset or an f0:
+    # every cause's survival falls to 0 and has no kink)
+    return float(
+        incidence_on_probability_scale(
+            np.array([upper]), quantile, [survival(m) for m in others]
+        )[0]
+    )
