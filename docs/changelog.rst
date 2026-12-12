@@ -1016,7 +1016,9 @@ v0.33 (unreleased)
   An ExpoWeibull's 99.99999999% lower bound on ``beta`` was 0.0052, where
   the doubles had lost the profile (``alpha`` stuck at 5e-324, the true
   one e^-1107); it is 0, the Frechet law the family tends to being in the
-  region. ``mpmath`` is now a dependency (#1690).
+  region. A model with no likelihood at 50 digits does not report such a
+  bound: the side is open, with a warning naming ``method='wald'`` or
+  ``'bootstrap'``. ``mpmath`` is now a dependency (#1690).
 - A likelihood-ratio interval on a parameter is its profile's first
   crossing on each side, and the profile walk no longer reads level steps
   as the profile levelling off to the edge: a Kijima-II renewal's ``q``

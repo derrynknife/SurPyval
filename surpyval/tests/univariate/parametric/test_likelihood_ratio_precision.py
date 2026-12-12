@@ -65,7 +65,9 @@ def test_a_root_is_far_beyond_a_factor_of_1e8_or_at_a_denormal():
     hat = [2.0, 0.5, 0.0]
     assert not precision.is_far([2e7, 1e-8, 5.0], hat)
     assert precision.is_far([3e8, 0.5, 0.0], hat)
-    assert precision.is_far([2.0, 4e-9, 0.0], hat)
+    # (falling towards 0 is not far for that alone: a frailty variance
+    # at its edge; a denormal is)
+    assert not precision.is_far([2.0, 4e-20, 0.0], hat)
     assert precision.is_far([2.0, 0.5, 2e8], hat)
     assert precision.is_far([2.0, 5e-324, 0.0], hat)
 
@@ -136,3 +138,46 @@ def test_a_root_near_the_estimate_is_not_checked():
         1e-3,
     )
     assert kept and np.isnan(d50)
+
+
+def test_a_far_root_no_likelihood_at_50_digits_can_check_is_not_kept():
+    # Only where proven: a far root of a model without a likelihood at 50
+    # digits is not reported as a bound (its side is open, with a warning)
+    model = fresh_conformance_fit("NegativeBinomial")
+    coords, _ = model._lr_searches()._lr_coords()
+    kept, d50 = precision.check_root(
+        None, [5.7e15, 1.0 - 5.6e-16], model.params, [1], coords, CRIT_95, 1e-3
+    )
+    assert not kept and np.isnan(d50)
+    # (a root near the estimate is kept unchecked, as for any model)
+    kept, _ = precision.check_root(
+        None,
+        [2.0 * model.params[0], model.params[1]],
+        model.params,
+        [1],
+        coords,
+        CRIT_95,
+        1e-3,
+    )
+    assert kept
+
+
+def test_a_walk_stops_where_a_crossing_could_not_be_shown():
+    # A model with no likelihood at 50 digits: beyond the far threshold
+    # a crossing could not be checked, so the walk stops there (a
+    # JointFrailty's flat alpha walked 80 steps to 5e16, and its side
+    # search sought a crossing out to 1.8e308: 389 s for four bounds)
+    from surpyval._likelihood_ratio.search import _lr_walk
+
+    seen = []
+
+    def deviance(w):
+        seen.append(w)
+        return 2.96 * (1.0 - np.exp(-abs(w)))
+
+    status, w = _lr_walk(
+        deviance, 0.0, 1.0, 1.0, 3.84, 1e308, far=lambda v: v > 1e8
+    )
+    assert status == "steps"
+    assert 1e8 < w < 1.6e8 * 1.6
+    assert len(seen) < 45

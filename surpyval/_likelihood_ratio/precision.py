@@ -15,7 +15,11 @@ deviance at 50 digits is the critical value, to ``_LR_RESOLVED`` (the
 maintainer's #1690 ruling, 11 Dec 2026). It is not otherwise, and the
 walk's side is as it is short of a crossing (``"steps"`` at its last
 point below the critical value): the edge where the side's limit is in
-the region, else open, with a warning.
+the region, else open, with a warning. A far root of a model that gives
+no likelihood at 50 digits is not kept either: nothing shows it is a
+crossing, so its side is open, with a warning naming the root and
+``method='wald'`` or ``'bootstrap'`` (the default for every such model,
+present and future).
 
 mpmath is imported here only, so that it is one change to make it optional.
 """
@@ -34,16 +38,20 @@ npt_like = Sequence[float] | np.ndarray
 DIGITS = 50
 
 #: A root is far where a parameter at it, the bound's or a nuisance one,
-#: is more than this factor from its estimate (or a denormal, below
-#: ``np.finfo(float).tiny``). A double holds 16 digits; at a factor of
-#: 1e8 a parameter's terms in the likelihood, combined with the data and
-#: the other parameters at their own scales (``1 - p`` of a
-#: NegativeBinomial as ``r`` grows, ``(x / alpha)**beta`` of an
-#: ExpoWeibull as ``alpha`` falls), keep 8 digits at most, and the
-#: deviance's differences of 1e-3 (``_LR_RESOLVED``) at a likelihood of
-#: tens are at 1e-5 of it: half the digits are gone. Roots nearer the
-#: estimate are those of a profile the doubles hold, and are not checked
-#: (nor slowed: the check costs a second or more).
+#: is more than this factor times its estimate's scale (``max(|estimate|,
+#: 1)``), or a denormal (below ``np.finfo(float).tiny``). A double holds
+#: 16 digits; at a factor of 1e8 a parameter's terms in the likelihood,
+#: combined with the data and the other parameters at their own scales
+#: (``1 - p`` of a NegativeBinomial as ``r`` grows), keep 8 digits at
+#: most, and the deviance's differences of 1e-3 (``_LR_RESOLVED``) at a
+#: likelihood of tens are at 1e-5 of it: half the digits are gone. A
+#: parameter falling towards 0 is not far for that alone: the doubles
+#: resolve it to the smallest normal (a frailty variance at its edge, 0,
+#: is the model without frailty), and where its terms lose their digits
+#: it reaches a denormal first (an ExpoWeibull ``alpha`` near
+#: ``exp(-1/beta)``, 5e-324 for ``e^-1107``; the parent, 12 Dec 2026).
+#: Roots nearer the estimate are those of a profile the doubles hold, and
+#: are not checked (nor slowed: the check costs a second or more).
 FAR = 1e8
 
 
@@ -58,8 +66,6 @@ def is_far(theta: npt_like, theta_hat: npt_like) -> bool:
             return True
         scale = max(abs(h), 1.0)
         if abs(t) > FAR * scale:
-            return True
-        if h != 0.0 and t != 0.0 and abs(t) < abs(h) / FAR:
             return True
     return False
 
@@ -168,10 +174,15 @@ def check_root(
 ) -> tuple[bool, float]:
     """Whether a walk's root at ``theta`` stands: ``(kept, deviance)``,
     the deviance at 50 digits (``deviance_at``; ``nan`` where not
-    checked). A root that is not far (``is_far``), or of a family with no
-    likelihood at 50 digits (``neg_ll`` ``None``), is kept unchecked."""
-    if neg_ll is None or not is_far(theta, theta_hat):
+    checked). A root that is not far (``is_far``) is kept unchecked. A
+    far root of a family with no likelihood at 50 digits (``neg_ll``
+    ``None``) is not kept: it lies beyond where the doubles resolve the
+    parameters, and nothing shows it is a crossing (the maintainer's
+    "only where proven"; the coordinator for the parent, 11 Dec 2026)."""
+    if not is_far(theta, theta_hat):
         return True, float("nan")
+    if neg_ll is None:
+        return False, float("nan")
     d = deviance_at(neg_ll, theta, theta_hat, free, coords)
     return bool(np.isfinite(d) and abs(d - crit) <= resolved), d
 

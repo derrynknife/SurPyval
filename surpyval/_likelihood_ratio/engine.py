@@ -952,11 +952,22 @@ class LikelihoodRatioSearches:
         rejected = ""
         if key in self.__dict__.get("_lr_rejected", {}):
             at, d50 = self.__dict__["_lr_rejected"][key]
-            rejected = (
-                f" (The walk read a crossing at {name} = {at:.6g}, where "
-                f"at 50 digits the deviance is {d50:.6g}, not {crit:.4g}: "
-                "the doubles had lost the profile there.)"
-            )
+            if np.isnan(d50):
+                rejected = (
+                    f" (The walk read a crossing at {name} = {at:.6g}, "
+                    "beyond where double precision resolves the "
+                    "parameters, a parameter there more than 1e8 times "
+                    "from its estimate, and the model gives no "
+                    "likelihood at 50 digits to check it, so it is not "
+                    "reported as a bound; method='wald' or "
+                    "method='bootstrap' gives one in its place.)"
+                )
+            else:
+                rejected = (
+                    f" (The walk read a crossing at {name} = {at:.6g}, "
+                    f"where at 50 digits the deviance is {d50:.6g}, not "
+                    f"{crit:.4g}: the doubles had lost the profile there.)"
+                )
         if opened is not None and not np.isnan(value):
             where, reached = opened
             warnings.warn(
@@ -1144,6 +1155,8 @@ class LikelihoodRatioSearches:
         # at the limit before the walk, which read noise far along the
         # valley to it as a crossing, 1.1e15 for infinity: the walk now
         # stops on reaching the limit.)
+        # Where a crossing could be shown (``_lr_far_test``)
+        far = self._lr_far_test(idx, coord, path)
         status, w = _lr_walk(
             deviance,
             w_hat,
@@ -1154,6 +1167,7 @@ class LikelihoodRatioSearches:
             stop=limits[idx][1] if direction > 0 else limits[idx][0],
             d_hat=d_hat,
             limit=self._lr_side_limit(idx, direction, nll_hat),
+            far=far,
         )
         if status == "root":
             # A far root is checked at 50 digits (``precision``): where it
@@ -1226,6 +1240,14 @@ class LikelihoodRatioSearches:
             # family at the edge of this parameter's space, and that limit
             # is inside the region: no value out to the edge is excluded.
             value = float(coord.edge(direction))
+        elif status == "steps" and far is not None and far(float(w)):
+            # The walk stopped where a crossing could no longer be shown
+            # (``_lr_far_test``): open, not searched beyond
+            value = float(coord.edge(direction))
+            self.__dict__.setdefault("_lr_open", {})[key] = (
+                float(coord.from_u(reached[0])),
+                reached[1],
+            )
         elif status == "steps":
             value, settled = self._lr_beyond_steps(
                 coord,
@@ -1328,6 +1350,41 @@ class LikelihoodRatioSearches:
             return edge, False
         return coord.from_u(root), True
 
+    def _lr_far_test(
+        self, idx: int, coord: _LRCoord, path: _LRPath
+    ) -> Callable[[float], bool] | None:
+        """Whether a point ``w`` of the walk on parameter ``idx``
+        (``coord``) is far (``precision.is_far``: a parameter there, the
+        walked one or a nuisance at the path's point nearest it, more than
+        1e8 times its estimate's scale, or a denormal), for a model with
+        no likelihood at 50 digits; ``None`` for a model with one. Beyond
+        such a point a crossing could not be shown, nor checked, so the
+        walk stops there and the side search does not look beyond it
+        (#1690): a JointFrailty's flat ``alpha`` (2.96 from 20 out to
+        1e10) walked 80 steps to 5e16, and the side search then sought a
+        crossing out to 1.8e308, where the profile is not solved, at every
+        level: 389 s for four bounds, 33 s now."""
+        from surpyval._likelihood_ratio import precision
+
+        if self._lr_problem().mp_neg_ll() is not None:
+            return None
+        coords, _ = self._lr_coords()
+        held = self._user_fixed_idx()
+        free = [j for j in range(len(coords)) if j != idx and j not in held]
+        hat = np.asarray(self.params, dtype=float)
+
+        def far(w: float) -> bool:
+            theta = np.array(self.params, dtype=float)
+            theta[idx] = coord.from_u(w)
+            if path.w:
+                k = int(np.argmin(np.abs(np.asarray(path.w) - w)))
+                theta[free] = [
+                    coords[j].from_u(v) for j, v in zip(free, path.u[k])
+                ]
+            return precision.is_far(theta, hat)
+
+        return far
+
     def _lr_check_root(
         self,
         idx: int,
@@ -1342,12 +1399,13 @@ class LikelihoodRatioSearches:
         50 digits where it is far (``precision.check_root``): ``("root",
         w)`` where it stands, else ``("steps", last)``, ``last`` the
         farthest point the walk solved below ``crit``, with the root and
-        its deviance at 50 digits kept for the side's warning
+        its deviance at 50 digits (``nan`` for a model with no likelihood
+        at 50 digits, whose far root is not kept) for the side's warning
         (``_lr_rejected``)."""
         from surpyval._likelihood_ratio import precision
 
         neg_ll = self._lr_problem().mp_neg_ll()
-        if neg_ll is None or not path.w:
+        if not path.w:
             return "root", w
         coords, _ = self._lr_coords()
         held = self._user_fixed_idx()

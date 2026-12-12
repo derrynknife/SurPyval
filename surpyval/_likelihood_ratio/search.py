@@ -298,6 +298,7 @@ def _lr_walk(
     d_hat: float = 0.0,
     max_steps: int = 80,
     limit: float | None = None,
+    far: Callable[[float], bool] | None = None,
 ) -> tuple[str, float]:
     """Walk out from ``w_hat`` to where ``deviance`` first reaches ``crit``.
 
@@ -318,7 +319,10 @@ def _lr_walk(
     profile rises above the fitted maximum (below); ``("fail", nan)``
     where the deviance is not finite at the first step, with no point
     solved past the estimate. ``d_hat`` is the deviance at ``w_hat``: 0
-    at the estimate.
+    at the estimate. ``far``, where given, says whether a point walked is
+    beyond where a crossing could be shown (a model with no likelihood at
+    50 digits to check one, ``_lr_far_test``): the walk stops there, as
+    ``"steps"``.
 
     *Above the maximum.* The searches refuse a likelihood above the fit's
     maximum by more than the noise (``_lr_neg_ll``), and a profile that
@@ -456,6 +460,8 @@ def _lr_walk(
         ds.append(dev)
         if at_limit():
             return "limit", float(end)
+        if far is not None and far(w):
+            return "steps", float(w)
     return "steps", float(ws[-1])
 
 
@@ -1599,9 +1605,15 @@ class _PsiBoundSearch:
                 for point in (self.seeds[2 * k + side] if self.seeds else [])
             ]
             deepest = walk[-2:]
-            if (
-                len(deepest) == 2
-                and abs(self.dev_u(deepest[1]) - self.dev_u(deepest[0]))
+            # A side whose walk stopped on reaching its limit (``_lr_walk``'s
+            # *Limit*) has reached it, whatever its points kept short of
+            # the limit (``_lr_keep_points``) still differ by
+            reached = self.model._lr_key(
+                self.free[k], self.crit, 1.0 if side else -1.0
+            ) in self.model.__dict__.get("_lr_on_limit", {})
+            if len(deepest) == 2 and (
+                reached
+                or abs(self.dev_u(deepest[1]) - self.dev_u(deepest[0]))
                 < _LR_NOISE
             ):
                 # The valley's profile has reached its limit (to the
