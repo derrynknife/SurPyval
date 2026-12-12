@@ -18,6 +18,8 @@ rate.
   fixed before the results were seen), saving and loading.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy.optimize import minimize_scalar
@@ -281,6 +283,7 @@ def test_bootstrap_is_refused_one_campaign_is_one_series():
             call("bootstrap")
         assert "method='lr'" in str(e.value)
         assert "method='wald'" in str(e.value)
+        assert "method='parametric_bootstrap'" in str(e.value)
         with pytest.raises(ValueError, match="method"):
             call("exact")
     with pytest.raises(ValueError, match="alpha_ci"):
@@ -659,3 +662,110 @@ def test_issue_1602_text_names_x_at_the_fit_and_in_a_query():
     for name in ("cif", "iif"):
         with pytest.raises(ValueError, match="'x' must be numbers"):
             getattr(model, name)(np.array(["a"], dtype=object))
+
+
+# -- the parametric bootstrap (#1730) -------------------------------------
+#
+# The campaign simulated again under the fit: N faults, each found at the
+# rate phi, so the i-th gap is exponential at phi (N - i + 1) (Jelinski and
+# Moranda 1972) and, by time T, each fault has been found with probability
+# 1 - exp(-phi T), independently: the count found is Binomial(N, that).
+# Checked against those laws by the Dvoretzky-Kiefer-Wolfowitz bound
+# (Massart 1990) at 1e-6, and the bound against the percentile interval of
+# the refits drawn by hand; seed and sizes fixed before the first run.
+
+PB_SEED = 20261212
+PB_DRAWS = 4000
+PB_LEVEL = 1e-6
+
+
+def _dkw(n):
+    return np.sqrt(np.log(2.0 / PB_LEVEL) / (2.0 * n))
+
+
+def test_parametric_bootstrap_draws_the_gaps_at_their_rates():
+    from scipy import stats
+
+    model = JelinskiMoranda.fit(NTDS, gaps=True)
+    sim = model._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    rates = model.phi * (model.N - np.arange(model.n))
+    scaled = []
+    for _ in range(PB_DRAWS // model.n):
+        times, c = sim.draw(rng)
+        assert c is None and times.size == model.n
+        scaled.append(np.diff(times, prepend=0.0) * rates)
+    u = np.sort(np.concatenate(scaled))
+    ecdf = np.arange(1, u.size + 1) / u.size
+    exact = stats.expon.cdf(u)
+    gap = np.maximum(np.abs(ecdf - exact), np.abs(ecdf - 1 / u.size - exact))
+    assert np.max(gap) <= _dkw(u.size)
+
+
+def test_parametric_bootstrap_time_truncated_count_is_binomial():
+    from scipy import stats
+
+    model = JelinskiMoranda.fit(NTDS + [20], c=[0] * 26 + [1], gaps=True)
+    T = float(np.sum(NTDS) + 20)
+    assert model.T == T
+    sim = model._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    counts = []
+    for _ in range(PB_DRAWS):
+        times, c = sim.draw(rng)
+        assert times[-1] == T and c[-1] == 1 and not np.any(c[:-1])
+        counts.append(times.size - 1)
+    k = np.arange(model.N + 1)
+    exact = stats.binom.cdf(k, model.N, -np.expm1(-model.phi * T))
+    ecdf = np.searchsorted(np.sort(counts), k, side="right") / len(counts)
+    assert np.max(np.abs(ecdf - exact)) <= _dkw(len(counts))
+
+
+def test_parametric_bootstrap_is_the_percentile_of_the_refits():
+    from surpyval._bootstrap import percentile_interval
+
+    model = JelinskiMoranda.fit(NTDS, gaps=True)
+    rng = np.random.default_rng(3)
+    rates = model.phi * (model.N - np.arange(model.n))
+    kept = []
+    for _ in range(60):
+        times = np.cumsum(rng.exponential(size=model.n) / rates)
+        try:
+            kept.append(JelinskiMoranda.fit(times).N)
+        except ValueError:
+            pass
+    want = percentile_interval(np.array(kept, float)[:, None], 0.1)[0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        got = model.param_cb(
+            "N", 0.1, method="parametric_bootstrap", n_boot=60, random_state=3
+        )
+    np.testing.assert_allclose(got, want, rtol=0, atol=0)
+
+
+def test_parametric_bootstrap_needs_the_failure_times():
+    model = JelinskiMoranda.from_params([30, 0.01], n=10)
+    with pytest.raises(ValueError, match="does not hold its failure times"):
+        model.param_cb("N", method="parametric_bootstrap")
+    restored = JelinskiMorandaModel.from_dict(
+        JelinskiMoranda.fit(NTDS, gaps=True).to_dict()
+    )
+    with pytest.raises(ValueError, match="does not hold its failure times"):
+        restored.current_rate_cb(method="parametric_bootstrap")
+
+
+def test_parametric_bootstrap_bounds_of_every_quantity_hold_the_estimate():
+    model = JelinskiMoranda.fit(NTDS, gaps=True)
+    kw = {"method": "parametric_bootstrap", "n_boot": 100, "random_state": 5}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        n_lo, n_hi = model.param_cb("N", **kw)
+        left = model.remaining_faults_cb(**kw)
+        rate = model.current_rate_cb(**kw)
+        mtbf = model.mtbf_cb(**kw)
+        upper = model.param_cb("phi", bound="upper", **kw)
+    assert n_lo <= model.N <= n_hi
+    np.testing.assert_array_equal(left, [n_lo - model.n, n_hi - model.n])
+    assert rate[0] <= model.current_rate() <= rate[1]
+    assert mtbf[0] <= model.mtbf() <= mtbf[1]
+    assert isinstance(upper, float) and upper >= model.phi

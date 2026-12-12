@@ -67,15 +67,25 @@ _FAR = 1e15
 #: and the rate take one by one; past that, a geometric grid.
 _WHOLE = 100000
 
-#: Why a single campaign has no bootstrap bound (DECISIONS, D2, 10 Dec
-#: 2026).
+#: Why a single campaign has no case bootstrap bound (DECISIONS, D2, 10
+#: Dec 2026), and what to use (#1730).
 _NO_BOOTSTRAP = (
     "one campaign is one series of failures, and the case bootstrap "
     "resamples independent units, of which a single series has none: its "
     "failures are one dependent sequence (Efron and Tibshirani 1993, ch. "
     "8; Davison and Hinkley 1997, section 8.2)",
-    "method='lr' (the default), whose upper bound says when N is "
-    "unbounded, or method='wald'",
+    "method='parametric_bootstrap' (campaigns simulated from the fit and "
+    "refitted, conditional on the model), method='lr' (the default), "
+    "whose upper bound says when N is unbounded, or method='wald'",
+)
+
+#: Why a model without its failure times has no parametric bootstrap.
+_NO_SIMULATION = (
+    "it simulates the campaign again as it was run (to its last failure, "
+    "or to the end of testing), and this model does not hold its failure "
+    "times (it was built from its parameters or restored with from_dict "
+    "/ from_json)",
+    "method='lr' (the default) or method='wald', or refit it to the data",
 )
 
 
@@ -551,8 +561,9 @@ class JelinskiMorandaModel(SerialisableMixin):
     its bounds are whole numbers, and an upper bound of ``inf`` says that
     the data do not rule out any number of faults, however large (a
     constant rate fits them nearly as well). ``method="wald"`` gives the
-    delta method's (:meth:`covariance`); one campaign has no bootstrap
-    bound.
+    delta method's (:meth:`covariance`), and
+    ``method="parametric_bootstrap"`` the refits to campaigns simulated
+    from the fit; one campaign has no case bootstrap.
 
     Examples
     --------
@@ -821,9 +832,74 @@ class JelinskiMorandaModel(SerialisableMixin):
     # -- bounds -------------------------------------------------------------
 
     def _check_method(self, method: str, what: str) -> str:
-        return check_bound_method(
-            self, what, method, ("lr", "wald"), bootstrap=_NO_BOOTSTRAP
+        offered: tuple[str, ...] = ("lr", "wald")
+        refusals: dict[str, Any] = {"bootstrap": _NO_BOOTSTRAP}
+        if self._can_simulate():
+            offered += ("parametric_bootstrap",)
+        else:
+            refusals["parametric_bootstrap"] = _NO_SIMULATION
+        return check_bound_method(self, what, method, offered, **refusals)
+
+    def _can_simulate(self) -> bool:
+        return self.how == "MLE" and hasattr(self, "x")
+
+    def _simulation(self) -> Any:
+        """The parametric bootstrap's draw (Efron and Tibshirani 1993,
+        section 6.5; Davison and Hinkley 1997, section 2.2): the campaign
+        run again under the fitted model, ``N`` faults each found at the
+        rate ``phi``, so the ``i``-th gap is exponential with rate
+        ``phi (N - i + 1)`` (Jelinski and Moranda 1972). A campaign that
+        ended at its last failure is run to the same number of failures;
+        one tested on past it (a ``c = 1`` row), to the same end of
+        testing. Each is refitted by :meth:`JelinskiMoranda.fit`; a
+        campaign it cannot fit (fewer than 2 failures, or no reliability
+        growth, so no estimate of ``N``) is left out and counted."""
+        from surpyval._bootstrap import Simulation
+
+        N, phi, n, T = int(self.N), float(self.phi), int(self.n), self.T
+        timed = bool(T > self.x[-1])
+        rates = phi * np.arange(N, 0, -1, dtype=float)
+
+        def simulate(rng: np.random.Generator) -> tuple:
+            if not timed:
+                return np.cumsum(rng.exponential(size=n) / rates[:n]), None
+            times = np.cumsum(rng.exponential(size=N) / rates)
+            times = times[times <= T]
+            return np.append(times, T), np.r_[np.zeros(times.size), 1]
+
+        def refit(data: tuple) -> Any:
+            return JelinskiMoranda.fit(data[0], c=data[1])
+
+        return Simulation(simulate, refit)
+
+    def _parametric_bootstrap(
+        self,
+        g: Any,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> Any:
+        """The parametric bootstrap's percentile bound(s) on ``g`` of the
+        fit, from the refits to the campaigns :meth:`_simulation` draws:
+        an array ``[lower, upper]``, or a number for one side."""
+        from surpyval.recurrent.parametric._bounds import interval
+
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        out = interval(
+            self._simulation(),
+            lambda m: np.atleast_1d(np.asarray(g(m), dtype=float)),
+            self,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            False,
+            "method='lr'",
         )
+        out = np.asarray(out, dtype=float)[0]
+        return out if bound == "two-sided" else float(out)
 
     def covariance(self) -> np.ndarray:
         """
@@ -1078,6 +1154,9 @@ class JelinskiMorandaModel(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> Any:
         """
         Confidence bounds on ``N`` or ``phi``.
@@ -1091,7 +1170,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are an array ``[lower, upper]``; a one-sided
             bound a number.
-        method : {'lr', 'wald'}, optional
+        method : {'lr', 'wald', 'parametric_bootstrap'}, optional
             ``"lr"`` (the default), the likelihood ratio: the values whose
             profile likelihood is within the chi-squared(1) quantile of
             the maximum (Cox and Hinkley 1974, section 9.3). For ``N``,
@@ -1109,8 +1188,21 @@ class JelinskiMorandaModel(SerialisableMixin):
             The likelihood is far from quadratic in ``N``, so the Wald
             bound misstates it; compare it with ``"lr"``.
 
-            ``"bootstrap"`` is refused: one campaign is one series of
-            failures, with no independent units to resample.
+            ``"parametric_bootstrap"``: the percentile interval of the
+            refits to campaigns simulated from the fit (Efron and
+            Tibshirani 1993, section 6.5; Davison and Hinkley 1997,
+            section 2.2), each run as the data's was (to its last
+            failure, or to the end of testing) and refitted. It is
+            conditional on the model, and on each simulated campaign
+            showing growth: one that does not has no estimate of ``N``
+            and is left out, with the count in one warning.
+            ``"bootstrap"`` (the case bootstrap) is refused: one campaign
+            is one series of failures, with no independent units to
+            resample.
+        n_boot : int, optional
+            Keyword only: the parametric bootstrap's refits. Default 1000.
+        random_state : int or numpy.random.Generator, optional
+            Keyword only: the parametric bootstrap's seed.
 
         Returns
         -------
@@ -1146,6 +1238,14 @@ class JelinskiMorandaModel(SerialisableMixin):
         """
         check_option("name", name, ("N", "phi"))
         method = self._check_method(method, "param_cb")
+        if method == "parametric_bootstrap":
+            return self._parametric_bootstrap(
+                lambda m: m.N if name == "N" else m.phi,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
         if method == "wald":
             if name == "N":
                 out = self._wald_N(alpha_ci, bound, ("param_cb", "N"))
@@ -1171,6 +1271,9 @@ class JelinskiMorandaModel(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> Any:
         """
         Confidence bounds on the faults left, ``N - n``: the bounds on
@@ -1186,6 +1289,10 @@ class JelinskiMorandaModel(SerialisableMixin):
         array([ 0., inf])
         """
         method = self._check_method(method, "remaining_faults_cb")
+        if method == "parametric_bootstrap":
+            return self._parametric_bootstrap(
+                lambda m: m.N - m.n, alpha_ci, bound, n_boot, random_state
+            )
         if method == "wald":
             return self._sided_array(
                 self._wald_N(
@@ -1201,6 +1308,9 @@ class JelinskiMorandaModel(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> Any:
         """
         Confidence bounds on the failure rate now, ``phi (N - n)``.
@@ -1236,6 +1346,14 @@ class JelinskiMorandaModel(SerialisableMixin):
         array([0.0162, 0.0606])
         """
         method = self._check_method(method, "current_rate_cb")
+        if method == "parametric_bootstrap":
+            return self._parametric_bootstrap(
+                lambda m: m.phi * (m.N - m.n),
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
         if method == "wald":
             what = ("current_rate_cb", "the failure rate now")
             return self._sided_array(
@@ -1259,10 +1377,13 @@ class JelinskiMorandaModel(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> Any:
         """
         Confidence bounds on the mean time to the next failure: the
-        reciprocals of :meth:`current_rate_cb`'s (by either method), so a
+        reciprocals of :meth:`current_rate_cb`'s (by any method), so a
         lower bound here is an upper bound on the rate, and the upper
         bound is ``inf`` where no fault left is inside the bounds.
 
@@ -1274,6 +1395,15 @@ class JelinskiMorandaModel(SerialisableMixin):
         np.float64(6.78)
         """
         method = self._check_method(method, "mtbf_cb")
+        if method == "parametric_bootstrap":
+
+            def mtbf(m: Any) -> float:
+                rate = m.phi * (m.N - m.n)
+                return np.inf if rate == 0 else 1.0 / rate
+
+            return self._parametric_bootstrap(
+                mtbf, alpha_ci, bound, n_boot, random_state
+            )
         opposite = {
             "two-sided": "two-sided",
             "lower": "upper",
