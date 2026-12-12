@@ -545,7 +545,10 @@ def test_a_subnormal_incidence_is_kept():
 # are a composite 24-point Gauss-Legendre quadrature on the time scale,
 # breakpoints at many quantiles of each cause and the supports' ends,
 # unchanged when every segment is halved (mpmath agrees to 2e-14 on the
-# last); dev's values are from dev at dbf5fe94.
+# last; for the uniform cause, mpmath at 40 digits agrees to 1e-16);
+# dev's values are from dev at dbf5fe94. The branch's errors, against
+# dev's: 3.4e-8 (3.4e-6), 9.9e-6 (5.1e-4), 1.299e-7 (1.307e-7: a margin of
+# 0.6%, the closest) and 6.0e-11 (1.1e-9).
 REMAINDER = {
     "weibull, lognormal and normal": (
         {
