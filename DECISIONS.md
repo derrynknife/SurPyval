@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### Cox-family bootstrap follow-ups (11 Dec 2026, #1745)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A Cox refit repeats the fit as it was made: its ties, strata and `tol` (now kept on the model as `_fit_tol`); a penalised fit with the same `penalizer`, `l1_ratio` and standardisation (the tuning held, the standardisation recomputed on the resample, as the estimator does); Firth's fit with Firth's penalty. A fit to time-varying covariates draws its subjects, each with all its (start, stop] rows, a subject drawn twice being two subjects (new ids), and refits as `fit_tvc` (or its penalised form, with `N` the subjects) did. A refit of the whole sample is the model, bit for bit, for each. A stratified penalised fit now keeps its rows (`_fit_data`), as the unstratified one did. | #1745 (the bootstrap is textbook for each); proposed (how) | Davison & Hinkley 1997 §3.8 (subjects as units); a refit is the same estimator. | done |
+| With delayed entry, a refit's curve at a time before its earliest entry (in the stratum), where the model itself has units at risk, is missing (left out, `nan_skip`), and counted, by time, in one warning naming `method='wald'`; at a time where more than half the kept refits miss it, the bound is `nan` (refused there), by the engine's one past-half rule (`past_half`, #1752), the warning naming the times. | parent (the past-half rule, via the coordinator, 11 Dec 2026); principle (#1752: one rule in the engine) | A curve held at 1 there is the convention, not an estimate; it pulled the upper bound up. Per time, so the other times of the same call keep their bounds. | done |
+| The Cox family's percentile interval cites Davison & Hinkley 1997 §5.3.1 (the basic percentile method) in place of §5.2.2. Not checked against the book here (no copy reachable); the issue names §5.3.1. The package's other bootstrap docstrings still cite §5.2.2 (outside #1745). | #1745 | The section that defines the percentile method. | done |
 ### Refusal reasons: a source for each, and two reasons corrected (11 Dec 2026, #1637 part c)
 
 | Decision | By | Reason | Status |

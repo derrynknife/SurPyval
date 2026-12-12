@@ -661,7 +661,7 @@ class CoxAalenModel(
         :meth:`covariance` (``robust`` for :meth:`robust_covariance`).
         ``method='bootstrap'`` is the case bootstrap's percentile interval
         (Efron 1981; Efron and Tibshirani 1993, ch. 13; Davison and
-        Hinkley 1997, sections 5.2.2 and 7.3): the units (a row of count
+        Hinkley 1997, sections 5.3.1 and 7.3): the units (a row of count
         ``n`` is ``n`` units) drawn with replacement ``n_boot`` times (200
         if left out), the model refitted to each resample with the same
         additive covariates, ``tol`` and ``max_iter``, and the bounds the
