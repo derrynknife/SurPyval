@@ -33,6 +33,7 @@ log-normal one (``log u ~ N(0, theta)``).
 
 from __future__ import annotations
 
+import contextvars
 import functools
 import warnings
 from typing import Any
@@ -152,8 +153,11 @@ class FrailtyIntegralWarning(UserWarning):
 
 #: The not-found modes met in the public call under way, collected so that
 #: the call warns once, at its end (``_summarising_not_found``): ``None``
-#: outside one, where each integral warns for itself
-_NOT_FOUND: list[Any] = [None]
+#: outside one, where each integral warns for itself. A context variable,
+#: so that calls in other threads (or tasks) keep their own.
+_NOT_FOUND: contextvars.ContextVar[list[Any] | None] = contextvars.ContextVar(
+    "joint_frailty_not_found", default=None
+)
 
 
 def _not_found(
@@ -167,7 +171,7 @@ def _not_found(
     not found (or, ``resolved`` False, whose integral the adaptive rule did
     not resolve within ``_MAX_PANELS`` panels), ``first`` the first one's
     ``(D, A, B)``."""
-    seen = _NOT_FOUND[0]
+    seen = _NOT_FOUND.get()
     entry = (count, first, alpha, theta, resolved)
     if seen is not None:
         seen.append(entry)
@@ -223,14 +227,14 @@ def _summarising_not_found(method: Any) -> Any:
 
     @functools.wraps(method)
     def wrapped(*args: Any, **kwargs: Any) -> Any:
-        if _NOT_FOUND[0] is not None:
+        if _NOT_FOUND.get() is not None:
             return method(*args, **kwargs)
         seen: list[Any] = []
-        _NOT_FOUND[0] = seen
+        token = _NOT_FOUND.set(seen)
         try:
             return method(*args, **kwargs)
         finally:
-            _NOT_FOUND[0] = None
+            _NOT_FOUND.reset(token)
             if seen:
                 _warn_not_found(seen)
 
@@ -583,16 +587,19 @@ def log_frailty_integral(
             float(av),
             float(tv),
         )
-        # (those units alone are nan: the others' integrals are placed and
-        # computed as ever, about a stand-in mode for these)
-        m = np.where(unfound, 0.0, m)
-        curv = np.where(unfound, 1.0, curv)
     with np.errstate(divide="ignore", invalid="ignore"):
         s = 1.0 / np.sqrt(curv)
-    if not (np.all(np.isfinite(m)) and np.all(np.isfinite(s) & (s > 0))):
-        # Parameters so extreme (an optimiser's trial step) that the
-        # integrand overflows: no value, which a search steps back from.
+    # No value for a unit whose mode was not found, whose integrand
+    # overflows (an optimiser's trial step) or whose integral diverges:
+    # nan there, which a search steps back from, and only there
+    blank = unfound | ~(np.isfinite(m) & np.isfinite(s) & (s > 0))
+    if np.all(blank):
         return 0.0 * D + 0.0 * A + 0.0 * B + np.nan
+    if np.any(blank):
+        # (the others' integrals are placed and computed as ever, about a
+        # stand-in mode for these)
+        m = np.where(blank, 0.0, m)
+        s = np.where(blank, 1.0, s)
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
         top = _h_values(m, Dr, Ar, Br, av, tv, family)
         ends = []
@@ -608,6 +615,8 @@ def log_frailty_integral(
                 t = np.where(short, 2.0 * t, t)
             ends.append(t)
     left, right = ends
+    # (a stand-in's range, one scale each way, costs no nodes)
+    left, right = np.where(blank, 1.0, left), np.where(blank, 1.0, right)
     # The trapezoid rule's error falls as exp(-2 pi d / step), with d the
     # half-width of the strip about the real line where the integrand is
     # analytic and bounded: pi / 2 for the e^w term, pi / (2 |alpha|) for
@@ -639,6 +648,7 @@ def log_frailty_integral(
             flat, log_w, unresolved = _adaptive_panels(
                 h_of, top, m - left * s, m + right * s, scale, 2.0 * s
             )
+        unresolved &= ~blank
         if np.any(unresolved):
             rows = np.flatnonzero(unresolved)
             _not_found(
@@ -670,8 +680,8 @@ def log_frailty_integral(
         h = Dx * nodes - Ax * e_w - Bx * e_aw
         h = h + _log_density(nodes, theta, family)
         value = logsumexp(h + log_step, axis=-1)
-    if np.any(unfound):
-        value = value + np.where(unfound.reshape(shape), np.nan, 0.0)
+    if np.any(blank):
+        value = value + np.where(blank.reshape(shape), np.nan, 0.0)
     return value
 
 
@@ -2504,6 +2514,7 @@ class JointFrailtyModel(
         return self._evaluate("ff", x, Z, frailty)
 
     @keeps_query_shape
+    @_summarising_not_found
     def Hf(self, x: ArrayLike, Z: Any = None, frailty: Any = None) -> Any:
         """The cumulative hazard of the terminal event, ``-log sf``.
 

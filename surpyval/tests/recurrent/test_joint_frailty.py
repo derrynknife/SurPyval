@@ -1102,6 +1102,67 @@ def test_a_fit_that_meets_a_mode_not_found_says_so_once(monkeypatch):
     assert "init=" in message and "method='wald'" in message
 
 
+def test_a_divergent_unit_is_nan_alone():
+    # #1799's review: a unit with D + 1 / theta below 0 and no terminal
+    # term (B of 0) has a divergent integral, nan, silently; the others in
+    # its array keep their values, against the integral at 50 digits
+    D, A, B = [2.0, -3.0, 1.0], [1.0, 1.0, 0.3], [0.5, 0.0, 0.2]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = log_frailty_integral(
+            np.array(D), np.array(A), np.array(B), -3.0, 0.5
+        )
+    assert np.isnan(got[1])
+    want = [
+        _mp_log_integral(D[k], A[k], B[k], -3.0, 0.5, "gamma") for k in (0, 2)
+    ]
+    np.testing.assert_allclose(got[[0, 2]], want, rtol=0, atol=1e-10)
+
+
+def test_the_cumulative_hazard_says_a_mode_not_found_once(monkeypatch):
+    # #1799's review: Hf evaluates the integral more than once, and said it
+    # for each; once per call, as the other predictions
+    from surpyval.recurrent import joint_frailty as jf
+
+    model = JointFrailty.from_params((10.0, 1.2), (20.0, 1.0), 0.5, 1.0)
+    monkeypatch.setattr(jf, "_MODE_STEPS", 1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.Hf(np.array([5.0, 20.0]))
+    said = [
+        w for w in caught if issubclass(w.category, jf.FrailtyIntegralWarning)
+    ]
+    assert len(said) == 1
+
+
+def test_a_call_in_another_thread_keeps_its_own_warning(monkeypatch):
+    # #1799's review: the collection of a public call is the call's own
+    # (a context variable): an integral in another thread, while it runs,
+    # says its warning itself, not into the call's
+    import threading
+
+    from surpyval.recurrent import joint_frailty as jf
+
+    monkeypatch.setattr(jf, "_MODE_STEPS", 1)
+    inside, release = threading.Event(), threading.Event()
+
+    @jf._summarising_not_found
+    def held():
+        inside.set()
+        release.wait(30)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        other = threading.Thread(target=held)
+        other.start()
+        inside.wait(30)
+        log_frailty_integral(113.0, 0.896, 4.79e-8, 109.5, 0.069)
+        said_here = len(caught)
+        release.set()
+        other.join(30)
+    assert said_here == 1
+
+
 def test_a_mode_not_found_is_said_and_has_no_value(monkeypatch):
     # #1798: where the mode's search stops short the integral has no
     # value (nan), with a warning naming the unit, alpha and what to do,
