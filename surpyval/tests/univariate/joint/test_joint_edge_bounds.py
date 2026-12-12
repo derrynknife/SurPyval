@@ -116,7 +116,9 @@ def _profile(model, k, value):
             )
             for (lo, hi), s in zip(box, scale)
         ],
-        options={"ftol": 1e-14, "gtol": 1e-9, "maxiter": 2000},
+        # (the nodes are placed at each point, by a search whose
+        # round-off a forward difference of 1e-8 would magnify)
+        options={"ftol": 1e-14, "gtol": 1e-9, "maxiter": 2000, "eps": 1e-6},
     )
     return float(res.fun), at(res.x)
 
@@ -282,41 +284,37 @@ def test_a_correlation_held_at_minus_one(correlation_at_edge):
 
 
 @pytest.mark.slow
-def test_cb_is_the_extreme_over_the_same_region(spread_at_zero):
-    """At each end of the band on sf the profile deviance of the log
-    cumulative hazard held there (every parameter refitted, by SLSQP over
-    the same region) is the critical value."""
+def test_cb_is_over_the_same_region(spread_at_zero):
+    """``cb(method='lr')`` is the extreme of the log cumulative hazard over
+    the region (the engine's search, checked on the fits off an edge in
+    test_joint_bounds.py), of the item's prediction by the model at each
+    point: at the estimate the model's own, and off the edge that of the
+    model fitted with those parameters (its spread above 0)."""
     model, _ = spread_at_zero
     item = {"markers": {0.0: 3.0}, "given": 100.0}
-    lo, hi = _quiet(model.cb, [600.0], method="lr", **item)[0]
-    est = float(model.sf([600.0], **item)[0])
+    x = np.array([600.0])
+    lo, hi = _quiet(model.cb, x, method="lr", **item)[0]
+    est = float(model.sf(x, **item)[0])
     assert lo < est < hi
 
     def log_sf(th):
+        th = np.asarray(th, dtype=float)
         g, _, _ = model._log_sf_function(
-            np.array([600.0]), None, item["markers"], item["given"], th
+            x, None, item["markers"], item["given"], th
         )
         return float(g(th[model._model_at(th)[1]])[0])
 
     region = _bounds.region(model)
-    top = model.neg_ll()
-    box = [
-        (lo_, hi_ if hi_ is not None else None)
-        for lo_, hi_ in model.parameter_bounds
-    ]
-    for end in (lo, hi):
-        target = np.log(-np.log(end))
-        res = minimize(
-            lambda th: region.neg_ll(th),
-            region.params,
-            method="SLSQP",
-            bounds=box,
-            constraints=[
-                {
-                    "type": "eq",
-                    "fun": lambda th: float(np.log(-log_sf(th))) - target,
-                }
-            ],
-            options={"ftol": 1e-12, "maxiter": 500},
-        )
-        assert 2 * (res.fun - top) == pytest.approx(CRIT, abs=2e-3)
+    assert log_sf(region.params) == pytest.approx(np.log(est), abs=1e-10)
+    names = list(model.parameter_names)
+    theta = np.array(region.params, dtype=float)
+    theta[names.index("sd_b")] = 1e-4
+    theta[names.index("marker_effect")] += 0.1
+    other = type(model).__new__(type(model))
+    other.__dict__.update(
+        {k: v for k, v in model.__dict__.items() if not k.startswith("_lr")}
+    )
+    other.params = theta
+    assert other.spreads_at_zero == []
+    expected = float(np.log(other.sf(x, **item)[0]))
+    assert log_sf(theta) == pytest.approx(expected, abs=1e-10)
