@@ -44,7 +44,6 @@ def incidence_on_probability_scale(
     quantile: Callable[[npt.NDArray], npt.ArrayLike],
     others: Sequence[Callable[[npt.NDArray], npt.ArrayLike]],
     ends: Sequence[float] | None = None,
-    kinks: npt.ArrayLike | None = None,
 ) -> npt.NDArray:
     r"""
     The cumulative incidence of one cause at several points at once,
@@ -57,10 +56,9 @@ def incidence_on_probability_scale(
     the integral of :math:`h_k S` over time after the substitution
     :math:`p = F_k(t)`: linear in :math:`p` above :math:`F_k / 64` and on
     :math:`v = \log p` below (so that every decade of :math:`p` there has
-    its own share of the range), in pieces graded geometrically toward
-    :math:`F_k` and toward the probabilities where :math:`g` can have a
-    kink or a jump, by one adaptive quadrature over every point, each to
-    a relative accuracy of about :math:`10^{-11}`. The integrand
+    its own share of the range), by one adaptive quadrature over every
+    point (to a relative accuracy of about :math:`10^{-11}` of the
+    largest). The integrand
     :math:`g` is in :math:`[0, 1]` and does not increase in :math:`p`.
 
     Parameters
@@ -79,13 +77,6 @@ def incidence_on_probability_scale(
         Each other cause's survival at the far end of its support, used
         where the cause's quantile is infinite (a cure fraction). Default
         0 for every cause.
-    kinks : array_like, optional
-        Probabilities at which ``g`` can have a kink or a jump, one row
-        per point (or one row for every point): :math:`F_k` at the ends
-        of each cause's support (the cause's own lower end, where its
-        quantile is flat below a mass at that end, a zero-inflation
-        ``f0``). The range is split there. Values outside ``(0, upper)``
-        and ``nan`` are ignored.
 
     Returns
     -------
@@ -129,13 +120,12 @@ def incidence_on_probability_scale(
         return np.where(np.isfinite(val), val, 1.0)
 
     with np.errstate(all="ignore"):
-        return _log_p_integral(survivals, upper, kinks)
+        return _log_p_integral(survivals, upper)
 
 
 def _log_p_integral(
     survivals: Callable[[npt.NDArray], npt.NDArray],
     upper: npt.NDArray,
-    kinks: npt.ArrayLike | None,
 ) -> npt.NDArray:
     """The integral of ``survivals`` (g) over ``[0, upper]``, one per
     point: see :func:`incidence_on_probability_scale`."""
@@ -154,37 +144,22 @@ def _log_p_integral(
     # part below, between e^v_lo g(e^v_lo) and e^v_lo G (g does not
     # increase), is taken as their mean, within e^v_lo G / 2
     # < 1.2e-16 p_h G of it: below 5e-16 relative.
-    top = _last_mass(survivals, upper)
+    top = upper
     smallest = np.finfo(float).smallest_subnormal
     peak = survivals(np.full(top.shape, smallest))
     lo = np.log(_crossing(survivals, top, peak / 2)) - 36.0
     hi = np.log(top)
-    # Pieces: [top / 64, top], linear in p, as a single range [0, top]
-    # linear in p gives it; below, pieces of log p at most 36 wide, each
-    # giving any part of it (at p < top / 64) more of its range than the
-    # linear rule did (a width dv is dv / 36 of its piece, against
-    # dv p / top of [0, top]); and splits at the given kinks, where g is
-    # not smooth. Each point's piece s is mapped onto u in [s, s + 1], so
-    # that the splits are the same for every point (Piessens et al. 1983,
-    # QUADPACK, the breakpoints of qagp); a piece empty at every point is
-    # dropped.
+    # Pieces: [top / 64, top], linear in p, as the former single range
+    # [0, top] linear in p gave it; below, pieces of log p at most 36
+    # wide, each giving any part of it (at p < top / 64) more of its
+    # range than the linear rule did (a width dv is dv / 36 of its
+    # piece, against dv p / top of [0, top]). Each point's piece s is
+    # mapped onto u in [s, s + 1], so that the splits are the same for
+    # every point (Piessens et al. 1983, QUADPACK, the breakpoints of
+    # qagp); a piece empty at every point is dropped.
     linear_from = hi - np.log(64.0)
     deep = int(np.ceil(np.max((linear_from - lo) / 36.0)))
-    cuts = [linear_from] + [linear_from - 36.0 * j for j in range(1, deep)]
-    # The pieces are graded geometrically toward the top and toward each
-    # kink, at relative distances 10^-2, 10^-4, ..., 10^-12 (a geometric
-    # mesh toward a point where the integrand changes, Babuska & Guo
-    # 1986): g often changes most just below F_k(t) (another cause's drop
-    # just before t) and just after a kink (another cause's support
-    # starts), and a feature of relative width w there then lies in a
-    # piece of width about 100 w, not at the end of a much wider one.
-    grades = np.log1p(-(10.0 ** -np.arange(2.0, 13.0, 2.0)))
-    cuts += [hi + d for d in grades]
-    if kinks is not None:
-        given = np.log(np.atleast_2d(np.asarray(kinks, dtype=float)))
-        rises = np.log1p(10.0 ** -np.arange(2.0, 13.0, 2.0))
-        for c in given.T:
-            cuts += [c] + [c + d for d in grades] + [c + d for d in rises]
+    cuts = [linear_from - 36.0 * j for j in range(deep)]
     inner = np.stack(
         [
             np.where((c > lo) & (c < hi), c, hi) * np.ones_like(hi)
@@ -234,19 +209,46 @@ def _log_p_integral(
     scale = np.maximum(rough, least)
     scale = np.where(scale > 0, scale, 1.0)
 
-    value, _ = quad_vec(
-        lambda u: raw(u) / scale,
-        0.0,
-        float(pieces),
-        epsabs=0.0,
-        epsrel=1e-11,
-        norm="max",
-        limit=2000,
-        points=list(range(1, pieces)),
-    )
+    def scaled(u: float) -> npt.NDArray:
+        # A value below eps^2 (5e-32) of its point's own integral is
+        # taken as 0: it is under the rounding of that integral's
+        # rounding, even summed over every piece. scipy's error estimate
+        # takes the largest error over the points (rounding, about eps,
+        # at a point whose integrand is constant there, as a discrete
+        # cause's is) over the largest spread of values (at another
+        # point, which can be 1e-300 there), to the power 1.5, and
+        # overflows; with the values kept above eps^2 the ratio is
+        # bounded.
+        v = raw(u) / scale
+        return np.where(np.abs(v) < np.finfo(float).eps ** 2, 0.0, v)
+
+    # The top piece, [F_k / 64, F_k] (where F_k / 64 is above the bottom), has its own
+    # error target, at the same relative tolerance on its own value, so
+    # that the pieces below do not spend the budget it needs (the
+    # integrator refines the piece with the largest error estimate
+    # against one tolerance for the whole range).
+    value = np.zeros_like(upper)
+    for a, b in ((0, pieces - 1), (pieces - 1, pieces)):
+        if b == a:
+            continue
+        part, _ = quad_vec(
+            scaled,
+            float(a),
+            float(b),
+            # (no absolute floor above the smallest normal double: the
+            # incidence can be 1e-50 and is wanted to its relative
+            # accuracy; the floor ends the integral where g is 0 on the
+            # whole range)
+            epsabs=np.finfo(float).tiny,
+            epsrel=1e-11,
+            norm="max",
+            limit=2000,
+            points=list(range(a + 1, b)),
+        )
+        value = value + np.asarray(part, dtype=float)
     floor = np.exp(lo)
     below = floor * (peak + survivals(floor)) / 2
-    return scale * np.asarray(value, dtype=float) + below
+    return scale * value + below
 
 
 def _crossing(

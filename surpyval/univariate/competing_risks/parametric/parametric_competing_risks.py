@@ -824,16 +824,12 @@ class ParametricCompetingRisks(
             \\mathrm{CIF}_k(t) = \\int_0^{F_k(t)}
             \\prod_{j \\neq k} S_j\\left(F_k^{-1}(p)\\right) dp,
 
-        (the substitution :math:`p = F_k(u)`), linear in :math:`p` near
-        :math:`F_k(t)` and on :math:`\\log p` far below it, graded toward
-        :math:`F_k(t)` and toward the ends of each cause's support, by
-        adaptive quadrature to a relative accuracy of about
-        :math:`10^{-11}` at each time. The integrand is bounded by 1 and
-        monotone, so the result is accurate for every requested time
-        independently of the others, over any span of times, where the
-        other causes have ended far below the cause's mass, and where a
-        cause's density is infinite (a Weibull shape below 1) or very
-        heavy-tailed. The causes' CIFs sum to the
+        (the substitution :math:`p = F_k(u)`), by adaptive quadrature to a
+        relative accuracy of about :math:`10^{-10}`. The integrand is
+        bounded by 1 and monotone, so the result is accurate for every
+        requested time independently of the others, over any span of
+        times, and also where a cause's density is infinite (a Weibull
+        shape below 1) or very heavy-tailed. The causes' CIFs sum to the
         all-cause ``ff`` to that accuracy. Each cause's model needs a
         quantile function ``qf``.
 
@@ -880,7 +876,6 @@ class ParametricCompetingRisks(
                 _formula(model, "qf"),
                 [_formula(m, "sf") for m in others],
                 [1.0 - _ff_limit(m) for m in others],
-                _support_kinks(model, others),
             )
         if np.ndim(x) == 0:
             return float(out[0])
@@ -2581,18 +2576,3 @@ def _rebuild_cause(k: Any, model: Any, values: npt.NDArray, gamma: Any) -> Any:
             "with_params, so it cannot be rebuilt from parameters"
         )
     return rebuild(values)
-
-
-def _support_kinks(model: Any, others: list[Any]) -> npt.NDArray:
-    """F_k at the finite ends of the supports where the integrand of the
-    incidence can kink or jump: the cause's own lower end (its quantile
-    is flat below a mass there, a zero-inflation) and each other cause's
-    two ends (its survival starts to fall, or stops)."""
-    ends = [getattr(model, "support", (-np.inf, np.inf))[0]]
-    for m in others:
-        ends.extend(getattr(m, "support", (-np.inf, np.inf)))
-    times = np.array([float(t) for t in ends if np.isfinite(t)])
-    if times.size == 0:
-        return np.empty((1, 0))
-    with np.errstate(all="ignore"), ignoring_warnings():
-        return np.asarray(model.ff(times), dtype=float).reshape(1, -1)

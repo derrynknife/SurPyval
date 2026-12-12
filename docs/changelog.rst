@@ -1074,16 +1074,14 @@ v0.33 (unreleased)
   ended (with causes ``Weibull(100, 3)`` and ``Weibull(1, 3)``,
   ``cif(100, k)`` was 0 while ``cif(5, k)`` was 1e-6), nearly ended (a
   LogNormal or LogLogistic tail, a cure fraction) or change sharply there.
-  The integral over ``p`` keeps its linear rule above ``F_k(t) / 64`` and
-  is taken on ``log p`` below. Its pieces are graded geometrically toward
-  ``F_k(t)`` and toward the points where the integrand has a kink (the
-  ends of each cause's support, a zero-inflated cause's ``f0``), and each
-  time in a vector call is held to its own relative accuracy. This also
-  fixes errors of up to 5e-7 relative near a zero-inflated cause's
-  ``f0``, and up to 4e-5 where another cause's support starts. Checked
-  against mpmath and closed forms to 1e-11 on twenty cases, at one time
-  and as a vector, and non-decreasing in ``t`` to that accuracy. Values
-  that were right before move by about 1e-14 relative (#1766).
+  The integral over ``p`` keeps its linear rule above ``F_k(t) / 64``,
+  with its own error target there, and is taken on ``log p`` below; each
+  time in a vector call is held to its own relative accuracy. A vector
+  call with a discrete cause no longer raises ``OverflowError``. Checked
+  against mpmath and closed forms to 1e-11 on the collapse cases, at one
+  time and as a vector, and non-decreasing in ``t``. Features within
+  about 1e-3 of ``F_k(t)`` and kinks of the integrand are a separate
+  issue (#FOLLOWUP) (#1766).
 
 - The refusals of bounds a model does not offer now give the reason and
   its source, and name an alternative that runs. ``AalenAdditive.cb``,

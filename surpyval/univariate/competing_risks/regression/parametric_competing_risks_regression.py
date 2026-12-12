@@ -451,14 +451,11 @@ class ParametricCompetingRisksRegression(
             \\prod_{j \\neq k} S_j\\left(F_k^{-1}(p \\mid Z) \\mid Z
             \\right) dp,
 
-        linear in :math:`p` near :math:`F_k` and on :math:`\\log p` far below
-        it, graded toward :math:`F_k` and toward the ends of each cause's
-        support, by adaptive quadrature to a relative accuracy of
-        about :math:`10^{-11}` at each (time, row) pair, all at once. The
-        integrand is bounded by 1 and monotone, so the result is as
-        accurate where the other causes have ended far below the cause's
-        mass, and for a cause whose density is infinite at 0 (a Weibull
-        shape below 1) or heavy-tailed, as for any other.
+        by adaptive quadrature to a relative accuracy of about
+        :math:`10^{-10}`, every (time, row) pair at once. The integrand
+        is bounded by 1 and monotone, so the result is as accurate for a
+        cause whose density is infinite at 0 (a Weibull shape below 1) or
+        heavy-tailed as for any other.
 
         Parameters
         ----------
@@ -521,10 +518,7 @@ class ParametricCompetingRisksRegression(
             # (no regression family has a cure fraction: every cause's
             # survival falls to 0)
             out[todo] = incidence_on_probability_scale(
-                upper,
-                quantile,
-                [survival(m) for m in others],
-                kinks=_support_kinks(own, others, at),
+                upper, quantile, [survival(m) for m in others]
             )
         return out
 
@@ -1675,29 +1669,3 @@ class ParametricCompetingRisksRegression(
             method=method,
             importance=importance,
         )
-
-
-def _support_kinks(own: Any, others: list[Any], at: npt.NDArray) -> Any:
-    """F_k, at each row's covariates, at the finite ends of the supports
-    where the integrand of the incidence can kink or jump: the cause's
-    own lower end (a mass there, a zero-inflation) and each other cause's
-    two ends. ``None`` where every support is the whole line."""
-
-    def support(m: Any) -> tuple[float, float]:
-        # (a regression model's functions apply no offset)
-        lo, hi = getattr(m.dist, "support", (-np.inf, np.inf))
-        return float(lo), float(hi)
-
-    ends = [support(own)[0]]
-    for m in others:
-        ends.extend(support(m))
-    times = [t for t in ends if np.isfinite(t)]
-    if not times:
-        return None
-    n = len(at)
-    with np.errstate(all="ignore"), ignoring_warnings():
-        columns = [
-            np.asarray(own.ff(np.full(n, t), at), dtype=float).ravel()
-            for t in times
-        ]
-    return np.stack(columns, axis=1)
