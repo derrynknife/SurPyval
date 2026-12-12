@@ -462,18 +462,31 @@ def test_parametric_bootstrap_runs_to_the_same_end_of_testing(gaps):
         assert np.all(x[:-1] > 0) and x[-1] >= 0
 
 
-def test_parametric_bootstrap_keeps_a_runaway_alpha_at_its_limit(gaps):
-    # A refit with no finite alpha is a draw of the estimator at its
-    # limit: alpha infinite, as the likelihood ratio's upper bound is.
-    from surpyval.utils.no_maximum import BootstrapRefitWarning
+def test_parametric_bootstrap_leaves_a_runaway_alpha_out(gaps):
+    # A refit with no finite alpha is a run-off of a shape, beta0 and
+    # beta1 moving with it: it has no value of any parameter, so it is
+    # left out of each bound and counted (DECISIONS, #1684 (b)).
+    from surpyval.recurrent.software.littlewood_verrall import _RunOff
 
     model = LittlewoodVerrall.fit(gaps[:60], gaps=True)
-    with pytest.warns(BootstrapRefitWarning, match="no finite maximum"):
+    sim = model._simulation()
+    rng = np.random.default_rng(1)
+    refits = []
+    for _ in range(40):
+        try:
+            refits.append(sim.refit(sim.draw(rng)))
+        except ValueError:
+            pass
+    ran_off = sum(isinstance(r, _RunOff) for r in refits)
+    assert 0 < ran_off < len(refits) / 2
+    assert all(
+        np.isnan(r.params).all() for r in refits if isinstance(r, _RunOff)
+    )
+    with pytest.warns(UserWarning, match="undetermined"):
         lo, hi = model.param_cb(
             "alpha", method="parametric_bootstrap", n_boot=40, random_state=1
         )
-    assert lo <= model.alpha and hi == np.inf
-    assert model.param_cb("alpha")[1] == np.inf
+    assert np.isfinite(lo) and np.isfinite(hi) and lo <= model.alpha <= hi
 
 
 def test_parametric_bootstrap_refusals(fitted):

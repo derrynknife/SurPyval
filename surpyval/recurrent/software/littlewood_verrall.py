@@ -89,26 +89,18 @@ _NO_SIMULATION = (
 class _NoAlpha(ValueError):
     """A fit's refusal where ``alpha`` has no finite estimate: the
     likelihood keeps rising toward the limit (exponential gaps with a
-    steadily changing mean), whose fit ``data.limit_fit()`` gives."""
-
-    def __init__(self, data: Any, message: str) -> None:
-        super().__init__(message)
-        self.data = data
+    steadily changing mean)."""
 
 
 class _RunOff:
-    """A parametric bootstrap refit whose ``alpha`` runs off: the
-    estimator's value is the limit, ``alpha`` infinite and ``psi``
-    growing with it, so ``beta0`` and ``beta1`` run to infinity with the
-    signs of the limit's (``nan`` where the limit's is 0)."""
+    """A parametric bootstrap refit whose ``alpha`` runs off (gaps no
+    more scattered than exponential ones): a run-off of a shape, with
+    ``beta0`` and ``beta1`` moving with it, so the refit has no value of
+    any parameter (``nan``), left out of each bound and counted, and a
+    bound refused past half (DECISIONS, #1684 (b))."""
 
-    maximum = "no finite maximum"
-
-    def __init__(self, data: Any) -> None:
-        _, first, last = data.limit_fit()
-        signs = np.sign(np.asarray(data.betas(first, last), dtype=float))
-        with np.errstate(invalid="ignore"):
-            self.params = np.r_[np.inf, signs * np.inf]
+    def __init__(self) -> None:
+        self.params = np.full(3, np.nan)
 
 
 #: A fit must beat the model's limit (exponential gaps, no scatter in the
@@ -366,7 +358,6 @@ class LittlewoodVerrall(FitterRepr):
         limit = data.best_limit()
         if not fitted > limit + LIMIT_MARGIN:
             raise _NoAlpha(
-                data,
                 "The times between failures are no more scattered than "
                 "exponential times with a steadily changing mean would "
                 "be, so the Littlewood-Verrall model's alpha has no "
@@ -785,11 +776,12 @@ class LittlewoodVerrallModel(SerialisableMixin):
         rate's exponential, as :meth:`random`), to the data's number of
         failures, or to its end of testing where it tested on past the
         last failure; refitted by :meth:`LittlewoodVerrall.fit` with the
-        same ``psi``. A refit whose ``alpha`` has no finite estimate is
-        kept at the limit it runs to (:class:`_RunOff`), as the engine
-        keeps a refit with no finite maximum; a draw that needs ``psi``
-        where it is not positive, or that the fit cannot take (fewer
-        than 5 failures), is left out and counted."""
+        same ``psi``. A refit whose ``alpha`` has no finite estimate runs
+        off: it has no value of any parameter (:class:`_RunOff`), left
+        out of each bound and counted, and past half a bound is refused,
+        as the engine has any other run-off (#1684); a draw that needs
+        ``psi`` where it is not positive, or that the fit cannot take
+        (fewer than 5 failures), is left out and counted."""
         from surpyval._bootstrap import Simulation
 
         data, n, form = self._data, int(self.n), self.psi_form
@@ -823,10 +815,9 @@ class LittlewoodVerrallModel(SerialisableMixin):
             x, c = draw
             try:
                 return LittlewoodVerrall.fit(x, c=c, gaps=True, psi=form)
-            except _NoAlpha as limit:
-                # (a draw of the estimator at its limit: kept, as the
-                # engine keeps a refit with no finite maximum)
-                return _RunOff(limit.data)
+            except _NoAlpha:
+                # (a run-off: no value of any parameter, #1684 (b))
+                return _RunOff()
 
         return Simulation(simulate, refit)
 
@@ -964,11 +955,12 @@ class LittlewoodVerrallModel(SerialisableMixin):
             testing, and refitted with the same ``psi``. It is
             conditional on the model. A simulated campaign whose gaps are
             no more scattered than exponential ones has no finite
-            ``alpha``: its refit enters at the limit it runs to
-            (``alpha`` infinite, ``beta0`` and ``beta1`` running to
-            infinity with it), as the likelihood ratio's bound does, and
-            is counted in one warning; one with fewer than 5 failures is
-            left out and counted.
+            ``alpha`` (a run-off): its refit has no value of any
+            parameter, and is left out of the bound and counted in one
+            warning; past half of the refits, the bound is refused
+            (``nan``, with that warning), as for any run-off in a
+            bootstrap (#1684). One with fewer than 5 failures is left out
+            and counted.
 
             ``"bootstrap"`` (the case bootstrap) is refused: one campaign
             is one series of failures, with no independent units to
@@ -1004,9 +996,13 @@ class LittlewoodVerrallModel(SerialisableMixin):
             ("lr", "wald") + (("parametric_bootstrap",) if simulates else ()),
             bootstrap=(
                 _ONE_SERIES,
-                "method='parametric_bootstrap' (campaigns simulated from "
-                "the fit and refitted, conditional on the model), "
-                "method='wald' or method='lr'",
+                (
+                    "method='parametric_bootstrap' (campaigns simulated "
+                    "from the fit and refitted, conditional on the model), "
+                    "method='wald' or method='lr'"
+                    if simulates
+                    else "method='wald' or method='lr'"
+                ),
             ),
             parametric_bootstrap=None if simulates else _NO_SIMULATION,
             bca=(

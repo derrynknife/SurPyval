@@ -23,9 +23,10 @@ v0.33 (unreleased)
   - ``JelinskiMoranda`` (``param_cb``, ``remaining_faults_cb``,
     ``current_rate_cb``, ``mtbf_cb``) and ``LittlewoodVerrall``
     (``param_cb``): the campaign simulated again under the fit, to its
-    last failure or its end of testing. A Littlewood-Verrall refit whose
-    ``alpha`` has no finite estimate enters at its limit (``inf``), as the
-    likelihood ratio's bound reads it;
+    last failure or its end of testing. A refit that runs off (no growth
+    for Jelinski-Moranda, no finite ``alpha`` for Littlewood-Verrall) has
+    no value of any parameter: it is left out and counted, and past half
+    of the refits a bound is refused, as any bootstrap run-off is;
   - ``RenewalModel.param_cb`` (the Kijima, ARA, ARI and one-renewal
     fits): each item simulated as it was observed, by the draw the
     Cramer-von Mises test makes;
@@ -34,7 +35,9 @@ v0.33 (unreleased)
     own intensity;
   - ``CauseSpecificNHPP`` and ``CauseSpecificProportionalIntensity``
     (each cause's bounds and the totals): each cause from its own
-    intensity; a cause with no simulated event has an intensity of 0.
+    intensity over each item's window; a cause with no simulated event
+    has an intensity of 0. An item observed to its last failure (no
+    ``c=1`` row) refuses it, saying why.
 
   Each case bootstrap's refusal on one series now names it (#1730).
 - A joint model held on an edge (a spread of 0, ``spreads_at_zero``; a

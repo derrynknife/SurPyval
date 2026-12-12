@@ -403,7 +403,7 @@ class JelinskiMoranda(FitterRepr):
             x, c = _from_data(x, c)
         stats, failures, T = _campaign(x, c, gaps)
         if not stats.finite:
-            raise ValueError(_no_growth(stats, failures))
+            raise _NoGrowth(_no_growth(stats, failures))
         N = stats.best_N()
         model = JelinskiMorandaModel()
         model.dist = self
@@ -416,6 +416,8 @@ class JelinskiMoranda(FitterRepr):
         model.how = "MLE"
         model.maximum = "verified"
         model.x = failures
+        # (the design: tested to a c = 1 row, or to the last failure)
+        model._ended = c is not None and bool(np.any(np.asarray(c) == 1))
         return model
 
     @takes_unit
@@ -515,6 +517,23 @@ class JelinskiMoranda(FitterRepr):
         model.n = int(n)
         model.how = "from_params"
         return model
+
+
+class _NoGrowth(ValueError):
+    """The fit's refusal of data with no reliability growth: the
+    likelihood rises for ever as ``N`` grows (``N`` runs off)."""
+
+
+class _RunOff:
+    """A parametric bootstrap refit whose ``N`` runs off (no growth in
+    the simulated campaign): the refit has no value of any parameter, so
+    every quantity is ``nan``, left out of each bound and counted, and a
+    bound refused past half (DECISIONS, #1684 (b))."""
+
+    def __init__(self, n: int) -> None:
+        self.N = self.phi = np.nan
+        self.params = np.array([np.nan, np.nan])
+        self.n = int(n)
 
 
 def _no_growth(stats: _Campaign, failures: np.ndarray) -> str:
@@ -837,6 +856,8 @@ class JelinskiMorandaModel(SerialisableMixin):
         if self._can_simulate():
             offered += ("parametric_bootstrap",)
         else:
+            # (the case bootstrap's refusal names only what this model has)
+            refusals["bootstrap"] = (_NO_BOOTSTRAP[0], _NO_SIMULATION[1])
             refusals["parametric_bootstrap"] = _NO_SIMULATION
         return check_bound_method(self, what, method, offered, **refusals)
 
@@ -850,25 +871,38 @@ class JelinskiMorandaModel(SerialisableMixin):
         rate ``phi``, so the ``i``-th gap is exponential with rate
         ``phi (N - i + 1)`` (Jelinski and Moranda 1972). A campaign that
         ended at its last failure is run to the same number of failures;
-        one tested on past it (a ``c = 1`` row), to the same end of
-        testing. Each is refitted by :meth:`JelinskiMoranda.fit`; a
-        campaign it cannot fit (fewer than 2 failures, or no reliability
-        growth, so no estimate of ``N``) is left out and counted."""
+        one tested to a ``c = 1`` row, to the same end of testing, where
+        each of the ``N`` faults has been found, independently, at an
+        exponential time of rate ``phi``: the count found is Binomial(``N``,
+        ``1 - exp(-phi T)``) and its times are that many such times given
+        that they fall before ``T``, in order. Each is refitted by
+        :meth:`JelinskiMoranda.fit`. A simulated campaign with no
+        reliability growth has no estimate of ``N`` (it runs off): its
+        refit has no value of any quantity (:class:`_RunOff`), left out
+        of each bound and counted, and past half a bound is refused, as
+        the engine has any other run-off (#1684). One with fewer than 2
+        failures cannot be fitted, and is left out and counted."""
         from surpyval._bootstrap import Simulation
 
         N, phi, n, T = int(self.N), float(self.phi), int(self.n), self.T
-        timed = bool(T > self.x[-1])
-        rates = phi * np.arange(N, 0, -1, dtype=float)
+        timed = bool(getattr(self, "_ended", T > self.x[-1]))
+        rates = phi * (N - np.arange(n, dtype=float))
+        found = -np.expm1(-phi * T)
 
         def simulate(rng: np.random.Generator) -> tuple:
             if not timed:
-                return np.cumsum(rng.exponential(size=n) / rates[:n]), None
-            times = np.cumsum(rng.exponential(size=N) / rates)
-            times = times[times <= T]
-            return np.append(times, T), np.r_[np.zeros(times.size), 1]
+                return np.cumsum(rng.exponential(size=n) / rates), None
+            count = int(rng.binomial(N, found))
+            times = np.sort(-np.log1p(-found * rng.uniform(size=count)) / phi)
+            return np.append(times, T), np.r_[np.zeros(count), 1]
 
         def refit(data: tuple) -> Any:
-            return JelinskiMoranda.fit(data[0], c=data[1])
+            try:
+                return JelinskiMoranda.fit(data[0], c=data[1])
+            except _NoGrowth:
+                return _RunOff(
+                    int(np.sum(data[1] == 0)) if data[1] is not None else n
+                )
 
         return Simulation(simulate, refit)
 
@@ -1276,8 +1310,14 @@ class JelinskiMorandaModel(SerialisableMixin):
         random_state: Any = None,
     ) -> Any:
         """
-        Confidence bounds on the faults left, ``N - n``: the bounds on
-        ``N`` less the failures found (by either method). The likelihood
+        Confidence bounds on the faults left, ``N - n``: by the likelihood
+        ratio or the delta method, the bounds on ``N`` less the failures
+        found. By the parametric bootstrap, the percentile interval of
+        each refit's own ``N - n``: a campaign tested to an end of
+        testing finds a random number of failures, so this is not
+        ``param_cb("N")`` less ``n`` there, and that bound on ``N`` (of
+        refits to campaigns with fewer failures, some of them) can fall
+        below the ``n`` found. The likelihood
         ratio's upper bound is ``inf`` where the data do not bound the
         number of faults. See :meth:`param_cb` for the arguments.
 

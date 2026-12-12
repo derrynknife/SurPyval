@@ -565,3 +565,30 @@ def _warn_undetermined(
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
+
+
+def causes_refusal(data: Any) -> Any:
+    """Why a model of several causes has no parametric bootstrap of
+    ``data`` (its marked recurrent data), with what to use; ``None``
+    where it has. Each cause is simulated on its own over each item's
+    window, which repeats a window closed at a time; an item observed to
+    its last failure stopped at a failure of any cause, a design the
+    causes' separate simulations do not repeat."""
+    if data is None:
+        return None
+    item = np.asarray(data.i)
+    x = np.asarray(data.x, dtype=float).reshape(len(item), -1)[:, -1]
+    c = np.asarray(data.c)
+    ended = [
+        c[item == k][np.argmax(x[item == k])] == 1 for k in np.unique(item)
+    ]
+    if all(ended):
+        return None
+    return (
+        "it simulates each cause on its own over each item's window, and "
+        f"{len(ended) - sum(ended)} of the {len(ended)} items were observed "
+        "to their last failure (no c=1 row): such an item stopped at a "
+        "failure of any cause, which the causes' separate simulations do "
+        "not repeat. Give each item its end of observation (a c=1 row)",
+        "method='wald' or method='lr'",
+    )

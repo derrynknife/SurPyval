@@ -1341,3 +1341,20 @@ def test_parametric_bootstrap_total_and_cause_bounds():
     total = sum(float(model.models[k].cif(30.0, [1])) for k in "ab")
     assert lo <= total <= hi
     assert cause[0] <= float(model.models["a"].cif(30.0, [1])) <= cause[1]
+
+
+def test_parametric_bootstrap_refuses_items_observed_to_a_last_failure():
+    from surpyval.recurrent import HPP, CauseSpecificProportionalIntensity
+
+    x = [20, 45, 30, 8, 15, 31, 40, 12, 25, 38]
+    i = [1, 1, 2, 3, 3, 3, 3, 4, 4, 4]
+    e = ["a", "b", "a", "a", "a", "b", "a", "a", "a", "b"]
+    harsh = [0] * 3 + [1] * 7
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CauseSpecificProportionalIntensity.fit(
+            x, harsh, i=i, c=[0] * 10, e=e, baseline=HPP
+        )
+    with pytest.raises(ValueError, match="last failure") as err:
+        model.total_cif_cb(30.0, [1], method="parametric_bootstrap")
+    assert "method='wald'" in str(err.value)

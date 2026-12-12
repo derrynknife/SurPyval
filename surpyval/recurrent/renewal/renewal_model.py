@@ -2702,7 +2702,10 @@ class RenewalModel(
         simulated = self._parametric_bootstrap_refusal()
         refusals: dict[str, Any] = (
             {
-                "bootstrap": (ONE_SYSTEM[0], ONE_SYSTEM_FIX),
+                "bootstrap": (
+                    ONE_SYSTEM[0],
+                    ONE_SYSTEM_FIX if simulated is None else ONE_SYSTEM[1],
+                ),
                 "bca": ONE_SYSTEM_BCA,
             }
             if one

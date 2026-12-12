@@ -925,7 +925,9 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             ``'parametric_bootstrap'``: the percentile interval over refits
             to data simulated from the fit, each cause from its own
             intensity over the data's windows (Efron and Tibshirani 1993,
-            section 6.5); conditional on the model, so one system has it.
+            section 6.5); conditional on the model, so one system has it;
+            an item observed to its last failure (no ``c=1`` row) refuses
+            it.
 
         Returns
         -------
@@ -1083,6 +1085,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             ONE_SYSTEM,
             ONE_SYSTEM_BCA,
             ONE_SYSTEM_FIX,
+            causes_refusal,
             one_system,
         )
 
@@ -1095,8 +1098,11 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             (
                 why
                 for why in (
-                    self.models[k]._parametric_bootstrap_refusal()
-                    for k in causes
+                    causes_refusal(getattr(self, "data", None)),
+                    *(
+                        self.models[k]._parametric_bootstrap_refusal()
+                        for k in causes
+                    ),
                 )
                 if why is not None
             ),

@@ -489,8 +489,9 @@ methods of their own, with bounds by the likelihood ratio (the default;
 ``method="wald"`` gives the delta method's, which on ``N`` is much
 narrower, 27 to 68 here, as the likelihood is far from quadratic in
 ``N``). One test campaign is one series of failures, so there is no
-case bootstrap; ``method="parametric_bootstrap"`` simulates campaigns
-from the fit and refits them, conditional on the model:
+case bootstrap (``method="parametric_bootstrap"`` simulates campaigns
+from the fit and refits them, conditional on the model). The likelihood
+ratio's bounds:
 
 .. jupyter-execute::
 

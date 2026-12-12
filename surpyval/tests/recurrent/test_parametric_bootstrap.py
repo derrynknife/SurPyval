@@ -317,3 +317,20 @@ def test_several_causes_one_system_has_the_parametric_bootstrap():
     with pytest.raises(ValueError, match="one system") as e:
         model.total_cif_cb(50.0, method="bootstrap")
     assert "method='parametric_bootstrap'" in str(e.value)
+
+
+def test_several_causes_observed_to_a_last_failure_refuse_it():
+    # An item observed to its last failure stopped at a failure of any
+    # cause; each cause simulated on its own does not repeat that, so the
+    # parametric bootstrap is refused, saying why and what to use.
+    from surpyval.recurrent import CauseSpecificNHPP
+
+    model = _two_causes()
+    x = np.asarray(model.data.x, dtype=float)[:-1]
+    e = list(np.asarray(model.data.e, dtype=object)[:-1])
+    ended = CauseSpecificNHPP.fit(x, c=[0] * len(x), e=e, dist=HPP)
+    with pytest.raises(ValueError, match="last failure") as err:
+        ended.total_cif_cb(50.0, method="parametric_bootstrap")
+    assert "method='wald'" in str(err.value)
+    with pytest.raises(ValueError, match="last failure"):
+        ended.cif_cb(50.0, "a", method="parametric_bootstrap")

@@ -1546,6 +1546,7 @@ class CauseSpecificProportionalIntensity(
             ONE_SYSTEM,
             ONE_SYSTEM_BCA,
             ONE_SYSTEM_FIX,
+            causes_refusal,
         )
         from surpyval.recurrent.regression._bounds import (
             one_system,
@@ -1562,8 +1563,11 @@ class CauseSpecificProportionalIntensity(
             (
                 why
                 for why in (
-                    parametric_refusal(self.models[k])
-                    for k in self.event_types
+                    causes_refusal(getattr(self, "data", None)),
+                    *(
+                        parametric_refusal(self.models[k])
+                        for k in self.event_types
+                    ),
                 )
                 if why is not None
             ),
@@ -1943,7 +1947,9 @@ class CauseSpecificProportionalIntensity(
             system. ``'parametric_bootstrap'``: the percentile interval over
             refits to data simulated from the fit, each type from its own
             intensities over the data's windows (Efron and Tibshirani 1993,
-            section 6.5); conditional on the model, so one system has it.
+            section 6.5); conditional on the model, so one system has it;
+            an item observed to its last failure (no ``c=1`` row) refuses
+            it.
 
         Examples
         --------
@@ -2139,7 +2145,9 @@ class CauseSpecificProportionalIntensity(
             system. ``'parametric_bootstrap'``: the percentile interval over
             refits to data simulated from the fit, each type from its own
             intensities over the data's windows (Efron and Tibshirani 1993,
-            section 6.5); conditional on the model, so one system has it.
+            section 6.5); conditional on the model, so one system has it;
+            an item observed to its last failure (no ``c=1`` row) refuses
+            it.
 
         Examples
         --------

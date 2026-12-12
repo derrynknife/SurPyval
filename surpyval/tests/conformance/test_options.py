@@ -1038,10 +1038,12 @@ def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
     (:meth:`surpyval._bootstrap.Simulation.draw`) made to fail, and must
     not reach it.
 
-    Its limit: it sees simulation through the engine only. A bound that
-    draws from its own generator in a ``'bootstrap'`` path passes it; the
-    audit of #1730 (its pull requests) records the bounds checked by
-    hand for that."""
+    Its limits: it sees simulation through the engine only, so a bound
+    that draws from its own generator in a ``'bootstrap'`` path passes
+    it (the audit of #1730, in its pull requests, records the bounds
+    checked by hand for that); and a call that is refused, raises or
+    runs past the probe's time limit before any draw passes it too. It
+    probes each bound method once, at its first declared bound."""
     from surpyval._bootstrap import Simulation
 
     model = fitted(case)

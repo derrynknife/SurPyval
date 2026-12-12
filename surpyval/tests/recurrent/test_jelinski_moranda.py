@@ -769,3 +769,36 @@ def test_parametric_bootstrap_bounds_of_every_quantity_hold_the_estimate():
     assert rate[0] <= model.current_rate() <= rate[1]
     assert mtbf[0] <= model.mtbf() <= mtbf[1]
     assert isinstance(upper, float) and upper >= model.phi
+
+
+def test_parametric_bootstrap_counts_a_no_growth_refit_as_a_run_off():
+    # A simulated campaign with no growth has no estimate of N (it runs
+    # off): its refit has no value of any quantity, left out of each bound
+    # and counted, and past half the bound is refused (#1684 (b)).
+    from surpyval.recurrent.software.jelinski_moranda import _RunOff
+
+    rng = np.random.default_rng(0)
+    gaps = rng.exponential(size=30) / (0.01 * np.arange(60, 30, -1))
+    model = JelinskiMoranda.fit(gaps, gaps=True)
+    sim = model._simulation()
+    draws = np.random.default_rng(1)
+    refits = [sim.refit(sim.draw(draws)) for _ in range(60)]
+    ran_off = sum(isinstance(r, _RunOff) for r in refits)
+    assert 0 < ran_off < 30
+    with pytest.warns(UserWarning, match="undetermined"):
+        lo, hi = model.param_cb(
+            "N", method="parametric_bootstrap", n_boot=60, random_state=1
+        )
+    assert lo <= model.N <= hi
+    # Past half of the refits running off, the bound is refused.
+    flat = np.ones(21)
+    flat[-1] = 1.001
+    weak = JelinskiMoranda.fit(flat, gaps=True)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = weak.param_cb(
+            "N", method="parametric_bootstrap", n_boot=40, random_state=2
+        )
+    said = " ".join(str(w.message) for w in caught)
+    assert np.isnan(out).all()
+    assert "more than half" in said and "method='lr'" in said

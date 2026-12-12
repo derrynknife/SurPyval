@@ -168,9 +168,7 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     "LittlewoodVerrallModel": {"param_cb": ("parametric_bootstrap",)},
     # The case bootstrap over the systems (#1634), and the parametric
     # bootstrap (#1730).
-    "RenewalModel": {
-        "param_cb": ("bootstrap", "bca", "parametric_bootstrap")
-    },
+    "RenewalModel": {"param_cb": ("bootstrap", "bca", "parametric_bootstrap")},
     # The likelihood ratio and the case bootstrap over the systems
     # (#1634), each type's and the totals', and the parametric bootstrap
     # (#1730).
