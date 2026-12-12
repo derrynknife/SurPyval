@@ -539,8 +539,10 @@ v0.33 (unreleased)
   random_state=None)``: the percentile interval of a state occupation
   probability over refits to resamples of the units, on either clock.
   On the reset clock it is the only bound: ``method="wald"`` (the
-  default) and ``occupancy_se`` refuse there, naming it, as the sums
-  have no closed-form standard error. ``method="lr"`` refuses on both
+  default) and ``occupancy_se`` refuse there, naming it: no variance
+  estimator of the semi-Markov sums is offered (Spitoni, Verduijn and
+  Putter 2012 derive their limit and propose resampling for the bands).
+  ``method="lr"`` refuses on both
   clocks, saying why and what to use.
 - Every bound method the conformance suite sweeps takes ``method=``.
   Each of ``"wald"``, ``"lr"`` and ``"bootstrap"`` either works or is
@@ -711,10 +713,6 @@ v0.33 (unreleased)
 
 **Changed.**
 
-- ``MultiStateProportionalHazards(clock='reset')``: the refusal of the
-  Wald bound (``cb(method='wald')``, ``occupancy``'s standard error) says
-  that no plug-in variance of the semi-Markov estimator is established, a
-  documented gap, and names ``cb(method='bootstrap')`` (#1768).
 - ``ParametricCompetingRisks.cif`` calls a plain continuous cause's
   distribution formulas without the model's checks on every node of its
   quadrature, and the integral runs under one floating-point context: the
