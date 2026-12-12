@@ -758,3 +758,75 @@ def test_lr_bound_of_a_model_with_no_distribution_family():
     np.testing.assert_allclose(
         model.param_cb("alpha", method="lr"), [0.06, 2.57], atol=0.005
     )
+
+
+# A crossing the frailty integral cannot resolve is not kept (#1690). The
+# conformance fit's terminal_shape profile is level at about 5.1 out to a
+# shape of 15, with alpha growing with it (34.5 at 5, 71.6 at 10, 108 at
+# 15). Past alpha near 109 the integral wants more nodes than it takes
+# (65,540 for 4000) and jumps (D 5.23 to 894), so the profile is not
+# followed, and the walk read a crossing of 40.47 (1e-10) at 49.514 on
+# another branch, itself computed with too few nodes. The references are
+# an independent profile: scipy's trust-exact on autograd's exact gradient
+# and Hessian of the likelihood, by continuation from the estimate.
+
+# The engine's point at its crossing: terminal_shape 49.5137 and the other
+# parameters there
+_CROSSING = np.array(
+    [
+        5.1811,
+        1.3204,
+        8.0075,
+        49.513704676785444,
+        1.4683,
+        64.373,
+        -0.013533,
+        -12.930,
+    ]
+)
+
+
+@pytest.fixture(scope="module")
+def conformance_fit():
+    from surpyval.tests._helpers import fresh_conformance_fit
+
+    return fresh_conformance_fit("JointFrailty")
+
+
+def test_the_frailty_integral_reports_where_it_cannot_resolve(
+    conformance_fit,
+):
+    from surpyval.recurrent import joint_frailty as jf
+
+    lik = conformance_fit._neg_ll
+    hits = jf.guard_hits()
+    lik(np.asarray(conformance_fit._p(), dtype=float))
+    assert jf.guard_hits() == hits
+    lik(_CROSSING)
+    assert jf.guard_hits() > hits
+
+
+@pytest.mark.parametrize(
+    "shape, deviance", [(5.0, 5.019286), (10.0, 5.090562)]
+)
+def test_the_terminal_shape_profile_is_level(conformance_fit, shape, deviance):
+    region = conformance_fit._region()
+    nll = region._profile_neg_ll(3, shape)
+    got = 2.0 * (nll - region._lr_reference_nll())
+    assert got == pytest.approx(deviance, abs=1e-4)
+
+
+def test_a_crossing_the_integral_cannot_resolve_is_not_confirmed(
+    conformance_fit,
+):
+    # The engine read 49.514 here; dev's bound is infinite
+    from surpyval._likelihood_ratio.search import _LRPath
+
+    region = conformance_fit._region()
+    coords, _ = region._lr_coords()
+    free = [j for j in range(8) if j != 3]
+    w = coords[3].to_u(_CROSSING[3])
+    path = _LRPath()
+    path.add(w, np.array([coords[j].to_u(_CROSSING[j]) for j in free]))
+    outcome, d, low = region._lr_confirm_root(3, coords[3], path, w, 40.4655)
+    assert outcome == "guard" and np.isnan(d) and low is None
