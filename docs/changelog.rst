@@ -17242,13 +17242,16 @@ v0.19.0 (4 August 2026)
   Rescaling beats every one of them, and is faster than the tolerance it
   replaces:
 
-  ==============================================  ==========  ===  scale-equivariance of ``se`` (8 distributions)  relative    rescaled
+  ==============================================  ==========  ==========
+  scale-equivariance of ``se`` (8 distributions)  relative    rescaled
                                                   ``gtol``    problem
-  ==============================================  ==========  ===  worst deviation                                 1.6e-3      2.0e-5
+  ==============================================  ==========  ==========
+  worst deviation                                 1.6e-3      2.0e-5
   cases above 1e-5                                1 of 16     1 of 16
   Weibull n=1e5, 30% censored, scale 1            0.163s      0.153s
   Weibull n=1e5, 60% censored, scale 1e6          0.250s      0.119s
-  ==============================================  ==========  ===
+  ==============================================  ==========  ==========
+
   Rescaling the parameters alone reaches 2.8e-8 on the first row, better
   than the 2.0e-5 above, but is the version that leaves BFGS failing at
   large ``n``: those two censored fits take 0.370s and 0.590s under it.
