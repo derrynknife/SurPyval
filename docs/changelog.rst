@@ -706,6 +706,8 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``mpmath`` (>= 1.3) is a required dependency: the likelihood-ratio
+  bounds check a bound found far out at 50 digits (#1690).
 - ``ParametricCompetingRisks.cif`` calls a plain continuous cause's
   distribution formulas without the model's checks on every node of its
   quadrature, and the integral runs under one floating-point context: the
