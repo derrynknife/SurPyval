@@ -28,7 +28,7 @@ from scipy.linalg import expm
 from scipy.optimize import minimize
 from scipy.stats import chi2
 
-from surpyval import Exponential, ExponentialPH, Weibull
+from surpyval import Exponential, ExponentialPH
 from surpyval.multistate import (
     ParametricPanelMultiState,
     ParametricPanelMultiStateRegression,
@@ -237,10 +237,18 @@ def test_regression_lr_bound_is_the_closed_space_profile(visits):
         ) == pytest.approx(CRIT, abs=1e-4)
 
 
-def test_a_family_at_its_limit_only_refuses_lr(visits):
+@pytest.mark.parametrize("dist", ["Weibull", "Gompertz"])
+def test_a_family_with_a_shape_refuses_lr(visits, dist):
+    # A shape lets the hazard concentrate as it grows (a step from 0 to
+    # certain at some time, in the limit), and the likelihood-ratio set
+    # reaches toward that limit, which no member reaches and a search from
+    # the edge cannot find (#1760): the Gompertz's rate 0 is a finite edge,
+    # and it is refused all the same
+    import surpyval as sp
+
     model = _quiet(
         lambda: ParametricPanelMultiState.fit(
-            **visits, transitions=TM, dist=Weibull
+            **visits, transitions=TM, dist=getattr(sp, dist)
         )
     )
     assert model.maximum == "no finite maximum"
