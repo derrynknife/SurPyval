@@ -137,9 +137,10 @@ def _log_p_integral(
     # the linear rule above F_k(t) / 64 and is taken on v = log p below,
     # where each decade has its own share of the range.
     #
-    # Its top is F_k(t), brought down to the first probability at which g
-    # is exactly 0 where it is 0 at F_k(t) (the part cut off is exactly
-    # 0). Its bottom is 36 below log p_h, with g(p_h) >= G / 2, G = g(0+)
+    # Its top is F_k(t). (Moving it down to where g reaches 0 was tried
+    # and dropped: it puts another cause's short fall to 0 against the
+    # end of the range, past the rule's last node.) Its bottom is 36
+    # below log p_h, with g(p_h) >= G / 2, G = g(0+)
     # the supremum of g: the integral is then at least p_h G / 2, and the
     # part below, between e^v_lo g(e^v_lo) and e^v_lo G (g does not
     # increase), is taken as their mean, within e^v_lo G / 2
@@ -222,11 +223,11 @@ def _log_p_integral(
         v = raw(u) / scale
         return np.where(np.abs(v) < np.finfo(float).eps ** 2, 0.0, v)
 
-    # The top piece, [F_k / 64, F_k] (where F_k / 64 is above the bottom), has its own
-    # error target, at the same relative tolerance on its own value, so
-    # that the pieces below do not spend the budget it needs (the
-    # integrator refines the piece with the largest error estimate
-    # against one tolerance for the whole range).
+    # The top piece, [F_k / 64, F_k] (where F_k / 64 is above the
+    # bottom), has its own error target, at the same relative tolerance
+    # on its own value, so that the pieces below do not spend the budget
+    # it needs (the integrator refines the piece with the largest error
+    # estimate against one tolerance for the whole range).
     value = np.zeros_like(upper)
     for a, b in ((0, pieces - 1), (pieces - 1, pieces)):
         if b == a:
@@ -283,46 +284,6 @@ def _crossing(
         lo = np.where(at_mid | lo_under, lo, mid)
     out = top.copy()
     out[below] = np.exp(lo)
-    return out
-
-
-def _last_mass(
-    survivals: Callable[[npt.NDArray], npt.NDArray], upper: npt.NDArray
-) -> npt.NDArray:
-    """``upper``, where ``survivals`` (non-increasing in its argument) is
-    positive there; elsewhere a probability ``p`` in ``(0, upper]`` with
-    ``survivals(p) == 0`` and ``survivals(p (1 - 1e-12)) > 0`` (or ``p``
-    the smallest positive double), so that ``survivals`` is exactly 0 on
-    ``[p, upper]``. Bisection on ``log p``: about fifty evaluations, and
-    none where the integrand is positive at ``upper``."""
-    zero = survivals(upper) == 0
-    if not zero.any():
-        return upper
-
-    def dead(log_p: npt.NDArray) -> npt.NDArray:
-        # (every point evaluated, each at its own probability: the
-        # quantile can be a different function at each point, a
-        # regression's at its covariates)
-        p = upper.copy()
-        p[zero] = np.exp(log_p)
-        return survivals(p)[zero] == 0
-
-    hi = np.log(upper[zero])
-    lo = np.full(hi.shape, np.log(np.finfo(float).smallest_subnormal))
-    # An invariant: the integrand is 0 at exp(hi). Where it is 0 at the
-    # smallest positive probability too, that probability is the limit.
-    hi = np.where(dead(lo), lo, hi)
-    # To 1e-12 relative, about fifty halvings: the first probability
-    # with a zero integrand is then the end of the range, and a kink
-    # there (the end of a bounded support) costs the integrator no
-    # accuracy, where a cut within a factor of 2 left it inside.
-    while np.any(hi - lo > 1e-12):
-        mid = (hi + lo) / 2
-        at_mid = dead(mid)
-        hi = np.where(at_mid, mid, hi)
-        lo = np.where(at_mid, lo, mid)
-    out = upper.copy()
-    out[zero] = np.exp(hi)
     return out
 
 

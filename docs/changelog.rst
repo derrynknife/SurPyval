@@ -1072,16 +1072,16 @@ v0.33 (unreleased)
   collapses to 0, or falls in ``t``, for a cause whose mass lies far
   below ``F_k(t)`` on the probability scale: where the other causes have
   ended (with causes ``Weibull(100, 3)`` and ``Weibull(1, 3)``,
-  ``cif(100, k)`` was 0 while ``cif(5, k)`` was 1e-6), nearly ended (a
-  LogNormal or LogLogistic tail, a cure fraction) or change sharply there.
-  The integral over ``p`` keeps its linear rule above ``F_k(t) / 64``,
-  with its own error target there, and is taken on ``log p`` below; each
-  time in a vector call is held to its own relative accuracy. A vector
-  call with a discrete cause no longer raises ``OverflowError``. Checked
+  ``cif(100, k)`` was 0 while ``cif(5, k)`` was 1e-6) or nearly ended
+  (a LogNormal or LogLogistic tail, a cure fraction). The integral over
+  ``p`` keeps its linear rule above ``F_k(t) / 64``, with its own error
+  target there, and is taken on ``log p`` below; each time in a vector
+  call is held to its own relative accuracy. Checked
   against mpmath and closed forms to 1e-11 on the collapse cases, at one
-  time and as a vector, and non-decreasing in ``t``. Features within
-  about 1e-3 of ``F_k(t)`` and kinks of the integrand are a separate
-  issue (#FOLLOWUP) (#1766).
+  time and as a vector, and non-decreasing in ``t``. A kink or jump of
+  the integrand (a zero-inflation, a support's end, a discrete cause)
+  or a steep fall just below ``F_k(t)`` can still be missed, on some
+  models by more than before: see #1781 (#1766).
 
 - The refusals of bounds a model does not offer now give the reason and
   its source, and name an alternative that runs. ``AalenAdditive.cb``,
