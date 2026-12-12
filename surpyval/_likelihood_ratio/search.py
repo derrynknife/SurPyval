@@ -1599,9 +1599,15 @@ class _PsiBoundSearch:
                 for point in (self.seeds[2 * k + side] if self.seeds else [])
             ]
             deepest = walk[-2:]
-            if (
-                len(deepest) == 2
-                and abs(self.dev_u(deepest[1]) - self.dev_u(deepest[0]))
+            # A side whose walk stopped on reaching its limit (``_lr_walk``'s
+            # *Limit*) has reached it, whatever its points kept short of
+            # the limit (``_lr_keep_points``) still differ by
+            reached = self.model._lr_key(
+                self.free[k], self.crit, 1.0 if side else -1.0
+            ) in self.model.__dict__.get("_lr_on_limit", {})
+            if len(deepest) == 2 and (
+                reached
+                or abs(self.dev_u(deepest[1]) - self.dev_u(deepest[0]))
                 < _LR_NOISE
             ):
                 # The valley's profile has reached its limit (to the
