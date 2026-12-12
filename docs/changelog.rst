@@ -762,6 +762,12 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``mpmath`` (>= 1.3) is an optional dependency,
+  ``pip install surpyval[precision]``: the likelihood-ratio bounds check a
+  bound found far out at 50 digits with it. Without it such a bound is not
+  reported (the side is open, with a warning saying to install it or to use
+  ``method='wald'`` or ``'bootstrap'``); bounds nearer the estimate never
+  need it (#1690).
 - **``release_time_cb``'s simulation follows the bootstrap engine's
   rules.** Its percentile is the engine's ``(n + 1) p``-th refit (it was
   ``numpy.quantile``'s lower and higher); a window that ends at its last
@@ -1189,6 +1195,47 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A likelihood-ratio crossing is confirmed before it is kept: the profile
+  there is solved again from the points the walk carried. Where one gives
+  a lower branch, the walk goes on from it; where the likelihood reports
+  that it could not be computed there in double precision, the side is
+  open, with a warning saying so and what to use instead. A JointFrailty's
+  99.99999999% upper bound on ``terminal_shape`` read 49.51, a crossing
+  on a higher branch, where the profile is level at 5.1 and the frailty
+  integral wanted 65,540 nodes for its 4,000; it is open again, as on
+  v0.32, with the warning (#1690).
+- A likelihood-ratio bound the profile walk finds far out, a parameter at
+  it more than 1e8 times from its estimate, is checked at 50 digits
+  (mpmath), and kept only where the deviance there is the critical value.
+  An ExpoWeibull's 99.99999999% lower bound on ``beta`` was 0.0052, where
+  the doubles had lost the profile (``alpha`` stuck at 5e-324, the true
+  one e^-1107); it is 0, the Frechet law the family tends to being in the
+  region. A model with no likelihood at 50 digits does not report such a
+  bound: the side is open, with a warning naming ``method='wald'`` or
+  ``'bootstrap'``; nor, with the same warning saying to install it, does
+  any model where the optional ``mpmath`` is not installed (#1690).
+- A likelihood-ratio interval on a parameter is its profile's first
+  crossing on each side, and the profile walk no longer reads level steps
+  as the profile levelling off to the edge: a Kijima-II renewal's ``q``
+  at 0 has the 95% upper bound 0.1406, not ``inf``, whether ``q`` is 0
+  exactly (its first step from the edge is now one unit of its edge
+  scale) or a few doubles above it (#1687). Where a side runs to a limit
+  of the family, the walk stops on reaching it, and the side is the edge
+  where the limit's deviance is below the critical value; a crossing
+  before it is the bound. Declared: the NegativeBinomial's shifted
+  Poisson as ``r`` grows; the ExpoWeibull's Frechet law as ``mu`` grows;
+  an inverse Gaussian frailty's positive stable frailty of index 1/2 as
+  its variance grows (``FrailtyModel`` and the shared-frailty processes);
+  the Littlewood-Verrall model's exponential gaps on ``beta0``'s and
+  ``beta1``'s other sides too, whose 99.99999999% lower bound on
+  ``beta1`` is now ``-inf`` where it was ``nan``. The GeneralizedF's
+  limit is decided after the walk too. Sides that read noise far along
+  the valley to a limit as a crossing are the edge (#1690).
+- A likelihood-ratio side whose profile rises above the fitted maximum
+  (an offset model's, running to the first failure, where the likelihood
+  is unbounded) is the edge of the parameter's space, with a warning that
+  says so and names ``fixed={'gamma': value}``; it was ``nan``, or noise
+  read as a crossing (#1690).
 - The joint model's likelihood-ratio bounds place each item's nodes at
   every point of the search, not once at the estimate: the held nodes
   were accurate near the estimate only, and a spread's interval reaching
@@ -1603,6 +1650,22 @@ v0.33 (unreleased)
   the parameters. The first study (``N = 150``) stays out of the release
   run, run by hand, and is recorded as failed: ill to dead had 2 to 13
   observed moves a replicate and is not identified there.
+
+**Known issues.**
+
+- A likelihood-ratio bound on a profile with a second, lower branch that
+  the walk out from the estimate never visits can be the higher branch's
+  crossing: the check of a crossing re-solves the profile only from the
+  points the walk solved. Where a bound looks too near, check it with the
+  profile (plot the profile deviance over the parameter) or with a wider
+  or different start, or use ``method='bootstrap'``.
+- Four likelihood-ratio band ends of an ExpoWeibull fit lie far down the
+  valley to its Frechet limit, where double precision may have lost the
+  profile, and are not checked at 50 digits: the 99% lower bound on
+  ``hf``, and at ``alpha_ci=1e-10`` the lower bound on ``qf(0.95)`` and
+  the upper bounds on ``qf(0.2)``, one- and two-sided. The check of a
+  far root (#1690) covers a parameter's bounds, not a band's extreme;
+  use ``method='wald'`` or ``method='bootstrap'`` for these bands (#1791).
 
 v0.32 (6 December 2026)
 -----------------------

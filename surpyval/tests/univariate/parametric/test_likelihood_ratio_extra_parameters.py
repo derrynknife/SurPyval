@@ -389,7 +389,11 @@ def test_flat_gamma_offset_bounds_do_not_depend_on_rounding():
     # offset's lower side runs the same way, to the same limit: the
     # lower bound is minus infinity at every level, with no warning. The
     # searches lost the profile's narrow valley there, and returned a
-    # finite lower bound (-3.5e6 at 99%, -4.6e5 at 80%) (#1417).
+    # finite lower bound (-3.5e6 at 99%, -4.6e5 at 80%) (#1417). Its upper
+    # side runs to the first failure, where its profile rises above the
+    # fitted maximum (the likelihood unbounded there, Smith 1985): the
+    # edge, with the warning that says so, and no other (the maintainer's
+    # ruling on #1690, 11 Dec 2026).
     model = _small_gamma_offset()
     for alpha_ci in (0.01, 0.05, 0.2):
         with warnings.catch_warnings(record=True) as caught:
@@ -399,7 +403,10 @@ def test_flat_gamma_offset_bounds_do_not_depend_on_rounding():
         assert alpha[1] == np.inf
         assert gamma[0] == -np.inf
         assert gamma[1] == pytest.approx(7.411)
-        assert [str(w.message) for w in caught] == []
+        messages = [str(w.message) for w in caught]
+        assert len(messages) == 1
+        assert "upper bound on 'gamma'" in messages[0]
+        assert "rose above the fitted maximum" in messages[0]
 
 
 def _normal_limit_deviance(x, c, n):
@@ -439,7 +446,9 @@ def test_the_gamma_offset_profile_follows_its_valley_to_the_normal_limit():
 def test_a_gamma_offset_whose_normal_limit_is_excluded_has_a_finite_bound():
     # The other way round: data far from Normal (a strong right skew)
     # have a Normal limit far above the critical value, and the offset's
-    # lower bound is a finite crossing the profile deviance reaches.
+    # lower bound is a finite crossing the profile deviance reaches. (Its
+    # upper side, the first failure, where the profile rises above the
+    # fitted maximum, says so: #1690.)
     rng = np.random.default_rng(7)
     x = 3.0 + rng.gamma(1.5, 4.0, 60)
     c = np.zeros_like(x)
@@ -451,7 +460,11 @@ def test_a_gamma_offset_whose_normal_limit_is_excluded_has_a_finite_bound():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         lower, upper = model.param_cb("gamma", alpha_ci=0.05, method="lr")
-    assert [str(w.message) for w in caught] == []
+    messages = [str(w.message) for w in caught]
+    assert all(
+        "upper bound on 'gamma'" in m and "rose above the fitted maximum" in m
+        for m in messages
+    )
     assert -np.inf < lower < model.gamma < upper <= x.min()
     # The bound is where the profile deviance is the critical value
     searches = model._lr_extended()
@@ -736,6 +749,27 @@ def test_an_offset_lognormal_beaten_by_the_normal_has_its_bounds():
     assert mu[1] == np.inf
     assert sigma[0] == 0.0
     assert sigma[1] == pytest.approx(0.10696, abs=1e-4)
+    np.testing.assert_allclose(
+        band, normal.cb(18.0, on="sf", alpha_ci=0.1, method="lr"), atol=1e-4
+    )
+
+
+def test_a_band_takes_no_start_from_a_walk_on_its_limit():
+    # #1690: mu's upper and sigma's lower walks stop on reaching the
+    # Normal (``"limit"``), a limit fitted as a model, which the band
+    # takes as a candidate of its own (``_lr_widen``): their sides are not
+    # walked on along the valley (``_lr_walk_on``). Walked on, a search
+    # went on to an offset of -e^42, where the times lose their digits,
+    # and read sf(18) as 0.5 against the Normal's 0.7745.
+    x = _near_normal(1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.LogNormal.fit(x, offset=True)
+        normal = sp.Normal.fit(x)
+        band = model.cb(18.0, on="sf", alpha_ci=0.1, method="lr")
+    searches = model._lr_searches()._lr_extended()
+    on_limit = searches.__dict__.get("_lr_on_limit", {})
+    assert {(k[0], k[2]) for k in on_limit} == {(1, 1.0), (2, -1.0)}
     np.testing.assert_allclose(
         band, normal.cb(18.0, on="sf", alpha_ci=0.1, method="lr"), atol=1e-4
     )

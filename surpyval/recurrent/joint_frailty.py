@@ -125,6 +125,28 @@ _MCF_DROP = 40.0
 _MCF_BATCH = 32
 _EXP_CAP = 700.0
 
+#: How many times the frailty integral could not be resolved in double
+#: precision: its integrand's mode not found, its range not found within
+#: the doublings searched, or more nodes wanted than ``_MAX_NODES`` (a
+#: large ``alpha``, whose steps of ``0.3 / alpha`` the trapezoid rule
+#: needs). Where it binds, the integral computed is not the model's: a
+#: JointFrailty's ``terminal_shape`` profile, level at 5.1 out to 15 with
+#: ``alpha`` growing with it, cannot be followed past ``alpha`` near 109,
+#: where the integral wants 65,540 nodes and jumps (D 5.23 to 894). The
+#: likelihood-ratio searches read it (``guard_hits``,
+#: ``LikelihoodProblem.guard_count``), and do not keep a crossing whose
+#: check met it.
+_GUARD_HITS = [0]
+
+#: The most nodes the frailty integral's trapezoid rule takes.
+_MAX_NODES = 4000
+
+
+def guard_hits() -> int:
+    """How many times the frailty integral's guard against overflow has
+    bound so far (``_GUARD_HITS``)."""
+    return _GUARD_HITS[0]
+
 
 # ---------------------------------------------------------------------------
 # The frailty integral
@@ -319,7 +341,9 @@ def log_frailty_integral(
     if not (np.all(np.isfinite(m)) and np.all(np.isfinite(s) & (s > 0))):
         # Parameters so extreme (an optimiser's trial step) that the
         # integrand overflows: no value, which a search steps back from.
+        _GUARD_HITS[0] += 1
         return 0.0 * D + 0.0 * A + 0.0 * B + np.nan
+
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
         top = _h_values(m, Dr, Ar, Br, av, tv, family)
         ends = []
@@ -333,6 +357,9 @@ def log_frailty_integral(
                 if not np.any(short):
                     break
                 t = np.where(short, 2.0 * t, t)
+            else:
+                # (the range not found within the doublings searched)
+                _GUARD_HITS[0] += 1
             ends.append(t)
     left, right = ends
     # The trapezoid rule's error falls as exp(-2 pi d / step), with d the
@@ -344,8 +371,13 @@ def log_frailty_integral(
     h_max = np.minimum(0.3 / max(1.0, abs(av)), 0.25 * s)
     want = (left + right) * s / h_max
     if not np.all(np.isfinite(want)):
+        _GUARD_HITS[0] += 1
         return 0.0 * D + 0.0 * A + 0.0 * B + np.nan
-    n_nodes = int(np.clip(np.ceil(np.max(want, initial=1.0)), n_nodes, 4000))
+    if np.max(want, initial=1.0) > _MAX_NODES:
+        _GUARD_HITS[0] += 1
+    n_nodes = int(
+        np.clip(np.ceil(np.max(want, initial=1.0)), n_nodes, _MAX_NODES)
+    )
     grid = np.linspace(-1.0, 1.0, n_nodes)
     half = 0.5 * (left + right) * s
     centre = m + 0.5 * (right - left) * s
@@ -2196,6 +2228,9 @@ class JointFrailtyModel(
                 set((6 + aliased).tolist()),
                 cov,
             )
+            # (where the frailty integral could not be resolved, a crossing
+            # is not kept: ``_GUARD_HITS``)
+            region.guard_count = guard_hits
             self._lr_region = region
         return region
 

@@ -2420,6 +2420,21 @@ data (a model restored from ``from_dict`` raises). For an offset,
 limited-failure-population or zero-inflated model the region is over every
 fitted parameter, ``gamma``, ``lfp_p`` and ``f0`` among them (see below).
 
+A likelihood-ratio bound found far out, a parameter at it more than 1e8 times
+its estimate's scale (or below the smallest normal double), is checked at 50
+digits before it is reported, because there double precision may have lost the
+profile; it is kept only where the deviance at 50 digits is the critical
+value. The check needs mpmath, which is optional:
+
+.. code-block:: bash
+
+    $ pip install surpyval[precision]
+
+Without it, or for a model with no likelihood at 50 digits, such a bound is not
+reported: that side is open (the edge of the parameter's space), with a warning
+that names the point and says to install mpmath or to use ``method='wald'`` or
+``method='bootstrap'``. Bounds nearer the estimate never need it.
+
 Bounds on the *parameters* themselves come from ``param_cb``. By default it
 returns a Wald interval built from the parameter's standard error. For small or
 heavily censored samples the Wald interval - being symmetric on a transformed

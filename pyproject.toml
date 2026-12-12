@@ -34,6 +34,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# The likelihood-ratio searches' check of a far root at 50 digits (#1690),
+# imported only there (``_likelihood_ratio.precision``). Optional (the
+# maintainer, 12 Dec 2026): without it a far root is not kept, and the
+# side's warning says to install it.
+precision = [
+    "mpmath>=1.3",
+]
 tests = [
     "pytest>=9",
     "scikit-survival",
@@ -43,7 +50,8 @@ tests = [
     # Property-based tests (surpyval/tests/properties).
     "hypothesis>=6",
     # Arbitrary-precision references (the closed-form regression
-    # quantiles' tests).
+    # quantiles' tests), and the likelihood-ratio check of a far root at
+    # 50 digits (the ``precision`` extra), so that the tests run it.
     "mpmath>=1.3",
     # Polars and Arrow input to the DataFrame entry points
     # (surpyval/tests/utils/test_polars_arrow_input.py); not needed to use
@@ -181,8 +189,8 @@ module = [
     'sklearn.*',
     'sksurv.*',
     'joblib.*',
-    # Used only by the reference-value scripts, not installed with the
-    # development requirements.
+    # The optional ``precision`` extra (and the reference-value scripts);
+    # mpmath ships no type hints.
     'mpmath',
     'lifelines',
     # Test tooling the root conftest uses (one BLAS thread in each xdist
