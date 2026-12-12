@@ -131,6 +131,10 @@ def region(model: JointModel) -> Any:
 
     def neg_ll(theta: npt.NDArray) -> float:
         theta = np.asarray(theta, dtype=float)
+        if not model._valid_spread(theta):
+            # outside the valid spreads (a correlation matrix that is not
+            # positive semi-definite)
+            return np.inf
         lik, mask = model._model_at(theta)
         key = id(lik)
         with np.errstate(all="ignore"):

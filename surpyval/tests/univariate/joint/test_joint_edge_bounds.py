@@ -173,12 +173,58 @@ def test_the_region_is_the_fit_at_the_edge_and_continuous_off_it(
     # a step off the edge, small against the parameter's own scale
     # (sd_b's interval reaches about 2e-4): into its range
     theta = np.array(region.params, dtype=float)
-    theta[k] = theta[k] + (1e-9 if name == "sd_b" else 1e-9)
+    theta[k] = theta[k] + 1e-9
     off = region.neg_ll(theta)
     assert np.isfinite(off)
     assert abs(off - at) < 1e-6
     # every reported parameter is free but the aliased ones
     assert not region._user_fixed_idx()
+
+
+@pytest.mark.parametrize("spread", [1e-30, 1e-19, 1e-13])
+def test_a_spread_too_small_to_resolve_is_the_edge(spread, spread_at_zero):
+    # below 1e-9 of the mean (b is about 1/365) a spread is 0, by the
+    # fit's rule (JointModel._check_resolved): its nodes would sit within
+    # rounding of each other, and the integral be wrong (by about 100 in
+    # the log-likelihood at 1e-19)
+    model, _ = spread_at_zero
+    region = _bounds.region(model)
+    theta = np.array(region.params, dtype=float)
+    k = model.parameter_names.index("sd_b")
+    assert theta[k] == 0.0
+    at = region.neg_ll(theta)
+    theta[k] = spread
+    assert model._edges_at(theta)[0] == ("b",)
+    assert region.neg_ll(theta) == at
+
+
+def test_a_correlation_on_its_edge_needs_a_valid_spread():
+    # at corr_a_b = 1, b is a; a correlation matrix is then positive
+    # semi-definite only with corr_b_c = corr_a_c: any other point is
+    # outside the parameter space (the region is inf there)
+    from types import SimpleNamespace
+
+    from surpyval.univariate.joint.joint_model import JointModel
+
+    names = ["sd_a", "sd_b", "sd_c", "corr_a_b", "corr_a_c", "corr_b_c"]
+    fake = SimpleNamespace(
+        parameter_names=names,
+        varying=("a", "b", "c"),
+        random_effects_structure="full",
+    )
+
+    def valid(ab, ac, bc):
+        return JointModel._valid_spread(fake, np.array([1, 1, 1, ab, ac, bc]))
+
+    assert valid(1.0, 0.3, 0.3)
+    assert valid(-1.0, 0.3, -0.3)
+    assert not valid(1.0, 0.3, -0.9)
+    assert not valid(1.0, 0.3, 0.9)
+    assert not valid(-1.0, 0.3, 0.3)
+    assert valid(0.2, 0.3, 0.4)
+    # in diagonal blocks no correlation is read
+    fake.random_effects_structure = "diagonal"
+    assert valid(1.0, 0.3, -0.9)
 
 
 def test_laplace_integration_on_an_edge_has_its_region():

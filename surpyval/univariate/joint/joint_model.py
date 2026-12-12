@@ -1203,10 +1203,16 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         on those edges (#1746)."""
         names = list(self.parameter_names)
         varying = list(self.varying)
+        # a spread too small for the integration to resolve is 0, by the
+        # fit's rule (``_check_resolved``): below 1e-9 of the parameter's
+        # value its nodes sit within rounding of each other, and the
+        # integral is wrong (by 100 in log-likelihood at 1e-19)
         held = tuple(
             v
             for v in varying
-            if f"sd_{v}" in names and theta[names.index(f"sd_{v}")] == 0
+            if f"sd_{v}" in names
+            and theta[names.index(f"sd_{v}")]
+            <= 1e-9 * abs(theta[names.index(v)])
         )
         pair = None
         for k, name in enumerate(names):
@@ -1229,6 +1235,29 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                 np.asarray(at, dtype=float)[mask], model.layout, self._refs
             )
         return model, theta
+
+    def _valid_spread(self, theta: npt.NDArray) -> bool:
+        """Whether the reported parameters ``theta`` give a valid spread:
+        each block's correlation matrix positive semi-definite (at a
+        correlation of +-1, the multiple's other correlations are then
+        the sign times its twin's)."""
+        names = list(self.parameter_names)
+        varying = list(self.varying)
+        label = block_labels(self.random_effects_structure, varying)
+        for block in set(label):
+            members = [v for v, b in zip(varying, label) if b == block]
+            m = len(members)
+            if m < 2:
+                continue
+            R = np.eye(m)
+            for i in range(m):
+                for j in range(i + 1, m):
+                    name = f"corr_{members[i]}_{members[j]}"
+                    if name in names:
+                        R[i, j] = R[j, i] = theta[names.index(name)]
+            if np.linalg.eigvalsh(R)[0] < -1e-12:
+                return False
+        return True
 
     def _model_at(self, theta: npt.NDArray) -> tuple:
         """``(model, mask)``: the likelihood's model at the reported
