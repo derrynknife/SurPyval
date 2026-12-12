@@ -7449,11 +7449,20 @@ def _induced_bounds(case):
     case refuses them, naming ``induced_life``."""
     if "power" in case.name:
         return ()
-    # (the Wald bound is refused on these cases' fits, whose
-    # maximum-likelihood Sigma is singular, as documented: the cb_method
-    # sweep checks the refusal; tests/degradation/test_induced_cb.py checks
-    # the bound on an interior fit against the delta method by hand)
-    return (
+    # The Wald bound is swept where the fit's maximum-likelihood Sigma is
+    # inside its range (the linear path's); the spline case's is singular,
+    # and there it is refused, as documented, which the cb_method sweep
+    # checks. tests/degradation/test_induced_cb.py checks it against the
+    # delta method by hand.
+    wald = (
+        Bound(
+            "induced_cb",
+            point="induced_ff",
+            kwargs={"on": "ff", "method": "wald"},
+            label="induced_cb[wald]",
+        ),
+    )
+    return (wald if "linear" in case.name else ()) + (
         Bound(
             "induced_cb",
             point="induced_ff",
