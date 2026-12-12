@@ -620,6 +620,7 @@ class JelinskiMorandaModel(SerialisableMixin):
     T: float
     K: float
     x: np.ndarray
+    _ended: bool
 
     @property
     def parameter_names(self) -> list[str]:
