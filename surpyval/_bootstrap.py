@@ -387,7 +387,7 @@ def bootstrap_draws(
     for b in range(n_boot):
         # (a case resample is drawn outside the guard, so an error in
         # drawing it is raised)
-        resample = None if simulated else rs.draw(rng)
+        resample: Any = None if simulated else rs.draw(rng)
         try:
             with ignoring_warnings(), np.errstate(all="ignore"):
                 # (a simulated data set that cannot be made is left out and
