@@ -1154,6 +1154,15 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A likelihood-ratio crossing is confirmed before it is kept: the profile
+  there is solved again from the points the walk carried. Where one gives
+  a lower branch, the walk goes on from it; where the likelihood reports
+  that it could not be computed there in double precision, the side is
+  open, with a warning saying so and what to use instead. A JointFrailty's
+  99.99999999% upper bound on ``terminal_shape`` read 49.51, a crossing
+  on a higher branch, where the profile is level at 5.1 and the frailty
+  integral wanted 65,540 nodes for its 4,000; it is open again, as on
+  v0.32, with the warning (#1690).
 - A likelihood-ratio bound the profile walk finds far out, a parameter at
   it more than 1e8 times from its estimate, is checked at 50 digits
   (mpmath), and kept only where the deviance there is the critical value.
@@ -1603,6 +1612,12 @@ v0.33 (unreleased)
 
 **Known issues.**
 
+- A likelihood-ratio bound on a profile with a second, lower branch that
+  the walk out from the estimate never visits can be the higher branch's
+  crossing: the check of a crossing re-solves the profile only from the
+  points the walk solved. Where a bound looks too near, check it with the
+  profile (plot the profile deviance over the parameter) or with a wider
+  or different start, or use ``method='bootstrap'``.
 - Four likelihood-ratio band ends of an ExpoWeibull fit lie far down the
   valley to its Frechet limit, where double precision may have lost the
   profile, and are not checked at 50 digits: the 99% lower bound on

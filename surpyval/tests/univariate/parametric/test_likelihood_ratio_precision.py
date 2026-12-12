@@ -751,6 +751,22 @@ def test_a_branch_jump_is_found_wherever_and_at_whatever_level(
     assert got - shift == pytest.approx(np.sqrt(50 * crit), rel=1e-6)
 
 
+@pytest.mark.parametrize("var", [0.5, 1.0])
+def test_a_lower_branch_the_walk_never_carried_is_not_found(var):
+    # KNOWN LIMIT, pinned as it is (not a defect fixed here): the check
+    # finds only a branch the walk carried. With a first step this wide
+    # the walk never solves a point on the lower branch (D = a^2 / 50,
+    # first crossing sqrt(50 crit) = 13.859), so every carried point is on
+    # the higher one, and its crossing, sqrt(crit - 1) = 1.6857 by hand, is
+    # kept, as with any local method. The changelog's known limitations
+    # say how a user checks it (the profile plot, a wider start).
+    region = _hidden_branch(0.0, var)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = region._lr_param_side(0, CRIT_95, 1.0)
+    assert got == pytest.approx(np.sqrt(CRIT_95 - 1.0), rel=1e-6)
+
+
 def test_a_failed_start_where_the_guard_binds_is_not_confirmed():
     # The likelihood is not computed past b = 50 (nan, its guard bound):
     # a search from a point carried there finds no value, and the guard
