@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### The likelihood ratio of a multi-state fit with a hazard at 0 (11 Dec 2026, #1749)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where a transition's hazard runs to 0 (`flag_run_off`) and its family reaches 0 at a finite parameter (an Exponential's rate, also as a regression's baseline), the likelihood-ratio region of `ParametricPanelMultiState` and its regression starts with that rate at 0, the maximum over the closed space, and reads a rate of 0 as the model without the transition (`parametric_panel._AtZero` in the likelihood; the transition left out of the predictions, as a bootstrap refit at its limit is). The engine takes the parameter on its edge (#1703). Holding the rate at 0 was not taken: it is the slice of the set at 0, and the set also holds the rates above 0 within the quantile, which move the probabilities. | coordinator (11 Dec 2026), proposed by Bounds 5 | The likelihood-ratio set over the closed space (Cox and Hinkley 1974, section 9.3; Self and Liang 1987). Checked against its definition: at each end of `cb` and `length_of_stay_cb` (and the PH regression's `cb`) the deviance, maximised by the test's own SLSQP search over every rate on `[0, inf)`, is the chi-squared quantile to 1e-4, and above it past each end; the probabilities are the matrix exponential's, the lengths of stay its integral (Van Loan 1978). | done |
+| Any other model of a run-off transition: a family whose hazard reaches 0 only as a limit no member reaches (a Weibull's scale growing without bound), one whose 0 is at a finite parameter not built here (a Gompertz's), or an additive-hazards regression (its hazard at the rate 0 is `beta'Z`, not 0; found by the independent review). On a fit where such a transition runs to 0, `cb` and `length_of_stay_cb` refuse `method="lr"` through `check_bound_method`, saying why and pointing to `method="bootstrap"` (whose refits take such a hazard at its limit). The search on the cumulative-hazard scale that would reach it is #1760. | coordinator (11 Dec 2026) | An implementation gap, documented as a refusal. | gap (#1760) |
 ### The forward clock's cap on a step's hazard increment (11 Dec 2026, #1741)
 
 | Decision | By | Reason | Status |

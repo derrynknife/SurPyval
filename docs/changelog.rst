@@ -1060,6 +1060,14 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``ParametricPanelMultiState`` and its regression: ``cb`` and
+  ``length_of_stay_cb`` with ``method="lr"`` on a fit where a
+  transition's hazard runs to 0 (no finite maximum). For an Exponential
+  transition (as a regression's baseline too), the likelihood-ratio set is
+  searched over the closed space: the rate on ``[0, inf)``, its 0 the
+  model without the transition. Before, the bound raised or was nan. A
+  family whose hazard reaches 0 only as a limit (a Weibull's) refuses
+  ``"lr"``, saying why and to use ``"bootstrap"`` (#1749).
 - On the forward clock, a multi-state model's step matrices no longer hold
   a transition's cumulative hazard increment at 700. Holding it there
   changed the chances of the paths through that state, not only of
