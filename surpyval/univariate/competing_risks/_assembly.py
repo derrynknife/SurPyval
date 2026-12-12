@@ -121,7 +121,7 @@ def incidence_on_probability_scale(
         # is 1 there.
         return np.where(np.isfinite(val), val, 1.0)
 
-    def on_unit(u: npt.NDArray) -> npt.NDArray:
+    def on_unit(u: Any) -> npt.NDArray:
         """g at p = u F_k: the integrand on [0, 1], as the rule takes it."""
         return survivals(u * upper)
 
