@@ -121,8 +121,9 @@ NOT_SWEPT = {
     + _GROWTH_ANSWERS,
     "release_time_cb": "the cheapest release time for given costs (its "
     "arguments are costs, not the case's times); the delta method against "
-    "its closed form and the seeded bootstrap in "
-    "recurrent/test_release_time.py, and coverage in calibration/"
+    "its closed form and the seeded bootstraps (parametric, and over "
+    "the systems) in recurrent/test_release_time.py, and coverage in "
+    "calibration/"
     "test_coverage_growth_answers.py",
     "activation_energy": "the life model's parameter's param_cb (swept) "
     "scaled by Boltzmann's constant, refused for a life model that is not "
