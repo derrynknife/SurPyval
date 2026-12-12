@@ -95,7 +95,7 @@ def test_discrete_growth_bootstrap_coverage():
                 b[rep] = model.reliability_cb(
                     stage,
                     alpha_ci=1 - NOMINAL,
-                    method="bootstrap",
+                    method="parametric_bootstrap",
                     n_boot=n_boot,
                     random_state=rep,
                 )
