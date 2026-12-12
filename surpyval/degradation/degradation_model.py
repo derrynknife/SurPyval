@@ -1771,11 +1771,12 @@ class DegradationModel(SerialisableMixin):
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         check_induced(self)
+        given = method
         method = check_bound_method(
             self, "induced_cb", method, ("lr", "wald", "bootstrap")
         )
         return induced_cb(
-            self, x, on, alpha_ci, bound, method, n_boot, random_state
+            self, x, on, alpha_ci, bound, method, n_boot, random_state, given
         )
 
     def _induced_times(self, theta: npt.NDArray) -> npt.NDArray:

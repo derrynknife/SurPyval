@@ -275,9 +275,11 @@ def test_a_model_fitted_with_stress_is_refused():
     b = np.repeat(0.2 * Z + rng.normal(0.0, 0.03, 8), 10)
     y = 10.0 + b * x + rng.normal(0, 3.0, x.size)
     model = _fit((x, y, i), threshold=200.0, Z=np.repeat(Z, 10))
-    with pytest.raises(ValueError, match="without stress") as e:
+    with pytest.raises(ValueError, match="pools every stress") as e:
         model.induced_cb(1500.0)
-    assert "induced_life(Z=...)" in str(e.value)
+    # what it names works: the life model's bound at a stress
+    assert "cb(Z=...)" in str(e.value) and "links" in str(e.value)
+    assert np.isfinite(model.cb(1500.0, Z=[1.0])).all()
 
 
 def test_readings_with_no_noise_are_refused():
@@ -355,9 +357,12 @@ def test_the_wald_bound_is_the_delta_method_by_hand(linear, request):
 def test_the_wald_bound_is_refused_on_the_edge(common_intercept):
     model, _ = common_intercept
     with pytest.raises(ValueError, match="singular") as e:
-        model.induced_cb(1500.0, method="wald")
+        model.induced_cb(1500.0, method="Wald")
+    # (the method as it was given)
+    assert "induced_cb(method='Wald')" in str(e.value)
     assert "Self & Liang" in str(e.value)
     assert "Use method='lr'" in str(e.value)
+    assert np.isfinite(model.induced_cb(1500.0, method="lr")).all()
 
 
 # -- the bootstrap: the resamples refitted by hand -----------------------
@@ -416,3 +421,52 @@ def test_the_closed_form_is_the_simulation_where_no_path_comes_back(linear):
     closed = model.induced_ff(t)
     error = 4.0 * np.sqrt(closed * (1.0 - closed) / n) + 1.0 / n
     assert np.all(np.abs(simulated - closed) <= error)
+
+
+# -- edges of the data ---------------------------------------------------
+
+
+def test_units_with_no_spread_give_ends_of_0_and_1_without_warning():
+    # six units on one path: the ML Sigma is 0, F(t) a step at the
+    # crossing, and the region takes in Sigma with no spread at t, where
+    # F is 0 or 1 exactly (the search on arctan(z) reaches its end)
+    rng = np.random.default_rng(2)
+    x = np.tile(np.arange(100.0, 1100.0, 100.0), 6)
+    i = np.repeat(np.arange(6), 10)
+    model = _fit(
+        (x, 10.0 + 0.3 * x + rng.normal(0, 3.0, x.size), i),
+        threshold=THRESHOLD,
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ends = model.induced_cb([1200.0, 2000.0], on="ff")
+    # before the crossing: 0 exactly below, a finite (tiny) end above
+    assert ends[0, 0] == 0.0 and 0.0 < ends[0, 1] < 1e-100
+    # past it: 1 exactly on both sides
+    np.testing.assert_array_equal(ends[1], [1.0, 1.0])
+
+
+@pytest.fixture(scope="module")
+def two_readings():
+    """Forty units read twice each: no unit has more readings than path
+    parameters, so the per-unit fits leave no residual (the moments'
+    noise variance is 0), but the marginal likelihood has its maximum."""
+    rng = np.random.default_rng(3)
+    xs, ys, ids = [], [], []
+    for u in range(40):
+        t = np.sort(rng.uniform(100.0, 1000.0, 2))
+        a, b = rng.normal(10.0, 5.0), rng.normal(0.3, 0.05)
+        xs.append(t)
+        ys.append(a + b * t + rng.normal(0, 3.0, 2))
+        ids.append([u, u])
+    data = tuple(np.concatenate(v) for v in (xs, ys, ids))
+    return _fit(data, threshold=THRESHOLD), data
+
+
+def test_two_readings_a_unit_have_the_ml_fit(two_readings, request):
+    model, ref = _reference("two_readings", request)
+    assert model.measurement_var == 0.0
+    z = norm.ppf(float(model.induced_ff(1500.0)))
+    assert z == pytest.approx(ref.z(ref.free.x, 1500.0), abs=1e-5)
+    lo, hi = model.induced_cb(1500.0, on="ff")
+    assert lo < float(model.induced_ff(1500.0)) < hi

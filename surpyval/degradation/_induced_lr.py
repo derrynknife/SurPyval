@@ -66,13 +66,21 @@ _LOG_2PI = float(np.log(2.0 * np.pi))
 def check_induced(model: Any) -> None:
     """Refuse a model whose induced failure probability this module does
     not give, naming why and what to use instead."""
-    if model.is_accelerated or model.links is not None:
+    if model.links is not None or getattr(model, "_is_clock", False):
         raise ValueError(
             "induced_ff and induced_cb take a model fitted without stress: "
-            "with stress the path parameters' population depends on it "
-            "(through the links or the clock), which this closed form does "
-            "not carry. Use induced_life(Z=...) for the induced life at a "
+            "this model's path parameters depend on the stress (through "
+            "its links or its clock), which this closed form does not "
+            "carry. Use induced_life(Z=...) for the induced life at a "
             "stress, or cb(Z=...) for the bound on the life model."
+        )
+    if model.is_accelerated:
+        raise ValueError(
+            "induced_ff and induced_cb take a model fitted without stress: "
+            "this model's population of path parameters pools every "
+            "stress level, so it describes no one stress. Use cb(Z=...) "
+            "for the bound on the life model at a stress, or refit with "
+            "links (e.g. links={'b': 'log'}) and use induced_life(Z=...)."
         )
     if not model.path_model.linear_in_parameters:
         raise ValueError(
@@ -84,16 +92,6 @@ def check_induced(model: Any) -> None:
             f"section 13.5.3, compute it by simulation). Use induced_life() "
             f"for that simulation, or cb(method='bootstrap') for a bound on "
             f"the life model."
-        )
-    noise_floor = np.finfo(float).eps * float(
-        np.mean(np.asarray(model.y, dtype=float) ** 2)
-    )
-    if not float(model.measurement_var) > noise_floor:
-        raise ValueError(
-            "induced_ff and induced_cb need measurement noise, but the "
-            "fitted model's measurement_var is 0 (every unit's path fitted "
-            "its readings exactly, or no unit has more readings than path "
-            "parameters): the marginal likelihood has no maximum"
         )
 
 
@@ -140,10 +138,23 @@ class InducedFit:
         cov0 = np.asarray(start[0], dtype=float) * np.outer(
             self.scale, self.scale
         )
+        # (a start with no noise, the moments' where no unit has more
+        # readings than path parameters, starts from the residuals' own)
+        sigma2_0 = float(start[1]) / self.sd**2
         self.theta = self._fit(
-            x_list, resid, cov0 / self.sd**2, float(start[1]) / self.sd**2
+            x_list, resid, cov0 / self.sd**2, sigma2_0 if sigma2_0 > 0 else 1.0
         )
         self.neg_ll_hat = self.neg_ll(self.theta)
+        if not (
+            np.isfinite(self.neg_ll_hat)
+            and np.exp(2.0 * self.theta[-1]) > np.sqrt(np.finfo(float).eps)
+        ):
+            raise ValueError(
+                "induced_ff and induced_cb need measurement noise, but the "
+                "readings' maximum-likelihood noise variance is 0 (each "
+                "unit's readings lie on a path of the model): the "
+                "marginal likelihood has no maximum"
+            )
 
     @classmethod
     def of(
@@ -203,12 +214,12 @@ class InducedFit:
                 + np.einsum("j,ujk,k->u", m, self.xtx, m)
             )
             M = np.eye(root.shape[1]) + root.T @ self.xtx @ root / s2
+            lxr = xtr @ root
             try:
                 chol = np.linalg.cholesky(M)
+                sol = np.linalg.solve(M, lxr[..., None])[..., 0]
             except np.linalg.LinAlgError:
                 return np.inf
-            lxr = xtr @ root
-            sol = np.linalg.solve(M, lxr[..., None])[..., 0]
             quad = (rtr - np.sum(lxr * sol, axis=1) / s2) / s2
             logdet = self.n_i * np.log(s2) + 2.0 * np.log(
                 np.diagonal(chol, axis1=1, axis2=2)
@@ -232,7 +243,10 @@ class InducedFit:
             + np.einsum("j,ujk,k->u", m, xtx, m)
         )
         M = np.eye(self.p) + L.T @ xtx @ L / s2
-        W = L @ np.linalg.solve(M, np.broadcast_to(L.T, M.shape))
+        try:
+            W = L @ np.linalg.solve(M, np.broadcast_to(L.T, M.shape))
+        except np.linalg.LinAlgError:
+            return np.full(theta.shape, np.nan)
         Wxtr = np.einsum("ujk,uk->uj", W, xtr)
         vr = (xtr - np.einsum("ujk,uk->uj", xtx, Wxtr) / s2) / s2
         vx = (xtx - xtx @ W @ xtx / s2) / s2
@@ -381,9 +395,10 @@ def induced_cb(
     method: str,
     n_boot: int,
     random_state: Any,
+    given: Any = None,
 ) -> npt.NDArray:
-    """The ``method`` bound on ``F(t)`` (``on="ff"``) or ``1 - F(t)``
-    (``on="sf"``) at each ``x``."""
+    """The ``method`` bound (``given``, as the caller spelled it) on
+    ``F(t)`` (``on="ff"``) or ``1 - F(t)`` (``on="sf"``) at each ``x``."""
     fit = InducedFit.of(model)
     t = np.atleast_1d(np.asarray(x, dtype=float))
     xt = fit.design_at(t)
@@ -400,9 +415,10 @@ def induced_cb(
         if on in ("sf", "R") and bound != "two-sided":
             side = {"lower": "upper", "upper": "lower"}[bound]
         if finite.any():
-            z = (_wald if method == "wald" else _lr)(
-                fit, xt[finite], alpha_ci, side
-            )
+            if method == "wald":
+                z = _wald(fit, xt[finite], alpha_ci, side, given or method)
+            else:
+                z = _lr(fit, xt[finite], alpha_ci, side)
             out[finite] = _ff_of(on, z)
         if on in ("sf", "R") and bound == "two-sided":
             out = out[:, ::-1]
@@ -412,26 +428,38 @@ def induced_cb(
 def _lr(
     fit: InducedFit, xt: npt.NDArray, alpha_ci: float, side: str
 ) -> npt.NDArray:
-    """The likelihood-ratio ends of ``z`` at each row of ``xt``."""
+    """The likelihood-ratio ends of ``z`` at each row of ``xt``, searched
+    on ``arctan(z)``, whose range ``(-pi/2, pi/2)`` the search can reach:
+    ``z`` runs to infinity (``F`` to 0 or 1) where the region takes in a
+    ``Sigma`` with no spread at ``t``, and on ``z`` itself the search
+    would walk without end."""
     region = fit.region()
     rows = []
     for row in xt:
 
         def psi(theta: npt.NDArray, row: npt.NDArray = row) -> float:
-            return float(fit.z(theta, row[None, :])[0])
+            return float(np.arctan(fit.z(theta, row[None, :])[0]))
 
-        rows.append(profile_bounds(region, psi, alpha_ci, side))
-    return np.array(rows)
+        rows.append(
+            profile_bounds(
+                region, psi, alpha_ci, side, ends=(-np.pi / 2, np.pi / 2)
+            )
+        )
+    return np.tan(np.array(rows))
 
 
 def _wald(
-    fit: InducedFit, xt: npt.NDArray, alpha_ci: float, side: str
+    fit: InducedFit,
+    xt: npt.NDArray,
+    alpha_ci: float,
+    side: str,
+    given: Any = "wald",
 ) -> npt.NDArray:
     """The Wald ends of ``z`` at each row of ``xt``: ``z`` plus or minus
     the normal quantile times its delta-method standard error."""
     if fit.on_boundary():
         raise ValueError(
-            "induced_cb(method='wald') needs a between-unit covariance "
+            f"induced_cb(method={given!r}) needs a between-unit covariance "
             "inside its range, but the maximum-likelihood Sigma is singular "
             "(a variance of 0 or a correlation of +-1), on its edge, where "
             "the estimate is not asymptotically normal (Self & Liang "
