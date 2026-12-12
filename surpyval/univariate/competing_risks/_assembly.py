@@ -55,12 +55,13 @@ def incidence_on_probability_scale(
         \qquad g(p) = \prod_{j \neq k} S_j\left(F_k^{-1}(p)\right),
 
     the integral of :math:`h_k S` over time after the substitution
-    :math:`p = F_k(t)`, taken on :math:`v = \log p` so that every decade
-    of :math:`p` has its own share of the range, split at the
-    probabilities where :math:`g` can have a kink or a jump, by one
-    adaptive quadrature over every point, each to a relative accuracy of
-    about :math:`10^{-11}`. The integrand :math:`g` is in :math:`[0, 1]`
-    and does not increase in :math:`p`.
+    :math:`p = F_k(t)`: linear in :math:`p` above :math:`F_k / 64` and on
+    :math:`v = \log p` below (so that every decade of :math:`p` there has
+    its own share of the range), in pieces graded geometrically toward
+    :math:`F_k` and toward the probabilities where :math:`g` can have a
+    kink or a jump, by one adaptive quadrature over every point, each to
+    a relative accuracy of about :math:`10^{-11}`. The integrand
+    :math:`g` is in :math:`[0, 1]` and does not increase in :math:`p`.
 
     Parameters
     ----------

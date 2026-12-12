@@ -1066,17 +1066,16 @@ v0.33 (unreleased)
   ended (with causes ``Weibull(100, 3)`` and ``Weibull(1, 3)``,
   ``cif(100, k)`` was 0 while ``cif(5, k)`` was 1e-6), nearly ended (a
   LogNormal or LogLogistic tail, a cure fraction) or change sharply there.
-  The integral over ``p`` is now taken on ``log p``, split where the
-  integrand can kink (the ends of each cause's support, a zero-inflated
-  cause's ``f0``), where it crosses fixed fractions of its largest value,
-  and at the top six octaves of ``p``, with each time held to its own
-  relative accuracy in a vector call. This also fixes errors of up to
-  5e-7 relative near a zero-inflated cause's ``f0`` and 5e-9 near a
-  bounded support's start. Checked against mpmath (and a closed form) to
-  1e-11 on seventeen cases, at one time and as a vector, and
-  non-decreasing in ``t``. Elsewhere values move by about 1e-14 relative;
-  the likelihood-ratio bound of a cause's incidence takes about a third
-  longer than with the faster integrand of #1695 (#1766).
+  The integral over ``p`` keeps its linear rule above ``F_k(t) / 64`` and
+  is taken on ``log p`` below. Its pieces are graded geometrically toward
+  ``F_k(t)`` and toward the points where the integrand has a kink (the
+  ends of each cause's support, a zero-inflated cause's ``f0``), and each
+  time in a vector call is held to its own relative accuracy. This also
+  fixes errors of up to 5e-7 relative near a zero-inflated cause's
+  ``f0``, and up to 4e-5 where another cause's support starts. Checked
+  against mpmath and closed forms to 1e-11 on twenty cases, at one time
+  and as a vector, and non-decreasing in ``t`` to that accuracy. Values
+  that were right before move by about 1e-14 relative (#1766).
 
 - A bootstrap bound of a fit with an estimated offset warns, once, that
   the case bootstrap is inconsistent at a threshold (Bickel and Freedman,

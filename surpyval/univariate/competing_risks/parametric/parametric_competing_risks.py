@@ -824,9 +824,9 @@ class ParametricCompetingRisks(
             \\mathrm{CIF}_k(t) = \\int_0^{F_k(t)}
             \\prod_{j \\neq k} S_j\\left(F_k^{-1}(p)\\right) dp,
 
-        (the substitution :math:`p = F_k(u)`), on :math:`\\log p`, split
-        where the integrand can kink (the ends of each cause's support) and
-        where it crosses fixed fractions of its largest value, by
+        (the substitution :math:`p = F_k(u)`), linear in :math:`p` near
+        :math:`F_k(t)` and on :math:`\\log p` far below it, graded toward
+        :math:`F_k(t)` and toward the ends of each cause's support, by
         adaptive quadrature to a relative accuracy of about
         :math:`10^{-11}` at each time. The integrand is bounded by 1 and
         monotone, so the result is accurate for every requested time

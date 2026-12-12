@@ -451,9 +451,9 @@ class ParametricCompetingRisksRegression(
             \\prod_{j \\neq k} S_j\\left(F_k^{-1}(p \\mid Z) \\mid Z
             \\right) dp,
 
-        on :math:`\\log p`, split where the integrand can kink (the ends of
-        each cause's support) and where it crosses fixed fractions of its
-        largest value, by adaptive quadrature to a relative accuracy of
+        linear in :math:`p` near :math:`F_k` and on :math:`\\log p` far below
+        it, graded toward :math:`F_k` and toward the ends of each cause's
+        support, by adaptive quadrature to a relative accuracy of
         about :math:`10^{-11}` at each (time, row) pair, all at once. The
         integrand is bounded by 1 and monotone, so the result is as
         accurate where the other causes have ended far below the cause's
