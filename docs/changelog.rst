@@ -5,6 +5,17 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``DegradationModel.induced_ff`` and ``induced_cb``: the failure
+  probability induced by a path linear in its parameters, in closed form
+  at the maximum-likelihood fit of the readings' linear mixed model
+  (Meeker & Escobar 1998, section 13.5.1), and its bounds: the
+  likelihood-ratio bound (the default), the Wald bound (the delta method
+  on the standardised value) and the percentile bootstrap over the
+  units, both refused where the fit's between-unit covariance is
+  singular. A
+  path not linear in its parameters and a model fitted with stress are
+  refused, naming ``induced_life``; ``cb(method='lr')``'s refusal names
+  ``induced_cb`` (#1729).
 - **The parametric bootstrap of the recurrence models.** The NHPP
   families (``HPP``, ``CrowAMSAA``, ``Duane``, ``CoxLewis``, the software
   reliability growth models and the rest of ``ParametricRecurrenceModel``)

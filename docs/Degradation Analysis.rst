@@ -452,6 +452,40 @@ the other through the path model and a Gaussian population. Close agreement is
 reassuring; a large gap warns that the path model, the Gaussian population
 assumption, or the covariance estimate is off.
 
+For a path linear in its parameters, :math:`g(t; \theta) = x(t)^\top\theta`
+(the linear, logarithmic, Lloyd-Lipow, quadratic and spline paths), the
+degradation at :math:`t` is normal, and the textbook definition
+:math:`F(t) = P(g(t; \theta) \text{ past } D)` has a closed form (Meeker &
+Escobar 1998, section 13.5.1),
+
+.. math::
+
+    F(t) = \Phi\left(s\,\frac{x(t)^\top\mu - D}
+    {\sqrt{x(t)^\top\Sigma\, x(t)}}\right),
+
+with :math:`s = +1` where failure is at or above the threshold and
+:math:`-1` where at or below. For a path monotone in time it is the
+probability of having crossed by :math:`t`; it differs from the simulation
+above only by the paths that start past the threshold and come back.
+``model.induced_ff(t)`` gives it at the **maximum-likelihood** fit of the
+linear mixed model of the readings, refitted whatever the
+``population_method``: REML likelihoods are not comparable across the fixed
+effects, on which :math:`F` depends. ``model.induced_cb(t)`` is its
+likelihood-ratio bound: the extremes of :math:`F(t)` over the parameters
+:math:`(\mu, \Sigma, \sigma^2)` whose deviance is within the chi-squared
+critical value (Meeker & Escobar 1998, section 8.3.2), a singular
+:math:`\Sigma` included; ``method='wald'`` is the delta method on the
+standardised value inside :math:`\Phi`, and ``method='bootstrap'`` the
+percentile interval over the units resampled and refitted; both are
+refused where the fit's :math:`\Sigma` is singular, on the edge of its
+range, where neither holds its level (Self & Liang 1987; Andrews 2000). A path not linear in its parameters, and a model fitted with
+stress, are refused (use ``induced_life``). ``induced_life`` and
+``induced_ff`` give different numbers for two reasons: the estimator
+(the model's moment or REML estimates, against the maximum-likelihood
+fit) and the estimand (first passage by simulation, against being past
+the threshold at :math:`t`); where no path comes back from the failed
+side the estimands are the same.
+
 Uncertainty: two-stage confidence bounds
 ----------------------------------------
 

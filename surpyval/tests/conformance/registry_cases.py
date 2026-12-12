@@ -7158,7 +7158,7 @@ def _bounds(case):
                 query=(unit,),
                 rtol=1e-2,
             ),
-        )
+        ) + _induced_bounds(case)
     if cls == "JointModel":
         # The likelihood-ratio and bootstrap bounds (#1637) are declared
         # in registry_bound_methods: each searches or refits per call.
@@ -7442,6 +7442,51 @@ _DISCRETE_TIME_BOUNDS = tuple(
 )
 _OWN_BOUNDS["DiscreteTimeRegression"] = _DISCRETE_TIME_BOUNDS
 _OWN_BOUNDS["DiscreteTimeRegression[logit,constant]"] = _DISCRETE_TIME_BOUNDS
+
+
+def _induced_bounds(case):
+    """The bounds on the failure probability induced by a path linear in
+    its parameters (#1729): on its F(t), ``induced_ff``; the power path's
+    case refuses them, naming ``induced_life``."""
+    if "power" in case.name:
+        return ()
+    lr = Bound(
+        "induced_cb",
+        point="induced_ff",
+        kwargs={"on": "ff", "method": "lr"},
+        wald=False,
+        slow=True,
+        label="induced_cb[lr]",
+    )
+    if "linear" not in case.name:
+        # The spline case's maximum-likelihood Sigma is singular: there
+        # the Wald and bootstrap bounds are refused, as documented, which
+        # the cb_method sweep checks.
+        return (lr,)
+    # The linear case's Sigma is inside its range: every kind is swept
+    # (tests/degradation/test_induced_cb.py checks each by hand).
+    return (
+        Bound(
+            "induced_cb",
+            point="induced_ff",
+            kwargs={"on": "ff", "method": "wald"},
+            label="induced_cb[wald]",
+        ),
+        lr,
+        Bound(
+            "induced_cb",
+            point="induced_ff",
+            kwargs={
+                "on": "ff",
+                "method": "bootstrap",
+                "n_boot": 10,
+                "random_state": 1,
+            },
+            wald=False,
+            slow=True,
+            label="induced_cb[bootstrap]",
+        ),
+    )
 
 
 def _with_options(case):

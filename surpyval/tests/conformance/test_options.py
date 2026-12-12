@@ -594,6 +594,10 @@ def _undeclared(case, model):
             # refused by a vine, which has no joint sf or CDF, saying to
             # estimate them from draws
             continue
+        if name == "induced_cb" and _refuses_induced(model):
+            # refused for a path not linear in its parameters (no closed
+            # form), naming induced_life
+            continue
         if name == "band" and _refuses_band(model):
             # refused for a Turnbull estimate of interval- or left-censored
             # rows (no Brownian-bridge limit there, #1682), naming cb
@@ -613,6 +617,20 @@ def _undeclared(case, model):
         if any(p in params for p in _LEVEL_NAMES + ("bound",)):
             missing.append(name)
     return missing
+
+
+def _refuses_induced(model):
+    """Whether ``induced_cb`` refuses as documented for a path not linear
+    in its parameters: a ValueError naming the reason and
+    ``induced_life``."""
+    path = getattr(model, "path_model", None)
+    if getattr(path, "linear_in_parameters", True):
+        return False
+    try:
+        model.induced_cb(1.0)
+    except ValueError as error:
+        return "linear in its" in str(error) and "induced_life()" in str(error)
+    return False
 
 
 def _refuses_band(model):
