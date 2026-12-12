@@ -825,16 +825,17 @@ class ParametricCompetingRisks(
             \\prod_{j \\neq k} S_j\\left(F_k^{-1}(p)\\right) dp,
 
         (the substitution :math:`p = F_k(u)`), by adaptive quadrature to a
-        relative accuracy of about :math:`10^{-11}`, its lowest subinterval
-        on :math:`\\log p` so that mass decades of :math:`p` below
-        :math:`F_k(t)` (where the other causes have ended) is not missed.
-        The integrand is bounded by 1 and monotone, so the result is
-        accurate also where a cause's density is infinite (a Weibull shape
-        below 1) or very heavy-tailed. A kink or jump of the integrand (a
-        zero-inflation, the end of a support, a discrete cause) or a steep
-        fall just below :math:`F_k(t)` can be missed between the rule's
-        nodes, and a vector call can then differ from single calls
-        (#1781). The causes' CIFs sum to the
+        relative accuracy of about :math:`10^{-11}`. The range is split
+        where the integrand jumps or kinks at a known time (a cause's
+        ``f0``, an offset ``gamma``, the end of a bounded support), and
+        the subintervals at each piece's ends are taken on the log of the
+        distance from the end, so that mass decades of :math:`p` from an
+        end (where the other causes have ended) or a steep fall just
+        inside one is not missed. The integrand is bounded by 1 and
+        monotone, so the result is accurate also where a cause's density
+        is infinite (a Weibull shape below 1) or very heavy-tailed. A
+        discrete cause's jumps, at every count, are not split at and can
+        be missed between the rule's nodes (#1781). The causes' CIFs sum to the
         all-cause ``ff`` to that accuracy. Each cause's model needs a
         quantile function ``qf``.
 
@@ -881,6 +882,7 @@ class ParametricCompetingRisks(
                 _formula(model, "qf"),
                 [_formula(m, "sf") for m in others],
                 [1.0 - _ff_limit(m) for m in others],
+                _known_points(model, others),
             )
         if np.ndim(x) == 0:
             return float(out[0])
@@ -2581,3 +2583,22 @@ def _rebuild_cause(k: Any, model: Any, values: npt.NDArray, gamma: Any) -> Any:
             "with_params, so it cannot be rebuilt from parameters"
         )
     return rebuild(values)
+
+
+def _known_points(model: Any, others: list[Any]) -> npt.NDArray:
+    """F_k at the times where the integrand of the incidence can jump or
+    kink: the cause's own support start (its quantile is flat below a
+    mass there, an ``f0``), each other cause's finite support ends (an
+    offset ``gamma``, a bounded support's end), and 0 where another cause
+    has a mass ``f0`` there (its survival jumps)."""
+    times = [getattr(model, "support", (-np.inf, np.inf))[0]]
+    for m in others:
+        times.extend(getattr(m, "support", (-np.inf, np.inf)))
+        if getattr(m, "f0", 0):
+            times.append(0.0)
+    finite = np.array([float(t) for t in times if np.isfinite(t)])
+    if finite.size == 0:
+        return np.empty(0)
+    with np.errstate(all="ignore"), ignoring_warnings():
+        p = np.asarray(model.ff(finite), dtype=float).ravel()
+    return np.unique(p[np.isfinite(p) & (p > 0) & (p < 1)])

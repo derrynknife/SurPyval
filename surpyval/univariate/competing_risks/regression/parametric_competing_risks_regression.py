@@ -452,14 +452,13 @@ class ParametricCompetingRisksRegression(
             \\right) dp,
 
         by adaptive quadrature to a relative accuracy of about
-        :math:`10^{-11}`, every (time, row) pair at once, its lowest
-        subinterval on :math:`\\log p` so that mass decades of :math:`p`
-        below :math:`F_k` (where the other causes have ended) is not
-        missed. The integrand is bounded by 1 and monotone, so the result
-        is as accurate for a cause whose density is infinite at 0 (a
-        Weibull shape below 1) or heavy-tailed as for any other. A kink,
-        a jump or a steep fall just below :math:`F_k` can be missed
-        between the rule's nodes (#1781).
+        :math:`10^{-11}`, every (time, row) pair at once, the subintervals
+        at the ends of the range on the log of the distance from the end,
+        so that mass decades of :math:`p` from an end (where the other
+        causes have ended) or a steep fall just inside one is not missed.
+        The integrand is bounded by 1 and monotone, so the result is as
+        accurate for a cause whose density is infinite at 0 (a Weibull
+        shape below 1) or heavy-tailed as for any other.
 
         Parameters
         ----------
