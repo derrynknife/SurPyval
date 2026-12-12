@@ -1768,9 +1768,8 @@ class LikelihoodRatioSearches:
         guard binds is passed over: it was solved at another value of the
         parameter, and says nothing of the profile here."""
         nll_hat = self._lr_reference_nll()
-        d_hat = self._lr_reference_deviance()
         value = coord.from_u(w)
-        coords, limits = self._lr_coords()
+        coords, _ = self._lr_coords()
         held = self._user_fixed_idx()
         free = [j for j in range(len(coords)) if j != idx and j not in held]
         if not path.w:
@@ -1838,8 +1837,8 @@ class LikelihoodRatioSearches:
             d = 2.0 * (nll - nll_hat)
             if not (np.isfinite(d) and d < crit - _LR_RESOLVED):
                 continue
-            # Not a branch: a point below the fit's own deviance by more
-            # than half the noise, the searches' wall (the walk's own test,
+            # Not a branch: a point below the fit's deviance by more than
+            # half the noise, the searches' wall (the walk's own test,
             # ``_lr_walk``: an offset at the first failure, where the
             # likelihood is unbounded, refused at -_LR_NOISE). That is the
             # wall's, which a crossing before it comes first of: a Gamma
@@ -1847,7 +1846,7 @@ class LikelihoodRatioSearches:
             # corner at gamma = x(1), D = -1e-6, as a lower branch, and
             # ran to the edge. A branch at the fit's level or just above it
             # is one (a second maximum, the profile 0 there)
-            if d - d_hat < -0.5 * _LR_NOISE:
+            if d < -0.5 * _LR_NOISE:
                 continue
             return "branch", float(d), (scratch.u[-1], scratch.f[-1])
         return "kept", float("nan"), None

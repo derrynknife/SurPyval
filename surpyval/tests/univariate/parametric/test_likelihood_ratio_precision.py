@@ -1059,3 +1059,19 @@ def test_a_lower_solve_above_the_fits_level_is_a_branch():
         0, coord, path, coord.to_u(a), CRIT_95
     )
     assert outcome == "branch" and d == pytest.approx(0.5, abs=1e-6)
+
+
+def test_a_branch_below_the_fits_deviance_short_of_a_supremum_is_one():
+    # A fit short of its family's supremum (its own deviance 0.5 from it):
+    # a lower solve at D = 0.25 (by hand), between the supremum and the
+    # fit, is a branch; only below the supremum's level by more than half
+    # the noise is the searches' wall
+    region = _two_wells(lambda a, b: 0.125 + (b - 10.0) ** 2 / 2)
+    region._lr_reference_deviance = lambda: 0.5
+    coord = region._lr_coords()[0][0]
+    a = np.sqrt(CRIT_95 / 2)
+    path = _carried(coord, [(0.5, -5.0), (1.0, 10.0), (a, -5.0)])
+    outcome, d, _ = region._lr_confirm_root(
+        0, coord, path, coord.to_u(a), CRIT_95
+    )
+    assert outcome == "branch" and d == pytest.approx(0.25, abs=1e-6)
