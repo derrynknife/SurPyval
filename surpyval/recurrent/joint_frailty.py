@@ -126,6 +126,19 @@ _MCF_DROP = 40.0
 _MCF_BATCH = 32
 _EXP_CAP = 700.0
 
+#: The most nodes the frailty integral's uniform (trapezoid) rule takes;
+#: past it the adaptive rule (``_adaptive_panels``) is used (#1800)
+_MAX_NODES = 4000
+
+#: The adaptive rule's tolerance: each panel's estimated error within
+#: this share of the unit's integral (its share of the range, at least
+#: 1e-3), so the integral's relative error is within it, or round-off
+_QUAD_TOL = 1e-13
+
+#: The most panels (of 15 nodes) the adaptive rule takes for a unit; one
+#: not resolved within them is said (``FrailtyIntegralWarning``)
+_MAX_PANELS = 400
+
 #: The most safeguarded Newton steps the frailty integrand's mode takes
 #: (``_mode``); a mode not found within them is ``nan``.
 _MODE_STEPS = 500
@@ -143,39 +156,62 @@ _NOT_FOUND: list[Any] = [None]
 
 
 def _not_found(
-    count: int, first: tuple[float, float, float], alpha: float, theta: float
+    count: int,
+    first: tuple[float, float, float],
+    alpha: float,
+    theta: float,
+    resolved: bool = True,
 ) -> None:
     """Record (in a public call) or warn of ``count`` units whose mode was
-    not found, ``first`` the first one's ``(D, A, B)``."""
+    not found (or, ``resolved`` False, whose integral the adaptive rule did
+    not resolve within ``_MAX_PANELS`` panels), ``first`` the first one's
+    ``(D, A, B)``."""
     seen = _NOT_FOUND[0]
+    entry = (count, first, alpha, theta, resolved)
     if seen is not None:
-        seen.append((count, first, alpha, theta))
+        seen.append(entry)
         return
-    _warn_not_found([(count, first, alpha, theta)])
+    _warn_not_found([entry])
 
 
 def _warn_not_found(seen: list[Any]) -> None:
-    count, (D, A, B), alpha, theta = seen[0]
-    alphas = [s[2] for s in seen]
-    many = (
-        f" (in {len(seen)} evaluations, {sum(s[0] for s in seen)} unit "
-        f"integrals in all, at alpha from {min(alphas):.6g} to "
-        f"{max(alphas):.6g})"
-        if len(seen) > 1
-        else ""
-    )
-    warnings.warn(
-        "The joint frailty model's frailty integral could not find its "
-        f"integrand's mode for {count} unit(s) (the first: D = {D:.6g}, "
-        f"A = {A:.6g}, B = {B:.6g}) at alpha = {alpha:.6g}, theta = "
-        f"{theta:.6g}, within {_MODE_STEPS} steps{many}; the likelihood "
-        "there is nan, not a value. A fit or bound that reaches these "
-        "parameters is not computed there: refit from another start "
-        "(init=...), or use method='wald' or method='bootstrap' for its "
-        "bounds.",
-        FrailtyIntegralWarning,
-        stacklevel=caller_stacklevel(),
-    )
+    for kind in (True, False):
+        mine = [e for e in seen if e[4] is kind]
+        if not mine:
+            continue
+        count, (D, A, B), alpha, theta, _ = mine[0]
+        alphas = [e[2] for e in mine]
+        many = (
+            f" (in {len(mine)} evaluations, {sum(e[0] for e in mine)} unit "
+            f"integrals in all, at alpha from {min(alphas):.6g} to "
+            f"{max(alphas):.6g})"
+            if len(mine) > 1
+            else ""
+        )
+        where = (
+            f"the first: D = {D:.6g}, A = {A:.6g}, B = {B:.6g}) at alpha = "
+            f"{alpha:.6g}, theta = {theta:.6g}"
+        )
+        text = (
+            "The joint frailty model's frailty integral could not find its "
+            f"integrand's mode for {count} unit(s) ({where}, within "
+            f"{_MODE_STEPS} steps{many}; the likelihood there is nan, not a "
+            "value. A fit or bound that reaches these parameters is not "
+            "computed there"
+            if kind
+            else "The joint frailty model's frailty integral could not be "
+            f"resolved to a relative error of {_QUAD_TOL:g} for {count} "
+            f"unit(s) ({where}, within {_MAX_PANELS} panels of 15 nodes"
+            f"{many}; the likelihood there is computed, but may be off by "
+            "more. A fit or bound that reaches these parameters may not be "
+            "accurate there"
+        )
+        warnings.warn(
+            text + ": refit from another start (init=...), or use "
+            "method='wald' or method='bootstrap' for its bounds.",
+            FrailtyIntegralWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
 
 def _summarising_not_found(method: Any) -> Any:
@@ -198,6 +234,58 @@ def _summarising_not_found(method: Any) -> Any:
                 _warn_not_found(seen)
 
     return wrapped
+
+
+# Gauss-Kronrod 7-15 on [-1, 1] (QUADPACK's qk15): the Kronrod nodes
+# and weights, and the Gauss weights on its every other node
+_GK_X = np.array(
+    [
+        -0.991455371120812639206854697526329,
+        -0.949107912342758524526189684047851,
+        -0.864864423359769072789712788640926,
+        -0.741531185599394439863864773280788,
+        -0.586087235467691130294144845693013,
+        -0.405845151377397166906606412076961,
+        -0.207784955007898467600689403773245,
+        0.0,
+        0.207784955007898467600689403773245,
+        0.405845151377397166906606412076961,
+        0.586087235467691130294144845693013,
+        0.741531185599394439863864773280788,
+        0.864864423359769072789712788640926,
+        0.949107912342758524526189684047851,
+        0.991455371120812639206854697526329,
+    ]
+)
+_GK_WK = np.array(
+    [
+        0.022935322010529224963732008058970,
+        0.063092092629978553290700663189204,
+        0.104790010322250183839876322541518,
+        0.140653259715525918745189590510238,
+        0.169004726639267902826583426598550,
+        0.190350578064785409913256402421014,
+        0.204432940075298892414161999234649,
+        0.209482141084727828012999174891714,
+        0.204432940075298892414161999234649,
+        0.190350578064785409913256402421014,
+        0.169004726639267902826583426598550,
+        0.140653259715525918745189590510238,
+        0.104790010322250183839876322541518,
+        0.063092092629978553290700663189204,
+        0.022935322010529224963732008058970,
+    ]
+)
+_GK_WG = np.zeros(15)
+_GK_WG[[1, 3, 5, 7, 9, 11, 13]] = [
+    0.129484966168869693270611432679082,
+    0.279705391489276667901467771423780,
+    0.381830050505118944950369775488975,
+    0.417959183673469387755102040816327,
+    0.381830050505118944950369775488975,
+    0.279705391489276667901467771423780,
+    0.129484966168869693270611432679082,
+]
 
 
 # ---------------------------------------------------------------------------
@@ -523,14 +611,49 @@ def log_frailty_integral(
     want = (left + right) * s / h_max
     if not np.all(np.isfinite(want)):
         return 0.0 * D + 0.0 * A + 0.0 * B + np.nan
-    n_nodes = int(np.clip(np.ceil(np.max(want, initial=1.0)), n_nodes, 4000))
-    grid = np.linspace(-1.0, 1.0, n_nodes)
-    half = 0.5 * (left + right) * s
-    centre = m + 0.5 * (right - left) * s
-    nodes = centre[:, None] + half[:, None] * grid
-    step = half * (grid[1] - grid[0])
-    nodes = nodes.reshape(shape + (n_nodes,))
-    log_step = np.log(step).reshape(shape)
+    if np.max(want, initial=1.0) > _MAX_NODES:
+        # More nodes than the uniform rule takes: the adaptive rule, its
+        # nodes only where its error estimate wants them (#1800)
+        with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+            scale = 1.0 + np.abs(top) + np.abs(Dr * m)
+            scale = scale + np.abs(_log_density(m, tv, family))
+
+            def h_of(w: npt.NDArray, unit: npt.NDArray) -> npt.NDArray:
+                return _h_values(
+                    w,
+                    Dr[unit][:, None],
+                    Ar[unit][:, None],
+                    Br[unit][:, None],
+                    av,
+                    tv,
+                    family,
+                )
+
+            flat, log_w, unresolved = _adaptive_panels(
+                h_of, top, m - left * s, m + right * s, scale, 2.0 * s
+            )
+        if np.any(unresolved):
+            rows = np.flatnonzero(unresolved)
+            _not_found(
+                int(rows.size),
+                (float(Dr[rows[0]]), float(Ar[rows[0]]), float(Br[rows[0]])),
+                float(av),
+                float(tv),
+                resolved=False,
+            )
+        nodes = flat.reshape(shape + (flat.shape[-1],))
+        log_step = log_w.reshape(shape + (flat.shape[-1],))
+    else:
+        n_nodes = int(
+            np.clip(np.ceil(np.max(want, initial=1.0)), n_nodes, _MAX_NODES)
+        )
+        grid = np.linspace(-1.0, 1.0, n_nodes)
+        half = 0.5 * (left + right) * s
+        centre = m + 0.5 * (right - left) * s
+        nodes = centre[:, None] + half[:, None] * grid
+        step = half * (grid[1] - grid[0])
+        nodes = nodes.reshape(shape + (n_nodes,))
+        log_step = np.log(step).reshape(shape + (1,))
     Dx = anp.expand_dims(D + 0.0 * Dv, -1)
     Ax = anp.expand_dims(A + 0.0 * Av, -1)
     Bx = anp.expand_dims(B + 0.0 * Bv, -1)
@@ -539,10 +662,87 @@ def log_frailty_integral(
         e_aw = anp.exp(anp.clip(alpha * nodes, -_EXP_CAP, _EXP_CAP))
         h = Dx * nodes - Ax * e_w - Bx * e_aw
         h = h + _log_density(nodes, theta, family)
-        value = log_step + logsumexp(h, axis=-1)
+        value = logsumexp(h + log_step, axis=-1)
     if np.any(unfound):
         value = value + np.where(unfound.reshape(shape), np.nan, 0.0)
     return value
+
+
+def _adaptive_panels(
+    h_of: Any,
+    top: npt.NDArray,
+    lo: npt.NDArray,
+    hi: npt.NDArray,
+    noise_scale: npt.NDArray,
+    width: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+    """Nodes and log-weights of a Gauss-Kronrod (7-15) rule on panels of
+    ``[lo, hi]`` per unit, each split in two until its error is within
+    ``_QUAD_TOL`` of the unit's integral (its share by width, at least
+    1e-3 of it) or round-off, for the units whose integrand the uniform
+    rule would need more than ``_MAX_NODES`` nodes for (#1800): a terminal
+    term ``e^(alpha w)`` steep over a range much wider than ``1 / alpha``,
+    or a long gamma tail. ``h_of(w, unit)`` is the log-integrand at nodes
+    ``w`` of units ``unit``; ``noise_scale`` the size of its terms, whose
+    round-off is noise no rule removes; ``width`` the first panels'
+    width (twice the peak's scale). Returns the nodes and log-weights
+    (padded per unit with weight 0) and where the error was not met
+    within ``_MAX_PANELS`` panels."""
+    n = lo.size
+    first = np.clip(np.ceil((hi - lo) / width), 2, 32)
+    first = np.where(np.isfinite(first), first, 2).astype(int)
+    unit = np.repeat(np.arange(n), first)
+    j = np.arange(unit.size) - np.repeat(np.cumsum(first) - first, first)
+    step = ((hi - lo) / first)[unit]
+    a = lo[unit] + j * step
+    b = a + step
+    count = first.copy()
+    unresolved = np.zeros(n, dtype=bool)
+    eps = np.finfo(float).eps
+    kept_u, kept_a, kept_b = [], [], []
+    while unit.size:
+        mid, half = 0.5 * (a + b), 0.5 * (b - a)
+        f = np.exp(
+            h_of(mid[:, None] + half[:, None] * _GK_X, unit)
+            - top[unit][:, None]
+        )
+        K = half * (f @ _GK_WK)
+        raw = np.abs(K - half * (f @ _GK_WG))
+        # QUADPACK's estimate: |K - G| scaled down where the panel is
+        # smooth, and not below the round-off of the terms of h
+        asc = half * (np.abs(f - (K / (2.0 * half))[:, None]) @ _GK_WK)
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            err = np.where(
+                asc > 0, asc * np.minimum(1.0, (200.0 * raw / asc) ** 1.5), raw
+            )
+        noise = 50.0 * eps * half * (np.abs(f) @ _GK_WK) * noise_scale[unit]
+        total = np.bincount(unit, K, minlength=n)
+        share = np.maximum((b - a) / (hi - lo)[unit], 1e-3)
+        ok = ~(err > np.maximum(_QUAD_TOL * total[unit] * share, noise))
+        full = count[unit] >= _MAX_PANELS
+        unresolved[unit[~ok & full]] = True
+        keep = ok | full
+        kept_u.append(unit[keep])
+        kept_a.append(a[keep])
+        kept_b.append(b[keep])
+        split = ~keep
+        unit, a, b, mid = unit[split], a[split], b[split], mid[split]
+        count += np.bincount(unit, minlength=n)
+        unit = np.concatenate([unit, unit])
+        a, b = np.concatenate([a, mid]), np.concatenate([mid, b])
+    U = np.concatenate(kept_u)
+    order = np.argsort(U, kind="stable")
+    U = U[order]
+    A_, B_ = np.concatenate(kept_a)[order], np.concatenate(kept_b)[order]
+    per = np.bincount(U, minlength=n)
+    slot = np.arange(U.size) - np.repeat(np.cumsum(per) - per, per)
+    mid, half = 0.5 * (A_ + B_), 0.5 * (B_ - A_)
+    nodes = np.zeros((n, per.max(), _GK_X.size))
+    log_w = np.full(nodes.shape, -np.inf)
+    nodes[U, slot] = mid[:, None] + half[:, None] * _GK_X
+    with np.errstate(divide="ignore"):
+        log_w[U, slot] = np.log(half[:, None] * _GK_WK)
+    return nodes.reshape(n, -1), log_w.reshape(n, -1), unresolved
 
 
 def _h_values(
