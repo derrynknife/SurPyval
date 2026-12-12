@@ -15,6 +15,11 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-11
 
+### A sensitivity fit refuses the case bootstrap (11 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `sensitivity_fit`'s model refuses `method='bootstrap'` and `'bca'` on `param_cb`, `quantile_cb`, `cb` and the rest, and `bootstrap()`: the reason (a sensitivity test chooses each stress from the earlier responses, so a resample of its units is not a run of the test) and the alternative (`method='lr'` or `method='wald'`). It is a model attribute (`_bootstrap_refusal`), kept by `rescale_time` and as `"bootstrap_refusal"` in `to_dict` (a reader that predates the key offers the bootstrap). The same thresholds fitted directly (`Normal.fit(xl=, xr=)`, stresses fixed in advance) keep it. The test that expected the refusal (failing since the case bootstrap took censored data, #1630) passes again unchanged. | proposed (asked by the coordinator to decide, 11 Dec 2026) | The case bootstrap resamples independent units (Efron 1981; Davison & Hinkley 1997 §3.5). In an up-and-down or Neyer test the stress of each unit is a function of the earlier responses, so the units are not exchangeable draws and the resample does not follow the design. The likelihood of such a sequential design is the product of the units' response probabilities at the stresses tested (the design rule depends only on past data), so the Wald and likelihood-ratio bounds can be computed from it; their level is asymptotic, and small-sample coverage after such designs can be poor for extreme quantiles (not studied here). For an up-and-down chain, resampling pairs may still be first-order consistent, so the refusal is that the design does not justify the case bootstrap, a conservative choice; `sensitivity_fit` cannot tell a sequential design from levels fixed in advance, and the docstring names the direct fit for the latter. A parametric bootstrap that re-simulates the design's rule from the fit is the principled alternative and is not built (a gap). | done |
 ### Why a bootstrap's refits were left out (11 Dec 2026, #1750)
 
 | Decision | By | Reason | Status |

@@ -67,6 +67,7 @@ def option_error(
         and isinstance(value, str)
         and value.lower() == "bca"
         and "method='bca'" not in (note or "")
+        and "has no BCa bound" not in (note or "")
     ):
         # The BCa interval, refused where it is not offered: saying where
         # it is, and what to use here (principles 2 and 22).
