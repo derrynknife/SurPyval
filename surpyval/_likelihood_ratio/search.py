@@ -48,6 +48,11 @@ _LR_JOIN_TRIES = 64
 # How far inside the region a band's bound settled from a point inside
 # may end (in deviance) before its side is said to be unsettled.
 _LR_SHORT = 1e-3
+# How far outside the region, in deviance, a point is "just outside" it:
+# where a search that stops short is continued (``solve``), and where
+# ``back_onto_boundary`` falls back to the nearest point within the
+# support (``_project_into_support``)
+_LR_JUST_OUTSIDE = 0.05
 # The most a parameter's deviance changes as its distance from a bound of
 # its space is halved, the others held, for its estimate to be on that
 # edge (``LikelihoodRatioSearches._lr_edges``).
@@ -967,7 +972,7 @@ class _PsiBoundSearch:
         for x0 in starts:
             z0 = (self.model._lr_start(x0, self.box) - origin) / scale
             # Continued from where SLSQP stops short of converging just
-            # outside the region (within 0.05 of deviance), for as long
+            # outside the region (``_LR_JUST_OUTSIDE``), for as long
             # as the likelihood rises there: whether a point is in the
             # region turns on it (#601).
             for _ in range(_LR_CONTINUE):
@@ -997,7 +1002,7 @@ class _PsiBoundSearch:
                     break
                 best, best_u = nll, u
                 excess = 2.0 * (nll - self.nll_hat) - self.crit
-                if res.status == 0 or not 0.0 <= excess < 0.05:
+                if res.status == 0 or not 0.0 <= excess < _LR_JUST_OUTSIDE:
                     break
                 z0 = np.asarray(res.x)
             if below is not None and 2.0 * (best - self.nll_hat) < below:
@@ -1556,11 +1561,18 @@ class _PsiBoundSearch:
     def _project_into_support(
         self, outside: npt.NDArray, level: float
     ) -> npt.NDArray | None:
-        """The point of {deviance <= level} nearest ``outside`` (in the
-        coordinates scaled by the Wald standard errors) that is in the
-        likelihood's support, where the model has one (an additive
-        hazards model's, #828), by SLSQP; ``None`` without a support, or
-        where it finds no such point.
+        """The point of {deviance <= level} nearest ``outside``, a point
+        just outside it (``_LR_JUST_OUTSIDE``), in the coordinates scaled
+        by the Wald standard errors, that is in the likelihood's support,
+        where the model has one (an additive hazards model's, #828; a
+        Littlewood-Verrall model's), by SLSQP; ``None`` without a support,
+        for a point further out, or where it finds no such point.
+
+        (Not for a point further out: a continued search's end far
+        outside, 12 to 1e280 of deviance on a WeibullAH's window survival,
+        is taken back along the line from where it came, as before. Taken
+        to its nearest point of the region, the search went on from there,
+        ten to thirty times slower, and ended unsettled.)
 
         At a corner of the region and the support, the Newton steps of
         ``back_onto_boundary`` leave the support, where the deviance is
@@ -1568,7 +1580,9 @@ class _PsiBoundSearch:
         point 0.0012 of deviance outside the region at its extreme that
         way, and was taken from the line back to the estimate, 8.148 for
         7.672 (#1780)."""
-        if self.support is None:
+        if self.support is None or not (
+            self.dev_u(outside) - level <= _LR_JUST_OUTSIDE
+        ):
             return None
         x0 = np.asarray(outside, dtype=float)
         scale = np.ones(len(x0)) if self.scale is None else self.scale

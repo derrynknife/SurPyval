@@ -13,6 +13,16 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-12
+
+### A likelihood-ratio bound at a corner of the region and the support (12 Dec 2026, #1780)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where `back_onto_boundary`'s Newton steps fail from a point just outside the region (within `_LR_JUST_OUTSIDE`, 0.05 of deviance) and the likelihood has a support, the point is taken to the nearest point of {deviance <= level} within the support (`_project_into_support`, SLSQP, aimed `_LR_NOISE` inside). A point further out keeps the line back to where it came from. | parent and coordinator (12 Dec 2026, #1780: "search harder") | A WeibullAH's 1e-10 two-sided lower bound on `qf(0.95)` has its extreme where the region meets the additive model's support. The search from the estimate ended 0.0012 of deviance outside, and the Newton step back left the support, where the deviance is infinite. The line back to the estimate crossed the boundary far inside, and the bound was 8.148 (1 BLAS thread) or 8.694 (4 threads). It is now 7.67167821 or 7.67167147. The extreme is 7.671670728, by a profile apart from the package's searches (closed-form `alpha`, Nelder-Mead over the rest, support held). Without the gate the fallback ran from points up to 1e280 outside on a WeibullAH's window survival, ten to thirty times slower, and ended unsettled (the independent review). | done |
+| "The same value at any BLAS thread count" is met to the search's resolution, `_lr_hair` (1e-6 of the log of the bound), not to the bit. | parent (12 Dec 2026) | At the corner two support constraints are nearly active together, with nearly parallel gradients. SLSQP calls the constraints incompatible there, and its last 1e-6 depends on the arithmetic. `trust-constr` steps outside the support and fails. A solver for the corner (the active constraint as an equality, the KKT system solved) was not built: it adds code for 1e-6. | done |
+| An additive hazards model's likelihood is unbounded as the baseline concentrates its hazard at the last observation (when that is a failure), for every parametric baseline but the exponential. The v0.33 release documents it (the regression guide, the changelog's known limitations). The fit's warning and the bounds along the path (the wall rule) wait. | parent (12 Dec 2026, #1790) | Found checking #1780's effect on the other additive hazards bounds. The deviance along the path is +3.68 at a WeibullAH's `beta` of 3e3, -7.94 at 1e6 and -35.6 at 1e12. Sending the function bounds along it to the edge needs detection the region searches do not have. | gap (#1790) |
+
 ## 2026-12-11
 
 ### A far likelihood-ratio root checked at 50 digits (11-12 Dec 2026, #1690; one PR with step 1, the maintainer, 12 Dec 2026)

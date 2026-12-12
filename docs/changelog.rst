@@ -1101,6 +1101,16 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A likelihood-ratio bound on an additive hazards model whose extreme is
+  where the likelihood region meets the edge of the likelihood's support
+  (the hazard non-negative at the observed points) reaches it. A
+  WeibullAH's ``alpha_ci=1e-10`` two-sided lower bound on ``qf(0.95)`` was
+  8.148, 8.289 or 8.694 with the BLAS thread count and the calls before it,
+  with a warning that it may fall short; it is 7.67167 (the extreme is
+  7.6716707), with no warning. The step back onto the boundary from just
+  outside the region left the support there; it now takes the nearest
+  point within it. The bound is the same to the search's resolution (1e-6
+  of its log) at any thread count, not to the bit (#1780).
 - A likelihood-ratio bound the profile walk finds far out, a parameter at
   it more than 1e8 times from its estimate, is checked at 50 digits
   (mpmath), and kept only where the deviance there is the critical value.
@@ -1475,6 +1485,13 @@ v0.33 (unreleased)
 
 **Known limitations.**
 
+- An additive hazards model's likelihood is unbounded where its baseline
+  can concentrate its hazard at the last observation (every parametric
+  baseline but the exponential), so a fit is a local maximum. A
+  likelihood-ratio bound on the hazard or survival near or beyond the last
+  observation can depend on where its search stops: a WeibullAH's lower
+  bound on the survival from 20 to 22, beyond the last observation at
+  16.98, is 2.2e-75 at 95%, where the region reaches 0 (#1790).
 - The coverage study of the one-sided equal precision band
   (``test_coverage_nonparametric.py::test_one_sided_band_coverage[nair]``)
   is not in the release run: each of its 500 samples finds its own

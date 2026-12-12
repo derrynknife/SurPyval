@@ -1865,6 +1865,18 @@ positive-hazard point. Treat that warning as a verdict on the model, not the
 optimiser, and prefer a proportional-hazards model when effects are strongly
 protective.
 
+The fitted model is a local maximum of a likelihood that has no global
+one. A baseline that can concentrate its hazard (a Weibull's shape growing,
+or a LogNormal's, Normal's, Gumbel's or Logistic's scale shrinking, or a
+Gamma's shape growing) can put a spike of hazard at the last observation
+when that observation is a failure, while the covariate term carries every
+earlier one. Along that path the likelihood rises without limit (#1790).
+The estimates, their standard errors and the likelihood-ratio bounds are
+those of the local maximum. A likelihood-ratio bound on a function that the
+path moves, such as the hazard or survival near or beyond the last
+observation, can depend on where its search stops. ``ExponentialAH`` has no
+such path.
+
 
 Non-Parametric — Aalen's Additive Hazards
 -----------------------------------------
