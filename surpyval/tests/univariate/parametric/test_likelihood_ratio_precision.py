@@ -35,8 +35,7 @@ needs_mpmath = pytest.mark.skipif(
 
 @pytest.fixture
 def no_mpmath(monkeypatch):
-    """mpmath hidden, as where it is not installed: its import fails and
-    ``importlib.util.find_spec`` gives ``None``."""
+    """mpmath hidden, as where it is not installed: importing it fails."""
     monkeypatch.setitem(sys.modules, "mpmath", None)
 
 
@@ -318,7 +317,9 @@ def test_a_root_not_kept_is_not_found_again_by_the_side_search():
     # b's minimum, a deviance of ln(a)^2 / 200 (the doubles' is twice it)
     assert d50 == pytest.approx(np.log(at) ** 2 / 200, rel=1e-6)
     message = " ".join(str(w.message) for w in caught)
-    assert "where at 50 digits the deviance is 1.92" in message
+    assert "At 50 digits the deviance there is 1.92" in message
+    assert "below the critical value: the profile has not crossed" in message
+    assert "method='wald' or method='bootstrap'" in message
 
 
 @needs_mpmath
@@ -493,3 +494,117 @@ def test_a_bound_with_no_far_root_does_not_need_mpmath(name, monkeypatch):
     )
     assert np.all(np.isfinite(with_mp))
     np.testing.assert_array_equal(without, with_mp)
+
+
+@needs_mpmath
+@pytest.mark.parametrize("censor", [-1, 0, 1])
+@pytest.mark.parametrize("tl", [0.0, -3.0])
+def test_a_window_below_zero_cuts_an_offset_support(censor, tl):
+    # With an offset of -8 the support starts at -8, so a left truncation
+    # at 0 or -3 cuts it: every row is divided by S(tl). The window was
+    # skipped for tl <= 0, comparing the time before the shift with 0.
+    # The reference is the Weibull's closed form, by hand.
+    from surpyval.utils.surpyval_data import SurpyvalData
+
+    alpha, beta, shift = 10.0, 1.5, -8.0
+    x = np.array([1.0, 2.5, 4.0, 6.0, 9.0])
+    c = np.array([censor, censor, 0, 0, 0])
+    d = SurpyvalData(x, c, tl=tl)
+    f = precision.parametric_neg_ll(sp.Weibull, d)
+    mp = precision.mpmath
+    with mp.workdps(50):
+        got = float(f([mp.mpf(alpha), mp.mpf(beta)], shift))
+
+    def H(t):
+        return ((t - shift) / alpha) ** beta
+
+    want = 0.0
+    for v, ci in zip(x, c):
+        z = (v - shift) / alpha
+        if ci == 0:
+            ll = np.log(beta / alpha) + (beta - 1) * np.log(z) - z**beta
+        elif ci == 1:
+            ll = -H(v)
+        else:
+            # P(tl < X <= v)
+            ll = np.log(np.exp(-H(tl)) - np.exp(-H(v)))
+        want -= ll + H(tl)
+    assert got == pytest.approx(want, rel=1e-12)
+
+
+def test_an_mpmath_that_fails_to_import_is_not_available(monkeypatch):
+    # Installed but broken: the check is not run, as without it, and no
+    # ImportError reaches the user
+    import builtins
+
+    real = builtins.__import__
+
+    def broken(name, *args, **kwargs):
+        if name == "mpmath":
+            raise RuntimeError("a broken mpmath")
+        return real(name, *args, **kwargs)
+
+    monkeypatch.delitem(sys.modules, "mpmath", raising=False)
+    monkeypatch.setattr(builtins, "__import__", broken)
+    assert not precision.available()
+
+
+def test_introspection_does_not_need_mpmath(no_mpmath):
+    # doctest's collection (inspect.unwrap) looks up dunders on every
+    # module attribute: without mpmath they are absent, not an ImportError
+    import doctest
+    import inspect
+
+    assert not hasattr(precision.mpmath, "__wrapped__")
+    assert inspect.unwrap(precision.mpmath) is precision.mpmath
+    doctest.DocTestFinder().find(precision)
+
+
+@needs_mpmath
+def test_a_root_steeper_at_50_digits_is_open_and_says_the_crossing_is_before():
+    # A profile level at 2 out to log a = 60 and then rising, twice as
+    # steeply at 50 digits as in the doubles (standing for a profile the
+    # doubles lost far out). The doubles cross 3.84 at
+    # u = 60 + sqrt((crit - 2) / 2); there the deviance at 50 digits is
+    # 2 + 4 (crit - 2) / 2 = 2 crit - 2, by hand. Above the critical value,
+    # the crossing lies before that point, where the doubles do not
+    # resolve it: the side is open, and the warning says so.
+    rise = 60.0
+
+    def neg_ll(th):
+        a, b = th
+        if a <= 0:
+            return np.inf
+        u = np.log(a)
+        return 1 - np.exp(-u * u / 2) + max(u - rise, 0.0) ** 2 + b * b / 2 + 5
+
+    def mp_neg_ll(th):
+        mp = precision.mpmath
+        a, b = th
+        u = mp.log(a)
+        return (
+            1 - mp.exp(-u * u / 2) + 2 * max(u - rise, 0) ** 2 + b * b / 2 + 5
+        )
+
+    region = LikelihoodRegion(
+        neg_ll,
+        [1.0, 0.0],
+        ["a", "b"],
+        [(0, None), (None, None)],
+        set(),
+        np.array([[1.0, 0.0], [0.0, 1.0]]),
+    )
+    region.mp_neg_ll = mp_neg_ll
+    with pytest.warns(RuntimeWarning) as caught:
+        got = profile_bounds(region, "a", 0.05, "two-sided")
+    assert got[1] == np.inf
+    ((at, d50, has_mp),) = region.__dict__["_lr_rejected"].values()
+    assert has_mp
+    assert np.log(at) == pytest.approx(
+        rise + np.sqrt((CRIT_95 - 2) / 2), abs=1e-3
+    )
+    assert d50 == pytest.approx(2 * CRIT_95 - 2, abs=1e-2)
+    message = " ".join(str(w.message) for w in caught)
+    assert "above the critical value: the profile crosses before" in message
+    assert "could not be solved at the edge" not in message
+    assert "method='wald' or method='bootstrap'" in message

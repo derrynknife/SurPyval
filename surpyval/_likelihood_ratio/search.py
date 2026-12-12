@@ -2257,7 +2257,7 @@ class LikelihoodProblem:
         """The negative log-likelihood at 50 digits, a function of every
         parameter as mpmath numbers, for the check of a far root
         (``precision.check_root``), or ``None`` for none (a far root is
-        then kept as the doubles find it)."""
+        then not kept: the side is open, with a warning)."""
         return None
 
     def gives_gradient(self) -> bool:

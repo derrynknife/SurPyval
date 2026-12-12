@@ -948,48 +948,62 @@ class LikelihoodRatioSearches:
             return
         opened = self.__dict__.get("_lr_open", {}).get(key)
         # A crossing the doubles found and the check at 50 digits did not
-        # (``_lr_check_root``)
-        rejected = ""
-        if key in self.__dict__.get("_lr_rejected", {}):
-            at, d50, has_mp = self.__dict__["_lr_rejected"][key]
-            if np.isnan(d50) and has_mp:
-                rejected = (
-                    f" (The walk read a crossing at {name} = {at:.6g}, "
-                    "beyond where double precision resolves the "
-                    "parameters, and the likelihood at 50 digits could not "
-                    "be solved there (its minimum over the other parameters "
-                    "not found, or not finite), so it is not reported as a "
-                    "bound; method='wald' or method='bootstrap' gives one "
-                    "in its place.)"
+        # keep (``_lr_check_root``): its own warning, which says what the
+        # check found there and what to do
+        rejected = self.__dict__.get("_lr_rejected", {}).get(key)
+        if rejected is not None and opened is not None:
+            at, d50, has_mp = rejected
+            missing = self._lr_mp_neg_ll()[1]
+            if np.isfinite(d50) and d50 > crit:
+                found = (
+                    f"At 50 digits the deviance there is {d50:.6g}, above "
+                    "the critical value: the profile crosses before that "
+                    "point, but double precision could not resolve where. "
                 )
-            elif np.isnan(d50) and self._lr_mp_neg_ll()[1]:
-                rejected = (
-                    f" (The walk read a crossing at {name} = {at:.6g}, "
-                    "beyond where double precision resolves the "
-                    "parameters, a parameter there more than 1e8 times "
-                    "from its estimate, so double precision may have lost "
-                    "the profile there. It could not be checked at 50 "
-                    "digits because mpmath is not installed, so it is not "
-                    "reported as a bound; install it (pip install "
-                    "surpyval[precision]) to check it, or use "
-                    "method='wald' or method='bootstrap'.)"
+            elif np.isfinite(d50):
+                found = (
+                    f"At 50 digits the deviance there is {d50:.6g}, below "
+                    "the critical value: the profile has not crossed "
+                    "there, and beyond it double precision does not "
+                    "resolve it. "
                 )
-            elif np.isnan(d50):
-                rejected = (
-                    f" (The walk read a crossing at {name} = {at:.6g}, "
-                    "beyond where double precision resolves the "
-                    "parameters, a parameter there more than 1e8 times "
-                    "from its estimate, and the model gives no "
-                    "likelihood at 50 digits to check it, so it is not "
-                    "reported as a bound; method='wald' or "
-                    "method='bootstrap' gives one in its place.)"
+            elif has_mp:
+                found = (
+                    "The likelihood at 50 digits could not be solved "
+                    "there (its minimum over the other parameters not "
+                    "found, or not finite). "
+                )
+            elif missing:
+                found = (
+                    "It could not be checked at 50 digits because mpmath "
+                    "is not installed. "
                 )
             else:
-                rejected = (
-                    f" (The walk read a crossing at {name} = {at:.6g}, "
-                    f"where at 50 digits the deviance is {d50:.6g}, not "
-                    f"{crit:.4g}: the doubles had lost the profile there.)"
+                found = (
+                    "The model gives no likelihood at 50 digits to check "
+                    "it. "
                 )
+            instead = (
+                "Install mpmath (pip install surpyval[precision]) to "
+                "check it, or use method='wald' or method='bootstrap' for "
+                "a finite bound in its place."
+                if missing
+                else "method='wald' or method='bootstrap' gives a finite "
+                "bound in its place."
+            )
+            warnings.warn(
+                f"The likelihood-ratio interval on '{name}' has no {side} "
+                "end that could be shown short of the edge of the "
+                "parameter's space: the walk read a crossing of the "
+                f"critical value {crit:.4g} at {name} = {at:.6g}, where a "
+                "parameter is far from its estimate (more than 1e8 times "
+                "its scale, or a denormal) and double precision may have "
+                f"lost the profile. {found}The bound is open: the edge of "
+                f"the space, {value}, is returned for it. {instead}",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+            return
         if opened is not None and not np.isnan(value):
             where, reached = opened
             stop = self.__dict__.get("_lr_far_stop", {}).get(key)
@@ -1040,8 +1054,7 @@ class LikelihoodRatioSearches:
                 "end short of the edge of the parameter's space: its "
                 "profile deviance is still below the critical value "
                 f"{crit:.4g} after the walk's last step ({reached:.4g} at "
-                + why
-                + rejected,
+                + why,
                 RuntimeWarning,
                 stacklevel=caller_stacklevel(),
             )
@@ -1202,6 +1215,11 @@ class LikelihoodRatioSearches:
             )
             if status_w == "root":
                 return value, settled
+            # not kept: open, with the rejected root's warning
+            self.__dict__.setdefault("_lr_open", {})[key] = (
+                float(coord.from_u(reached[0])),
+                reached[1],
+            )
             return edge, False
 
         def beyond() -> Callable[[float], float]:

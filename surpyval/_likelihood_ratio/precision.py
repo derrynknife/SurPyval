@@ -30,7 +30,6 @@ warning says to install it (``available``).
 
 from __future__ import annotations
 
-import importlib.util
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -40,9 +39,14 @@ npt_like = Sequence[float] | np.ndarray
 
 
 def available() -> bool:
-    """Whether mpmath, which the check at 50 digits needs, is installed
-    (the optional ``surpyval[precision]``)."""
-    return importlib.util.find_spec("mpmath") is not None
+    """Whether mpmath, which the check at 50 digits needs, imports (the
+    optional ``surpyval[precision]``): an mpmath that is installed but
+    fails to import is not available either, and the check is not run."""
+    try:
+        import mpmath  # noqa: F401
+    except Exception:
+        return False
+    return True
 
 
 class _Mpmath:
@@ -52,13 +56,16 @@ class _Mpmath:
     where ``available``."""
 
     def __getattr__(self, name: str) -> Any:
+        if name.startswith("__"):
+            # (introspection, doctest's collection among it, needs no mpmath)
+            raise AttributeError(name)
         try:
             import mpmath
         except ImportError as error:
             raise ImportError(
                 "The likelihood-ratio check of a far root at 50 digits "
-                "needs mpmath, which is not installed; install it with "
-                "pip install surpyval[precision]."
+                "needs mpmath, which could not be imported; install it "
+                "with pip install surpyval[precision]."
             ) from error
         return getattr(mpmath, name)
 
@@ -304,7 +311,9 @@ def parametric_neg_ll(family: Any, data: Any) -> Callable[..., Any] | None:
                 term = log_between(a, lo, params)
             else:
                 term = log_between(lo, hi, params)
-            if tli > 0.0 or np.isfinite(tri):
+            # the window, where it cuts the support (from 0 after the
+            # shift): a finite left end above it, or a finite right end
+            if a > 0 or mpmath.isfinite(b):
                 term -= log_between(a, b, params)
             if not mpmath.isfinite(term):
                 return mpmath.inf
