@@ -48,7 +48,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -60,6 +60,8 @@ from surpyval.utils.no_maximum import (
     FAILED_SHARE,
     BootstrapRefitWarning,
     NoFiniteMaximumError,
+    describe_causes,
+    refit_cause,
     warn_bootstrap_refits,
 )
 from surpyval.utils.rng import as_generator
@@ -206,6 +208,9 @@ class Refits:
     #: (``NoFiniteMaximumError``), or the refit raised for another reason.
     no_estimate: int = 0
     failed: int = 0
+    #: Why the ``failed`` refits were left out: each :func:`refit_cause`
+    #: with its count.
+    causes: dict = field(default_factory=dict)
 
     def warn(
         self,
@@ -213,6 +218,7 @@ class Refits:
         "no refits",
         what: str = "bounds",
         likelihood: bool = True,
+        at_limit: bool = False,
     ) -> None:
         """The one warning about these refits, where one is due: every
         refit left out is said, with the count. For a maximum-likelihood
@@ -220,7 +226,10 @@ class Refits:
         ``FAILED_SHARE`` at an unverified one, are said too
         (:func:`surpyval.utils.no_maximum.warn_bootstrap_refits`);
         ``likelihood=False`` for an estimator with none, whose
-        ``unverified`` refits are those that did not converge."""
+        ``unverified`` refits are those that did not converge;
+        ``at_limit`` where the caller moves a refit with no finite maximum
+        onto the limit it ran to (else it is said to be kept at the
+        estimate it reached)."""
         bad = self.no_maximum + self.no_estimate + self.unverified
         bad += self.failed
         if likelihood and (
@@ -236,6 +245,8 @@ class Refits:
                 failed=self.failed,
                 advice=advice,
                 what=what,
+                causes=self.causes,
+                at_limit=at_limit,
             )
             return
         left_out = self.failed + self.no_estimate
@@ -244,10 +255,22 @@ class Refits:
             return
         parts = []
         if left_out:
+            why = describe_causes(self.causes)
+            if self.no_estimate:
+                why = "; ".join(
+                    filter(
+                        None,
+                        [
+                            f"{self.no_estimate} had no finite maximum at "
+                            "all",
+                            why,
+                        ],
+                    )
+                )
             parts.append(
                 f"{left_out} of the {self.n_boot} bootstrap refits failed "
-                f"and {'was' if left_out == 1 else 'were'} left out, so the "
-                f"{what} are from the other {self.n_boot - left_out}"
+                f"and {'was' if left_out == 1 else 'were'} left out ({why}), "
+                f"so the {what} are from the other {self.n_boot - left_out}"
             )
         if unsettled:
             parts.append(
@@ -296,6 +319,7 @@ def bootstrap_draws(
     rng = as_generator(random_state)
     values, fits, index = [], [], []
     no_maximum = unverified = no_estimate = failed = 0
+    causes: dict = {}
     for b in range(n_boot):
         resample = rs.draw(rng)
         try:
@@ -305,8 +329,10 @@ def bootstrap_draws(
         except NoFiniteMaximumError:
             no_estimate += 1
             continue
-        except rs.errors:
+        except rs.errors as err:
             failed += 1
+            cause = refit_cause(err)
+            causes[cause] = causes.get(cause, 0) + 1
             continue
         state = getattr(fit, "maximum", None)
         no_maximum += state == "no finite maximum"
@@ -324,6 +350,7 @@ def bootstrap_draws(
         int(unverified),
         no_estimate,
         failed,
+        causes,
     )
 
 
@@ -634,23 +661,33 @@ def jackknife_fits(rs: Resampling) -> list:
             others = np.setdiff1d(np.arange(k), [j])
             leave.append((Resample(counts * (codes != j), others), 1.0))
     out = []
+    causes: dict = {}
+    no_estimate = 0
     for resample, weight in leave:
         try:
             with ignoring_warnings(), np.errstate(all="ignore"):
                 out.append((rs.refit(resample), weight))
-        except rs.errors:
-            continue
+        except NoFiniteMaximumError:
+            no_estimate += 1
+        except rs.errors as err:
+            cause = refit_cause(err)
+            causes[cause] = causes.get(cause, 0) + 1
     failed = len(leave) - len(out)
     if failed:
+        why = [f"{no_estimate} had no finite maximum at all"] * bool(
+            no_estimate
+        ) + [describe_causes(causes)] * bool(causes)
         warnings.warn(
             BootstrapRefitWarning(
                 f"{failed} of the {len(leave)} jackknife refits (one unit "
                 f"left out) failed and {'was' if failed == 1 else 'were'} "
-                "left out of the BCa acceleration, which is from the other "
-                f"{len(out)}. Treat the BCa bounds as rough, or use "
-                "method='bootstrap', which needs no jackknife.",
+                f"left out of the BCa acceleration ({'; '.join(why)}), "
+                f"which is from the other {len(out)}. Treat the BCa bounds "
+                "as rough, or use method='bootstrap', which needs no "
+                "jackknife.",
                 n_boot=len(leave),
-                failed=failed,
+                no_estimate=no_estimate,
+                failed=failed - no_estimate,
             ),
             stacklevel=caller_stacklevel(),
         )

@@ -383,6 +383,46 @@ def _plural(count: int, one: str, many: str) -> str:
     return one if count == 1 else many
 
 
+#: How many distinct causes one warning names (the rest it counts).
+NAMED_CAUSES = 3
+
+
+def refit_cause(err: BaseException) -> str:
+    """What a refit that raised is left out for, as one warning names it:
+    the exception's type and the first line of its message (at most 120
+    characters), so that refits failing the same way count as one
+    cause."""
+    message = (str(err).strip().splitlines() or [""])[0]
+    if len(message) > 120:
+        message = message[:117] + "..."
+    name = type(err).__name__
+    return f"{name}: {message}" if message else name
+
+
+def describe_causes(causes: dict) -> str:
+    """The causes of the refits left out (``causes``: each
+    :func:`refit_cause` with its count), most frequent first, for one
+    warning: "2 raised LinAlgError: singular matrix; 1 raised ValueError:
+    ...", the first :data:`NAMED_CAUSES` named and the rest counted (all
+    named where only one more would be).
+
+    >>> from surpyval.utils.no_maximum import describe_causes
+    >>> describe_causes({"LinAlgError: singular matrix": 2, "ValueError": 1})
+    '2 raised LinAlgError: singular matrix; 1 raised ValueError'
+    """
+    ranked = sorted(causes.items(), key=lambda kv: (-kv[1], kv[0]))
+    named = len(ranked) if len(ranked) <= NAMED_CAUSES + 1 else NAMED_CAUSES
+    parts = [f"{k} raised {cause}" for cause, k in ranked[:named]]
+    rest = ranked[named:]
+    if rest:
+        count = sum(k for _, k in rest)
+        parts.append(
+            f"{count} raised {len(rest)} other error"
+            + ("" if len(rest) == 1 else "s")
+        )
+    return "; ".join(parts)
+
+
 def warn_bootstrap_refits(
     n_boot: int,
     no_maximum: int = 0,
@@ -392,15 +432,22 @@ def warn_bootstrap_refits(
     advice: str = "treat the bounds as rough, or use bounds that need no "
     "refits",
     what: str = "bounds",
+    causes: dict | None = None,
+    at_limit: bool = False,
 ) -> None:
     """One :class:`BootstrapRefitWarning` for the refits of a bootstrap
     that reached no verified maximum of the likelihood: always where any
     had no finite maximum (``no_maximum`` kept at the estimate it
-    reached, ``no_estimate`` left out), and where more than
-    :data:`FAILED_SHARE` of the ``n_boot`` stopped at an unverified
+    reached, or, with ``at_limit``, where the caller moves such a refit
+    onto its limit, at the limit it ran to; ``no_estimate`` left out),
+    and where more than :data:`FAILED_SHARE` of the ``n_boot`` stopped
+    at an unverified
     maximum or failed for another reason (``unverified``, kept;
-    ``failed``, left out). ``what`` names what the refits make (the
-    bounds, the refits' spread, the p-values) and ``advice`` what to do.
+    ``failed``, left out, each for one of ``causes``: the exception and
+    its message, with its count, as
+    :func:`describe_causes` says them). ``what`` names
+    what the refits make (the bounds, the refits' spread, the p-values)
+    and ``advice`` what to do.
 
     Examples
     --------
@@ -418,9 +465,15 @@ def warn_bootstrap_refits(
     parts = []
     if no_maximum:
         parts.append(
-            f"{no_maximum} with no finite maximum, kept at the estimate "
-            + _plural(no_maximum, "it", "they")
-            + " reached (a parameter running off to its limit), so that "
+            f"{no_maximum} with no finite maximum, kept at the "
+            + (
+                "limit " + _plural(no_maximum, "it", "they") + " ran to"
+                if at_limit
+                else "estimate "
+                + _plural(no_maximum, "it", "they")
+                + " reached"
+            )
+            + " (a parameter running off to its limit), so that "
             + _plural(no_maximum, "it counts", "they count")
             + f" toward the end of the {what} it ran to"
         )
@@ -435,7 +488,11 @@ def warn_bootstrap_refits(
     if unverified:
         parts.append(f"{unverified} at an unverified maximum, kept")
     if failed:
-        parts.append(f"{failed} failed for another reason and left out")
+        why = describe_causes(causes) if causes else ""
+        parts.append(
+            f"{failed} failed for another reason and left out"
+            + (f" ({why})" if why else "")
+        )
     warnings.warn(
         BootstrapRefitWarning(
             f"{bad} of the {n_boot} bootstrap refits did not reach a "

@@ -930,6 +930,8 @@ class Parametric(
             out.fitting_info = info
         if model_dict.get("bias_adjustment") is not None:
             out.bias_adjustment = str(model_dict["bias_adjustment"])
+        if model_dict.get("bootstrap_refusal") is not None:
+            out._bootstrap_refusal = str(model_dict["bootstrap_refusal"])
 
         out.params = dict_numbers(model_dict, "params")
 
@@ -1066,6 +1068,11 @@ class Parametric(
             }
         if self.bias_adjustment is not None:
             out["bias_adjustment"] = self.bias_adjustment
+        if self._bootstrap_refusal is not None:
+            # Why the case bootstrap is refused on the data (a sensitivity
+            # test's sequential design), so a restored model refuses it
+            # too.
+            out["bootstrap_refusal"] = self._bootstrap_refusal
         # The printout's "Data" line (#508), informational like "maximum",
         # so a model restored without its data prints the same.
         if self._data_repr():
@@ -1266,6 +1273,10 @@ class Parametric(
     #: The ``alpha_ci`` of a model built by ``weibayes``, whose scale is
     #: itself a lower confidence bound; None for any other model.
     _weibayes_alpha_ci: float | None = None
+    #: Why the case bootstrap's bounds are refused on this fit's data,
+    #: where they are (a sensitivity test's sequential design,
+    #: ``test_planning.sensitivity_fit``); ``None`` where they are not.
+    _bootstrap_refusal: str | None = None
 
     #: The bootstrap refits drawn for ``method="bootstrap"`` and
     #: ``method="bca"`` (``_bootstrap.refits``), by ``(n_boot,
@@ -1576,6 +1587,7 @@ class Parametric(
         if getattr(out, "hess_inv", None) is not None:
             out.hess_inv = rescale.carried(out.hess_inv, slope)
         out._weibayes_alpha_ci = self._weibayes_alpha_ci
+        out._bootstrap_refusal = self._bootstrap_refusal
         out.unit = new_unit
         if self.data is not None:
             self._rescale_data_into(out, d)
@@ -5100,7 +5112,10 @@ class Parametric(
                 ),
             )
         offered: tuple[str, ...] = ("wald", "lr")
-        if bootstrap:
+        refused: Any = None
+        if bootstrap and self._bootstrap_refusal is not None:
+            refused = (self._bootstrap_refusal, "method='lr' or method='wald'")
+        elif bootstrap:
             offered += ("bootstrap", "bca")
         if _exact.offers(self):
             offered += ("exact",)
@@ -5119,7 +5134,13 @@ class Parametric(
         ):
             exact = (why, "a maximum-likelihood fit to the data, fit(x)")
         return check_bound_method(
-            str(self.dist.name), name, method, offered, exact=exact
+            str(self.dist.name),
+            name,
+            method,
+            offered,
+            exact=exact,
+            bootstrap=refused,
+            bca=refused,
         )
 
     def _bound_kind_without_data(
