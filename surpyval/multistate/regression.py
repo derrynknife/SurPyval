@@ -1179,8 +1179,10 @@ class MultiStateProportionalHazards(SerialisableMixin):
             raise ValueError(
                 "With clock='reset' the model is semi-Markov, and the "
                 "Aalen-Johansen variance of the occupation probabilities "
-                "holds only for a Markov model; the semi-Markov one "
-                "(Spitoni, Verduijn and Putter 2012) is not built. Use "
+                "holds only for a Markov model; for the semi-Markov "
+                "estimator no plug-in variance is established (Spitoni, "
+                "Verduijn and Putter 2012 derive its limit and propose "
+                "resampling for the bands), a documented gap. Use "
                 "cb(..., method='bootstrap') for their confidence bounds."
             )
         s = self._start(s)
@@ -1270,8 +1272,10 @@ class MultiStateProportionalHazards(SerialisableMixin):
                 "with clock='reset' the model is semi-Markov, and the "
                 "Aalen-Johansen variance of the occupation probabilities "
                 "(Andersen, Borgan, Gill and Keiding 1993) holds only "
-                "for a Markov model; the semi-Markov one (Spitoni, "
-                "Verduijn and Putter 2012) is not built",
+                "for a Markov model; for the semi-Markov estimator no "
+                "plug-in variance is established (Spitoni, Verduijn and "
+                "Putter 2012 derive its limit and propose resampling for "
+                "the bands), a documented gap",
                 "method='bootstrap', which refits the model to resamples "
                 "of the units",
             ),

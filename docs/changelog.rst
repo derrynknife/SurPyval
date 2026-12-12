@@ -711,6 +711,10 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``MultiStateProportionalHazards(clock='reset')``: the refusal of the
+  Wald bound (``cb(method='wald')``, ``occupancy``'s standard error) says
+  that no plug-in variance of the semi-Markov estimator is established, a
+  documented gap, and names ``cb(method='bootstrap')`` (#1768).
 - ``ParametricCompetingRisks.cif`` calls a plain continuous cause's
   distribution formulas without the model's checks on every node of its
   quadrature, and the integral runs under one floating-point context: the
