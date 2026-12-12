@@ -692,7 +692,7 @@ def test_a_crossing_whose_check_meets_the_guard_is_not_confirmed():
     assert outcome == "guard" and np.isnan(d) and low is None
 
 
-def _hidden_branch():
+def _hidden_branch(shift=0.0, var=0.09):
     # A walk that jumps branches (from an independent review): a higher
     # branch about b = -5 + a with D = 1 + a^2 (crossing 3.84 at 1.686), and
     # a narrow lower one about b = m(a) with D = a^2 / 50, whose first
@@ -711,19 +711,104 @@ def _hidden_branch():
         return 0.4
 
     def neg_ll(th):
-        a, b = th
+        a, b = th[0] - shift, th[1]
         upper = (b + 5.0 - a) ** 2 / 200 + 0.5 + a * a / 2
         lower = (b - m(a)) ** 2 * (1.25 + 2 * a * a) / 0.18 + a * a / 100
         return 5.0 + min(upper, lower)
 
     return LikelihoodRegion(
         neg_ll,
-        [0.0, 0.0],
+        [shift, 0.0],
         ["a", "b"],
         [(None, None), (None, None)],
         set(),
-        np.array([[0.09, 0.0], [0.0, 0.07]]),
+        np.array([[var, 0.0], [0.0, 0.07]]),
     )
+
+
+@pytest.mark.parametrize(
+    "shift, var, alpha",
+    [
+        (0.0, 0.2, 0.05),  # a wider first step
+        (0.0, 0.09, 0.01),  # another level
+        (1e4, 0.09, 0.05),  # a location far from 0, on its own scale
+    ],
+)
+def test_a_branch_jump_is_found_wherever_and_at_whatever_level(
+    shift, var, alpha
+):
+    # (an independent review: the starts were the root's neighbourhood
+    # and the higher branch's steps, nearest first, or within one gap of
+    # 1e-3 of the parameter's size; they are now spread over the other
+    # parameters)
+    from scipy.stats import chi2
+
+    crit = chi2.isf(alpha, 1)
+    region = _hidden_branch(shift, var)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = region._lr_param_side(0, crit, 1.0)
+    assert got - shift == pytest.approx(np.sqrt(50 * crit), rel=1e-6)
+
+
+def test_a_failed_start_where_the_guard_binds_is_not_confirmed():
+    # The likelihood is not computed past b = 50 (nan, its guard bound):
+    # a search from a point carried there finds no value, and the guard
+    # at its start leaves the crossing unconfirmed
+    hits = [0]
+
+    def neg_ll(th):
+        a, b = th
+        if b > 50:
+            hits[0] += 1
+            return np.nan
+        return 5.0 + a * a + (b + 5.0) ** 2 / 2
+
+    region = LikelihoodRegion(
+        neg_ll,
+        [0.0, -5.0],
+        ["a", "b"],
+        [(None, None), (None, None)],
+        set(),
+        np.array([[0.5, 0.0], [0.0, 1.0]]),
+    )
+    region.guard_count = lambda: hits[0]
+    coord = region._lr_coords()[0][0]
+    a = np.sqrt(CRIT_95 / 2)
+    path = _carried(coord, [(1.0, 100.0), (a, -5.0)])
+    outcome, _, _ = region._lr_confirm_root(
+        0, coord, path, coord.to_u(a), CRIT_95
+    )
+    assert outcome == "guard"
+
+
+def test_a_lower_branch_point_beside_the_root_is_a_start():
+    # A point the walk carried 5e-4 from the root, on a level branch
+    # (D = 0.1, by hand) where the root's is D = 2 a^2: one start apart
+    # from the root's own, however near
+    def neg_ll(th):
+        a, b = th
+        return 5.0 + min(
+            a * a + (b + 5.0) ** 2 / 2, 0.05 + 50 * (b - 3.0) ** 2
+        )
+
+    region = LikelihoodRegion(
+        neg_ll,
+        [0.0, -5.0],
+        ["a", "b"],
+        [(None, None), (None, None)],
+        set(),
+        np.array([[0.5, 0.0], [0.0, 1.0]]),
+    )
+    coord = region._lr_coords()[0][0]
+    a = np.sqrt(CRIT_95 / 2)
+    path = _carried(
+        coord, [(0.5, -5.0), (1.0, -5.0), (a - 5e-4, 3.0), (a, -5.0)]
+    )
+    outcome, d, _ = region._lr_confirm_root(
+        0, coord, path, coord.to_u(a), CRIT_95
+    )
+    assert outcome == "branch" and d == pytest.approx(0.1, abs=1e-6)
 
 
 def test_a_walk_that_jumps_to_a_higher_branch_goes_on_from_the_lower():

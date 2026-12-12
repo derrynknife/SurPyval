@@ -32,9 +32,11 @@ from surpyval._likelihood_ratio.search import (
     _LN_TINY,
     _LR_BRANCH_RESTARTS,
     _LR_CONFIRM_GAP,
+    _LR_CONFIRM_SPREAD,
     _LR_CONFIRM_STARTS,
     _LR_EDGE_FLAT,
     _LR_FD_FINE,
+    _LR_HAIR,
     _LR_MEMO_SIZE,
     _LR_NOISE,
     _LR_RESOLVED,
@@ -1379,7 +1381,9 @@ class LikelihoodRatioSearches:
             # (the points the walk solved on the higher branch, at and
             # beyond the crossing's neighbourhood, go: the walk's starts
             # past it are the lower branch's)
-            gap = _LR_CONFIRM_GAP * max(1.0, abs(w))
+            gap = max(
+                _LR_CONFIRM_GAP * step, 10.0 * _LR_HAIR * max(1.0, abs(w))
+            )
             keep = [
                 k for k, wk in enumerate(path.w) if direction * (w - wk) > gap
             ]
@@ -1765,45 +1769,60 @@ class LikelihoodRatioSearches:
         coords, _ = self._lr_coords()
         held = self._user_fixed_idx()
         free = [j for j in range(len(coords)) if j != idx and j not in held]
-        # One point to a cluster: the walk solves its root's neighbourhood
-        # (a hair either side, the root finder's iterates) within 1e-6 of
-        # it, and those points, with the nuisances moving with the
-        # parameter, would take every start (``_LR_CONFIRM_GAP``)
-        gap = _LR_CONFIRM_GAP * max(1.0, abs(w))
-        spread: list[tuple[float, npt.NDArray]] = []
-        for wp, u in sorted(zip(path.w, path.u), key=lambda p: abs(p[0] - w)):
-            if all(abs(wp - wq) > gap for wq, _ in spread):
-                spread.append((wp, np.asarray(u, dtype=float)))
-        # Each start with how far from ``w`` its point (or the nearer of
-        # its line's two) was solved: the nearest first, the search from
-        # it the shortest
-        ranked = [(abs(wp - w), u) for wp, u in spread]
-        by_w = sorted(spread, key=lambda p: p[0])
-        for (w0, u0), (w1, u1) in zip(by_w, by_w[1:]):
-            with np.errstate(over="ignore", invalid="ignore"):
-                line = u1 + (u1 - u0) * (w - w1) / (w1 - w0)
-            if np.all(np.isfinite(line)):
-                ranked.append((min(abs(w0 - w), abs(w1 - w)), line))
-        ranked.sort(key=lambda r: r[0])
+        if not path.w:
+            return "kept", float("nan"), None
+        # The starts are chosen for their spread over the other parameters
+        # (in Wald standard errors): the root's own point first, then each
+        # the farthest from those chosen. A branch the walk left is where
+        # the nuisances jumped, not where the walked parameter is near the
+        # crossing (nearest first, the root's neighbourhood and the higher
+        # branch's steps took every start)
+        sd = _wald_sd(self, coords, free)
+        sd = np.ones(len(free)) if sd is None else np.asarray(sd, float)
+        sd = np.where(np.isfinite(sd) & (sd > 0), sd, 1.0)
+        carried = [np.asarray(u, dtype=float) for u in path.u]
+        with np.errstate(over="ignore", invalid="ignore"):
+            spots = np.array([u / sd for u in carried])
+        spots = np.where(np.isfinite(spots), spots, 0.0)
+        first = int(np.argmin(np.abs(np.asarray(path.w) - w)))
+        chosen = [first]
+        apart = np.linalg.norm(spots - spots[first], axis=1)
+        while len(chosen) < _LR_CONFIRM_STARTS:
+            k = int(np.argmax(apart))
+            if apart[k] <= _LR_CONFIRM_SPREAD:
+                break
+            chosen.append(k)
+            apart = np.minimum(apart, np.linalg.norm(spots - spots[k], axis=1))
+
+        def at(u: npt.NDArray) -> npt.NDArray:
+            theta = np.array(self.params, dtype=float)
+            theta[idx] = value
+            theta[free] = [coords[j].from_u(v) for j, v in zip(free, u)]
+            return theta
+
+        def guarded(u: npt.NDArray) -> bool:
+            # whether the likelihood's own guard binds at ``u``
+            met = self.__dict__.get("_lr_guard_met", 0)
+            with np.errstate(all="ignore"):
+                self._lr_raw_neg_ll(at(u))
+            return self.__dict__.get("_lr_guard_met", 0) > met
+
         # (the first start that decides it ends the check: each is a
         # search of its own, 60 s and more for a JointFrailty)
-        for _, x0 in ranked[:_LR_CONFIRM_STARTS]:
+        for k in chosen:
+            x0 = carried[k]
             scratch = _LRPath()
             nll = self._profile_neg_ll(idx, value, path=scratch, only=[x0])
             if not scratch.w:
-                # (a search that failed: no reading from this start)
+                # A search that found no value: its start, where the
+                # likelihood's guard may be what stopped it
+                if guarded(x0):
+                    return "guard", float("nan"), None
                 continue
             # The guard is judged where the search ended (its trial
             # points may step where the likelihood is not resolved and
             # step back)
-            theta = np.array(self.params, dtype=float)
-            theta[idx] = value
-            theta[free] = [
-                coords[j].from_u(v) for j, v in zip(free, scratch.u[-1])
-            ]
-            met = self.__dict__.get("_lr_guard_met", 0)
-            self._lr_raw_neg_ll(theta)
-            if self.__dict__.get("_lr_guard_met", 0) > met:
+            if guarded(scratch.u[-1]):
                 return "guard", float("nan"), None
             d = 2.0 * (nll - nll_hat)
             if np.isfinite(d) and d < crit - _LR_RESOLVED:
