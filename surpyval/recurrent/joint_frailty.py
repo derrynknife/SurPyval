@@ -33,6 +33,7 @@ log-normal one (``log u ~ N(0, theta)``).
 
 from __future__ import annotations
 
+import functools
 import warnings
 from typing import Any
 
@@ -130,6 +131,75 @@ _EXP_CAP = 700.0
 _MODE_STEPS = 500
 
 
+class FrailtyIntegralWarning(UserWarning):
+    """The joint frailty model's frailty integral could not find its
+    integrand's mode for some unit, so the likelihood there is ``nan``."""
+
+
+#: The not-found modes met in the public call under way, collected so that
+#: the call warns once, at its end (``_summarising_not_found``): ``None``
+#: outside one, where each integral warns for itself
+_NOT_FOUND: list[Any] = [None]
+
+
+def _not_found(
+    count: int, first: tuple[float, float, float], alpha: float, theta: float
+) -> None:
+    """Record (in a public call) or warn of ``count`` units whose mode was
+    not found, ``first`` the first one's ``(D, A, B)``."""
+    seen = _NOT_FOUND[0]
+    if seen is not None:
+        seen.append((count, first, alpha, theta))
+        return
+    _warn_not_found([(count, first, alpha, theta)])
+
+
+def _warn_not_found(seen: list[Any]) -> None:
+    count, (D, A, B), alpha, theta = seen[0]
+    alphas = [s[2] for s in seen]
+    many = (
+        f" (in {len(seen)} evaluations, {sum(s[0] for s in seen)} unit "
+        f"integrals in all, at alpha from {min(alphas):.6g} to "
+        f"{max(alphas):.6g})"
+        if len(seen) > 1
+        else ""
+    )
+    warnings.warn(
+        "The joint frailty model's frailty integral could not find its "
+        f"integrand's mode for {count} unit(s) (the first: D = {D:.6g}, "
+        f"A = {A:.6g}, B = {B:.6g}) at alpha = {alpha:.6g}, theta = "
+        f"{theta:.6g}, within {_MODE_STEPS} steps{many}; the likelihood "
+        "there is nan, not a value. A fit or bound that reaches these "
+        "parameters is not computed there: refit from another start "
+        "(init=...), or use method='wald' or method='bootstrap' for its "
+        "bounds.",
+        FrailtyIntegralWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def _summarising_not_found(method: Any) -> Any:
+    """Wrap a public method so that the modes not found in it, however
+    many evaluations met them (a fit's trial steps, a profile's solves),
+    are said once, at its end, outside any warnings its searches
+    silence."""
+
+    @functools.wraps(method)
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        if _NOT_FOUND[0] is not None:
+            return method(*args, **kwargs)
+        seen: list[Any] = []
+        _NOT_FOUND[0] = seen
+        try:
+            return method(*args, **kwargs)
+        finally:
+            _NOT_FOUND[0] = None
+            if seen:
+                _warn_not_found(seen)
+
+    return wrapped
+
+
 # ---------------------------------------------------------------------------
 # The frailty integral
 # ---------------------------------------------------------------------------
@@ -207,7 +277,11 @@ def _mode(
     and says so (``log_frailty_integral``)."""
     if family == "gamma":
         k = 1.0 / theta
-        start = np.log((D + k) / (A + k))
+        # (``D + k`` is not positive for a unit with a terminal event and
+        # ``alpha`` at or below ``-(n + k)``: the mode is then held up by
+        # the terminal term alone, and the bracket is stepped out from 0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            start = np.where(D + k > 0, np.log((D + k) / (A + k)), 0.0)
     else:
         k = 0.0
         start = np.zeros_like(D, dtype=float)
@@ -236,7 +310,15 @@ def _mode(
         w = np.where(bound, np.minimum(w, side), w)
     # The bracket: ``lo`` where the slope is positive, ``hi`` where it is
     # not, stepped out from the start in doubling steps
-    g1, _ = slope(w)
+    g1, g2 = slope(w)
+    # (terms that overflow at the start: an optimiser's trial step; and
+    # for the gamma, ``D + k`` not above 0 with no terminal term to hold
+    # the integrand up as ``w`` falls, ``B`` of 0 or ``alpha`` not below
+    # 0, where the integral diverges and there is no mode)
+    with np.errstate(invalid="ignore"):
+        overflow = ~(np.isfinite(g1) & np.isfinite(g2))
+    if family == "gamma":
+        overflow |= (D + k <= 0) & ~((alpha < 0) & (B > 0))
     lo = np.where(g1 > 0, w, np.nan)
     hi = np.where(g1 > 0, np.nan, w)
     reach = 1.0
@@ -268,6 +350,8 @@ def _mode(
         bisect = ~((newton >= lo) & (newton <= hi)) | slow
         bisect |= ~np.isfinite(newton) | ~np.isfinite(g2)
         new = np.where(bisect, 0.5 * (lo + hi), newton)
+        # (absolute near 0: wider than the peak, 1 / sqrt(curvature), only
+        # for alpha near 1e13, which a fit does not reach)
         tol = 1e-12 * (1.0 + np.abs(w))
         settled = (np.abs(new - w) <= tol) | (hi - lo <= tol) | (g1 == 0.0)
         before = np.where(done, before, new - w)
@@ -275,14 +359,15 @@ def _mode(
         done = done | settled
         if np.all(done):
             break
-    # Not found: the search ran out of steps on a finite slope. Where the
+    # Not found: the search ran out of steps, or had no bracket. Where the
     # slope itself is not finite (parameters so extreme, an optimiser's
-    # trial step, that its terms overflow) there is no mode to find, and
-    # no value, which a search steps back from, as before.
+    # trial step, that its terms overflow, at the start or where the
+    # search ended) there is no mode to find, and no value, which a
+    # search steps back from, as before.
     g1, g2 = slope(w)
     with np.errstate(invalid="ignore"):
-        finite = np.isfinite(g1) & np.isfinite(g2) & np.isfinite(w)
-    unfound = ~done & finite & np.isfinite(D) & np.isfinite(A)
+        overflow |= np.isfinite(w) & ~(np.isfinite(g1) & np.isfinite(g2))
+    unfound = ~done & ~overflow & np.isfinite(D) & np.isfinite(A)
     unfound &= np.isfinite(B)
     w = np.where(done, w, np.nan)
     ew = np.exp(np.clip(w, -_EXP_CAP, _EXP_CAP))
@@ -397,18 +482,11 @@ def log_frailty_integral(
         m, curv, unfound = _mode(Dr, Ar, Br, av, tv, family)
     if np.any(unfound):
         rows = np.flatnonzero(unfound)
-        warnings.warn(
-            f"The joint frailty model's frailty integral could not find "
-            f"its integrand's mode for {rows.size} unit(s) (the first at "
-            f"position {int(rows[0])}: D = {Dr[rows[0]]:.6g}, A = "
-            f"{Ar[rows[0]]:.6g}, B = {Br[rows[0]]:.6g}) at alpha = "
-            f"{float(av):.6g}, theta = {float(tv):.6g}, within "
-            f"{_MODE_STEPS} steps; the likelihood there is nan, not a "
-            "value. A fit or bound that reaches these parameters is not "
-            "computed there: refit from another start (init=...), or use "
-            "method='wald' or method='bootstrap' for its bounds.",
-            RuntimeWarning,
-            stacklevel=caller_stacklevel(),
+        _not_found(
+            int(rows.size),
+            (float(Dr[rows[0]]), float(Ar[rows[0]]), float(Br[rows[0]])),
+            float(av),
+            float(tv),
         )
         # (those units alone are nan: the others' integrals are placed and
         # computed as ever, about a stand-in mode for these)
@@ -1183,6 +1261,7 @@ class JointFrailty(FitterRepr):
     @dataframe_covariates
     @takes_unit
     @accepts_terminal_surpyval_data
+    @_summarising_not_found
     def fit(
         self,
         x: ArrayLike,
@@ -1409,6 +1488,7 @@ class JointFrailty(FitterRepr):
         out = np.asarray(getval(search.natural(res.x)), dtype=float)
         return out, -float(res.fun)
 
+    @_summarising_not_found
     def fit_from_df(
         self,
         df: Any,
@@ -2093,6 +2173,7 @@ class JointFrailtyModel(
 
     # -- the public functions ---------------------------------------------
     @keeps_query_shape
+    @_summarising_not_found
     def cif(self, x: ArrayLike, Z: Any = None, frailty: Any = None) -> Any:
         """
         The cumulative intensity of recurrent events at age ``x`` (the
@@ -2131,6 +2212,7 @@ class JointFrailtyModel(
         return self._evaluate("cif", x, Z, frailty)
 
     @keeps_query_shape
+    @_summarising_not_found
     def iif(self, x: ArrayLike, Z: Any = None, frailty: Any = None) -> Any:
         """
         The intensity of recurrent events at age ``x`` (or time since the
@@ -2150,6 +2232,7 @@ class JointFrailtyModel(
         return self._evaluate("iif", x, Z, frailty)
 
     @keeps_query_shape
+    @_summarising_not_found
     def mcf(self, x: ArrayLike, Z: Any = None, frailty: Any = None) -> Any:
         """
         The mean cumulative function: the expected number of recurrent
@@ -2176,6 +2259,7 @@ class JointFrailtyModel(
         return self._evaluate("mcf", x, Z, frailty)
 
     @keeps_query_shape
+    @_summarising_not_found
     def sf(self, x: ArrayLike, Z: Any = None, frailty: Any = None) -> Any:
         """
         The survival function of the terminal event: the probability that
@@ -2196,6 +2280,7 @@ class JointFrailtyModel(
         return self._evaluate("sf", x, Z, frailty)
 
     @keeps_query_shape
+    @_summarising_not_found
     def ff(self, x: ArrayLike, Z: Any = None, frailty: Any = None) -> Any:
         """The probability of the terminal event by age ``x``, ``1 -
         sf``.
@@ -2227,6 +2312,7 @@ class JointFrailtyModel(
         return self._evaluate("Hf", x, Z, frailty)
 
     @keeps_query_shape
+    @_summarising_not_found
     def hf(self, x: ArrayLike, Z: Any = None, frailty: Any = None) -> Any:
         """The hazard of the terminal event: for the population of units
         alive at ``x`` (``frailty=None``), which falls behind the
@@ -2245,6 +2331,7 @@ class JointFrailtyModel(
         return self._evaluate("hf", x, Z, frailty)
 
     @keeps_query_shape
+    @_summarising_not_found
     def df(self, x: ArrayLike, Z: Any = None, frailty: Any = None) -> Any:
         """The density of the age at the terminal event, ``hf * sf``.
 
@@ -2488,6 +2575,7 @@ class JointFrailtyModel(
         return out
 
     @keeps_query_shape
+    @_summarising_not_found
     def cif_cb(
         self,
         x: ArrayLike,
@@ -2562,6 +2650,7 @@ class JointFrailtyModel(
         )
 
     @keeps_query_shape
+    @_summarising_not_found
     def iif_cb(
         self,
         x: ArrayLike,
@@ -2606,6 +2695,7 @@ class JointFrailtyModel(
         )
 
     @keeps_query_shape
+    @_summarising_not_found
     def mcf_cb(
         self,
         x: ArrayLike,
@@ -2650,6 +2740,7 @@ class JointFrailtyModel(
         )
 
     @keeps_query_shape
+    @_summarising_not_found
     def sf_cb(
         self,
         x: ArrayLike,
@@ -2734,6 +2825,7 @@ class JointFrailtyModel(
         self._cov_cache = (out, found)
         return out, found
 
+    @_summarising_not_found
     def param_cb(
         self,
         name: str,
@@ -2853,6 +2945,7 @@ class JointFrailtyModel(
             method == "bca",
         ).reshape(-1)
 
+    @_summarising_not_found
     def frailty_tests(self) -> Any:
         """
         Two likelihood-ratio tests of the dependence between the
@@ -2947,6 +3040,7 @@ class JointFrailtyModel(
                 best = min(best, float(res.fun))
         return -best
 
+    @_summarising_not_found
     def summary(self, alpha_ci: float = 0.05) -> Any:
         """
         The parameters with their standard errors and Wald intervals, one

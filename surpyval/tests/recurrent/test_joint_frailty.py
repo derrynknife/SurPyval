@@ -227,6 +227,9 @@ def test_integral_of_a_unit_with_a_large_count_and_a_small_hazard(
 # need bisection; a log-normal with no events and a tiny alpha, where
 # the terminal term's bound on the mode does not hold
 _HARD_UNITS = [
+    # (D + 1 / theta below 0: a terminal event and alpha far below 0)
+    (-3.0, 1.0, 0.5, -3.0, 0.5, "gamma"),
+    (-100.0, 3.0, 0.2, -100.0, 1.0, "gamma"),
     (0.0, 7744.556906384349, 5.463847826622987, -100.0, 1.0, "gamma"),
     (1.0, 9356.992453187118, 1.920851120283252, -1000.0, 0.07, "gamma"),
     (3.0, 2.0, 1.0, -300.0, 0.5, "lognormal"),
@@ -266,6 +269,20 @@ def test_integral_of_units_together_is_each_alone():
             for d, a, b in zip(D, A, B)
         ]
         np.testing.assert_allclose(together, alone, rtol=1e-14, atol=0)
+
+
+def test_integral_of_units_with_d_plus_k_below_zero_beside_others():
+    # #1798's review: a unit with D + 1 / theta below 0 made every unit
+    # in its array nan. Each against the integral at 50 digits
+    D, A, B = [2.0, -3.0, 1.0], [1.0, 1.0, 0.3], [0.5, 0.5, 0.2]
+    got = log_frailty_integral(
+        np.array(D), np.array(A), np.array(B), -3.0, 0.5
+    )
+    want = [
+        _mp_log_integral(d, a, b, -3.0, 0.5, "gamma")
+        for d, a, b in zip(D, A, B)
+    ]
+    np.testing.assert_allclose(got, want, rtol=0, atol=1e-10)
 
 
 @pytest.mark.parametrize("theta", [1e-9, 0.3, 4.0])
@@ -310,9 +327,15 @@ def test_integral_gradient_matches_finite_differences():
 # ---------------------------------------------------------------------------
 # The likelihood
 # ---------------------------------------------------------------------------
-def test_likelihood_by_direct_integration(fitted):
+@pytest.mark.parametrize("at", [None, -1.9, -2.5])
+def test_likelihood_by_direct_integration(fitted, at):
+    # At the fit, and at alpha of -1.9 and -2.5, where units with a
+    # terminal event have D + 1 / theta below 0 and the mode's old start
+    # was nan (#1798's review: every unit nan, with no warning)
     rows = _rows()
-    params = fitted.params
+    params = np.array(fitted.params, dtype=float)
+    if at is not None:
+        params[5] = at
     rs, rk, ts, tk, theta, alpha, b, g = params
     total = 0.0
     for unit in np.unique(rows["i"]):
@@ -334,7 +357,8 @@ def test_likelihood_by_direct_integration(fitted):
 
         value, _ = quad(integrand, 0, 60, epsabs=0, epsrel=1e-12, limit=500)
         total += np.log(value)
-    assert fitted.log_likelihood == pytest.approx(total, abs=1e-7)
+    got = fitted.log_likelihood if at is None else -fitted._neg_ll(params)
+    assert got == pytest.approx(total, abs=1e-7)
 
 
 def test_left_truncation_conditions_on_survival_to_entry():
@@ -885,6 +909,25 @@ def test_lr_bound_of_a_model_with_no_distribution_family():
     )
 
 
+def test_a_fit_that_meets_a_mode_not_found_says_so_once(monkeypatch):
+    # #1798's review: a fit's searches silence RuntimeWarnings, and each
+    # trial step that meets an unfound mode would warn for itself. The
+    # fit says it once, at its end, outside them, with the count
+    from surpyval.recurrent import joint_frailty as jf
+
+    monkeypatch.setattr(jf, "_MODE_STEPS", 2)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        JointFrailty.fit(**_rows(size=40))
+    said = [
+        w for w in caught if issubclass(w.category, jf.FrailtyIntegralWarning)
+    ]
+    assert len(said) == 1
+    message = str(said[0].message)
+    assert "evaluations" in message and "alpha from" in message
+    assert "init=" in message and "method='wald'" in message
+
+
 def test_a_mode_not_found_is_said_and_has_no_value(monkeypatch):
     # #1798: where the mode's search stops short the integral has no
     # value (nan), with a warning naming the unit, alpha and what to do,
@@ -892,7 +935,9 @@ def test_a_mode_not_found_is_said_and_has_no_value(monkeypatch):
     from surpyval.recurrent import joint_frailty as jf
 
     monkeypatch.setattr(jf, "_MODE_STEPS", 1)
-    with pytest.warns(RuntimeWarning, match="could not find") as caught:
+    with pytest.warns(
+        jf.FrailtyIntegralWarning, match="could not find"
+    ) as caught:
         got = log_frailty_integral(113.0, 0.896, 4.79e-8, 109.5, 0.069)
     assert np.isnan(got)
     message = str(caught[0].message)
@@ -901,7 +946,7 @@ def test_a_mode_not_found_is_said_and_has_no_value(monkeypatch):
     # and only that unit has none: an easy unit beside it keeps its value
     monkeypatch.setattr(jf, "_MODE_STEPS", 4)
     D, A, B = np.array([0.0, 113.0]), np.array([1.0, 0.896]), 4.79e-8
-    with pytest.warns(RuntimeWarning, match="could not find"):
+    with pytest.warns(jf.FrailtyIntegralWarning, match="could not find"):
         both = log_frailty_integral(D, A, B, 109.5, 0.069)
     assert np.isnan(both[1])
     want = _mp_log_integral(0.0, 1.0, 4.79e-8, 109.5, 0.069, "gamma")
