@@ -1600,8 +1600,8 @@ class _PsiBoundSearch:
             ]
             deepest = walk[-2:]
             # A side whose walk stopped on reaching its limit (``_lr_walk``'s
-            # *Limit*) has reached it, whatever its points kept short of
-            # the limit (``_lr_keep_points``) still differ by
+            # *Limit*) has reached it, by the walk's own finding, whatever
+            # its last two points differ by
             reached = self.model._lr_key(
                 self.free[k], self.crit, 1.0 if side else -1.0
             ) in self.model.__dict__.get("_lr_on_limit", {})

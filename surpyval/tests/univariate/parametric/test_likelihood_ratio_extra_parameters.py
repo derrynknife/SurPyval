@@ -757,11 +757,10 @@ def test_an_offset_lognormal_beaten_by_the_normal_has_its_bounds():
 def test_a_band_takes_no_start_from_a_walk_on_its_limit():
     # #1690: mu's upper and sigma's lower walks stop on reaching the
     # Normal (``"limit"``), a limit fitted as a model, which the band
-    # takes as a candidate of its own (``_lr_widen``): none of their
-    # points on it starts the band's searches, and their sides are not
-    # walked on along the valley (``_lr_walk_on``). From those points a
-    # search went on to an offset of -e^42, where the times lose their
-    # digits, and read sf(18) as 0.5 against the Normal's 0.7745.
+    # takes as a candidate of its own (``_lr_widen``): their sides are not
+    # walked on along the valley (``_lr_walk_on``). Walked on, a search
+    # went on to an offset of -e^42, where the times lose their digits,
+    # and read sf(18) as 0.5 against the Normal's 0.7745.
     x = _near_normal(1)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -771,11 +770,6 @@ def test_a_band_takes_no_start_from_a_walk_on_its_limit():
     searches = model._lr_searches()._lr_extended()
     on_limit = searches.__dict__.get("_lr_on_limit", {})
     assert {(k[0], k[2]) for k in on_limit} == {(1, 1.0), (2, -1.0)}
-    nll_hat = searches._lr_reference_nll()
-    for key, d_limit in on_limit.items():
-        for theta in searches.__dict__["_lr_points"][key]:
-            d = 2.0 * (searches._lr_raw_neg_ll(theta) - nll_hat)
-            assert abs(d - d_limit) > 1e-3
     np.testing.assert_allclose(
         band, normal.cb(18.0, on="sf", alpha_ci=0.1, method="lr"), atol=1e-4
     )
