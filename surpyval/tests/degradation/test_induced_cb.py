@@ -66,6 +66,18 @@ def common_intercept():
 
 
 @pytest.fixture(scope="module")
+def small_noise():
+    """The linear readings with noise of sd 0.001."""
+    rng = np.random.default_rng(1)
+    x = np.tile(np.arange(100.0, 1100.0, 100.0), 8)
+    i = np.repeat(np.arange(8), 10)
+    a = np.repeat(rng.normal(10.0, 3.0, 8), 10)
+    b = np.repeat(rng.normal(0.3, 0.05, 8), 10)
+    data = (x, a + b * x + rng.normal(0, 0.001, x.size), i)
+    return _fit(data, threshold=THRESHOLD), data
+
+
+@pytest.fixture(scope="module")
 def quadratic_falling():
     """A falling quadratic path: failure at or below the threshold."""
     data = _readings(3, quadratic=True)
@@ -85,26 +97,52 @@ class _Reference:
         self.scale = np.asarray(scale, dtype=float)
         self.p = self.X[0].shape[1]
         self.tril = np.tril_indices(self.p)
+        # starts: the unit vector, its negative, and the units' own
+        # least-squares path coefficients (their mean and covariance, and
+        # the residual variance), each on the search's scale
         start = np.r_[np.ones(self.p), np.eye(self.p)[self.tril], 0.0]
-        free = min(
-            (
-                minimize(self.nll, s, method=m)
-                for s in (start, -start)
-                for m in ("BFGS", "Nelder-Mead")
-            ),
-            key=lambda r: r.fun,
+        betas = [
+            np.linalg.lstsq(X, y, rcond=None)[0]
+            for X, y in zip(self.X, self.Y)
+        ]
+        rss = sum(
+            float(np.sum((y - X @ b) ** 2))
+            for X, y, b in zip(self.X, self.Y, betas)
         )
-        self.free = minimize(
-            self.nll,
-            free.x,
-            method="Nelder-Mead",
-            options={
-                "xatol": 1e-12,
-                "fatol": 1e-13,
-                "maxiter": 40_000,
-                "maxfev": 40_000,
-            },
+        dof = sum(len(y) - self.p for y in self.Y)
+        cov = np.cov(np.array(betas).T) + 1e-12 * np.eye(self.p)
+        own = (
+            np.r_[
+                np.mean(betas, axis=0),
+                np.linalg.cholesky(cov)[self.tril],
+                0.5 * np.log(rss / dof if dof > 0 else 1.0),
+            ]
+            / self.scale
         )
+        tried = [
+            minimize(self.nll, s0, method=m)
+            for s0 in (start, -start, own)
+            for m in ("BFGS", "Nelder-Mead")
+        ]
+        best = min(tried, key=lambda r: r.fun)
+        # the two methods in turn until neither gains
+        while True:
+            again = minimize(self.nll, best.x, method="BFGS")
+            again = minimize(
+                self.nll,
+                min((again, best), key=lambda r: r.fun).x,
+                method="Nelder-Mead",
+                options={
+                    "xatol": 1e-12,
+                    "fatol": 1e-13,
+                    "maxiter": 40_000,
+                    "maxfev": 40_000,
+                },
+            )
+            if not again.fun < best.fun - 1e-12:
+                break
+            best = again
+        self.free = best
 
     def unpack(self, u):
         theta = u * self.scale
@@ -542,30 +580,73 @@ def test_the_bootstrap_is_refused_on_the_edge(common_intercept):
 
 def test_a_noise_variance_of_0_at_the_maximum_is_a_fit():
     # four units read twice: no unit has more readings than path
-    # parameters, so the likelihood is finite as the noise variance goes
-    # to 0, and its maximum may be there; F depends on mu and Sigma alone
+    # parameters, so the likelihood is finite at a noise variance of 0,
+    # and here its maximum is there. Then V_i = X_i Sigma X_i', and the
+    # likelihood is that of the units' own path coefficients beta_i =
+    # X_i^-1 y_i, normal N(mu, Sigma): its maximum is their mean and
+    # their covariance with divisor 4 (a closed form)
     rng = np.random.default_rng(3)
-    xs, ys, ids = [], [], []
+    xs, ys, ids, betas = [], [], [], []
     for u in range(4):
         t = np.sort(rng.uniform(100.0, 1000.0, 2))
         a, b = rng.normal(10.0, 5.0), rng.normal(0.3, 0.05)
+        y = a + b * t + rng.normal(0, 3.0, 2)
         xs.append(t)
-        ys.append(a + b * t + rng.normal(0, 3.0, 2))
+        ys.append(y)
         ids.append([u, u])
+        betas.append(np.linalg.solve(_linear_design(t), y))
     model = _fit(
         tuple(np.concatenate(v) for v in (xs, ys, ids)), threshold=THRESHOLD
     )
-    assert 0.0 <= float(model.induced_ff(1500.0)) <= 1.0
+    mu = np.mean(betas, axis=0)
+    Sigma = np.cov(np.array(betas).T, bias=True)
+    a = np.array([1.0, 1500.0])
+    z = (a @ mu - THRESHOLD) / np.sqrt(a @ Sigma @ a)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        estimate = float(model.induced_ff(1500.0))
+    assert norm.ppf(estimate) == pytest.approx(z, abs=1e-6)
 
 
-def test_small_noise_is_noise():
-    # noise of sd 0.001 is still noise: only readings exactly on each
-    # unit's path (to rounding) have a likelihood without a maximum
-    rng = np.random.default_rng(1)
-    x = np.tile(np.arange(100.0, 1100.0, 100.0), 8)
-    i = np.repeat(np.arange(8), 10)
-    a = np.repeat(rng.normal(10.0, 3.0, 8), 10)
-    b = np.repeat(rng.normal(0.3, 0.05, 8), 10)
-    y = a + b * x + rng.normal(0, 0.001, x.size)
-    model = _fit((x, y, i), threshold=THRESHOLD)
-    assert 0.0 < float(model.induced_ff(1500.0)) < 1.0
+def test_small_noise_is_noise(request):
+    # noise of sd 0.001 on readings of about 300 is still noise: only
+    # readings on each unit's path to rounding have a likelihood with no
+    # maximum. Here V_i's condition number is about 1e9, so the dense
+    # likelihood in doubles is good to about 1e-6, and two maxima can
+    # differ by 1e-4 in z within that; judged in 50 digits, the fit's
+    # estimate is at least as likely as the dense reference's maximum
+    import mpmath as mp
+
+    from surpyval.degradation._induced_lr import InducedFit
+
+    model, ref = _reference("small_noise", request)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model.induced_ff(1500.0)
+    mp.mp.dps = 50
+
+    def nll50(mu, S, s2):
+        total = mp.mpf(0)
+        for X, y in zip(ref.X, ref.Y):
+            Xm = mp.matrix(X.tolist())
+            V = Xm * mp.matrix(S.tolist()) * Xm.T + mp.mpf(s2) * mp.eye(len(y))
+            r = mp.matrix(y.tolist()) - Xm * mp.matrix(mu.tolist())
+            total += mp.log(mp.det(V)) + (r.T * mp.inverse(V) * r)[0]
+        return total / 2
+
+    assert nll50(*InducedFit.of(model).estimates()) <= nll50(
+        *ref.unpack(ref.free.x)
+    )
+
+
+def test_as_many_units_as_path_parameters_read_that_often_are_refused():
+    # two units read twice: their path coefficients always lie on a line
+    # (a proper subspace), so a singular Sigma through them takes the
+    # likelihood without bound as the noise variance goes to 0
+    x = np.array([100.0, 900.0, 200.0, 800.0])
+    y = np.array([40.0, 280.0, 70.0, 250.0])
+    model = _fit((x, y, np.array([0, 0, 1, 1])), threshold=THRESHOLD)
+    for call in (model.induced_ff, model.induced_cb):
+        with pytest.raises(ValueError, match="proper subspace") as e:
+            call(1500.0)
+        assert "induced_life()" in str(e.value)
