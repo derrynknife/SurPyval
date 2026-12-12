@@ -736,6 +736,32 @@ v0.33 (unreleased)
   are not run-offs. The functions (``cb`` and the rest) stay of each
   refit as returned, and the public ``bootstrap()`` keeps each refit's
   own estimates (#1684).
+- **A sensitivity fit refuses the bootstrap.** ``sensitivity_fit``'s
+  model refuses ``method='bootstrap'`` and ``'bca'`` on every bound, and
+  ``bootstrap()``, naming the likelihood-ratio and Wald bounds: a
+  sensitivity test may choose each stress from the earlier responses (the
+  up-and-down test, Neyer's), so a resample of its units is not a run of
+  the test, while the likelihood does not depend on that rule. It keeps
+  the refusal v0.32 gave, now with this reason, under the case bootstrap
+  that takes censored data. The refusal is kept by ``rescale_time`` and
+  in the saved dict. For go/no-go data at stresses fixed in advance, fit
+  the distribution to the censored thresholds directly for its
+  bootstrap. A ``method='bca'`` refusal now says its own reason where it
+  gives one.
+- **The bootstrap's warning says why refits were left out.** It counts
+  each cause: the resamples whose likelihood has no maximum at all, and
+  for the others the exception's type and the first line of its message
+  (``2 raised LinAlgError: singular matrix``). Refits that fail the same
+  way count as one cause; the first three are named and the rest
+  counted. The jackknife's warning (BCa's acceleration) does the same.
+  Refits with no finite maximum are said to be kept at the limit they ran
+  to where the bootstrap moves them there (the parametric multi-state
+  refits), and at the estimate they reached elsewhere. A multi-state fit
+  whose own likelihood has no finite maximum has no Wald bound, so its
+  bootstrap's warning no longer advises one: it names ``method='lr'``
+  where the likelihood-ratio set takes the hazard that ran off at 0 (an
+  Exponential's rate), and otherwise says to change the model as the
+  fit's own warning says (#1750).
 - **One past-half rule for every bootstrap bound.** Where more than half
   of the kept refits have no value of a quantity (a curve past a
   refit's last time, a coefficient absent from its resample, a

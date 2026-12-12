@@ -45,8 +45,13 @@ stress at which a share ``p`` respond, and ``param_cb``, ``quantile_cb``
 and ``cb`` bound them. With the few dozen units of a sensitivity test the
 likelihood-ratio bounds (``method="lr"``) are the ones to use: the Wald
 bounds assume the likelihood is quadratic, and here it is far from it,
-above all for the extreme percentiles. (The bootstrap bounds, which
-resample exact and right censored times, refuse these data and say so.)
+above all for the extreme percentiles. (The bootstrap bounds are refused
+and say why: a sensitivity test may choose each stress from the responses
+before it, so its units are not independent draws and a resample of them
+is not a run of the test. The likelihood does not depend on such a rule,
+so the likelihood-ratio and Wald bounds can be computed; their level is
+asymptotic. For go/no-go data at stresses fixed in advance, fit the
+distribution to the censored thresholds directly for its bootstrap.)
 
 The fit needs a *zone of mixed results*: at least one response at a lower
 stress than some unit that did not respond. Without one, a normal
