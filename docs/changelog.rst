@@ -1060,6 +1060,22 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- The refusals of bounds a model does not offer now give the reason and
+  its source, and name an alternative that runs. ``AalenAdditive.cb``,
+  ``CoxAalen.cb``/``param_cb``, ``BuckleyJames.param_cb`` and
+  ``RankAFT.param_cb`` with ``method='lr'`` cite the estimating equations
+  each model is fitted by. The interval-censored ``CompetingRisks.cb``
+  refuses ``'wald'`` because, with continuously distributed inspection
+  times, its NPMLE is not root-n normal (Groeneboom, Maathuis and Wellner
+  2008). It and the panel-count bounds refuse
+  ``'lr'`` because no likelihood-ratio limit is known for those
+  estimators; they no longer say the estimators have no likelihood,
+  which was wrong. ``MultiStateProportionalHazards`` with
+  ``clock='reset'`` refuses the Wald bound because it is semi-Markov
+  (Spitoni, Verduijn and Putter 2012). ``QuantileRegression``'s
+  ``param_cb``, ``quantile_cb`` and ``cb`` refuse ``'wald'`` with the
+  reason: the asymptotic covariance needs the conditional density
+  (Peng and Huang 2008; Portnoy 2003). (#1637)
 - ``ParametricPanelMultiState`` and its regression: ``cb`` and
   ``length_of_stay_cb`` with ``method="lr"`` on a fit where a
   transition's hazard runs to 0 (no finite maximum). For an Exponential
