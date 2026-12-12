@@ -62,7 +62,7 @@ from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
 from surpyval.utils.linalg import psd_floor, scale_free_hessian
 from surpyval.utils.warnings import caller_stacklevel
 
-from .population import _column_scale, reml_estimate_woodbury
+from .population import reml_estimate_woodbury
 
 _LOG_2PI = float(np.log(2.0 * np.pi))
 
@@ -98,58 +98,76 @@ def check_induced(model: Any) -> None:
             f"for that simulation, or cb(method='bootstrap') for a bound on "
             f"the life model."
         )
-    # The marginal likelihood has no maximum where it grows without bound
-    # as the noise variance goes to 0, a V_i = X_i Sigma X_i' singular with
-    # every unit's residual in its range: every unit with more readings
-    # than path parameters lies on a path of the model (else its
-    # r'r / sigma^2 outweighs), and either one such unit exists or the
-    # units' own path coefficients lie in a proper affine subspace (a
-    # singular Sigma through them; always so with p units or fewer). "On a
-    # path" is to rounding, the package's rule for no measurement noise
-    # (eps times the readings' squares), and the subspace by numpy's rank.
-    mean = np.asarray(model.path_param_mean, dtype=float)
+    reason = no_maximum(
+        model.path_model,
+        np.asarray(model.path_param_mean, dtype=float),
+        [model.x[model.i == u] for u in model.units],
+        [model.y[model.i == u] for u in model.units],
+    )
+    if reason is not None:
+        raise ValueError(
+            "induced_ff and induced_cb need readings whose marginal "
+            f"likelihood has a maximum, and these have none: {reason}. Use "
+            "induced_life() for the induced life by simulation from the "
+            "fitted population, or read more units."
+        )
+
+
+def no_maximum(path: Any, mean: npt.NDArray, xs: list, ys: list) -> Any:
+    """Why the readings ``ys`` at the times ``xs`` (one array a unit) have
+    a marginal likelihood with no maximum, or ``None``. It has none where
+    it grows without bound as the noise variance goes to 0, a ``V_i = X_i
+    Sigma X_i'`` singular with every unit's residual in its range: every
+    unit with more readings than path parameters lies on a path of the
+    model (else its ``r'r / sigma^2`` outweighs), and either one such unit
+    exists or the units' own path coefficients lie in a proper affine
+    subspace (a singular ``Sigma`` through them; always so with ``p``
+    units or fewer). "On a path" is below the package's floor for
+    measurement noise (``eps`` times the readings' squares, as the REML
+    fit's), and the subspace by numpy's rank."""
     rss, more, coefficients = 0.0, False, []
-    for unit in model.units:
-        mask = model.i == unit
-        X = np.asarray(model.path_model.jacobian(model.x[mask], *mean))
-        y = np.asarray(model.y[mask], dtype=float)
+    total = 0.0
+    for x, y in zip(xs, ys):
+        X = np.asarray(path.jacobian(x, *mean))
+        y = np.asarray(y, dtype=float)
         beta = np.linalg.lstsq(X, y, rcond=None)[0]
         coefficients.append(beta)
+        total += float(y @ y)
         if len(y) > X.shape[1]:
             more = True
             rss += float(np.sum((y - X @ beta) ** 2))
-    floor = np.finfo(float).eps * float(
-        np.sum(np.asarray(model.y, dtype=float) ** 2)
-    )
     spread = np.asarray(coefficients) - np.mean(coefficients, axis=0)
     flat = np.linalg.matrix_rank(spread) < mean.size
-    if not rss > floor and (more or flat):
-        raise ValueError(
-            "induced_ff and induced_cb need readings whose marginal "
-            "likelihood has a maximum, but it grows without bound as the "
-            "noise variance goes to 0: "
-            + (
-                "every unit with more readings than path parameters lies on "
-                "a path of the model (to rounding: the package's rule for "
-                "no measurement noise)"
-                if more
-                else "the units' own path coefficients lie in a proper "
-                "subspace (with no more readings than path parameters, and "
-                "as many units as path parameters or fewer, they always do)"
-            )
-            + ". Use induced_life() for the induced life by simulation from "
-            "the fitted population, or read more units."
+    if rss > np.finfo(float).eps * total or not (more or flat):
+        return None
+    if more:
+        return (
+            "every unit with more readings than path parameters lies on a "
+            "path of the model, its residuals below the package's floor "
+            "for measurement noise (eps times the readings' squares), so "
+            "the likelihood is taken to grow without bound as the noise "
+            "variance goes to 0"
         )
+    return (
+        "the units' own path coefficients lie in a proper subspace (with "
+        "no more readings than path parameters, and as many units as path "
+        "parameters or fewer, they always do), so a singular Sigma through "
+        "them takes the likelihood without bound as the noise variance "
+        "goes to 0"
+    )
 
 
 class InducedFit:
     """The maximum-likelihood fit of the linear mixed model of the readings
     ``ys`` at the times ``xs`` (one array a unit), on centred and scaled
     data: the design columns divided by ``scale``, the readings less an
-    ordinary least squares fit ``beta0`` and divided by ``sd``. ``theta``
-    is ``(m, vech(L), s)`` on that scale: ``mu = (beta0 + sd * m) /
-    scale``, ``Sigma = sd^2 (L L') / outer(scale, scale)``, ``sigma^2 =
-    sd^2 s^2``. ``L``'s diagonal and ``s`` are free in sign, so a singular
+    ordinary least squares fit ``beta0`` and divided by ``sd``, the design
+    whitened, ``X_i T`` with ``T`` the inverse of the pooled design's QR
+    factor (orthonormal columns pooled: the working problem is the same
+    whatever the origin and units of time, for a polynomial path).
+    ``theta`` is ``(m, vech(L), s)`` on that scale: ``mu = T (beta0 + sd
+    * m)``, ``Sigma = sd^2 T L L' T'``, ``sigma^2 = sd^2 s^2``. ``L``'s
+    diagonal and ``s`` are free in sign, so a singular
     ``Sigma`` and a noise variance of 0 are points of the search (where
     they are the maximum, a stationary one). The search starts from
     ``start``, ``(Sigma, sigma^2)`` in the readings' units."""
@@ -170,8 +188,8 @@ class InducedFit:
         y_list = [np.asarray(y, dtype=float) for y in ys]
         self.p = p = x_list[0].shape[1]
         self.tril = np.tril_indices(p)
-        self.scale = _column_scale(x_list)
-        x_list = [x / self.scale for x in x_list]
+        self.T = np.linalg.inv(np.linalg.qr(np.vstack(x_list))[1])
+        x_list = [x @ self.T for x in x_list]
         self.beta0 = np.linalg.lstsq(
             np.vstack(x_list), np.concatenate(y_list), rcond=None
         )[0]
@@ -194,19 +212,45 @@ class InducedFit:
             Q, R = np.linalg.qr(x)
             Rs.append(R)
             qs.append(Q.T @ r)
-            rss.append(float(r @ r - (Q.T @ r) @ (Q.T @ r)))
+            # the residual itself, not r'r - q'q (which cancels): exactly 0
+            # where the unit has as many readings as path parameters
+            e = r - Q @ (Q.T @ r)
+            rss.append(0.0 if len(r) == p else float(e @ e))
             self.dof += len(r) - p
         self.R, self.q = np.stack(Rs), np.stack(qs)
         self.rss = max(float(np.sum(rss)), 0.0)
-        cov0 = np.asarray(start[0], dtype=float) * np.outer(
-            self.scale, self.scale
-        )
+        R_pool = np.linalg.inv(self.T)
+        cov0 = R_pool @ np.asarray(start[0], dtype=float) @ R_pool.T
         # (a start with no noise, the moments' where no unit has more
         # readings than path parameters, starts from the residuals' own)
         sigma2_0 = float(start[1]) / self.sd**2
-        self.theta = self._fit(
+        first = self._start(
             x_list, resid, cov0 / self.sd**2, sigma2_0 if sigma2_0 > 0 else 1.0
         )
+        # and from the units' own least-squares coefficients (their mean
+        # and covariance, the noise their residuals give): the likelihood
+        # can have more than one maximum, and the two starts find the
+        # better (a quadratic path's five units read three times each
+        # stopped 17 in log-likelihood short from the first alone)
+        betas = np.array(
+            [
+                np.linalg.lstsq(x, r, rcond=None)[0]
+                for x, r in zip(x_list, resid)
+            ]
+        )
+        own = np.concatenate(
+            [
+                betas.mean(axis=0),
+                np.linalg.cholesky(
+                    psd_floor(np.cov(betas.T, bias=True), 1e-12, 1e-300)
+                )[self.tril],
+                [np.sqrt(self.rss / self.dof) if self.dof else 1e-2],
+            ]
+        )
+        self.theta = min(
+            (self._polish(first), self._polish(own)), key=self.neg_ll
+        )
+        self._assess(self.theta)
         self.neg_ll_hat = self.neg_ll(self.theta)
         if not np.isfinite(self.neg_ll_hat):
             raise ValueError(
@@ -248,10 +292,9 @@ class InducedFit:
     def estimates(self) -> tuple:
         """``(mu, Sigma, sigma^2)`` in the readings' units."""
         m, L, sigma2 = self.unpack(self.theta)
-        outer = np.outer(self.scale, self.scale)
         return (
-            (self.beta0 + self.sd * m) / self.scale,
-            self.sd**2 * (L @ L.T) / outer,
+            self.T @ (self.beta0 + self.sd * m),
+            self.sd**2 * self.T @ (L @ L.T) @ self.T.T,
             self.sd**2 * sigma2,
         )
 
@@ -337,23 +380,27 @@ class InducedFit:
             )
         return -grad
 
-    def _fit(
+    def _start(
         self, x_list: list, resid: list, cov0: npt.NDArray, sigma2_0: float
     ) -> npt.NDArray:
-        """The maximum: from the profile (GLS) ML fit of the population
-        (``reml_estimate_woodbury`` with ``reml=False``), refined over all
-        the parameters."""
+        """A start: the profile (GLS) ML fit of the population
+        (``reml_estimate_woodbury`` with ``reml=False``)."""
         gamma, cov, sigma2, _, _ = reml_estimate_woodbury(
             resid, x_list, cov0, sigma2_0, x_list, reml=False
         )
         cov = psd_floor(cov, 1e-12, 1e-300)
-        theta0 = np.concatenate(
-            [
-                gamma,
-                np.linalg.cholesky(cov)[self.tril],
-                [np.sqrt(sigma2)],
-            ]
+        return np.concatenate(
+            [gamma, np.linalg.cholesky(cov)[self.tril], [np.sqrt(sigma2)]]
         )
+
+    def _polish(self, theta0: npt.NDArray) -> npt.NDArray:
+        """The maximum from ``theta0``: BFGS on the exact gradient, then
+        Newton's steps, its Jacobian by central differences, where BFGS
+        stops short on a badly scaled problem. A step is taken where it
+        shrinks the gradient and does not lower the log-likelihood beyond
+        its rounding (``sqrt(eps)`` relative); at an interior maximum
+        only: on the edge of the parameters' range the Hessian is
+        singular and Newton's method does not apply."""
         best = minimize(
             self.neg_ll,
             theta0,
@@ -362,42 +409,58 @@ class InducedFit:
             options={"gtol": 1e-9, "maxiter": 10_000},
         )
         theta = min((theta0, best.x), key=self.neg_ll)
-        # Newton's steps on the exact gradient, its Jacobian by central
-        # differences, where BFGS stops short on a badly scaled problem: a
-        # step is taken where it shrinks the gradient (the log-likelihood's
-        # own gain near the maximum is below its rounding). At an interior
-        # maximum only: on the edge of Sigma's range the Hessian is
-        # singular and Newton's method does not apply.
-        if not self.on_boundary(theta):
-            for _ in range(10):
-                grad = self.neg_ll_grad(theta)
-                H = self._hessian(theta)
-                try:
-                    step = np.linalg.solve(H, grad)
-                except np.linalg.LinAlgError:
-                    break
-                new = theta - step
-                after = self.neg_ll_grad(new)
-                if not (
-                    np.all(np.isfinite(after))
-                    and np.isfinite(self.neg_ll(new))
-                    and np.max(np.abs(after)) < np.max(np.abs(grad))
-                ):
-                    break
-                theta = new
-        # what Newton's next step would still gain in log-likelihood, half
-        # the Newton decrement g' H^+ g (Boyd & Vandenberghe 2004, 9.5.1)
+        if not np.isfinite(self.neg_ll(theta)) or self.on_boundary(theta):
+            return theta
+        for _ in range(10):
+            grad = self.neg_ll_grad(theta)
+            try:
+                step = np.linalg.solve(self._hessian(theta), grad)
+            except np.linalg.LinAlgError:
+                break
+            new = theta - step
+            after = self.neg_ll_grad(new)
+            here = self.neg_ll(theta)
+            if not (
+                np.all(np.isfinite(after))
+                and self.neg_ll(new) <= here + self._rounding(here)
+                and np.max(np.abs(after)) < np.max(np.abs(grad))
+            ):
+                break
+            theta = new
+        return theta
+
+    @staticmethod
+    def _rounding(value: float) -> float:
+        """The package's tolerance for two log-likelihoods being the same,
+        ``sqrt(eps)`` relative."""
+        return float(np.sqrt(np.finfo(float).eps) * max(abs(value), 1.0))
+
+    def _assess(self, theta: npt.NDArray) -> None:
+        """Whether ``theta`` is a maximum to the log-likelihood's rounding:
+        the Hessian positive semi-definite (to ``sqrt(eps)`` of its
+        largest eigenvalue) and half the Newton decrement, ``g' H^+ g /
+        2``, what a further step would gain (Boyd & Vandenberghe 2004,
+        section 9.5.1), from 0 to the rounding. ``gain`` is ``inf`` where
+        the Hessian is not semi-definite (not a maximum)."""
         grad = self.neg_ll_grad(theta)
         H = self._hessian(theta)
-        self.gain = (
-            0.5 * float(grad @ np.linalg.pinv(H, hermitian=True) @ grad)
-            if np.all(np.isfinite(H)) and np.all(np.isfinite(grad))
-            else np.inf
+        self.gain_tol = self._rounding(self.neg_ll(theta))
+        if not (np.all(np.isfinite(H)) and np.all(np.isfinite(grad))):
+            self.gain = np.inf
+            return
+        values = np.linalg.eigvalsh(H)
+        if values[0] < -np.sqrt(np.finfo(float).eps) * max(
+            abs(values[-1]), 1.0
+        ):
+            self.gain = np.inf
+            return
+        self.gain = 0.5 * float(
+            grad @ np.linalg.pinv(H, hermitian=True) @ grad
         )
-        self.gain_tol = np.sqrt(np.finfo(float).eps) * max(
-            abs(self.neg_ll(theta)), 1.0
-        )
-        return theta
+
+    @property
+    def converged(self) -> bool:
+        return bool(0.0 <= self.gain <= self.gain_tol)
 
     def _hessian(self, theta: npt.NDArray) -> npt.NDArray:
         """The Hessian of :meth:`neg_ll`, the exact gradient differenced."""
@@ -419,16 +482,21 @@ class InducedFit:
         a further Newton step would still gain more than the
         log-likelihood's rounding (``sqrt(eps)`` relative, the package's
         rule for two values being the same)."""
-        if not self.gain <= self.gain_tol:
+        if not self.converged:
             warnings.warn(
-                f"The maximum-likelihood fit of the readings stopped short "
-                f"of a maximum: a further step would still gain "
-                f"{self.gain:.3g} in log-likelihood (above its rounding, "
-                f"{self.gain_tol:.3g}), so F(t) and its bounds are not "
-                f"exact. Badly scaled data cause this: times far from 0 "
-                f"(shift them to start near 0), or measurement noise tiny "
-                f"beside the spread between the units (where the fit is "
-                f"limited by rounding).",
+                "The maximum-likelihood fit of the readings stopped short "
+                "of a maximum: "
+                + (
+                    "the log-likelihood is not concave there"
+                    if not np.isfinite(self.gain)
+                    else f"a further step would still gain {self.gain:.3g} "
+                    f"in log-likelihood (above its rounding, "
+                    f"{self.gain_tol:.3g})"
+                )
+                + ", so F(t) and its bounds are not exact. Badly scaled "
+                "data cause this: measurement noise tiny beside the spread "
+                "between the units (where the fit is limited by rounding), "
+                "or few units for the path parameters.",
                 RuntimeWarning,
                 stacklevel=caller_stacklevel(),
             )
@@ -453,9 +521,7 @@ class InducedFit:
     def design_at(self, t: npt.NDArray) -> npt.NDArray:
         """``x(t)``, one row a time, on the working scale."""
         with np.errstate(all="ignore"):
-            return (
-                np.atleast_2d(self.path.jacobian(t, *self.mean)) / self.scale
-            )
+            return np.atleast_2d(self.path.jacobian(t, *self.mean)) @ self.T
 
     def z(self, theta: npt.NDArray, xt: npt.NDArray) -> npt.NDArray:
         """``s (x(t)' mu - D_f) / sqrt(x(t)' Sigma x(t))`` at each row of
@@ -555,9 +621,10 @@ def induced_cb(
     if method == "bootstrap" and fit.on_boundary():
         raise ValueError(
             f"induced_cb(method={(given or method)!r}) needs a between-unit "
-            f"covariance inside its range, but the maximum-likelihood Sigma "
-            f"is singular (a variance of 0 or a correlation of +-1), on its "
-            f"edge, where the percentile bootstrap is not consistent for a "
+            f"covariance and noise variance inside their range, but at the "
+            f"maximum-likelihood fit Sigma is singular (a variance of 0 or a "
+            f"correlation of +-1) or the noise variance is 0, on the edge, "
+            f"where the percentile bootstrap is not consistent for a "
             f"parameter there (Andrews 2000), and the estimate gives no "
             f"sign that it is not. Use method='lr', whose region takes in "
             f"the edge."
@@ -622,9 +689,10 @@ def _wald(
     if fit.on_boundary():
         raise ValueError(
             f"induced_cb(method={given!r}) needs a between-unit covariance "
-            "inside its range, but the maximum-likelihood Sigma is singular "
-            "(a variance of 0 or a correlation of +-1), on its edge, where "
-            "the estimate is not asymptotically normal (Self & Liang "
+            "and noise variance inside their range, but at the "
+            "maximum-likelihood fit Sigma is singular (a variance of 0 or a "
+            "correlation of +-1) or the noise variance is 0, on the edge, "
+            "where the estimate is not asymptotically normal (Self & Liang "
             "1987). Use method='lr', whose region takes in the edge."
         )
     z = fit.z(fit.theta, xt)
@@ -653,6 +721,17 @@ def _bootstrap(
     start = (Sigma, sigma2)
 
     def refit(resample: Resample) -> SimpleNamespace:
+        rows = [model.i == model.units[k] for k in resample.drawn]
+        reason = no_maximum(
+            model.path_model,
+            np.asarray(model.path_param_mean, dtype=float),
+            [model.x[r] for r in rows],
+            [model.y[r] for r in rows],
+        )
+        if reason is not None:
+            raise ValueError(
+                f"the resample's likelihood has no maximum: {reason}"
+            )
         again = InducedFit.of(model, resample.drawn, start)
         z = again.z(again.theta, again.design_at(t))
         if np.any(np.isnan(z)):
@@ -661,7 +740,7 @@ def _bootstrap(
         # "unverified")
         return SimpleNamespace(
             curve=_ff_of(on, z),
-            maximum=None if again.gain <= again.gain_tol else "unverified",
+            maximum=None if again.converged else "unverified",
         )
 
     K = len(model.units)

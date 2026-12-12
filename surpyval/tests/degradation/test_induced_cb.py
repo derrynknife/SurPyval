@@ -606,6 +606,15 @@ def test_a_noise_variance_of_0_at_the_maximum_is_a_fit():
         warnings.simplefilter("error")
         estimate = float(model.induced_ff(1500.0))
     assert norm.ppf(estimate) == pytest.approx(z, abs=1e-6)
+    # the fit is on the noise variance's edge, where the Wald and the
+    # bootstrap bounds are refused
+    from surpyval.degradation._induced_lr import InducedFit
+
+    fit = InducedFit.of(model)
+    assert fit.estimates()[2] < 1e-12 and fit.on_boundary()
+    for method in ("wald", "bootstrap"):
+        with pytest.raises(ValueError, match="noise variance is 0"):
+            model.induced_cb(1500.0, method=method, n_boot=5)
 
 
 def test_small_noise_is_noise(request):
@@ -634,19 +643,130 @@ def test_small_noise_is_noise(request):
             total += mp.log(mp.det(V)) + (r.T * mp.inverse(V) * r)[0]
         return total / 2
 
-    assert nll50(*InducedFit.of(model).estimates()) <= nll50(
-        *ref.unpack(ref.free.x)
+    fit = InducedFit.of(model)
+    at_fit = nll50(*fit.estimates())
+    assert at_fit <= nll50(*ref.unpack(ref.free.x))
+    # and the code's own likelihood there is the 50-digit one (its
+    # readings are centred and scaled by sd: the density's Jacobian n log
+    # sd, and the 2 pi term the 50-digit sum leaves out)
+    own = (
+        fit.neg_ll_hat + fit.n * np.log(fit.sd) - fit.n * np.log(2 * np.pi) / 2
     )
+    assert own == pytest.approx(float(at_fit), abs=1e-9)
 
 
 def test_as_many_units_as_path_parameters_read_that_often_are_refused():
     # two units read twice: their path coefficients always lie on a line
     # (a proper subspace), so a singular Sigma through them takes the
     # likelihood without bound as the noise variance goes to 0
+    # (two different paths, 10 + 0.3 t and 50 + 0.225 t)
     x = np.array([100.0, 900.0, 200.0, 800.0])
-    y = np.array([40.0, 280.0, 70.0, 250.0])
+    y = np.array([40.0, 280.0, 95.0, 230.0])
     model = _fit((x, y, np.array([0, 0, 1, 1])), threshold=THRESHOLD)
     for call in (model.induced_ff, model.induced_cb):
         with pytest.raises(ValueError, match="proper subspace") as e:
             call(1500.0)
         assert "induced_life()" in str(e.value)
+
+
+def test_a_second_maximum_is_not_the_fit():
+    # a quadratic path, five units read three times (noise sd 0.001): the
+    # likelihood has a local maximum with a singular Sigma and sigma^2 =
+    # 15, 17 below the global one at sigma^2 = 1e-3 (found by an earlier
+    # review); the fit starts from the units' own coefficients too, and
+    # is the dense reference's
+    x = np.array(
+        [
+            510.0220117514167,
+            692.5560435855098,
+            962.9890678485943,
+            131.37723163333484,
+            472.89709256377074,
+            659.841249081059,
+            312.15981808211166,
+            357.2952877203966,
+            965.7376087936395,
+            618.9499552428839,
+            648.9931539956176,
+            901.4201394673524,
+            312.04963215922976,
+            577.3801132143687,
+            640.7133894488543,
+        ]
+    )
+    y = np.array(
+        [
+            247.6398133548135,
+            334.6702267675376,
+            482.7844733555243,
+            36.69696657826087,
+            190.20006876706842,
+            294.7483890289024,
+            102.89339429660463,
+            118.50794337953711,
+            388.78113997834555,
+            315.4192476474757,
+            330.7501285486593,
+            470.27174056749953,
+            99.623805181937,
+            211.6447507320833,
+            242.00906579202237,
+        ]
+    )
+    i = np.repeat(np.arange(5), 3)
+    model = _fit((x, y, i), threshold=THRESHOLD, path="quadratic")
+    ref = _Reference(
+        (x, y, i),
+        THRESHOLD,
+        1.0,
+        _quadratic_design,
+        (100.0, 0.3, 2e-4, 30.0, 0.1, 1e-4, 1e-4, 1e-4, 1e-7, 0.03),
+    )
+    # the fit's likelihood is the reference maximum's, to the package's
+    # rounding (sqrt(eps) relative; along this ridge z moves 1e-5 within
+    # 1e-9 of log-likelihood), and the local maximum's z (2.05 at 1200) is
+    # far off
+    from surpyval.degradation._induced_lr import InducedFit
+
+    fit = InducedFit.of(model)
+    own = fit.neg_ll_hat + fit.n * np.log(fit.sd)
+    assert own == pytest.approx(ref.free.fun, abs=1e-8 * abs(ref.free.fun))
+    z = norm.ppf(float(model.induced_ff(1200.0)))
+    assert z == pytest.approx(ref.z(ref.free.x, 1200.0), abs=1e-3)
+
+
+def test_the_origin_of_time_does_not_matter():
+    # the design is whitened by its pooled QR factor: readings 1e7 later
+    # give the same z, with no warning (unwhitened, 0.58 off, silently)
+    rng = np.random.default_rng(2)
+    i = np.repeat(np.arange(8), 10)
+    t = rng.uniform(100.0, 1000.0, 80)
+    a = np.repeat(rng.normal(10.0, 3.0, 8), 10)
+    b = np.repeat(rng.normal(0.3, 0.05, 8), 10)
+    y = a + b * t + rng.normal(0, 3.0, 80)
+    z = []
+    for t0 in (0.0, 1e7):
+        model = _fit((t + t0, y, i), threshold=THRESHOLD)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            z.append(norm.ppf(float(model.induced_ff(1500.0 + t0))))
+    assert z[1] == pytest.approx(z[0], abs=1e-6)
+
+
+def test_a_resample_with_no_maximum_is_found():
+    # the condition each bootstrap resample is checked by before its refit
+    # (one with none is left out and counted): two distinct units read
+    # twice have coefficients on a line, three need not
+    from surpyval.degradation._induced_lr import no_maximum
+    from surpyval.degradation.path_models import get_path_model
+
+    path = get_path_model("linear")
+    mean = np.array([10.0, 0.3])
+    xs = [np.array([100.0, 900.0]), np.array([200.0, 800.0])]
+    ys = [np.array([40.0, 280.0]), np.array([95.0, 230.0])]
+    assert "proper subspace" in no_maximum(path, mean, xs, ys)
+    # the same unit drawn twice: still two distinct
+    assert no_maximum(path, mean, xs + xs[:1], ys + ys[:1]) is not None
+    xs.append(np.array([300.0, 700.0]))
+    ys.append(np.array([110.0, 220.0]))
+    assert no_maximum(path, mean, xs, ys) is None
