@@ -1543,12 +1543,67 @@ class _PsiBoundSearch:
             grad = self.dev_gradient(x)
             size = float(grad @ grad)
             if not (np.isfinite(size) and size > 0):
-                return None
+                break
             # (overshooting a hair, so as to land inside)
             x = x - 1.000001 * excess * grad / size
             if not np.all(np.isfinite(x)):
-                return None
-        return x if self.dev_u(x) <= level else None
+                break
+        else:
+            if self.dev_u(x) <= level:
+                return x
+        return self._project_into_support(outside, level)
+
+    def _project_into_support(
+        self, outside: npt.NDArray, level: float
+    ) -> npt.NDArray | None:
+        """The point of {deviance <= level} nearest ``outside`` (in the
+        coordinates scaled by the Wald standard errors) that is in the
+        likelihood's support, where the model has one (an additive
+        hazards model's, #828), by SLSQP; ``None`` without a support, or
+        where it finds no such point.
+
+        At a corner of the region and the support, the Newton steps of
+        ``back_onto_boundary`` leave the support, where the deviance is
+        infinite: a WeibullAH's 1e-10 lower bound on ``qf(0.95)`` lost a
+        point 0.0012 of deviance outside the region at its extreme that
+        way, and was taken from the line back to the estimate, 8.148 for
+        7.672 (#1780)."""
+        if self.support is None:
+            return None
+        x0 = np.asarray(outside, dtype=float)
+        scale = np.ones(len(x0)) if self.scale is None else self.scale
+
+        def to_u(z: npt.NDArray) -> npt.NDArray:
+            return x0 + scale * z
+
+        # (aimed a hair inside, as the Newton steps overshoot a hair: SLSQP
+        # holds the constraint only to its tolerance, 2e-8 outside there)
+        c, aim = _LR_DEV_SCALE, level - _LR_NOISE
+        try:
+            res = minimize(
+                lambda z: float(z @ z),
+                np.zeros(len(x0)),
+                method="SLSQP",
+                jac=lambda z: 2.0 * z,
+                bounds=_scaled_bounds(self.bounds, x0, scale),
+                constraints=[
+                    {
+                        "type": "ineq",
+                        "fun": lambda z: c * (aim - self.dev_u(to_u(z))),
+                        "jac": lambda z: -c
+                        * scale
+                        * self.dev_gradient(to_u(z)),
+                    },
+                    *self.support_constraints(to_u),
+                ],
+                options={"ftol": 1e-12, "maxiter": 100},
+            )
+        except (ValueError, np.linalg.LinAlgError):
+            return None
+        y = to_u(np.asarray(res.x))
+        if not (np.all(np.isfinite(y)) and self.dev_u(y) <= level):
+            return None
+        return y
 
     def faces(self) -> list[tuple[int, float]]:
         """The faces of the box at the end of a parameter's coordinate:
