@@ -1177,11 +1177,11 @@ class MultiStateProportionalHazards(SerialisableMixin):
         check_option("variance", variance, _VARIANCES)
         if self.clock == "reset":
             raise ValueError(
-                "With clock='reset' the state occupation probabilities "
-                "have no closed-form standard error (they are sums over "
-                "the times each state is entered at, not a product "
-                "integral). Use cb(..., method='bootstrap') for their "
-                "confidence bounds."
+                "With clock='reset' the model is semi-Markov, and the "
+                "Aalen-Johansen variance of the occupation probabilities "
+                "holds only for a Markov model; the semi-Markov one "
+                "(Spitoni, Verduijn and Putter 2012) is not built. Use "
+                "cb(..., method='bootstrap') for their confidence bounds."
             )
         s = self._start(s)
         b = self.transitions.index(state)
@@ -1267,8 +1267,11 @@ class MultiStateProportionalHazards(SerialisableMixin):
             "wald" if method is None else method,
             ("bootstrap",) if reset else _CB_METHODS,
             wald=(
-                "with clock='reset' the state occupation probabilities "
-                "have no closed-form standard error",
+                "with clock='reset' the model is semi-Markov, and the "
+                "Aalen-Johansen variance of the occupation probabilities "
+                "(Andersen, Borgan, Gill and Keiding 1993) holds only "
+                "for a Markov model; the semi-Markov one (Spitoni, "
+                "Verduijn and Putter 2012) is not built",
                 "method='bootstrap', which refits the model to resamples "
                 "of the units",
             ),

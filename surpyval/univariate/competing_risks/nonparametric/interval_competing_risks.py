@@ -32,7 +32,6 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import axis_label
 from surpyval.utils.validation import (
     BOUNDS,
-    NO_LIKELIHOOD,
     check_alpha_ci,
     check_bound_method,
     check_option,
@@ -508,10 +507,10 @@ class _IntervalCompetingRisks(CompetingRisks):
         method : ('bootstrap',), str, optional
             The kind of bound. ``'bootstrap'`` (the default, and the one
             offered) is the percentile bootstrap described above. ``'wald'``
-            (the estimate from left- or interval-censored rows has no variance
-            formula) and ``'lr'`` (the estimate is non-parametric, with no
-            likelihood to profile) are refused, with a ``ValueError`` that says
-            what to use instead.
+            (with continuously distributed inspection times the NPMLE is not
+            root-n normal: Groeneboom, Maathuis and Wellner 2008) and
+            ``'lr'`` (no likelihood-ratio limit is known for it) are
+            refused, with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -534,9 +533,20 @@ class _IntervalCompetingRisks(CompetingRisks):
             "cb",
             method,
             ("bootstrap",),
-            wald="the estimate from left- or interval-censored rows has no "
-            "variance formula",
-            lr=NO_LIKELIHOOD,
+            wald=(
+                "with continuously distributed inspection times the NPMLE "
+                "of a cumulative incidence converges at n^(1/3) to a "
+                "non-normal limit (Groeneboom, Maathuis and Wellner 2008), "
+                "so no variance gives a Wald interval; with inspections on "
+                "a fixed grid it is root-n at the grid points, but no "
+                "variance estimator of it is built"
+            ),
+            lr=(
+                "no likelihood-ratio limit is known for the NPMLE of a "
+                "cumulative incidence; the one known is for a single "
+                "distribution from current-status data with continuously "
+                "distributed inspection times (Banerjee and Wellner 2001)"
+            ),
         )
         check_option("on", on, _CB_ON)
         check_alpha_ci(alpha_ci)
