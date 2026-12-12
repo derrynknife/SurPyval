@@ -7,7 +7,8 @@ cluster with every row it has where the data are clustered), the model is
 refitted to each resample by the same partial likelihood (ties, strata),
 and the bound at each time is the percentile interval of the refits'
 curve there (Efron 1981; Efron and Tibshirani 1993, ch. 13; Davison and
-Hinkley 1997, sections 3.5, 5.2.2 and 7.3). The engine is
+Hinkley 1997, sections 3.5, 5.3.1 and 7.3: the percentile method). The
+engine is
 ``surpyval._bootstrap``.
 
 A value a refit does not have is missing, and is left out of that time's
@@ -42,22 +43,6 @@ def bootstrap_reason(model: Any) -> tuple[str, str] | None:
     """Why ``model``'s curves have no bootstrap here, with what to use,
     or ``None`` where they have one. (A weighted fit is refused before,
     with the package's weighted refusal.)"""
-    if model.is_tvc:
-        return (
-            "a bootstrap of a fit to time-varying covariates is not built "
-            "(a resample would draw each subject with its covariate path)",
-            "method='wald' (the default)",
-        )
-    if getattr(model, "penalty", None) is not None:
-        return (
-            "a bootstrap of a penalised fit is not built",
-            "a fit without the penalty",
-        )
-    if getattr(model, "firth", None) is not None:
-        return (
-            "a bootstrap of a Firth fit is not built",
-            "method='wald' (the default)",
-        )
     if not getattr(model, "_fit_data", None):
         return (
             "the bootstrap refits the data the model was fitted to, which "
@@ -67,15 +52,83 @@ def bootstrap_reason(model: Any) -> tuple[str, str] | None:
     return None
 
 
+def _refit(
+    model: Any,
+    x: npt.NDArray,
+    Z: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    tl: npt.NDArray,
+    strata: npt.NDArray | None,
+    ident: npt.NDArray | None,
+) -> Any:
+    """``model``'s estimator on these rows, with the fit's own options:
+    its ties, strata and ``tol``; a penalised fit's penalty
+    (``penalizer``, ``l1_ratio``, standardisation: the same estimator,
+    the tuning held); Firth's penalty. ``ident`` gives each row's subject
+    where the rows are start-stop episodes (a fit to time-varying
+    covariates), for the penalty's ``N`` and the strata's counts."""
+    from contextlib import nullcontext
+
+    from surpyval import CoxPH
+
+    from .cox_ph import _subject_covariates, _subjects
+
+    # (a model pickled before the fit kept its tol: the default)
+    tol = getattr(model, "_fit_tol", 1e-10)
+    penalty = getattr(model, "penalty", None)
+    with nullcontext() if ident is None else _subjects(ident):
+        if penalty is not None:
+            from .cox_penalised import fit_cox_penalised
+
+            return fit_cox_penalised(
+                CoxPH,
+                x,
+                Z,
+                c,
+                n,
+                tl,
+                penalty.penalizer,
+                penalty.l1_ratio,
+                penalty.standardise,
+                model.tie_method,
+                False,
+                tol,
+                strata=strata,
+                units=(
+                    None
+                    if ident is None
+                    else _subject_covariates(x, tl, Z, n, ident)
+                ),
+            )
+        if getattr(model, "firth", None) is not None:
+            from .cox_firth import fit_cox_firth
+
+            # (its profile intervals are not the bootstrap's to read)
+            return fit_cox_firth(
+                CoxPH, x, Z, c, n, tl, strata, 0.05, False, False, tol
+            )
+        return CoxPH.fit(
+            x,
+            Z,
+            c=c,
+            n=n,
+            tl=tl,
+            tie_method=model.tie_method,
+            tol=tol,
+            strata=strata,
+        )
+
+
 def cox_resampling(
     model: Any, units: npt.ArrayLike | None = None
 ) -> Resampling:
-    """The case bootstrap of a Cox ``model`` fitted by ``CoxPH.fit`` (its
-    ``_fit_data``): the units drawn with replacement, and the model
-    refitted to each resample by ``CoxPH.fit`` with its ties and strata.
-    ``units`` codes each row's cluster, drawn with every row it has."""
-    from surpyval import CoxPH
-
+    """The case bootstrap of a Cox ``model`` (its ``_fit_data``): the
+    units drawn with replacement, and the model refitted to each resample
+    as it was fitted (:func:`_refit`). ``units`` codes each row's
+    cluster, drawn with every row it has. A fit to time-varying
+    covariates draws its subjects, each with all its (start, stop] rows,
+    a subject drawn twice being two subjects."""
     data = model._fit_data
     x = np.asarray(data["x"], dtype=float)
     c = np.asarray(data["c"])
@@ -87,18 +140,52 @@ def cox_resampling(
         labels = np.empty(len(model.strata_labels), dtype=object)
         labels[:] = list(model.strata_labels)
         labels = labels[np.asarray(data["strata"])]
-    tie_method = model.tie_method
+
+    if units is None and getattr(model, "is_tvc", False):
+        # The units are the subjects, each with all its (start, stop]
+        # rows; a subject of count k (the n of its last row) is k units,
+        # each with its rows at n = 1.
+        codes = np.unique(
+            np.asarray(model.tvc_subject_ids), return_inverse=True
+        )[1].ravel()
+        subjects = [np.flatnonzero(codes == k) for k in range(codes.max() + 1)]
+        members: list = []
+        for rows in subjects:
+            copies = int(round(float(n[rows[np.argmax(x[rows])]])))
+            members.extend([rows] * copies)
+
+        def refit_subjects(resample: Resample) -> Any:
+            rows = [members[int(k)] for k in resample.drawn]
+            keep = np.concatenate(rows)
+            ident = np.repeat(np.arange(len(rows)), [r.size for r in rows])
+            return _refit(
+                model,
+                x[keep],
+                Z[keep],
+                c[keep],
+                np.ones(keep.size),
+                tl[keep],
+                None if labels is None else labels[keep],
+                ident,
+            )
+
+        return Resampling(
+            np.ones(len(members)),
+            refit_subjects,
+            units=np.arange(len(members)),
+        )
 
     def refit(resample: Resample) -> Any:
         keep = resample.counts > 0
-        return CoxPH.fit(
+        return _refit(
+            model,
             x[keep],
             Z[keep],
-            c=c[keep],
-            n=resample.counts[keep].astype(float),
-            tl=tl[keep],
-            tie_method=tie_method,
-            strata=None if labels is None else labels[keep],
+            c[keep],
+            resample.counts[keep].astype(float),
+            tl[keep],
+            None if labels is None else labels[keep],
+            None,
         )
 
     return Resampling(n, refit, units=units)
@@ -116,6 +203,18 @@ def _last_time(fit: Any, stratum: Any) -> float:
     return float(np.max(x))
 
 
+def _first_entry(fit: Any, stratum: Any) -> float:
+    """``fit``'s earliest entry (delayed entry ``tl``) in ``stratum``:
+    before it no unit is at risk, so its curve is not estimated there
+    (a curve held at 1 there is the convention, not an estimate)."""
+    data = fit._fit_data
+    tl = np.asarray(data["tl"], dtype=float)
+    if fit.is_stratified:
+        code = list(fit.strata_labels).index(stratum)
+        tl = tl[np.asarray(data["strata"]) == code]
+    return float(np.min(tl))
+
+
 def curve_draws(
     rs: Resampling,
     q: npt.NDArray,
@@ -128,6 +227,7 @@ def curve_draws(
     last: Callable[[Any], float],
     names: list | None = None,
     known: npt.NDArray | None = None,
+    first: Callable[[Any], float] | None = None,
 ) -> npt.NDArray:
     """The refits' ``on`` (``"sf"``, ``"ff"`` or ``"Hf"``) at the times
     ``q``, one refit a row, a value a refit does not have ``nan`` (see the
@@ -138,7 +238,11 @@ def curve_draws(
     and ``last(fit)`` its last observed time. ``known`` marks the
     coefficients the model itself could not estimate: its own prediction
     takes them as 0, as each refit's does, so they are not missing, and
-    not counted."""
+    not counted. ``first(fit)``, where given, is a refit's earliest entry
+    (delayed entry): a time before it at which the model itself has units
+    at risk (``q`` at or past ``first`` of the model, which the caller
+    gives as ``first(None)``) is missing for that refit, and such refits
+    are counted in one warning."""
     known = (
         np.zeros(uses.shape[1], dtype=bool)
         if known is None
@@ -146,12 +250,18 @@ def curve_draws(
     )
     uses = uses & ~known
     counts = np.zeros(uses.shape[1], dtype=int)
+    own_first = -np.inf if first is None else first(None)
+    late = np.zeros(q.size, dtype=int)
 
     def value(fit: Any) -> npt.NDArray:
         out = on_scale(np.asarray(curve(fit), dtype=float), on)
         off = np.asarray(aliased(fit), dtype=bool) & ~known
         counts[off] += 1
         out = np.where(np.any(uses[:, off], axis=1), np.nan, out)
+        if first is not None:
+            before = (q >= own_first) & (q < first(fit))
+            late[before] += 1
+            out = np.where(before, np.nan, out)
         return np.where(q > last(fit), np.nan, out)
 
     fits = bootstrap_draws(rs, value, n_boot, random_state)
@@ -160,8 +270,25 @@ def curve_draws(
         advice="the resamples that fail are left out; if many are, use "
         "method='wald'",
     )
-    warn_unestimated(counts, fits.values.shape[0], names)
-    return fits.values.reshape(-1, q.size)
+    kept = fits.values.shape[0]
+    warn_unestimated(counts, kept, names)
+    draws = fits.values.reshape(-1, q.size)
+    if late.any():
+        # (a time more than half the kept refits miss is refused by the
+        # engine's rule, past_half, in the percentile interval)
+        times = ", ".join(
+            f"{t:g} ({k} of {kept})" for t, k in zip(q, late) if k
+        )
+        warnings.warn(
+            "Some bootstrap refits have their earliest entry (delayed "
+            "entry) after a time asked for, where no unit of theirs is at "
+            "risk, so their curve is not estimated there and they are left "
+            f"out of the bound there: by time, {times}. If many are, use "
+            "method='wald'.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    return draws
 
 
 def on_scale(H: npt.NDArray, on: str) -> npt.NDArray:
