@@ -1279,3 +1279,65 @@ def test_time_varying_fit_refusals():
         warnings.simplefilter("error")
         same = fit(e=nan_marks)
     assert same.event_types == ["a", "b"]
+
+
+# -- the parametric bootstrap (#1730) -------------------------------------
+
+
+def _pumps():
+    from surpyval.recurrent import HPP, CauseSpecificProportionalIntensity
+
+    x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
+    i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
+    c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
+    e = ["a", "b", None, "a", None, "a", "a", "b", "a", None]
+    e += ["a", "a", "b", None]
+    harsh = [0] * 5 + [1] * 9
+    return CauseSpecificProportionalIntensity.fit(
+        x, harsh, i=i, c=c, e=e, baseline=HPP
+    )
+
+
+def test_parametric_bootstrap_counts_are_poisson_by_type_and_pump():
+    # Each type's events at each pump simulated from its own intensity,
+    # lambda_type exp(z beta_type), to the pump's close at 60: its count
+    # is Poisson with that times 60 (DKW at 1e-6; seed and size fixed
+    # first).
+    from scipy import stats
+
+    from surpyval.recurrent.regression import _bounds
+
+    model = _pumps()
+    sim = _bounds.cause_simulation(model.models)
+    rng = np.random.default_rng(20261212)
+    counts: dict = {}
+    for _ in range(4000):
+        drawn = sim.draw(rng)
+        for cause, data in drawn.items():
+            i, c = np.asarray(data.i), np.asarray(data.c)
+            Z = np.asarray(data.Z, dtype=float)[:, 0]
+            for k in np.unique(i):
+                key = (cause, float(Z[i == k][0]), int(k))
+                counts.setdefault(key, []).append(
+                    int(np.sum((i == k) & (c == 0)))
+                )
+    half = np.sqrt(np.log(2.0 / 1e-6) / (2.0 * 4000))
+    for (cause, z, _), seen in counts.items():
+        m = model.models[cause]
+        mean = float(m.params[0]) * np.exp(z * float(m.coeffs[0])) * 60.0
+        grid = np.arange(0, 40)
+        exact = stats.poisson.cdf(grid, mean)
+        ecdf = np.searchsorted(np.sort(seen), grid, side="right") / 4000
+        assert np.max(np.abs(ecdf - exact)) <= half
+
+
+def test_parametric_bootstrap_total_and_cause_bounds():
+    model = _pumps()
+    kw = {"method": "parametric_bootstrap", "n_boot": 60, "random_state": 1}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lo, hi = model.total_cif_cb(30.0, [1], **kw)
+        cause = model.cif_cb(30.0, [1], "a", **kw)
+    total = sum(float(model.models[k].cif(30.0, [1])) for k in "ab")
+    assert lo <= total <= hi
+    assert cause[0] <= float(model.models["a"].cif(30.0, [1])) <= cause[1]

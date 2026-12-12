@@ -392,3 +392,32 @@ def parametric_cb(
         random_state,
         False,
     )
+
+
+def cause_simulation(models: dict) -> Any:
+    """The parametric bootstrap of a model of several event types, each
+    type's proportional intensity model fitted to its own events: every
+    type's events simulated again from its own intensities over the
+    data's windows (the types are independent processes, so each is its
+    own model's :func:`simulation`), and each type's model refitted to
+    its own. A refit is the dict of the types' refits, ``None`` for a
+    type with no simulated event (an intensity of 0, the limit its
+    likelihood is maximised at), as :func:`cause_resampling` has it."""
+    from surpyval._bootstrap import Simulation
+
+    sims = {cause: simulation(model) for cause, model in models.items()}
+
+    def simulate(rng: np.random.Generator) -> dict:
+        return {cause: sim.draw(rng) for cause, sim in sims.items()}
+
+    def refit(drawn: dict) -> dict:
+        return {
+            cause: (
+                sims[cause].refit(data)
+                if np.any(np.asarray(data.c) == 0)
+                else None
+            )
+            for cause, data in drawn.items()
+        }
+
+    return Simulation(simulate, refit)
