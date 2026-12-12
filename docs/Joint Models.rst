@@ -2208,9 +2208,12 @@ across the markers is ``random_effects="by_marker"`` against
 ``"full"``. ``param_cb`` and ``cb`` offer the Wald, likelihood-ratio,
 bootstrap and BCa intervals for the joint models, of one marker or
 several. The likelihood ratio profiles the joint likelihood with each
-item's adaptive nodes held where the fit placed them (the pseudo-adaptive
-rule of Rizopoulos, 2012); it is refused for a two-stage fit and for a
-parameter held on the edge of its range. The bootstrap resamples the
+item's adaptive nodes placed at each point of the search (the integrated
+likelihood itself, accurate near an edge of the spread as at the
+estimate); it is refused for a two-stage fit. On a fit held on an edge
+(a spread of 0, a correlation of +-1) the edge parameter is free in its
+range, and a spread's interval reaches 0 where the deviance there is
+within the critical value (Self and Liang, 1987). The bootstrap resamples the
 items, each with all its readings and its lifetime, and refits each
 resample as the model was fitted.
 

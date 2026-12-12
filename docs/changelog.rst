@@ -5,6 +5,11 @@ v0.33 (unreleased)
 
 **Added.**
 
+- A joint model held on an edge (a spread of 0, ``spreads_at_zero``; a
+  correlation of +-1, ``perfect_correlations``) has likelihood-ratio
+  ``param_cb`` and ``cb``, the edge parameter free in its range; its
+  interval reaches the edge by Self and Liang's (1987) rule. They were
+  refused (#1746).
 - ``CoxPH.cb(method='bootstrap')`` for penalised, Firth and
   time-varying-covariate fits: each refit is the fit as it was made (the
   same penalty, Firth's penalty; a time-varying fit draws its subjects,
@@ -1109,6 +1114,13 @@ v0.33 (unreleased)
   be missed as before (#1781). ``cif`` takes about twice as long
   (#1766).
 
+- The joint model's likelihood-ratio bounds place each item's nodes at
+  every point of the search, not once at the estimate: the held nodes
+  were accurate near the estimate only, and a spread's interval reaching
+  toward 0 was wrong (on 150 items, a deviance of 387 at a spread of
+  1e-5 where the integral's is 3.2, so a lower end of 0 where it is
+  4.9e-5). Away from an edge the ends move by under 1e-7 relative; each
+  bound takes about five times as long (#1772).
 - The refusals of bounds a model does not offer now give the reason and
   its source, and name an alternative that runs. ``AalenAdditive.cb``,
   ``CoxAalen.cb``/``param_cb``, ``BuckleyJames.param_cb`` and
