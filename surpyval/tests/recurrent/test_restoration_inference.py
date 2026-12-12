@@ -491,3 +491,51 @@ def test_one_system_refuses_the_bootstrap(how):
     with pytest.raises(ValueError, match="one system") as e:
         model.param_cb("alpha", method=how)
     assert "method='lr'" in str(e.value)
+    if how == "bootstrap":
+        assert "method='parametric_bootstrap'" in str(e.value)
+
+
+def test_one_system_has_the_parametric_bootstrap():
+    # #1730: data simulated from the fit, each item as it was observed
+    # (here to its close at 60, with however many failures the model
+    # gives it), refitted by the family; the percentile interval of the
+    # refits, drawn here by hand from the same stream.
+    from surpyval._bootstrap import percentile_interval
+    from surpyval.recurrent.diagnostics import renewal_resimulation
+    from surpyval.utils.rng import as_generator
+
+    x = np.array([3.0, 9, 20, 35, 56, 60])
+    model = rc.GeneralizedOneRenewal.fit(x, c=[0, 0, 0, 0, 0, 1])
+    draw = renewal_resimulation(model)
+    rng = as_generator(6)
+    refits = []
+    for _ in range(20):
+        try:
+            data = draw(rng)
+        except ValueError:
+            continue
+        assert np.asarray(data.c)[-1] == 1 and np.asarray(data.x)[-1] == 60
+        assert np.all(np.asarray(data.x)[:-1] < 60)
+        try:
+            refits.append(model._fitter._refit(model, data).params)
+        except ValueError:
+            continue
+    refits = np.array(refits)
+    for k, name in enumerate(model.parameter_names):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            got = model.param_cb(
+                name, method="parametric_bootstrap", n_boot=20, random_state=6
+            )
+        np.testing.assert_allclose(
+            got, percentile_interval(refits[:, k], 0.05), rtol=1e-6
+        )
+
+
+def test_the_parametric_bootstrap_needs_items_watched_from_new():
+    x = np.array([3.0, 9, 20, 35, 56, 60])
+    model = rc.GeneralizedOneRenewal.fit(x, c=[0, 0, 0, 0, 0, 1])
+    restored = sp.from_dict(model.to_dict())
+    with pytest.raises(ValueError, match="parametric bootstrap") as e:
+        restored.param_cb("alpha", method="parametric_bootstrap")
+    assert "method='wald'" in str(e.value)

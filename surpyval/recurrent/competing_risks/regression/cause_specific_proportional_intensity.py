@@ -1539,13 +1539,19 @@ class CauseSpecificProportionalIntensity(
 
     def _kind(self, name: str, method: Any) -> str:
         """The ``method`` of the bound method ``name``, checked: the delta
-        method, the likelihood ratio, and the case bootstrap over the
-        systems, which one system refuses (D2)."""
+        method, the likelihood ratio, the case bootstrap over the
+        systems, which one system refuses (D2), and the parametric
+        bootstrap."""
         from surpyval.recurrent.parametric._bounds import (
             ONE_SYSTEM,
             ONE_SYSTEM_BCA,
+            ONE_SYSTEM_FIX,
+            causes_refusal,
         )
-        from surpyval.recurrent.regression._bounds import one_system
+        from surpyval.recurrent.regression._bounds import (
+            one_system,
+            parametric_refusal,
+        )
         from surpyval.utils.model_data import event_data
 
         model = self.models[self.event_types[0]]
@@ -1553,10 +1559,30 @@ class CauseSpecificProportionalIntensity(
             model, "is_tvc", False
         )
         one = has_data and one_system(model)
-        offered = ("wald", "lr") + (() if one else ("bootstrap", "bca"))
-        refusals: dict[str, Any] = (
-            {"bootstrap": ONE_SYSTEM, "bca": ONE_SYSTEM_BCA} if one else {}
+        simulated = next(
+            (
+                why
+                for why in (
+                    causes_refusal(getattr(self, "data", None)),
+                    *(
+                        parametric_refusal(self.models[k])
+                        for k in self.event_types
+                    ),
+                )
+                if why is not None
+            ),
+            None,
         )
+        offered = ("wald", "lr") + (() if one else ("bootstrap", "bca"))
+        offered += ("parametric_bootstrap",) if simulated is None else ()
+        fix = ONE_SYSTEM_FIX if simulated is None else ONE_SYSTEM[1]
+        refusals: dict[str, Any] = (
+            {"bootstrap": (ONE_SYSTEM[0], fix), "bca": ONE_SYSTEM_BCA}
+            if one
+            else {}
+        )
+        if simulated is not None:
+            refusals["parametric_bootstrap"] = simulated
         method = check_bound_method(self, name, method, offered, **refusals)
         if method != "wald":
             # The likelihood and the data, which a model restored from a
@@ -1625,7 +1651,11 @@ class CauseSpecificProportionalIntensity(
                 region=region,
             )
         return _prm.interval(
-            _pi.cause_resampling(self.models),
+            (
+                _pi.cause_simulation(self.models)
+                if method == "parametric_bootstrap"
+                else _pi.cause_resampling(self.models)
+            ),
             lambda fits: np.sum(
                 [
                     (
@@ -1906,7 +1936,7 @@ class CauseSpecificProportionalIntensity(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+        method : str, optional
             The kind of bound. ``'wald'`` (the default) is
             the delta-method (normal-approximation) interval described above.
             ``'lr'``: the extreme over the likelihood-ratio region of the
@@ -1914,7 +1944,12 @@ class CauseSpecificProportionalIntensity(
             ``'bca'``: the percentile and BCa intervals over refits to
             resamples of the systems (Efron and Tibshirani 1993, sections 13.3
             and 14.3), set by ``n_boot`` and ``random_state``; refused for one
-            system.
+            system. ``'parametric_bootstrap'``: the percentile interval over
+            refits to data simulated from the fit, each type from its own
+            intensities over the data's windows (Efron and Tibshirani 1993,
+            section 6.5); conditional on the model, so one system has it;
+            an item observed to its last failure (no ``c=1`` row) refuses
+            it.
 
         Examples
         --------
@@ -2099,7 +2134,7 @@ class CauseSpecificProportionalIntensity(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+        method : str, optional
             The kind of bound. ``'wald'`` (the default) is
             the delta-method (normal-approximation) interval described above.
             ``'lr'``: the extreme over the likelihood-ratio region of the
@@ -2107,7 +2142,12 @@ class CauseSpecificProportionalIntensity(
             ``'bca'``: the percentile and BCa intervals over refits to
             resamples of the systems (Efron and Tibshirani 1993, sections 13.3
             and 14.3), set by ``n_boot`` and ``random_state``; refused for one
-            system.
+            system. ``'parametric_bootstrap'``: the percentile interval over
+            refits to data simulated from the fit, each type from its own
+            intensities over the data's windows (Efron and Tibshirani 1993,
+            section 6.5); conditional on the model, so one system has it;
+            an item observed to its last failure (no ``c=1`` row) refuses
+            it.
 
         Examples
         --------

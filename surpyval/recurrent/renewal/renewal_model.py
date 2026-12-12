@@ -2639,7 +2639,9 @@ class RenewalModel(
             The total tail probability of the bound(s). Default is 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are returned as ``[lower, upper]``.
-        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'`` and
+            ``'parametric_bootstrap'``.
             ``"wald"`` (the default), the delta method, or ``"lr"``, the
             profile-likelihood interval, as above. ``"bootstrap"``: the
             percentile interval of the parameter refitted (by the same
@@ -2649,9 +2651,17 @@ class RenewalModel(
             interval of the same refits, the acceleration from the
             jackknife over the systems. A refit whose restoration
             parameter is on the edge of its range is kept there, as it is
-            a draw of the estimator. One system has no bootstrap bound:
+            a draw of the estimator. One system has no case bootstrap:
             its failures are one series, with no independent units to
-            resample.
+            resample. ``"parametric_bootstrap"``: the percentile interval
+            of the refits to data simulated from the fit (Efron and
+            Tibshirani 1993, section 6.5; Davison and Hinkley 1997,
+            section 2.2), each item as it was observed (to its close, or
+            to its last failure), as the Cramer-von Mises test draws
+            them; it is conditional on the model, needs no independent
+            units, so one system has it, and needs exact event times
+            from new. A draw that cannot be observed as the data were, or
+            refitted, is left out and counted in one warning.
         n_boot : int, optional
             The bootstrap's refits. Default 1000.
         random_state : optional
@@ -2681,20 +2691,36 @@ class RenewalModel(
         from surpyval.recurrent.parametric._bounds import (
             ONE_SYSTEM,
             ONE_SYSTEM_BCA,
+            ONE_SYSTEM_FIX,
             bootstrap_cb,
+            interval,
             one_system,
         )
         from surpyval.utils.model_data import event_data
 
         one = event_data(self) is not None and one_system(self)
+        simulated = self._parametric_bootstrap_refusal()
+        refusals: dict[str, Any] = (
+            {
+                "bootstrap": (
+                    ONE_SYSTEM[0],
+                    ONE_SYSTEM_FIX if simulated is None else ONE_SYSTEM[1],
+                ),
+                "bca": ONE_SYSTEM_BCA,
+            }
+            if one
+            else {}
+        )
+        if simulated is not None:
+            refusals["parametric_bootstrap"] = simulated
         method = check_bound_method(
             self,
             "param_cb",
             method,
-            ("wald", "lr") + (() if one else ("bootstrap", "bca")),
-            **(
-                {"bootstrap": ONE_SYSTEM, "bca": ONE_SYSTEM_BCA} if one else {}
-            ),
+            ("wald", "lr")
+            + (() if one else ("bootstrap", "bca"))
+            + (("parametric_bootstrap",) if simulated is None else ()),
+            **refusals,
         )
         self._check_inference()
         check_alpha_ci(alpha_ci)
@@ -2727,6 +2753,26 @@ class RenewalModel(
                 advice="method='lr' gives its profile-likelihood interval",
             )
         self._check_fitted()
+        if method == "parametric_bootstrap":
+            from surpyval._bootstrap import Simulation
+            from surpyval.recurrent.diagnostics import renewal_resimulation
+
+            out = interval(
+                Simulation(
+                    renewal_resimulation(self),
+                    lambda d: self._fitter._refit(self, d),
+                ),
+                lambda model: np.asarray(model.params, dtype=float)[
+                    idx : idx + 1
+                ],
+                self,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                False,
+            )
+            return np.atleast_1d(out[0])
         if method in ("bootstrap", "bca"):
             out = bootstrap_cb(
                 self,
@@ -2749,6 +2795,37 @@ class RenewalModel(
         from surpyval._likelihood_ratio.profile import profile_bounds
 
         return profile_bounds(self._lr_region(), name, alpha_ci, bound)
+
+    def _parametric_bootstrap_refusal(self) -> Any:
+        """Why ``method='parametric_bootstrap'`` is not offered, with what
+        to use; ``None`` where it is (a maximum-likelihood fit to exact
+        event times, each item watched from new)."""
+        from surpyval.recurrent import diagnostics
+
+        data = event_data(self)
+        if data is None or getattr(self, "how", "MLE") != "MLE":
+            return (
+                "it simulates the fit's data again and refits it, and this "
+                "model holds no data fitted by maximum likelihood",
+                "method='wald'",
+            )
+        try:
+            diagnostics.validate_diagnostic_data(data, "It")
+        except ValueError as err:
+            return (
+                "it simulates the data again event by event, and "
+                + str(err)[0].lower()
+                + str(err)[1:].rstrip("."),
+                "method='wald' or method='lr'",
+            )
+        tl = np.asarray(getattr(data, "tl", 0.0), dtype=float)
+        if np.any(np.isfinite(tl) & (tl > 0)):
+            return (
+                "it simulates each item from new, and some items entered "
+                "observation late (left truncation)",
+                "method='wald' or method='lr'",
+            )
+        return None
 
     def _refit(self, data: Any) -> "RenewalModel":
         """The model refitted to ``data`` (an ``EventHistoryData``) by its

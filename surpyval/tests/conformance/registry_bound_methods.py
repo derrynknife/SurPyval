@@ -3,7 +3,8 @@ sweeps (see ``registry.py`` and ``test_options.py``, property
 ``cb_method``).
 
 Every bound method takes ``method=``, and each of ``"wald"``, ``"lr"``,
-``"bootstrap"``, ``"exact"`` and ``"bca"`` (the BCa bootstrap interval) is
+``"bootstrap"``, ``"exact"``, ``"bca"`` (the BCa bootstrap interval) and
+``"parametric_bootstrap"`` (data simulated from the fit, #1730) is
 offered or refused by name. A kind a case's
 ``Bound``s sweep is offered. A kind listed here is offered too, but not
 swept on that case: the sweep runs on a representative of the family
@@ -153,12 +154,26 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
             "remaining_faults_cb",
         )
     },
-    # The case bootstrap over the systems (#1634).
-    "RenewalModel": {"param_cb": ("bootstrap", "bca")},
+    # One campaign: the parametric bootstrap (#1730), campaigns simulated
+    # from the fit; the case bootstrap is refused (one series).
+    "JelinskiMorandaModel": {
+        method: ("parametric_bootstrap",)
+        for method in (
+            "param_cb",
+            "remaining_faults_cb",
+            "current_rate_cb",
+            "mtbf_cb",
+        )
+    },
+    "LittlewoodVerrallModel": {"param_cb": ("parametric_bootstrap",)},
+    # The case bootstrap over the systems (#1634), and the parametric
+    # bootstrap (#1730).
+    "RenewalModel": {"param_cb": ("bootstrap", "bca", "parametric_bootstrap")},
     # The likelihood ratio and the case bootstrap over the systems
-    # (#1634), each type's and the totals'.
+    # (#1634), each type's and the totals', and the parametric bootstrap
+    # (#1730).
     "CauseSpecificNHPP": {
-        method: ("lr", "bootstrap", "bca")
+        method: ("lr", "bootstrap", "bca", "parametric_bootstrap")
         for method in (
             "cif_cb",
             "iif_cb",
@@ -169,11 +184,11 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         )
     },
     "CauseSpecificProportionalIntensity": {
-        method: ("lr", "bootstrap", "bca")
+        method: ("lr", "bootstrap", "bca", "parametric_bootstrap")
         for method in ("cif_cb", "iif_cb", "total_cif_cb", "total_iif_cb")
     },
     "ProportionalIntensityModel": {
-        method: ("lr", "bootstrap", "bca")
+        method: ("lr", "bootstrap", "bca", "parametric_bootstrap")
         for method in ("param_cb", "cif_cb", "iif_cb")
     },
     # The likelihood ratio on the functions, and the bootstrap over the
