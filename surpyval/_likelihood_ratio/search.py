@@ -2125,7 +2125,9 @@ class _PsiBoundSearch:
         )
         if status == "root":
             return w
-        if status == "edge":
+        if status in ("edge", "above"):
+            # (above the fitted maximum: the region runs on to the edge,
+            # as a parameter's side does, ``_lr_walk``'s *Above*)
             return np.inf if direction > 0 else -np.inf
         if direction * (far_psi - self.psi_hat) > 0:
             # The walk failed: the most extreme point of the region found,

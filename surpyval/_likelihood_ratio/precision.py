@@ -109,7 +109,8 @@ def deviance_at(
     Newton's method in the searches' coordinates (``coords``, each
     ``_LRCoord``), halving a step that does not lower it and taking the
     gradient's where the Hessian is not positive definite, to a gradient
-    of 1e-30. ``nan`` where the likelihood is not finite there."""
+    of 1e-20 relative to the likelihood. ``nan`` where the likelihood is not
+    finite there, or where Newton stalls short of a minimum."""
     with mpmath.workdps(DIGITS):
         base = [mpmath.mpf(float(t)) for t in theta]
         maps = [(coords[j].kind, coords[j]._lo, coords[j]._hi) for j in free]
@@ -130,6 +131,9 @@ def deviance_at(
         if not (mpmath.isfinite(value) and mpmath.isfinite(f_hat)):
             return float("nan")
         n = len(u)
+        # (a minimum found: the gradient at it negligible against the
+        # likelihood; with no free parameter, the point itself)
+        converged = n == 0
         for _ in range(max_steps if n else 0):
             grad = mpmath.matrix(
                 [
@@ -137,7 +141,8 @@ def deviance_at(
                     for k in range(n)
                 ]
             )
-            if mpmath.norm(grad) < mpmath.mpf(10) ** -30:
+            if mpmath.norm(grad) <= mpmath.mpf(10) ** -20 * max(1, abs(value)):
+                converged = True
                 break
             hess = mpmath.matrix(n, n)
             for a in range(n):
@@ -160,6 +165,10 @@ def deviance_at(
                 t /= 2
             else:
                 break
+        if not converged:
+            # Newton stalled short of a minimum: the profile there is not
+            # solved, and nothing shows the root
+            return float("nan")
         return float(2 * (value - f_hat))
 
 
@@ -221,37 +230,53 @@ def parametric_neg_ll(family: Any, data: Any) -> Callable[..., Any] | None:
     rows = list(zip(x[:, 0], x[:, 1], c, n, tl, tr))
 
     def log_between(lo: Any, hi: Any, params: list) -> Any:
-        # log(F(hi) - F(lo)) = log(S(lo) - S(hi)), S(0) = 1, S(inf) = 0
-        s_lo = mpmath.mpf(1) if lo <= 0 else mpmath.exp(log_sf(lo, *params))
-        s_hi = (
-            mpmath.mpf(0)
-            if mpmath.isinf(hi)
-            else mpmath.exp(log_sf(hi, *params))
+        # log P(lo < X <= hi): the support starts at 0 (S = 1, F = 0 at or
+        # below it) and S = 0 at infinity. Taken as the difference of the
+        # smaller tail, so that it keeps its digits at either end (in the
+        # far lower tail S(lo) - S(hi) is 1 - 1 at any working precision)
+        if mpmath.isinf(hi) and lo <= 0:
+            return mpmath.mpf(0)
+        if hi <= 0 or hi <= lo:
+            return mpmath.ninf
+        if lo <= 0:
+            return log_ff(hi, *params)
+        if mpmath.isinf(hi):
+            return log_sf(lo, *params)
+        log_f_hi = log_ff(hi, *params)
+        if log_f_hi <= -mpmath.log(2):
+            return log_f_hi + mpmath.log(
+                -mpmath.expm1(log_ff(lo, *params) - log_f_hi)
+            )
+        log_s_lo = log_sf(lo, *params)
+        return log_s_lo + mpmath.log(
+            -mpmath.expm1(log_sf(hi, *params) - log_s_lo)
         )
-        return mpmath.log(s_lo - s_hi)
 
     def neg_ll(params: list, shift: Any = 0) -> Any:
         total = mpmath.mpf(0)
         shift = mpmath.mpf(shift)
         for xl, xr, ci, ni, tli, tri in rows:
             lo, hi = mpmath.mpf(xl) - shift, mpmath.mpf(xr) - shift
-            if ci in (0, 1, -1) and lo <= 0:
-                if ci == 1:
-                    term = mpmath.mpf(0)
-                else:
+            # the window the row was observed in (all of the support
+            # where it was not truncated)
+            a = mpmath.mpf(tli) - shift if np.isfinite(tli) else mpmath.ninf
+            b = mpmath.mpf(tri) - shift if np.isfinite(tri) else mpmath.inf
+            if ci == 0:
+                if lo <= 0:
                     return mpmath.inf
-            elif ci == 0:
                 term = log_df(lo, *params)
             elif ci == 1:
-                term = log_sf(lo, *params)
+                # failed after x, inside the window: P(x < X <= b)
+                term = log_between(lo, b, params)
             elif ci == -1:
-                term = log_ff(lo, *params)
+                # failed by x, inside the window: P(a < X <= x)
+                term = log_between(a, lo, params)
             else:
                 term = log_between(lo, hi, params)
             if tli > 0.0 or np.isfinite(tri):
-                term -= log_between(
-                    mpmath.mpf(tli) - shift, mpmath.mpf(tri) - shift, params
-                )
+                term -= log_between(a, b, params)
+            if not mpmath.isfinite(term):
+                return mpmath.inf
             total += mpmath.mpf(ni) * term
         return -total
 

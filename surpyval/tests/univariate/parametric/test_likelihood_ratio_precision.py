@@ -13,11 +13,14 @@ import warnings
 import numpy as np
 import pytest
 
-from surpyval._likelihood_ratio import precision
+import surpyval as sp
+from surpyval._likelihood_ratio import precision, search
+from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.recurrent.software._likelihood_ratio import (
     littlewood_verrall_region,
 )
 from surpyval.tests._helpers import fresh_conformance_fit
+from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
 
 CRIT_95 = 3.841458820694124
 
@@ -98,7 +101,7 @@ def test_an_expo_weibull_beta_root_the_doubles_lost_is_rejected():
         )
     assert lower[0] == 0.0
     rejected = model._lr_searches().__dict__["_lr_rejected"]
-    ((at, d50),) = rejected.values()
+    ((at, d50, _),) = rejected.values()
     assert at == pytest.approx(0.0052, rel=0.01)
     assert d50 == pytest.approx(4.17903, abs=1e-4)
 
@@ -181,3 +184,223 @@ def test_a_walk_stops_where_a_crossing_could_not_be_shown():
     assert status == "steps"
     assert 1e8 < w < 1.6e8 * 1.6
     assert len(seen) < 45
+
+
+@pytest.mark.parametrize(
+    "censor, window",
+    [(1, {"tl": 2.0}), (-1, {"tl": 2.0}), (2, {"tl": 2.0})]
+    + [(1, {"tr": 60.0}), (-1, {"tr": 60.0})],
+)
+def test_censored_rows_under_truncation_at_50_digits(censor, window):
+    # A row censored on the side its window is truncated on: P(tl < X <= x)
+    # for a left-censored row truncated on the left, P(x < X <= tr) for a
+    # right-censored one truncated on the right, each divided by the
+    # window's probability (the package's own likelihood, and the textbook
+    # one). The 50-digit likelihood had F(x) and S(x) there: 108.81 against
+    # 109.58 for six left-censored rows of 40.
+    rng = np.random.default_rng(3)
+    x = rng.weibull(1.5, 40) * 10 + 0.5
+    c = np.zeros(40, int)
+    c[:6] = censor
+    if censor == 2:
+        x = [[v, v + 3.0] if i < 6 else v for i, v in enumerate(x + 2)]
+    elif "tl" in window:
+        x = x + 2
+    model = sp.Weibull.fit(x, c=c, **window)
+    s = model._lr_searches()
+    theta = np.asarray(s.params, dtype=float)
+    got = float(
+        s._lr_problem().mp_neg_ll()([precision.mpmath.mpf(v) for v in theta])
+    )
+    assert got == pytest.approx(s._lr_raw_neg_ll(theta), rel=1e-13)
+    if censor == -1 and "tl" in window:
+        # by hand: the left-censored rows' P(2 < X <= x), the window S(2)
+        a, b = model.params
+        d = model.surv_data
+        F = lambda t: -np.expm1(-((t / a) ** b))  # noqa: E731
+        xs = np.asarray(d.x, float).reshape(len(d.c), -1)[:, 0]
+        hand = -sum(
+            n
+            * (
+                np.log(F(v) - F(2.0))
+                if ci == -1
+                else np.log(b / a) + (b - 1) * np.log(v / a) - (v / a) ** b
+            )
+            - n * np.log1p(-F(2.0))
+            for v, ci, n in zip(xs, d.c, d.n)
+        )
+        assert got == pytest.approx(hand, rel=1e-12)
+
+
+def test_a_window_in_the_far_lower_tail_keeps_its_digits():
+    # An interval [1, 2] where a Weibull of scale 1000 and shape 40 puts
+    # 1e-120 of its mass: S(1) - S(2) is 1 - 1 at 50 digits, and the
+    # likelihood read infinite; from the lower tail it is the doubles'.
+    from surpyval.utils.surpyval_data import SurpyvalData
+
+    d = SurpyvalData([[1.0, 2.0], 900.0, 1100.0], [2, 0, 0])
+    f = precision.parametric_neg_ll(sp.Weibull, d)
+    mp = precision.mpmath
+    with mp.workdps(50):
+        got = float(f([mp.mpf(1000), mp.mpf(40)]))
+    want = float(sp.Weibull._neg_ll_func(d, 1000.0, 40.0, 0.0, 0.0, 1.0))
+    assert np.isfinite(got)
+    assert got == pytest.approx(want, rel=1e-13)
+
+
+def _half_steep_region():
+    # A region whose likelihood at 50 digits is half as steep in log a as
+    # the doubles' (standing for a profile the doubles lost far out): the
+    # walk's crossing at a = 3.25e8 is far, and at 50 digits the deviance
+    # there is 1.92, not 3.84
+    mp = precision.mpmath
+
+    def neg_ll(th):
+        a, b = th
+        if a <= 0:
+            return np.inf
+        u = np.log(a)
+        return 0.5 * (u / 10.0) ** 2 + 0.5 * (b - 0.1 * u) ** 2 + 5.0
+
+    def mp_neg_ll(th):
+        a, b = th
+        u = mp.log(a)
+        return (u / 10) ** 2 / 4 + (b - u / 10) ** 2 / 2 + 5
+
+    region = LikelihoodRegion(
+        neg_ll,
+        [1.0, 0.0],
+        ["a", "b"],
+        [(0, None), (None, None)],
+        set(),
+        np.array([[100.0, 10.0], [10.0, 2.0]]),
+    )
+    region.mp_neg_ll = mp_neg_ll
+    return region
+
+
+def test_a_root_not_kept_is_not_found_again_by_the_side_search():
+    # Rejected, the side was out of steps a hair inside the root, and the
+    # side search solved the same doubles' crossing again and returned it,
+    # with no warning. It is open, with a warning naming the root.
+    region = _half_steep_region()
+    with pytest.warns(RuntimeWarning) as caught:
+        # (two-sided 95%: crit 3.84, the crossing far; one-sided, at 2.71,
+        # it is at 1.4e7, near enough to stand unchecked)
+        got = profile_bounds(region, "a", 0.05, "two-sided")
+    assert got[1] == np.inf
+    ((at, d50, has_mp),) = region.__dict__["_lr_rejected"].values()
+    assert has_mp and at == pytest.approx(3.25e8, rel=1e-3)
+    # the profile at 50 digits, by hand: ln(a)^2 / 400 above the fit at
+    # b's minimum, a deviance of ln(a)^2 / 200 (the doubles' is twice it)
+    assert d50 == pytest.approx(np.log(at) ** 2 / 200, rel=1e-6)
+    message = " ".join(str(w.message) for w in caught)
+    assert "where at 50 digits the deviance is 1.92" in message
+
+
+def test_the_end_solved_once_does_not_change_the_band_starts():
+    # The deviance at the end of the coordinate is solved once a side and
+    # kept for every level: on a copy of the walk's path, so the band's
+    # start points do not depend on the level asked first.
+    def make():
+        def neg_ll(th):
+            a, b = th
+            if a <= 0:
+                return np.inf
+            u = np.log(a)
+            return (
+                1.4 * (1 - np.exp(-u * u / 50.0))
+                + 0.5 * (b - 0.01 * np.tanh(u)) ** 2
+                + 5.0
+            )
+
+        return LikelihoodRegion(
+            neg_ll,
+            [1.0, 0.0],
+            ["a", "b"],
+            [(0, None), (None, None)],
+            set(),
+            np.array([[50 / 2.8, 0.0], [0.0, 1.0]]),
+        )
+
+    c95, c99 = 3.841458820694124, 6.6348966010212145
+    points = []
+    for order in ((c95, c99), (c99, c95)):
+        region = make()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            for crit in order:
+                region._lr_param_side(0, crit, 1.0)
+        kept = region.__dict__["_lr_points"]
+        points.append(
+            {k[1]: sorted(float(p[0]) for p in v) for k, v in kept.items()}
+        )
+    assert points[0] == points[1]
+
+
+def test_a_profile_newton_cannot_minimise_is_not_solved():
+    # No minimum over the nuisance (the likelihood falls without bound
+    # along it): the polish stalls, and the deviance at 50 digits is nan,
+    # so nothing shows the root, which is not kept
+    mp = precision.mpmath
+    coords = [search._LRCoord(None, None), search._LRCoord(None, None)]
+
+    def neg_ll(th):
+        return (th[0] - 1) ** 2 - mp.mpf(1e-3) * th[1]
+
+    d = precision.deviance_at(neg_ll, [2.0, 0.0], [1.0, 0.0], [1], coords)
+    assert np.isnan(d)
+
+
+def test_the_expo_weibull_beta_profile_at_50_digits_is_independent():
+    # The deviance at 50 digits at the rejected beta root (0.0052) against
+    # a profile of the test's own: the ExpoWeibull likelihood written along
+    # the valley to the Frechet law (alpha = (beta / k)^(1 / beta) through
+    # ell, mu = e^(k / beta + c)), minimised by Nelder-Mead in (log k, c)
+    from scipy.optimize import minimize
+
+    model = fresh_conformance_fit("ExpoWeibull")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model.param_cb("beta", alpha_ci=1e-10, bound="lower", method="lr")
+    ((at, d50, _),) = model._lr_searches().__dict__["_lr_rejected"].values()
+    mp = precision.mpmath
+    d = model.surv_data
+    xs = [float(v) for v in np.asarray(d.x, float).reshape(len(d.c), -1)[:, 0]]
+
+    def neg_ll(log_k, c, b):
+        # z = (x / alpha)^b = (k / b) x^b; log q = log1p(-e^-z); mu = e^(k/b+c)
+        with mp.workdps(50):
+            k = mp.exp(log_k)
+            b = mp.mpf(b)
+            lmu = k / b + c
+            total = mp.mpf(0)
+            for xi, ci, ni in zip(xs, d.c, d.n):
+                lz = mp.log(k / b) + b * mp.log(xi)
+                z = mp.exp(lz)
+                lq = mp.log1p(-mp.exp(-z))
+                if ci == 0:
+                    total += ni * (
+                        lmu
+                        + mp.log(b)
+                        - mp.log(xi)
+                        + lz
+                        - z
+                        + (mp.exp(lmu) - 1) * lq
+                    )
+                else:
+                    total += ni * mp.log(-mp.expm1(mp.exp(lmu) * lq))
+            return float(-total)
+
+    f_hat = model._lr_searches()._lr_reference_nll()
+    best = min(
+        minimize(
+            lambda z: neg_ll(z[0], z[1], at),
+            [np.log(k0), c0],
+            method="Nelder-Mead",
+            options={"xatol": 1e-11, "fatol": 1e-13, "maxiter": 4000},
+        ).fun
+        for k0 in (0.5, 1.66, 4.0)
+        for c0 in (-3.0, 0.0, 3.0)
+    )
+    assert d50 == pytest.approx(2 * (best - f_hat), abs=1e-4)
