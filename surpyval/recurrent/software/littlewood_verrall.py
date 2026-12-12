@@ -92,6 +92,11 @@ class _NoAlpha(ValueError):
     steadily changing mean)."""
 
 
+class _PsiNotPositive(Exception):
+    """A simulated campaign would need ``psi(i) <= 0`` past the data,
+    where the fitted model is not defined."""
+
+
 class _RunOff:
     """A parametric bootstrap refit whose ``alpha`` runs off (gaps no
     more scattered than exponential ones): a run-off of a shape, with
@@ -779,9 +784,11 @@ class LittlewoodVerrallModel(SerialisableMixin):
         same ``psi``. A refit whose ``alpha`` has no finite estimate runs
         off: it has no value of any parameter (:class:`_RunOff`), left
         out of each bound and counted, and past half a bound is refused,
-        as the engine has any other run-off (#1684); a draw that needs
-        ``psi`` where it is not positive, or that the fit cannot take
-        (fewer than 5 failures), is left out and counted."""
+        as the engine has any other run-off (#1684). A draw that would
+        need ``psi(i) <= 0`` past the data, where the fitted model is not
+        defined, has no value either, and is counted and refused past
+        half the same way. One the fit cannot take (fewer than 5
+        failures) is left out and counted."""
         from surpyval._bootstrap import Simulation
 
         data, n, form = self._data, int(self.n), self.psi_form
@@ -794,24 +801,29 @@ class LittlewoodVerrallModel(SerialisableMixin):
                 self.psi(np.arange(first, first + size)), dtype=float
             )
             if np.any(psi <= 0):
-                raise ValueError(
-                    "psi(i) is not positive past failure {}: the fitted "
-                    "model is not defined that far".format(first)
-                )
+                # (the fitted model is not defined that far: this draw
+                # has no value of any parameter, as a run-off has none)
+                raise _PsiNotPositive
             return rng.exponential(1.0 / rng.gamma(alpha, 1.0 / psi))
 
-        def simulate(rng: np.random.Generator) -> tuple:
+        def simulate(rng: np.random.Generator) -> Any:
             if not timed:
                 return gaps(rng, 1, n), None
             drawn = np.zeros(0)
             while drawn.sum() <= T:
-                drawn = np.append(drawn, gaps(rng, drawn.size + 1, n))
+                try:
+                    drawn = np.append(drawn, gaps(rng, drawn.size + 1, n))
+                except _PsiNotPositive:
+                    return None
             times = np.cumsum(drawn)
             kept = drawn[times <= T]
             since = T - float(times[times <= T][-1]) if kept.size else T
             return np.append(kept, since), np.r_[np.zeros(kept.size), 1]
 
-        def refit(draw: tuple) -> Any:
+        def refit(draw: Any) -> Any:
+            if draw is None:
+                # (a campaign that would need psi(i) <= 0: no value)
+                return _RunOff()
             x, c = draw
             try:
                 return LittlewoodVerrall.fit(x, c=c, gaps=True, psi=form)
@@ -1030,7 +1042,8 @@ class LittlewoodVerrallModel(SerialisableMixin):
                 "method='wald' or method='lr'",
                 why="a simulated campaign whose gaps are no more scattered "
                 "than exponential ones, whose alpha has no finite estimate "
-                "(it runs off)",
+                "(it runs off), or one that would need psi(i) <= 0 past the "
+                "data, where the fitted model is not defined",
                 names=[name],
             )
             out = np.asarray(out, dtype=float)[0]

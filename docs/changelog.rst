@@ -26,7 +26,10 @@ v0.33 (unreleased)
     last failure or its end of testing. A refit that runs off (no growth
     for Jelinski-Moranda, no finite ``alpha`` for Littlewood-Verrall) has
     no value of any parameter: it is left out and counted, and past half
-    of the refits a bound is refused, as any bootstrap run-off is;
+    of the refits a bound is refused, as any bootstrap run-off is (so is a
+    Littlewood-Verrall campaign that would need ``psi(i) <= 0`` past the
+    data). The bound is conditional on the fitted model: its upper bound
+    on ``N`` can be finite where the likelihood ratio's is ``inf``;
   - ``RenewalModel.param_cb`` (the Kijima, ARA, ARI and one-renewal
     fits): each item simulated as it was observed, by the draw the
     Cramer-von Mises test makes;

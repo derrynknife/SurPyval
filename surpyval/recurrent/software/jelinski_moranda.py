@@ -1233,9 +1233,13 @@ class JelinskiMorandaModel(SerialisableMixin):
             Tibshirani 1993, section 6.5; Davison and Hinkley 1997,
             section 2.2), each run as the data's was (to its last
             failure, or to the end of testing) and refitted. It is
-            conditional on the model, and on each simulated campaign
-            showing growth: one that does not has no estimate of ``N``
-            and is left out, with the count in one warning.
+            conditional on the fitted model: its upper bound on ``N`` can
+            be finite where the likelihood ratio's is ``inf``, as it
+            reads the refits of campaigns simulated from that model. A
+            simulated campaign that shows no growth has no estimate of
+            ``N`` (it runs off): its refit has no value of any quantity,
+            is left out and counted in one warning, and past half of the
+            refits the bound is refused (``nan``) (DECISIONS, #1684).
             ``"bootstrap"`` (the case bootstrap) is refused: one campaign
             is one series of failures, with no independent units to
             resample.

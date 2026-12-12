@@ -496,3 +496,30 @@ def test_parametric_bootstrap_refusals(fitted):
     given = LittlewoodVerrall.from_params(TRUTH, n=20)
     with pytest.raises(ValueError, match="does not hold its failure times"):
         given.param_cb("alpha", method="parametric_bootstrap")
+
+
+def test_parametric_bootstrap_psi_not_positive_past_the_data(gaps):
+    # A campaign tested on past its last failure whose fitted psi falls
+    # to 0 just past the data: a simulated campaign that would need psi(i)
+    # <= 0 there has no value of any parameter, counted in the one warning,
+    # and past half of the refits the bound is refused (nan), the engine's
+    # rule (DECISIONS, #1684).
+    from surpyval.recurrent.software.littlewood_verrall import _RunOff
+
+    model = LittlewoodVerrall.fit(
+        np.append(gaps, 1e4), c=[0] * len(gaps) + [1], gaps=True
+    )
+    n = model.n
+    # psi(i) = beta0 + beta1 i, positive at every failure, 0 at n + 1
+    model.params = np.array([model.alpha, float(n + 1), -1.0])
+    sim = model._simulation()
+    rng = np.random.default_rng(3)
+    assert isinstance(sim.refit(sim.draw(rng)), _RunOff)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = model.param_cb(
+            "alpha", method="parametric_bootstrap", n_boot=20, random_state=1
+        )
+    said = " ".join(str(w.message) for w in caught)
+    assert np.isnan(out).all()
+    assert "psi(i) <= 0" in said and "more than half" in said
