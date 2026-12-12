@@ -245,10 +245,9 @@ def test_a_far_crossing_no_likelihood_at_50_digits_checks_is_open():
         "The likelihood-ratio interval on 'b' has no upper end short of the "
         "edge of the parameter's space"
     )
-    assert "the farthest a crossing can be shown in double precision" in (
-        message
-    )
-    assert "no likelihood at 50 digits to check one beyond" in message
+    assert "The walk stopped there: along this profile b reaches" in message
+    assert "double precision no longer resolves the profile" in message
+    assert "no likelihood at 50 digits to check a crossing further" in message
     assert "method='wald' or method='bootstrap' gives a finite bound" in (
         message
     )
@@ -328,7 +327,9 @@ def test_a_level_stretch_whose_scale_runs_past_the_doubles_is_open():
         assert got[0] == 0.0
         message = " ".join(str(w.message) for w in caught)
         assert f"below the critical value {crit}" in message
-        assert "the farthest a crossing can be shown" in message
+        # (the walk stopped where the scale left the doubles' range)
+        assert "The walk stopped there: along this profile alpha" in message
+        assert "method='wald' or method='bootstrap'" in message
 
 
 def test_a_weibull_ah_level_stretch_is_level_to_its_edge():

@@ -970,24 +970,28 @@ class LikelihoodRatioSearches:
                 )
         if opened is not None and not np.isnan(value):
             where, reached = opened
-            if key in self.__dict__.get("_lr_far_stop", set()):
+            stop = self.__dict__.get("_lr_far_stop", {}).get(key)
+            if stop is not None:
                 end = self.__dict__.get("_lr_end_deviance", {}).get(
                     (idx, float(np.sign(direction)))
                 )
                 unsolved = (
-                    ", and its deviance could not be solved at the edge"
+                    "; and its deviance could not be solved at the edge"
                     if end is not None and not np.isfinite(end)
                     else ""
                 )
+                far_name, far_value = stop
                 why = (
-                    f"{name} = {where:.6g}), the farthest a crossing can "
-                    "be shown in double precision (1e8 times the "
-                    "estimate's scale); the model gives no likelihood "
-                    f"at 50 digits to check one beyond{unsolved}, so the "
-                    "edge, "
-                    f"{value}, is returned for it. The bound is beyond "
-                    "the points solved; method='wald' or "
-                    "method='bootstrap' gives a finite bound in its place."
+                    f"{name} = {where:.6g}). The walk stopped there: "
+                    f"along this profile {far_name} reaches {far_value:.6g}, "
+                    "more than 1e8 times its estimate, beyond which "
+                    "double precision no longer resolves the profile, "
+                    "and the model gives no likelihood at 50 digits to "
+                    f"check a crossing further out{unsolved}. The bound is "
+                    f"open, beyond {name} = {where:.6g}: the edge of the "
+                    f"space, {value}, is returned for it. method='wald' "
+                    "or method='bootstrap' gives a finite bound in its "
+                    "place."
                 )
             else:
                 why = (
@@ -1274,7 +1278,9 @@ class LikelihoodRatioSearches:
             # coordinate is not solved below crit: open, not searched
             # beyond
             value = float(coord.edge(direction))
-            self.__dict__.setdefault("_lr_far_stop", set()).add(key)
+            self.__dict__.setdefault("_lr_far_stop", {})[key] = (
+                self._lr_far_at(idx, coord, path, float(w))
+            )
             self.__dict__.setdefault("_lr_open", {})[key] = (
                 float(coord.from_u(reached[0])),
                 reached[1],
@@ -1398,6 +1404,47 @@ class LikelihoodRatioSearches:
             )
             kept[side] = float(deviance(w_end)) if known is None else known
         return bool(np.isfinite(kept[side]) and kept[side] < crit)
+
+    def _lr_param_name(self, j: int) -> str:
+        """The name of parameter ``j`` of the searches' vector, for a
+        warning."""
+        names = getattr(self, "names", None)
+        if names is not None and j < len(names):
+            return str(names[j])
+        pmap = getattr(self, "param_map", None)
+        if isinstance(pmap, dict):
+            for name, k in pmap.items():
+                if k == j:
+                    return str(name)
+        dist = getattr(self, "dist", None)
+        dist_names = getattr(dist, "parameter_names", None)
+        if dist_names is not None and j < len(dist_names):
+            return str(dist_names[j])
+        return f"parameter {j}"
+
+    def _lr_far_at(
+        self, idx: int, coord: _LRCoord, path: _LRPath, w: float
+    ) -> tuple[str, float]:
+        """The parameter that is far at the walk's point ``w`` on
+        parameter ``idx`` (``precision.is_far``), the walked one or a
+        nuisance at the path's point nearest it, and its value there."""
+        from surpyval._likelihood_ratio import precision
+
+        coords, _ = self._lr_coords()
+        held = self._user_fixed_idx()
+        free = [j for j in range(len(coords)) if j != idx and j not in held]
+        hat = np.asarray(self.params, dtype=float)
+        theta = np.array(self.params, dtype=float)
+        theta[idx] = coord.from_u(w)
+        if path.w:
+            k = int(np.argmin(np.abs(np.asarray(path.w) - w)))
+            theta[free] = [
+                coords[j].from_u(v) for j, v in zip(free, path.u[k])
+            ]
+        for j in [idx, *free]:
+            if precision.is_far([theta[j]], [hat[j]]):
+                return self._lr_param_name(j), float(theta[j])
+        return self._lr_param_name(idx), float(theta[idx])
 
     def _lr_far_test(
         self, idx: int, coord: _LRCoord, path: _LRPath
