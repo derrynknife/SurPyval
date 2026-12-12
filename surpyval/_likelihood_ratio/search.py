@@ -61,7 +61,7 @@ _LR_RESOLVED = 1e-3
 # The most points a walk carried from which a crossing's profile is solved
 # again (``_lr_confirm_root``), and how many times a walk goes on from a
 # lower branch it found there.
-_LR_CONFIRM_STARTS = 12
+_LR_CONFIRM_STARTS = 8
 _LR_BRANCH_RESTARTS = 4
 # The scale of the deviance constraint in the scaled search for a
 # function's extreme (``_PsiBoundSearch.extreme``): SLSQP holds it to its

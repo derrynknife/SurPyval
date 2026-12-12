@@ -1726,13 +1726,13 @@ class LikelihoodRatioSearches:
 
         ``("kept", nan, None)`` where every start gives a deviance at or
         above ``crit`` (to ``_LR_RESOLVED``) and none met the likelihood's
-        own guard (``LikelihoodProblem.guard_count``); ``("branch", d,
-        (u, f))`` where a start solved cleanly to ``d`` below it, a branch
-        of the profile lower than the one the walk followed, at ``u``
-        (``f`` its negative log-likelihood); else ``("guard", nan,
-        None)``: a start's search met the guard, where the likelihood is
-        not computed in double precision, so a lower branch cannot be
-        ruled out. A JointFrailty's ``terminal_shape`` at 1e-10: level at
+        own guard (``LikelihoodProblem.guard_count``). Else, from the
+        first start that does not: ``("branch", d, (u, f))`` where it
+        solved cleanly to ``d`` below it, a branch of the profile lower
+        than the one the walk followed, at ``u`` (``f`` its negative
+        log-likelihood); ``("guard", nan, None)`` where its search met
+        the guard, where the likelihood is not computed in double
+        precision, so a lower branch cannot be ruled out. A JointFrailty's ``terminal_shape`` at 1e-10: level at
         5.1 out to 15, with ``alpha`` growing with it, the profile is not
         computed past ``alpha`` near 109, and the walk jumped to a branch
         that reached 40.47 at 49.51."""
@@ -1759,23 +1759,17 @@ class LikelihoodRatioSearches:
                 ).astype(int)
             )
             distinct = [distinct[i] for i in pick]
-        lost = False
-        low: tuple[float, npt.NDArray, float] | None = None
+        # (the first start that decides it ends the check: each is a
+        # search of its own, 60 s and more for a JointFrailty)
         for x0 in distinct:
             met = self.__dict__.get("_lr_guard_met", 0)
             scratch = _LRPath()
             nll = self._profile_neg_ll(idx, value, path=scratch, only=[x0])
             if self.__dict__.get("_lr_guard_met", 0) > met:
-                lost = True
-                continue
+                return "guard", float("nan"), None
             d = 2.0 * (nll - nll_hat)
             if np.isfinite(d) and d < crit - _LR_RESOLVED and scratch.w:
-                if low is None or d < low[0]:
-                    low = (float(d), scratch.u[-1], float(scratch.f[-1]))
-        if low is not None:
-            return "branch", low[0], (low[1], low[2])
-        if lost:
-            return "guard", float("nan"), None
+                return "branch", float(d), (scratch.u[-1], scratch.f[-1])
         return "kept", float("nan"), None
 
     def _lr_mp_neg_ll(self) -> tuple[Any, bool]:

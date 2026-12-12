@@ -608,3 +608,85 @@ def test_a_root_steeper_at_50_digits_is_open_and_says_the_crossing_is_before():
     assert "above the critical value: the profile crosses before" in message
     assert "could not be solved at the edge" not in message
     assert "method='wald' or method='bootstrap'" in message
+
+
+# A crossing is confirmed from every point the walk carried
+# (``_lr_confirm_root``): a profile with two branches, the walk on the
+# higher. In ``b`` the likelihood has two wells, far apart: about ``b`` =
+# -5, ``a^2`` above the fit (a deviance of ``2 a^2``, crossing 3.84 at
+# ``a`` = 1.386), and about ``b`` = 10, ``1 + a^2 / 100`` above it (a
+# deviance of ``2 + a^2 / 50``, below 3.84 out to ``a`` = 9.59).
+
+
+def _two_branches():
+    def neg_ll(th):
+        a, b = th
+        g1 = (b + 5.0) ** 2 / 2 + a * a
+        g2 = (b - 10.0) ** 2 / 2 + 1.0 + a * a / 100
+        low = min(g1, g2)
+        return 5.0 + low - np.log(np.exp(low - g1) + np.exp(low - g2))
+
+    region = LikelihoodRegion(
+        neg_ll,
+        [0.0, -5.0],
+        ["a", "b"],
+        [(None, None), (None, None)],
+        set(),
+        np.array([[0.5, 0.0], [0.0, 1.0]]),
+    )
+    coord = region._lr_coords()[0][0]
+    return region, coord
+
+
+def _carried(coord, points):
+    path = search._LRPath()
+    for a, b in points:
+        path.add(coord.to_u(a), np.array([b]))
+    return path
+
+
+def test_a_crossing_on_the_higher_branch_finds_the_lower():
+    region, coord = _two_branches()
+    a = np.sqrt(CRIT_95 / 2)
+    # the walk carried a point on each branch; its root is on the higher
+    path = _carried(coord, [(0.5, -5.0), (1.0, 10.0), (a, -5.0)])
+    outcome, d, low = region._lr_confirm_root(
+        0, coord, path, coord.to_u(a), CRIT_95
+    )
+    assert outcome == "branch"
+    # the lower branch there, by hand: 2 (1 + a^2 / 100)
+    assert d == pytest.approx(2 * (1 + a * a / 100), abs=1e-6)
+    assert low[0][0] == pytest.approx(10.0, abs=1e-4)
+
+
+def test_a_crossing_with_no_lower_branch_carried_is_kept():
+    region, coord = _two_branches()
+    a = np.sqrt(CRIT_95 / 2)
+    path = _carried(coord, [(0.5, -5.0), (1.0, -5.0), (a, -5.0)])
+    outcome, d, low = region._lr_confirm_root(
+        0, coord, path, coord.to_u(a), CRIT_95
+    )
+    assert outcome == "kept" and np.isnan(d) and low is None
+
+
+def test_a_crossing_whose_check_meets_the_guard_is_not_confirmed():
+    # The likelihood reports its guard binding past b = 5 (standing for a
+    # frailty integral it cannot resolve there): the lower branch's check
+    # meets it, so the crossing is not confirmed
+    region, coord = _two_branches()
+    plain = region.neg_ll
+    hits = [0]
+
+    def guarded(th):
+        if th[1] > 5.0:
+            hits[0] += 1
+        return plain(th)
+
+    region.neg_ll = guarded
+    region.guard_count = lambda: hits[0]
+    a = np.sqrt(CRIT_95 / 2)
+    path = _carried(coord, [(0.5, -5.0), (1.0, 10.0), (a, -5.0)])
+    outcome, d, low = region._lr_confirm_root(
+        0, coord, path, coord.to_u(a), CRIT_95
+    )
+    assert outcome == "guard" and np.isnan(d) and low is None
