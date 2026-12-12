@@ -638,11 +638,19 @@ def _finite_faults(model):
 
 # ---------------------------------------------------------------------------
 # method= on every bound method (#1602, property cb_method): each of
-# "wald", "lr", "bootstrap", "exact" and "bca" (the BCa bootstrap
-# interval, #1630) is offered or refused by name, by a declaration and
+# "wald", "lr", "bootstrap", "exact", "bca" (the BCa bootstrap
+# interval, #1630) and "parametric_bootstrap" (#1730) is offered or
+# refused by name, by a declaration and
 # not by what a call happens to do
 # ---------------------------------------------------------------------------
-BOUND_METHODS = ("wald", "lr", "bootstrap", "exact", "bca")
+BOUND_METHODS = (
+    "wald",
+    "lr",
+    "bootstrap",
+    "exact",
+    "bca",
+    "parametric_bootstrap",
+)
 
 #: Uncertainty methods that take no ``method=``, and why (a name, or a
 #: pattern of names).
@@ -952,7 +960,7 @@ def _probe_spec(spec, how, params):
         kwargs["method"] = how
     # (the bootstrap's arguments for a bootstrap alone: a Wald bound may
     # refuse them)
-    resampled = how in ("bootstrap", "bca") or (
+    resampled = how in ("bootstrap", "bca", "parametric_bootstrap") or (
         how is None and "n_boot" in spec.kwargs
     )
     if resampled and "n_boot" in params:
@@ -1013,6 +1021,87 @@ def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
         call, swept, also_offered(case, name), same, other
     )
     assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
+
+
+class _Simulated(BaseException):
+    """Raised by the engine's parametric draw while a case bootstrap is
+    probed (a BaseException, so no refit guard counts it)."""
+
+
+@pytest.mark.parametrize("case, name", _method_probe_params())
+def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
+    """``method='bootstrap'`` always resamples the data, and
+    ``'parametric_bootstrap'`` is the simulation from the fit (the
+    maintainer, 12 Dec 2026, #1730; ``docs/Conventions.rst``, Bootstrap
+    names): every bound that sweeps or declares ``'bootstrap'`` is run
+    with the engine's parametric draw
+    (:meth:`surpyval._bootstrap.Simulation.draw`) made to fail, and must
+    not reach it.
+
+    Its limit: it sees simulation through the engine only. A bound that
+    draws from its own generator in a ``'bootstrap'`` path passes it; the
+    audit of #1730 (its pull requests) records the bounds checked by
+    hand for that."""
+    from surpyval._bootstrap import Simulation
+
+    model = fitted(case)
+    params = inspect.signature(getattr(model, name)).parameters
+    if "method" not in params:
+        pytest.skip("takes no method=")
+    specs = [spec for spec in case.bounds if spec.method == name]
+    if specs[0].kind == "param" and not _parameters(model)[0]:
+        pytest.skip("no parameter to bound (the independence copula)")
+    default = params["method"].default or "wald"
+    swept = {spec.kwargs.get("method", default) for spec in specs}
+    if "bootstrap" not in swept | set(also_offered(case, name)):
+        pytest.skip("offers no method='bootstrap'")
+    drawn = []
+
+    def simulated(self, rng):
+        drawn.append(self)
+        raise _Simulated("a parametric draw under method='bootstrap'")
+
+    monkeypatch.setattr(Simulation, "draw", simulated)
+    base = specs[0]
+    fname = (base.on or (base.point,))[0]
+    event = case.events[0] if base.per_cause else None
+    k = 0 if base.kind == "function" else None
+    spec = _probe_spec(base, "bootstrap", params)
+    try:
+        with _time_limit(_PROBE_SECONDS), _silenced():
+            _raw(case, spec, model, "two-sided", 0.05, fname, event, k)
+    except (_Simulated, _StillComputing, Exception):
+        pass
+    assert not drawn, (
+        f"{case.name}: {name}(method='bootstrap') simulates from the fit: "
+        "that is method='parametric_bootstrap'; 'bootstrap' resamples the "
+        "data (docs/Conventions.rst, Bootstrap names)"
+    )
+
+
+def test_cb_method_bootstrap_check_sees_a_parametric_draw(monkeypatch):
+    # The check is tested itself: the draw it patches is the one a
+    # parametric bootstrap makes, so a 'bootstrap' that simulated through
+    # the engine would be seen.
+    from surpyval._bootstrap import Simulation
+    from surpyval.recurrent import HPP
+
+    drawn = []
+
+    def simulated(self, rng):
+        drawn.append(self)
+        raise _Simulated("seen")
+
+    monkeypatch.setattr(Simulation, "draw", simulated)
+    model = HPP.fit([40, 110, 210, 340, 500, 2000], c=[0] * 5 + [1])
+    with pytest.raises(_Simulated):
+        model.param_cb(
+            model.parameter_names[0],
+            method="parametric_bootstrap",
+            n_boot=5,
+            random_state=0,
+        )
+    assert drawn
 
 
 # The property is a test of declarations, so it is tested itself: a bound
