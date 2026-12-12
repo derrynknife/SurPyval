@@ -1009,8 +1009,9 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             ``'parametric_bootstrap'`` or ``'exact'``.
             ``"wald"`` (default): the delta method on the log of the
             intensity. ``"lr"``, ``"bootstrap"``, ``"bca"`` and
-            ``"parametric_bootstrap"``: the cause's own model's (see :meth:`cif_cb`); ``n_boot`` and
-            ``random_state`` set the bootstrap. ``"exact"``: Crow's exact
+            ``"parametric_bootstrap"``: the cause's own model's (see
+            :meth:`cif_cb`); ``n_boot`` and ``random_state`` set the
+            bootstrap. ``"exact"``: Crow's exact
             bounds, for a ``CrowAMSAA`` cause at the end of a test of the
             designs the single-process method takes, or an ``HPP`` cause's
             exact
