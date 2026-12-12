@@ -325,3 +325,54 @@ def test_no_warning():
         warnings.simplefilter("error")
         model.cif(100.0, "k")
         model.cif(np.array([1.0, 100.0]), "k")
+
+
+def test_the_fourth_review_cases():
+    # A cliff to a cure plateau just below F_k(t) (the closed form as in
+    # the test above, a = 0.4, b = 1e5, cure 0.001; mpmath, 40 digits),
+    # and another cause with an f0 and an offset gamma: its survival
+    # jumps to 1 - f0 at 0 and falls from gamma = 2, so with a standard
+    # normal cause CIF(t) = Phi(0) + 0.7 (Phi(t) - 1/2) for 0 <= t <= 2.
+    cliff = ParametricCompetingRisks.from_fitted(
+        {
+            "k": sp.Uniform.from_params([0.0, 1.0]),
+            "o": sp.Weibull.from_params([0.4, 1e5], lfp_p=0.999),
+        }
+    )
+    t = 0.40456375838926173
+    want = 0.40000225724411463
+    assert cliff.cif(t, "k") == pytest.approx(want, rel=RTOL)
+    assert cliff.cif(np.array([t, 0.5]), "k")[0] == pytest.approx(
+        want, rel=RTOL
+    )
+    jump = ParametricCompetingRisks.from_fitted(
+        {
+            "a": sp.Normal.from_params([0.0, 1.0]),
+            "o": sp.Weibull.from_params([3.0, 2.0], f0=0.3, gamma=2.0),
+        }
+    )
+    assert jump.cif(0.0135, "a") == pytest.approx(
+        0.50376989003903579, rel=RTOL
+    )
+
+
+def test_a_discrete_cause_in_a_vector_call():
+    # The integrand is constant between the counts, at some points over a
+    # whole piece; scipy's error estimate overflowed on that next to a
+    # point with values near 1e-300 there. The reference is the exact sum
+    # of pmf(x) S_o(x) over x <= t (mpmath, 40 digits). A discrete cause
+    # is within 1e-9 here (dev: 8.8e-6 at t = 50); its accuracy is #FOLLOWUP.
+    model = ParametricCompetingRisks.from_fitted(
+        {
+            "k": sp.Geometric.from_params([0.01]),
+            "o": sp.Weibull.from_params([3.0, 3.0]),
+        }
+    )
+    want = [
+        0.016997718527151334812,
+        0.021603750141129991491,
+        0.021606969031098552868,
+    ]
+    got = model.cif(np.array([2.0, 5.0, 100.0]), "k")
+    np.testing.assert_allclose(got, want, rtol=1e-9)
+    assert np.all(np.diff(got) >= 0)

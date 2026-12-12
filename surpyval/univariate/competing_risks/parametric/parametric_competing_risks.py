@@ -2587,10 +2587,13 @@ def _support_kinks(model: Any, others: list[Any]) -> npt.NDArray:
     """F_k at the finite ends of the supports where the integrand of the
     incidence can kink or jump: the cause's own lower end (its quantile
     is flat below a mass there, a zero-inflation) and each other cause's
-    two ends (its survival starts to fall, or stops)."""
+    two ends (its survival starts to fall, or stops), and 0 where any
+    cause has a mass there (an ``f0``, whatever its offset)."""
     ends = [getattr(model, "support", (-np.inf, np.inf))[0]]
     for m in others:
         ends.extend(getattr(m, "support", (-np.inf, np.inf)))
+    if any(getattr(m, "f0", 0) for m in [model, *others]):
+        ends.append(0.0)
     times = np.array([float(t) for t in ends if np.isfinite(t)])
     if times.size == 0:
         return np.empty((1, 0))
