@@ -5,6 +5,11 @@ v0.33 (unreleased)
 
 **Added.**
 
+- A joint model held on an edge (a spread of 0, ``spreads_at_zero``; a
+  correlation of +-1, ``perfect_correlations``) has likelihood-ratio
+  ``param_cb`` and ``cb``, the edge parameter free in its range; its
+  interval reaches the edge by Self and Liang's (1987) rule. They were
+  refused (#1746).
 - ``CoxPH.cb(method='bootstrap')`` for penalised, Firth and
   time-varying-covariate fits: each refit is the fit as it was made (the
   same penalty, Firth's penalty; a time-varying fit draws its subjects,
@@ -738,6 +743,32 @@ v0.33 (unreleased)
   are not run-offs. The functions (``cb`` and the rest) stay of each
   refit as returned, and the public ``bootstrap()`` keeps each refit's
   own estimates (#1684).
+- **A sensitivity fit refuses the bootstrap.** ``sensitivity_fit``'s
+  model refuses ``method='bootstrap'`` and ``'bca'`` on every bound, and
+  ``bootstrap()``, naming the likelihood-ratio and Wald bounds: a
+  sensitivity test may choose each stress from the earlier responses (the
+  up-and-down test, Neyer's), so a resample of its units is not a run of
+  the test, while the likelihood does not depend on that rule. It keeps
+  the refusal v0.32 gave, now with this reason, under the case bootstrap
+  that takes censored data. The refusal is kept by ``rescale_time`` and
+  in the saved dict. For go/no-go data at stresses fixed in advance, fit
+  the distribution to the censored thresholds directly for its
+  bootstrap. A ``method='bca'`` refusal now says its own reason where it
+  gives one.
+- **The bootstrap's warning says why refits were left out.** It counts
+  each cause: the resamples whose likelihood has no maximum at all, and
+  for the others the exception's type and the first line of its message
+  (``2 raised LinAlgError: singular matrix``). Refits that fail the same
+  way count as one cause; the first three are named and the rest
+  counted. The jackknife's warning (BCa's acceleration) does the same.
+  Refits with no finite maximum are said to be kept at the limit they ran
+  to where the bootstrap moves them there (the parametric multi-state
+  refits), and at the estimate they reached elsewhere. A multi-state fit
+  whose own likelihood has no finite maximum has no Wald bound, so its
+  bootstrap's warning no longer advises one: it names ``method='lr'``
+  where the likelihood-ratio set takes the hazard that ran off at 0 (an
+  Exponential's rate), and otherwise says to change the model as the
+  fit's own warning says (#1750).
 - **One past-half rule for every bootstrap bound.** Where more than half
   of the kept refits have no value of a quantity (a curve past a
   refit's last time, a coefficient absent from its resample, a
@@ -1101,6 +1132,13 @@ v0.33 (unreleased)
   is unbounded) is the edge of the parameter's space, with a warning that
   says so and names ``fixed={'gamma': value}``; it was ``nan``, or noise
   read as a crossing (#1690).
+- The joint model's likelihood-ratio bounds place each item's nodes at
+  every point of the search, not once at the estimate: the held nodes
+  were accurate near the estimate only, and a spread's interval reaching
+  toward 0 was wrong (on 150 items, a deviance of 387 at a spread of
+  1e-5 where the integral's is 3.2, so a lower end of 0 where it is
+  4.9e-5). Away from an edge the ends move by under 1e-7 relative; each
+  bound takes about five times as long (#1772).
 - The refusals of bounds a model does not offer now give the reason and
   its source, and name an alternative that runs. ``AalenAdditive.cb``,
   ``CoxAalen.cb``/``param_cb``, ``BuckleyJames.param_cb`` and

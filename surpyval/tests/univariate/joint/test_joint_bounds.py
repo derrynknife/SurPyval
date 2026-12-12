@@ -476,16 +476,14 @@ def on_edge():
     return _quiet(JointPH(Weibull, LinearPath, varying=("a", "b")).fit, data)
 
 
-def test_a_parameter_held_on_its_edge_refuses_lr(on_edge):
+def test_a_parameter_held_on_its_edge_has_lr_bounds(on_edge):
+    # The region is the whole model's, off the edge too (#1746;
+    # test_joint_edge_bounds.py checks it): the correlation's interval is
+    # its range (the slope's spread is ~1e-5, so the data hardly inform
+    # it).
     assert on_edge.perfect_correlations == ["corr_a_b"]
-    with pytest.raises(ValueError) as caught:
-        on_edge.param_cb("corr_a_b", method="lr")
-    message = str(caught.value)
-    assert "Self" in message and "Liang" in message
-    assert "method='bootstrap'" in message
-    _no_issue(message)
-    with pytest.raises(ValueError, match="Liang"):
-        on_edge.cb([600.0], method="lr", markers={0.0: 3.0}, given=100.0)
+    lo, hi = _quiet(on_edge.param_cb, "corr_a_b", method="lr")
+    assert (lo, hi) == (-1.0, 1.0)
     cb = _quiet(
         on_edge.param_cb,
         "corr_a_b",
@@ -494,11 +492,6 @@ def test_a_parameter_held_on_its_edge_refuses_lr(on_edge):
         random_state=1,
     )
     assert cb.shape == (2,)
-    # every other parameter's profile would range over the held one off
-    # its edge: refused too, with the same reason
-    with pytest.raises(ValueError, match="Liang") as caught:
-        on_edge.param_cb("sd_noise", method="lr")
-    _no_issue(str(caught.value))
     assert np.all(np.isfinite(on_edge.param_cb("sd_noise")))
 
 
