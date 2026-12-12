@@ -1768,8 +1768,9 @@ class LikelihoodRatioSearches:
         guard binds is passed over: it was solved at another value of the
         parameter, and says nothing of the profile here."""
         nll_hat = self._lr_reference_nll()
+        d_hat = self._lr_reference_deviance()
         value = coord.from_u(w)
-        coords, _ = self._lr_coords()
+        coords, limits = self._lr_coords()
         held = self._user_fixed_idx()
         free = [j for j in range(len(coords)) if j != idx and j not in held]
         if not path.w:
@@ -1835,8 +1836,25 @@ class LikelihoodRatioSearches:
                     return "guard", float("nan"), None
                 continue
             d = 2.0 * (nll - nll_hat)
-            if np.isfinite(d) and d < crit - _LR_RESOLVED:
-                return "branch", float(d), (scratch.u[-1], scratch.f[-1])
+            if not (np.isfinite(d) and d < crit - _LR_RESOLVED):
+                continue
+            # Not a branch: a point at the fit's own level or above it, or
+            # on a limit the data set (an offset at the first failure,
+            # where the likelihood is unbounded). That is the wall's, which
+            # a crossing before it comes first of (``_lr_walk``): a Gamma
+            # offset model's 80% lower bound on beta, 0.1951, read the
+            # corner at gamma = x(1), D = -1e-6, as a lower branch, and
+            # ran to the edge
+            end = at(scratch.u[-1])
+            on_limit = any(
+                (lo is not None and np.isclose(end[j], lo, rtol=1e-12))
+                or (hi is not None and np.isclose(end[j], hi, rtol=1e-12))
+                for j, (lo, hi) in enumerate(limits)
+                if j in free
+            )
+            if d - d_hat <= _LR_RESOLVED or on_limit:
+                continue
+            return "branch", float(d), (scratch.u[-1], scratch.f[-1])
         return "kept", float("nan"), None
 
     def _lr_mp_neg_ll(self) -> tuple[Any, bool]:
