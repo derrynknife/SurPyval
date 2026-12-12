@@ -107,9 +107,7 @@ def check_induced(model: Any) -> None:
     if reason is not None:
         raise ValueError(
             "induced_ff and induced_cb need readings whose marginal "
-            f"likelihood has a maximum, and these have none: {reason}. Use "
-            "induced_life() for the induced life by simulation from the "
-            "fitted population, or read more units."
+            f"likelihood has a maximum, and these have none: {reason}."
         )
 
 
@@ -126,34 +124,44 @@ def no_maximum(path: Any, mean: npt.NDArray, xs: list, ys: list) -> Any:
     measurement noise (``eps`` times the readings' squares, as the REML
     fit's), and the subspace by numpy's rank."""
     rss, more, coefficients = 0.0, False, []
-    total = 0.0
+    total, dof, n = 0.0, 0, 0
     for x, y in zip(xs, ys):
         X = np.asarray(path.jacobian(x, *mean))
         y = np.asarray(y, dtype=float)
         beta = np.linalg.lstsq(X, y, rcond=None)[0]
         coefficients.append(beta)
         total += float(y @ y)
+        n += len(y)
         if len(y) > X.shape[1]:
             more = True
+            dof += len(y) - X.shape[1]
             rss += float(np.sum((y - X @ beta) ** 2))
     spread = np.asarray(coefficients) - np.mean(coefficients, axis=0)
     flat = np.linalg.matrix_rank(spread) < mean.size
     if rss > np.finfo(float).eps * total or not (more or flat):
         return None
     if more:
+        noise = np.sqrt(rss / dof) / np.sqrt(total / n)
         return (
-            "every unit with more readings than path parameters lies on a "
-            "path of the model, its residuals below the package's floor "
-            "for measurement noise (eps times the readings' squares), so "
-            "the likelihood is taken to grow without bound as the noise "
-            "variance goes to 0"
+            f"the units' readings lie on their paths to {noise:.2g} of the "
+            f"readings' size (the noise's root mean square against theirs), "
+            f"below the package's floor for measurement noise (about "
+            f"sqrt(eps) "
+            f"of it, as the REML fit's); at that level the fit cannot tell "
+            f"the noise variance from 0, where the likelihood grows without "
+            f"bound. With no measurement noise the population is the units' "
+            f"own path coefficients: their mean and covariance, the model's "
+            f"path_param_mean and path_param_cov, give F(t) = Phi(s (x(t)' "
+            f"mu - D_f) / sqrt(x(t)' Sigma x(t))) directly, and "
+            f"induced_life() simulates from them"
         )
     return (
         "the units' own path coefficients lie in a proper subspace (with "
         "no more readings than path parameters, and as many units as path "
         "parameters or fewer, they always do), so a singular Sigma through "
         "them takes the likelihood without bound as the noise variance "
-        "goes to 0"
+        "goes to 0. Read more units, or use induced_life() for the induced "
+        "life by simulation from the fitted population"
     )
 
 

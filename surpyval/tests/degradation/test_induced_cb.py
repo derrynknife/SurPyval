@@ -343,8 +343,14 @@ def test_readings_with_no_noise_are_refused():
     i = np.repeat(np.arange(8), 10)
     b = np.repeat(np.linspace(0.25, 0.35, 8), 10)
     model = _fit((x, 10.0 + b * x, i), threshold=THRESHOLD)
-    with pytest.raises(ValueError, match="measurement noise"):
+    with pytest.raises(ValueError, match="measurement noise") as e:
         model.induced_ff(1500.0)
+    # what was found (the noise against the readings, a number), why, and
+    # what to do
+    message = str(e.value)
+    assert "of the readings' size" in message
+    assert "cannot tell the noise variance from 0" in message
+    assert "path_param_mean and path_param_cov" in message
 
 
 @pytest.mark.parametrize("method", ["exact", "bca"])
