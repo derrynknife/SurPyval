@@ -1838,21 +1838,16 @@ class LikelihoodRatioSearches:
             d = 2.0 * (nll - nll_hat)
             if not (np.isfinite(d) and d < crit - _LR_RESOLVED):
                 continue
-            # Not a branch: a point at the fit's own level or above it, or
-            # on a limit the data set (an offset at the first failure,
-            # where the likelihood is unbounded). That is the wall's, which
-            # a crossing before it comes first of (``_lr_walk``): a Gamma
+            # Not a branch: a point below the fit's own deviance by more
+            # than half the noise, the searches' wall (the walk's own test,
+            # ``_lr_walk``: an offset at the first failure, where the
+            # likelihood is unbounded, refused at -_LR_NOISE). That is the
+            # wall's, which a crossing before it comes first of: a Gamma
             # offset model's 80% lower bound on beta, 0.1951, read the
             # corner at gamma = x(1), D = -1e-6, as a lower branch, and
-            # ran to the edge
-            end = at(scratch.u[-1])
-            on_limit = any(
-                (lo is not None and np.isclose(end[j], lo, rtol=1e-12))
-                or (hi is not None and np.isclose(end[j], hi, rtol=1e-12))
-                for j, (lo, hi) in enumerate(limits)
-                if j in free
-            )
-            if d - d_hat <= _LR_RESOLVED or on_limit:
+            # ran to the edge. A branch at the fit's level or just above it
+            # is one (a second maximum, the profile 0 there)
+            if d - d_hat < -0.5 * _LR_NOISE:
                 continue
             return "branch", float(d), (scratch.u[-1], scratch.f[-1])
         return "kept", float("nan"), None

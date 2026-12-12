@@ -695,7 +695,7 @@ def test_a_lower_branch_reached_only_through_the_guard_is_passed_over():
     assert outcome == "kept" and np.isnan(d) and low is None
 
 
-def _hidden_branch(shift=0.0, var=0.09):
+def _hidden_branch(shift=0.0, var=0.09, spread=100.0):
     # A walk that jumps branches (from an independent review): a higher
     # branch about b = -5 + a with D = 1 + a^2 (crossing 3.84 at 1.686), and
     # a narrow lower one about b = m(a) with D = a^2 / 50, whose first
@@ -716,7 +716,7 @@ def _hidden_branch(shift=0.0, var=0.09):
     def neg_ll(th):
         a, b = th[0] - shift, th[1]
         upper = (b + 5.0 - a) ** 2 / 200 + 0.5 + a * a / 2
-        lower = (b - m(a)) ** 2 * (1.25 + 2 * a * a) / 0.18 + a * a / 100
+        lower = (b - m(a)) ** 2 * (1.25 + 2 * a * a) / 0.18 + a * a / spread
         return 5.0 + min(upper, lower)
 
     return LikelihoodRegion(
@@ -727,6 +727,37 @@ def _hidden_branch(shift=0.0, var=0.09):
         set(),
         np.array([[var, 0.0], [0.0, 0.07]]),
     )
+
+
+def test_a_lower_branch_below_the_engines_resolution_is_found():
+    # (a coordinator's review) The lower branch at a^2 / 1e4: its deviance
+    # at the higher branch's crossing is 5.7e-4, under _LR_RESOLVED; its
+    # first crossing is sqrt(5000 crit) = 138.59, by hand
+    region = _hidden_branch(spread=1e4)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = region._lr_param_side(0, CRIT_95, 1.0)
+    assert got == pytest.approx(np.sqrt(5000 * CRIT_95), rel=1e-6)
+
+
+def test_a_solve_at_the_searches_wall_is_not_a_branch():
+    # A start whose search ends at the wall's sentinel, below the fit's own
+    # deviance by more than half the noise (an offset at the first
+    # failure, -1e-6): not a branch, and the crossing is kept
+    region, coord = _two_branches()
+    nll_hat = region._lr_reference_nll()
+    a = np.sqrt(CRIT_95 / 2)
+
+    def at_the_wall(idx, value, path=None, only=None):
+        path.add(coord.to_u(a), np.asarray(only[0]), nll_hat - 0.5e-6)
+        return nll_hat - 0.5e-6
+
+    region._profile_neg_ll = at_the_wall
+    path = _carried(coord, [(0.5, -5.0), (a, -5.0)])
+    outcome, _, _ = region._lr_confirm_root(
+        0, coord, path, coord.to_u(a), CRIT_95
+    )
+    assert outcome == "kept"
 
 
 @pytest.mark.parametrize(
@@ -983,35 +1014,38 @@ def _two_wells(second, limit=None):
     return region
 
 
-def test_a_lower_solve_on_a_data_limit_is_not_a_branch():
+def test_a_lower_solve_on_a_data_limit_is_a_branch():
     # The second well lies beyond the data's limit b <= 3; held there, a
-    # search into it ends on the limit at D = 2 (0.5 + 0.5 a^2 / 100 +
-    # (3 - 10)^2 / 100) < crit. That is the limit's (the wall's, for an
-    # offset at the first failure), not a branch: the crossing is kept.
+    # search into it ends on the limit, at a finite likelihood: a value of
+    # the profile (its minimum over the parameters the data allow), D =
+    # 2 (0.5 + a^2 / 200 + 0.49) = 1.9992 at the crossing, by hand. (The
+    # wall at an offset's first failure is told apart by its deviance,
+    # below the fit's: ``..._at_the_searches_wall_...``.)
     region = _two_wells(
         lambda a, b: 0.5 + a * a / 200 + (b - 10.0) ** 2 / 100, limit=3.0
     )
     coord = region._lr_coords()[0][0]
     a = np.sqrt(CRIT_95 / 2)
     path = _carried(coord, [(0.5, -5.0), (1.0, 2.99), (a, -5.0)])
-    outcome, _, _ = region._lr_confirm_root(
+    outcome, d, _ = region._lr_confirm_root(
         0, coord, path, coord.to_u(a), CRIT_95
     )
-    assert outcome == "kept"
+    assert outcome == "branch"
+    assert d == pytest.approx(2 * (0.5 + a * a / 200 + 0.49), abs=1e-6)
 
 
-def test_a_lower_solve_at_the_fits_level_is_not_a_branch():
-    # The second well is as high as the fit (D = 0 there, flat in a): a
-    # search into it ends at the fit's own level, which is the wall's (the
-    # fit is not the only maximum), not a branch below the crossing
+def test_a_lower_solve_at_the_fits_level_is_a_branch():
+    # The second well as high as the fit, flat in a: a second maximum, the
+    # profile 0 at the crossing, so the higher well's crossing is not the
+    # profile's. A branch at D = 0 (the wall is only below the fit's level)
     region = _two_wells(lambda a, b: (b - 10.0) ** 2 / 2)
     coord = region._lr_coords()[0][0]
     a = np.sqrt(CRIT_95 / 2)
     path = _carried(coord, [(0.5, -5.0), (1.0, 10.0), (a, -5.0)])
-    outcome, _, _ = region._lr_confirm_root(
+    outcome, d, _ = region._lr_confirm_root(
         0, coord, path, coord.to_u(a), CRIT_95
     )
-    assert outcome == "kept"
+    assert outcome == "branch" and d == pytest.approx(0.0, abs=1e-6)
 
 
 def test_a_lower_solve_above_the_fits_level_is_a_branch():
