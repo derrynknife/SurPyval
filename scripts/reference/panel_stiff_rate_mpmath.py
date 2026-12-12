@@ -39,8 +39,10 @@ The likelihood falls along that rate: the fit is the maximum in that
 direction, and ``expm`` is accurate. The lower value seen in review
 (33.32 at x100) is the forward-clock likelihood evaluated on the grid
 planned at the fit (12 nodes), where ill -> dead's increment over a step
-passes ``_forward._CERTAIN`` (700) and is clipped; on the grid planned
-at that point (77 nodes) it is 37.5095, as here. What the fit's label
+passed ``_forward._CERTAIN``, then 700, and was clipped; on the grid
+planned at that point (77 nodes) it was 37.5095, as here. With the cap
+at 1e30 (#1741) it is these values on either grid
+(``surpyval/tests/multistate/test_forward_cap.py``). What the fit's label
 missed is healthy -> dead (9.7e-9) running to 0: with it at 0 the
 negative log-likelihood is lower than the fit's, by 1.4e-9.
 
