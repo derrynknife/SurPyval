@@ -269,3 +269,51 @@ def test_without_data_no_notice_comes_before_the_refusal():
         warnings.simplefilter("error", FutureWarning)
         with pytest.raises(ValueError):
             model.release_time_cb(50, 10, 500, method="bootstrap")
+
+
+# -- several causes (CauseSpecificNHPP) -----------------------------------
+
+
+def _two_causes():
+    from surpyval.recurrent import CauseSpecificNHPP
+
+    rng = np.random.default_rng(5)
+    a = np.sort(rng.uniform(0, 100, 14))
+    b = np.sort(rng.uniform(0, 100, 9))
+    x = np.r_[np.sort(np.r_[a, b]), 100.0]
+    label = {v: "a" for v in a} | {v: "b" for v in b}
+    e = [label[v] for v in x[:-1]] + [None]
+    return CauseSpecificNHPP.fit(x, c=[0] * 23 + [1], e=e, dist=HPP)
+
+
+def test_several_hpp_causes_total_is_a_poisson_count_over_t():
+    # Each cause simulated from its own rate over the window, refitted on
+    # its own; the total cif at T of the refits is the count of every
+    # cause's events, Poisson((rate_a + rate_b) T), with a cause that has
+    # none contributing 0 (its intensity's estimate), so none is left out.
+    model = _two_causes()
+    rates = sum(float(model.models[k].params[0]) for k in "ab")
+    sim = model._simulation()
+    rng = np.random.default_rng(SEED)
+    totals = []
+    for _ in range(N_LAW):
+        fit = sim.refit(sim.draw(rng))
+        totals.append(float(model._summed(fit, "cif", np.array(100.0))[()]))
+    counts = np.array(totals)
+    np.testing.assert_allclose(counts, np.round(counts), atol=1e-6)
+    k = np.arange(0, 60)
+    exact = stats.poisson.cdf(k, rates * 100.0)
+    ecdf = np.searchsorted(np.sort(counts), k, side="right") / counts.size
+    assert np.max(np.abs(ecdf - exact)) <= _dkw(counts.size)
+
+
+def test_several_causes_one_system_has_the_parametric_bootstrap():
+    model = _two_causes()
+    kw = {"method": "parametric_bootstrap", "n_boot": 100, "random_state": 1}
+    lo, hi = model.total_cif_cb(50.0, **kw)
+    assert lo <= float(model._total("cif", np.array(50.0))) <= hi
+    lo, hi = model.cif_cb(50.0, "a", **kw)
+    assert lo <= float(model.models["a"].cif(50.0)) <= hi
+    with pytest.raises(ValueError, match="one system") as e:
+        model.total_cif_cb(50.0, method="bootstrap")
+    assert "method='parametric_bootstrap'" in str(e.value)
