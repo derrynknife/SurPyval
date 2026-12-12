@@ -474,8 +474,17 @@ effects, on which :math:`F` depends. ``model.induced_cb(t)`` is its
 likelihood-ratio bound: the extremes of :math:`F(t)` over the parameters
 :math:`(\mu, \Sigma, \sigma^2)` whose deviance is within the chi-squared
 critical value (Meeker & Escobar 1998, section 8.3.2), a singular
-:math:`\Sigma` included. A path not linear in its parameters, and a model
-fitted with stress, are refused (use ``induced_life``).
+:math:`\Sigma` included; ``method='wald'`` is the delta method on the
+standardised value inside :math:`\Phi` (refused where the fit's
+:math:`\Sigma` is singular, on the edge of its range), and
+``method='bootstrap'`` the percentile interval over the units resampled
+and refitted. A path not linear in its parameters, and a model fitted with
+stress, are refused (use ``induced_life``). ``induced_life`` and
+``induced_ff`` give different numbers for two reasons: the estimator
+(the model's moment or REML estimates, against the maximum-likelihood
+fit) and the estimand (first passage by simulation, against being past
+the threshold at :math:`t`); where no path comes back from the failed
+side the estimands are the same.
 
 Uncertainty: two-stage confidence bounds
 ----------------------------------------

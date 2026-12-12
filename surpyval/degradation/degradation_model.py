@@ -1537,6 +1537,15 @@ class DegradationModel(SerialisableMixin):
         returned distribution's ``ff`` on this model's own ``ff`` is a check
         that the two agree.
 
+        For a path linear in its parameters :meth:`induced_ff` gives the
+        induced failure probability in closed form, with bounds
+        (:meth:`induced_cb`). Its number differs from this one: it is at
+        the maximum-likelihood fit of the readings (here, the model's own
+        moment or REML estimates), and it is the probability of being past
+        the threshold at a time (here, of first passage, by simulation);
+        the two estimands agree for a path that does not come back from
+        the failed side.
+
         Parameters
         ----------
         n_samples : int, optional
@@ -1637,11 +1646,17 @@ class DegradationModel(SerialisableMixin):
         I)``, refitted here whatever the model's ``population_method``
         (REML likelihoods are not comparable across the fixed effects, on
         which ``F`` depends: Verbeke & Molenberghs 2000, section 6.2), so
-        :meth:`induced_cb` bounds this estimate. :meth:`induced_life` is the
-        same idea by simulation at the model's own population estimates,
-        counting first passage (a path past the threshold at the first
-        reading has failed, though it comes back); the two differ by that
-        and by the estimates.
+        :meth:`induced_cb` bounds this estimate.
+
+        :meth:`induced_life` is the same idea by simulation, and gives a
+        different number for two reasons: another estimator (it draws from
+        the model's own population estimates, by moments or REML, where
+        this is the maximum-likelihood fit) and another estimand (first
+        passage: a path past the threshold at the first reading has failed
+        though it comes back, and one that never reaches it never fails,
+        where this is the probability of being past the threshold at
+        ``t``). For a path that does not come back from the failed side
+        the two estimands are the same.
 
         Refused for a path not linear in its parameters (its degradation at
         a time is not normal, and ``F`` has no closed form; Meeker & Escobar
@@ -1686,15 +1701,28 @@ class DegradationModel(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "lr",
+        n_boot: int = 200,
+        random_state: int | None = None,
     ) -> npt.NDArray:
         """
-        The likelihood-ratio bound on the failure probability induced by
-        the path model (:meth:`induced_ff`), or on its survival: the
-        extremes of ``F(t)`` over the parameters ``(mu, Sigma, sigma^2)``
-        whose deviance from the maximum-likelihood fit is at most the
-        chi-squared critical value (Meeker & Escobar 1998, section 8.3.2).
-        ``Sigma`` ranges over every positive semi-definite matrix, a
-        singular one (a between-unit variance of 0) included.
+        Bounds on the failure probability induced by the path model
+        (:meth:`induced_ff`), or on its survival.
+
+        * ``'lr'`` (default): the extremes of ``F(t)`` over the parameters
+          ``(mu, Sigma, sigma^2)`` whose deviance from the
+          maximum-likelihood fit is at most the chi-squared critical value
+          (Meeker & Escobar 1998, section 8.3.2). ``Sigma`` ranges over
+          every positive semi-definite matrix, a singular one (a
+          between-unit variance of 0) included.
+        * ``'wald'``: the standardised value ``z`` (``F = Phi(z)``) plus or
+          minus the normal quantile times its delta-method standard error,
+          mapped by ``Phi``, so the bound stays in ``(0, 1)``. Refused
+          where the fit's ``Sigma`` is singular: on the edge of its range
+          the estimate is not asymptotically normal (Self & Liang 1987).
+        * ``'bootstrap'``: the percentile interval over ``n_boot``
+          resamples of the units (each with all its readings), each
+          refitted by maximum likelihood (Davison & Hinkley 1997, section
+          5.2.2).
 
         Refused as :meth:`induced_ff` is.
 
@@ -1710,9 +1738,13 @@ class DegradationModel(SerialisableMixin):
             ``alpha_ci / 2`` in each tail. Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds put ``[lower, upper]`` on the last axis.
-        method : {'lr'}, optional
-            The likelihood-ratio bound, the only one built; ``'wald'`` and
-            ``'bootstrap'`` are refused.
+        method : {'lr', 'wald', 'bootstrap'}, optional
+            The kind of bound, above. Default ``'lr'``.
+        n_boot : int, optional
+            Bootstrap resamples (``method='bootstrap'`` only). Default 200.
+        random_state : int or numpy.random.Generator, optional
+            Seed or generator for the bootstrap resampling. ``None`` (the
+            default) seeds from numpy's global RNG.
 
         Returns
         -------
@@ -1739,8 +1771,12 @@ class DegradationModel(SerialisableMixin):
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         check_induced(self)
-        check_bound_method(self, "induced_cb", method, ("lr",))
-        return induced_cb(self, x, on, alpha_ci, bound)
+        method = check_bound_method(
+            self, "induced_cb", method, ("lr", "wald", "bootstrap")
+        )
+        return induced_cb(
+            self, x, on, alpha_ci, bound, method, n_boot, random_state
+        )
 
     def _induced_times(self, theta: npt.NDArray) -> npt.NDArray:
         """

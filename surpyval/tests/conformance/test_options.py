@@ -85,11 +85,6 @@ _GROWTH_ANSWERS = (
 )
 
 NOT_SWEPT = {
-    "induced_cb": "the likelihood-ratio bound on the failure probability "
-    "induced by the path model, induced_ff, not on sf or ff (the life "
-    "model's); refused for a path not linear in its parameters; checked "
-    "against an independent profile, its one-sided and survival forms and "
-    "its refusals by name in tests/degradation/test_induced_cb.py",
     "bootstrap_cb": "the non-parametric estimates' old name of "
     "cb(method='bootstrap'), deprecated in v0.33 (D3, #1637), which is "
     "swept (cb[bootstrap,step] and cb[bootstrap,linear]); the two are "
@@ -597,6 +592,12 @@ def _undeclared(case, model):
         ):
             # refused by a vine, which has no joint sf or CDF, saying to
             # estimate them from draws
+            continue
+        if name == "induced_cb" and not getattr(
+            getattr(model, "path_model", None), "linear_in_parameters", True
+        ):
+            # refused for a path not linear in its parameters (no closed
+            # form), naming induced_life
             continue
         if name == "band" and _refuses_band(model):
             # refused for a Turnbull estimate of interval- or left-censored

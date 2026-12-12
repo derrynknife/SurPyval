@@ -289,12 +289,12 @@ def test_readings_with_no_noise_are_refused():
         model.induced_ff(1500.0)
 
 
-@pytest.mark.parametrize("method", ["wald", "bootstrap", "exact", "bca"])
+@pytest.mark.parametrize("method", ["exact", "bca"])
 def test_the_other_kinds_of_bound_are_refused_by_name(method, linear):
     model, _ = linear
-    with pytest.raises(ValueError, match="'method' must be 'lr'") as e:
+    with pytest.raises(ValueError, match="'method' must be one of") as e:
         model.induced_cb(1500.0, method=method)
-    assert "Use method='lr'" in str(e.value)
+    assert "method='lr'" in str(e.value)
 
 
 def test_likelihood_is_the_default_and_its_aliases_are_taken(linear):
@@ -304,3 +304,115 @@ def test_likelihood_is_the_default_and_its_aliases_are_taken(linear):
         np.testing.assert_array_equal(
             model.induced_cb(1500.0, method=alias), default
         )
+
+
+# -- the Wald bound: the delta method by hand ----------------------------
+
+
+def test_the_wald_bound_is_the_delta_method_by_hand(linear, request):
+    # z = (a' mu - D_f) / sqrt(a' Sigma a) at the dense reference's
+    # maximum; its standard error from the inverse of the Hessian of the
+    # dense likelihood in the natural parameters (mu, Sigma's three
+    # entries, sigma^2), by central differences, and the gradient of z
+    # written out; the bound is Phi(z -+ 1.96 se)
+    model, ref = _reference("linear", request)
+    mu, S, s2 = ref.unpack(ref.free.x)
+    nat = np.r_[mu, S[0, 0], S[1, 0], S[1, 1], s2]
+
+    def nll(v):
+        S = np.array([[v[2], v[3]], [v[3], v[4]]])
+        return -sum(
+            multivariate_normal.logpdf(
+                y, X @ v[:2], X @ S @ X.T + v[5] * np.eye(len(y))
+            )
+            for X, y in zip(ref.X, ref.Y)
+        )
+
+    h = 1e-4 * np.abs(nat)
+    H = np.empty((6, 6))
+    for j in range(6):
+        for k in range(6):
+            ej, ek = np.eye(6)[j] * h[j], np.eye(6)[k] * h[k]
+            H[j, k] = (
+                nll(nat + ej + ek)
+                - nll(nat + ej - ek)
+                - nll(nat - ej + ek)
+                + nll(nat - ej - ek)
+            ) / (4 * h[j] * h[k])
+    t = 1500.0
+    a = np.array([1.0, t])
+    q = a @ S @ a
+    z = (a @ mu - THRESHOLD) / np.sqrt(q)
+    grad = np.r_[
+        a / np.sqrt(q), -z / (2 * q) * np.array([1.0, 2 * t, t * t]), 0.0
+    ]
+    se = np.sqrt(grad @ np.linalg.solve(H, grad))
+    want = norm.cdf(z + np.array([-1.0, 1.0]) * norm.ppf(0.975) * se)
+    got = model.induced_cb(t, on="ff", method="wald")
+    np.testing.assert_allclose(norm.ppf(got), norm.ppf(want), rtol=1e-4)
+
+
+def test_the_wald_bound_is_refused_on_the_edge(common_intercept):
+    model, _ = common_intercept
+    with pytest.raises(ValueError, match="singular") as e:
+        model.induced_cb(1500.0, method="wald")
+    assert "Self & Liang" in str(e.value)
+    assert "Use method='lr'" in str(e.value)
+
+
+# -- the bootstrap: the resamples refitted by hand -----------------------
+
+
+def test_the_bootstrap_is_the_percentile_of_the_units_refitted(linear):
+    # 39 resamples: the two-sided 95% ends are the (39 + 1) 0.025 = 1st
+    # and 39th smallest of the refits (Davison & Hinkley 1997, 5.2.2).
+    # Each resample is the units drawn with replacement, by the engine's
+    # stream (a generator seeded 11, eight units drawn at a time), and
+    # fitted afresh by the public DegradationAnalysis.fit.
+    model, (x, y, i) = linear
+    t = np.array([1200.0, 1500.0])
+    rng = np.random.default_rng(11)
+    refits = []
+    for _ in range(39):
+        drawn = rng.integers(0, 8, size=8)
+        rows = [np.flatnonzero(i == model.units[k]) for k in drawn]
+        ids = np.concatenate([np.full(len(r), n) for n, r in enumerate(rows)])
+        again = _fit(
+            (x[np.concatenate(rows)], y[np.concatenate(rows)], ids),
+            threshold=THRESHOLD,
+        )
+        refits.append(again.induced_ff(t))
+    refits = np.array(refits)
+    got = model.induced_cb(
+        t, on="ff", method="bootstrap", n_boot=39, random_state=11
+    )
+    np.testing.assert_allclose(got[:, 0], refits.min(axis=0), rtol=1e-6)
+    np.testing.assert_allclose(got[:, 1], refits.max(axis=0), rtol=1e-6)
+    sf = model.induced_cb(t, method="bootstrap", n_boot=39, random_state=11)
+    np.testing.assert_allclose(sf, 1.0 - got[:, ::-1], rtol=1e-12)
+
+
+# -- agreement with the simulated induced life ---------------------------
+
+
+def test_the_closed_form_is_the_simulation_where_no_path_comes_back(linear):
+    # induced_life at the maximum-likelihood estimates: every slope is far
+    # above 0 and every start far below the threshold, so first passage
+    # by t is being past the threshold at t, and the two agree within the
+    # simulation's error (4 standard errors of a proportion)
+    import copy
+
+    from surpyval.degradation._induced_lr import InducedFit
+
+    model, _ = linear
+    mu, Sigma, _ = InducedFit.of(model).estimates()
+    assert norm.cdf(-mu[1] / np.sqrt(Sigma[1, 1])) < 1e-9
+    assert norm.cdf((mu[0] - THRESHOLD) / np.sqrt(Sigma[0, 0])) < 1e-9
+    at_ml = copy.copy(model)
+    at_ml.path_param_mean, at_ml.path_param_cov = mu, Sigma
+    n = 200_000
+    t = np.array([1200.0, 1500.0, 1800.0])
+    simulated = at_ml.induced_life(n_samples=n, random_state=0).ff(t)
+    closed = model.induced_ff(t)
+    error = 4.0 * np.sqrt(closed * (1.0 - closed) / n) + 1.0 / n
+    assert np.all(np.abs(simulated - closed) <= error)
