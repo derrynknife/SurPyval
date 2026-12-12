@@ -59,8 +59,10 @@ regression: a prior on a hazard ratio, no baseline family" in
 the construction.
 
 .. automethod:: surpyval.univariate.regression.proportional_hazards.cox_ph.CoxPH_.fit_bayes
+   :no-index:
 
 .. automethod:: surpyval.univariate.regression.proportional_hazards.cox_ph.CoxPH_.fit_bayes_from_df
+   :no-index:
 
 .. autoclass:: surpyval.bayes.BayesianCox
    :members:
