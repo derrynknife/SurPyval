@@ -10,8 +10,9 @@ v0.33 (unreleased)
   at the maximum-likelihood fit of the readings' linear mixed model
   (Meeker & Escobar 1998, section 13.5.1), and its bounds: the
   likelihood-ratio bound (the default), the Wald bound (the delta method
-  on the standardised value, refused where the fit's between-unit
-  covariance is singular) and the percentile bootstrap over the units. A
+  on the standardised value) and the percentile bootstrap over the
+  units, both refused where the fit's between-unit covariance is
+  singular. A
   path not linear in its parameters and a model fitted with stress are
   refused, naming ``induced_life``; ``cb(method='lr')``'s refusal names
   ``induced_cb`` (#1729).

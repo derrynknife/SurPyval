@@ -173,7 +173,17 @@ _LINEAR_SCALE = (10.0, 0.3, 3.0, 0.01, 0.05, 1.0)
 _QUADRATIC_SCALE = (1000.0, 0.3, 2e-4, 3.0, 0.01, 0.05, 1e-5, 1e-4, 1e-5, 1.0)
 
 
+_REFERENCES: dict = {}
+
+
 def _reference(name, request):
+    """The fixture's model and its reference, built once a fixture."""
+    if name not in _REFERENCES:
+        _REFERENCES[name] = _build_reference(name, request)
+    return _REFERENCES[name]
+
+
+def _build_reference(name, request):
     model, data = request.getfixturevalue(name)
     if name == "quadratic_falling":
         ref = _Reference(
@@ -202,13 +212,21 @@ def test_the_estimate_is_the_closed_form_at_the_ml_fit(name, request):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("name", ["linear", "common_intercept"])
-def test_each_end_is_where_the_profile_deviance_is_critical(name, request):
+@pytest.mark.parametrize(
+    "name, t",
+    [
+        ("linear", 1200.0),
+        ("common_intercept", 1200.0),
+        # failure at or below the threshold, three path parameters
+        ("quadratic_falling", 900.0),
+    ],
+)
+def test_each_end_is_where_the_profile_deviance_is_critical(name, t, request):
     model, ref = _reference(name, request)
-    lo, hi = model.induced_cb(1200.0, on="ff")
-    assert lo < float(model.induced_ff(1200.0)) < hi
+    lo, hi = model.induced_cb(t, on="ff")
+    assert lo < float(model.induced_ff(t)) < hi
     for end in (lo, hi):
-        assert ref.deviance(1200.0, end) == pytest.approx(CRIT, abs=D_TOL)
+        assert ref.deviance(t, end) == pytest.approx(CRIT, abs=D_TOL)
 
 
 # -- the bound's own rules -----------------------------------------------
@@ -439,11 +457,17 @@ def test_units_with_no_spread_give_ends_of_0_and_1_without_warning():
     )
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        ends = model.induced_cb([1200.0, 2000.0], on="ff")
+        ends = model.induced_cb([1200.0, 1466.0, 2000.0], on="ff")
     # before the crossing: 0 exactly below, a finite (tiny) end above
     assert ends[0, 0] == 0.0 and 0.0 < ends[0, 1] < 1e-100
+    # just before the fitted crossing (1466.7), both 0 and 1 are in the
+    # region: with Sigma -> 0 the readings are one regression, and moving
+    # its mean at t = 1466 up to the threshold costs a deviance of
+    # (gap / se)^2 = (1.881 / 1.264)^2 = 2.21 < 3.84, the prediction's
+    # standard error sqrt(sigma^2 a'(X'X)^-1 a), a = (1, 1466)
+    np.testing.assert_array_equal(ends[1], [0.0, 1.0])
     # past it: 1 exactly on both sides
-    np.testing.assert_array_equal(ends[1], [1.0, 1.0])
+    np.testing.assert_array_equal(ends[2], [1.0, 1.0])
 
 
 @pytest.fixture(scope="module")
@@ -470,3 +494,78 @@ def test_two_readings_a_unit_have_the_ml_fit(two_readings, request):
     assert z == pytest.approx(ref.z(ref.free.x, 1500.0), abs=1e-5)
     lo, hi = model.induced_cb(1500.0, on="ff")
     assert lo < float(model.induced_ff(1500.0)) < hi
+
+
+def test_a_model_with_links_is_refused_naming_what_works():
+    rng = np.random.default_rng(6)
+    x = np.tile(np.arange(100.0, 1100.0, 100.0), 8)
+    i = np.repeat(np.arange(8), 10)
+    Z = np.repeat([1.0, 2.0], 4)
+    b = np.repeat(0.2 * Z * np.exp(rng.normal(0.0, 0.1, 8)), 10)
+    y = 10.0 + b * x + rng.normal(0, 3.0, x.size)
+    model = _fit(
+        (x, y, i), threshold=200.0, Z=np.repeat(Z, 10), links={"b": "log"}
+    )
+    with pytest.raises(ValueError, match="links or its clock") as e:
+        model.induced_ff(1500.0)
+    assert "induced_life(Z=...)" in str(e.value)
+    life = model.induced_life(Z=[1.0], n_samples=2000, random_state=0)
+    assert np.isfinite(life.ff(1500.0))
+
+
+def test_the_wald_bound_with_a_negative_correlation_warns_nothing():
+    # the log-Cholesky parameters' log is of the diagonal alone; the
+    # conformance suite's linear readings have an interior fit with a
+    # negative between-unit correlation
+    from surpyval.tests.conformance.registry_fixtures import path_data
+
+    d = path_data()
+    model = _fit((d["x"], d["y"], d["i"]), threshold=150.0)
+    t = 400.0
+    from surpyval.degradation._induced_lr import InducedFit
+
+    fit = InducedFit.of(model)
+    _, Sigma, _ = fit.estimates()
+    assert Sigma[0, 1] < 0 and not fit.on_boundary()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        lo, hi = model.induced_cb(t, on="ff", method="wald")
+    assert lo < float(model.induced_ff(t)) < hi
+
+
+def test_the_bootstrap_is_refused_on_the_edge(common_intercept):
+    model, _ = common_intercept
+    with pytest.raises(ValueError, match="Andrews 2000") as e:
+        model.induced_cb(1500.0, method="bootstrap", n_boot=5)
+    assert "Use method='lr'" in str(e.value)
+
+
+def test_a_noise_variance_of_0_at_the_maximum_is_a_fit():
+    # four units read twice: no unit has more readings than path
+    # parameters, so the likelihood is finite as the noise variance goes
+    # to 0, and its maximum may be there; F depends on mu and Sigma alone
+    rng = np.random.default_rng(3)
+    xs, ys, ids = [], [], []
+    for u in range(4):
+        t = np.sort(rng.uniform(100.0, 1000.0, 2))
+        a, b = rng.normal(10.0, 5.0), rng.normal(0.3, 0.05)
+        xs.append(t)
+        ys.append(a + b * t + rng.normal(0, 3.0, 2))
+        ids.append([u, u])
+    model = _fit(
+        tuple(np.concatenate(v) for v in (xs, ys, ids)), threshold=THRESHOLD
+    )
+    assert 0.0 <= float(model.induced_ff(1500.0)) <= 1.0
+
+
+def test_small_noise_is_noise():
+    # noise of sd 0.001 is still noise: only readings exactly on each
+    # unit's path (to rounding) have a likelihood without a maximum
+    rng = np.random.default_rng(1)
+    x = np.tile(np.arange(100.0, 1100.0, 100.0), 8)
+    i = np.repeat(np.arange(8), 10)
+    a = np.repeat(rng.normal(10.0, 3.0, 8), 10)
+    b = np.repeat(rng.normal(0.3, 0.05, 8), 10)
+    y = a + b * x + rng.normal(0, 0.001, x.size)
+    model = _fit((x, y, i), threshold=THRESHOLD)
+    assert 0.0 < float(model.induced_ff(1500.0)) < 1.0

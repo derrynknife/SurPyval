@@ -1722,7 +1722,8 @@ class DegradationModel(SerialisableMixin):
         * ``'bootstrap'``: the percentile interval over ``n_boot``
           resamples of the units (each with all its readings), each
           refitted by maximum likelihood (Davison & Hinkley 1997, section
-          5.2.2).
+          5.2.2). Refused where the fit's ``Sigma`` is singular: on the edge
+          the percentile bootstrap is not consistent (Andrews 2000).
 
         Refused as :meth:`induced_ff` is.
 
@@ -2051,7 +2052,8 @@ class DegradationModel(SerialisableMixin):
                 "bound of the life fit alone treats them as observed and is "
                 "too narrow",
                 "method='bootstrap', which reruns both stages, or the "
-                "default Wald bound with its two-stage correction; "
+                "default Wald bound with its two-stage correction; for a "
+                "path linear in its parameters fitted without stress, "
                 "induced_cb bounds the failure probability induced by the "
                 "path model by likelihood ratio",
             ),

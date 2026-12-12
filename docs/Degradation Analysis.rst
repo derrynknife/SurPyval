@@ -475,10 +475,10 @@ likelihood-ratio bound: the extremes of :math:`F(t)` over the parameters
 :math:`(\mu, \Sigma, \sigma^2)` whose deviance is within the chi-squared
 critical value (Meeker & Escobar 1998, section 8.3.2), a singular
 :math:`\Sigma` included; ``method='wald'`` is the delta method on the
-standardised value inside :math:`\Phi` (refused where the fit's
-:math:`\Sigma` is singular, on the edge of its range), and
-``method='bootstrap'`` the percentile interval over the units resampled
-and refitted. A path not linear in its parameters, and a model fitted with
+standardised value inside :math:`\Phi`, and ``method='bootstrap'`` the
+percentile interval over the units resampled and refitted; both are
+refused where the fit's :math:`\Sigma` is singular, on the edge of its
+range, where neither holds its level (Self & Liang 1987; Andrews 2000). A path not linear in its parameters, and a model fitted with
 stress, are refused (use ``induced_life``). ``induced_life`` and
 ``induced_ff`` give different numbers for two reasons: the estimator
 (the model's moment or REML estimates, against the maximum-likelihood
