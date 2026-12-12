@@ -183,7 +183,7 @@ _KRONROD_21_WEIGHTS = (
 
 
 def _kronrod_21(
-    f: Callable[[npt.NDArray], npt.NDArray], a: float, b: float
+    f: Callable[[Any], npt.NDArray], a: float, b: float
 ) -> npt.NDArray:
     """The 21-point Gauss-Kronrod sum of ``f`` over ``[a, b]``, in the
     order scipy's ``quad_vec`` takes it (nodes from ``+1`` to ``-1``)."""
