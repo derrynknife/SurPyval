@@ -438,7 +438,9 @@ testing and 40 in the field:
 The ``band`` is the stretch of days whose cost is within 1% of the best,
 here about twelve weeks: the exact day matters little, and the bounds on the day (which come from
 the uncertainty in the fitted model) are wider still.
-``method="bootstrap"`` gives bounds by simulation instead.
+``method="parametric_bootstrap"`` gives bounds by simulation from the
+fitted model instead (conditional on the model); with several systems,
+``method="bootstrap"`` resamples them.
 
 Costs are in any currency and time is in the model's unit. A model with
 no fixed number of faults needs ``life=``, the time at which the software

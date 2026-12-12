@@ -430,6 +430,34 @@ def test_bootstrap_bounds_refusals(which):
             fit.intensity_cb(-1.0)
 
 
+@pytest.mark.parametrize("which", [0, 1, 2])
+def test_bootstrap_is_the_deprecated_name_of_the_parametric_bootstrap(which):
+    # (#1730, the maintainer, 12 Dec 2026) these bounds simulate from the
+    # fit: 'parametric_bootstrap', the default; 'bootstrap', their old
+    # name, gives the same bounds with a FutureWarning until v0.34, and is
+    # then refused, naming the new one.
+    import surpyval
+    from surpyval.utils.deprecation import REMOVED_IN_NEXT
+
+    def release(version):
+        return tuple(int(p) for p in version.split(".")[:2])
+
+    fit = _fits()[which]
+    kw = dict(n_boot=100, random_state=4)
+    new = _cb(fit, **kw)
+    np.testing.assert_array_equal(
+        new, _cb(fit, method="parametric_bootstrap", **kw)
+    )
+    if release(surpyval.__version__) >= release(REMOVED_IN_NEXT):
+        with pytest.raises(ValueError, match="parametric_bootstrap"):
+            _cb(fit, method="bootstrap", **kw)
+        return
+    with pytest.warns(FutureWarning, match="parametric_bootstrap") as caught:
+        old = _cb(fit, method="bootstrap", **kw)
+    assert type(fit).__name__ in str(caught[0].message)
+    np.testing.assert_array_equal(old, new)
+
+
 def test_discrete_bootstrap_population_matches_the_fit():
     # The simulated population's expected modes seen is the number seen,
     # m, and its expected failures a trial the fitted total chance c.
