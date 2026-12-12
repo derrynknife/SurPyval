@@ -203,24 +203,54 @@ def test_entries_windows_and_systems_are_simulated_as_recorded():
     assert np.max(np.abs(ecdf - exact)) <= _dkw(counts.size)
 
 
-def test_a_last_failure_that_never_comes_is_left_out_and_counted():
-    # A finite number of faults, failure-truncated: under the fitted
-    # model the n-th failure may never come. Such a draw is left out and
-    # counted, with its cause, in the one warning; the bound comes from
-    # the rest.
+def test_a_finite_fault_failure_truncated_window_has_its_conditional_law():
+    # A finite number of faults: the expected failures after the start
+    # are m in all, so the n-th may never come; the window was observed
+    # only because it did. Given that, the n-th failure's cumulative
+    # intensity Y has P(Y <= y) = P(N(y) >= n) / P(N(m) >= n), N Poisson
+    # (Cox & Lewis 1966, section 2.3). n = 9 of m = 10 reaches with
+    # probability 0.667, so a draw that ran out would be a third.
+    start, m, n = 2.0, 10.0, 9
+    rng = np.random.default_rng(SEED)
+    last = np.array(
+        [
+            _bounds._failure_truncated(rng, start, start + m, n)[-1]
+            for _ in range(N_LAW)
+        ]
+    )
+    arrivals = _bounds._failure_truncated(np.random.default_rng(1), 0, m, n)
+    assert arrivals.size == n and np.all(np.diff(arrivals) > 0)
+    assert np.all((last > start) & (last < start + m))
+    y = np.sort(last) - start
+    exact = stats.poisson.sf(n - 1, y) / stats.poisson.sf(n - 1, m)
+    ecdf = np.arange(1, y.size + 1) / y.size
+    gap = np.maximum(np.abs(ecdf - exact), np.abs(ecdf - 1 / y.size - exact))
+    assert np.max(gap) <= _dkw(y.size)
+
+
+def test_a_window_that_cannot_reach_its_failures_is_said():
+    rng = np.random.default_rng(SEED)
+    with pytest.raises(ValueError, match="cannot reach its 3 failures"):
+        _bounds._failure_truncated(rng, 5.0, 5.0, 3)
+
+
+def test_finite_fault_bootstrap_leaves_no_draw_out_for_running_out():
+    # The Goel-Okumoto fit, failure-truncated at its last failure: every
+    # simulated window reaches its failures (drawn given that they come),
+    # so no draw is left out for the faults running out first.
     from surpyval.recurrent import GoelOkumoto
-    from surpyval.utils.no_maximum import BootstrapRefitWarning
 
     truth = GoelOkumoto.from_params([20.0, 0.05])
     d = truth.time_terminated_simulation_data(80.0, random_state=3)
     times = np.asarray(d.x, dtype=float)[np.asarray(d.c) == 0]
     model = GoelOkumoto.fit(times)
-    with pytest.warns(BootstrapRefitWarning) as caught:
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         lo, hi = model.param_cb(
             "a", method="parametric_bootstrap", n_boot=60, random_state=1
         )
     said = " ".join(str(w.message) for w in caught)
-    assert "failure never comes" in said
+    assert "cannot reach" not in said
     assert lo <= model.params[0] <= hi
 
 

@@ -714,11 +714,10 @@ v0.33 (unreleased)
 - **``release_time_cb``'s simulation follows the bootstrap engine's
   rules.** Its percentile is the engine's ``(n + 1) p``-th refit (it was
   ``numpy.quantile``'s lower and higher); a window that ends at its last
-  failure is simulated to the same number of failures (it was simulated
-  as closed at that time); a refit that fails, or a simulated window
-  whose last failure never comes under the fitted model (a finite number
-  of faults), is left out and counted in the engine's warning (a failed
-  refit counted as an infinite release time; one with no best release
+  failure is simulated to the same number of failures, given that they
+  come under the fitted model (it was simulated as closed at that time);
+  a refit that fails is left out and counted in the engine's warning (it
+  counted as an infinite release time; one with no best release
   time still does); and a bound that more
   than half the kept refits leave undefined is ``nan`` with a warning
   (the past-half rule). The documented example, a ``GoelOkumoto`` fit,

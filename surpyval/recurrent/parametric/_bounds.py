@@ -28,17 +28,18 @@ own observation, system by system and window by window, and the model
 refitted to it as the data were; the interval is the percentile interval
 of the refits. It needs no independent units, so one system has it; it
 is conditional on the fitted model (its family, and the observation as
-recorded), and on each draw completing and being fitted: a simulated
-data set the fitter refuses (no failures, say) and a failure-truncated
-window whose last failure never comes under the fitted model (a finite
-number of faults) are left out and counted in the one warning. A window
+recorded), and on each draw being fitted: a simulated data set the
+fitter refuses (no failures, say) is left out and counted in the one
+warning. A window
 closed at a time (a censoring row) is simulated as time-truncated: its
 count is Poisson with the window's cumulative intensity, its times the
 inverse cumulative intensity of uniform points. A window that ends at
 its last failure is failure-truncated: it is simulated to the same
 number of failures, its times the inverse cumulative intensity of the
 arrivals of a unit-rate Poisson process (Rigdon and Basu 2000, section
-2.3). Exact event times only.
+2.3); with a finite number of faults it is drawn given that its last
+failure comes, as it did (:func:`_failure_truncated`). Exact event times
+only.
 """
 
 from __future__ import annotations
@@ -300,6 +301,41 @@ def bootstrap_cb(
     )
 
 
+def _failure_truncated(
+    rng: np.random.Generator, start: float, ceiling: float, n: int
+) -> npt.NDArray:
+    """The cumulative intensities of the first ``n`` failures after
+    ``start`` of a Poisson process, given that ``n`` come (a
+    failure-truncated window stops at its ``n``-th failure, so it is
+    observed only when one comes).
+
+    With an infinite ``ceiling`` (the expected failures over all time)
+    every failure comes, and the cumulative intensities are ``start``
+    plus a unit-rate process's arrivals (Rigdon & Basu 2000, section
+    2.3). With a finite one the failures still to come number
+    ``K ~ Poisson(ceiling - start)``, at ``K`` independent points uniform
+    on ``(start, ceiling)`` (Cox & Lewis 1966, section 2.3); given
+    ``K >= n``, ``K`` is drawn by inversion from that truncated Poisson
+    law and the first ``n`` points are kept. So no draw is left out
+    because the model's faults run out first."""
+    from scipy.stats import poisson
+
+    if not np.isfinite(ceiling):
+        return start + np.cumsum(rng.exponential(size=n))
+    mass = ceiling - start
+    reach = float(poisson.sf(n - 1, mass)) if mass > 0 else 0.0
+    if not reach > 0:
+        raise ValueError(
+            f"under the fitted model a failure-truncated window cannot "
+            f"reach its {n} failures (it expects {mass:.3g} more in all)"
+        )
+    # P(K > k | K >= n) = sf(k) / reach: the least k with sf(k) <= u reach
+    u = 1.0 - rng.uniform()
+    count = max(int(poisson.isf(u * reach, mass)), n)
+    points = np.sort(start + mass * rng.uniform(size=count))
+    return points[:n]
+
+
 def simulation(
     model: Any, refit: Callable[[Any], Any] | None = None
 ) -> Simulation:
@@ -319,6 +355,10 @@ def simulation(
     params = np.asarray(model.params, dtype=float)
     dist = model.dist
     refit = dist.fit if refit is None else refit
+    # The expected number of failures over all time: finite for a model
+    # with a finite number of faults (Goel-Okumoto and the others).
+    with np.errstate(all="ignore"):
+        ceiling = float(np.ravel(dist.cif(np.inf, *params))[0])
 
     def simulate(rng: np.random.Generator) -> Any:
         x, i, c, tl = [], [], [], []
@@ -329,17 +369,13 @@ def simulation(
                 count = rng.poisson(span) if span > 0 else 0
                 at = start + span * rng.uniform(size=count)
             else:
-                # (failure-truncated: to the same number of failures)
-                at = start + np.cumsum(rng.exponential(size=events.size))
+                at = _failure_truncated(rng, start, ceiling, events.size)
             times = np.sort(np.asarray(dist.inv_cif(at, *params), float))
             times = np.atleast_1d(times)
             if not np.all(np.isfinite(times)):
-                # (a finite number of faults: the n-th failure may never
-                # come under the fitted model)
                 raise ValueError(
-                    "under the fitted model this failure-truncated window's "
-                    f"{events.size}-th failure never comes (its expected "
-                    "failures run out first)"
+                    "the fitted model's inverse cumulative intensity is not "
+                    "finite at a simulated failure"
                 )
             x.extend(times.tolist())
             c.extend([0] * times.size)

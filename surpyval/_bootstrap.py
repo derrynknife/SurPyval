@@ -211,9 +211,9 @@ class Simulation:
         raises (one of ``errors``) where the data cannot be fitted (too
         few events, say); that draw is left out and counted. So is one
         ``simulate`` raises (one of ``errors``) for: a data set the
-        fitted model does not complete (a failure that never comes). The
-        bound is then conditional on the simulation completing and the
-        refit existing, said with the counts in the one warning.
+        fitted model cannot make. The bound is then conditional on the
+        data set being made and the refit existing, said with the counts
+        in the one warning.
     errors : tuple of exception types, optional
         What a failed refit raises.
 
@@ -383,9 +383,9 @@ def bootstrap_draws(
     for b in range(n_boot):
         try:
             with ignoring_warnings(), np.errstate(all="ignore"):
-                # (a draw that cannot be made, a simulation the fitted model
-                # does not complete, is left out and counted as a refit
-                # that fails is)
+                # (a simulated data set that cannot be made is left out and
+                # counted as a refit that fails is; a Resampling's draw
+                # raises none of these errors)
                 resample = rs.draw(rng)
                 fit = rs.refit(resample)
                 value = None if g is None else g(fit)

@@ -487,7 +487,9 @@ class ReleaseTimeMixin:
 
         data = event_data(self)
         one = data is not None and one_system(self)
-        if one and isinstance(method, str) and method.lower() == "bootstrap":
+        simulated = self._parametric_bootstrap_refusal()
+        said = isinstance(method, str) and method.lower() == "bootstrap"
+        if one and said and simulated is None:
             import warnings
 
             from surpyval.utils.warnings import caller_stacklevel
@@ -506,13 +508,14 @@ class ReleaseTimeMixin:
                 stacklevel=caller_stacklevel(),
             )
             method = "parametric_bootstrap"
-        simulated = self._parametric_bootstrap_refusal()
         offered: tuple[str, ...] = ("wald",)
         offered += () if one else ("bootstrap",)
         offered += ("parametric_bootstrap",) if simulated is None else ()
         refusals: dict[str, Any] = {}
         if one:
-            refusals["bootstrap"] = (ONE_SYSTEM[0], ONE_SYSTEM_FIX)
+            # (with no parametric bootstrap either, the Wald bound is left)
+            fix = ONE_SYSTEM_FIX if simulated is None else "method='wald'"
+            refusals["bootstrap"] = (ONE_SYSTEM[0], fix)
         if simulated is not None:
             refusals["parametric_bootstrap"] = simulated
         method = check_bound_method(

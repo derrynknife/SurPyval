@@ -7,6 +7,8 @@ near-best times, the bounds and the refusals. The bounds' coverage is in
 ``calibration/test_coverage_growth_answers.py``.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -225,6 +227,13 @@ def test_parametric_bootstrap_needs_failure_times():
     assert model.release_time_cb(0.5, 0.1, 5.0).shape == (2,)
     with pytest.raises(ValueError, match="exact event times"):
         model.release_time_cb(0.5, 0.1, 5.0, method="parametric_bootstrap")
+    # 'bootstrap' there is refused as typed, naming the bound that is
+    # left, with no notice pointing at the refused parametric bootstrap
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        with pytest.raises(ValueError, match="got 'bootstrap'") as err:
+            model.release_time_cb(0.5, 0.1, 5.0, method="bootstrap")
+    assert "Use method='wald'" in str(err.value)
     given = GoelOkumoto.from_params([A, B])
     with pytest.raises(ValueError):
         given.release_time_cb(C3, C1, C2)
