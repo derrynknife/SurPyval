@@ -690,3 +690,99 @@ def test_a_crossing_whose_check_meets_the_guard_is_not_confirmed():
         0, coord, path, coord.to_u(a), CRIT_95
     )
     assert outcome == "guard" and np.isnan(d) and low is None
+
+
+def _hidden_branch():
+    # A walk that jumps branches (from an independent review): a higher
+    # branch about b = -5 + a with D = 1 + a^2 (crossing 3.84 at 1.686), and
+    # a narrow lower one about b = m(a) with D = a^2 / 50, whose first
+    # crossing is sqrt(50 crit) = 13.859, by hand. The lower branch's
+    # minimum moves fast between 0.78 and 1.686, where the walk loses it.
+    hi = np.sqrt(CRIT_95 - 1.0)
+
+    def m(a):
+        a = abs(a)
+        if a <= 0.3:
+            return 0.2 * a / 0.3
+        if a <= 0.78:
+            return 0.2 + 0.2 * (a - 0.3) / 0.48
+        if a <= hi:
+            return 0.4 + 50 * (a - 0.78) * (hi - a)
+        return 0.4
+
+    def neg_ll(th):
+        a, b = th
+        upper = (b + 5.0 - a) ** 2 / 200 + 0.5 + a * a / 2
+        lower = (b - m(a)) ** 2 * (1.25 + 2 * a * a) / 0.18 + a * a / 100
+        return 5.0 + min(upper, lower)
+
+    return LikelihoodRegion(
+        neg_ll,
+        [0.0, 0.0],
+        ["a", "b"],
+        [(None, None), (None, None)],
+        set(),
+        np.array([[0.09, 0.0], [0.0, 0.07]]),
+    )
+
+
+def test_a_walk_that_jumps_to_a_higher_branch_goes_on_from_the_lower():
+    region = _hidden_branch()
+    seen = []
+    confirm = region._lr_confirm_root
+
+    def spy(*args):
+        out = confirm(*args)
+        seen.append(out[0])
+        return out
+
+    region._lr_confirm_root = spy
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = region._lr_param_side(0, CRIT_95, 1.0)
+    # the crossing on the higher branch at 1.686 is not kept; the walk
+    # goes on from the lower branch to its first crossing
+    assert seen[0] == "branch" and seen[-1] == "kept"
+    assert got == pytest.approx(np.sqrt(50 * CRIT_95), rel=1e-6)
+
+
+def test_a_guard_met_only_on_the_way_does_not_unconfirm_a_crossing():
+    # One branch, D = 2 a^2 (crossing at sqrt(crit / 2), by hand); the
+    # likelihood's guard binds only past |b| = 50, where a search's trial
+    # steps from a poor start go and come back. Judged where the search
+    # ended, the crossing stands.
+    hits = [0]
+
+    def neg_ll(th):
+        a, b = th
+        if abs(b) > 50:
+            hits[0] += 1
+        return 5.0 + a * a + (b + 5.0) ** 2 / 2
+
+    region = LikelihoodRegion(
+        neg_ll,
+        [0.0, -5.0],
+        ["a", "b"],
+        [(None, None), (None, None)],
+        set(),
+        np.array([[0.5, 0.0], [0.0, 1.0]]),
+    )
+    region.guard_count = lambda: hits[0]
+    coord = region._lr_coords()[0][0]
+    a = np.sqrt(CRIT_95 / 2)
+    # (two neighbours 1e-6 apart, 1e-3 apart in b: their line starts at
+    # b = 181)
+    path = _carried(
+        coord,
+        [
+            (0.5, -5.0),
+            (1.0, -5.0),
+            (1.2, -5.0),
+            (1.2 + 1e-6, -4.999),
+            (a, -5.0),
+        ],
+    )
+    outcome, _, _ = region._lr_confirm_root(
+        0, coord, path, coord.to_u(a), CRIT_95
+    )
+    assert outcome == "kept"

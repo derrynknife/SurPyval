@@ -371,6 +371,7 @@ def log_frailty_integral(
     h_max = np.minimum(0.3 / max(1.0, abs(av)), 0.25 * s)
     want = (left + right) * s / h_max
     if not np.all(np.isfinite(want)):
+        _GUARD_HITS[0] += 1
         return 0.0 * D + 0.0 * A + 0.0 * B + np.nan
     if np.max(want, initial=1.0) > _MAX_NODES:
         _GUARD_HITS[0] += 1

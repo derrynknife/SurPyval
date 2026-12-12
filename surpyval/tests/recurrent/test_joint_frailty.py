@@ -621,10 +621,10 @@ def test_flat_profile_gives_open_ends(flat_alpha, monkeypatch):
     names = list(flat_alpha.parameter_names)
     a, estimate = names.index("alpha"), flat_alpha.alpha
 
-    def counted(self, idx, value, path=None):
+    def counted(self, idx, value, path=None, only=None):
         if idx == a:
             solves[int(np.sign(value - estimate))] += 1
-        return profile(self, idx, value, path=path)
+        return profile(self, idx, value, path=path, only=only)
 
     monkeypatch.setattr(
         engine.LikelihoodRatioSearches, "_profile_neg_ll", counted

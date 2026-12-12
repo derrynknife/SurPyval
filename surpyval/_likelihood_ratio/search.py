@@ -62,6 +62,11 @@ _LR_RESOLVED = 1e-3
 # again (``_lr_confirm_root``), and how many times a walk goes on from a
 # lower branch it found there.
 _LR_CONFIRM_STARTS = 8
+# Carried points within this much (relative, in the search coordinate) of
+# one another are one start for a crossing's check, and a walk gone on
+# from a lower branch drops its points within it of the crossing and past
+# it (``_lr_confirm_root``).
+_LR_CONFIRM_GAP = 1e-3
 _LR_BRANCH_RESTARTS = 4
 # The scale of the deviance constraint in the scaled search for a
 # function's extreme (``_PsiBoundSearch.extreme``): SLSQP holds it to its

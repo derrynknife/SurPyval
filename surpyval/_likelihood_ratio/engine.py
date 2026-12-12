@@ -31,6 +31,7 @@ from surpyval._likelihood_ratio.search import (
     _LN_MAX,
     _LN_TINY,
     _LR_BRANCH_RESTARTS,
+    _LR_CONFIRM_GAP,
     _LR_CONFIRM_STARTS,
     _LR_EDGE_FLAT,
     _LR_FD_FINE,
@@ -821,9 +822,10 @@ class LikelihoodRatioSearches:
                 zero = zero or res.fun == np.inf
                 if np.isfinite(res.fun) and res.fun < best:
                     best, best_u = float(res.fun), scale * res.x
-            if best_u is None:
+            if best_u is None and only is None:
                 # Every gradient search failed: derivative free from the
-                # fit, as a last resort.
+                # fit, as a last resort (not for the starts ``only``: a
+                # reading from the fit is not one from them).
                 res = minimize(
                     obj,
                     self._lr_start(u_hat, start_box),
@@ -991,7 +993,7 @@ class LikelihoodRatioSearches:
         if (
             rejected is not None
             and opened is not None
-            and why_rejected in ("guard", "branch")
+            and why_rejected in ("guard", "branch", "branch past")
         ):
             at, d_low, _ = rejected
             found = (
@@ -1004,8 +1006,22 @@ class LikelihoodRatioSearches:
                 else "solved again from another point the walk carried, "
                 f"the profile there is {d_low:.6g}, below the critical "
                 "value: the crossing was on a higher branch of the profile, "
-                "not its minimum, and the walk could not follow the lower "
-                "one to a crossing"
+                "not its minimum, and "
+                + (
+                    "the walk, gone on from the lower branch, did not "
+                    "settle on a crossing"
+                    if why_rejected == "branch"
+                    else "the search past the walk's points does not "
+                    "follow the lower branch"
+                )
+            )
+            instead = (
+                "method='wald' or method='bootstrap' gives a finite bound "
+                "in its place, or refit the model in a parametrisation "
+                "that keeps the likelihood within double precision there."
+                if why_rejected == "guard"
+                else "method='wald' or method='bootstrap' gives a finite "
+                "bound in its place."
             )
             warnings.warn(
                 f"The likelihood-ratio interval on '{name}' has no {side} "
@@ -1013,10 +1029,7 @@ class LikelihoodRatioSearches:
                 "parameter's space: the walk read a crossing of the "
                 f"critical value {crit:.4g} at {name} = {at:.6g}, but "
                 f"{found}. The bound is open: the edge of the space, "
-                f"{value}, is returned for it. method='wald' or "
-                "method='bootstrap' gives a finite bound in its place, or "
-                "refit the model in a parametrisation that keeps the "
-                "likelihood within double precision there.",
+                f"{value}, is returned for it. {instead}",
                 RuntimeWarning,
                 stacklevel=caller_stacklevel(),
             )
@@ -1286,7 +1299,8 @@ class LikelihoodRatioSearches:
             if status_w == "root":
                 return value, settled
             # (a lower branch past the walk is not walked: no crossing)
-            self.__dict__.get("_lr_branch", {}).pop(key, None)
+            if self.__dict__.get("_lr_branch", {}).pop(key, None):
+                self.__dict__["_lr_rejected_why"][key] = "branch past"
             # not kept: open, with the rejected root's warning
             self.__dict__.setdefault("_lr_open", {})[key] = (
                 float(coord.from_u(reached[0])),
@@ -1362,7 +1376,13 @@ class LikelihoodRatioSearches:
             u_low, f_low = self.__dict__["_lr_branch"].pop(key)
             self.__dict__["_lr_rejected"].pop(key, None)
             self.__dict__["_lr_rejected_why"].pop(key, None)
-            keep = [k for k, wk in enumerate(path.w) if wk != w]
+            # (the points the walk solved on the higher branch, at and
+            # beyond the crossing's neighbourhood, go: the walk's starts
+            # past it are the lower branch's)
+            gap = _LR_CONFIRM_GAP * max(1.0, abs(w))
+            keep = [
+                k for k, wk in enumerate(path.w) if direction * (w - wk) > gap
+            ]
             path.w = [path.w[k] for k in keep]
             path.u = [path.u[k] for k in keep]
             path.f = [path.f[k] for k in keep]
@@ -1395,8 +1415,10 @@ class LikelihoodRatioSearches:
         # side is open, unless the profile there at 50 digits is below
         # crit and the side's limit is in the region
         rejected = self.__dict__.get("_lr_rejected", {}).get(key)
-        below_at_root = rejected is not None and bool(
-            np.isfinite(rejected[1]) and rejected[1] < crit
+        below_at_root = (
+            rejected is not None
+            and bool(np.isfinite(rejected[1]) and rejected[1] < crit)
+            and self.__dict__.get("_lr_rejected_why", {}).get(key) != "branch"
         )
         if status == "limit" and any(
             side == fit.path or side in fit.sides
@@ -1732,44 +1754,59 @@ class LikelihoodRatioSearches:
         than the one the walk followed, at ``u`` (``f`` its negative
         log-likelihood); ``("guard", nan, None)`` where its search met
         the guard, where the likelihood is not computed in double
-        precision, so a lower branch cannot be ruled out. A JointFrailty's ``terminal_shape`` at 1e-10: level at
+        precision, so a lower branch cannot be ruled out (judged at the
+        point the search ended). A JointFrailty's ``terminal_shape`` at
+        1e-10: level at
         5.1 out to 15, with ``alpha`` growing with it, the profile is not
         computed past ``alpha`` near 109, and the walk jumped to a branch
         that reached 40.47 at 49.51."""
         nll_hat = self._lr_reference_nll()
         value = coord.from_u(w)
-        pts = sorted(zip(path.w, path.u), key=lambda p: p[0])
+        coords, _ = self._lr_coords()
+        held = self._user_fixed_idx()
+        free = [j for j in range(len(coords)) if j != idx and j not in held]
+        # One point to a cluster: the walk solves its root's neighbourhood
+        # (a hair either side, the root finder's iterates) within 1e-6 of
+        # it, and those points, with the nuisances moving with the
+        # parameter, would take every start (``_LR_CONFIRM_GAP``)
+        gap = _LR_CONFIRM_GAP * max(1.0, abs(w))
+        spread: list[tuple[float, npt.NDArray]] = []
+        for wp, u in sorted(zip(path.w, path.u), key=lambda p: abs(p[0] - w)):
+            if all(abs(wp - wq) > gap for wq, _ in spread):
+                spread.append((wp, np.asarray(u, dtype=float)))
         # Each start with how far from ``w`` its point (or the nearer of
         # its line's two) was solved: the nearest first, the search from
         # it the shortest
-        ranked: list[tuple[float, npt.NDArray]] = [
-            (abs(wp - w), np.asarray(u, dtype=float)) for wp, u in pts
-        ]
-        for (w0, u0), (w1, u1) in zip(pts, pts[1:]):
-            if w1 != w0:
-                with np.errstate(over="ignore", invalid="ignore"):
-                    line = u1 + (u1 - u0) * (w - w1) / (w1 - w0)
-                if np.all(np.isfinite(line)):
-                    ranked.append((min(abs(w0 - w), abs(w1 - w)), line))
+        ranked = [(abs(wp - w), u) for wp, u in spread]
+        by_w = sorted(spread, key=lambda p: p[0])
+        for (w0, u0), (w1, u1) in zip(by_w, by_w[1:]):
+            with np.errstate(over="ignore", invalid="ignore"):
+                line = u1 + (u1 - u0) * (w - w1) / (w1 - w0)
+            if np.all(np.isfinite(line)):
+                ranked.append((min(abs(w0 - w), abs(w1 - w)), line))
         ranked.sort(key=lambda r: r[0])
-        starts = [x for _, x in ranked]
-        distinct: list[npt.NDArray] = []
-        for x in starts:
-            if not any(
-                np.allclose(x, y, rtol=1e-9, atol=1e-12) for y in distinct
-            ):
-                distinct.append(x)
-        distinct = distinct[:_LR_CONFIRM_STARTS]
         # (the first start that decides it ends the check: each is a
         # search of its own, 60 s and more for a JointFrailty)
-        for x0 in distinct:
-            met = self.__dict__.get("_lr_guard_met", 0)
+        for _, x0 in ranked[:_LR_CONFIRM_STARTS]:
             scratch = _LRPath()
             nll = self._profile_neg_ll(idx, value, path=scratch, only=[x0])
+            if not scratch.w:
+                # (a search that failed: no reading from this start)
+                continue
+            # The guard is judged where the search ended (its trial
+            # points may step where the likelihood is not resolved and
+            # step back)
+            theta = np.array(self.params, dtype=float)
+            theta[idx] = value
+            theta[free] = [
+                coords[j].from_u(v) for j, v in zip(free, scratch.u[-1])
+            ]
+            met = self.__dict__.get("_lr_guard_met", 0)
+            self._lr_raw_neg_ll(theta)
             if self.__dict__.get("_lr_guard_met", 0) > met:
                 return "guard", float("nan"), None
             d = 2.0 * (nll - nll_hat)
-            if np.isfinite(d) and d < crit - _LR_RESOLVED and scratch.w:
+            if np.isfinite(d) and d < crit - _LR_RESOLVED:
                 return "branch", float(d), (scratch.u[-1], scratch.f[-1])
         return "kept", float("nan"), None
 
