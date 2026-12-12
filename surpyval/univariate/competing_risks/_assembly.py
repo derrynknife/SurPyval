@@ -181,7 +181,9 @@ def incidence_on_probability_scale(
         )
         total = np.asarray(linear, dtype=float)
         whole = np.abs(total)
+        logs = np.zeros(n)
         intervals = np.asarray(info.intervals, dtype=float)
+        ends = []
         for s in range(pieces):
             inside = intervals[
                 (intervals[:, 0] >= s) & (intervals[:, 1] <= s + 1)
@@ -194,6 +196,7 @@ def incidence_on_probability_scale(
             else:
                 total = total - _kronrod_21(on_pieces, s, low_end)
                 total = total - _kronrod_21(on_pieces, high_start, s + 1.0)
+            ends.append((low_end, high_start))
             # A point whose piece s is empty gives 0 (evaluated inside
             # [0, 1], at u = 1/2, and not counted).
             live = width[:, s] > 0
@@ -208,12 +211,45 @@ def incidence_on_probability_scale(
             def from_b(x: Any) -> npt.NDArray:
                 return np.where(live, on_unit(b - x), 0.0)
 
-            total = (
-                total
+            logs = (
+                logs
                 + _log_p_integral(from_a, x_low, whole)
                 + _log_p_integral(from_b, x_high, whole)
             )
-        return upper * total
+        # The rule held every point to one tolerance on the largest value
+        # and to 1e-13 absolute, which can be far above a point's
+        # incidence. With the ends' subintervals fixed, the interiors are
+        # integrated again, each point scaled by its incidence as found,
+        # so that each is held to 1e-11 of its own (in a vector call as in
+        # a call of its own).
+        estimate = np.abs(total + logs)
+        scale = np.where(estimate > 0, estimate, 1.0)
+
+        def interior(w: Any) -> npt.NDArray:
+            s = min(int(w), pieces - 1)
+            if not ends[s][0] < w < ends[s][1]:
+                return np.zeros(n)
+            return on_pieces(w) / scale
+
+        # (starting from the rule's own subintervals, so that no point is
+        # held to less than it was)
+        splits = sorted(
+            {x for e in ends for x in e}
+            | set(range(1, pieces))
+            | set(intervals.ravel().tolist())
+        )
+        splits = [x for x in splits if 0 < x < pieces]
+        inner, _ = quad_vec(
+            interior,
+            0.0,
+            float(pieces),
+            epsabs=1e-11,
+            epsrel=1e-11,
+            norm="max",
+            limit=2000 + len(splits),
+            points=splits or None,
+        )
+        return upper * (scale * np.asarray(inner, dtype=float) + logs)
 
 
 #: The 21-point Gauss-Kronrod rule on [-1, 1]: the nodes from 1 down to 0
