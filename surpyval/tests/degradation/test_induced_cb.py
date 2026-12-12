@@ -1,0 +1,306 @@
+"""The failure probability induced by a degradation path model and its
+likelihood-ratio bound (#1729): ``DegradationModel.induced_ff`` and
+``induced_cb``.
+
+For a path linear in its parameters with ``theta ~ N(mu, Sigma)`` over the
+units, ``F(t) = Phi(s (x(t)' mu - D_f) / sqrt(x(t)' Sigma x(t)))`` (Meeker
+& Escobar 1998, section 13.5.1, eq. 13.6), at the maximum-likelihood fit
+of the linear mixed model of the readings. Each is checked against an
+independent computation: the readings' marginal likelihood written
+densely (a multivariate normal for each unit, in the readings' own units,
+with the design written out by hand), maximised freely for the estimate,
+and under ``F(t) = end`` for the bound, where the deviance must be the
+chi-squared critical value (Meeker & Escobar 1998, section 8.3.2).
+
+``D_TOL``, the reference profile's tolerance at an end, is fixed before the
+first run, as the joint model's (test_joint_bounds.py).
+"""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy.optimize import minimize
+from scipy.stats import chi2, multivariate_normal, norm
+
+from surpyval.degradation import DegradationAnalysis
+
+THRESHOLD = 450.0
+D_TOL = 1e-4
+CRIT = float(chi2.ppf(0.95, 1))
+
+
+def _readings(seed, sd_a=3.0, quadratic=False):
+    """Eight units read ten times: ``a + b t`` (``a + b t + c t^2`` with
+    ``quadratic``, falling to its threshold) and normal noise."""
+    rng = np.random.default_rng(seed)
+    x = np.tile(np.arange(100.0, 1100.0, 100.0), 8)
+    i = np.repeat(np.arange(8), 10)
+    a = np.repeat(rng.normal(10.0, sd_a, 8), 10) if sd_a else 10.0
+    b = np.repeat(rng.normal(0.3, 0.05, 8), 10)
+    y = a + b * x
+    if quadratic:
+        c = np.repeat(rng.normal(2e-4, 5e-5, 8), 10)
+        y = 1000.0 - y - c * x**2
+    return x, y + rng.normal(0, 3.0, x.size), i
+
+
+def _fit(readings, **kw):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return DegradationAnalysis.fit(*readings, **kw)
+
+
+@pytest.fixture(scope="module")
+def linear():
+    data = _readings(1)
+    return _fit(data, threshold=THRESHOLD), data
+
+
+@pytest.fixture(scope="module")
+def common_intercept():
+    """No spread in the intercept: the maximum-likelihood Sigma is
+    singular (a correlation of 1), on the edge of its range."""
+    data = _readings(2, sd_a=0.0)
+    return _fit(data, threshold=THRESHOLD), data
+
+
+@pytest.fixture(scope="module")
+def quadratic_falling():
+    """A falling quadratic path: failure at or below the threshold."""
+    data = _readings(3, quadratic=True)
+    return _fit(data, threshold=400.0, path="quadratic"), data
+
+
+class _Reference:
+    """The marginal likelihood written densely, in the readings' units:
+    ``y_i ~ N(X_i mu, X_i L L' X_i' + sigma^2 I)``, ``L`` lower triangular
+    with a diagonal free in sign, searched on the scale ``scale``."""
+
+    def __init__(self, data, threshold, side, design, scale):
+        x, y, i = data
+        self.X = [design(x[i == u]) for u in np.unique(i)]
+        self.Y = [y[i == u] for u in np.unique(i)]
+        self.threshold, self.side, self.design = threshold, side, design
+        self.scale = np.asarray(scale, dtype=float)
+        self.p = self.X[0].shape[1]
+        self.tril = np.tril_indices(self.p)
+        start = np.r_[np.ones(self.p), np.eye(self.p)[self.tril], 0.0]
+        free = min(
+            (
+                minimize(self.nll, s, method=m)
+                for s in (start, -start)
+                for m in ("BFGS", "Nelder-Mead")
+            ),
+            key=lambda r: r.fun,
+        )
+        self.free = minimize(
+            self.nll,
+            free.x,
+            method="Nelder-Mead",
+            options={
+                "xatol": 1e-12,
+                "fatol": 1e-13,
+                "maxiter": 40_000,
+                "maxfev": 40_000,
+            },
+        )
+
+    def unpack(self, u):
+        theta = u * self.scale
+        L = np.zeros((self.p, self.p))
+        L[self.tril] = theta[self.p : -1]
+        return theta[: self.p], L @ L.T, np.exp(2.0 * theta[-1])
+
+    def nll(self, u):
+        mu, S, s2 = self.unpack(u)
+        try:
+            return -sum(
+                multivariate_normal.logpdf(
+                    y, X @ mu, X @ S @ X.T + s2 * np.eye(len(y))
+                )
+                for X, y in zip(self.X, self.Y)
+            )
+        except (ValueError, np.linalg.LinAlgError):
+            return 1e10
+
+    def z(self, u, t):
+        mu, S, _ = self.unpack(u)
+        a = self.design(np.array([t]))[0]
+        return self.side * (a @ mu - self.threshold) / np.sqrt(a @ S @ a)
+
+    def ff(self, t):
+        return norm.cdf(self.z(self.free.x, t))
+
+    def deviance(self, t, end):
+        """Twice the log-likelihood lost under ``F(t) = end``: the best of
+        two methods from the free maximum and two starts beside it."""
+        target = norm.ppf(end)
+        con = {"type": "eq", "fun": lambda u: self.z(u, t) - target}
+        rng = np.random.default_rng(0)
+        best = np.inf
+        for k in range(3):
+            start = self.free.x * (
+                1.0 + (0.1 * rng.standard_normal(self.free.x.size) if k else 0)
+            )
+            for method, options in (
+                ("SLSQP", {"ftol": 1e-15, "maxiter": 3000}),
+                ("trust-constr", {"maxiter": 3000}),
+            ):
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    r = minimize(
+                        self.nll,
+                        start,
+                        method=method,
+                        constraints=[con],
+                        options=options,
+                    )
+                if abs(self.z(r.x, t) - target) < 1e-7:
+                    best = min(best, r.fun)
+        return 2.0 * (best - self.free.fun)
+
+
+def _linear_design(t):
+    return np.column_stack([np.ones_like(t), t])
+
+
+def _quadratic_design(t):
+    return np.column_stack([np.ones_like(t), t, t**2])
+
+
+_LINEAR_SCALE = (10.0, 0.3, 3.0, 0.01, 0.05, 1.0)
+_QUADRATIC_SCALE = (1000.0, 0.3, 2e-4, 3.0, 0.01, 0.05, 1e-5, 1e-4, 1e-5, 1.0)
+
+
+def _reference(name, request):
+    model, data = request.getfixturevalue(name)
+    if name == "quadratic_falling":
+        ref = _Reference(
+            data, 400.0, -1.0, _quadratic_design, _QUADRATIC_SCALE
+        )
+    else:
+        ref = _Reference(data, THRESHOLD, 1.0, _linear_design, _LINEAR_SCALE)
+    return model, ref
+
+
+# -- the estimate --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "name", ["linear", "common_intercept", "quadratic_falling"]
+)
+def test_the_estimate_is_the_closed_form_at_the_ml_fit(name, request):
+    model, ref = _reference(name, request)
+    t = 1200.0 if name != "quadratic_falling" else 900.0
+    # on the probit scale, F = Phi(z), which keeps its digits in the tails
+    z = norm.ppf(float(model.induced_ff(t)))
+    assert z == pytest.approx(ref.z(ref.free.x, t), abs=1e-5)
+
+
+# -- the bound against the independent profile ---------------------------
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["linear", "common_intercept"])
+def test_each_end_is_where_the_profile_deviance_is_critical(name, request):
+    model, ref = _reference(name, request)
+    lo, hi = model.induced_cb(1200.0, on="ff")
+    assert lo < float(model.induced_ff(1200.0)) < hi
+    for end in (lo, hi):
+        assert ref.deviance(1200.0, end) == pytest.approx(CRIT, abs=D_TOL)
+
+
+# -- the bound's own rules -----------------------------------------------
+
+
+def test_one_sided_and_survival_bounds_are_the_two_sided_ends(linear):
+    model, _ = linear
+    t = [1200.0, 1500.0]
+    two = model.induced_cb(t, on="ff", alpha_ci=0.10)
+    # chi-squared at 1 - 2 alpha: a one-sided bound at alpha is the end of
+    # the two-sided one at 2 alpha
+    lower = model.induced_cb(t, on="ff", alpha_ci=0.05, bound="lower")
+    upper = model.induced_cb(t, on="ff", alpha_ci=0.05, bound="upper")
+    np.testing.assert_allclose(lower, two[:, 0], rtol=1e-6)
+    np.testing.assert_allclose(upper, two[:, 1], rtol=1e-6)
+    sf = model.induced_cb(t, alpha_ci=0.10)
+    np.testing.assert_allclose(sf, 1.0 - two[:, ::-1], rtol=1e-6)
+    sf_lower = model.induced_cb(t, alpha_ci=0.05, bound="lower")
+    np.testing.assert_allclose(sf_lower, 1.0 - upper, rtol=1e-6)
+
+
+def test_the_bound_widens_with_the_level(linear):
+    model, _ = linear
+    narrow = model.induced_cb(1500.0, on="ff", alpha_ci=0.2)
+    wide = model.induced_cb(1500.0, on="ff", alpha_ci=0.01)
+    assert wide[0] < narrow[0] < float(model.induced_ff(1500.0))
+    assert float(model.induced_ff(1500.0)) < narrow[1] < wide[1]
+
+
+def test_a_time_outside_the_path_s_domain_is_nan():
+    rng = np.random.default_rng(4)
+    x = np.tile(np.arange(100.0, 1100.0, 100.0), 8)
+    i = np.repeat(np.arange(8), 10)
+    b = np.repeat(rng.normal(60.0, 8.0, 8), 10)
+    y = 5.0 + b * np.log(x) + rng.normal(0, 3.0, x.size)
+    model = _fit((x, y, i), threshold=450.0, path="logarithmic")
+    assert np.isnan(model.induced_ff(0.0))
+    assert np.isnan(model.induced_cb(0.0)).all()
+    assert np.isfinite(model.induced_cb(1500.0)).all()
+
+
+# -- refusals ------------------------------------------------------------
+
+
+def test_a_path_not_linear_in_its_parameters_is_refused():
+    rng = np.random.default_rng(5)
+    x = np.tile(np.arange(100.0, 1100.0, 100.0), 8)
+    i = np.repeat(np.arange(8), 10)
+    b = np.repeat(rng.normal(0.5, 0.05, 8), 10)
+    y = b * x**1.2 + rng.normal(0, 3.0, x.size)
+    model = _fit((x, y, i), threshold=2000.0, path="power")
+    for call in (model.induced_ff, model.induced_cb):
+        with pytest.raises(ValueError, match="linear in its parameters") as e:
+            call(1500.0)
+        assert "induced_life()" in str(e.value)
+        assert "Meeker & Escobar 1998" in str(e.value)
+
+
+def test_a_model_fitted_with_stress_is_refused():
+    rng = np.random.default_rng(6)
+    x = np.tile(np.arange(100.0, 1100.0, 100.0), 8)
+    i = np.repeat(np.arange(8), 10)
+    Z = np.repeat([1.0, 2.0], 4)
+    b = np.repeat(0.2 * Z + rng.normal(0.0, 0.03, 8), 10)
+    y = 10.0 + b * x + rng.normal(0, 3.0, x.size)
+    model = _fit((x, y, i), threshold=200.0, Z=np.repeat(Z, 10))
+    with pytest.raises(ValueError, match="without stress") as e:
+        model.induced_cb(1500.0)
+    assert "induced_life(Z=...)" in str(e.value)
+
+
+def test_readings_with_no_noise_are_refused():
+    x = np.tile(np.arange(100.0, 1100.0, 100.0), 8)
+    i = np.repeat(np.arange(8), 10)
+    b = np.repeat(np.linspace(0.25, 0.35, 8), 10)
+    model = _fit((x, 10.0 + b * x, i), threshold=THRESHOLD)
+    with pytest.raises(ValueError, match="measurement noise"):
+        model.induced_ff(1500.0)
+
+
+@pytest.mark.parametrize("method", ["wald", "bootstrap", "exact", "bca"])
+def test_the_other_kinds_of_bound_are_refused_by_name(method, linear):
+    model, _ = linear
+    with pytest.raises(ValueError, match="'method' must be 'lr'") as e:
+        model.induced_cb(1500.0, method=method)
+    assert "Use method='lr'" in str(e.value)
+
+
+def test_likelihood_is_the_default_and_its_aliases_are_taken(linear):
+    model, _ = linear
+    default = model.induced_cb(1500.0)
+    for alias in ("lr", "likelihood-ratio", "profile"):
+        np.testing.assert_array_equal(
+            model.induced_cb(1500.0, method=alias), default
+        )

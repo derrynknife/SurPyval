@@ -5,6 +5,13 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``DegradationModel.induced_ff`` and ``induced_cb``: the failure
+  probability induced by a path linear in its parameters, in closed form
+  at the maximum-likelihood fit of the readings' linear mixed model
+  (Meeker & Escobar 1998, section 13.5.1), and its likelihood-ratio
+  bound. A path not linear in its parameters and a model fitted with
+  stress are refused, naming ``induced_life``; ``cb(method='lr')``'s
+  refusal names ``induced_cb`` (#1729).
 - A joint model held on an edge (a spread of 0, ``spreads_at_zero``; a
   correlation of +-1, ``perfect_correlations``) has likelihood-ratio
   ``param_cb`` and ``cb``, the edge parameter free in its range; its

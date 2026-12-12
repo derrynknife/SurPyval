@@ -1614,6 +1614,134 @@ class DegradationModel(SerialisableMixin):
             t, self.threshold, self.path_model.name, stress=stress
         )
 
+    @keeps_query_shape
+    def induced_ff(self, x: npt.ArrayLike) -> npt.NDArray:
+        r"""
+        The failure probability induced by the path model, in closed form:
+        the probability that a unit's degradation at ``x`` is past the
+        threshold (Meeker & Escobar 1998, section 13.5.1, eq. 13.6; Lu &
+        Meeker 1993),
+
+        .. math::
+
+            F(t) = \Phi\left(s \frac{x(t)^\top \mu - D_f}
+            {\sqrt{x(t)^\top \Sigma x(t)}}\right),
+
+        for a path linear in its parameters, ``D(t) = x(t)' theta`` with
+        ``theta ~ N(mu, Sigma)`` over the units, and ``s`` +1 where failure
+        is at or above the threshold, -1 where at or below. For a path
+        monotone in time it is the probability of having crossed by ``x``.
+
+        ``(mu, Sigma)`` are the maximum-likelihood fit of the linear mixed
+        model of the readings, ``y_i ~ N(X_i mu, X_i Sigma X_i' + sigma^2
+        I)``, refitted here whatever the model's ``population_method``
+        (REML likelihoods are not comparable across the fixed effects, on
+        which ``F`` depends: Verbeke & Molenberghs 2000, section 6.2), so
+        :meth:`induced_cb` bounds this estimate. :meth:`induced_life` is the
+        same idea by simulation at the model's own population estimates,
+        counting first passage (a path past the threshold at the first
+        reading has failed, though it comes back); the two differ by that
+        and by the estimates.
+
+        Refused for a path not linear in its parameters (its degradation at
+        a time is not normal, and ``F`` has no closed form; Meeker & Escobar
+        1998, section 13.5.3, compute it by simulation, as
+        :meth:`induced_life` does), for a model fitted with stress, and for
+        readings with no measurement noise. A time at which the path's
+        design is not finite (``Logarithmic`` at 0) gives ``nan``.
+
+        Parameters
+        ----------
+        x : array like
+            Times at which to evaluate ``F``.
+
+        Returns
+        -------
+        numpy array
+            ``F`` at each ``x``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.degradation import DegradationAnalysis
+        >>> rng = np.random.default_rng(1)
+        >>> x = np.tile(np.arange(100.0, 1100.0, 100.0), 8)
+        >>> i = np.repeat(np.arange(8), 10)
+        >>> a = np.repeat(rng.normal(10.0, 3.0, 8), 10)
+        >>> b = np.repeat(rng.normal(0.3, 0.05, 8), 10)
+        >>> y = a + b * x + rng.normal(0, 3.0, x.size)
+        >>> model = DegradationAnalysis.fit(x, y, i, threshold=450)
+        >>> model.induced_ff([1200, 1500]).round(4)
+        array([0.0021, 0.6693])
+        """
+        from ._induced_lr import induced_ff
+
+        return induced_ff(self, x)
+
+    @keeps_query_shape
+    def induced_cb(
+        self,
+        x: npt.ArrayLike,
+        on: str = "sf",
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "lr",
+    ) -> npt.NDArray:
+        """
+        The likelihood-ratio bound on the failure probability induced by
+        the path model (:meth:`induced_ff`), or on its survival: the
+        extremes of ``F(t)`` over the parameters ``(mu, Sigma, sigma^2)``
+        whose deviance from the maximum-likelihood fit is at most the
+        chi-squared critical value (Meeker & Escobar 1998, section 8.3.2).
+        ``Sigma`` ranges over every positive semi-definite matrix, a
+        singular one (a between-unit variance of 0) included.
+
+        Refused as :meth:`induced_ff` is.
+
+        Parameters
+        ----------
+        x : array like
+            Times at which to bound.
+        on : {'sf', 'ff'}, optional
+            The survival ``1 - F(t)`` (default) or ``F(t)`` (``'R'`` and
+            ``'F'`` are accepted as aliases).
+        alpha_ci : float, optional
+            Total tail probability of the bound(s): a two-sided band has
+            ``alpha_ci / 2`` in each tail. Default 0.05.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            Two-sided bounds put ``[lower, upper]`` on the last axis.
+        method : {'lr'}, optional
+            The likelihood-ratio bound, the only one built; ``'wald'`` and
+            ``'bootstrap'`` are refused.
+
+        Returns
+        -------
+        numpy array
+            The bound(s) at each ``x``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.degradation import DegradationAnalysis
+        >>> rng = np.random.default_rng(1)
+        >>> x = np.tile(np.arange(100.0, 1100.0, 100.0), 8)
+        >>> i = np.repeat(np.arange(8), 10)
+        >>> a = np.repeat(rng.normal(10.0, 3.0, 8), 10)
+        >>> b = np.repeat(rng.normal(0.3, 0.05, 8), 10)
+        >>> y = a + b * x + rng.normal(0, 3.0, x.size)
+        >>> model = DegradationAnalysis.fit(x, y, i, threshold=450)
+        >>> model.induced_cb(1500, on="ff").round(3)
+        array([0.387, 0.879])
+        """
+        from ._induced_lr import check_induced, induced_cb
+
+        check_option("on", on, ("sf", "R", "ff", "F"))
+        check_option("bound", bound, BOUNDS)
+        check_alpha_ci(alpha_ci)
+        check_induced(self)
+        check_bound_method(self, "induced_cb", method, ("lr",))
+        return induced_cb(self, x, on, alpha_ci, bound)
+
     def _induced_times(self, theta: npt.NDArray) -> npt.NDArray:
         """
         Failure times (on the path's clock) of path-parameter draws, one
@@ -1886,7 +2014,9 @@ class DegradationModel(SerialisableMixin):
                 "bound of the life fit alone treats them as observed and is "
                 "too narrow",
                 "method='bootstrap', which reruns both stages, or the "
-                "default Wald bound with its two-stage correction",
+                "default Wald bound with its two-stage correction; "
+                "induced_cb bounds the failure probability induced by the "
+                "path model by likelihood ratio",
             ),
         )
         if self._is_clock:

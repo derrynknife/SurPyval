@@ -85,6 +85,11 @@ _GROWTH_ANSWERS = (
 )
 
 NOT_SWEPT = {
+    "induced_cb": "the likelihood-ratio bound on the failure probability "
+    "induced by the path model, induced_ff, not on sf or ff (the life "
+    "model's); refused for a path not linear in its parameters; checked "
+    "against an independent profile, its one-sided and survival forms and "
+    "its refusals by name in tests/degradation/test_induced_cb.py",
     "bootstrap_cb": "the non-parametric estimates' old name of "
     "cb(method='bootstrap'), deprecated in v0.33 (D3, #1637), which is "
     "swept (cb[bootstrap,step] and cb[bootstrap,linear]); the two are "
