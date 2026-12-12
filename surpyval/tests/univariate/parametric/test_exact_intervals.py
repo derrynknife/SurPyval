@@ -451,6 +451,8 @@ def test_refusals_name_an_alternative_that_works():
         )
     )
     with pytest.raises(
-        ValueError, match="offers 'wald', 'exact', 'lr', 'bootstrap' and 'bca'"
+        ValueError,
+        match="offers 'wald', 'exact', 'lr', 'bootstrap', 'bca' and "
+        "'parametric_bootstrap'",
     ):
         HPP.fit(HX, i=HI, c=HC).cif_cb(2.0, method="no-such")

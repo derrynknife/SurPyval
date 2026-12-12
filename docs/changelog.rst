@@ -1518,6 +1518,19 @@ v0.33 (unreleased)
 
 **Known limitations.**
 
+- A quadratic or spline degradation path that the fit places on the
+  failed side of the threshold at age 0 is given, as its failure time,
+  the age at which it crosses back out, and the failure side is read from
+  those crossings. Readings at ages far from 0 can then give a rising
+  failure side, pseudo failure times before the first reading, and a life
+  distribution fitted to them, with no warning: the example in #1794,
+  the same units read at ages 10100 to 11000 rather than 100 to 1000.
+  Check ``model._failure_side`` (``+1`` rising, ``-1`` falling) against
+  the direction of the readings, and that no pseudo failure time
+  (``model.pseudo_failure_times``) is before its unit's first reading. A
+  linear path is not affected. The fix
+  (the first passage into the failed side after age 0, a unit on that
+  side at age 0 having failed at 0) follows this release (#1794).
 - The coverage study of the one-sided equal precision band
   (``test_coverage_nonparametric.py::test_one_sided_band_coverage[nair]``)
   is not in the release run: each of its 500 samples finds its own
@@ -1536,7 +1549,10 @@ v0.33 (unreleased)
   crossing on each side, as R's ``profile`` and ``confint`` report it; a
   profile with several minima can have values outside it that the test
   does not reject (``profile_bounds`` and the ``param_cb`` ``"lr"``
-  descriptions; #1739).
+  descriptions; #1739). "Choosing a Model" now says so too, and a test
+  pins the Kijima-II case: both ends of the interval against an
+  independent profile, and points of the other piece that the
+  likelihood-ratio test does not reject (#1739, kept as a documented limit).
 - Principle 13 and ``Copula.fit``'s docstring say what a ``"verified"``
   maximum checks: the scaled gradient per observation below
   ``OPTIMUM_GTOL = 1e-4`` in the check's scale, so the log-likelihood is

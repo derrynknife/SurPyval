@@ -298,3 +298,50 @@ def test_kijima_ii_alpha_lower_bound_on_an_edge_fit():
     model = _kijima_ii_on_its_edge()
     lower = model.param_cb("alpha", 0.1, method="lr")[0]
     assert lower == pytest.approx(KIJIMA_II_ALPHA_LOWER_90, rel=1e-5)
+
+
+#: The upper end of the same 90% interval: the crossing of the same kind
+#: of independent profile (L-BFGS-B over log q in [-40, 120] and beta,
+#: 104 starts, and q = 0 with 5 starts; deviance 2.7099 at 17.92, 5.01 at
+#: 20) solved by brentq to 1e-10: 17.91600655502974.
+KIJIMA_II_ALPHA_UPPER_90 = 17.91600656
+
+#: A point of the second, disconnected piece of the 90% likelihood-ratio
+#: set on alpha (#1739): with alpha = 4.28, q = exp(120) and beta =
+#: 0.99547584 the deviance is 1.7183, below chi2_1(0.9) = 2.7055. It is
+#: the least deviance at alpha = 4.28 found by the profile above (the
+#: optimum on the edge log q = 120: the branch is q -> inf, beta -> 1).
+#: The same profile is 3.3157 at alpha = 8 and 2.6574 at 2.8: the set is
+#: about [2.8, 6.9] and [11.25, 17.92].
+KIJIMA_II_SECOND_PIECE = (np.exp(120.0), 4.28, 0.99547584)
+
+#: A point of the same piece at a modest q: with alpha = 4.28, q = exp(5)
+#: (about 148) and beta = 0.90004 the deviance is 2.2024, also below
+#: chi2_1(0.9). The piece is entered from q of about 15; only its minimum
+#: (1.70 in the limit) is reached as q grows without bound.
+KIJIMA_II_SECOND_PIECE_MODEST_Q = (np.exp(5.0), 4.28, 0.90004)
+
+
+def test_kijima_ii_alpha_bound_is_the_estimates_piece_of_a_disconnected_set():
+    # (#1739, a documented limit: DECISIONS, "Disconnected
+    # likelihood-ratio sets") The profile has a second minimum as q grows
+    # without bound. The bound is the piece of the set that holds the
+    # estimate, found by the first crossing on each side, as R's profile /
+    # confint report it; values in the other piece are not rejected by
+    # the test but lie outside the interval.
+    from surpyval.tests.conformance.registry_fixtures import recurrent_data
+    from surpyval.utils.recurrent_utils import handle_xicn
+
+    model = _kijima_ii_on_its_edge()
+    lower, upper = model.param_cb("alpha", 0.1, method="lr")
+    assert lower == pytest.approx(KIJIMA_II_ALPHA_LOWER_90, rel=1e-5)
+    assert upper == pytest.approx(KIJIMA_II_ALPHA_UPPER_90, rel=1e-5)
+    d = recurrent_data()
+    neg_ll = GeneralizedRenewal.create_negll_func(
+        handle_xicn(d["x"], d["i"], d["c"]), sp.Weibull, kijima="ii"
+    )
+    best = neg_ll(np.asarray(model.params, dtype=float))
+    for point in (KIJIMA_II_SECOND_PIECE, KIJIMA_II_SECOND_PIECE_MODEST_Q):
+        deviance = 2 * (neg_ll(np.array(point)) - best)
+        assert deviance < chi2.ppf(0.9, 1)
+    assert not lower <= KIJIMA_II_SECOND_PIECE[1] <= upper
