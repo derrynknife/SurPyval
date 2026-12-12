@@ -54,7 +54,14 @@ __all__ = ["BinomialRegression", "BinomialRegressionModel"]
 #: The links: those of a probability in the distributional regressions.
 LINKS = ("logit", "probit", "cloglog")
 _BOUNDS = ("two-sided", "lower", "upper")
-_CB_METHODS = ("wald", "lr", "bootstrap")
+_CB_METHODS = ("wald", "lr", "parametric_bootstrap")
+#: Why ``method="bootstrap"`` (the case bootstrap) is refused, and what to
+#: use: its parametric bootstrap was called ``"bootstrap"`` until v0.33.
+_NO_CASE_BOOTSTRAP = (
+    "the case bootstrap (the demand rows resampled) is not built for it",
+    "method='parametric_bootstrap' (failures simulated from the fit and "
+    "refitted, conditional on the model), or method='lr'",
+)
 _ON = ("failure_probability", "reliability", "linear_predictor")
 # The package's names for the same targets: the failure function and the
 # survival function over the demands (docs/Conventions.rst).
@@ -672,8 +679,10 @@ class BinomialRegressionModel(SerialisableMixin):
           :math:`\eta` at which the profile log-likelihood is
           :math:`z^2 / 2` below its maximum; better than Wald's with few
           failures. A side the data leave open runs to 0 or 1.
-        - ``method="bootstrap"``: the parametric bootstrap's percentile
-          bounds. Each of ``n_boot`` replicates draws every row's
+        - ``method="parametric_bootstrap"``: the parametric bootstrap's
+          percentile bounds (Efron & Tibshirani 1993, section 6.5;
+          Davison & Hinkley 1997, section 2.2), conditional on the
+          model. Each of ``n_boot`` replicates draws every row's
           failures from the binomial with its demands and fitted
           probability and refits. A replicate with no finite maximum
           (no failures at all, say, with rare failures) is kept with its
@@ -695,7 +704,10 @@ class BinomialRegressionModel(SerialisableMixin):
             ``"two-sided"`` (a last axis ``[lower, upper]``), ``"lower"``
             or ``"upper"``.
         method : str, optional
-            ``"wald"``, ``"lr"`` or ``"bootstrap"``.
+            ``"wald"``, ``"lr"`` or ``"parametric_bootstrap"``.
+            ``"bootstrap"``, its old name here, gives the same seeded
+            draws and bound with a ``FutureWarning`` until v0.34
+            (``"bootstrap"`` is the case bootstrap everywhere).
         n_boot : int, optional
             Keyword only: the bootstrap's replicates, 1000 by default.
         random_state : None, int or numpy.random.Generator, optional
@@ -752,7 +764,7 @@ class BinomialRegressionModel(SerialisableMixin):
     ) -> Any:
         """Confidence bounds on one parameter, named as in
         :attr:`parameter_names` (or its index): ``"wald"``, ``"lr"``
-        (the profile likelihood's) or ``"bootstrap"`` bounds, as
+        (the profile likelihood's) or ``"parametric_bootstrap"`` bounds, as
         :meth:`cb` takes them. ``nan`` for an aliased coefficient.
 
         Examples
@@ -816,7 +828,19 @@ class BinomialRegressionModel(SerialisableMixin):
         check_alpha_ci(alpha_ci)
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
-        method = check_bound_method(self, name, method, _CB_METHODS)
+        from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
+
+        method = renamed_value(
+            f"{type(self).__name__}.{name}",
+            "method",
+            method,
+            {"bootstrap": "parametric_bootstrap"},
+            removed_in=REMOVED_IN_NEXT,
+            same="the same seeded draws and bound",
+        )
+        method = check_bound_method(
+            self, name, method, _CB_METHODS, bootstrap=_NO_CASE_BOOTSTRAP
+        )
         tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
         q = float(stats.norm.ppf(1.0 - tail))
         value = A @ self._bs
@@ -1042,7 +1066,7 @@ class BinomialRegression_:
     ``glm(cbind(failures, demands - failures) ~ ., family =
     binomial(link))``; see :class:`BinomialRegressionModel` for what the
     fitted model gives, and every bound (``"wald"``, ``"lr"`` and
-    ``"bootstrap"``) on its parameters and probabilities.
+    ``"parametric_bootstrap"``) on its parameters and probabilities.
 
     Without covariates, the fitted probability is the failures over the
     demands, :data:`surpyval.Binomial`'s ``p``. With failures so rare

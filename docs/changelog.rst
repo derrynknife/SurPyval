@@ -5,6 +5,17 @@ v0.33 (unreleased)
 
 **Added.**
 
+- ``DegradationModel.induced_ff`` and ``induced_cb``: the failure
+  probability induced by a path linear in its parameters, in closed form
+  at the maximum-likelihood fit of the readings' linear mixed model
+  (Meeker & Escobar 1998, section 13.5.1), and its bounds: the
+  likelihood-ratio bound (the default), the Wald bound (the delta method
+  on the standardised value) and the percentile bootstrap over the
+  units, both refused where the fit's between-unit covariance is
+  singular. A
+  path not linear in its parameters and a model fitted with stress are
+  refused, naming ``induced_life``; ``cb(method='lr')``'s refusal names
+  ``induced_cb`` (#1729).
 - **The parametric bootstrap of the recurrence models.** The NHPP
   families (``HPP``, ``CrowAMSAA``, ``Duane``, ``CoxLewis``, the software
   reliability growth models and the rest of ``ParametricRecurrenceModel``)
@@ -17,6 +28,32 @@ v0.33 (unreleased)
   it; the case bootstrap's refusal now names it. It is conditional on the
   model, and needs exact event times and a fit by maximum likelihood
   (#1730).
+- **The parametric bootstrap of the other one-series models.**
+  ``method='parametric_bootstrap'``, for one system as for several:
+
+  - ``JelinskiMoranda`` (``param_cb``, ``remaining_faults_cb``,
+    ``current_rate_cb``, ``mtbf_cb``) and ``LittlewoodVerrall``
+    (``param_cb``): the campaign simulated again under the fit, to its
+    last failure or its end of testing. A refit that runs off (no growth
+    for Jelinski-Moranda, no finite ``alpha`` for Littlewood-Verrall) has
+    no value of any parameter: it is left out and counted, and past half
+    of the refits a bound is refused, as any bootstrap run-off is (so is a
+    Littlewood-Verrall campaign that would need ``psi(i) <= 0`` past the
+    data). The bound is conditional on the fitted model: its upper bound
+    on ``N`` can be finite where the likelihood ratio's is ``inf``;
+  - ``RenewalModel.param_cb`` (the Kijima, ARA, ARI and one-renewal
+    fits): each item simulated as it was observed, by the draw the
+    Cramer-von Mises test makes;
+  - ``ProportionalIntensityHPP`` and ``ProportionalIntensityNHPP``
+    (``param_cb``, ``cif_cb``, ``iif_cb``): each item's windows from its
+    own intensity;
+  - ``CauseSpecificNHPP`` and ``CauseSpecificProportionalIntensity``
+    (each cause's bounds and the totals): each cause from its own
+    intensity over each item's window; a cause with no simulated event
+    has an intensity of 0. An item observed to its last failure (no
+    ``c=1`` row) refuses it, saying why.
+
+  Each case bootstrap's refusal on one series now names it (#1730).
 - A joint model held on an edge (a spread of 0, ``spreads_at_zero``; a
   correlation of +-1, ``perfect_correlations``) has likelihood-ratio
   ``param_cb`` and ``cb``, the edge parameter free in its range; its
@@ -748,6 +785,10 @@ v0.33 (unreleased)
   was a parametric bootstrap, it is renamed (#1730, the maintainer, 12 Dec
   2026):
 
+  - ``BinomialRegressionModel.cb`` and ``param_cb``: take
+    ``'parametric_bootstrap'`` (failures simulated from the fit);
+    ``'bootstrap'`` gives the same seeded draws and bound with a
+    ``FutureWarning`` until v0.34, then is refused, naming it;
   - the discrete growth models' ``reliability_cb`` and
     ``next_reliability_cb`` (``CrowAMSAADiscrete`` and the rest): take
     ``'parametric_bootstrap'``; ``'bootstrap'`` gives the same bound with

@@ -186,10 +186,14 @@ def test_bad_options():
 # -- bounds -------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("method", ["wald", "lr", "bootstrap"])
+@pytest.mark.parametrize("method", ["wald", "lr", "parametric_bootstrap"])
 def test_bounds_behave(model, method):
     new = np.array([[20.0, 0.0], [50.0, 1.0]])
-    kw = {"random_state": 4, "n_boot": 300} if method == "bootstrap" else {}
+    kw = (
+        {"random_state": 4, "n_boot": 300}
+        if method == "parametric_bootstrap"
+        else {}
+    )
     p = model.failure_probability(new)
     two = model.cb(new, method=method, **kw)
     assert two.shape == (2, 2)
@@ -226,13 +230,17 @@ def test_bounds_behave(model, method):
 
 def test_bootstrap_seeds():
     model = BinomialRegression.fit(Y, M, Z)
-    a = model.cb([30, 1], method="bootstrap", n_boot=50, random_state=7)
-    b = model.cb([30, 1], method="bootstrap", n_boot=50, random_state=7)
+    a = model.cb(
+        [30, 1], method="parametric_bootstrap", n_boot=50, random_state=7
+    )
+    b = model.cb(
+        [30, 1], method="parametric_bootstrap", n_boot=50, random_state=7
+    )
     assert_allclose(a, b, rtol=0)
     np.random.seed(11)
-    c = model.cb([30, 1], method="bootstrap", n_boot=50)
+    c = model.cb([30, 1], method="parametric_bootstrap", n_boot=50)
     np.random.seed(11)
-    d = model.cb([30, 1], method="bootstrap", n_boot=50)
+    d = model.cb([30, 1], method="parametric_bootstrap", n_boot=50)
     assert_allclose(c, d, rtol=0)
 
 
@@ -240,7 +248,9 @@ def test_bootstrap_counts_refits_with_no_finite_maximum():
     # Two failures in 400 demands: many replicates have none.
     model = BinomialRegression.fit([1, 1], [200, 200])
     with pytest.warns(UserWarning, match=r"of 200 bootstrap refits had no"):
-        lo, hi = model.cb(method="bootstrap", n_boot=200, random_state=1)
+        lo, hi = model.cb(
+            method="parametric_bootstrap", n_boot=200, random_state=1
+        )
     assert lo < 1e-6 < model.failure_probability() < hi
 
 
@@ -305,3 +315,30 @@ def test_weights_are_refused_naming_the_models_that_take_them():
     df = pd.DataFrame({"failures": [3, 6], "demands": [100, 100], "w": [1, 2]})
     with pytest.raises(WeightedRefusal, match=r"fit_from_df .*\(w_col\)"):
         sp.BinomialRegression.fit_from_df(df, w_col="w")
+
+
+def test_bootstrap_is_the_old_name_of_the_parametric_bootstrap():
+    # (#1730, the maintainer, 12 Dec 2026) 'bootstrap' is the case
+    # bootstrap everywhere; this model's simulation from the fit is
+    # 'parametric_bootstrap'. The old name gives the same seeded draws
+    # with a FutureWarning until v0.34, then refuses, naming the new one.
+    import surpyval
+    from surpyval.utils.deprecation import REMOVED_IN_NEXT
+
+    def release(version):
+        return tuple(int(p) for p in version.split(".")[:2])
+
+    model = BinomialRegression.fit(Y, M, Z)
+    kw = {"n_boot": 50, "random_state": 7}
+    new = model.cb([30, 1], method="parametric_bootstrap", **kw)
+    new_p = model.param_cb(1, method="parametric_bootstrap", **kw)
+    if release(surpyval.__version__) >= release(REMOVED_IN_NEXT):
+        with pytest.raises(ValueError, match="parametric_bootstrap"):
+            model.cb([30, 1], method="bootstrap", **kw)
+        return
+    with pytest.warns(FutureWarning, match="parametric_bootstrap"):
+        old = model.cb([30, 1], method="bootstrap", **kw)
+    np.testing.assert_array_equal(old, new)
+    with pytest.warns(FutureWarning, match="param_cb"):
+        old_p = model.param_cb(1, method="bootstrap", **kw)
+    np.testing.assert_array_equal(old_p, new_p)
