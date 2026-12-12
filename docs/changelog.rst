@@ -1189,6 +1189,23 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``ParametricCompetingRisks.cif`` (and the regression's) no longer
+  collapses to 0, or falls in ``t``, for a cause whose mass lies far
+  below ``F_k(t)`` on the probability scale: where the other causes have
+  ended (with causes ``Weibull(100, 3)`` and ``Weibull(1, 3)``,
+  ``cif(100, k)`` was 0 while ``cif(5, k)`` was 1e-6) or nearly ended
+  (a LogNormal or LogLogistic tail, a cure fraction). The adaptive rule
+  linear in ``p`` runs as before; its lowest subinterval, which holds
+  everything below the rule's lowest node, is now taken on ``log p``,
+  each time in a vector call to its own relative accuracy. Every other
+  value is the old rule's. Checked against mpmath and closed forms to
+  1e-11 on the collapse cases, at one time and as a vector. A kink or
+  jump of the integrand, or a steep fall just below ``F_k(t)``, can still
+  be missed as before; where another cause ends at a finite time, the
+  CIF can still fall slightly in ``t`` (less than before) (#1781). A
+  single ``cif`` call takes 1.6 to 6
+  times as long (the most for the cheapest models) (#1766).
+
 - The joint model's likelihood-ratio bounds place each item's nodes at
   every point of the search, not once at the estimate: the held nodes
   were accurate near the estimate only, and a spread's interval reaching
