@@ -44,6 +44,7 @@ def incidence_on_probability_scale(
     quantile: Callable[[npt.NDArray], npt.ArrayLike],
     others: Sequence[Callable[[npt.NDArray], npt.ArrayLike]],
     ends: Sequence[float] | None = None,
+    kinks: Any = None,
 ) -> npt.NDArray:
     r"""
     The cumulative incidence of one cause at several points at once,
@@ -126,29 +127,67 @@ def incidence_on_probability_scale(
         return survivals(u * upper)
 
     with np.errstate(all="ignore"):
-        # The integral linear in p over [0, F_k] (on u = p / F_k in
-        # [0, 1]), as an adaptive rule bisects it: its lowest subinterval
-        # [0, u_1] holds everything below its lowest node, which can be
-        # decades of p where the incidence lies (#1766), and is taken on
-        # log u instead; every other subinterval is kept as the linear
-        # rule found it. The rule's value on [0, u_1] is its 21-point
-        # Gauss-Kronrod sum there, evaluated again (scipy's record of
-        # each subinterval's value is a cache that can drop the oldest).
+        # Pieces of [0, 1] in u = p / F_k, split at the known points where
+        # g can jump or kink (``kinks``, probabilities), each mapped onto
+        # [s, s + 1] of the rule's variable w (QUADPACK's qagp
+        # breakpoints, Piessens et al. 1983).
+        n = upper.shape[0]
+        k = np.zeros((n, 0))
+        if kinks is not None:
+            k = np.broadcast_to(
+                np.asarray(kinks, dtype=float).reshape(-1)
+                if np.ndim(kinks) <= 1
+                else np.asarray(kinks, dtype=float),
+                (n, np.shape(kinks)[-1]) if np.ndim(kinks) else (n, 1),
+            )
+        cut = k / upper[:, None]
+        cut = np.where((cut > 0) & (cut < 1), cut, 1.0)
+        knots = np.sort(
+            np.concatenate([np.zeros((n, 1)), cut, np.ones((n, 1))], axis=1),
+            axis=1,
+        )
+        width = np.diff(knots, axis=1)
+        used = np.any(width > 0, axis=0)
+        left, width = knots[:, :-1][:, used], width[:, used]
+        pieces = left.shape[1]
+
+        def on_pieces(w: Any) -> npt.NDArray:
+            s = min(int(w), pieces - 1)
+            return on_unit(left[:, s] + (w - s) * width[:, s]) * width[:, s]
+
         linear, _, info = quad_vec(
-            on_unit,
+            on_pieces,
             0.0,
-            1.0,
+            float(pieces),
             epsabs=1e-13,
             epsrel=1e-11,
             norm="max",
             limit=2000,
+            points=list(range(1, pieces)) or None,
             full_output=True,
         )
+        total = np.asarray(linear, dtype=float)
         intervals = np.asarray(info.intervals, dtype=float)
-        u_1 = float(intervals[int(np.argmin(intervals[:, 0])), 1])
-        bottom = _kronrod_21(on_unit, 0.0, u_1)
-        deep = _log_p_integral(on_unit, np.full(upper.shape, u_1))
-        return upper * (np.asarray(linear, dtype=float) - bottom + deep)
+        for s in range(pieces):
+            inside = intervals[
+                (intervals[:, 0] >= s) & (intervals[:, 1] <= s + 1)
+            ]
+            low_end = float(inside[np.argmin(inside[:, 0]), 1])
+            high_start = float(inside[np.argmax(inside[:, 1]), 0])
+            if low_end > high_start:  # the piece was not bisected
+                total = total - _kronrod_21(on_pieces, s, s + 1.0)
+                low_end = high_start = s + 0.5
+            else:
+                total = total - _kronrod_21(on_pieces, s, low_end)
+                total = total - _kronrod_21(on_pieces, high_start, s + 1.0)
+            a, b, ws = left[:, s], left[:, s] + width[:, s], width[:, s]
+            live = ws > 0
+            x_low = np.where(live, (low_end - s) * ws, 1.0)
+            x_high = np.where(live, (s + 1.0 - high_start) * ws, 1.0)
+            from_a = _log_p_integral(lambda x: on_unit(a + x), x_low)
+            from_b = _log_p_integral(lambda x: on_unit(b - x), x_high)
+            total = total + np.where(live, from_a + from_b, 0.0)
+        return upper * total
 
 
 #: The 21-point Gauss-Kronrod rule on [-1, 1]: the nodes from 1 down to 0

@@ -881,6 +881,7 @@ class ParametricCompetingRisks(
                 _formula(model, "qf"),
                 [_formula(m, "sf") for m in others],
                 [1.0 - _ff_limit(m) for m in others],
+                _known_points(model, others),
             )
         if np.ndim(x) == 0:
             return float(out[0])
@@ -2581,3 +2582,22 @@ def _rebuild_cause(k: Any, model: Any, values: npt.NDArray, gamma: Any) -> Any:
             "with_params, so it cannot be rebuilt from parameters"
         )
     return rebuild(values)
+
+
+def _known_points(model: Any, others: list[Any]) -> npt.NDArray:
+    """F_k at the times where the integrand of the incidence can jump or
+    kink: the cause's own support start (its quantile is flat below a
+    mass there, an ``f0``), each other cause's finite support ends (an
+    offset ``gamma``, a bounded support's end), and 0 where another cause
+    has a mass ``f0`` there (its survival jumps)."""
+    times = [getattr(model, "support", (-np.inf, np.inf))[0]]
+    for m in others:
+        times.extend(getattr(m, "support", (-np.inf, np.inf)))
+        if getattr(m, "f0", 0):
+            times.append(0.0)
+    finite = np.array([float(t) for t in times if np.isfinite(t)])
+    if finite.size == 0:
+        return np.empty(0)
+    with np.errstate(all="ignore"), ignoring_warnings():
+        p = np.asarray(model.ff(finite), dtype=float).ravel()
+    return np.unique(p[np.isfinite(p) & (p > 0) & (p < 1)])
