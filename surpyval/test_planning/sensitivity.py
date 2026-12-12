@@ -170,6 +170,16 @@ def _fit(
     return model, None
 
 
+#: Why a sensitivity fit refuses the case bootstrap's bounds (the
+#: alternative, the Wald or likelihood-ratio bound, is named with it).
+SEQUENTIAL = (
+    "a sensitivity test chooses each stress from the responses before it, "
+    "so its units are not independent draws and a resample of them is "
+    "not a run of the test; the likelihood, and so its bounds, does not "
+    "depend on that rule"
+)
+
+
 def sensitivity_fit(
     stress: Any,
     response: Any,
@@ -191,8 +201,14 @@ def sensitivity_fit(
     Wald or the likelihood-ratio method; the likelihood-ratio bounds,
     ``method="lr"``, are the ones to use for the small samples of a
     sensitivity test, where the Wald bounds' quadratic approximation is
-    poor). The bootstrap bounds, which resample exact and right censored
-    times, refuse these data.
+    poor). The bootstrap bounds are refused: a sensitivity test chooses
+    each stress from the responses before it (the up-and-down test,
+    Neyer's), so its units are not independent draws, and a resample of
+    them is not a run of the test. The likelihood, and so the Wald and
+    likelihood-ratio bounds, does not depend on such a rule (it depends
+    on the data only through the responses at the stresses tested).
+    For go/no-go data at stresses fixed in advance, fit the distribution
+    to the censored thresholds directly, as above, for its bootstrap.
 
     Parameters
     ----------
@@ -252,6 +268,7 @@ def sensitivity_fit(
         x_fit = np.exp(x) if log else x
         model, reason = _fit(x_fit, y, counts, distribution)
         if reason is None:
+            model._bootstrap_refusal = SEQUENTIAL
             return model
     raise ValueError(
         f"The {distribution.name} fit of the threshold stress has no "

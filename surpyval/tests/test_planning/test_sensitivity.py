@@ -134,6 +134,40 @@ def test_fit_gives_the_share_responding_and_its_bounds():
         model.quantile_cb(0.5, method="bootstrap", random_state=1)
 
 
+def test_the_bootstrap_is_refused_for_a_sequential_design():
+    # A sensitivity test chooses each stress from the earlier responses
+    # (up-and-down, Neyer), so a resample of its units is not a run of the
+    # test: every bootstrap bound, BCa included, and bootstrap() refuse,
+    # saying why and naming the likelihood's bounds, which hold. The
+    # refusal is kept through a rescale of time and a round trip.
+    model = sensitivity_fit(WU_TIAN_X, WU_TIAN_Y)
+    calls = [
+        lambda m: m.quantile_cb(0.5, method="bootstrap"),
+        lambda m: m.param_cb("sigma", method="bootstrap"),
+        lambda m: m.param_cb("mu", method="bca"),
+        lambda m: m.cb(10.0, on="ff", method="bootstrap"),
+    ]
+    restored = surpyval.from_dict(model.to_dict(with_data=True))
+    for m in (model, restored, model.rescale_time(2.0)):
+        for call in calls:
+            with pytest.raises(ValueError) as info:
+                call(m)
+            message = str(info.value)
+            assert "a sensitivity test chooses each stress" in message
+            assert "Use method='lr' or method='wald'." in message
+    with pytest.raises(
+        ValueError, match="bootstrap\\(\\) is refused on this fit"
+    ):
+        model.bootstrap(20, 1)
+    # The same thresholds fitted directly (stresses fixed in advance) keep
+    # the bootstrap.
+    direct = surpyval.Normal.fit(
+        xl=np.where(np.asarray(WU_TIAN_Y) == 1, -np.inf, WU_TIAN_X),
+        xr=np.where(np.asarray(WU_TIAN_Y) == 1, WU_TIAN_X, np.inf),
+    )
+    assert direct._bootstrap_refusal is None
+
+
 def test_fit_with_one_response_below_a_non_response():
     # The eleventh step of Neyer's Table 1: one response, overlapped by
     # a non-response, so the fit has a maximum.
