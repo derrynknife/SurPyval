@@ -1874,8 +1874,8 @@ earlier one. Along that path the likelihood rises without limit (#1790).
 The estimates, their standard errors and the likelihood-ratio bounds are
 those of the local maximum. A likelihood-ratio bound on a function that the
 path moves, such as the hazard or survival near or beyond the last
-observation, can depend on where its search stops. ``ExponentialAH`` has no
-such path.
+observation, can fall short of the region's edge along it, and depend on
+where its search stops. ``ExponentialAH`` has no such path.
 
 
 Non-Parametric — Aalen's Additive Hazards

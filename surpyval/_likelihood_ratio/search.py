@@ -1614,6 +1614,10 @@ class _PsiBoundSearch:
             )
         except (ValueError, np.linalg.LinAlgError):
             return None
+        # (SLSQP's status is not read: at the corner of #1780 it reports
+        # the constraints incompatible at a point that is in the region
+        # and the support. The guard is the point itself: in the region,
+        # which the deviance's being finite puts in the support.)
         y = to_u(np.asarray(res.x))
         if not (np.all(np.isfinite(y)) and self.dev_u(y) <= level):
             return None

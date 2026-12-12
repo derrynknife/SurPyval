@@ -1489,9 +1489,10 @@ v0.33 (unreleased)
   can concentrate its hazard at the last observation (every parametric
   baseline but the exponential), so a fit is a local maximum. A
   likelihood-ratio bound on the hazard or survival near or beyond the last
-  observation can depend on where its search stops: a WeibullAH's lower
-  bound on the survival from 20 to 22, beyond the last observation at
-  16.98, is 2.2e-75 at 95%, where the region reaches 0 (#1790).
+  observation can fall short of the region's edge, and depend on where its
+  search stops: a WeibullAH's lower bound on the survival from 20 to 22,
+  beyond the last observation at 16.98, is 2.2e-75 at 95%, where the region
+  reaches 0 (#1790).
 - The coverage study of the one-sided equal precision band
   (``test_coverage_nonparametric.py::test_one_sided_band_coverage[nair]``)
   is not in the release run: each of its 500 samples finds its own
