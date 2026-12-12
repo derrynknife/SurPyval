@@ -185,3 +185,25 @@ def test_lr_is_refused():
         model.cb(Q, "ill", method="lr")
     with pytest.raises(ValueError, match="'n_boot' must be"):
         model.cb(Q, "ill", method="bootstrap", n_boot=1)
+
+
+def test_a_time_more_than_half_the_refits_miss_is_refused(monkeypatch):
+    # The engine's past-half rule (#1752), on resamples given, not drawn:
+    # 4 of 7 leave out the subject seen last, so end before the last
+    # query time, more than half: its bound is refused (nan). The earlier
+    # times keep the hand refits' percentiles.
+    from surpyval.tests._helpers import script_resamples, without
+
+    model = MultiState.fit(**SPELLS, transitions=TM)
+    subjects = np.unique(SPELLS["i"])
+    last = np.asarray(SPELLS["i"])[np.argmax(SPELLS["x"])]
+    unit = int(np.flatnonzero(subjects == last)[0])
+    resamples = without(unit, subjects.size, n_with=3, n_without=4)
+    script_resamples(monkeypatch, resamples)
+    draws = _hand_draws(model, SPELLS, "ill", seed=0, n_boot=7)
+    np.testing.assert_array_equal(np.isnan(draws).sum(axis=0), [0, 0, 0, 4])
+    script_resamples(monkeypatch, resamples)
+    with pytest.warns(UserWarning, match="4 of 7"):
+        got = model.cb(Q, "ill", method="bootstrap", n_boot=7, random_state=0)
+    assert np.all(np.isnan(got[3]))
+    np.testing.assert_allclose(got[:3], _percentile(draws)[:3], rtol=1e-13)

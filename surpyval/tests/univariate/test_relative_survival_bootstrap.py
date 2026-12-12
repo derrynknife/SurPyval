@@ -223,3 +223,45 @@ def test_refusals():
     assert "Use method='wald' (the default), or refit the model" in str(
         info.value
     )
+
+
+def test_a_time_more_than_half_the_refits_miss_is_refused(monkeypatch):
+    # The engine's past-half rule (#1752), on resamples given, not drawn:
+    # 4 of 7 leave out the unit with the last time, so end before 6.8
+    # (and 9.0, held at the last time 7), more than half: those bounds
+    # are refused (nan). The earlier times keep the hand refits'
+    # percentiles.
+    from surpyval.tests._helpers import script_resamples, without
+
+    model = sp.RelativeSurvival.fit(X, c=C, rate_table=TABLE, age=AGE)
+    resamples = without(int(np.argmax(X)), len(X), n_with=3, n_without=4)
+    q = np.minimum(Q, 7.0)
+    draws = []
+    for rows in resamples:
+        refit = sp.RelativeSurvival.fit(
+            np.asarray(X)[rows],
+            c=np.asarray(C)[rows],
+            rate_table=TABLE,
+            age=np.asarray(AGE)[rows],
+        )
+        value = refit.sf(q)
+        if refit.at_risk[-1] != refit.events[-1]:
+            value = np.where(q > refit.x[-1], np.nan, value)
+        draws.append(value)
+    draws = np.array(draws)
+    np.testing.assert_array_equal(np.isnan(draws).sum(axis=0), [0, 0, 0, 4, 4])
+    script_resamples(monkeypatch, resamples)
+    with pytest.warns(
+        UserWarning,
+        match=r"2 of the 5 values.*index 3 \(4 of 7\), index 4 \(4 of 7\)",
+    ):
+        got = model.cb(Q, method="bootstrap", n_boot=7, random_state=0)
+    assert np.all(np.isnan(got[3:]))
+    want = np.stack(
+        [
+            bootstrap_quantile(draws[:, :3], 0.025, nan_skip=True),
+            bootstrap_quantile(draws[:, :3], 0.975, nan_skip=True),
+        ],
+        axis=-1,
+    )
+    np.testing.assert_allclose(got[:3], want, rtol=1e-13)

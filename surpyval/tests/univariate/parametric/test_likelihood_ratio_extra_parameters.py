@@ -924,3 +924,26 @@ def test_an_offset_fit_short_of_an_interior_maximum_is_told_to_refit():
     # The unbounded fits keep the unbounded message
     with pytest.raises(ValueError, match="unbounded"):
         _offset_fit("LogNormal", _UNBOUNDED_X).param_cb("gamma", method="lr")
+
+
+def test_a_lognormal_offset_fit_on_the_first_failure_is_always_unbounded():
+    # The 3-parameter LogNormal's likelihood is unbounded for every
+    # sample, along a path to the first failure (Hill 1963). With mu and
+    # sigma held (1 and 1, the offset 1 below the first failure) the
+    # probe rises half the gap, then turns down: still unbounded, not a
+    # fit short of a maximum inside.
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        ExtendedLikelihoodRatio,
+    )
+
+    searches = ExtendedLikelihoodRatio(_offset_fit("LogNormal", _UNBOUNDED_X))
+    searches.params = np.array(searches.params, dtype=float)
+    searches.params[searches._gamma_idx] = _UNBOUNDED_X.min() - 1.0
+    searches.params[searches._core_idx] = [1.0, 1.0]
+    assert searches._lr_unbounded_fit()
+    assert not searches._lr_rises_to_edge(searches.params)
+    with pytest.raises(ValueError, match="unbounded") as info:
+        searches._refuse_unbounded_fit()
+    message = str(info.value)
+    assert "Hill 1963" in message and "not the maximum" not in message
+    assert "how='MPS'" in message and "fixed={'gamma'" in message

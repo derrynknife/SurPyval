@@ -448,6 +448,19 @@ class _ParametricMultiStateBase(SerialisableMixin):
         out._setup()
         return out
 
+    def _bound_method(self, name: str, method: Any) -> str:
+        """``method`` of the bound method ``name``, checked: the
+        likelihood ratio is refused where a transition's hazard runs to
+        0 and its family reaches 0 only as a limit no member reaches
+        (``_bounds.no_lr_at_limit``)."""
+        from surpyval.multistate import _bounds
+
+        why = _bounds.no_lr_at_limit(self)
+        if why is None:
+            return check_bound_method(self, name, method, _METHODS)
+        offered = tuple(m for m in _METHODS if m != "lr")
+        return check_bound_method(self, name, method, offered, lr=why)
+
     def _lr_region(self) -> Any:
         """The model's likelihood (``_bounds.likelihood_region``)."""
         from surpyval.multistate import _bounds
@@ -1871,7 +1884,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         >>> model.cb(240, "death").round(3)
         array([0.785, 0.829])
         """
-        method = check_bound_method(self, "cb", method, _METHODS)
+        method = self._bound_method("cb", method)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         if method != "wald":
             return self._bounds_by(
@@ -1995,9 +2008,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         >>> model.length_of_stay_cb(240, "mgus").round(1)
         array([105.7, 115. ])
         """
-        method = check_bound_method(
-            self, "length_of_stay_cb", method, _METHODS
-        )
+        method = self._bound_method("length_of_stay_cb", method)
         check_bound_args(alpha_ci, bound, "log-log")
         if method != "wald":
             return self._bounds_by(
@@ -2944,7 +2955,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         >>> model.cb(240, [1], "death").round(3)
         array([0.807, 0.86 ])
         """
-        method = check_bound_method(self, "cb", method, _METHODS)
+        method = self._bound_method("cb", method)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         if method != "wald":
             return self._bounds_by(
@@ -3048,9 +3059,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         fraction of ``x - s`` spent in the state). ``n_boot`` and
         ``random_state`` are the bootstrap's.
         """
-        method = check_bound_method(
-            self, "length_of_stay_cb", method, _METHODS
-        )
+        method = self._bound_method("length_of_stay_cb", method)
         check_bound_args(alpha_ci, bound, "log-log")
         if method != "wald":
             return self._bounds_by(

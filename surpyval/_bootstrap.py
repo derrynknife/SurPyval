@@ -28,6 +28,10 @@ Edges, each by the textbook definition:
   as returned;
 - a refit that raises is left out, and the count said in one warning;
 - fewer than 2 usable refits give ``nan``, with a warning;
+- a value that more than half of the kept refits leave undefined (``nan``,
+  whatever the reason) has its bound refused, ``nan``, with a warning
+  (:func:`past_half`, #1752): its percentile end would come from a
+  minority of the resamples;
 - a degenerate resample (one unit drawn every time, say) goes to the
   fitter like any data, which decides;
 - a bootstrap distribution with no spread gives a point interval;
@@ -403,7 +407,8 @@ def _warn_one_sided(
     (the percentile bootstrap of an extreme order statistic is
     inconsistent: Bickel & Freedman 1981, section 6). With ``nan_skip``,
     a column's ``nan`` refits are left out, and a column with fewer than 2
-    others (its bound ``nan``) is not counted."""
+    others, or more than half ``nan`` (its bound ``nan`` either way), is
+    not counted."""
     est = np.broadcast_to(np.asarray(estimate, dtype=float), draws.shape[1:])
     skip = np.isnan(draws) if nan_skip else np.zeros(draws.shape, bool)
     with np.errstate(invalid="ignore"):
@@ -411,6 +416,9 @@ def _warn_one_sided(
             (draws < est) | skip, axis=0
         )
     sided &= np.sum(~skip, axis=0) >= 2
+    if nan_skip:
+        # (nor is one whose bound is refused: past_half)
+        sided &= ~past_half(np.sum(skip, axis=0), draws.shape[0])
     count = int(np.sum(sided))
     if count:
         warnings.warn(
@@ -425,12 +433,126 @@ def _warn_one_sided(
         )
 
 
+#: What a bound refused past half points to where its caller names no
+#: method the model offers in its place.
+INSTEAD = "method='wald' or method='lr', where the model offers them"
+
+
+def past_half(missing: npt.ArrayLike, kept: int) -> npt.NDArray:
+    """Whether more than half of the ``kept`` refits have no value
+    (``missing`` of them, one count per value): the rule that refuses a
+    bootstrap bound, whatever the reason the values are missing (#1752).
+    Past half, a percentile (or BCa) end would be read from a minority of
+    the resamples, so the interval would describe the resamples that
+    happen to define the value, not the estimator. Exactly half is kept.
+
+    >>> from surpyval._bootstrap import past_half
+    >>> past_half([2, 3], 6)
+    array([False, False])
+    >>> past_half([4], 6)
+    array([ True])
+    """
+    return 2 * np.asarray(missing, dtype=int) > int(kept)
+
+
+#: How many refused values one warning names (the rest it counts).
+NAMED = 20
+
+
+def warn_past_half(
+    missing: npt.ArrayLike,
+    kept: int,
+    n_values: int,
+    instead: str = INSTEAD,
+    names: Any = None,
+) -> None:
+    """One :class:`~surpyval.utils.no_maximum.BootstrapRefitWarning` for
+    the values whose bootstrap bounds :func:`past_half` refuses: each
+    value, by ``names`` (one per value refused; by default its index in
+    the ``n_values`` asked for), with the count of the ``kept`` refits
+    that lack it (``missing``), why, and what to use (``instead``)."""
+    missing = np.atleast_1d(np.asarray(missing, dtype=int))
+    if not missing.size:
+        return
+    if n_values == 1 and missing.size == 1:
+        on = "" if names is None else f" on {np.ravel(names)[0]}"
+        head = (
+            f"The bootstrap bound{on} is refused (nan): "
+            f"{missing[0]} of the {kept} kept refits lack it, more than "
+            "half"
+        )
+    else:
+        if names is None:
+            names = [f"index {i}" for i in range(missing.size)]
+        names = [str(name) for name in np.ravel(np.asarray(names, object))]
+        each = [
+            f"{name} ({k} of {kept})"
+            for name, k in zip(names[:NAMED], missing[:NAMED])
+        ]
+        more = missing.size - NAMED
+        head = (
+            f"The bootstrap bounds of {missing.size} of the {n_values} "
+            "values are refused (nan), each lacking in more than half of "
+            f"the {kept} kept refits: {', '.join(each)}"
+            + (f", and {more} more" if more > 0 else "")
+        )
+    warnings.warn(
+        BootstrapRefitWarning(
+            f"{head}. A percentile end read from the others would come "
+            f"from a minority of the resamples. Use {instead}.",
+            n_boot=kept,
+        ),
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def refuse_past_half(
+    draws: npt.ArrayLike,
+    cb: npt.ArrayLike,
+    bound: str,
+    instead: str = INSTEAD,
+    estimate: npt.ArrayLike | None = None,
+    names: Any = None,
+) -> npt.NDArray:
+    """``cb`` (the bounds of each column of ``draws``, one refit a row),
+    with the bound of each value :func:`past_half` refuses set to ``nan``,
+    said in one warning (:func:`warn_past_half`), each value named by
+    ``names`` (one per column, flattened; by default its index). A value
+    whose ``estimate`` is ``nan`` (a coefficient the model itself does not
+    estimate) is no refit's to lack: the rule leaves it alone."""
+    draws = np.asarray(draws, dtype=float)
+    cb = np.asarray(cb, dtype=float)
+    missing = np.sum(np.isnan(draws), axis=0)
+    refused = past_half(missing, draws.shape[0])
+    if estimate is not None:
+        own = np.isnan(np.asarray(estimate, dtype=float))
+        refused &= ~np.broadcast_to(own, refused.shape)
+    if not refused.any():
+        return cb
+    if names is not None:
+        names = list(
+            np.ravel(np.asarray(names, dtype=object))[refused.ravel()]
+        )
+    elif refused.ndim:
+        names = [
+            f"index {w[0]}" if len(w) == 1 else f"index {tuple(w)}"
+            for w in np.argwhere(refused).tolist()
+        ]
+    warn_past_half(
+        missing[refused], draws.shape[0], refused.size, instead, names
+    )
+    mask = refused[..., None] if bound == "two-sided" else refused
+    return np.where(mask, np.nan, cb)
+
+
 def percentile_interval(
     draws: npt.ArrayLike,
     alpha_ci: float,
     bound: str = "two-sided",
     estimate: npt.ArrayLike | None = None,
     nan_skip: bool = False,
+    instead: str = INSTEAD,
+    names: Any = None,
 ) -> npt.NDArray:
     """The percentile bootstrap interval of ``draws`` (one refit a row):
     the ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels for a two-sided
@@ -444,7 +566,10 @@ def percentile_interval(
     cannot hold it. A column with a ``nan`` refit is ``nan``; with
     ``nan_skip=True`` its ``nan`` refits are left out instead (a value a
     refit does not define, such as a curve past the refit's last
-    determined time), and a column left with fewer than 2 is ``nan``.
+    determined time), and a column left with fewer than 2 is ``nan``; so
+    is one more than half of whose refits are ``nan`` (:func:`past_half`),
+    said in one warning that names each (by ``names``, one per column,
+    else its index) and points to ``instead``.
 
     Examples
     --------
@@ -482,6 +607,7 @@ def percentile_interval(
         out = np.where(
             few[..., None] if bound == "two-sided" else few, np.nan, out
         )
+        out = refuse_past_half(draws, out, bound, instead, estimate, names)
     return out
 
 
