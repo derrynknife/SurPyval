@@ -770,3 +770,148 @@ def test_a_resample_with_no_maximum_is_found():
     xs.append(np.array([300.0, 700.0]))
     ys.append(np.array([110.0, 220.0]))
     assert no_maximum(path, mean, xs, ys) is None
+
+
+def test_the_best_of_several_maxima_is_the_fit():
+    # a spline path's five units read four times: an independent
+    # multistart of the dense likelihood (24 random starts, an earlier
+    # review) found its maximum, 65.43523 in negative log-likelihood, from
+    # 19 of them; two starts of the code's stopped at 65.69653, 0.26
+    # short, where F(1200) is 0.163 against 0.0247
+    from surpyval.degradation import SplinePath
+
+    t = np.array(
+        [
+            118.93227826303014,
+            511.860437624356,
+            520.0917149828786,
+            856.0633799710231,
+            400.22324755756875,
+            669.5323959432518,
+            734.8785455001661,
+            828.0321169444765,
+            365.22418781321613,
+            399.8080081704355,
+            578.9544421607201,
+            829.6951173731485,
+            107.17182217096853,
+            605.3103997048454,
+            644.7468999151253,
+            859.4721041414349,
+            442.9623509426879,
+            526.6500718078737,
+            563.1189085465527,
+            664.3331064724517,
+        ]
+    )
+    y = np.array(
+        [
+            40.681287362737635,
+            163.33684842479175,
+            174.1803512782606,
+            285.67706550109784,
+            143.1832232240387,
+            226.95694724538566,
+            260.5217574825723,
+            306.5333432480862,
+            134.9283130261144,
+            139.00993216376648,
+            197.4101962177422,
+            297.98012454798334,
+            49.26653790084646,
+            215.4796389901501,
+            231.82175441848855,
+            325.69924847593467,
+            163.18057509423798,
+            192.69592167481463,
+            204.92171855932435,
+            240.70519507487597,
+        ]
+    )
+    i = np.repeat(np.arange(5), 4)
+    path = SplinePath(knots=[500.0], boundary=(100.0, 1000.0))
+    model = _fit((t, y, i), threshold=500.0, path=path)
+    from surpyval.degradation._induced_lr import InducedFit
+
+    mu, Sigma, s2 = InducedFit.of(model).estimates()
+    # the dense likelihood at the fit (the spline's basis, the likelihood
+    # written out)
+    mean = np.asarray(model.path_param_mean, dtype=float)
+    dense = -sum(
+        multivariate_normal.logpdf(
+            y[i == u],
+            X @ mu,
+            X @ Sigma @ X.T + s2 * np.eye(len(X)),
+        )
+        for u in range(5)
+        for X in [np.asarray(model.path_model.jacobian(t[i == u], *mean))]
+    )
+    assert dense == pytest.approx(65.43523, abs=1e-5)
+    assert float(model.induced_ff(1200.0)) == pytest.approx(0.0247, abs=1e-4)
+
+
+def test_the_convergence_check_flags_a_point_off_the_maximum(linear):
+    from surpyval.degradation._induced_lr import InducedFit
+
+    model, _ = linear
+    fit = InducedFit.of(model)
+    assert fit.converged
+    fit._assess(fit.theta + 1e-3)
+    assert not fit.converged
+    with pytest.warns(RuntimeWarning, match="stopped short of a maximum"):
+        fit.warn_unconverged()
+
+
+def test_each_bootstrap_resample_is_checked_for_a_maximum(linear, monkeypatch):
+    # every resample is checked by no_maximum before its refit: told
+    # that none has a maximum, every refit is left out, and said so
+    from surpyval.degradation import _induced_lr
+
+    model, _ = linear
+    calls = []
+
+    def told(*args):
+        # the model's own check first (it has a maximum), then each
+        # resample's
+        calls.append(1)
+        return None if len(calls) == 1 else "(told)"
+
+    monkeypatch.setattr(_induced_lr, "no_maximum", told)
+    with pytest.warns(UserWarning, match="12 of the 12"):
+        ends = model.induced_cb(
+            1500.0, method="bootstrap", n_boot=12, random_state=0
+        )
+    assert np.isnan(ends).all()
+
+
+def test_the_units_of_time_do_not_matter():
+    # hours to seconds, and a shift: the same F (a rising quadratic path,
+    # and the linear readings) and the same Wald bound (the linear
+    # readings' fit, inside Sigma's range)
+    rng = np.random.default_rng(5)
+    i = np.repeat(np.arange(8), 10)
+    t = rng.uniform(100.0, 1000.0, 80)
+    a = np.repeat(rng.normal(10.0, 3.0, 8), 10)
+    b = np.repeat(rng.normal(0.3, 0.05, 8), 10)
+    c = np.repeat(rng.normal(1e-4, 2e-5, 8), 10)
+    noise = rng.normal(0, 3.0, 80)
+    for path, y, wald in (
+        ("quadratic", a + b * t + c * t**2 + noise, False),
+        ("linear", a + b * t + noise, True),
+    ):
+        out = []
+        for scale, t0 in ((1.0, 0.0), (3600.0, 0.0), (1.0, 1e5)):
+            model = _fit(
+                ((t + t0) * scale, y, i), threshold=THRESHOLD, path=path
+            )
+            at = (1100.0 + t0) * scale
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                z = [norm.ppf(float(model.induced_ff(at)))]
+                if wald:
+                    z += list(
+                        norm.ppf(model.induced_cb(at, on="ff", method="wald"))
+                    )
+            out.append(np.array(z))
+        np.testing.assert_allclose(out[1], out[0], atol=1e-6)
+        np.testing.assert_allclose(out[2], out[0], atol=1e-6)

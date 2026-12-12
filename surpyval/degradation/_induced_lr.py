@@ -160,7 +160,7 @@ def no_maximum(path: Any, mean: npt.NDArray, xs: list, ys: list) -> Any:
 class InducedFit:
     """The maximum-likelihood fit of the linear mixed model of the readings
     ``ys`` at the times ``xs`` (one array a unit), on centred and scaled
-    data: the design columns divided by ``scale``, the readings less an
+    data: the readings less an
     ordinary least squares fit ``beta0`` and divided by ``sd``, the design
     whitened, ``X_i T`` with ``T`` the inverse of the pooled design's QR
     factor (orthonormal columns pooled: the working problem is the same
@@ -247,8 +247,20 @@ class InducedFit:
                 [np.sqrt(self.rss / self.dof) if self.dof else 1e-2],
             ]
         )
+        # two more: Sigma of rank 1 along the coefficients' leading
+        # direction, and the identity (a spline path's five units read four
+        # times had a better maximum, 0.26 in log-likelihood, that only
+        # these reached)
+        values, vectors = np.linalg.eigh(np.cov(betas.T, bias=True))
+        rank1 = np.zeros((p, p))
+        rank1[:, 0] = vectors[:, -1] * np.sqrt(max(values[-1], 0.0))
+        lead = np.concatenate(
+            [betas.mean(axis=0), np.linalg.qr(rank1.T)[1].T[self.tril], [1.0]]
+        )
+        plain = np.concatenate([np.zeros(p), np.eye(p)[self.tril], [1.0]])
         self.theta = min(
-            (self._polish(first), self._polish(own)), key=self.neg_ll
+            (self._polish(t) for t in (first, own, lead, plain)),
+            key=self.neg_ll,
         )
         self._assess(self.theta)
         self.neg_ll_hat = self.neg_ll(self.theta)
@@ -460,7 +472,9 @@ class InducedFit:
 
     @property
     def converged(self) -> bool:
-        return bool(0.0 <= self.gain <= self.gain_tol)
+        # (the decrement can come out below 0 by rounding, the Hessian
+        # semi-definite only to its tolerance)
+        return bool(-self.gain_tol <= self.gain <= self.gain_tol)
 
     def _hessian(self, theta: npt.NDArray) -> npt.NDArray:
         """The Hessian of :meth:`neg_ll`, the exact gradient differenced."""
