@@ -548,7 +548,7 @@ prediction from a later ``s`` needs ``from_state``: units under
 observation at ``s`` have been in their states for different times.
 
 A Cox model on the reset clock
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ``MultiStateProportionalHazards`` takes ``clock="reset"`` too: a Cox
 model of each transition on the time spent in its state, with no shape
