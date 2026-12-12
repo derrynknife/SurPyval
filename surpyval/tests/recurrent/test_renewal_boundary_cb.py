@@ -315,6 +315,12 @@ KIJIMA_II_ALPHA_UPPER_90 = 17.91600656
 #: about [2.8, 6.9] and [11.25, 17.92].
 KIJIMA_II_SECOND_PIECE = (np.exp(120.0), 4.28, 0.99547584)
 
+#: A point of the same piece at a modest q: with alpha = 4.28, q = exp(5)
+#: (about 148) and beta = 0.90004 the deviance is 2.2024, also below
+#: chi2_1(0.9). The piece is entered from q of about 15; only its minimum
+#: (1.70 in the limit) is reached as q grows without bound.
+KIJIMA_II_SECOND_PIECE_MODEST_Q = (np.exp(5.0), 4.28, 0.90004)
+
 
 def test_kijima_ii_alpha_bound_is_the_estimates_piece_of_a_disconnected_set():
     # (#1739, a documented limit: DECISIONS, "Disconnected
@@ -335,6 +341,7 @@ def test_kijima_ii_alpha_bound_is_the_estimates_piece_of_a_disconnected_set():
         handle_xicn(d["x"], d["i"], d["c"]), sp.Weibull, kijima="ii"
     )
     best = neg_ll(np.asarray(model.params, dtype=float))
-    deviance = 2 * (neg_ll(np.array(KIJIMA_II_SECOND_PIECE)) - best)
-    assert deviance < chi2.ppf(0.9, 1)
+    for point in (KIJIMA_II_SECOND_PIECE, KIJIMA_II_SECOND_PIECE_MODEST_Q):
+        deviance = 2 * (neg_ll(np.array(point)) - best)
+        assert deviance < chi2.ppf(0.9, 1)
     assert not lower <= KIJIMA_II_SECOND_PIECE[1] <= upper
