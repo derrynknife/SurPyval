@@ -186,6 +186,7 @@ def fit_cox_penalised(
     model.tl = tl
     model.h0 = h0
     model.H0 = model.h0.cumsum()
+    model._fit_tol = tol
     return model
 
 
@@ -341,6 +342,7 @@ def _fit_weighted_penalised(
     model.H0 = np.cumsum(h0)
     model.weighted = True
     model.effective_n = effective_sample_size(n, w_arr)
+    model._fit_tol = tol
     return model
 
 
@@ -391,9 +393,16 @@ def _fit_stratified_penalised(
     over the strata, one set of coefficients, a baseline per stratum
     (glmnet's ``stratifySurv``). ``N`` is the units over every stratum,
     and the covariates are centred and standardised over all the rows."""
-    from .cox_ph import _stratified_baselines, _stratified_rows
+    from .cox_ph import (
+        _stratified_baselines,
+        _stratified_fit_data,
+        _stratified_rows,
+    )
 
-    labels, validated = _stratified_rows(x, Z, c, n, tl, tie_method, strata)
+    positions: list = []
+    labels, validated = _stratified_rows(
+        x, Z, c, n, tl, tie_method, strata, rows=positions
+    )
     Z_all = np.vstack([v[5] for v in validated])
     n_all = np.concatenate([v[3] for v in validated])
     mean = covariate_center(Z_all, n_all)
@@ -436,6 +445,10 @@ def _fit_stratified_penalised(
     model.center = mean if center else np.zeros_like(mean)
     model.is_stratified = True
     model.strata_labels = list(labels)
+    # The rows, as an unstratified penalised fit keeps them, for the
+    # bootstrap's refits
+    model._fit_data = _stratified_fit_data(validated, positions)
+    model._fit_center = mean
     _stratified_baselines(
         fitter,
         model,
@@ -447,4 +460,5 @@ def _fit_stratified_penalised(
         tie_method,
         center,
     )
+    model._fit_tol = tol
     return model
