@@ -321,6 +321,23 @@ def test_the_causes_still_sum_to_the_all_cause_ff(name):
     np.testing.assert_allclose(total, model.ff(t), rtol=RTOL)
 
 
+def test_other_causes_that_end_before_the_cause_starts():
+    # g is 0 everywhere on [0, F_k]: the incidence is exactly 0, and the
+    # per-point scale of the log-p part is 0 at every probe (where 0 / 0
+    # would give NaN).
+    for k in (
+        sp.Uniform.from_params([10.0, 20.0]),
+        sp.Weibull.from_params([10.0, 3.0], gamma=5.0),
+    ):
+        model = ParametricCompetingRisks.from_fitted(
+            {"k": k, "o": sp.Uniform.from_params([0.0, 1.0])}
+        )
+        assert model.cif(15.0, "k") == 0.0
+        np.testing.assert_array_equal(
+            model.cif(np.array([5.0, 15.0, 30.0]), "k"), 0.0
+        )
+
+
 def test_no_warning():
     model = _model("shape 10")
     with warnings.catch_warnings():

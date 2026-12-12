@@ -286,20 +286,12 @@ def _log_p_integral(
             rough += weight / 2 * g * dp
             least = np.maximum(least, g * p)
     scale = np.maximum(rough, least)
+    # Guards a point where g is 0 at every probe (the other causes end
+    # before the cause starts): its integral is 0, and 0 / 0 would be NaN.
     scale = np.where(scale > 0, scale, 1.0)
 
     def scaled(u: float) -> npt.NDArray:
-        # A value below eps^2 (5e-32) of its point's own integral is
-        # taken as 0: it is under the rounding of that integral's
-        # rounding, even summed over every piece. scipy's error estimate
-        # takes the largest error over the points (rounding, about eps,
-        # at a point whose integrand is constant there, as a discrete
-        # cause's is) over the largest spread of values (at another
-        # point, which can be 1e-300 there), to the power 1.5, and
-        # overflows; with the values kept above eps^2 the ratio is
-        # bounded.
-        v = raw(u) / scale
-        return np.where(np.abs(v) < np.finfo(float).eps ** 2, 0.0, v)
+        return raw(u) / scale
 
     # The top piece, [F_k / 64, F_k] (where F_k / 64 is above the
     # bottom), has its own error target, at the same relative tolerance
