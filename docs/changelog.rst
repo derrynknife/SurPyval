@@ -1099,15 +1099,15 @@ v0.33 (unreleased)
   below ``F_k(t)`` on the probability scale: where the other causes have
   ended (with causes ``Weibull(100, 3)`` and ``Weibull(1, 3)``,
   ``cif(100, k)`` was 0 while ``cif(5, k)`` was 1e-6) or nearly ended
-  (a LogNormal or LogLogistic tail, a cure fraction). The integral over
-  ``p`` keeps its linear rule above ``F_k(t) / 64``, with its own error
-  target there, and is taken on ``log p`` below; each time in a vector
-  call is held to its own relative accuracy. Checked
-  against mpmath and closed forms to 1e-11 on the collapse cases, at one
-  time and as a vector, and non-decreasing in ``t``. A kink or jump of
-  the integrand (a zero-inflation, a support's end, a discrete cause)
-  or a steep fall just below ``F_k(t)`` can still be missed, on some
-  models by more than before: see #1781 (#1766).
+  (a LogNormal or LogLogistic tail, a cure fraction). The adaptive rule
+  linear in ``p`` runs as before; its lowest subinterval, which holds
+  everything below the rule's lowest node, is now taken on ``log p``,
+  each time in a vector call to its own relative accuracy. Every other
+  value is the old rule's. Checked against mpmath and closed forms to
+  1e-11 on the collapse cases, at one time and as a vector. A kink or
+  jump of the integrand, or a steep fall just below ``F_k(t)``, can still
+  be missed as before (#1781). ``cif`` takes about twice as long
+  (#1766).
 
 - The refusals of bounds a model does not offer now give the reason and
   its source, and name an alternative that runs. ``AalenAdditive.cb``,

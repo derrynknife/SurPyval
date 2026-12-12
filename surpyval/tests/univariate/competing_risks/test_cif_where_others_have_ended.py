@@ -76,8 +76,8 @@ CASES = {
         ],
     ),
     # Kinks inside the range, where the other cause's support starts (an
-    # adaptive rule's error estimate can miss one inside an interval; the
-    # range is split there). Times at, just after and well past the start;
+    # adaptive rule's error estimate can miss one inside an interval).
+    # Times at, just after and well past the start;
     # "early start" asks a tiny incidence and a large one in one call.
     "late start": (
         W([10.0, 1.5]),

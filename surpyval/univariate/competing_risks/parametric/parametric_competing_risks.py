@@ -825,11 +825,16 @@ class ParametricCompetingRisks(
             \\prod_{j \\neq k} S_j\\left(F_k^{-1}(p)\\right) dp,
 
         (the substitution :math:`p = F_k(u)`), by adaptive quadrature to a
-        relative accuracy of about :math:`10^{-10}`. The integrand is
-        bounded by 1 and monotone, so the result is accurate for every
-        requested time independently of the others, over any span of
-        times, and also where a cause's density is infinite (a Weibull
-        shape below 1) or very heavy-tailed. The causes' CIFs sum to the
+        relative accuracy of about :math:`10^{-11}`, its lowest subinterval
+        on :math:`\\log p` so that mass decades of :math:`p` below
+        :math:`F_k(t)` (where the other causes have ended) is not missed.
+        The integrand is bounded by 1 and monotone, so the result is
+        accurate also where a cause's density is infinite (a Weibull shape
+        below 1) or very heavy-tailed. A kink or jump of the integrand (a
+        zero-inflation, the end of a support, a discrete cause) or a steep
+        fall just below :math:`F_k(t)` can be missed between the rule's
+        nodes, and a vector call can then differ from single calls
+        (#1781). The causes' CIFs sum to the
         all-cause ``ff`` to that accuracy. Each cause's model needs a
         quantile function ``qf``.
 

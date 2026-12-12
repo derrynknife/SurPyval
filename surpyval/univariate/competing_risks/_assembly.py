@@ -54,11 +54,13 @@ def incidence_on_probability_scale(
         \qquad g(p) = \prod_{j \neq k} S_j\left(F_k^{-1}(p)\right),
 
     the integral of :math:`h_k S` over time after the substitution
-    :math:`p = F_k(t)`: linear in :math:`p` above :math:`F_k / 64` and on
-    :math:`v = \log p` below (so that every decade of :math:`p` there has
-    its own share of the range), by one adaptive quadrature over every
-    point (to a relative accuracy of about :math:`10^{-11}` of the
-    largest). The integrand
+    :math:`p = F_k(t)`, by one adaptive quadrature linear in :math:`p`
+    over every point (to a relative accuracy of about :math:`10^{-11}` of
+    the largest), except its lowest subinterval :math:`[0, u_1 F_k]`:
+    everything there lies below the rule's lowest node, which can be
+    decades of :math:`p` (where the other causes have ended before the
+    cause's mass, #1766), so it is taken on :math:`v = \log p`, each
+    point to its own relative accuracy. The integrand
     :math:`g` is in :math:`[0, 1]` and does not increase in :math:`p`.
 
     Parameters
@@ -120,7 +122,27 @@ def incidence_on_probability_scale(
         return np.where(np.isfinite(val), val, 1.0)
 
     with np.errstate(all="ignore"):
-        return _log_p_integral(survivals, upper)
+        # The integral linear in p over [0, F_k], as an adaptive rule
+        # bisects it: its lowest subinterval [0, u_1 F_k] holds everything
+        # below its lowest node, which can be decades of p where the
+        # incidence lies (#1766), and is taken on log p instead; every
+        # other subinterval is kept as the linear rule found it.
+        linear, _, info = quad_vec(
+            lambda u: survivals(u * upper),
+            0.0,
+            1.0,
+            epsabs=1e-13,
+            epsrel=1e-11,
+            norm="max",
+            limit=2000,
+            full_output=True,
+        )
+        intervals = np.asarray(info.intervals, dtype=float)
+        lowest = int(np.argmin(intervals[:, 0]))
+        u_1 = float(intervals[lowest, 1])
+        bottom = np.asarray(info.integrals[lowest], dtype=float)
+        above = upper * (np.asarray(linear, dtype=float) - bottom)
+        return above + _log_p_integral(survivals, u_1 * upper)
 
 
 def _log_p_integral(
