@@ -1439,7 +1439,6 @@ def _toy_search(box=((-10.0, 10.0), (-10.0, 10.0)), support=None):
     s.unsettled = set()
     s.unsettled_sides = set()
     s.settled_at = None
-    s.answers = {}
     return s
 
 

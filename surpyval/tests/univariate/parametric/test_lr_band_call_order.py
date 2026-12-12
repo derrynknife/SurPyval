@@ -4,8 +4,8 @@ Each bound of a band is the extreme of the function over the region at
 its level, searched from that level's own points (the parameters' walks,
 the traced boundary, the estimate), never from another query's answer.
 So the same band is the same to the bit computed first on a fresh fit,
-point by point on fresh fits, in reverse order, or after other ``cb`` and
-``param_cb`` calls on the same fit.
+point by point on fresh fits, in reverse order, after one side alone, or
+after other ``cb`` and ``param_cb`` calls on the same fit.
 """
 
 import warnings
@@ -36,12 +36,13 @@ def _fit(case):
         return case.fit(case.data())
 
 
-def _band(model, x, Z, alpha):
+def _band(model, x, Z, alpha, bound="two-sided"):
     args = (x,) if Z is None else (x, Z)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return np.asarray(
-            model.cb(*args, method="lr", alpha_ci=alpha, on="sf"), float
+            model.cb(*args, method="lr", alpha_ci=alpha, on="sf", bound=bound),
+            float,
         )
 
 
@@ -70,6 +71,14 @@ def test_a_band_is_the_same_whatever_was_asked_before(name, alpha):
     # in reverse order
     back = _band(_fit(case), x[::-1], rows(slice(None, None, -1)), alpha)
     np.testing.assert_array_equal(back[::-1], first)
+
+    # after one side alone at the two-sided band's level (alpha / 2), so
+    # that the band's search has that side cached and searches the other
+    # side by itself
+    for side in ("lower", "upper"):
+        model = _fit(case)
+        _band(model, x, Z, alpha / 2, bound=side)
+        np.testing.assert_array_equal(_band(model, x, Z, alpha), first)
 
     # after other calls on the same fit: every parameter's interval at
     # this level and another, and bands at other times and levels

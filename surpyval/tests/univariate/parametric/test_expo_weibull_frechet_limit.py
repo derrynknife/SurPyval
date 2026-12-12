@@ -59,6 +59,18 @@ def test_frechet_quantile_and_moments_are_the_closed_forms():
     assert _Frechet.moment(3, MU, SIGMA) == np.inf
 
 
+def test_frechet_at_zero_and_its_entropy():
+    # At the support's lower end the density and hazard are 0
+    zero = np.array([0.0])
+    assert _Frechet.df(zero, MU, SIGMA)[0] == 0.0
+    assert _Frechet.hf(zero, MU, SIGMA)[0] == 0.0
+    assert _Frechet.log_df(zero, MU, SIGMA)[0] == -np.inf
+    # Entropy: log(a / k) + 1 + gamma (1 + 1 / k), scale a, shape k
+    a, k = math.exp(MU), 1.0 / SIGMA
+    want = math.log(a / k) + 1.0 + np.euler_gamma * (1.0 + 1.0 / k)
+    assert _Frechet.entropy(MU, SIGMA) == pytest.approx(want, rel=1e-14)
+
+
 @pytest.fixture(scope="module")
 def ew():
     case = CASE_BY_NAME["ExpoWeibull"]

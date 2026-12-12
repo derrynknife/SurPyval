@@ -1212,10 +1212,13 @@ class _Frechet_(GumbelLEV_):
         return GumbelLEV.ff(np.log(x), mu, sigma)
 
     def df(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
-        return GumbelLEV.df(np.log(x), mu, sigma) / x
+        return np.exp(self.log_df(x, mu, sigma))
 
     def hf(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
-        return GumbelLEV.hf(np.log(x), mu, sigma) / x
+        x = onp.asarray(x, dtype=float)
+        safe = onp.where(x > 0.0, x, 1.0)
+        out = GumbelLEV.hf(onp.log(safe), mu, sigma) / safe
+        return np.where(x > 0.0, out, 0.0)
 
     def Hf(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
         return GumbelLEV.Hf(np.log(x), mu, sigma)
@@ -1227,8 +1230,13 @@ class _Frechet_(GumbelLEV_):
         return GumbelLEV.log_ff(np.log(x), mu, sigma)
 
     def log_df(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
-        log_x = np.log(x)
-        return GumbelLEV.log_df(log_x, mu, sigma) - log_x
+        # At x = 0 the density is 0: log_df is -inf (the GumbelLEV's at
+        # -inf less log 0 would be nan)
+        x = onp.asarray(x, dtype=float)
+        safe = onp.where(x > 0.0, x, 1.0)
+        log_x = onp.log(safe)
+        out = GumbelLEV.log_df(log_x, mu, sigma) - log_x
+        return np.where(x > 0.0, out, -np.inf)
 
     def qf(self, u: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
         return np.exp(GumbelLEV.qf(u, mu, sigma))
@@ -1247,6 +1255,11 @@ class _Frechet_(GumbelLEV_):
         with onp.errstate(all="ignore"):
             out = np.exp(m * mu) * gamma(1.0 - m * sigma)
         return np.where(m * sigma < 1.0, out, np.inf)
+
+    def entropy(self, mu: Boxable, sigma: Boxable) -> Boxable:
+        """``1 + log(sigma) + gamma (1 + sigma) + mu``: the GumbelLEV's
+        entropy plus ``E[log X] = mu + gamma sigma`` (the Jacobian)."""
+        return 1.0 + np.log(sigma) + onp.euler_gamma * (1.0 + sigma) + mu
 
     def mpp_x_transform(self, x: npt.NDArray) -> Boxable:
         return np.log(x)
