@@ -92,11 +92,6 @@ class _NoAlpha(ValueError):
     steadily changing mean)."""
 
 
-class _PsiNotPositive(Exception):
-    """A simulated campaign would need ``psi(i) <= 0`` past the data,
-    where the fitted model is not defined."""
-
-
 class _RunOff:
     """A parametric bootstrap refit whose ``alpha`` runs off (gaps no
     more scattered than exponential ones): a run-off of a shape, with
@@ -797,23 +792,29 @@ class LittlewoodVerrallModel(SerialisableMixin):
         timed = data.since > 0
 
         def gaps(rng: np.random.Generator, first: int, size: int) -> Any:
+            """The gaps of failures ``first`` on, up to ``size`` of them,
+            stopping before the first whose ``psi`` is not positive (the
+            fitted model is not defined there): fewer than ``size`` says
+            the campaign reached it."""
             psi = np.asarray(
                 self.psi(np.arange(first, first + size)), dtype=float
             )
-            if np.any(psi <= 0):
-                # (the fitted model is not defined that far: this draw
-                # has no value of any parameter, as a run-off has none)
-                raise _PsiNotPositive
+            bad = np.flatnonzero(psi <= 0)
+            psi = psi[: bad[0]] if bad.size else psi
             return rng.exponential(1.0 / rng.gamma(alpha, 1.0 / psi))
 
         def simulate(rng: np.random.Generator) -> Any:
+            # A campaign that needs a failure whose psi(i) <= 0 (before its
+            # end of testing, or within its n failures) has no value of any
+            # parameter, as a run-off has none: None, refitted as such.
             if not timed:
-                return gaps(rng, 1, n), None
+                drawn = gaps(rng, 1, n)
+                return None if drawn.size < n else (drawn, None)
             drawn = np.zeros(0)
             while drawn.sum() <= T:
-                try:
-                    drawn = np.append(drawn, gaps(rng, drawn.size + 1, n))
-                except _PsiNotPositive:
+                block = gaps(rng, drawn.size + 1, n)
+                drawn = np.append(drawn, block)
+                if block.size < n and drawn.sum() <= T:
                     return None
             times = np.cumsum(drawn)
             kept = drawn[times <= T]
@@ -971,8 +972,10 @@ class LittlewoodVerrallModel(SerialisableMixin):
             parameter, and is left out of the bound and counted in one
             warning; past half of the refits, the bound is refused
             (``nan``, with that warning), as for any run-off in a
-            bootstrap (#1684). One with fewer than 5 failures is left out
-            and counted.
+            bootstrap (#1684). So does a simulated campaign that reaches
+            a failure whose ``psi(i)`` is not positive (before its end of
+            testing), where the fitted model is not defined. One with
+            fewer than 5 failures is left out and counted.
 
             ``"bootstrap"`` (the case bootstrap) is refused: one campaign
             is one series of failures, with no independent units to

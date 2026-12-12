@@ -495,7 +495,7 @@ def interval(
     draws = fits.values.reshape(len(fits.fits), -1)
     missing = np.isnan(draws)
     if not bca:
-        _warn_undetermined(missing, None, why)
+        _warn_undetermined(missing, None, why, instead)
         return percentile_interval(
             draws,
             alpha_ci,
@@ -542,6 +542,7 @@ def _warn_undetermined(
     missing: npt.NDArray,
     jack_missing: npt.NDArray | None,
     why: str | None = None,
+    instead: str = "method='lr'",
 ) -> None:
     """One warning counting the refits (and leave-one-out refits) that do
     not determine a value of the bound."""
@@ -574,7 +575,7 @@ def _warn_undetermined(
         + ". Each "
         "value's bounds are from the refits that determine it, "
         "conditional on its being determined, and refused where more "
-        "than half do not; use method='lr', which needs no refits.",
+        f"than half do not; use {instead}, which needs no refits.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )

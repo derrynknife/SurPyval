@@ -523,3 +523,61 @@ def test_parametric_bootstrap_psi_not_positive_past_the_data(gaps):
     said = " ".join(str(w.message) for w in caught)
     assert np.isnan(out).all()
     assert "psi(i) <= 0" in said and "more than half" in said
+
+
+def test_parametric_bootstrap_flags_only_campaigns_that_reach_psi_zero():
+    # psi falls to 0 well past the data, so most simulated campaigns pass
+    # their end of testing first: only those that reach a failure whose
+    # psi(i) <= 0 before it have no value. Their share is checked against
+    # an independent simulation gap by gap, each share within the
+    # Hoeffding half-width at 1e-6 of the truth (so the two within twice
+    # it); seed and sizes fixed first. The bound stays finite.
+    truth = LittlewoodVerrall.from_params([3, 100, -2])
+    g = truth.random(40, random_state=2)
+    end = 0.5 * np.median(g[-10:])
+    model = LittlewoodVerrall.fit(
+        np.append(g, end), c=[0] * 40 + [1], gaps=True
+    )
+    T = float(np.sum(g) + end)
+    alpha = model.alpha
+    sim = model._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    draws = 4000
+    flagged = sum(sim.draw(rng) is None for _ in range(draws)) / draws
+    other = np.random.default_rng(PB_SEED + 1)
+    reached = 0
+    for _ in range(draws):
+        total, i = 0.0, 1
+        while total <= T:
+            psi = float(model.psi(i))
+            if psi <= 0:
+                reached += 1
+                break
+            total += other.exponential(1.0 / other.gamma(alpha, 1.0 / psi))
+            i += 1
+    half = np.sqrt(np.log(2.0 / PB_LEVEL) / (2.0 * draws))
+    assert 0 < flagged < 0.5
+    assert abs(flagged - reached / draws) <= 2 * half
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lo, hi = model.param_cb(
+            "alpha", method="parametric_bootstrap", n_boot=200, random_state=1
+        )
+    assert np.isfinite(lo) and np.isfinite(hi)
+
+
+def test_parametric_bootstrap_untimed_psi_not_positive_has_no_value(fitted):
+    # The same for a campaign run to its n failures, with psi hand-set to
+    # 0 at the last of them: every draw reaches it, so the bound is nan.
+    model = LittlewoodVerrall.fit(
+        LittlewoodVerrall.from_params(TRUTH).random(40, random_state=4),
+        gaps=True,
+    )
+    model.params = np.array([model.alpha, 40.0, -1.0])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = model.param_cb(
+            "alpha", method="parametric_bootstrap", n_boot=20, random_state=1
+        )
+    assert np.isnan(out).all()
+    assert "psi(i) <= 0" in " ".join(str(w.message) for w in caught)
