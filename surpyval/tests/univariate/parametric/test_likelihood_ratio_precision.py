@@ -669,10 +669,13 @@ def test_a_crossing_with_no_lower_branch_carried_is_kept():
     assert outcome == "kept" and np.isnan(d) and low is None
 
 
-def test_a_crossing_whose_check_meets_the_guard_is_not_confirmed():
+def test_a_lower_branch_reached_only_through_the_guard_is_passed_over():
     # The likelihood reports its guard binding past b = 5 (standing for a
-    # frailty integral it cannot resolve there): the lower branch's check
-    # meets it, so the crossing is not confirmed
+    # frailty integral it cannot resolve there), where the lower branch
+    # lies: the carried start that reaches it ends in the guard, says
+    # nothing of the profile at the crossing, and is passed over, so the
+    # crossing is kept (the known limit's class: a lower branch reached
+    # only through the guard is not found)
     region, coord = _two_branches()
     plain = region.neg_ll
     hits = [0]
@@ -689,7 +692,7 @@ def test_a_crossing_whose_check_meets_the_guard_is_not_confirmed():
     outcome, d, low = region._lr_confirm_root(
         0, coord, path, coord.to_u(a), CRIT_95
     )
-    assert outcome == "guard" and np.isnan(d) and low is None
+    assert outcome == "kept" and np.isnan(d) and low is None
 
 
 def _hidden_branch(shift=0.0, var=0.09):
@@ -916,3 +919,44 @@ def test_a_guard_off_the_valley_does_not_unconfirm_a_crossing():
     region.guard_count = lambda: hits[0]
     got = region._lr_param_side(0, CRIT_95, 1.0)
     assert got == pytest.approx(np.sqrt(CRIT_95 / 2), rel=1e-6)
+
+
+@pytest.mark.parametrize(
+    "inside",
+    [lambda a, b: 500.0, lambda a, b: 400.0 + (b - 3.0) ** 2],
+    ids=["constant", "a well"],
+)
+def test_a_start_ending_in_a_finite_guard_is_passed_over(inside):
+    # (an independent review) Where the guard binds the likelihood is
+    # finite (a frailty integral returns its value from too few nodes). A
+    # carried start, from another value of the parameter, whose search ends
+    # there says nothing of the profile at the crossing: it is passed over,
+    # and the root's own clean search keeps the crossing (sqrt(crit / 2),
+    # D = 2 a^2 on the valley b = -a, by hand). (End to end, a walk on this
+    # likelihood does not reach the crossing, on v0.32 as now: its search
+    # from the fit's nuisances starts on the flat region beside the valley)
+    hits = [0]
+
+    def neg_ll(th):
+        a, b = th
+        if a + b > 0.5:
+            hits[0] += 1
+            return inside(a, b)
+        return 5.0 + a * a + (b + a) ** 2 / 2
+
+    region = LikelihoodRegion(
+        neg_ll,
+        [0.0, 0.0],
+        ["a", "b"],
+        [(None, None), (None, None)],
+        set(),
+        np.array([[0.5, 0.0], [0.0, 1.0]]),
+    )
+    region.guard_count = lambda: hits[0]
+    coord = region._lr_coords()[0][0]
+    a = np.sqrt(CRIT_95 / 2)
+    path = _carried(coord, [(0.5, -0.5), (1.0, 3.0), (a, -a)])
+    outcome, _, _ = region._lr_confirm_root(
+        0, coord, path, coord.to_u(a), CRIT_95
+    )
+    assert outcome == "kept"

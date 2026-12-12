@@ -1751,20 +1751,22 @@ class LikelihoodRatioSearches:
         other parameters: the root's own first, then each the farthest
         from those chosen.
 
-        ``("kept", nan, None)`` where every start gives a deviance at or
-        above ``crit`` (to ``_LR_RESOLVED``) and none met the likelihood's
-        own guard (``LikelihoodProblem.guard_count``). Else, from the
-        first start that does not: ``("branch", d, (u, f))`` where it
-        solved cleanly to ``d`` below it, a branch of the profile lower
-        than the one the walk followed, at ``u`` (``f`` its negative
-        log-likelihood); ``("guard", nan, None)`` where its search met
-        the guard, where the likelihood is not computed in double
-        precision, so a lower branch cannot be ruled out (judged at the
-        point the search ended). A JointFrailty's ``terminal_shape`` at
-        1e-10: level at
-        5.1 out to 15, with ``alpha`` growing with it, the profile is not
-        computed past ``alpha`` near 109, and the walk jumped to a branch
-        that reached 40.47 at 49.51."""
+        ``("guard", nan, None)`` where the root's own search met the
+        likelihood's own guard (``LikelihoodProblem.guard_count``): ended
+        where it binds, or found no value with it binding at its start.
+        There the likelihood is not computed in double precision, so a
+        lower branch cannot be ruled out. A JointFrailty's
+        ``terminal_shape`` at 1e-10: level at 5.1 out to 15, with
+        ``alpha`` growing with it, the profile is not computed past
+        ``alpha`` near 109, and the walk jumped to a branch that reached
+        40.47 at 49.51. Else ``("branch", d, (u, f))`` from the first
+        start whose search ended cleanly (clear of the guard) at a
+        deviance ``d`` below ``crit`` (to ``_LR_RESOLVED``): a branch of
+        the profile lower than the one the walk followed, at ``u`` (``f``
+        its negative log-likelihood). Else ``("kept", nan, None)``. A
+        start other than the root's whose search fails or ends where the
+        guard binds is passed over: it was solved at another value of the
+        parameter, and says nothing of the profile here."""
         nll_hat = self._lr_reference_nll()
         value = coord.from_u(w)
         coords, _ = self._lr_coords()
@@ -1814,22 +1816,24 @@ class LikelihoodRatioSearches:
             x0 = carried[k]
             scratch = _LRPath()
             nll = self._profile_neg_ll(idx, value, path=scratch, only=[x0])
+            # Only the root's own search speaks for the guard: where it
+            # found no value with the guard binding at its start, or ended
+            # where the guard binds (judged where it ended: its trial
+            # points may step where the likelihood is not resolved and
+            # step back). Another start is a point the walk solved at
+            # another value of the parameter: a search from it that fails
+            # or ends inside the guard says nothing of the profile here
+            # (a valley clear of the guard, with the fit's nuisances taken
+            # to the crossing in it, opened a side whose crossing is
+            # right), and is passed over.
             if not scratch.w:
-                # A search that found no value. From the root's own point
-                # the guard binding there is what stopped it; another
-                # start is a point the walk solved at another value of the
-                # parameter, where the guard says nothing of the profile
-                # here (a valley clear of the guard, with the fit's
-                # nuisances taken to the crossing in it, opened a side
-                # whose crossing is right)
                 if k == first and guarded(x0):
                     return "guard", float("nan"), None
                 continue
-            # The guard is judged where the search ended (its trial
-            # points may step where the likelihood is not resolved and
-            # step back)
             if guarded(scratch.u[-1]):
-                return "guard", float("nan"), None
+                if k == first:
+                    return "guard", float("nan"), None
+                continue
             d = 2.0 * (nll - nll_hat)
             if np.isfinite(d) and d < crit - _LR_RESOLVED:
                 return "branch", float(d), (scratch.u[-1], scratch.f[-1])
