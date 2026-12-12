@@ -5,9 +5,12 @@ A root the walk finds far out (a parameter at it more than 1e8 times from
 its estimate, or a denormal) is kept only where the profile deviance at
 50 digits is the critical value: the maintainer's references are an
 ExpoWeibull ``mu`` root at 5.07e13, which stands, and a NegativeBinomial
-``r`` root at 5.7e15, which does not.
+``r`` root at 5.7e15, which does not. mpmath is optional
+(``surpyval[precision]``): the tests that need its result skip without
+it (``needs_mpmath``), and the ones at the end run with it hidden.
 """
 
+import sys
 import warnings
 
 import numpy as np
@@ -24,6 +27,18 @@ from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
 
 CRIT_95 = 3.841458820694124
 
+needs_mpmath = pytest.mark.skipif(
+    not precision.available(),
+    reason="mpmath is not installed (pip install surpyval[precision])",
+)
+
+
+@pytest.fixture
+def no_mpmath(monkeypatch):
+    """mpmath hidden, as where it is not installed: its import fails and
+    ``importlib.util.find_spec`` gives ``None``."""
+    monkeypatch.setitem(sys.modules, "mpmath", None)
+
 
 @pytest.mark.parametrize(
     "name",
@@ -39,6 +54,7 @@ CRIT_95 = 3.841458820694124
         "LogNormal[offset]",
     ],
 )
+@needs_mpmath
 def test_the_likelihood_at_50_digits_is_the_doubles_at_the_fit(name):
     # Each family's own functions at 50 digits, assembled over the data's
     # rows (``parametric_neg_ll``), give the likelihood the searches use,
@@ -55,6 +71,7 @@ def test_the_likelihood_at_50_digits_is_the_doubles_at_the_fit(name):
         assert got == pytest.approx(s._lr_raw_neg_ll(theta), rel=1e-13)
 
 
+@needs_mpmath
 def test_the_littlewood_verrall_likelihood_at_50_digits():
     model = fresh_conformance_fit("LittlewoodVerrall")
     region = littlewood_verrall_region(model)
@@ -75,6 +92,7 @@ def test_a_root_is_far_beyond_a_factor_of_1e8_or_at_a_denormal():
     assert precision.is_far([2.0, 5e-324, 0.0], hat)
 
 
+@needs_mpmath
 def test_the_expo_weibull_mu_root_at_5e13_stands():
     # The Frechet law's 4.2166 is above 3.84: the profile crosses on the
     # way to it, at 5.07e13, and at 50 digits the deviance there is the
@@ -85,6 +103,7 @@ def test_the_expo_weibull_mu_root_at_5e13_stands():
     assert not model._lr_searches().__dict__.get("_lr_rejected")
 
 
+@needs_mpmath
 def test_an_expo_weibull_beta_root_the_doubles_lost_is_rejected():
     # Along the valley to the Frechet law alpha is near exp(-1 / beta),
     # e^-1107 at beta = 0.0052, below the doubles' 5e-324: the walk, its
@@ -106,6 +125,7 @@ def test_an_expo_weibull_beta_root_the_doubles_lost_is_rejected():
     assert d50 == pytest.approx(4.17903, abs=1e-4)
 
 
+@needs_mpmath
 def test_the_negative_binomial_r_root_at_5e15_is_rejected():
     # The walk that read 3.84 at r = 5.7e15, p 1 less 5.6e-16, which no
     # double holds: at 50 digits the profile there is the shifted
@@ -191,6 +211,7 @@ def test_a_walk_stops_where_a_crossing_could_not_be_shown():
     [(1, {"tl": 2.0}), (-1, {"tl": 2.0}), (2, {"tl": 2.0})]
     + [(1, {"tr": 60.0}), (-1, {"tr": 60.0})],
 )
+@needs_mpmath
 def test_censored_rows_under_truncation_at_50_digits(censor, window):
     # A row censored on the side its window is truncated on: P(tl < X <= x)
     # for a left-censored row truncated on the left, P(x < X <= tr) for a
@@ -232,6 +253,7 @@ def test_censored_rows_under_truncation_at_50_digits(censor, window):
         assert got == pytest.approx(hand, rel=1e-12)
 
 
+@needs_mpmath
 def test_a_window_in_the_far_lower_tail_keeps_its_digits():
     # An interval [1, 2] where a Weibull of scale 1000 and shape 40 puts
     # 1e-120 of its mass: S(1) - S(2) is 1 - 1 at 50 digits, and the
@@ -279,6 +301,7 @@ def _half_steep_region():
     return region
 
 
+@needs_mpmath
 def test_a_root_not_kept_is_not_found_again_by_the_side_search():
     # Rejected, the side was out of steps a hair inside the root, and the
     # side search solved the same doubles' crossing again and returned it,
@@ -298,6 +321,7 @@ def test_a_root_not_kept_is_not_found_again_by_the_side_search():
     assert "where at 50 digits the deviance is 1.92" in message
 
 
+@needs_mpmath
 def test_the_end_solved_once_does_not_change_the_band_starts():
     # The deviance at the end of the coordinate is solved once a side and
     # kept for every level: on a copy of the walk's path, so the band's
@@ -338,6 +362,7 @@ def test_the_end_solved_once_does_not_change_the_band_starts():
     assert points[0] == points[1]
 
 
+@needs_mpmath
 def test_a_profile_newton_cannot_minimise_is_not_solved():
     # No minimum over the nuisance (the likelihood falls without bound
     # along it): the polish stalls, and the deviance at 50 digits is nan,
@@ -352,6 +377,7 @@ def test_a_profile_newton_cannot_minimise_is_not_solved():
     assert np.isnan(d)
 
 
+@needs_mpmath
 def test_the_expo_weibull_beta_profile_at_50_digits_is_independent():
     # The deviance at 50 digits at the rejected beta root (0.0052) against
     # a profile of the test's own: the ExpoWeibull likelihood written along
@@ -404,3 +430,66 @@ def test_the_expo_weibull_beta_profile_at_50_digits_is_independent():
         for c0 in (-3.0, 0.0, 3.0)
     )
     assert d50 == pytest.approx(2 * (best - f_hat), abs=1e-4)
+
+
+# mpmath is optional (the maintainer, 12 Dec 2026): without it a far root
+# is treated as for a model with no likelihood at 50 digits (not kept,
+# the side open, with a warning saying to install it); a near root never
+# needs it.
+
+
+def test_without_mpmath_the_check_says_to_install_it(no_mpmath):
+    assert not precision.available()
+    with pytest.raises(
+        ImportError, match=r"pip install surpyval\[precision\]"
+    ):
+        precision.mpmath.mpf(1)
+
+
+def test_without_mpmath_a_far_root_that_stands_is_open(no_mpmath):
+    # With mpmath the mu root at 5.07e13 stands (above); without it the
+    # walk stops at its first far point, as for a model with no
+    # likelihood at 50 digits, and the side is open
+    model = fresh_conformance_fit("ExpoWeibull")
+    with pytest.warns(RuntimeWarning) as caught:
+        bounds = model.param_cb("mu", alpha_ci=0.05, method="lr")
+    assert bounds[1] == np.inf
+    message = " ".join(str(w.message) for w in caught)
+    assert "no upper end short of the edge" in message
+    assert "mpmath, which checks a crossing further out" in message
+    assert "is not installed" in message
+    assert "pip install surpyval[precision]" in message
+    assert "method='wald' or method='bootstrap'" in message
+
+
+def test_without_mpmath_a_far_root_is_not_kept(no_mpmath):
+    # The half-steep region's far root, rejected at 50 digits with
+    # mpmath (1.92 for 3.84, above), is not kept without it either, and
+    # the warning says why and what to do
+    region = _half_steep_region()
+    with pytest.warns(RuntimeWarning) as caught:
+        got = profile_bounds(region, "a", 0.05, "two-sided")
+    assert got[1] == np.inf
+    ((at, d50, has_mp),) = region.__dict__["_lr_rejected"].values()
+    assert not has_mp and np.isnan(d50)
+    assert at == pytest.approx(3.25e8, rel=1e-3)
+    message = " ".join(str(w.message) for w in caught)
+    assert "could not be checked at 50 digits because mpmath is not" in (
+        message.replace("\n", " ")
+    )
+    assert "pip install surpyval[precision]" in message
+    assert "method='wald' or method='bootstrap'" in message
+
+
+@pytest.mark.parametrize("name", ["Weibull", "Gamma"])
+def test_a_bound_with_no_far_root_does_not_need_mpmath(name, monkeypatch):
+    # The same bounds, to the bit, with mpmath and without it
+    model = fresh_conformance_fit(name)
+    first = model.dist.parameter_names[0]
+    with_mp = model.param_cb(first, alpha_ci=0.05, method="lr")
+    monkeypatch.setitem(sys.modules, "mpmath", None)
+    without = fresh_conformance_fit(name).param_cb(
+        first, alpha_ci=0.05, method="lr"
+    )
+    assert np.all(np.isfinite(with_mp))
+    np.testing.assert_array_equal(without, with_mp)

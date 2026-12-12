@@ -21,18 +21,49 @@ crossing, so its side is open, with a warning naming the root and
 ``method='wald'`` or ``'bootstrap'`` (the default for every such model,
 present and future).
 
-mpmath is imported here only, so that it is one change to make it optional.
+mpmath is optional (``pip install surpyval[precision]``; the maintainer,
+12 Dec 2026) and imported here only, when a check runs (``mpmath``, a
+stand-in that imports it on first use). Without it a far root is not
+kept, as for a model with no likelihood at 50 digits, and the side's
+warning says to install it (``available``).
 """
 
 from __future__ import annotations
 
+import importlib.util
 from collections.abc import Callable, Sequence
 from typing import Any
 
-import mpmath
 import numpy as np
 
 npt_like = Sequence[float] | np.ndarray
+
+
+def available() -> bool:
+    """Whether mpmath, which the check at 50 digits needs, is installed
+    (the optional ``surpyval[precision]``)."""
+    return importlib.util.find_spec("mpmath") is not None
+
+
+class _Mpmath:
+    """mpmath, imported on first use: ``mpmath.mpf`` and the rest, here
+    and in the families' functions at 50 digits (``from
+    surpyval._likelihood_ratio.precision import mpmath``), which run only
+    where ``available``."""
+
+    def __getattr__(self, name: str) -> Any:
+        try:
+            import mpmath
+        except ImportError as error:
+            raise ImportError(
+                "The likelihood-ratio check of a far root at 50 digits "
+                "needs mpmath, which is not installed; install it with "
+                "pip install surpyval[precision]."
+            ) from error
+        return getattr(mpmath, name)
+
+
+mpmath: Any = _Mpmath()
 
 #: The digits the check works to.
 DIGITS = 50

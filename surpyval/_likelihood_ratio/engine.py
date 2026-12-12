@@ -962,6 +962,18 @@ class LikelihoodRatioSearches:
                     "bound; method='wald' or method='bootstrap' gives one "
                     "in its place.)"
                 )
+            elif np.isnan(d50) and self._lr_mp_neg_ll()[1]:
+                rejected = (
+                    f" (The walk read a crossing at {name} = {at:.6g}, "
+                    "beyond where double precision resolves the "
+                    "parameters, a parameter there more than 1e8 times "
+                    "from its estimate, so double precision may have lost "
+                    "the profile there. It could not be checked at 50 "
+                    "digits because mpmath is not installed, so it is not "
+                    "reported as a bound; install it (pip install "
+                    "surpyval[precision]) to check it, or use "
+                    "method='wald' or method='bootstrap'.)"
+                )
             elif np.isnan(d50):
                 rejected = (
                     f" (The walk read a crossing at {name} = {at:.6g}, "
@@ -991,17 +1003,30 @@ class LikelihoodRatioSearches:
                     else ""
                 )
                 far_name, far_value, far_why = stop
+                missing = self._lr_mp_neg_ll()[1]
+                check = (
+                    "mpmath, which checks a crossing further out at 50 "
+                    "digits, is not installed"
+                    if missing
+                    else "the model gives no likelihood at 50 digits to "
+                    "check a crossing further out"
+                )
+                instead = (
+                    "Install mpmath (pip install surpyval[precision]) to "
+                    "check it, or use method='wald' or method='bootstrap' "
+                    "for a finite bound in its place."
+                    if missing
+                    else "method='wald' or method='bootstrap' gives a "
+                    "finite bound in its place."
+                )
                 why = (
                     f"{name} = {where:.6g}). The walk stopped there: "
                     f"along this profile {far_name} reaches {far_value:.6g}, "
                     f"{far_why}, beyond which "
                     "double precision no longer resolves the profile, "
-                    "and the model gives no likelihood at 50 digits to "
-                    f"check a crossing further out{unsolved}. The bound is "
+                    f"and {check}{unsolved}. The bound is "
                     f"open, beyond {name} = {where:.6g}: the edge of the "
-                    f"space, {value}, is returned for it. method='wald' "
-                    "or method='bootstrap' gives a finite bound in its "
-                    "place."
+                    f"space, {value}, is returned for it. " + instead
                 )
             else:
                 why = (
@@ -1535,7 +1560,7 @@ class LikelihoodRatioSearches:
         level: 389 s for four bounds, 33 s now."""
         from surpyval._likelihood_ratio import precision
 
-        if self._lr_problem().mp_neg_ll() is not None:
+        if self._lr_mp_neg_ll()[0] is not None:
             return None
         coords, _ = self._lr_coords()
         held = self._user_fixed_idx()
@@ -1559,6 +1584,23 @@ class LikelihoodRatioSearches:
 
         return far
 
+    def _lr_mp_neg_ll(self) -> tuple[Any, bool]:
+        """The model's likelihood at 50 digits for the check of a far root
+        (``LikelihoodProblem.mp_neg_ll``), or ``None``, and whether it is
+        ``None`` only because mpmath, which the check needs, is not
+        installed (the optional ``surpyval[precision]``; the maintainer,
+        12 Dec 2026): a far root is then treated as for a model with no
+        likelihood at 50 digits, and the side's warning says to install
+        it."""
+        from surpyval._likelihood_ratio import precision
+
+        neg_ll = self._lr_problem().mp_neg_ll()
+        if neg_ll is None:
+            return None, False
+        if not precision.available():
+            return None, True
+        return neg_ll, False
+
     def _lr_check_root(
         self,
         idx: int,
@@ -1578,7 +1620,7 @@ class LikelihoodRatioSearches:
         (``_lr_rejected``)."""
         from surpyval._likelihood_ratio import precision
 
-        neg_ll = self._lr_problem().mp_neg_ll()
+        neg_ll, _ = self._lr_mp_neg_ll()
         coords, _ = self._lr_coords()
         held = self._user_fixed_idx()
         free = [j for j in range(len(coords)) if j != idx and j not in held]

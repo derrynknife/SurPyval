@@ -713,8 +713,12 @@ v0.33 (unreleased)
 
 **Changed.**
 
-- ``mpmath`` (>= 1.3) is a required dependency: the likelihood-ratio
-  bounds check a bound found far out at 50 digits (#1690).
+- ``mpmath`` (>= 1.3) is an optional dependency,
+  ``pip install surpyval[precision]``: the likelihood-ratio bounds check a
+  bound found far out at 50 digits with it. Without it such a bound is not
+  reported (the side is open, with a warning saying to install it or to use
+  ``method='wald'`` or ``'bootstrap'``); bounds nearer the estimate never
+  need it (#1690).
 - ``ParametricCompetingRisks.cif`` calls a plain continuous cause's
   distribution formulas without the model's checks on every node of its
   quadrature, and the integral runs under one floating-point context: the
@@ -1111,7 +1115,8 @@ v0.33 (unreleased)
   one e^-1107); it is 0, the Frechet law the family tends to being in the
   region. A model with no likelihood at 50 digits does not report such a
   bound: the side is open, with a warning naming ``method='wald'`` or
-  ``'bootstrap'``. ``mpmath`` is now a dependency (#1690).
+  ``'bootstrap'``; nor, with the same warning saying to install it, does
+  any model where the optional ``mpmath`` is not installed (#1690).
 - A likelihood-ratio interval on a parameter is its profile's first
   crossing on each side, and the profile walk no longer reads level steps
   as the profile levelling off to the edge: a Kijima-II renewal's ``q``
