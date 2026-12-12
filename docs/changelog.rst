@@ -5,6 +5,18 @@ v0.33 (unreleased)
 
 **Added.**
 
+- **The parametric bootstrap of the recurrence models.** The NHPP
+  families (``HPP``, ``CrowAMSAA``, ``Duane``, ``CoxLewis``, the software
+  reliability growth models and the rest of ``ParametricRecurrenceModel``)
+  take ``method='parametric_bootstrap'`` on ``param_cb``, ``cif_cb``,
+  ``iif_cb``, ``mtbf_cb`` and ``remaining_faults_cb``: the percentile
+  interval of the model refitted to data simulated from the fit, each
+  window as the data recorded it (to its closing time, its count Poisson;
+  or to its last failure, the same number of failures). It needs no
+  independent units, so one system, whose case bootstrap is refused, has
+  it; the case bootstrap's refusal now names it. It is conditional on the
+  model, and needs exact event times and a fit by maximum likelihood
+  (#1730).
 - A joint model held on an edge (a spread of 0, ``spreads_at_zero``; a
   correlation of +-1, ``perfect_correlations``) has likelihood-ratio
   ``param_cb`` and ``cb``, the edge parameter free in its range; its
@@ -713,6 +725,41 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- **``release_time_cb``'s simulation follows the bootstrap engine's
+  rules.** Its percentile is the engine's ``(n + 1) p``-th refit (it was
+  ``numpy.quantile``'s lower and higher); a window that ends at its last
+  failure is simulated to the same number of failures, given that they
+  come under the fitted model (it was simulated as closed at that time);
+  a refit that fails is left out and counted in the engine's warning (it
+  counted as an infinite release time; one with no best release
+  time still does); and a bound that more
+  than half the kept refits leave undefined is ``nan`` with a warning
+  (the past-half rule). The documented example, a ``GoelOkumoto`` fit,
+  50 refits, seed 1, gives ``[53.5, 81.2]`` (it gave ``[54.9, 79.9]``)
+  (#1730).
+- **``'bootstrap'`` is the case bootstrap everywhere; the parametric one
+  is ``'parametric_bootstrap'``.** Where a bound's ``method='bootstrap'``
+  was a parametric bootstrap, it is renamed (#1730, the maintainer, 12 Dec
+  2026):
+
+  - the discrete growth models' ``reliability_cb`` and
+    ``next_reliability_cb`` (``CrowAMSAADiscrete`` and the rest): take
+    ``'parametric_bootstrap'``; ``'bootstrap'`` gives the same bound with
+    a ``FutureWarning`` until v0.34. Its draws now run through the
+    bootstrap engine: a refit that fails is left out and counted in one
+    warning (it raised), and with fewer than 2 left the bounds are
+    ``nan`` with a warning;
+  - the maturity projections' ``*_cb`` (``ampm_projection`` and the
+    Stein projections): ``'parametric_bootstrap'`` is the default;
+    ``'bootstrap'`` is deprecated the same way;
+  - ``release_time_cb``: ``'parametric_bootstrap'`` simulates from the
+    fit. **With several systems, ``method='bootstrap'`` now gives
+    different values**: it is the case bootstrap over the systems (it
+    was the simulation); for the simulation, pass
+    ``method='parametric_bootstrap'``, which now runs on the bootstrap
+    engine (its values move a little too: see the first bullet of this
+    section). Until v0.34 each such call says so with a ``FutureWarning``. On one system ``'bootstrap'`` is
+    deprecated as above, giving the simulation.
 - ``ParametricCompetingRisks.cif`` calls a plain continuous cause's
   distribution formulas without the model's checks on every node of its
   quadrature, and the integral runs under one floating-point context: the

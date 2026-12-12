@@ -1,5 +1,8 @@
 """The case bootstrap: the units drawn with replacement, the model refitted
-to each resample, and the percentile interval of what the refits give.
+to each resample, and the percentile interval of what the refits give;
+and the parametric bootstrap (:class:`Simulation`): data simulated from
+the fitted model and refitted, through the same loop
+(:func:`bootstrap_draws`).
 
 The method is Efron's (1979, "Bootstrap methods: another look at the
 jackknife", Annals of Statistics 7), applied to censored data by drawing
@@ -187,6 +190,64 @@ class Resampling:
         return Resample(np.bincount(rows, minlength=counts.size), rows)
 
 
+class Simulation:
+    """What a parametric bootstrap draws, and how it refits: each draw a
+    data set simulated from the fitted model, refitted as the data were
+    (Efron and Tibshirani 1993, section 6.5; Davison and Hinkley 1997,
+    section 2.2). :func:`bootstrap_draws` runs it as it runs a
+    :class:`Resampling`, so the two bootstraps share one loop, one
+    refusal of a failed refit and one warning.
+
+    The draws are of the model, not of the data's units: the bound is
+    conditional on the fitted model being the one that made the data
+    (its family and the design of the observation), and it is the
+    bootstrap for data with no independent units to resample, one series
+    of events (Davison and Hinkley 1997, section 8.2).
+
+    Parameters
+    ----------
+    simulate : callable
+        ``simulate(rng)``: one data set from the fitted model, by the
+        generator ``rng``.
+    refit : callable
+        ``refit(data)``: the model refitted to one simulated data set. It
+        raises (one of ``errors``) where the data cannot be fitted (too
+        few events, say); that draw is left out and counted. A draw for
+        which ``simulate`` raises one of ``errors`` (a data set the
+        fitted model cannot make) is left out and counted the same way.
+        The bound is then conditional on the data set being made and the
+        refit existing, said with the counts in the one warning.
+    errors : tuple of exception types, optional
+        What a failed refit raises.
+
+    Examples
+    --------
+    The parametric bootstrap of a Poisson count's mean (one count, 7):
+    each draw a Poisson(7) count, its own estimate.
+
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import Simulation, bootstrap_draws
+    >>> sim = Simulation(lambda rng: rng.poisson(7.0), float)
+    >>> fits = bootstrap_draws(sim, None, 5, random_state=1)
+    >>> len(fits.fits), fits.failed
+    (5, 0)
+    """
+
+    def __init__(
+        self,
+        simulate: Callable[[np.random.Generator], Any],
+        refit: Callable[[Any], Any],
+        errors: tuple[type[BaseException], ...] = REFIT_ERRORS,
+    ) -> None:
+        self.simulate = simulate
+        self.refit = refit
+        self.errors = errors
+
+    def draw(self, rng: np.random.Generator) -> Any:
+        """One simulated data set."""
+        return self.simulate(rng)
+
+
 @dataclass
 class Refits:
     """The refits of one bootstrap: what each kept refit gave, and how
@@ -291,13 +352,15 @@ class Refits:
 
 
 def bootstrap_draws(
-    rs: Resampling,
+    rs: Resampling | Simulation,
     g: Callable[[Any], Any] | None,
     n_boot: Any,
     random_state: Any,
 ) -> Refits:
     """``g`` of the model refitted to each of ``n_boot`` resamples of its
-    units (see the module docstring); with ``g=None``, the refits alone.
+    units (see the module docstring), or, with a :class:`Simulation`, to
+    each of ``n_boot`` data sets simulated from the fit (the parametric
+    bootstrap); with ``g=None``, the refits alone.
 
     The refits' own warnings are held back: the caller says what happened
     to them once (:meth:`Refits.warn`).
@@ -320,10 +383,17 @@ def bootstrap_draws(
     values, fits, index = [], [], []
     no_maximum = unverified = no_estimate = failed = 0
     causes: dict = {}
+    simulated = isinstance(rs, Simulation)
     for b in range(n_boot):
-        resample = rs.draw(rng)
+        # (a case resample is drawn outside the guard, so an error in
+        # drawing it is raised)
+        resample: Any = None if simulated else rs.draw(rng)
         try:
             with ignoring_warnings(), np.errstate(all="ignore"):
+                # (a simulated data set that cannot be made is left out and
+                # counted as a refit that fails is)
+                if simulated:
+                    resample = rs.draw(rng)
                 fit = rs.refit(resample)
                 value = None if g is None else g(fit)
         except NoFiniteMaximumError:
