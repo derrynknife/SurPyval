@@ -1217,6 +1217,13 @@ class ParametricRecurrenceModel(
         if data is None:
             # (the fitted-data refusal of _check_fitted says it first)
             return None
+        if np.any(np.isfinite(np.asarray(data.tr, dtype=float))):
+            return (
+                "it simulates each window again as the data recorded it, "
+                "and right-truncated data are a selection of the systems "
+                "that the simulation would have to repeat",
+                "method='wald' or method='lr'",
+            )
         try:
             diagnostics.validate_diagnostic_data(data, "It")
         except ValueError as err:

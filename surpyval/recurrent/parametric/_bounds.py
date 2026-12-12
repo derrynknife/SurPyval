@@ -23,18 +23,22 @@ case bootstrap is refused (DECISIONS, D2).
 
 Parametric bootstrap (``method='parametric_bootstrap'``; Efron and
 Tibshirani 1993, section 6.5; Davison and Hinkley 1997, section 2.2):
-each draw is data simulated from the fitted intensity over the data's own
-observation, system by system and window by window, and the model refitted
-to it as the data were; the interval is the percentile interval of the
-refits. It needs no independent units, so one system has it; it is
-conditional on the fitted model (its family, and the observation as
-recorded). A window closed at a time (a censoring row) is simulated as
-time-truncated: its count is Poisson with the window's cumulative
-intensity, its times the inverse cumulative intensity of uniform points.
-A window that ends at its last failure is failure-truncated: it is
-simulated to the same number of failures, its times the inverse
-cumulative intensity of the arrivals of a unit-rate Poisson process
-(Rigdon and Basu 2000, section 2.3). Exact event times only.
+each draw is data simulated from the fitted intensity over the data's
+own observation, system by system and window by window, and the model
+refitted to it as the data were; the interval is the percentile interval
+of the refits. It needs no independent units, so one system has it; it
+is conditional on the fitted model (its family, and the observation as
+recorded), and on each draw completing and being fitted: a simulated
+data set the fitter refuses (no failures, say) and a failure-truncated
+window whose last failure never comes under the fitted model (a finite
+number of faults) are left out and counted in the one warning. A window
+closed at a time (a censoring row) is simulated as time-truncated: its
+count is Poisson with the window's cumulative intensity, its times the
+inverse cumulative intensity of uniform points. A window that ends at
+its last failure is failure-truncated: it is simulated to the same
+number of failures, its times the inverse cumulative intensity of the
+arrivals of a unit-rate Poisson process (Rigdon and Basu 2000, section
+2.3). Exact event times only.
 """
 
 from __future__ import annotations
@@ -329,6 +333,14 @@ def simulation(
                 at = start + np.cumsum(rng.exponential(size=events.size))
             times = np.sort(np.asarray(dist.inv_cif(at, *params), float))
             times = np.atleast_1d(times)
+            if not np.all(np.isfinite(times)):
+                # (a finite number of faults: the n-th failure may never
+                # come under the fitted model)
+                raise ValueError(
+                    "under the fitted model this failure-truncated window's "
+                    f"{events.size}-th failure never comes (its expected "
+                    "failures run out first)"
+                )
             x.extend(times.tolist())
             c.extend([0] * times.size)
             if timed:
@@ -384,13 +396,20 @@ def interval(
     bca: bool,
 ) -> npt.NDArray:
     """The percentile (or BCa) bootstrap bound(s) on ``g`` of the fit
-    ``model``, from the refits of ``rs``. A value a refit does not
+    ``model``, from the refits of ``rs`` (a :class:`Simulation`, the
+    parametric bootstrap, has the percentile interval only: BCa's
+    acceleration is the case jackknife's). A value a refit does not
     determine (``nan`` in its ``g``: a coefficient absent from its
     resample) is read from the refits that do, value by value, and the
     count said in one warning; past half of them, its bound is refused
     (the engine's rule, :func:`surpyval._bootstrap.past_half`). BCa's
     acceleration is read value by value from the leave-one-out refits
     that determine it."""
+    if bca and isinstance(rs, Simulation):
+        raise ValueError(
+            "The BCa interval reads the case bootstrap's jackknife, and the "
+            "parametric bootstrap has none: use its percentile interval."
+        )
     estimate = np.asarray(g(model), dtype=float).reshape(-1)
     fits = bootstrap_draws(rs, g, n_boot, random_state)
     fits.warn()
@@ -414,6 +433,7 @@ def interval(
             # (a leave-one-out refit left out, as a refit that fails is)
             return np.full(estimate.shape, np.nan)
 
+    assert isinstance(rs, Resampling)  # (a Simulation is refused above)
     jack, weights = jackknife_draws(rs, or_nan)
     jack = jack.reshape(len(jack), -1)
     _warn_undetermined(missing, np.isnan(jack))

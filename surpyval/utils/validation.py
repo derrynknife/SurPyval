@@ -153,8 +153,7 @@ _BOUND_METHOD_NAMES = {
 #: recurrent models of several systems).
 _PARAMETRIC_NOT_BUILT = (
     "the parametric bootstrap (data simulated from the fit and refitted) "
-    "is offered by the recurrent-event models, whose data can be one "
-    "series with no independent units to resample, and is not built here"
+    "is not built for this bound"
 )
 # Why a bound is not there, where a method gives no reason of its own.
 _NOT_BUILT = {

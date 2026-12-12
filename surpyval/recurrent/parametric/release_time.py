@@ -140,6 +140,12 @@ class _Plan:
         return lower, float(brentq(over, best, hi, xtol=1e-300, rtol=1e-12))
 
 
+def _label(model: Any) -> str:
+    """The name a bound's message gives the model: its process (as
+    ``ParametricRecurrenceModel._bound_label``)."""
+    return type(model.dist).__name__.strip("_")
+
+
 class ReleaseTimeMixin:
     """The best time to release, for a fitted Poisson process."""
 
@@ -151,6 +157,7 @@ class ReleaseTimeMixin:
     _check_inference: Callable
     _check_has_data: Callable
     _check_fitted: Callable
+    _parametric_bootstrap_refusal: Callable
     _positive: Callable
     _total: Callable
 
@@ -407,7 +414,7 @@ class ReleaseTimeMixin:
 
             ``"bootstrap"``: the case bootstrap, the systems resampled
             (Cook and Lawless 2007, section 3.6), for a fit of several
-            systems; one system has none, and refuses it. Until v0.33
+            systems; one system has none, and refuses it. Before v0.33
             ``"bootstrap"`` was the simulation here, so a fleet's
             ``"bootstrap"`` bounds change; until v0.34 each such call says
             so with a ``FutureWarning``. On one system,
@@ -474,23 +481,33 @@ class ReleaseTimeMixin:
         ``"bootstrap"``, which named the parametric bootstrap here until
         v0.33, is read as ``"parametric_bootstrap"`` with a
         ``FutureWarning`` until v0.34 (the maintainer, 12 Dec 2026)."""
-        from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
+        from surpyval.utils.deprecation import REMOVED_IN_NEXT
 
         from ._bounds import ONE_SYSTEM, ONE_SYSTEM_FIX, one_system
 
         data = event_data(self)
         one = data is not None and one_system(self)
         if one and isinstance(method, str) and method.lower() == "bootstrap":
-            method = renamed_value(
-                f"{self._bound_label}.release_time_cb",
-                "method",
-                "bootstrap",
-                {"bootstrap": "parametric_bootstrap"},
-                removed_in=REMOVED_IN_NEXT,
-                same="the same seeded draws and bound",
+            import warnings
+
+            from surpyval.utils.warnings import caller_stacklevel
+
+            # (one release, the same as the renames' shims: removed in
+            # REMOVED_IN_NEXT, when the case bootstrap's refusal of one
+            # system names the parametric bootstrap)
+            warnings.warn(
+                f"{_label(self)}.release_time_cb: method='bootstrap' "
+                "is deprecated here and will be removed in "
+                f"v{REMOVED_IN_NEXT}; use method='parametric_bootstrap', "
+                "the simulation from the fitted model that 'bootstrap' ran "
+                "on one system ('bootstrap' is the case bootstrap, which one "
+                "system has not).",
+                FutureWarning,
+                stacklevel=caller_stacklevel(),
             )
+            method = "parametric_bootstrap"
         simulated = self._parametric_bootstrap_refusal()
-        offered = ("wald",)
+        offered: tuple[str, ...] = ("wald",)
         offered += () if one else ("bootstrap",)
         offered += ("parametric_bootstrap",) if simulated is None else ()
         refusals: dict[str, Any] = {}
@@ -501,7 +518,7 @@ class ReleaseTimeMixin:
         method = check_bound_method(
             self, "release_time_cb", method, offered, **refusals
         )
-        if method == "bootstrap":
+        if method == "bootstrap" and data is not None:
             # (one release: the meaning changed here, from the simulation
             # to the case bootstrap; removed in REMOVED_IN_NEXT)
             import warnings
@@ -509,7 +526,7 @@ class ReleaseTimeMixin:
             from surpyval.utils.warnings import caller_stacklevel
 
             warnings.warn(
-                f"{self._bound_label}.release_time_cb: method='bootstrap' "
+                f"{_label(self)}.release_time_cb: method='bootstrap' "
                 "now resamples systems (the case bootstrap); the earlier "
                 "simulation from the fitted model is "
                 "method='parametric_bootstrap'. This notice is removed in "

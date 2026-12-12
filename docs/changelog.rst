@@ -713,9 +713,13 @@ v0.33 (unreleased)
 
 - **``release_time_cb``'s simulation follows the bootstrap engine's
   rules.** Its percentile is the engine's ``(n + 1) p``-th refit (it was
-  ``numpy.quantile``'s lower and higher); a refit that fails is left out
-  and counted in the engine's warning (it counted as an infinite release
-  time; one with no best release time still does); and a bound that more
+  ``numpy.quantile``'s lower and higher); a window that ends at its last
+  failure is simulated to the same number of failures (it was simulated
+  as closed at that time); a refit that fails, or a simulated window
+  whose last failure never comes under the fitted model (a finite number
+  of faults), is left out and counted in the engine's warning (a failed
+  refit counted as an infinite release time; one with no best release
+  time still does); and a bound that more
   than half the kept refits leave undefined is ``nan`` with a warning
   (the past-half rule). The documented example, a ``GoelOkumoto`` fit,
   50 refits, seed 1, gives ``[53.5, 81.2]`` (it gave ``[54.9, 79.9]``)
@@ -747,8 +751,9 @@ v0.33 (unreleased)
   - ``release_time_cb``: ``'parametric_bootstrap'`` simulates from the
     fit. **With several systems, ``method='bootstrap'`` now gives
     different values**: it is the case bootstrap over the systems (it
-    was the simulation); to keep the old bound, pass
-    ``method='parametric_bootstrap'``. Until v0.34 each such call says so
+    was the simulation); for the simulation, pass
+    ``method='parametric_bootstrap'``, which now runs on the bootstrap
+    engine (its values move a little too: see below). Until v0.34 each such call says so
     with a ``FutureWarning``. On one system ``'bootstrap'`` is
     deprecated as above, giving the simulation.
 - ``ParametricCompetingRisks.cif`` calls a plain continuous cause's

@@ -480,6 +480,7 @@ class AMPMProjection:
         :meth:`intensity_cb`'s (the same replicates for the same seed), so
         a lower bound here is an upper bound on the intensity. See
         :meth:`intensity_cb` for the arguments."""
+        method = _renamed_method(f"{type(self).__name__}.mtbf_cb", method)
         return _reciprocal_bounds(
             lambda b: self.intensity_cb(
                 t,
@@ -504,6 +505,9 @@ class AMPMProjection:
         random_state: Any = None,
     ) -> Any:
         """Bounds on :attr:`projected_intensity`, ``intensity_cb(T)``."""
+        method = _renamed_method(
+            f"{type(self).__name__}.projected_intensity_cb", method
+        )
         return self.intensity_cb(
             None,
             alpha_ci,
@@ -525,6 +529,9 @@ class AMPMProjection:
         random_state: Any = None,
     ) -> Any:
         """Bounds on :attr:`projected_mtbf`, ``mtbf_cb(T)``."""
+        method = _renamed_method(
+            f"{type(self).__name__}.projected_mtbf_cb", method
+        )
         return self.mtbf_cb(
             None,
             alpha_ci,
@@ -1094,6 +1101,9 @@ class SteinProjection:
         """Bounds on :attr:`projected_mtbf`: the reciprocals of
         :meth:`projected_intensity_cb`'s (the same replicates for the same
         seed)."""
+        method = _renamed_method(
+            f"{type(self).__name__}.projected_mtbf_cb", method
+        )
         return _reciprocal_bounds(
             lambda b: self.projected_intensity_cb(
                 alpha_ci,
@@ -1889,6 +1899,22 @@ _NO_OTHER_BOUND = (
 _TARGETS = ("realised", "expected")
 
 
+def _renamed_method(where: str, method: Any) -> Any:
+    """``method``, with ``"bootstrap"``, the old name of these bounds'
+    parametric bootstrap, read as ``"parametric_bootstrap"`` with a
+    ``FutureWarning`` naming ``where`` (until v0.34)."""
+    from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
+
+    return renamed_value(
+        where,
+        "method",
+        method,
+        {"bootstrap": "parametric_bootstrap"},
+        removed_in=REMOVED_IN_NEXT,
+        same="the same seeded draws and bound",
+    )
+
+
 def _boot_tail(
     alpha_ci: float,
     bound: str,
@@ -1903,18 +1929,9 @@ def _boot_tail(
     ``FutureWarning`` until v0.34 (``"bootstrap"`` is the case bootstrap
     everywhere; the maintainer, 12 Dec 2026). ``owner`` names the bound
     in the warning (``Class.method``)."""
-    from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
-
     check_alpha_ci(alpha_ci)
     check_option("bound", bound, BOUNDS)
-    method = renamed_value(
-        owner or "maturity projection",
-        "method",
-        method,
-        {"bootstrap": "parametric_bootstrap"},
-        removed_in=REMOVED_IN_NEXT,
-        same="the same seeded draws and bound",
-    )
+    method = _renamed_method(owner or "maturity projection", method)
     check_option("method", method, ("parametric_bootstrap",), _NO_OTHER_BOUND)
     check_option(
         "target",

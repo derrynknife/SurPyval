@@ -170,3 +170,67 @@ def test_data_it_cannot_simulate_refuse_it_saying_why():
     assert "has no parametric bootstrap bound" in message
     assert "exact event times" in message
     assert "Use method='wald' or method='lr'" in message
+
+
+def test_entries_windows_and_systems_are_simulated_as_recorded():
+    # Two systems, one entering at 10, the other seen in three windows:
+    # each window time-truncated, so the HPP's simulated total count is
+    # Poisson with the fitted rate times the total exposure (here 70),
+    # given at least one failure, and the refit's rate is that count over
+    # the exposure.
+    x = [12, 25, 33, 5, 31, 55]
+    i = [1, 1, 1, 2, 2, 2]
+    windows = {1: [(10, 40)], 2: [(0, 10), (20, 40), (50, 60)]}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = HPP.fit(x, i=i, windows=windows)
+    (rate,) = np.asarray(model.params, dtype=float)
+    exposure = 30.0 + 40.0
+    assert rate == pytest.approx(6 / exposure, rel=1e-9)
+    fits = bootstrap_draws(
+        _bounds.simulation(model),
+        lambda m: np.asarray(m.params, dtype=float),
+        N_LAW,
+        SEED,
+    )
+    counts = fits.values[:, 0] * exposure
+    np.testing.assert_allclose(counts, np.round(counts), atol=1e-6)
+    k = np.arange(0, 40)
+    exact = stats.poisson.cdf(k, rate * exposure)
+    exact = (exact - exact[0]) / (1.0 - exact[0])
+    ecdf = np.searchsorted(np.sort(np.round(counts)), k, side="right")
+    ecdf = ecdf / counts.size
+    assert np.max(np.abs(ecdf - exact)) <= _dkw(counts.size)
+
+
+def test_a_last_failure_that_never_comes_is_left_out_and_counted():
+    # A finite number of faults, failure-truncated: under the fitted
+    # model the n-th failure may never come. Such a draw is left out and
+    # counted, with its cause, in the one warning; the bound comes from
+    # the rest.
+    from surpyval.recurrent import GoelOkumoto
+    from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+    truth = GoelOkumoto.from_params([20.0, 0.05])
+    d = truth.time_terminated_simulation_data(80.0, random_state=3)
+    times = np.asarray(d.x, dtype=float)[np.asarray(d.c) == 0]
+    model = GoelOkumoto.fit(times)
+    with pytest.warns(BootstrapRefitWarning) as caught:
+        lo, hi = model.param_cb(
+            "a", method="parametric_bootstrap", n_boot=60, random_state=1
+        )
+    said = " ".join(str(w.message) for w in caught)
+    assert "failure never comes" in said
+    assert lo <= model.params[0] <= hi
+
+
+def test_without_data_no_notice_comes_before_the_refusal():
+    # A model built from parameters has no data: release_time_cb's
+    # 'bootstrap' is refused for that, with no word of a change of meaning.
+    from surpyval.recurrent import GoelOkumoto
+
+    model = GoelOkumoto.from_params([100.0, 0.05])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        with pytest.raises(ValueError):
+            model.release_time_cb(50, 10, 500, method="bootstrap")
