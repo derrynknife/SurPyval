@@ -603,7 +603,7 @@ def flat_alpha():
     )
 
 
-def test_flat_profile_gives_open_ends(flat_alpha):
+def test_flat_profile_gives_open_ends(flat_alpha, monkeypatch):
     # Until 0.28 the search reported finite ends far out where the
     # likelihood could no longer be solved, which moved with the platform
     # and the interpreter (-1.6e31 and 9.3e6 at 95%; -4e12 or 1.6e31 at
@@ -613,6 +613,22 @@ def test_flat_profile_gives_open_ends(flat_alpha):
     # below it (a one-sided 95% bound: 2.71) the profile crosses it.
     import time
 
+    from surpyval._likelihood_ratio import engine
+
+    # The work, counted: profile solves on each side of alpha's estimate
+    solves = {-1: 0, 1: 0}
+    profile = engine.LikelihoodRatioSearches._profile_neg_ll
+    names = list(flat_alpha.parameter_names)
+    a, estimate = names.index("alpha"), flat_alpha.alpha
+
+    def counted(self, idx, value, path=None):
+        if idx == a:
+            solves[int(np.sign(value - estimate))] += 1
+        return profile(self, idx, value, path=path)
+
+    monkeypatch.setattr(
+        engine.LikelihoodRatioSearches, "_profile_neg_ll", counted
+    )
     start = time.perf_counter()
     # (Since #1629 the plateau is the walk's levelling off, which shows
     # the deviance stays below the critical value to the edge: the edge
@@ -625,9 +641,13 @@ def test_flat_profile_gives_open_ends(flat_alpha):
             "alpha", alpha_ci=0.01, bound=bound, method="lr"
         )
         assert got.tolist() == [want]
-    # The runtime is bounded: the probes find the profile below the
-    # critical value at a few Wald half-widths and the walks stop on its
-    # plateau (about 3 s on an M1; one to twenty minutes per call before)
+    # The work is bounded (#1690): each side's walk stops where a crossing
+    # could no longer be shown in double precision (alpha 1e8 times its
+    # estimate's scale, 39 solves), the deviance at the end of the
+    # coordinate is solved once (1 more), and the other levels reuse both;
+    # without the stop the walks took 80 solves a side and the side search
+    # 63 more a side at every level (389 s). The clock is a backstop.
+    assert solves == {-1: 40, 1: 40}
     assert time.perf_counter() - start < 60.0
     lower = flat_alpha.param_cb("alpha", bound="lower", method="lr")[0]
     upper = flat_alpha.param_cb("alpha", bound="upper", method="lr")[0]
