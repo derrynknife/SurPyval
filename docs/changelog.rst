@@ -723,6 +723,26 @@ v0.33 (unreleased)
   it; the case bootstrap's refusal now names it. It is conditional on the
   model, and needs exact event times and a fit by maximum likelihood
   (#1730).
+- **``'bootstrap'`` is the case bootstrap everywhere; the parametric one
+  is ``'parametric_bootstrap'``.** Where a bound's ``method='bootstrap'``
+  was a parametric bootstrap, it is renamed (#1730, the maintainer, 12 Dec
+  2026):
+
+  - the discrete growth models' ``reliability_cb`` and
+    ``next_reliability_cb`` (``CrowAMSAADiscrete`` and the rest): take
+    ``'parametric_bootstrap'``; ``'bootstrap'`` gives the same bound with
+    a ``FutureWarning`` until v0.34;
+  - the maturity projections' ``*_cb`` (``ampm_projection`` and the
+    Stein projections): ``'parametric_bootstrap'`` is the default;
+    ``'bootstrap'`` is deprecated the same way;
+  - ``release_time_cb``: ``'parametric_bootstrap'`` simulates from the
+    fit; with several systems ``'bootstrap'`` is now the case bootstrap
+    over them (**its bounds change** there: they were the simulation's);
+    on one system ``'bootstrap'`` is deprecated as above. Both now run on
+    the bootstrap engine: the percentile is its ``(n + 1) p``-th refit
+    (it was ``numpy.quantile``'s lower and higher), and a refit that fails
+    is left out and counted (it counted as an infinite release time);
+    one with no best release time still counts as ``inf``.
 - ``ParametricCompetingRisks.cif`` calls a plain continuous cause's
   distribution formulas without the model's checks on every node of its
   quadrature, and the integral runs under one floating-point context: the
