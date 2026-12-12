@@ -1460,7 +1460,10 @@ v0.33 (unreleased)
   crossing on each side, as R's ``profile`` and ``confint`` report it; a
   profile with several minima can have values outside it that the test
   does not reject (``profile_bounds`` and the ``param_cb`` ``"lr"``
-  descriptions; #1739).
+  descriptions; #1739). "Choosing a Model" now says so too, and a test
+  pins the Kijima-II case: both ends of the interval against an
+  independent profile, and a point of the other piece that the test does
+  not reject (#1739, kept as a documented limit).
 - Principle 13 and ``Copula.fit``'s docstring say what a ``"verified"``
   maximum checks: the scaled gradient per observation below
   ``OPTIMUM_GTOL = 1e-4`` in the check's scale, so the log-likelihood is
