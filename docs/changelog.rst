@@ -1195,17 +1195,24 @@ v0.33 (unreleased)
 
 **Fixed.**
 
-- A likelihood-ratio band no longer depends on what was asked before it.
-  Each point's search started from where the previous point of the same
-  call found its bound, so the same bound could differ between a band,
-  the point alone, or after earlier calls: in its last digits (up to
-  1.7e-14 measured) where the search converges, and by more where it
-  does not and warns that the bound may fall short. A WeibullAH's
-  ``alpha_ci=1e-10`` two-sided ``qf(0.95)`` lower bound was 8.2886 after
-  the other bounds and is now 8.1482 in any order; both fall short of
-  the region's extreme, 7.6717, and the warning says so. Each search now
-  starts from its level's region alone, and the band is the same to the
-  bit in any order (#1771).
+- A likelihood-ratio band no longer depends on what was asked before it,
+  or on whether the other side was asked for. Each point's search started
+  from where the previous point of the same call found its bound, and a
+  side's search from the points the other side's search had evaluated.
+  The same bound could differ between a band, the point alone, or after
+  earlier calls: in its last digits (up to 1.7e-14 measured) where the
+  search converges, and by more where it does not and warns that the
+  bound may fall short. A WeibullAH's ``alpha_ci=1e-10`` two-sided
+  ``qf(0.95)`` lower bound was 8.2886 after the other bounds and is now
+  8.1482 in any order; both fall short of the region's extreme, 7.6717,
+  and the warning says so. A LogNormalAH's ``alpha_ci=1e-10`` upper bound
+  on ``hf(13.81)`` at ``Z = [0, 2]`` was 2.1602 two-sided, a point of the
+  region the lower side's search had found beyond the profile's first
+  crossing, and 1.2109 one-sided; it is 1.2109, the first crossing, both
+  ways (another piece of the region reaches 3.119: the bound is the piece
+  that holds the estimate). Each side of each point is now searched from
+  its level's region alone, so a bound is the same to the bit in any call
+  order, the other side asked for or not (#1771).
 - ExpoWeibull likelihood-ratio bands take the Frechet limit (``mu`` to
   infinity, ``alpha`` and ``beta`` to 0), whose members are in the region
   at 99% and beyond, as a candidate of their own, as the power-law limit
@@ -1213,8 +1220,9 @@ v0.33 (unreleased)
   at 99% the ``hf(13)`` lower bound moves 0.07077 to 0.070672 and the
   ``qf(0.95)`` upper 87.02 to 88.318; at ``alpha_ci=1e-10`` the
   ``qf(0.2)`` upper 19.689 to 19.724, ``qf(0.5)``'s 171.89 to 176.61,
-  ``qf(0.8)``'s 7350 to 8381 and ``qf(0.95)``'s 1.372e6 to 2.063e6, and
-  ``beta``'s lower bound 0.0052 to 0, the Frechet's edge (#1771).
+  ``qf(0.8)``'s 7350 to 8381 and ``qf(0.95)``'s 1.372e6 to 2.063e6, the
+  ``hf(13)`` lower 0.0099911 to 0.0099606, and the 99% two-sided upper
+  bound on ``sf(1000)`` 0 to 0.0028208 (#1771).
 - A likelihood-ratio crossing is confirmed before it is kept: the profile
   there is solved again from the points the walk carried. Where one gives
   a lower branch, the walk goes on from it; where the likelihood reports

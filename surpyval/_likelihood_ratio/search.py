@@ -951,9 +951,52 @@ class _PsiBoundSearch:
             if all(np.isfinite(k[0]) for k in traced):
                 self.traced = traced
 
+        # Each side is searched from the state the setup leaves, never from
+        # what the other side's search found, so that a side's bound is the
+        # same whether the other side was asked for or not. (The upper side
+        # took a point of the region the lower side's search had evaluated,
+        # beyond the upper side's own first crossing, as its bound: a
+        # LogNormalAH's 1e-10 upper bound on hf(13.81) was 2.1602 two-sided
+        # and 1.2109, the crossing, one-sided.)
+        setup = self._side_state()
         lower = self.solve_side(-1.0) if want_lower else np.nan
+        self._restore_side_state(setup)
         upper = self.solve_side(1.0) if want_upper else np.nan
         return lower, upper
+
+    def _side_state(self) -> dict[str, Any]:
+        """What one side's search changes: the points known and
+        evaluated, the answers checked, and the state of the last
+        search. (``unsettled_sides`` is not: it reports each side.)"""
+        return {
+            "known": list(self.known),
+            "reached": list(self.reached),
+            "walks": [list(walk) for walk in self.walks],
+            "ladder_ids": set(self.ladder_ids),
+            "psi_kept": dict(self.psi_kept),
+            "nll_seen": dict(self.nll_seen),
+            "unsettled": set(self.unsettled),
+            "checked": dict(self.checked),
+            "beyond": self.beyond,
+            "converged": self.converged,
+            "fd_step": self.fd_step,
+            "last_status": self.last_status,
+            "settled_at": self.settled_at,
+        }
+
+    def _restore_side_state(self, state: dict[str, Any]) -> None:
+        """``state`` (``_side_state``) as the search's, copied again."""
+        fresh = dict(state)
+        fresh["known"] = list(state["known"])
+        fresh["reached"] = list(state["reached"])
+        fresh["walks"] = [list(walk) for walk in state["walks"]]
+        fresh["ladder_ids"] = set(state["ladder_ids"])
+        fresh["psi_kept"] = dict(state["psi_kept"])
+        fresh["nll_seen"] = dict(state["nll_seen"])
+        fresh["unsettled"] = set(state["unsettled"])
+        fresh["checked"] = dict(state["checked"])
+        for name, value in fresh.items():
+            setattr(self, name, value)
 
     def _wald_scale(self) -> None:
         """The first step (the Wald standard error on the psi scale) and

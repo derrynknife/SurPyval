@@ -12,6 +12,7 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy.optimize import minimize
 from scipy.stats import chi2
 
 from surpyval.tests.conformance.registry import CASE_BY_NAME
@@ -99,32 +100,44 @@ def test_the_frechet_limit_is_declared_at_its_deviance(ew):
 
 
 def test_a_band_reaches_the_frechet_members(ew):
-    """At 99% (critical value 6.63, above the limit's 4.22) the upper
-    bound on the median is at least the most extreme median of the
-    Frechet's members in the region, found by a grid over its two
-    parameters (independent of the searches)."""
+    """At 99% two-sided (critical value 6.63, above the limit's 4.22) the
+    upper bound on sf(1000), far beyond the data, is the most extreme
+    sf(1000) of the Frechet's members in the region, found by SLSQP over
+    the Frechet's two parameters from a grid of starts (apart from the
+    searches): 0.002820791061. Without the Frechet as a limit fitted as a
+    model the band was 0 there."""
     searches = ew._lr_searches()
     limit = _frechet(ew).model
     ref = searches._lr_reference_nll()
-    crit = float(chi2.ppf(0.98, 1))
+    crit = float(chi2.ppf(0.99, 1))
     raw = limit._lr_searches()._lr_raw_neg_ll
     mu_hat, s_hat = limit.params
+
+    def outside(p):
+        return 2.0 * (raw(np.asarray(p, float)) - ref) - crit
+
     best = -np.inf
-    for mu in np.linspace(mu_hat - 1.5, mu_hat + 3.0, 181):
-        for s in np.linspace(0.3 * s_hat, 2.0 * s_hat, 171):
-            if 2.0 * (raw(np.array([mu, s])) - ref) <= crit:
-                best = max(best, float(_Frechet.qf(0.5, mu, s)))
-    assert np.isfinite(best)
+    for mu0 in np.linspace(mu_hat - 1.0, mu_hat + 3.0, 9):
+        for s0 in np.linspace(0.5 * s_hat, 2.0 * s_hat, 7):
+            if not outside([mu0, s0]) <= 0.0:
+                continue
+            res = minimize(
+                lambda p: -float(_Frechet.sf(1000.0, p[0], p[1])),
+                [mu0, s0],
+                method="SLSQP",
+                constraints=[{"type": "ineq", "fun": lambda p: -outside(p)}],
+                bounds=[(None, None), (1e-6, None)],
+                options={"ftol": 1e-15, "maxiter": 500},
+            )
+            if outside(res.x) <= 1e-9:
+                best = max(best, float(_Frechet.sf(1000.0, *res.x)))
+    assert best == pytest.approx(0.002820791061, rel=1e-8)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         upper = float(
-            np.ravel(
-                ew.quantile_cb(
-                    [0.5], method="lr", alpha_ci=0.01, bound="upper"
-                )
-            )[0]
+            np.ravel(ew.cb([1000.0], method="lr", alpha_ci=0.01, on="sf"))[1]
         )
-    assert upper >= best * (1.0 - 1e-4)
+    assert upper == pytest.approx(best, rel=1e-8)
 
 
 @pytest.mark.slow

@@ -5,7 +5,9 @@ its level, searched from that level's own points (the parameters' walks,
 the traced boundary, the estimate), never from another query's answer.
 So the same band is the same to the bit computed first on a fresh fit,
 point by point on fresh fits, in reverse order, after one side alone, or
-after other ``cb`` and ``param_cb`` calls on the same fit.
+after other ``cb`` and ``param_cb`` calls on the same fit; and each side
+of a two-sided band is the one-sided band at half its level, the other
+side asked for or not.
 """
 
 import warnings
@@ -36,12 +38,12 @@ def _fit(case):
         return case.fit(case.data())
 
 
-def _band(model, x, Z, alpha, bound="two-sided"):
+def _band(model, x, Z, alpha, bound="two-sided", on="sf"):
     args = (x,) if Z is None else (x, Z)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return np.asarray(
-            model.cb(*args, method="lr", alpha_ci=alpha, on="sf", bound=bound),
+            model.cb(*args, method="lr", alpha_ci=alpha, on=on, bound=bound),
             float,
         )
 
@@ -75,9 +77,10 @@ def test_a_band_is_the_same_whatever_was_asked_before(name, alpha):
     # after one side alone at the two-sided band's level (alpha / 2), so
     # that the band's search has that side cached and searches the other
     # side by itself
-    for side in ("lower", "upper"):
+    for k, side in enumerate(("lower", "upper")):
         model = _fit(case)
-        _band(model, x, Z, alpha / 2, bound=side)
+        alone = _band(model, x, Z, alpha / 2, bound=side)
+        np.testing.assert_array_equal(alone, first[:, k])
         np.testing.assert_array_equal(_band(model, x, Z, alpha), first)
 
     # after other calls on the same fit: every parameter's interval at
@@ -96,3 +99,33 @@ def test_a_band_is_the_same_whatever_was_asked_before(name, alpha):
     _band(model, x[1:] * 1.01, rows(slice(1, None)), alpha)
     _band(model, x, Z, 0.2)
     np.testing.assert_array_equal(_band(model, x, Z, alpha), first)
+
+
+#: A LogNormalAH's 1e-10 upper bound on hf (and df) at x = 13.8103 (the
+#: 0.9 quantile of the data), Z = [0, 2]. Searched with the lower side, it
+#: was 2.1602 (a point of the region the lower side's search evaluated);
+#: searched alone, 1.2109. The profile of hf continued from the estimate
+#: (each step from the last; closed-form lognormal hazard, ``c1`` solved
+#: for, Nelder-Mead over the rest) first crosses the critical value at
+#: 1.2108671225; 2.1602 is on another branch of the region, with ``sigma``
+#: near 0.05, reached only beyond that crossing (D less crit -18.2 there),
+#: which runs to the unbounded ridge of #1790. The bound is the first
+#: crossing.
+AH_X = 13.8103
+AH_Z = [[0.0, 2.0]]
+AH_HF_UPPER = 1.2108671225
+
+
+@pytest.mark.parametrize("on", ["hf", "df"])
+def test_a_side_is_the_same_whether_the_other_was_searched(on):
+    case = CASE_BY_NAME["LogNormalAH"]
+    x, Z = np.array([AH_X]), np.array(AH_Z)
+    two = _band(_fit(case), x, Z, 1e-10, on=on)
+    for k, side in enumerate(("lower", "upper")):
+        alone = _band(_fit(case), x, Z, 5e-11, bound=side, on=on)
+        np.testing.assert_array_equal(alone, two[:, k])
+        model = _fit(case)
+        _band(model, x, Z, 5e-11, bound=side, on=on)
+        np.testing.assert_array_equal(_band(model, x, Z, 1e-10, on=on), two)
+    if on == "hf":
+        assert two[0, 1] == pytest.approx(AH_HF_UPPER, rel=1e-8)
