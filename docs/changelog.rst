@@ -1201,9 +1201,23 @@ v0.33 (unreleased)
   that it could not be computed there in double precision, the side is
   open, with a warning saying so and what to use instead. A JointFrailty's
   99.99999999% upper bound on ``terminal_shape`` read 49.51, a crossing
-  on a higher branch, where the profile is level at 5.1 and the frailty
-  integral wanted 65,540 nodes for its 4,000; it is open again, as on
-  v0.32, with the warning (#1690).
+  on a branch of its frailty integral's error (#1798), where the profile
+  is level at 5.1; it is open again, as on v0.32. Its 99.99999999% lower
+  bound on ``terminal_scale`` is 1.2224 (it read 1.2637 on that error),
+  the profile's crossing (#1690).
+- A likelihood-ratio walk past where the profile levels off (where the
+  walk stopped before #1687) solves each point from the points it walked
+  alone, not also from the estimate, whose search there was nearly all of
+  a level profile's time and never lower; its last point, at the data's
+  limit or the end of the parameter's space, is solved from the estimate
+  too, and the check of a crossing past it takes the estimate's start.
+  A JointFrailty's bound on ``alpha``, its profile level at 2.96 out to
+  2e8, takes about 25 s where it took 420. A profile point where the
+  likelihood reports that it could not be computed in double precision
+  (a JointFrailty's frailty integral not resolved) decides nothing: it
+  is neither a crossing, nor the edge (a profile read above the fitted
+  maximum), nor a point below the critical value to walk on from; the
+  side is open, or the bound not found, with a warning (#1690).
 - A likelihood-ratio bound the profile walk finds far out, a parameter at
   it more than 1e8 times from its estimate, is checked at 50 digits
   (mpmath), and kept only where the deviance there is the critical value.
@@ -1693,7 +1707,10 @@ v0.33 (unreleased)
   crossing: the check of a crossing re-solves the profile only from the
   points the walk solved. Where a bound looks too near, check it with the
   profile (plot the profile deviance over the parameter) or with a wider
-  or different start, or use ``method='bootstrap'``.
+  or different start, or use ``method='bootstrap'``. Past where the walk
+  reads the profile as level (#1690) a lower branch that only a search
+  from the estimate reaches at the points walked, and none at the
+  crossing, is missed the same way.
 - Four likelihood-ratio band ends of an ExpoWeibull fit lie far down the
   valley to its Frechet limit, where double precision may have lost the
   profile, and are not checked at 50 digits: the 99% lower bound on

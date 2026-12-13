@@ -264,6 +264,9 @@ class _LRPath:
         # own points alone (``level_from``)
         self.level_at: float | None = None
         self.level_side = 0.0
+        # The last solve's lowest minimum where the likelihood's guard
+        # binds, where lower than the minimum it took (else None)
+        self.guarded_low: float | None = None
 
     def mark_level(self, w: float | None, direction: float) -> None:
         """Where a walk read the profile as level, on its side; ``None``

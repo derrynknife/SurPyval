@@ -485,6 +485,18 @@ class LikelihoodRatioSearches:
             self._lr_raw_neg_ll(theta)
         return self.__dict__.get("_lr_guard_met", 0) > met
 
+    @staticmethod
+    def _lr_guarded_lower(
+        path: _LRPath, nll: float, nll_hat: float, crit: float
+    ) -> bool:
+        """Whether the last profile solve on ``path`` found a minimum
+        where the likelihood's guard binds lower than the one it took
+        (``nll``), and below ``crit``: the point is then not settled."""
+        low = getattr(path, "guarded_low", None)
+        return bool(
+            low is not None and low < nll and 2.0 * (low - nll_hat) < crit
+        )
+
     def _lr_count_guard(self) -> None:
         """Count a call of the likelihood where its own guard bound
         (``_lr_guard_met``)."""
@@ -871,6 +883,13 @@ class LikelihoodRatioSearches:
                         best, best_u = float(res.fun), scale * res.x
             if best_u is None and guarded_u is not None:
                 best, best_u = guarded_best, guarded_u
+            if path is not None:
+                # (a guarded minimum lower than the one taken: the walk
+                # reads the point as unsolved where it is below crit,
+                # ``_lr_guarded_lower``)
+                path.guarded_low = (
+                    guarded_best if guarded_best < best else None
+                )
             if best_u is None and only is None:
                 # Every gradient search failed: derivative free from the
                 # fit, as a last resort (not for the starts ``only``: a
@@ -1309,18 +1328,26 @@ class LikelihoodRatioSearches:
             # where the walk reads the profile as level depends on crit,
             # and a point solved without it at one level is not the same
             # point at another)
-            at = (side, float(w), tuple(path.w), path.beyond_level(w))
+            at = (
+                side,
+                float(w),
+                tuple(path.w),
+                path.level_at,
+                path.beyond_level(w),
+            )
             if at in solved:
-                nll, kept = solved[at]
+                nll, kept, low = solved[at]
                 if kept is not None:
                     path.add(*kept)
             else:
                 n_path = len(path.w)
+                path.guarded_low = None
                 nll = self._profile_neg_ll(idx, coord.from_u(w), path=path)
                 kept = None
                 if len(path.w) > n_path:
                     kept = (path.w[-1], path.u[-1], path.f[-1])
-                solved[at] = (nll, kept)
+                low = path.guarded_low
+                solved[at] = (nll, kept, low)
             if self._lr_minimum_guarded(
                 idx, coord.from_u(w), None if kept is None else kept[1]
             ):
@@ -1330,6 +1357,12 @@ class LikelihoodRatioSearches:
                 # crit to go on from. Unsolved, as a deviance that is not
                 # finite (a JointFrailty's integral not resolved off its
                 # valley read the deviance -13553).
+                return np.nan
+            if low is not None and 2.0 * (low - nll_hat) < crit:
+                # A guarded minimum below the one taken, and below crit:
+                # the point is not settled (#1690's review: an unguarded
+                # higher minimum read as the profile gave a crossing where
+                # the profile may be below crit)
                 return np.nan
             d = 2.0 * (nll - nll_hat)
             if d < crit and direction * (w - reached[0]) >= 0:
@@ -1386,11 +1419,16 @@ class LikelihoodRatioSearches:
 
             def continued(w: float) -> float:
                 n_far = len(far.w)
+                far.guarded_low = None
                 nll = self._profile_neg_ll(idx, coord.from_u(w), path=far)
-                # (a guarded minimum decides nothing, as in the walk)
-                if len(far.w) > n_far and self._lr_minimum_guarded(
-                    idx, coord.from_u(w), far.u[-1]
+                # (a guarded minimum decides nothing, as in the walk; with
+                # nothing else free, no path keeps the point: checked there)
+                grown = len(far.w) > n_far
+                if self._lr_minimum_guarded(
+                    idx, coord.from_u(w), far.u[-1] if grown else None
                 ):
+                    return np.nan
+                if self._lr_guarded_lower(far, nll, nll_hat, crit):
                     return np.nan
                 return 2.0 * (nll - nll_hat)
 
@@ -1572,7 +1610,7 @@ class LikelihoodRatioSearches:
             and far is not None
             and far(float(w))
             and not self._lr_end_below(
-                idx, direction, w_end, beyond, crit, key
+                idx, direction, w_end, beyond, crit, key, path.level_at
             )
         ):
             # The walk stopped where a crossing could no longer be shown
@@ -1695,23 +1733,30 @@ class LikelihoodRatioSearches:
         beyond: Callable[[], Callable[[float], float]],
         crit: float,
         key: tuple,
+        mark: float | None = None,
     ) -> bool:
         """Whether the profile deviance at the end of parameter ``idx``'s
         coordinate on side ``direction`` (``w_end``), or the family's
         limit there (``_lr_edge_limit``), is solved below ``crit``: the
         side is then the edge, as ``_lr_beyond_steps`` reads it. Solved
-        once a side, whatever the level (it does not depend on it)."""
+        once a side and ``mark``, where the walk read the profile as level
+        (``_LRPath.level_at``; the walk at another level may mark it
+        elsewhere, and the end is solved from the estimate or not by it)."""
         kept = self.__dict__.setdefault("_lr_end_deviance", {})
+        marked = self.__dict__.setdefault("_lr_end_deviance_at", {})
         # (the side, at these parameters and data, as ``_lr_key`` keys it;
         # solved on a copy of the walk's path, so that the end is not one of
         # the band's start points at the level asked first only)
         side = (idx, float(np.sign(direction)), *key[3:])
-        if side not in kept:
+        at = (*side, mark)
+        if at not in marked:
             known = self._lr_edge_limit(
                 idx, direction, self._lr_reference_nll()
             )
-            kept[side] = float(beyond()(w_end)) if known is None else known
-        return bool(np.isfinite(kept[side]) and kept[side] < crit)
+            marked[at] = float(beyond()(w_end)) if known is None else known
+        # (the latest, for the open side's warning)
+        kept[side] = marked[at]
+        return bool(np.isfinite(marked[at]) and marked[at] < crit)
 
     def _lr_param_name(self, j: int) -> str:
         """The name of parameter ``j`` of the searches' vector, for a
@@ -1842,6 +1887,10 @@ class LikelihoodRatioSearches:
         held = self._user_fixed_idx()
         free = [j for j in range(len(coords)) if j != idx and j not in held]
         if not path.w:
+            # (nothing else free, no path keeps a point: the root is the
+            # likelihood there, which says no more where its guard binds)
+            if not free and self._lr_minimum_guarded(idx, value, None):
+                return "guard", float("nan"), None
             return "kept", float("nan"), None
         # The starts are chosen for their spread over the other parameters
         # (in Wald standard errors): the root's own point first, then each
