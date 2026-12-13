@@ -133,7 +133,9 @@ _MAX_NODES = 4000
 
 #: The adaptive rule's tolerance: each panel's estimated error within
 #: this share of the unit's integral (its share of the range, at least
-#: 1e-3), so the integral's relative error is within it, or round-off
+#: 1e-3), so the integral's relative error is within it, or within the
+#: round-off of the log-integrand's terms where that is larger: about
+#: 1e-14 times their size at the mode (``1 + |h| + |D w| + |log g|``)
 _QUAD_TOL = 1e-13
 
 #: The most panels (of 15 nodes) the adaptive rule takes for a unit; one
@@ -507,9 +509,10 @@ def log_frailty_integral(
     Where that rule would need more than 4000 nodes (a terminal term
     ``e^(alpha w)`` steep over a wide range, a long gamma tail) it is an
     adaptive Gauss-Kronrod rule in its place, to a relative error of
-    1e-13 or round-off, said with a ``FrailtyIntegralWarning`` where not
-    met within 400 panels. The mode, the range and the panels only place
-    the nodes, so they are not
+    1e-13, or the round-off of the log-integrand's terms where larger
+    (about 1e-14 times their size at its mode), said with a
+    ``FrailtyIntegralWarning`` where not met within 400 panels. The
+    mode, the range and the panels only place the nodes, so they are not
     differentiated: autograd's derivatives are those of the rule with the
     nodes held, which is a valid quadrature wherever they are.
     ``theta <= 0`` is the model without frailty, ``u = 1``:
@@ -639,9 +642,12 @@ def log_frailty_integral(
     want = (left + right) * s / h_max
     if not np.all(np.isfinite(want)):
         return 0.0 * D + 0.0 * A + 0.0 * B + np.nan
-    if np.max(want, initial=1.0) > _MAX_NODES:
+    adaptive = bool(np.max(want, initial=1.0) > _MAX_NODES)
+    if adaptive:
         # More nodes than the uniform rule takes: the adaptive rule, its
-        # nodes only where its error estimate wants them (#1800)
+        # nodes only where its error estimate wants them (#1800). (Chosen
+        # for the whole array: one wide unit takes every unit of its call
+        # onto the adaptive rule, which resolves each to its tolerance.)
         with np.errstate(over="ignore", under="ignore", invalid="ignore"):
             scale = 1.0 + np.abs(top) + np.abs(Dr * m)
             scale = scale + np.abs(_log_density(m, tv, family))
@@ -657,8 +663,27 @@ def log_frailty_integral(
                     family,
                 )
 
+            # (where the terminal term rises from e^-40 to e^4)
+            with np.errstate(divide="ignore"):
+                log_b = np.log(Br)
+            none = np.full_like(m, np.nan)
+            ends = [
+                (level - log_b) / av if av != 0.0 else none
+                for level in (-40.0, 4.0)
+            ]
+            ends = [
+                np.where((Br > 0) & np.isfinite(c), c, np.nan) for c in ends
+            ]
+            cliff = (ends[0], ends[1])
             flat, log_w, unresolved = _adaptive_panels(
-                h_of, top, m - left * s, m + right * s, scale, 2.0 * s
+                h_of,
+                top,
+                m - left * s,
+                m + right * s,
+                scale,
+                2.0 * s,
+                m,
+                cliff,
             )
         unresolved &= ~blank
         if np.any(unresolved):
@@ -682,7 +707,7 @@ def log_frailty_integral(
         nodes = centre[:, None] + half[:, None] * grid
         step = half * (grid[1] - grid[0])
         nodes = nodes.reshape(shape + (n_nodes,))
-        log_step = np.log(step).reshape(shape + (1,))
+        log_step = np.log(step).reshape(shape)
     Dx = anp.expand_dims(D + 0.0 * Dv, -1)
     Ax = anp.expand_dims(A + 0.0 * Av, -1)
     Bx = anp.expand_dims(B + 0.0 * Bv, -1)
@@ -691,7 +716,10 @@ def log_frailty_integral(
         e_aw = anp.exp(anp.clip(alpha * nodes, -_EXP_CAP, _EXP_CAP))
         h = Dx * nodes - Ax * e_w - Bx * e_aw
         h = h + _log_density(nodes, theta, family)
-        value = logsumexp(h + log_step, axis=-1)
+        if adaptive:
+            value = logsumexp(h + log_step, axis=-1)
+        else:
+            value = log_step + logsumexp(h, axis=-1)
     if np.any(blank):
         value = value + np.where(blank.reshape(shape), np.nan, 0.0)
     return value
@@ -704,30 +732,53 @@ def _adaptive_panels(
     hi: npt.NDArray,
     noise_scale: npt.NDArray,
     width: npt.NDArray,
+    mode: npt.NDArray,
+    cliff: tuple[npt.NDArray, npt.NDArray],
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
     """Nodes and log-weights of a Gauss-Kronrod (7-15) rule on panels of
     ``[lo, hi]`` per unit, each split in two until its error is within
     ``_QUAD_TOL`` of the unit's integral (its share by width, at least
-    1e-3 of it) or round-off, for the units whose integrand the uniform
-    rule would need more than ``_MAX_NODES`` nodes for (#1800): a terminal
-    term ``e^(alpha w)`` steep over a range much wider than ``1 / alpha``,
-    or a long gamma tail. ``h_of(w, unit)`` is the log-integrand at nodes
-    ``w`` of units ``unit``; ``noise_scale`` the size of its terms, whose
-    round-off is noise no rule removes; ``width`` the first panels'
-    width (twice the peak's scale). Returns the nodes and log-weights
-    (padded per unit with weight 0) and where the error was not met
-    within ``_MAX_PANELS`` panels."""
+    1e-3 of it) or the round-off of the terms of ``h``, for the units
+    whose integrand the uniform rule would need more than ``_MAX_NODES``
+    nodes for (#1800): a terminal term ``e^(alpha w)`` steep over a range
+    much wider than ``1 / alpha``, or a long gamma tail.
+
+    ``h_of(w, unit)`` is the log-integrand at nodes ``w`` of units
+    ``unit``, ``top`` its value at the ``mode``; ``noise_scale`` the size
+    of its terms, whose round-off is noise no rule removes; ``width`` the
+    first panels' width (twice the peak's scale). ``cliff`` the two ends
+    of where the terminal term ``B e^(alpha w)`` rises from ``e^-40`` to
+    ``e^4`` (``nan`` where it has none): panel edges are placed there, so
+    that no panel has the cliff between its edge and its first node, all
+    of its nodes past it, an integral of 0 and an error of 0 (accepted,
+    and the sliver before the cliff lost, by up to 6e-3 at ``alpha`` of
+    -600 or 4000). A panel whose nodes all underflow is accepted only
+    where the integrand's largest value on it (concave: at the mode, or
+    the edge nearest it) is below ``e^-60`` of the top. Returns the nodes
+    and log-weights (padded per unit with weight 0) and where the error
+    was not met within ``_MAX_PANELS`` panels."""
     n = lo.size
     first = np.clip(np.ceil((hi - lo) / width), 2, 32)
-    first = np.where(np.isfinite(first), first, 2).astype(int)
-    unit = np.repeat(np.arange(n), first)
-    j = np.arange(unit.size) - np.repeat(np.cumsum(first) - first, first)
-    step = ((hi - lo) / first)[unit]
-    a = lo[unit] + j * step
-    b = a + step
-    count = first.copy()
+    first = np.where(np.isfinite(first), first, 2)
+    edges = [
+        lo[:, None]
+        + (hi - lo)[:, None]
+        * np.minimum(np.arange(33)[None, :] / first[:, None], 1.0)
+    ]
+    for end in cliff:
+        edges.append(np.where(np.isfinite(end), end, hi)[:, None])
+    edge = np.sort(
+        np.clip(np.concatenate(edges, axis=1), lo[:, None], hi[:, None]),
+        axis=1,
+    )
+    real = edge[:, 1:] > edge[:, :-1]
+    unit = np.nonzero(real)[0]
+    a, b = edge[:, :-1][real], edge[:, 1:][real]
+    count = np.bincount(unit, minlength=n)
     unresolved = np.zeros(n, dtype=bool)
     eps = np.finfo(float).eps
+    # (the integral of the panels accepted so far, per unit)
+    accepted = np.zeros(n)
     kept_u, kept_a, kept_b = [], [], []
     while unit.size:
         mid, half = 0.5 * (a + b), 0.5 * (b - a)
@@ -745,12 +796,25 @@ def _adaptive_panels(
                 asc > 0, asc * np.minimum(1.0, (200.0 * raw / asc) ** 1.5), raw
             )
         noise = 50.0 * eps * half * (np.abs(f) @ _GK_WK) * noise_scale[unit]
-        total = np.bincount(unit, K, minlength=n)
+        # (the unit's integral: its accepted panels and these)
+        total = accepted + np.bincount(unit, K, minlength=n)
         share = np.maximum((b - a) / (hi - lo)[unit], 1e-3)
         ok = ~(err > np.maximum(_QUAD_TOL * total[unit] * share, noise))
+        # A panel whose every node underflows says nothing of its integral
+        # (its error reads 0): accepted only where the integrand's largest
+        # value on it is negligible
+        empty = ~(K > 0)
+        if np.any(empty):
+            peak = np.clip(mode[unit[empty]], a[empty], b[empty])
+            with np.errstate(over="ignore", invalid="ignore"):
+                high = h_of(peak[:, None], unit[empty])[:, 0]
+            ok[empty] &= ~(high - top[unit[empty]] > -60.0)
+        # (the panel count is that before this pass's splits: a unit may
+        # end with up to twice ``_MAX_PANELS``)
         full = count[unit] >= _MAX_PANELS
         unresolved[unit[~ok & full]] = True
         keep = ok | full
+        accepted += np.bincount(unit[keep], K[keep], minlength=n)
         kept_u.append(unit[keep])
         kept_a.append(a[keep])
         kept_b.append(b[keep])

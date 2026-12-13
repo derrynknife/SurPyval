@@ -1217,7 +1217,8 @@ v0.33 (unreleased)
   ``e^(alpha w)`` steep over a range much wider than ``1 / alpha``, or a
   long gamma tail (a large ``theta``). There an adaptive Gauss-Kronrod
   rule takes nodes only where its error estimate wants them, to a
-  relative error of 1e-13 or round-off; before, the capped rule was off
+  relative error of 1e-13 (or the round-off of the log-integrand's
+  terms, about 1e-14 of their size, where larger); before, the capped rule was off
   by up to 4e-3 (a log-normal unit at ``alpha`` 1000 by 6e-5), silently.
   An integral not resolved within 400 panels is said with a
   ``FrailtyIntegralWarning``. Values the uniform rule resolves are

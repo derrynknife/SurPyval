@@ -428,6 +428,70 @@ def test_integral_the_uniform_rule_cannot_resolve(unit):
     assert got == pytest.approx(want, rel=1e-12, abs=1e-12)
 
 
+# Integrands with the terminal term's cliff between a panel's edge and its
+# first node: every node past it, an integral and an error of 0, the
+# panel accepted and the sliver before the cliff lost (#1801's review: by
+# up to 6e-3)
+_CLIFF_UNITS = [
+    (
+        0.0,
+        0.0,
+        3.5372244900555357e-08,
+        -606.9767310441232,
+        182.89335379170529,
+        "gamma",
+    ),
+    (
+        0.0,
+        0.062747182043006,
+        0.015168096304639118,
+        4285.7559634815179,
+        0.22064843301957388,
+        "gamma",
+    ),
+    (
+        1.0,
+        0.13164412113657809,
+        8.68122924217498e-06,
+        -622.07962745913881,
+        122.31834875447963,
+        "gamma",
+    ),
+    (0.0, 0.004202065260719074, 1e-08, 10000.0, 1000.0, "lognormal"),
+]
+
+
+@pytest.mark.parametrize("unit", _CLIFF_UNITS)
+def test_integral_of_a_panel_beside_the_cliff(unit):
+    *args, family = unit
+    got = log_frailty_integral(*args, family=family)
+    want = _mp_log_integral(*args, family)
+    assert got == pytest.approx(want, rel=1e-12, abs=1e-12)
+
+
+def test_integral_at_alpha_near_ten_thousand():
+    # The cliff 1e-4 wide in a range of tens: units at alpha of 9800 to
+    # 10200, either sign, against the integral at 50 digits
+    rng = np.random.default_rng(1801)
+    for k in range(16):
+        family = ("gamma", "lognormal")[k % 2]
+        D = float(rng.choice([0.0, 1.0, 2.0, 5.0]))
+        A = float(rng.choice([0.0, 10 ** rng.uniform(-4, 1)]))
+        B = float(10 ** rng.uniform(-10, 1))
+        alpha = float(rng.choice([1.0, -1.0]) * rng.uniform(9800, 10200))
+        theta = float(10 ** rng.uniform(-1.5, 3))
+        got = log_frailty_integral(D, A, B, alpha, theta, family)
+        want = _mp_log_integral(D, A, B, alpha, theta, family)
+        assert got == pytest.approx(want, rel=1e-12, abs=1e-12), (
+            D,
+            A,
+            B,
+            alpha,
+            theta,
+            family,
+        )
+
+
 def test_an_integral_not_resolved_is_said(monkeypatch):
     # #1800: where the adaptive rule meets its most panels the value is
     # computed, and said to be short of the tolerance, with what to do
