@@ -150,6 +150,30 @@ class _Gaps:
             ) - alpha * np.log1p(self.since / after)
         return float(value) if np.isfinite(value) else -np.inf
 
+    def mp_log_likelihood(self, alpha: Any, beta0: Any, beta1: Any) -> Any:
+        """``log_likelihood`` at 50 digits, for the check of a far
+        likelihood-ratio root (``_likelihood_ratio.precision``): ``alpha``
+        and ``psi`` run to infinity together along the valley to the
+        limit (#1690). Minus infinity where ``psi`` is not positive at
+        every gap."""
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        power = self.power
+        total = mpmath.mpf(0)
+        for i, t in enumerate(self.t, start=1):
+            psi = beta0 + beta1 * mpmath.mpf(i) ** power
+            if psi <= 0:
+                return mpmath.ninf
+            total += (
+                mpmath.log(alpha)
+                - alpha * mpmath.log1p(mpmath.mpf(t) / psi)
+                - mpmath.log(psi + mpmath.mpf(t))
+            )
+        after = beta0 + beta1 * mpmath.mpf(self.n + 1) ** power
+        if after <= 0:
+            return mpmath.ninf
+        return total - alpha * mpmath.log1p(mpmath.mpf(self.since) / after)
+
     def limit_log_likelihood(self, first: float, last: float) -> float:
         """The log-likelihood of exponential gaps with means linear from
         ``first`` to ``last``: the model as alpha grows without bound."""
@@ -191,6 +215,48 @@ class _Gaps:
         )
         ends = np.exp(res.x)
         return -float(res.fun), float(ends[0]), float(ends[1])
+
+    def limit_fit_held(self, idx: int) -> float:
+        """The limit's greatest log-likelihood with the coefficient ``idx``
+        of its mean gaps ``m(i) = m0 + m1 i**power`` (1 for ``m0``, 2 for
+        ``m1``) held to the sign opposite the one its fit gives
+        (``limit_fit``): the limit a side of ``beta0 = alpha m0`` or
+        ``beta1 = alpha m1`` runs to where it runs against that sign.
+        Its maximum is on the coefficient's 0 or inside the region the
+        sign leaves, and both are searched: on 0 the means are
+        proportional to known weights, constant (``m1``) or
+        ``i**power`` (``m0``), and their scale has a closed form, the
+        exposure over the failures (the exponential's)."""
+        _, first, last = self.limit_fit()
+        m0, m1 = self.betas(first, last)
+        held = m0 if idx == 1 else m1
+        index = np.arange(1.0, self.n + 2.0) ** self.power
+        w = np.ones(self.n + 1) if idx == 2 else index
+        scale = (np.sum(self.t / w[:-1]) + self.since / w[-1]) / self.n
+        best = self.limit_log_likelihood(scale * w[0], scale * w[-1])
+        top = float(index[-1])
+        sign = -1.0 if held > 0 else 1.0
+
+        def ends(u: np.ndarray) -> tuple[float, float]:
+            # (first, last) with the coefficient of the held sign: m1 <= 0
+            # is last <= first; m0 <= 0 is first <= last / top (and the
+            # reverse for a sign of +1)
+            a, b = float(np.exp(u[0])), float(np.exp(-np.exp(u[1])))
+            if idx == 2:
+                return (a, a * b) if sign < 0 else (a * b, a)
+            return (a * b / top, a) if sign < 0 else (a, a * b * top)
+
+        def objective(u: np.ndarray) -> float:
+            value = -self.limit_log_likelihood(*ends(u))
+            return value if np.isfinite(value) else 1e300
+
+        res = minimize(
+            objective,
+            [np.log(scale * w[-1]), 0.0],
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 4000},
+        )
+        return max(best, -float(res.fun))
 
     def search(self, alpha: float | None = None) -> tuple:
         """The maximum of the likelihood (over the two ends of psi only,

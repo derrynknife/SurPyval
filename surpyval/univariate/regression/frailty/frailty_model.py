@@ -1057,6 +1057,30 @@ class FrailtyModel(_SharedFrailty):
             self._covariance,
             point,
         )
+        if self.family == "inverse_gaussian":
+            # Its limit as theta grows (``StableHalfLimit``)
+            from .._likelihood_ratio import StableHalfLimit
+
+            stable = FrailtyFitter.create(self.dist, "positive_stable")
+
+            def stable_neg_ll(theta: np.ndarray) -> float:
+                return stable._neg_ll_natural(
+                    theta[kept],
+                    data["x"],
+                    data["c"],
+                    data["w"],
+                    data["Z"],
+                    data["inv"],
+                    n_beta,
+                )
+
+            search.dist = StableHalfLimit(
+                stable_neg_ll,
+                list(self.parameter_names),
+                bounds,
+                set(aliased.tolist()),
+                params.size - 1,
+            )
         self._lr_search = search
         return search
 
