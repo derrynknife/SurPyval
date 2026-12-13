@@ -1213,7 +1213,7 @@ v0.33 (unreleased)
   slower. On one machine a single call took 24 to 39 ms (15 to 33 ms
   before), 60 times 2.3 to 3.2 s (0.04 s) and 2000 times 80 s for two
   Weibulls and 270 to 280 s for a LogNormal with a Gamma (0.1 s and
-  0.5 s); a faster vector call that keeps these values is a follow-up
+  0.5 s); a faster vector call that keeps these values is #1802
   (#1766).
 
 - A joint frailty model's frailty integral finds its integrand's mode
