@@ -452,14 +452,13 @@ class ParametricCompetingRisksRegression(
             \\right) dp,
 
         by adaptive quadrature to a relative accuracy of about
-        :math:`10^{-11}`, every (time, row) pair at once, its lowest
-        subinterval on :math:`\\log p` so that mass decades of :math:`p`
-        below :math:`F_k` (where the other causes have ended) is not
-        missed. The integrand is bounded by 1 and monotone, so the result
-        is as accurate for a cause whose density is infinite at 0 (a
-        Weibull shape below 1) or heavy-tailed as for any other. A kink,
-        a jump or a steep fall just below :math:`F_k` can be missed
-        between the rule's nodes (#1781).
+        :math:`10^{-11}`, every (time, row) pair at once, the subintervals
+        at the ends of the range on the log of the distance from the end,
+        so that mass decades of :math:`p` from an end (where the other
+        causes have ended) or a steep fall just inside one is not missed.
+        The integrand is bounded by 1 and monotone, so the result is as
+        accurate for a cause whose density is infinite at 0 (a Weibull
+        shape below 1) or heavy-tailed as for any other.
 
         Parameters
         ----------
@@ -499,31 +498,27 @@ class ParametricCompetingRisksRegression(
         t, rows = self._pairs(x, Z)
         own = self.models[event]
         others = [self.models[k] for k in self.causes if k != event]
+        # F_k for each (time, row) pair on its own, as a call with that
+        # pair alone gives it (a row's value can differ in its last bit
+        # when computed with others)
         with np.errstate(all="ignore"), ignoring_warnings():
-            top = np.asarray(own.ff(t, rows), dtype=float).ravel()
+            top = np.array(
+                [
+                    float(np.asarray(own.ff(t[i : i + 1], rows[i : i + 1]))[0])
+                    for i in range(len(t))
+                ]
+            )
         missing = np.isnan(t) | np.isnan(rows).any(axis=1) | np.isnan(top)
         top = np.clip(np.where(missing, 0.0, top), 0.0, 1.0)
         out = np.where(missing, np.nan, 0.0)
         todo = (top > 0) & ~missing
         if todo.any():
-            upper, at = top[todo], rows[todo]
-
-            def quantile(p: npt.NDArray) -> npt.NDArray:
-                with ignoring_warnings():
-                    return own.qf(p, at)
-
-            def survival(m: Any) -> Any:
-                def sf(t: npt.NDArray) -> npt.NDArray:
-                    with ignoring_warnings():
-                        return m.sf(t, at)
-
-                return sf
-
-            # (no regression family has a cure fraction: every cause's
-            # survival falls to 0)
-            out[todo] = incidence_on_probability_scale(
-                upper, quantile, [survival(m) for m in others]
-            )
+            # Each (time, row) pair on its own, as a call with that pair
+            # alone: a vector call gives each the same value, bit for bit.
+            out[todo] = [
+                _incidence_at(own, others, u, row)
+                for u, row in zip(top[todo], rows[todo])
+            ]
         return out
 
     def probability_of_cause(self, Z: Any, event: Any) -> Any:
@@ -1673,3 +1668,31 @@ class ParametricCompetingRisksRegression(
             method=method,
             importance=importance,
         )
+
+
+def _incidence_at(
+    own: Any, others: list[Any], upper: float, row: Any
+) -> float:
+    """A cause's incidence at one (time, row) pair, from its own F_k(t)."""
+    at = np.asarray(row, dtype=float).reshape(1, -1)
+
+    def quantile(p: npt.NDArray) -> npt.NDArray:
+        with ignoring_warnings():
+            return own.qf(p, at)
+
+    def survival(m: Any) -> Any:
+        def sf(t: npt.NDArray) -> npt.NDArray:
+            with ignoring_warnings():
+                return m.sf(t, at)
+
+        return sf
+
+    # (no regression family has a cure fraction, an offset or an f0: no
+    # known kink is passed; a kink where another cause's support starts
+    # within the cause's, as a positive-support cause against one on the
+    # whole line, is left to the rule)
+    return float(
+        incidence_on_probability_scale(
+            np.array([upper]), quantile, [survival(m) for m in others]
+        )[0]
+    )

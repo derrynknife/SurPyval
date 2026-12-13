@@ -13,6 +13,7 @@ to the support's busy end, then at decades), recorded here. The LogNormal
 and Gamma causes were also checked with Gauss-Legendre at breakpoints
 every 0.025: the two agree to within 2e-12."""
 
+import time
 import warnings
 
 import numpy as np
@@ -396,3 +397,142 @@ def test_a_discrete_cause_in_a_vector_call():
     got = model.cif(np.array([2.0, 5.0, 100.0]), "k")
     np.testing.assert_allclose(got, want, rtol=1e-9)
     assert np.all(np.diff(got) >= 0)
+
+
+# Vector calls (#1766, the parent's ruling of 12 Dec 2026): each time is
+# integrated on its own, so a vector call is its single calls, bit for
+# bit. These vectors broke earlier versions that integrated the times
+# together: a time whose incidence is far below the others' was held to
+# the largest value's accuracy.
+VECTOR_CASES = {
+    # Weibull(1e4, 3) with Weibull(1, 3, gamma=0.5)
+    "two weibulls": (
+        {
+            "k": W([1e4, 3.0]),
+            "o": sp.Weibull.from_params([1.0, 3.0], gamma=0.5),
+        },
+        np.geomspace(0.4, 1e4, 60),
+    ),
+    # a random three-cause model (#1781's generator, seed 202, trial 8)
+    "three causes": (
+        {
+            "o1": sp.Exponential.from_params([11.08317698831323]),
+            "k": W([455.9594572505744, 15.82865084793049]),
+            "o2": sp.Weibull.from_params(
+                [0.2313645153593387, 4.191902106726306],
+                gamma=0.1042579773317399,
+            ),
+        },
+        np.array([0.6232649073696188, 1.869794724660646]),
+    ),
+    # the same generator, seed 3, trial 44: an incidence of 2.2e-28
+    "lognormal": (
+        {
+            "k": sp.LogNormal.from_params(
+                [6.1364705264293935, 0.3266259981900084]
+            ),
+            "o1": sp.Normal.from_params(
+                [-16.708062658103177, 7.15159346376269]
+            ),
+            "o2": sp.LogNormal.from_params(
+                [-0.08946420042310994, 2.065303170782955],
+                gamma=0.5854804840401518,
+            ),
+        },
+        np.sort(
+            np.concatenate(
+                [np.geomspace(1e-3, 1e5, 40), -np.geomspace(1e-2, 1e4, 8)]
+            )
+        ),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(VECTOR_CASES))
+def test_a_vector_call_is_its_single_calls_bit_for_bit(name):
+    causes, times = VECTOR_CASES[name]
+    model = ParametricCompetingRisks.from_fitted(causes)
+    np.testing.assert_array_equal(
+        model.cif(times, "k"), [model.cif(t, "k") for t in times]
+    )
+
+
+def test_vector_cases_match_mpmath():
+    # mpmath at 40 digits on the time scale, int_0^t f_k(s) prod S_j(s) ds,
+    # the densities and survivals written out (breakpoints at the offset
+    # and every 0.25 or 0.02 after it); an independent Gauss-Legendre
+    # quadrature agrees to 8e-14. Before, the vectors gave 3.1e-10 (the
+    # two Weibulls, where dev gave 3.7e-13) and 2.6e-5.
+    causes, _ = VECTOR_CASES["two weibulls"]
+    model = ParametricCompetingRisks.from_fitted(causes)
+    times = np.array([322.97795353586497, 1274.981041591805])
+    np.testing.assert_allclose(
+        model.cif(times, "k"), 3.1488525730960833222e-12, rtol=RTOL, atol=0
+    )
+    causes, times = VECTOR_CASES["three causes"]
+    model = ParametricCompetingRisks.from_fitted(causes)
+    np.testing.assert_allclose(
+        model.cif(times, "k"),
+        [1.6756927649798643291e-51, 1.6756927649870966685e-51],
+        rtol=RTOL,
+        atol=0,
+    )
+
+
+def test_an_incidence_below_the_smallest_normal_double_is_0_at_once():
+    # The true value is 1.42e-326 (mpmath, 40 digits): no relative
+    # accuracy is held below the smallest normal double, so the incidence
+    # is 0, as before, in a fraction of a second (it took 10 s, the log
+    # part of the integral run to the integrator's limit on subnormal
+    # values, and gave 5e-324).
+    model = ParametricCompetingRisks.from_fitted(
+        {
+            "o": sp.LogNormal.from_params(
+                [-2.2132550082910316, 0.19501450636094692],
+                gamma=0.06664006082427486,
+            ),
+            "k": sp.Gamma.from_params(
+                [69.87529945820303, 0.0013495488880302824]
+            ),
+        }
+    )
+    start = time.perf_counter()
+    assert model.cif(19337.187037783624, "k") == 0.0
+    assert time.perf_counter() - start < 2.0
+
+
+def test_a_regression_vector_call_is_its_single_calls_bit_for_bit():
+    from surpyval import ParametricCompetingRisksRegression
+
+    rng = np.random.default_rng(7)
+    Z = rng.normal(size=(300, 2))
+    t_a = rng.weibull(2.0, 300) * 10 * np.exp(-0.4 * Z[:, 0])
+    t_b = np.exp(rng.normal(2.0 + 0.3 * Z[:, 1], 0.5, 300))
+    t_c = rng.exponential(30, 300)
+    x = np.minimum(np.minimum(t_a, t_b), t_c).round(4)
+    e = np.where((t_a < t_b) & (t_a < t_c), "a", np.where(t_b < t_c, "b", "c"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisksRegression.fit(x, Z, e)
+    times = np.array([0.0, 1e-6, 1e-3, 0.1, 1.0, 3.0, 7.0, 15.0, 1e3, np.inf])
+    row = [-3.0, 3.0]
+    np.testing.assert_array_equal(
+        model.cif(times, [row], "c"),
+        [model.cif(float(t), [row], "c") for t in times],
+    )
+
+
+def test_a_subnormal_incidence_is_kept():
+    # Uniform(100, 101) with Exponential(rate 7.07): the incidence by 101
+    # is exp(-707) (1 - exp(-7.07)) / 7.07, 1.270610593855836e-308 (closed
+    # form, mpmath at 40 digits), below the smallest normal double; it is
+    # given to the precision of the number, not taken as 0.
+    model = ParametricCompetingRisks.from_fitted(
+        {
+            "k": sp.Uniform.from_params([100.0, 101.0]),
+            "o": sp.Exponential.from_params([7.07]),
+        }
+    )
+    assert model.cif(101.0, "k") == pytest.approx(
+        1.270610593855836e-308, rel=1e-12
+    )
