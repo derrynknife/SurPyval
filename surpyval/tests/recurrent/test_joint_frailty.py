@@ -1285,6 +1285,23 @@ def test_the_terminal_shape_profile_is_level(conformance_fit, shape, deviance):
     assert got == pytest.approx(deviance, abs=1e-4)
 
 
+def test_the_terminal_scale_lower_bound_at_1e10_is_a_crossing(
+    conformance_fit,
+):
+    # The engine's one-sided 1e-10 lower bound on terminal_scale,
+    # 1.2223740069640614 (dev read 1.2637, on #1798's error; the record at
+    # 7bc24db3 read 0): the profile, solved there from the estimate (as
+    # along a path from 20, to 1e-6), is 40.466658, the critical value
+    # chi2.isf(2e-10, 1), and rises through it (40.02 at 1.2637, 40.71 at
+    # 1.2)
+    from scipy.stats import chi2
+
+    region = conformance_fit._region()
+    nll = region._profile_neg_ll(2, 1.2223740069640614)
+    got = 2.0 * (nll - region._lr_reference_nll())
+    assert got == pytest.approx(chi2.isf(2e-10, 1), abs=1e-4)
+
+
 def test_a_crossing_the_integral_cannot_resolve_is_not_confirmed(
     conformance_fit, monkeypatch
 ):
