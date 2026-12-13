@@ -770,7 +770,13 @@ class LikelihoodRatioSearches:
             return z0
 
         with np.errstate(all="ignore"):
-            for x0 in starts + ([u_hat] if only is None else []):
+            # The estimate is a start too, but not where the walk has read
+            # the profile as level, beyond dev's last step
+            # (``_LRPath.beyond_level``): solved from the walk's own points
+            fit_start = only is None and not (
+                path is not None and starts and path.beyond_level(w)
+            )
+            for x0 in starts + ([u_hat] if fit_start else []):
                 if cons:
                     # (differences in steps of 1e-8, as the region's own
                     # constrained searches take them: wider ones step out
@@ -1319,6 +1325,7 @@ class LikelihoodRatioSearches:
             # it at 0.00165).
             far = _LRPath()
             far.w, far.u, far.f = list(path.w), list(path.u), list(path.f)
+            far.level_at, far.level_side = path.level_at, path.level_side
             # (its points, for the check of a crossing found on it)
             beyond_paths.append(far)
 
@@ -1361,6 +1368,7 @@ class LikelihoodRatioSearches:
             d_hat=d_hat,
             limit=self._lr_side_limit(idx, direction, nll_hat),
             far=far,
+            level=lambda v: path.mark_level(v, direction),
         )
         if status == "root":
             # A far root is checked at 50 digits (``precision``): where it
@@ -1405,6 +1413,7 @@ class LikelihoodRatioSearches:
                 d_hat=d_low,
                 limit=self._lr_side_limit(idx, direction, nll_hat),
                 far=far,
+                level=lambda v: path.mark_level(v, direction),
             )
             if status == "root":
                 status, w = self._lr_check_root(

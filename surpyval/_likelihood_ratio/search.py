@@ -259,6 +259,23 @@ class _LRPath:
         self.u: list[npt.NDArray] = []
         # The minimum at each point (a negative log-likelihood).
         self.f: list[float] = []
+        # Where the walk read the profile as level (``_lr_levels_off``),
+        # and the side it walks: beyond, a point is solved from the walk's
+        # own points alone (``level_from``)
+        self.level_at: float | None = None
+        self.level_side = 0.0
+
+    def mark_level(self, w: float, direction: float) -> None:
+        """Where a walk read the profile as level, on its side."""
+        if self.level_at is None:
+            self.level_at, self.level_side = float(w), float(direction)
+
+    def beyond_level(self, w: float) -> bool:
+        """Whether ``w`` is beyond where the walk read the profile as
+        level, on its side."""
+        return self.level_at is not None and bool(
+            self.level_side * (w - self.level_at) > 0
+        )
 
     def add(self, w: float, u: npt.NDArray, f: float = np.nan) -> None:
         if np.isfinite(w) and np.all(np.isfinite(u)):
@@ -298,6 +315,26 @@ def _lr_steady(
     return all(abs(g(v + s * hair) - at) <= tol for s in (-1.0, 1.0))
 
 
+def _lr_levels_off(
+    ws: list[float], ds: list[float], end: float, crit: float
+) -> bool:
+    """Whether, over the last three steps of a walk, the deviance ``ds``
+    (at ``ws``) has risen ever more slowly per unit of the coordinate, and
+    a straight line at the latest of those rates stays below ``crit`` all
+    the way to ``end``: where dev's walk stopped, reading the side as the
+    edge (the levelling off #1687 withdrew, which extrapolated a level
+    profile). It now stops nothing: beyond it a walk's points are solved
+    from its own points alone (``_lr_walk``'s ``level``)."""
+    if len(ds) < 4:
+        return False
+    with np.errstate(all="ignore"):
+        h = np.abs(np.diff(ws[-4:]))
+        rate = np.maximum(np.diff(ds[-4:]), 0.0) / h
+        slowing = np.all(rate[1:] <= rate[:-1] + _LR_NOISE / h[1:])
+        reach = ds[-1] + rate[-1] * abs(end - ws[-1]) + _LR_NOISE
+    return bool(slowing and reach < crit)
+
+
 def _lr_walk(
     deviance: Callable[[float], float],
     w_hat: float,
@@ -310,6 +347,7 @@ def _lr_walk(
     max_steps: int = 80,
     limit: float | None = None,
     far: Callable[[float], bool] | None = None,
+    level: Callable[[float], None] | None = None,
 ) -> tuple[str, float]:
     """Walk out from ``w_hat`` to where ``deviance`` first reaches ``crit``.
 
@@ -333,7 +371,12 @@ def _lr_walk(
     at the estimate. ``far``, where given, says whether a point walked is
     beyond where a crossing could be shown (a model with no likelihood at
     50 digits to check one, ``_lr_far_test``): the walk stops there, as
-    ``"steps"``.
+    ``"steps"``. ``level``, where given, is told the first point walked
+    past where dev's walk stopped on a profile levelling off
+    (``_lr_levels_off``): the side's points beyond it are solved from the
+    walk's own points alone, not also from the estimate, whose search
+    there was 93% of a flat profile's time and never lower (a joint
+    frailty model's ``alpha``, level at 2.96 out to 1e8).
 
     *Above the maximum.* The searches refuse a likelihood above the fit's
     maximum by more than the noise (``_lr_neg_ll``), and a profile that
@@ -473,6 +516,8 @@ def _lr_walk(
             return "limit", float(end)
         if far is not None and far(w):
             return "steps", float(w)
+        if level is not None and _lr_levels_off(ws, ds, end, crit):
+            level(w)
     return "steps", float(ws[-1])
 
 
