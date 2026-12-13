@@ -1005,11 +1005,11 @@ class LikelihoodRatioSearches:
         ):
             at, d_low, _ = rejected
             found = (
-                "solved again from the other points the walk carried, "
-                "the search for the minimum over the other parameters met "
-                "the likelihood's own guard, where it is not computed in "
-                "double precision, so a lower branch of the profile there "
-                "cannot be ruled out"
+                "solved again from its own point, the search for the "
+                "minimum over the other parameters met the likelihood's "
+                "own guard, where it is not computed in double precision, "
+                "so the profile there, and whether the bound crosses it, "
+                "cannot be settled"
                 if why_rejected == "guard"
                 else "solved again from another point the walk carried, "
                 f"the profile there is {d_low:.6g}, below the critical "
@@ -1763,13 +1763,12 @@ class LikelihoodRatioSearches:
         ``("guard", nan, None)`` where the root's own search met the
         likelihood's own guard (``LikelihoodProblem.guard_count``): ended
         where it binds, or found no value with it binding at its start.
-        There the likelihood is not computed in double precision, so a
-        lower branch cannot be ruled out. A JointFrailty's
-        ``terminal_shape`` at 1e-10: level at 5.1 out to 15, with
-        ``alpha`` growing with it, the profile is not computed past
-        ``alpha`` near 109, and the walk jumped to a branch that reached
-        40.47 at 49.51. Else ``("branch", d, (u, f))`` from the first
-        start whose search ended cleanly (clear of the guard) at a
+        There the likelihood is not computed in double precision, so the
+        profile there, and whether the bound crosses it, cannot be
+        settled (a JointFrailty's frailty integral whose mode is not
+        found, or whose adaptive rule did not resolve it). Else
+        ``("branch", d, (u, f))`` from the first start whose search ended
+        cleanly (clear of the guard) at a
         deviance ``d`` below ``crit`` (to ``_LR_RESOLVED``): a branch of
         the profile lower than the one the walk followed, at ``u`` (``f``
         its negative log-likelihood). Else ``("kept", nan, None)``. A

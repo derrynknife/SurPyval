@@ -1215,16 +1215,15 @@ def test_lr_bound_of_a_model_with_no_distribution_family():
 
 # A crossing the frailty integral cannot resolve is not kept (#1690). The
 # conformance fit's terminal_shape profile is level at about 5.1 out to a
-# shape of 15, with alpha growing with it (34.5 at 5, 71.6 at 10, 108 at
-# 15). Past alpha near 109 the integral wants more nodes than it takes
-# (65,540 for 4000) and jumps (D 5.23 to 894), so the profile is not
-# followed, and the walk read a crossing of 40.47 (1e-10) at 49.514 on
-# another branch, itself computed with too few nodes. The references are
-# an independent profile: scipy's trust-exact on autograd's exact gradient
+# shape of 50, with alpha growing with it (34.5 at 5, 71.6 at 10, 108 at
+# 15). Until #1798 the integral's mode was wrong past alpha near 109, the
+# profile jumped (D 5.23 to 894) and the walk read a crossing of 40.47
+# (1e-10) at 49.514 on a branch of that error. The references are an
+# independent profile: scipy's trust-exact on autograd's exact gradient
 # and Hessian of the likelihood, by continuation from the estimate.
 
-# The engine's point at its crossing: terminal_shape 49.5137 and the other
-# parameters there
+# The engine's point at its old crossing: terminal_shape 49.5137 and the
+# other parameters there
 _CROSSING = np.array(
     [
         5.1811,
@@ -1247,22 +1246,39 @@ def conformance_fit():
 
 
 def test_the_frailty_integral_reports_where_it_cannot_resolve(
-    conformance_fit,
+    conformance_fit, monkeypatch
 ):
+    # The guard binds where a mode is not found (here, with one step
+    # allowed), and not at the fit, nor at the old crossing, which the
+    # integral now resolves
     from surpyval.recurrent import joint_frailty as jf
 
     lik = conformance_fit._neg_ll
     hits = jf.guard_hits()
     lik(np.asarray(conformance_fit._p(), dtype=float))
-    assert jf.guard_hits() == hits
     lik(_CROSSING)
+    assert jf.guard_hits() == hits
+    monkeypatch.setattr(jf, "_MODE_STEPS", 1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lik(_CROSSING)
     assert jf.guard_hits() > hits
 
 
 @pytest.mark.parametrize(
-    "shape, deviance", [(5.0, 5.019286), (10.0, 5.090562)]
+    "shape, deviance",
+    [
+        (5.0, 5.019286),
+        (10.0, 5.090562),
+        (17.8512, 5.102594),
+        (21.166, 5.103996),
+        (30.0, 5.105645),
+        (49.513704676785444, 5.106617),
+    ],
 )
 def test_the_terminal_shape_profile_is_level(conformance_fit, shape, deviance):
+    # Out to the old crossing at 49.514, below 40.47 (1e-10) and 6.63
+    # (99%): those bounds open
     region = conformance_fit._region()
     nll = region._profile_neg_ll(3, shape)
     got = 2.0 * (nll - region._lr_reference_nll())
@@ -1270,10 +1286,12 @@ def test_the_terminal_shape_profile_is_level(conformance_fit, shape, deviance):
 
 
 def test_a_crossing_the_integral_cannot_resolve_is_not_confirmed(
-    conformance_fit,
+    conformance_fit, monkeypatch
 ):
-    # The engine read 49.514 here; dev's bound is infinite
+    # Where the root's own search meets the guard (here every mode not
+    # found, with one step allowed), its check says so, and no crossing
     from surpyval._likelihood_ratio.search import _LRPath
+    from surpyval.recurrent import joint_frailty as jf
 
     region = conformance_fit._region()
     coords, _ = region._lr_coords()
@@ -1281,7 +1299,12 @@ def test_a_crossing_the_integral_cannot_resolve_is_not_confirmed(
     w = coords[3].to_u(_CROSSING[3])
     path = _LRPath()
     path.add(w, np.array([coords[j].to_u(_CROSSING[j]) for j in free]))
-    outcome, d, low = region._lr_confirm_root(3, coords[3], path, w, 40.4655)
+    monkeypatch.setattr(jf, "_MODE_STEPS", 1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        outcome, d, low = region._lr_confirm_root(
+            3, coords[3], path, w, 40.4655
+        )
     assert outcome == "guard" and np.isnan(d) and low is None
 
 
