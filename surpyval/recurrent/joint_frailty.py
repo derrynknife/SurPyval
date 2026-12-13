@@ -410,10 +410,22 @@ def _mode(
     # 0, where the integral diverges and there is no mode)
     with np.errstate(invalid="ignore"):
         overflow = ~(np.isfinite(g1) & np.isfinite(g2))
+    # No mode to find at all: for the gamma, ``D + k`` not above 0 with no
+    # terminal term to hold the integrand up; for any family, ``alpha`` so
+    # large (``alpha^2`` past 1e308: the walk's probe of the edge of the
+    # space, 1.8e308) that the terminal term is a step no double resolves
+    none = np.zeros(np.shape(w), dtype=bool)
     if family == "gamma":
-        overflow |= (D + k <= 0) & ~((alpha < 0) & (B > 0))
+        none |= (D + k <= 0) & ~((alpha < 0) & (B > 0))
+    if not np.isfinite(alpha * alpha):
+        none |= B > 0
+    overflow |= none
     lo = np.where(g1 > 0, w, np.nan)
     hi = np.where(g1 > 0, np.nan, w)
+    # (no bracket, and no steps, where there is no mode to find: such a
+    # unit was searched for its 500 steps, 22 ms an evaluation for 60 units
+    # at alpha of 1.8e308)
+    lo, hi = np.where(none, w, lo), np.where(none, w, hi)
     reach = 1.0
     for _ in range(80):
         need_lo, need_hi = np.isnan(lo), np.isnan(hi)
@@ -429,7 +441,7 @@ def _mode(
     # or would not halve the step before it, so a step of about
     # ``1 / |alpha|`` where an exponential term dominates (alpha of -100,
     # or 1000 for the log-normal) gives way to bisection
-    done = np.zeros(np.shape(w), dtype=bool)
+    done = np.array(none, dtype=bool)
     before = hi - lo
     for _ in range(_MODE_STEPS):
         g1, g2 = slope(w)
@@ -462,7 +474,7 @@ def _mode(
         overflow |= np.isfinite(w) & ~(np.isfinite(g1) & np.isfinite(g2))
     unfound = ~done & ~overflow & np.isfinite(D) & np.isfinite(A)
     unfound &= np.isfinite(B)
-    w = np.where(done, w, np.nan)
+    w = np.where(done & ~none, w, np.nan)
     ew = np.exp(np.clip(w, -_EXP_CAP, _EXP_CAP))
     eaw = np.exp(np.clip(alpha * w, -_EXP_CAP, _EXP_CAP))
     if family == "gamma":
