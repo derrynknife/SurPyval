@@ -597,3 +597,23 @@ def test_the_1781_remainder_is_no_worse_than_dev(name):
     causes, t, reference, dev = REMAINDER[name]
     model = ParametricCompetingRisks.from_fitted(causes)
     assert abs(model.cif(t, "k") - reference) <= abs(dev - reference)
+
+
+def test_the_1781_remainder_where_dev_is_closer():
+    # The #1781 remainder, accepted by the parent (13 Dec 2026): in the
+    # uniform model above, at these times the branch is further from the
+    # reference than dev, where dev too misses 1e-11 (dev: 1.5e-11,
+    # 6.6e-9, 6.4e-9 and 5.4e-9; 2e-17 absolute at most). Pinned at the
+    # branch's own errors (7.14e-10, 7.20e-9, 7.17e-9, 6.32e-9) with a
+    # margin of 10%, so a change that makes them worse fails. For t > 0.61
+    # the incidence is its plateau, the reference of the case above.
+    causes, _, reference, _ = REMAINDER["uniform, loglogistic and normal"]
+    model = ParametricCompetingRisks.from_fitted(causes)
+    for t, error in (
+        (0.8726666666666667, 7.14e-10),
+        (0.8095, 7.20e-9),
+        (0.9200416666666666, 7.17e-9),
+        (0.9674166666666666, 6.32e-9),
+    ):
+        got = model.cif(t, "k")
+        assert abs(got - reference) <= 1.1 * error * reference
