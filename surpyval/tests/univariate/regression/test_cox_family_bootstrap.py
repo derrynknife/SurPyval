@@ -198,7 +198,7 @@ def test_aalen_bootstrap_is_the_hand_refits_percentiles():
 def test_landmark_bootstrap_draws_units_and_refits_the_landmark_model():
     from surpyval import SurpyvalData
     from surpyval.univariate.regression.proportional_hazards._cox_bootstrap import (  # noqa: E501
-        _last_time,
+        last_time,
     )
 
     rng = np.random.default_rng(1)
@@ -212,7 +212,7 @@ def test_landmark_bootstrap_draws_units_and_refits_the_landmark_model():
     def value(units):
         sub = SurpyvalData(x=x[units], c=c[units], Z=z[units][:, None])
         fit = LandmarkCox.fit(sub, at=[0, 1, 2], horizon=2, degree=1)
-        own = _last_time(fit.cox, 1)
+        own = last_time(fit.cox, 1)
         return np.where(q > own, np.nan, fit.sf(q, [1], s=1))
 
     draws = _hand(model, model._resampling(), 3, 25, value)
