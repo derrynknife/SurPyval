@@ -1120,3 +1120,140 @@ def test_a_minimum_where_the_guard_binds_decides_nothing(inside):
     messages = [str(w.message) for w in caught]
     assert len(messages) == 1 and "could not be found" in messages[0]
     assert "rose above the fitted maximum" not in messages[0]
+
+
+def _level_then_branch(a_scale="identity"):
+    # (#1690's review) A walked valley b = a whose profile levels off (the
+    # walk's mark, ``_lr_levels_off``) and crosses at 31.10; a lower
+    # branch, narrow about b = 0, the estimate's b, at D = 1 from a near
+    # 21, crossing at 61.31 (by hand); and a decoy well at D = 50 between
+    # it and the walked points. Only a start at the estimate's b reaches
+    # the lower branch.
+    def c1(a):
+        return (
+            np.tanh(a)
+            - 0.25 * np.tanh(a / 6) ** 2
+            + 0.5 * max(0.0, a - 30.0) ** 2
+        )
+
+    def h(a):
+        return (
+            0.5
+            + 40.0 / (1.0 + np.exp(np.clip((a - 18.0) * 2, -700, 700)))
+            + 0.5 * max(0.0, a - 60.0) ** 2
+        )
+
+    def neg_ll(th):
+        a, b = th
+        gs = np.array(
+            [
+                (b - a) ** 2 / 2 + c1(a),
+                b * b / 2e-6 + h(a),
+                (b - 0.3) ** 2 / 0.08 + 25.0,
+            ]
+        )
+        low = gs.min()
+        return 5.0 + low - np.log(np.sum(np.exp(low - gs)))
+
+    return LikelihoodRegion(
+        neg_ll,
+        [0.0, 0.0],
+        ["a", "b"],
+        [(None, None), (None, None)],
+        set(),
+        np.array([[0.5, 0.0], [0.0, 1.0]]),
+    )
+
+
+def test_a_lower_branch_only_the_estimate_reaches_past_the_mark():
+    # Past the walk's mark its points are solved from its own points alone;
+    # the crossing's check takes the estimate's start too, finds the lower
+    # branch there, and the walk goes on to its crossing
+    got = profile_bounds(_level_then_branch(), "a", 0.05, "upper")
+    assert got[0] == pytest.approx(61.306, abs=1e-3)
+
+
+def _log_level_region():
+    # (#1690's review) On a log coordinate, where the walk marks the profile
+    # level depends on crit: 6.99 at 3.84, 11.29 at 1.64
+    def c1(a):
+        return 0.6 * (1 - np.exp(-a / 0.7)) + 2.0 * max(0.0, a - 12.0) ** 2
+
+    def h(a):
+        return (
+            0.25
+            + 40.0 / (1.0 + np.exp(np.clip((a - 9.0) * 8, -700, 700)))
+            + 2.0 * max(0.0, a - 15.0) ** 2
+        )
+
+    def neg_ll(th):
+        a, b = np.log(th[0]), th[1]
+        gs = np.array(
+            [
+                (b - a) ** 2 / 2 + c1(a),
+                b * b / 2e-6 + h(a),
+                (b - 0.3) ** 2 / 0.08 + 25.0,
+            ]
+        )
+        low = gs.min()
+        return 5.0 + low - np.log(np.sum(np.exp(low - gs)))
+
+    return LikelihoodRegion(
+        neg_ll,
+        [1.0, 0.0],
+        ["a", "b"],
+        [(0, None), (None, None)],
+        set(),
+        np.array([[0.01, 0.0], [0.0, 1.0]]),
+    )
+
+
+def test_a_bound_does_not_depend_on_the_level_asked_before_it():
+    # A point solved past the mark (without the estimate's start) at one
+    # level is not reused at a level whose walk marks later: each level's
+    # bound is its own, in whatever order the levels are asked
+    alone = {}
+    for level in (0.025, 0.1):
+        alone[level] = profile_bounds(
+            _log_level_region(), "a", level, "upper"
+        )[0]
+    for order in ((0.025, 0.1), (0.1, 0.025)):
+        region = _log_level_region()
+        for level in order:
+            got = profile_bounds(region, "a", level, "upper")[0]
+            assert got == pytest.approx(alone[level], rel=1e-9)
+
+
+@pytest.mark.parametrize(
+    "inside",
+    [
+        lambda a: 5.0 - 0.4e-6,
+        lambda a: 5.05,
+    ],
+    ids=["above the maximum", "below crit"],
+)
+def test_a_guarded_point_with_nothing_else_free_decides_nothing(inside):
+    # The guarded band of the test above, with b held: the profile is the
+    # likelihood at the point, which no path keeps, and is checked there
+    hits = [0]
+
+    def neg_ll(th):
+        a, b = th
+        if 0.6 <= a < 3.0:
+            hits[0] += 1
+            return inside(a)
+        return 5.0 + a * a + b * b / 2
+
+    region = LikelihoodRegion(
+        neg_ll,
+        [0.0, 0.0],
+        ["a", "b"],
+        [(None, None), (None, None)],
+        {1},
+        np.array([[0.5, 0.0], [0.0, 1.0]]),
+    )
+    region.guard_count = lambda: hits[0]
+    with warnings.catch_warnings(record=True):
+        warnings.simplefilter("always")
+        got = profile_bounds(region, "a", 0.05, "upper")
+    assert np.isnan(got[0])

@@ -462,7 +462,7 @@ class LikelihoodRatioSearches:
         profile minimum: parameter ``idx`` at ``value``, the others at
         ``u`` in their search coordinates. Always False for a likelihood
         with no guard."""
-        if u is None or self._lr_problem().guard_count() is None:
+        if self._lr_problem().guard_count() is None:
             return False
         coords, _ = self._lr_coords()
         user_fixed = self._user_fixed_idx()
@@ -471,6 +471,12 @@ class LikelihoodRatioSearches:
             for j in range(len(self.params))
             if j != idx and j not in user_fixed
         ]
+        if u is None:
+            # (nothing else free: the profile is the likelihood at the
+            # point, which no path keeps; else no minimum was kept)
+            if free:
+                return False
+            u = np.zeros(0)
         theta = np.array(self.params, dtype=float)
         theta[idx] = value
         theta[free] = [coords[j].from_u(v) for j, v in zip(free, u)]
@@ -736,6 +742,10 @@ class LikelihoodRatioSearches:
                     )
                 )
         best, best_u, zero = np.inf, None, False
+        # The lowest minimum where the likelihood's own guard binds, kept
+        # apart: a search ending there is taken only where every search
+        # does (and the walk reads it as unsolved, ``_lr_minimum_guarded``)
+        guarded_best, guarded_u = np.inf, None
         # Searched in the coordinates divided by the Wald standard errors
         # (``_wald_sd``), where L-BFGS-B's first steps are to scale.
         scale = _wald_sd(self, coords, free)
@@ -853,7 +863,14 @@ class LikelihoodRatioSearches:
                             res = more
                 zero = zero or res.fun == np.inf
                 if np.isfinite(res.fun) and res.fun < best:
-                    best, best_u = float(res.fun), scale * res.x
+                    if self._lr_minimum_guarded(idx, value, scale * res.x):
+                        if res.fun < guarded_best:
+                            guarded_best = float(res.fun)
+                            guarded_u = scale * res.x
+                    else:
+                        best, best_u = float(res.fun), scale * res.x
+            if best_u is None and guarded_u is not None:
+                best, best_u = guarded_best, guarded_u
             if best_u is None and only is None:
                 # Every gradient search failed: derivative free from the
                 # fit, as a last resort (not for the starts ``only``: a
@@ -1288,7 +1305,11 @@ class LikelihoodRatioSearches:
         side = (idx, *key[2:])
 
         def deviance(w: float) -> float:
-            at = (side, float(w), tuple(path.w))
+            # (keyed by whether the point is solved from the estimate too:
+            # where the walk reads the profile as level depends on crit,
+            # and a point solved without it at one level is not the same
+            # point at another)
+            at = (side, float(w), tuple(path.w), path.beyond_level(w))
             if at in solved:
                 nll, kept = solved[at]
                 if kept is not None:
@@ -1844,6 +1865,18 @@ class LikelihoodRatioSearches:
                 break
             chosen.append(k)
             apart = np.minimum(apart, np.linalg.norm(spots - spots[k], axis=1))
+        if path.level_at is not None:
+            # Past where the walk read the profile as level its points were
+            # solved from its own points alone (``_LRPath.beyond_level``),
+            # not from the estimate: the check takes the estimate's
+            # nuisances too, the one start the walk left out, which alone
+            # reaches a lower branch narrow about them (#1690's review)
+            carried.append(
+                np.array(
+                    [coords[j].to_u(self.params[j]) for j in free], dtype=float
+                )
+            )
+            chosen.append(len(carried) - 1)
 
         def at(u: npt.NDArray) -> npt.NDArray:
             theta = np.array(self.params, dtype=float)
