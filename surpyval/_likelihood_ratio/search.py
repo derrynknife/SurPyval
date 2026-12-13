@@ -959,9 +959,13 @@ class _PsiBoundSearch:
         # LogNormalAH's 1e-10 upper bound on hf(13.81) was 2.1602 two-sided
         # and 1.2109, the crossing, one-sided.)
         setup = self._side_state()
-        lower = self.solve_side(-1.0) if want_lower else np.nan
-        self._restore_side_state(setup)
-        upper = self.solve_side(1.0) if want_upper else np.nan
+        lower = upper = np.nan
+        if want_lower:
+            lower = self.solve_side(-1.0)
+        if want_upper:
+            if want_lower:
+                self._restore_side_state(setup)
+            upper = self.solve_side(1.0)
         return lower, upper
 
     def _side_state(self) -> dict[str, Any]:
