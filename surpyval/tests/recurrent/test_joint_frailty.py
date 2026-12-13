@@ -123,6 +123,168 @@ def test_integral_matches_adaptive_quadrature(D, A, B, alpha, theta):
     assert got == pytest.approx(want, abs=1e-10)
 
 
+def _mp_log_integral(D, A, B, alpha, theta, family):
+    """``log int exp(h(w)) dw`` at 50 digits, split about the peak out to
+    where the integrand has fallen by ``e^-80`` (the adaptive quadrature
+    above starts at -1000 and is 6e-9 off for a peak only 0.009 wide)."""
+    mpmath = pytest.importorskip("mpmath")
+    with mpmath.workdps(50):
+        D, A, B = mpmath.mpf(D), mpmath.mpf(A), mpmath.mpf(B)
+        alpha, theta = mpmath.mpf(alpha), mpmath.mpf(theta)
+        k = 1 / theta if family == "gamma" else 0
+
+        if family == "gamma":
+
+            def h(w):
+                return (
+                    (D + k) * w
+                    - (A + k) * mpmath.exp(w)
+                    - B * mpmath.exp(alpha * w)
+                    + k * mpmath.log(k)
+                    - mpmath.loggamma(k)
+                )
+
+        else:
+
+            def h(w):
+                return (
+                    D * w
+                    - A * mpmath.exp(w)
+                    - B * mpmath.exp(alpha * w)
+                    - w**2 / (2 * theta)
+                    - mpmath.log(2 * mpmath.pi * theta) / 2
+                )
+
+        def slope(w):
+            if family == "gamma":
+                return (
+                    D
+                    + k
+                    - (A + k) * mpmath.exp(w)
+                    - alpha * B * mpmath.exp(alpha * w)
+                )
+            return (
+                D
+                - A * mpmath.exp(w)
+                - alpha * B * mpmath.exp(alpha * w)
+                - w / theta
+            )
+
+        # (the slope falls strictly: its root by bisection)
+        lo, hi = mpmath.mpf(-40), mpmath.mpf(40)
+        for _ in range(220):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if slope(mid) > 0 else (lo, mid)
+        peak = (lo + hi) / 2
+        top = h(peak)
+
+        # (h is concave: out on each side to where it has fallen by 80,
+        # by doubling then bisection, with cuts at the peak's widths)
+        def end(sign):
+            near, far = mpmath.mpf(0), mpmath.mpf("1e-3")
+            while h(peak + sign * far) > top - 80:
+                near, far = far, 2 * far
+            for _ in range(100):
+                mid = (near + far) / 2
+                near, far = (
+                    (mid, far)
+                    if h(peak + sign * mid) > top - 80
+                    else (near, mid)
+                )
+            return far
+
+        left, right = end(-1), end(1)
+        cuts = [peak - left, peak, peak + right]
+        for f in (1e-3, 1e-2, 0.1, 0.3, 0.6):
+            cuts += [peak - f * left, peak + f * right]
+        value = mpmath.quad(lambda w: mpmath.exp(h(w) - top), sorted(cuts))
+        return float(top + mpmath.log(value))
+
+
+@pytest.mark.parametrize("family", ["gamma", "lognormal"])
+@pytest.mark.parametrize(
+    "alpha", [100.0, 108.0, 109.0, 109.5, 110.0, 115.0, 120.0, 130.0, 217.0]
+)
+def test_integral_of_a_unit_with_a_large_count_and_a_small_hazard(
+    alpha, family
+):
+    # #1798: a unit with D = 113 and B = 4.8e-8 (the conformance fit's, at
+    # a terminal shape of 16), whose integrand's peak is narrow and far
+    # from the old Newton start for the mode: 200 steps of about 1 / alpha
+    # fell short from alpha near 109, the nodes missed the peak, and the
+    # gamma log-integral was 11.9603 at 109, -5578 at 110 and -3.3e20 at
+    # 125, where it is 11.9618, 11.80 and 9.74 (the log-normal's, from
+    # 115). Against the integral at 50 digits.
+    D, A, B, theta = 113.0, 0.8960384143886208, 4.788646417085572e-08, 0.068856
+    got = log_frailty_integral(D, A, B, alpha, theta, family)
+    want = _mp_log_integral(D, A, B, alpha, theta, family)
+    assert got == pytest.approx(want, abs=1e-10)
+
+
+# (D, A, B, alpha, theta, family): a large negative alpha, whose
+# curvature overflows at the old start and made Newton's step zero; a
+# log-normal at alpha of 500 and 1000, whose steps of about 1 / alpha
+# need bisection; a log-normal with no events and a tiny alpha, where
+# the terminal term's bound on the mode does not hold
+_HARD_UNITS = [
+    # (D + 1 / theta below 0: a terminal event and alpha far below 0)
+    (-3.0, 1.0, 0.5, -3.0, 0.5, "gamma"),
+    (-100.0, 3.0, 0.2, -100.0, 1.0, "gamma"),
+    (0.0, 7744.556906384349, 5.463847826622987, -100.0, 1.0, "gamma"),
+    (1.0, 9356.992453187118, 1.920851120283252, -1000.0, 0.07, "gamma"),
+    (3.0, 2.0, 1.0, -300.0, 0.5, "lognormal"),
+    (
+        113.0,
+        0.8960384143886208,
+        4.788646417085572e-08,
+        500.0,
+        0.07,
+        "lognormal",
+    ),
+    (5.0, 1.0, 1e-3, 1000.0, 0.01, "lognormal"),
+    (0.0, 0.0, 5.0, 1e-30, 1.0, "lognormal"),
+    (0.0, 2.0, 50.0, 1e-6, 2.0, "lognormal"),
+]
+
+
+@pytest.mark.parametrize("unit", _HARD_UNITS)
+def test_integral_where_the_mode_is_hard_to_find(unit):
+    # #1798's review: each against the integral at 50 digits
+    *args, family = unit
+    got = log_frailty_integral(*args, family=family)
+    want = _mp_log_integral(*args, family)
+    assert got == pytest.approx(want, abs=1e-9, rel=1e-12)
+
+
+def test_integral_of_units_together_is_each_alone():
+    # Units of every kind in one array, each its own value: one unit's
+    # mode found late (or not at all) does not change another's
+    for alpha in (-100.0, 110.0):
+        D = np.array([2.0, 0.0, 113.0, 3.0])
+        A = np.array([1.0, 7744.556906384349, 0.8960384143886208, 0.5])
+        B = np.array([0.5, 5.463847826622987, 4.788646417085572e-08, 0.2])
+        together = log_frailty_integral(D, A, B, alpha, 1.0)
+        alone = [
+            log_frailty_integral(d, a, b, alpha, 1.0)
+            for d, a, b in zip(D, A, B)
+        ]
+        np.testing.assert_allclose(together, alone, rtol=1e-14, atol=0)
+
+
+def test_integral_of_units_with_d_plus_k_below_zero_beside_others():
+    # #1798's review: a unit with D + 1 / theta below 0 made every unit
+    # in its array nan. Each against the integral at 50 digits
+    D, A, B = [2.0, -3.0, 1.0], [1.0, 1.0, 0.3], [0.5, 0.5, 0.2]
+    got = log_frailty_integral(
+        np.array(D), np.array(A), np.array(B), -3.0, 0.5
+    )
+    want = [
+        _mp_log_integral(d, a, b, -3.0, 0.5, "gamma")
+        for d, a, b in zip(D, A, B)
+    ]
+    np.testing.assert_allclose(got, want, rtol=0, atol=1e-10)
+
+
 @pytest.mark.parametrize("theta", [1e-9, 0.3, 4.0])
 def test_gamma_integral_closed_form_at_alpha_one(theta):
     # E[u^D e^{-c u}] for a gamma frailty of mean 1, variance theta:
@@ -165,9 +327,15 @@ def test_integral_gradient_matches_finite_differences():
 # ---------------------------------------------------------------------------
 # The likelihood
 # ---------------------------------------------------------------------------
-def test_likelihood_by_direct_integration(fitted):
+@pytest.mark.parametrize("at", [None, -1.9, -2.5])
+def test_likelihood_by_direct_integration(fitted, at):
+    # At the fit, and at alpha of -1.9 and -2.5, where units with a
+    # terminal event have D + 1 / theta below 0 and the mode's old start
+    # was nan (#1798's review: every unit nan, with no warning)
     rows = _rows()
-    params = fitted.params
+    params = np.array(fitted.params, dtype=float)
+    if at is not None:
+        params[5] = at
     rs, rk, ts, tk, theta, alpha, b, g = params
     total = 0.0
     for unit in np.unique(rows["i"]):
@@ -189,7 +357,8 @@ def test_likelihood_by_direct_integration(fitted):
 
         value, _ = quad(integrand, 0, 60, epsabs=0, epsrel=1e-12, limit=500)
         total += np.log(value)
-    assert fitted.log_likelihood == pytest.approx(total, abs=1e-7)
+    got = fitted.log_likelihood if at is None else -fitted._neg_ll(params)
+    assert got == pytest.approx(total, abs=1e-7)
 
 
 def test_left_truncation_conditions_on_survival_to_entry():
@@ -738,3 +907,47 @@ def test_lr_bound_of_a_model_with_no_distribution_family():
     np.testing.assert_allclose(
         model.param_cb("alpha", method="lr"), [0.06, 2.57], atol=0.005
     )
+
+
+def test_a_fit_that_meets_a_mode_not_found_says_so_once(monkeypatch):
+    # #1798's review: a fit's searches silence RuntimeWarnings, and each
+    # trial step that meets an unfound mode would warn for itself. The
+    # fit says it once, at its end, outside them, with the count
+    from surpyval.recurrent import joint_frailty as jf
+
+    monkeypatch.setattr(jf, "_MODE_STEPS", 2)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        JointFrailty.fit(**_rows(size=40))
+    said = [
+        w for w in caught if issubclass(w.category, jf.FrailtyIntegralWarning)
+    ]
+    assert len(said) == 1
+    message = str(said[0].message)
+    assert "evaluations" in message and "alpha from" in message
+    assert "init=" in message and "method='wald'" in message
+
+
+def test_a_mode_not_found_is_said_and_has_no_value(monkeypatch):
+    # #1798: where the mode's search stops short the integral has no
+    # value (nan), with a warning naming the unit, alpha and what to do,
+    # never a value from a mode it did not find
+    from surpyval.recurrent import joint_frailty as jf
+
+    monkeypatch.setattr(jf, "_MODE_STEPS", 1)
+    with pytest.warns(
+        jf.FrailtyIntegralWarning, match="could not find"
+    ) as caught:
+        got = log_frailty_integral(113.0, 0.896, 4.79e-8, 109.5, 0.069)
+    assert np.isnan(got)
+    message = str(caught[0].message)
+    assert "alpha = 109.5" in message and "D = 113" in message
+    assert "init=" in message and "method='wald'" in message
+    # and only that unit has none: an easy unit beside it keeps its value
+    monkeypatch.setattr(jf, "_MODE_STEPS", 4)
+    D, A, B = np.array([0.0, 113.0]), np.array([1.0, 0.896]), 4.79e-8
+    with pytest.warns(jf.FrailtyIntegralWarning, match="could not find"):
+        both = log_frailty_integral(D, A, B, 109.5, 0.069)
+    assert np.isnan(both[1])
+    want = _mp_log_integral(0.0, 1.0, 4.79e-8, 109.5, 0.069, "gamma")
+    assert both[0] == pytest.approx(want, abs=1e-10)

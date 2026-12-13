@@ -1189,6 +1189,29 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A joint frailty model's frailty integral finds its integrand's mode
+  where ``alpha w`` is large: Newton's method, bracketed, safeguarded by
+  bisection and started from the least of the mode's upper bounds, to a
+  step of 1e-12. From the old start it took steps of about ``1 / alpha``,
+  and 200 of them fell short: a unit with 113 events and a terminal hazard
+  of 4.8e-8 had a gamma log-integral of 11.9603 at ``alpha`` = 109, -5578
+  at 110 and -3.3e20 at 125, where it is 11.9618, 11.80 and 9.74 (the
+  log-normal's was wrong from 115), and the conformance fit's likelihood
+  jumped (a deviance of 5.23 at ``alpha`` = 109, 894 at 109.5, in its
+  ``terminal_shape`` profile). Likelihood-ratio bounds whose profile
+  reached such ``alpha`` (a ``terminal_shape`` profile, level at 5.1, has
+  ``alpha`` growing with the shape) read the jump as a crossing. A unit
+  with a terminal event and ``alpha`` far below 0 (``D + 1/theta`` below
+  0) had no start at all, and its whole array was ``nan``, a fit's
+  likelihood from ``alpha`` near -1.9 with no warning; it is now computed
+  (944.097 at -2.5, as by direct integration). A mode not found is ``nan``
+  for that unit, no value, rather than a wrong one, with a
+  ``FrailtyIntegralWarning`` naming the unit and ``alpha`` and what to do:
+  once per call of a fit, a bound or a prediction, however many of its
+  evaluations met it, and outside the warnings its searches silence. A
+  joint frailty value or bound that reached ``alpha`` above about 109
+  changes; the conformance case's fit, standard errors and 95%
+  likelihood-ratio bounds are unchanged to their precision (#1798).
 - The joint model's likelihood-ratio bounds place each item's nodes at
   every point of the search, not once at the estimate: the held nodes
   were accurate near the estimate only, and a spread's interval reaching
