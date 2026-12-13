@@ -1567,6 +1567,41 @@ v0.33 (unreleased)
 
 **Known limitations.**
 
+- A two-sided likelihood-ratio bound (``method="lr"``) whose search does
+  not converge can stop inside the region, short of its extreme, so the
+  interval is too narrow. It warns that the search did not converge and
+  that the bound "may fall a little short"; it can be more than a little,
+  and the value depends on the BLAS thread count. Seen on a ``WeibullAH``
+  fit's ``quantile_cb`` at ``alpha_ci=1e-10``: the two-sided lower bound
+  on the 0.95 quantile is 6 to 13% short of the extreme, 7.67 (the
+  one-sided bound is right), and other bounds of the same call differ
+  with the thread count without a warning. Treat a bound with this
+  warning as possibly too narrow (#1780).
+- ``WeibullAH`` (a Weibull baseline with additive hazards) at very small
+  levels (seen at ``alpha_ci=1e-10``; ordinary levels are not affected):
+  where the likelihood levels off, below the critical value, toward the
+  limit in which the baseline hazard vanishes (``beta`` tending to 0),
+  the likelihood-ratio lower bound on ``beta`` is the edge, 0, with a
+  warning that the walk stopped far out, that the bound is open, and that
+  ``method='wald'`` or ``'bootstrap'`` gives a finite one. The 0 is
+  right: keep it. The warning stays until that limit is fitted as a
+  model of its own (#1784).
+- Inverse Gaussian frailty (``FrailtyModel`` with
+  ``frailty='inverse_gaussian'`` and the shared-frailty processes) has no
+  likelihood at 50 digits, so a likelihood-ratio side whose profile runs
+  far out is not checked: it is reported open, at the edge, with a
+  warning naming ``method='wald'`` or ``'bootstrap'``. Seen at
+  ``alpha_ci=1e-10`` on the lower bound on ``alpha`` of a Weibull and a
+  Crow-AMSAA shared-frailty fit (0, as before, now with the warning);
+  ordinary levels are not affected (#1773).
+- Likelihood-ratio bounds at very small levels: the critical value loses
+  precision as ``alpha_ci`` falls below about 1e-10. Two-sided, it is
+  4e-9 low (relative) at 1e-10 and 64.22 for 64.43 at 1e-15; in between
+  it is off by up to 3e-5 either way, so those bounds are slightly too
+  narrow or too wide. From 1e-16 two-sided (about 5e-17 one-sided) it is
+  infinite and there is no bound: the result is the edge of the
+  parameter's or function's range, or ``nan``, not always with a
+  warning (#1569).
 - A quadratic or spline degradation path that the fit places on the
   failed side of the threshold at age 0 is given, as its failure time,
   the age at which it crosses back out, and the failure side is read from
