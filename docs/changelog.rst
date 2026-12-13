@@ -1686,6 +1686,22 @@ v0.33 (unreleased)
   value is faster (#1677). The same cost reaches users: an equal
   precision band takes 1 to 2.5 minutes a call two-sided and 2 to 4
   one-sided (each critical value is cached by range and level).
+- A likelihood-ratio bound on a profile with a second, lower branch that
+  the walk out from the estimate never visits can be the higher branch's
+  crossing: the check of a crossing re-solves the profile only from the
+  points the walk solved. Where a bound looks too near, check it with the
+  profile (plot the profile deviance over the parameter) or with a wider
+  or different start, or use ``method='bootstrap'``. Past where the walk
+  reads the profile as level (#1690) a lower branch that only a search
+  from the estimate reaches at the points walked, and none at the
+  crossing, is missed the same way.
+- Four likelihood-ratio band ends of an ExpoWeibull fit lie far down the
+  valley to its Frechet limit, where double precision may have lost the
+  profile, and are not checked at 50 digits: the 99% lower bound on
+  ``hf``, and at ``alpha_ci=1e-10`` the lower bound on ``qf(0.95)`` and
+  the upper bounds on ``qf(0.2)``, one- and two-sided. The check of a
+  far root (#1690) covers a parameter's bounds, not a band's extreme;
+  use ``method='wald'`` or ``method='bootstrap'`` for these bands (#1791).
 
 **Documentation.**
 
@@ -1734,25 +1750,6 @@ v0.33 (unreleased)
   the parameters. The first study (``N = 150``) stays out of the release
   run, run by hand, and is recorded as failed: ill to dead had 2 to 13
   observed moves a replicate and is not identified there.
-
-**Known issues.**
-
-- A likelihood-ratio bound on a profile with a second, lower branch that
-  the walk out from the estimate never visits can be the higher branch's
-  crossing: the check of a crossing re-solves the profile only from the
-  points the walk solved. Where a bound looks too near, check it with the
-  profile (plot the profile deviance over the parameter) or with a wider
-  or different start, or use ``method='bootstrap'``. Past where the walk
-  reads the profile as level (#1690) a lower branch that only a search
-  from the estimate reaches at the points walked, and none at the
-  crossing, is missed the same way.
-- Four likelihood-ratio band ends of an ExpoWeibull fit lie far down the
-  valley to its Frechet limit, where double precision may have lost the
-  profile, and are not checked at 50 digits: the 99% lower bound on
-  ``hf``, and at ``alpha_ci=1e-10`` the lower bound on ``qf(0.95)`` and
-  the upper bounds on ``qf(0.2)``, one- and two-sided. The check of a
-  far root (#1690) covers a parameter's bounds, not a band's extreme;
-  use ``method='wald'`` or ``method='bootstrap'`` for these bands (#1791).
 
 v0.32 (6 December 2026)
 -----------------------
