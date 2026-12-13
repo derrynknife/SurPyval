@@ -1075,3 +1075,48 @@ def test_a_branch_below_the_fits_deviance_short_of_a_supremum_is_one():
         0, coord, path, coord.to_u(a), CRIT_95
     )
     assert outcome == "branch" and d == pytest.approx(0.25, abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    "inside",
+    [
+        # just above the fitted maximum: read as the profile rising above
+        # it, and the side the edge
+        lambda a, b: 5.0 - 0.4e-6 + (b - 3.0) ** 2 / 2,
+        # below crit: read as a level profile, carried on to a = 3
+        lambda a, b: 5.05 + (b - 3.0) ** 2 / 2,
+    ],
+    ids=["above the maximum", "below crit"],
+)
+def test_a_minimum_where_the_guard_binds_decides_nothing(inside):
+    # One valley, b = 0, D = 2 a^2 (a crossing at sqrt(crit / 2), by hand);
+    # from a = 0.6 to 3 the likelihood reports its guard binding (standing
+    # for a frailty integral it cannot resolve) and reads a lower minimum
+    # off the valley: no crossing there, no edge, and no level profile to
+    # walk on along. The bound is not found, and says so, where it was
+    # the edge (inf) before.
+    hits = [0]
+
+    def neg_ll(th):
+        a, b = th
+        if 0.6 <= a < 3.0:
+            hits[0] += 1
+            return inside(a, b)
+        return 5.0 + a * a + b * b / 2
+
+    region = LikelihoodRegion(
+        neg_ll,
+        [0.0, 0.0],
+        ["a", "b"],
+        [(None, None), (None, None)],
+        set(),
+        np.array([[0.5, 0.0], [0.0, 1.0]]),
+    )
+    region.guard_count = lambda: hits[0]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got = profile_bounds(region, "a", 0.05, "upper")
+    assert np.isnan(got[0])
+    messages = [str(w.message) for w in caught]
+    assert len(messages) == 1 and "could not be found" in messages[0]
+    assert "rose above the fitted maximum" not in messages[0]

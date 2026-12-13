@@ -455,6 +455,30 @@ class LikelihoodRatioSearches:
             self._lr_count_guard()
         return nll
 
+    def _lr_minimum_guarded(
+        self, idx: int, value: float, u: npt.NDArray | None
+    ) -> bool:
+        """Whether the likelihood's own guard (``guard_count``) binds at a
+        profile minimum: parameter ``idx`` at ``value``, the others at
+        ``u`` in their search coordinates. Always False for a likelihood
+        with no guard."""
+        if u is None or self._lr_problem().guard_count() is None:
+            return False
+        coords, _ = self._lr_coords()
+        user_fixed = self._user_fixed_idx()
+        free = [
+            j
+            for j in range(len(self.params))
+            if j != idx and j not in user_fixed
+        ]
+        theta = np.array(self.params, dtype=float)
+        theta[idx] = value
+        theta[free] = [coords[j].from_u(v) for j, v in zip(free, u)]
+        met = self.__dict__.get("_lr_guard_met", 0)
+        with np.errstate(all="ignore"):
+            self._lr_raw_neg_ll(theta)
+        return self.__dict__.get("_lr_guard_met", 0) > met
+
     def _lr_count_guard(self) -> None:
         """Count a call of the likelihood where its own guard bound
         (``_lr_guard_met``)."""
@@ -1276,6 +1300,16 @@ class LikelihoodRatioSearches:
                 if len(path.w) > n_path:
                     kept = (path.w[-1], path.u[-1], path.f[-1])
                 solved[at] = (nll, kept)
+            if self._lr_minimum_guarded(
+                idx, coord.from_u(w), None if kept is None else kept[1]
+            ):
+                # A minimum where the likelihood's own guard binds decides
+                # nothing: not a crossing, not the side's edge (a profile
+                # read above the fitted maximum), and not a point below
+                # crit to go on from. Unsolved, as a deviance that is not
+                # finite (a JointFrailty's integral not resolved off its
+                # valley read the deviance -13553).
+                return np.nan
             d = 2.0 * (nll - nll_hat)
             if d < crit and direction * (w - reached[0]) >= 0:
                 reached[:] = [float(w), float(d)]
@@ -1330,7 +1364,13 @@ class LikelihoodRatioSearches:
             beyond_paths.append(far)
 
             def continued(w: float) -> float:
+                n_far = len(far.w)
                 nll = self._profile_neg_ll(idx, coord.from_u(w), path=far)
+                # (a guarded minimum decides nothing, as in the walk)
+                if len(far.w) > n_far and self._lr_minimum_guarded(
+                    idx, coord.from_u(w), far.u[-1]
+                ):
+                    return np.nan
                 return 2.0 * (nll - nll_hat)
 
             return continued
