@@ -2384,7 +2384,7 @@ def _whitened_root(
         except np.linalg.LinAlgError:
             continue
         A = Lc @ np.linalg.inv(C).T
-        R = np.linalg.qr(A.T, mode="r")
+        R = np.asarray(np.linalg.qr(A.T, mode="r"))
         lower = R.T * np.sign(np.diag(R))[None, :]
         if np.all(np.isfinite(lower)) and np.all(np.diag(lower) > 0):
             out[n] = lower

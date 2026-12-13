@@ -24,7 +24,7 @@ whole history is one observation of the process.
 from __future__ import annotations
 
 import warnings
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -678,10 +678,12 @@ class CountPrediction:
 
     def cdf(self, k: npt.ArrayLike) -> npt.NDArray:
         """The probability of ``k`` events or fewer."""
-        k = np.floor(np.asarray(k, dtype=float))
-        idx = np.clip(k, 0, len(self._cdf) - 1).astype(int)
+        whole = np.floor(np.asarray(k, dtype=float))
+        idx = np.clip(whole, 0, len(self._cdf) - 1).astype(int)
         return np.where(
-            k < 0, 0.0, np.where(k >= len(self._cdf), 1.0, self._cdf[idx])
+            whole < 0,
+            0.0,
+            np.where(whole >= len(self._cdf), 1.0, self._cdf[idx]),
         )
 
     def quantile(self, p: npt.ArrayLike) -> npt.NDArray:
@@ -1215,7 +1217,10 @@ class ProportionalIntensityTarget(RecurrenceTarget):
 
     def _split(self, data: EventHistoryData) -> tuple:
         s = data.split_for_nhpp_likelihood()
-        return s, _covariate_pieces(s, np.atleast_2d(data.Z))
+        # (a proportional intensity fit's data always carries its
+        # covariates)
+        Z = cast(npt.NDArray, data.Z)
+        return s, _covariate_pieces(s, np.atleast_2d(Z))
 
     def estimates(self) -> npt.NDArray:
         return np.asarray(self.mle._mle, dtype=float)

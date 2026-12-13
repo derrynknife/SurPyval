@@ -465,26 +465,26 @@ def bootstrap_covariance(
     array([[ 1., nan],
            [nan, inf]])
     """
-    draws = np.atleast_2d(np.asarray(draws, dtype=float))
-    draws = draws[~np.all(np.isnan(draws), axis=1)]
-    p = draws.shape[1]
+    given = np.atleast_2d(np.asarray(draws, dtype=float))
+    kept = given[~np.all(np.isnan(given), axis=1)]
+    p = kept.shape[1]
     cov = np.full((p, p), np.nan)
-    if draws.shape[0] < 2:
+    if kept.shape[0] < 2:
         return cov
-    off = np.any(np.isinf(draws), axis=0)
+    off = np.any(np.isinf(kept), axis=0)
     on = np.flatnonzero(~off)
     if on.size:
-        cov[np.ix_(on, on)] = np.atleast_2d(np.cov(draws[:, on], rowvar=False))
+        cov[np.ix_(on, on)] = np.atleast_2d(np.cov(kept[:, on], rowvar=False))
     if off.any():
         cov[off, off] = np.inf
-        rows = int(np.sum(np.any(np.isinf(draws), axis=1)))
+        rows = int(np.sum(np.any(np.isinf(kept), axis=1)))
         which = (
             [names[i] for i in np.flatnonzero(off)]
             if names is not None
             else np.flatnonzero(off).tolist()
         )
         warnings.warn(
-            f"{rows} of the {draws.shape[0]} bootstrap refits have "
+            f"{rows} of the {kept.shape[0]} bootstrap refits have "
             f"coefficient(s) {which} at an infinite limit (their likelihood "
             "has no finite maximum), so the bootstrap variance of those "
             "coefficients is infinite: inf, with nan covariances. Use "
