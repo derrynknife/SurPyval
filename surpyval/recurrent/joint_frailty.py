@@ -663,18 +663,18 @@ def log_frailty_integral(
                     family,
                 )
 
-            # (where the terminal term rises from e^-40 to e^4)
+            # (where the terminal term, and the e^w term, rise from e^-40
+            # to e^4)
+            k_w = 1.0 / tv if family == "gamma" else 0.0
             with np.errstate(divide="ignore"):
-                log_b = np.log(Br)
+                log_b, log_a = np.log(Br), np.log(Ar + k_w)
             none = np.full_like(m, np.nan)
-            ends = [
-                (level - log_b) / av if av != 0.0 else none
-                for level in (-40.0, 4.0)
-            ]
-            ends = [
-                np.where((Br > 0) & np.isfinite(c), c, np.nan) for c in ends
-            ]
-            cliff = (ends[0], ends[1])
+            cliff = []
+            for level in (-40.0, 4.0):
+                c = (level - log_b) / av if av != 0.0 else none
+                cliff.append(np.where((Br > 0) & np.isfinite(c), c, np.nan))
+                c = level - log_a
+                cliff.append(np.where(np.isfinite(c), c, np.nan))
             flat, log_w, unresolved = _adaptive_panels(
                 h_of,
                 top,
@@ -733,7 +733,7 @@ def _adaptive_panels(
     noise_scale: npt.NDArray,
     width: npt.NDArray,
     mode: npt.NDArray,
-    cliff: tuple[npt.NDArray, npt.NDArray],
+    cliff: list[npt.NDArray],
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
     """Nodes and log-weights of a Gauss-Kronrod (7-15) rule on panels of
     ``[lo, hi]`` per unit, each split in two until its error is within
@@ -746,15 +746,20 @@ def _adaptive_panels(
     ``h_of(w, unit)`` is the log-integrand at nodes ``w`` of units
     ``unit``, ``top`` its value at the ``mode``; ``noise_scale`` the size
     of its terms, whose round-off is noise no rule removes; ``width`` the
-    first panels' width (twice the peak's scale). ``cliff`` the two ends
-    of where the terminal term ``B e^(alpha w)`` rises from ``e^-40`` to
-    ``e^4`` (``nan`` where it has none): panel edges are placed there, so
-    that no panel has the cliff between its edge and its first node, all
-    of its nodes past it, an integral of 0 and an error of 0 (accepted,
-    and the sliver before the cliff lost, by up to 6e-3 at ``alpha`` of
-    -600 or 4000). A panel whose nodes all underflow is accepted only
-    where the integrand's largest value on it (concave: at the mode, or
-    the edge nearest it) is below ``e^-60`` of the top. Returns the nodes
+    first panels' width (twice the peak's scale). ``cliff`` the ends of
+    where the terms ``B e^(alpha w)`` and ``(A + k) e^w`` rise from
+    ``e^-40`` to ``e^4`` (``nan`` where there is none): panel edges are
+    placed there, so that no panel has a cliff between its edge and its
+    first node, all of its nodes past it, an integral of 0 and an error
+    of 0 (accepted, and the sliver before the cliff lost, by up to 6e-3
+    at ``alpha`` of -600 or 4000), nor its onset in a corner no node
+    reaches (a long gamma tail, 3.5e-10 off). A unit whose range has no
+    width (its peak narrower than the doubles at its mode) is the
+    Laplace value there: one node at the mode, of weight
+    ``sqrt(2 pi)`` times the peak's scale (``width / 2``). A panel whose
+    nodes all underflow is accepted only where the integrand's largest
+    value on it (concave: at the mode, or the edge nearest it) is below
+    ``e^-60`` of the top. Returns the nodes
     and log-weights (padded per unit with weight 0) and where the error
     was not met within ``_MAX_PANELS`` panels."""
     n = lo.size
@@ -775,6 +780,7 @@ def _adaptive_panels(
     unit = np.nonzero(real)[0]
     a, b = edge[:, :-1][real], edge[:, 1:][real]
     count = np.bincount(unit, minlength=n)
+    point = count == 0
     unresolved = np.zeros(n, dtype=bool)
     eps = np.finfo(float).eps
     # (the integral of the panels accepted so far, per unit)
@@ -823,18 +829,22 @@ def _adaptive_panels(
         count += np.bincount(unit, minlength=n)
         unit = np.concatenate([unit, unit])
         a, b = np.concatenate([a, mid]), np.concatenate([mid, b])
-    U = np.concatenate(kept_u)
+    U = np.concatenate(kept_u + [np.zeros(0, dtype=int)])
     order = np.argsort(U, kind="stable")
     U = U[order]
-    A_, B_ = np.concatenate(kept_a)[order], np.concatenate(kept_b)[order]
+    A_ = np.concatenate(kept_a + [np.zeros(0)])[order]
+    B_ = np.concatenate(kept_b + [np.zeros(0)])[order]
     per = np.bincount(U, minlength=n)
     slot = np.arange(U.size) - np.repeat(np.cumsum(per) - per, per)
     mid, half = 0.5 * (A_ + B_), 0.5 * (B_ - A_)
-    nodes = np.zeros((n, per.max(), _GK_X.size))
+    nodes = np.zeros((n, max(int(per.max(initial=0)), 1), _GK_X.size))
     log_w = np.full(nodes.shape, -np.inf)
     nodes[U, slot] = mid[:, None] + half[:, None] * _GK_X
     with np.errstate(divide="ignore"):
         log_w[U, slot] = np.log(half[:, None] * _GK_WK)
+    # (the Laplace value where the range has no width)
+    nodes[point, 0, 0] = mode[point]
+    log_w[point, 0, 0] = np.log(np.sqrt(2.0 * np.pi) * 0.5 * width[point])
     return nodes.reshape(n, -1), log_w.reshape(n, -1), unresolved
 
 

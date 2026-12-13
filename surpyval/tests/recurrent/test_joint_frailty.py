@@ -492,6 +492,52 @@ def test_integral_at_alpha_near_ten_thousand():
         )
 
 
+@pytest.mark.parametrize(
+    "unit",
+    [
+        # Long gamma tails, the e^w term's onset in a panel's corner where
+        # no node reached (#1801's review: 3.5e-10 and 7.4e-11 off)
+        (
+            0.0,
+            2.6714242844850534e-07,
+            7.0904288105940128e-08,
+            2.8221156927856419,
+            818.79963664323009,
+        ),
+        (
+            0.0,
+            0.004449358974548632,
+            2.1413899754054197e-05,
+            2.6144860879223892,
+            1000.0,
+        ),
+    ],
+)
+def test_integral_of_a_long_gamma_tail(unit):
+    got = log_frailty_integral(*unit)
+    want = _mp_log_integral(*unit, "gamma")
+    assert got == pytest.approx(want, rel=1e-12, abs=1e-14)
+
+
+def test_integral_whose_range_has_no_width():
+    # #1801's review: a peak narrower than the doubles at its mode (B of
+    # 1e234) left the adaptive rule no panel: an error alone, -inf in an
+    # array. It is the Laplace value, -2.2858991807547342e48 at 60 digits
+    # (the reviewer's), alone and beside units of the uniform kind
+    alpha, theta = -3.643479114650241, 769.52114932984523
+    big = 1.0460558095027779e234
+    alone = log_frailty_integral(0.0, 0.0, big, alpha, theta)
+    assert alone == pytest.approx(-2.2858991807547342e48, rel=1e-14)
+    D, A, B = [0.0, 1.0, 2.0], [0.0, 0.5, 0.3], [big, 1.0, 2.0]
+    got = log_frailty_integral(
+        np.array(D), np.array(A), np.array(B), alpha, theta
+    )
+    assert got[0] == pytest.approx(-2.2858991807547342e48, rel=1e-14)
+    for k in (1, 2):
+        want = _mp_log_integral(D[k], A[k], B[k], alpha, theta, "gamma")
+        assert got[k] == pytest.approx(want, rel=1e-12, abs=1e-12)
+
+
 def test_an_integral_not_resolved_is_said(monkeypatch):
     # #1800: where the adaptive rule meets its most panels the value is
     # computed, and said to be short of the tolerance, with what to do
