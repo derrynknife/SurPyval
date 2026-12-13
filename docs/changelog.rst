@@ -1212,6 +1212,18 @@ v0.33 (unreleased)
   joint frailty value or bound that reached ``alpha`` above about 109
   changes; the conformance case's fit, standard errors and 95%
   likelihood-ratio bounds are unchanged to their precision (#1798).
+- A joint frailty model's frailty integral is resolved where its uniform
+  rule would want more than its 4000 nodes: a terminal term
+  ``e^(alpha w)`` steep over a range much wider than ``1 / alpha``, or a
+  long gamma tail (a large ``theta``). There an adaptive Gauss-Kronrod
+  rule takes nodes only where its error estimate wants them, to a
+  relative error of 1e-13 (or the round-off of the log-integrand's
+  terms, about 1e-14 of their size, where larger); before, the capped rule was off
+  by up to 4e-3 (a log-normal unit at ``alpha`` 1000 by 6e-5), silently.
+  An integral not resolved within 400 panels is said with a
+  ``FrailtyIntegralWarning``. Values the uniform rule resolves are
+  unchanged, and the adaptive rule is faster than the capped one (6 to
+  10 ms for 60 units, from 9 to 20) (#1800).
 - The joint model's likelihood-ratio bounds place each item's nodes at
   every point of the search, not once at the estimate: the held nodes
   were accurate near the estimate only, and a spread's interval reaching

@@ -33,6 +33,7 @@ log-normal one (``log u ~ N(0, theta)``).
 
 from __future__ import annotations
 
+import contextvars
 import functools
 import warnings
 from typing import Any
@@ -126,6 +127,21 @@ _MCF_DROP = 40.0
 _MCF_BATCH = 32
 _EXP_CAP = 700.0
 
+#: The most nodes the frailty integral's uniform (trapezoid) rule takes;
+#: past it the adaptive rule (``_adaptive_panels``) is used (#1800)
+_MAX_NODES = 4000
+
+#: The adaptive rule's tolerance: each panel's estimated error within
+#: this share of the unit's integral (its share of the range, at least
+#: 1e-3), so the integral's relative error is within it, or within the
+#: round-off of the log-integrand's terms where that is larger: about
+#: 1e-14 times their size at the mode (``1 + |h| + |D w| + |log g|``)
+_QUAD_TOL = 1e-13
+
+#: The most panels (of 15 nodes) the adaptive rule takes for a unit; one
+#: not resolved within them is said (``FrailtyIntegralWarning``)
+_MAX_PANELS = 400
+
 #: The most safeguarded Newton steps the frailty integrand's mode takes
 #: (``_mode``); a mode not found within them is ``nan``.
 _MODE_STEPS = 500
@@ -133,49 +149,76 @@ _MODE_STEPS = 500
 
 class FrailtyIntegralWarning(UserWarning):
     """The joint frailty model's frailty integral could not find its
-    integrand's mode for some unit, so the likelihood there is ``nan``."""
+    integrand's mode for some unit, so the likelihood there is ``nan``, or
+    could not resolve it to its tolerance, so it may be off."""
 
 
 #: The not-found modes met in the public call under way, collected so that
 #: the call warns once, at its end (``_summarising_not_found``): ``None``
-#: outside one, where each integral warns for itself
-_NOT_FOUND: list[Any] = [None]
+#: outside one, where each integral warns for itself. A context variable,
+#: so that calls in other threads (or tasks) keep their own.
+_NOT_FOUND: contextvars.ContextVar[list[Any] | None] = contextvars.ContextVar(
+    "joint_frailty_not_found", default=None
+)
 
 
 def _not_found(
-    count: int, first: tuple[float, float, float], alpha: float, theta: float
+    count: int,
+    first: tuple[float, float, float],
+    alpha: float,
+    theta: float,
+    resolved: bool = True,
 ) -> None:
     """Record (in a public call) or warn of ``count`` units whose mode was
-    not found, ``first`` the first one's ``(D, A, B)``."""
-    seen = _NOT_FOUND[0]
+    not found (or, ``resolved`` False, whose integral the adaptive rule did
+    not resolve within ``_MAX_PANELS`` panels), ``first`` the first one's
+    ``(D, A, B)``."""
+    seen = _NOT_FOUND.get()
+    entry = (count, first, alpha, theta, resolved)
     if seen is not None:
-        seen.append((count, first, alpha, theta))
+        seen.append(entry)
         return
-    _warn_not_found([(count, first, alpha, theta)])
+    _warn_not_found([entry])
 
 
 def _warn_not_found(seen: list[Any]) -> None:
-    count, (D, A, B), alpha, theta = seen[0]
-    alphas = [s[2] for s in seen]
-    many = (
-        f" (in {len(seen)} evaluations, {sum(s[0] for s in seen)} unit "
-        f"integrals in all, at alpha from {min(alphas):.6g} to "
-        f"{max(alphas):.6g})"
-        if len(seen) > 1
-        else ""
-    )
-    warnings.warn(
-        "The joint frailty model's frailty integral could not find its "
-        f"integrand's mode for {count} unit(s) (the first: D = {D:.6g}, "
-        f"A = {A:.6g}, B = {B:.6g}) at alpha = {alpha:.6g}, theta = "
-        f"{theta:.6g}, within {_MODE_STEPS} steps{many}; the likelihood "
-        "there is nan, not a value. A fit or bound that reaches these "
-        "parameters is not computed there: refit from another start "
-        "(init=...), or use method='wald' or method='bootstrap' for its "
-        "bounds.",
-        FrailtyIntegralWarning,
-        stacklevel=caller_stacklevel(),
-    )
+    for kind in (True, False):
+        mine = [e for e in seen if e[4] is kind]
+        if not mine:
+            continue
+        count, (D, A, B), alpha, theta, _ = mine[0]
+        alphas = [e[2] for e in mine]
+        many = (
+            f" (in {len(mine)} evaluations, {sum(e[0] for e in mine)} unit "
+            f"integrals in all, at alpha from {min(alphas):.6g} to "
+            f"{max(alphas):.6g})"
+            if len(mine) > 1
+            else ""
+        )
+        where = (
+            f"the first: D = {D:.6g}, A = {A:.6g}, B = {B:.6g}) at alpha = "
+            f"{alpha:.6g}, theta = {theta:.6g}"
+        )
+        text = (
+            "The joint frailty model's frailty integral could not find its "
+            f"integrand's mode for {count} unit(s) ({where}, within "
+            f"{_MODE_STEPS} steps{many}; the likelihood there is nan, not a "
+            "value. A fit or bound that reaches these parameters is not "
+            "computed there"
+            if kind
+            else "The joint frailty model's frailty integral could not be "
+            f"resolved to a relative error of {_QUAD_TOL:g} for {count} "
+            f"unit(s) ({where}, within {_MAX_PANELS} panels of 15 nodes"
+            f"{many}; the likelihood there is computed, but may be off by "
+            "more. A fit or bound that reaches these parameters may not be "
+            "accurate there"
+        )
+        warnings.warn(
+            text + ": refit from another start (init=...), or use "
+            "method='wald' or method='bootstrap' for its bounds.",
+            FrailtyIntegralWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
 
 def _summarising_not_found(method: Any) -> Any:
@@ -186,18 +229,70 @@ def _summarising_not_found(method: Any) -> Any:
 
     @functools.wraps(method)
     def wrapped(*args: Any, **kwargs: Any) -> Any:
-        if _NOT_FOUND[0] is not None:
+        if _NOT_FOUND.get() is not None:
             return method(*args, **kwargs)
         seen: list[Any] = []
-        _NOT_FOUND[0] = seen
+        token = _NOT_FOUND.set(seen)
         try:
             return method(*args, **kwargs)
         finally:
-            _NOT_FOUND[0] = None
+            _NOT_FOUND.reset(token)
             if seen:
                 _warn_not_found(seen)
 
     return wrapped
+
+
+# Gauss-Kronrod 7-15 on [-1, 1] (QUADPACK's qk15): the Kronrod nodes
+# and weights, and the Gauss weights on its every other node
+_GK_X = np.array(
+    [
+        -0.991455371120812639206854697526329,
+        -0.949107912342758524526189684047851,
+        -0.864864423359769072789712788640926,
+        -0.741531185599394439863864773280788,
+        -0.586087235467691130294144845693013,
+        -0.405845151377397166906606412076961,
+        -0.207784955007898467600689403773245,
+        0.0,
+        0.207784955007898467600689403773245,
+        0.405845151377397166906606412076961,
+        0.586087235467691130294144845693013,
+        0.741531185599394439863864773280788,
+        0.864864423359769072789712788640926,
+        0.949107912342758524526189684047851,
+        0.991455371120812639206854697526329,
+    ]
+)
+_GK_WK = np.array(
+    [
+        0.022935322010529224963732008058970,
+        0.063092092629978553290700663189204,
+        0.104790010322250183839876322541518,
+        0.140653259715525918745189590510238,
+        0.169004726639267902826583426598550,
+        0.190350578064785409913256402421014,
+        0.204432940075298892414161999234649,
+        0.209482141084727828012999174891714,
+        0.204432940075298892414161999234649,
+        0.190350578064785409913256402421014,
+        0.169004726639267902826583426598550,
+        0.140653259715525918745189590510238,
+        0.104790010322250183839876322541518,
+        0.063092092629978553290700663189204,
+        0.022935322010529224963732008058970,
+    ]
+)
+_GK_WG = np.zeros(15)
+_GK_WG[[1, 3, 5, 7, 9, 11, 13]] = [
+    0.129484966168869693270611432679082,
+    0.279705391489276667901467771423780,
+    0.381830050505118944950369775488975,
+    0.417959183673469387755102040816327,
+    0.381830050505118944950369775488975,
+    0.279705391489276667901467771423780,
+    0.129484966168869693270611432679082,
+]
 
 
 # ---------------------------------------------------------------------------
@@ -317,10 +412,22 @@ def _mode(
     # 0, where the integral diverges and there is no mode)
     with np.errstate(invalid="ignore"):
         overflow = ~(np.isfinite(g1) & np.isfinite(g2))
+    # No mode to find at all: for the gamma, ``D + k`` not above 0 with no
+    # terminal term to hold the integrand up; for any family, ``alpha`` so
+    # large (``alpha^2`` past 1e308: the walk's probe of the edge of the
+    # space, 1.8e308) that the terminal term is a step no double resolves
+    none = np.zeros(np.shape(w), dtype=bool)
     if family == "gamma":
-        overflow |= (D + k <= 0) & ~((alpha < 0) & (B > 0))
+        none |= (D + k <= 0) & ~((alpha < 0) & (B > 0))
+    if not np.isfinite(alpha * alpha):
+        none |= B > 0
+    overflow |= none
     lo = np.where(g1 > 0, w, np.nan)
     hi = np.where(g1 > 0, np.nan, w)
+    # (no bracket, and no steps, where there is no mode to find: such a
+    # unit was searched for its 500 steps, 22 ms an evaluation for 60 units
+    # at alpha of 1.8e308)
+    lo, hi = np.where(none, w, lo), np.where(none, w, hi)
     reach = 1.0
     for _ in range(80):
         need_lo, need_hi = np.isnan(lo), np.isnan(hi)
@@ -336,7 +443,7 @@ def _mode(
     # or would not halve the step before it, so a step of about
     # ``1 / |alpha|`` where an exponential term dominates (alpha of -100,
     # or 1000 for the log-normal) gives way to bisection
-    done = np.zeros(np.shape(w), dtype=bool)
+    done = np.array(none, dtype=bool)
     before = hi - lo
     for _ in range(_MODE_STEPS):
         g1, g2 = slope(w)
@@ -369,7 +476,7 @@ def _mode(
         overflow |= np.isfinite(w) & ~(np.isfinite(g1) & np.isfinite(g2))
     unfound = ~done & ~overflow & np.isfinite(D) & np.isfinite(A)
     unfound &= np.isfinite(B)
-    w = np.where(done, w, np.nan)
+    w = np.where(done & ~none, w, np.nan)
     ew = np.exp(np.clip(w, -_EXP_CAP, _EXP_CAP))
     eaw = np.exp(np.clip(alpha * w, -_EXP_CAP, _EXP_CAP))
     if family == "gamma":
@@ -398,8 +505,14 @@ def log_frailty_integral(
     (``log u ~ N(0, theta)``) frailty distribution, by an ``n_nodes``-point
     trapezoid rule in ``w = log u`` over the range where the integrand
     matters: from its mode (found by Newton's method; the log-integrand is
-    concave) out to where it has fallen by ``e^-36`` on either side. The
-    mode and the range only place the nodes, so they are not
+    concave) out to where it has fallen by ``e^-36`` on either side.
+    Where that rule would need more than 4000 nodes (a terminal term
+    ``e^(alpha w)`` steep over a wide range, a long gamma tail) it is an
+    adaptive Gauss-Kronrod rule in its place, to a relative error of
+    1e-13, or the round-off of the log-integrand's terms where larger
+    (about 1e-14 times their size at its mode), said with a
+    ``FrailtyIntegralWarning`` where not met within 400 panels. The
+    mode, the range and the panels only place the nodes, so they are not
     differentiated: autograd's derivatives are those of the rule with the
     nodes held, which is a valid quadrature wherever they are.
     ``theta <= 0`` is the model without frailty, ``u = 1``:
@@ -420,8 +533,9 @@ def log_frailty_integral(
     family : {'gamma', 'lognormal'}, optional
         The frailty distribution. Default ``'gamma'``.
     n_nodes : int, optional
-        The least number of nodes. Default 64; more are taken where a
-        unit's integrand is wide, for steps of at most 0.3 in ``w``.
+        The least number of nodes of the trapezoid rule. Default 64; more
+        are taken where a unit's integrand is wide, for steps of at most
+        0.3 in ``w`` (and ``0.3 / |alpha|``).
 
     Returns
     -------
@@ -488,16 +602,19 @@ def log_frailty_integral(
             float(av),
             float(tv),
         )
-        # (those units alone are nan: the others' integrals are placed and
-        # computed as ever, about a stand-in mode for these)
-        m = np.where(unfound, 0.0, m)
-        curv = np.where(unfound, 1.0, curv)
     with np.errstate(divide="ignore", invalid="ignore"):
         s = 1.0 / np.sqrt(curv)
-    if not (np.all(np.isfinite(m)) and np.all(np.isfinite(s) & (s > 0))):
-        # Parameters so extreme (an optimiser's trial step) that the
-        # integrand overflows: no value, which a search steps back from.
+    # No value for a unit whose mode was not found, whose integrand
+    # overflows (an optimiser's trial step) or whose integral diverges:
+    # nan there, which a search steps back from, and only there
+    blank = unfound | ~(np.isfinite(m) & np.isfinite(s) & (s > 0))
+    if np.all(blank):
         return 0.0 * D + 0.0 * A + 0.0 * B + np.nan
+    if np.any(blank):
+        # (the others' integrals are placed and computed as ever, about a
+        # stand-in mode for these)
+        m = np.where(blank, 0.0, m)
+        s = np.where(blank, 1.0, s)
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
         top = _h_values(m, Dr, Ar, Br, av, tv, family)
         ends = []
@@ -513,6 +630,8 @@ def log_frailty_integral(
                 t = np.where(short, 2.0 * t, t)
             ends.append(t)
     left, right = ends
+    # (a stand-in's range, one scale each way, costs no nodes)
+    left, right = np.where(blank, 1.0, left), np.where(blank, 1.0, right)
     # The trapezoid rule's error falls as exp(-2 pi d / step), with d the
     # half-width of the strip about the real line where the integrand is
     # analytic and bounded: pi / 2 for the e^w term, pi / (2 |alpha|) for
@@ -523,14 +642,72 @@ def log_frailty_integral(
     want = (left + right) * s / h_max
     if not np.all(np.isfinite(want)):
         return 0.0 * D + 0.0 * A + 0.0 * B + np.nan
-    n_nodes = int(np.clip(np.ceil(np.max(want, initial=1.0)), n_nodes, 4000))
-    grid = np.linspace(-1.0, 1.0, n_nodes)
-    half = 0.5 * (left + right) * s
-    centre = m + 0.5 * (right - left) * s
-    nodes = centre[:, None] + half[:, None] * grid
-    step = half * (grid[1] - grid[0])
-    nodes = nodes.reshape(shape + (n_nodes,))
-    log_step = np.log(step).reshape(shape)
+    adaptive = bool(np.max(want, initial=1.0) > _MAX_NODES)
+    if adaptive:
+        # More nodes than the uniform rule takes: the adaptive rule, its
+        # nodes only where its error estimate wants them (#1800). (Chosen
+        # for the whole array: one wide unit takes every unit of its call
+        # onto the adaptive rule, which resolves each to its tolerance.)
+        with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+            scale = 1.0 + np.abs(top) + np.abs(Dr * m)
+            scale = scale + np.abs(_log_density(m, tv, family))
+
+            def h_of(w: npt.NDArray, unit: npt.NDArray) -> npt.NDArray:
+                return _h_values(
+                    w,
+                    Dr[unit][:, None],
+                    Ar[unit][:, None],
+                    Br[unit][:, None],
+                    av,
+                    tv,
+                    family,
+                )
+
+            # (where the terminal term, and the e^w term, rise from e^-40
+            # to e^4)
+            k_w = 1.0 / tv if family == "gamma" else 0.0
+            with np.errstate(divide="ignore"):
+                log_b, log_a = np.log(Br), np.log(Ar + k_w)
+            none = np.full_like(m, np.nan)
+            cliff = []
+            for level in (-40.0, 4.0):
+                c = (level - log_b) / av if av != 0.0 else none
+                cliff.append(np.where((Br > 0) & np.isfinite(c), c, np.nan))
+                c = level - log_a
+                cliff.append(np.where(np.isfinite(c), c, np.nan))
+            flat, log_w, unresolved = _adaptive_panels(
+                h_of,
+                top,
+                m - left * s,
+                m + right * s,
+                scale,
+                2.0 * s,
+                m,
+                cliff,
+            )
+        unresolved &= ~blank
+        if np.any(unresolved):
+            rows = np.flatnonzero(unresolved)
+            _not_found(
+                int(rows.size),
+                (float(Dr[rows[0]]), float(Ar[rows[0]]), float(Br[rows[0]])),
+                float(av),
+                float(tv),
+                resolved=False,
+            )
+        nodes = flat.reshape(shape + (flat.shape[-1],))
+        log_step = log_w.reshape(shape + (flat.shape[-1],))
+    else:
+        n_nodes = int(
+            np.clip(np.ceil(np.max(want, initial=1.0)), n_nodes, _MAX_NODES)
+        )
+        grid = np.linspace(-1.0, 1.0, n_nodes)
+        half = 0.5 * (left + right) * s
+        centre = m + 0.5 * (right - left) * s
+        nodes = centre[:, None] + half[:, None] * grid
+        step = half * (grid[1] - grid[0])
+        nodes = nodes.reshape(shape + (n_nodes,))
+        log_step = np.log(step).reshape(shape)
     Dx = anp.expand_dims(D + 0.0 * Dv, -1)
     Ax = anp.expand_dims(A + 0.0 * Av, -1)
     Bx = anp.expand_dims(B + 0.0 * Bv, -1)
@@ -539,10 +716,136 @@ def log_frailty_integral(
         e_aw = anp.exp(anp.clip(alpha * nodes, -_EXP_CAP, _EXP_CAP))
         h = Dx * nodes - Ax * e_w - Bx * e_aw
         h = h + _log_density(nodes, theta, family)
-        value = log_step + logsumexp(h, axis=-1)
-    if np.any(unfound):
-        value = value + np.where(unfound.reshape(shape), np.nan, 0.0)
+        if adaptive:
+            value = logsumexp(h + log_step, axis=-1)
+        else:
+            value = log_step + logsumexp(h, axis=-1)
+    if np.any(blank):
+        value = value + np.where(blank.reshape(shape), np.nan, 0.0)
     return value
+
+
+def _adaptive_panels(
+    h_of: Any,
+    top: npt.NDArray,
+    lo: npt.NDArray,
+    hi: npt.NDArray,
+    noise_scale: npt.NDArray,
+    width: npt.NDArray,
+    mode: npt.NDArray,
+    cliff: list[npt.NDArray],
+) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+    """Nodes and log-weights of a Gauss-Kronrod (7-15) rule on panels of
+    ``[lo, hi]`` per unit, each split in two until its error is within
+    ``_QUAD_TOL`` of the unit's integral (its share by width, at least
+    1e-3 of it) or the round-off of the terms of ``h``, for the units
+    whose integrand the uniform rule would need more than ``_MAX_NODES``
+    nodes for (#1800): a terminal term ``e^(alpha w)`` steep over a range
+    much wider than ``1 / alpha``, or a long gamma tail.
+
+    ``h_of(w, unit)`` is the log-integrand at nodes ``w`` of units
+    ``unit``, ``top`` its value at the ``mode``; ``noise_scale`` the size
+    of its terms, whose round-off is noise no rule removes; ``width`` the
+    first panels' width (twice the peak's scale). ``cliff`` the ends of
+    where the terms ``B e^(alpha w)`` and ``(A + k) e^w`` rise from
+    ``e^-40`` to ``e^4`` (``nan`` where there is none): panel edges are
+    placed there, so that no panel has a cliff between its edge and its
+    first node, all of its nodes past it, an integral of 0 and an error
+    of 0 (accepted, and the sliver before the cliff lost, by up to 6e-3
+    at ``alpha`` of -600 or 4000), nor its onset in a corner no node
+    reaches (a long gamma tail, 3.5e-10 off). A unit whose range has no
+    width (its peak narrower than the doubles at its mode) is the
+    Laplace value there: one node at the mode, of weight
+    ``sqrt(2 pi)`` times the peak's scale (``width / 2``). A panel whose
+    nodes all underflow is accepted only where the integrand's largest
+    value on it (concave: at the mode, or the edge nearest it) is below
+    ``e^-60`` of the top. Returns the nodes
+    and log-weights (padded per unit with weight 0) and where the error
+    was not met within ``_MAX_PANELS`` panels."""
+    n = lo.size
+    first = np.clip(np.ceil((hi - lo) / width), 2, 32)
+    first = np.where(np.isfinite(first), first, 2)
+    edges = [
+        lo[:, None]
+        + (hi - lo)[:, None]
+        * np.minimum(np.arange(33)[None, :] / first[:, None], 1.0)
+    ]
+    for end in cliff:
+        edges.append(np.where(np.isfinite(end), end, hi)[:, None])
+    edge = np.sort(
+        np.clip(np.concatenate(edges, axis=1), lo[:, None], hi[:, None]),
+        axis=1,
+    )
+    real = edge[:, 1:] > edge[:, :-1]
+    unit = np.nonzero(real)[0]
+    a, b = edge[:, :-1][real], edge[:, 1:][real]
+    count = np.bincount(unit, minlength=n)
+    point = count == 0
+    unresolved = np.zeros(n, dtype=bool)
+    eps = np.finfo(float).eps
+    # (the integral of the panels accepted so far, per unit)
+    accepted = np.zeros(n)
+    kept_u, kept_a, kept_b = [], [], []
+    while unit.size:
+        mid, half = 0.5 * (a + b), 0.5 * (b - a)
+        f = np.exp(
+            h_of(mid[:, None] + half[:, None] * _GK_X, unit)
+            - top[unit][:, None]
+        )
+        K = half * (f @ _GK_WK)
+        raw = np.abs(K - half * (f @ _GK_WG))
+        # QUADPACK's estimate: |K - G| scaled down where the panel is
+        # smooth, and not below the round-off of the terms of h
+        asc = half * (np.abs(f - (K / (2.0 * half))[:, None]) @ _GK_WK)
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            err = np.where(
+                asc > 0, asc * np.minimum(1.0, (200.0 * raw / asc) ** 1.5), raw
+            )
+        noise = 50.0 * eps * half * (np.abs(f) @ _GK_WK) * noise_scale[unit]
+        # (the unit's integral: its accepted panels and these)
+        total = accepted + np.bincount(unit, K, minlength=n)
+        share = np.maximum((b - a) / (hi - lo)[unit], 1e-3)
+        ok = ~(err > np.maximum(_QUAD_TOL * total[unit] * share, noise))
+        # A panel whose every node underflows says nothing of its integral
+        # (its error reads 0): accepted only where the integrand's largest
+        # value on it is negligible
+        empty = ~(K > 0)
+        if np.any(empty):
+            peak = np.clip(mode[unit[empty]], a[empty], b[empty])
+            with np.errstate(over="ignore", invalid="ignore"):
+                high = h_of(peak[:, None], unit[empty])[:, 0]
+            ok[empty] &= ~(high - top[unit[empty]] > -60.0)
+        # (the panel count is that before this pass's splits: a unit may
+        # end with up to twice ``_MAX_PANELS``)
+        full = count[unit] >= _MAX_PANELS
+        unresolved[unit[~ok & full]] = True
+        keep = ok | full
+        accepted += np.bincount(unit[keep], K[keep], minlength=n)
+        kept_u.append(unit[keep])
+        kept_a.append(a[keep])
+        kept_b.append(b[keep])
+        split = ~keep
+        unit, a, b, mid = unit[split], a[split], b[split], mid[split]
+        count += np.bincount(unit, minlength=n)
+        unit = np.concatenate([unit, unit])
+        a, b = np.concatenate([a, mid]), np.concatenate([mid, b])
+    U = np.concatenate(kept_u + [np.zeros(0, dtype=int)])
+    order = np.argsort(U, kind="stable")
+    U = U[order]
+    A_ = np.concatenate(kept_a + [np.zeros(0)])[order]
+    B_ = np.concatenate(kept_b + [np.zeros(0)])[order]
+    per = np.bincount(U, minlength=n)
+    slot = np.arange(U.size) - np.repeat(np.cumsum(per) - per, per)
+    mid, half = 0.5 * (A_ + B_), 0.5 * (B_ - A_)
+    nodes = np.zeros((n, max(int(per.max(initial=0)), 1), _GK_X.size))
+    log_w = np.full(nodes.shape, -np.inf)
+    nodes[U, slot] = mid[:, None] + half[:, None] * _GK_X
+    with np.errstate(divide="ignore"):
+        log_w[U, slot] = np.log(half[:, None] * _GK_WK)
+    # (the Laplace value where the range has no width)
+    nodes[point, 0, 0] = mode[point]
+    log_w[point, 0, 0] = np.log(np.sqrt(2.0 * np.pi) * 0.5 * width[point])
+    return nodes.reshape(n, -1), log_w.reshape(n, -1), unresolved
 
 
 def _h_values(
@@ -2297,6 +2600,7 @@ class JointFrailtyModel(
         return self._evaluate("ff", x, Z, frailty)
 
     @keeps_query_shape
+    @_summarising_not_found
     def Hf(self, x: ArrayLike, Z: Any = None, frailty: Any = None) -> Any:
         """The cumulative hazard of the terminal event, ``-log sf``.
 
