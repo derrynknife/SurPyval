@@ -223,11 +223,6 @@ def test_kijima_ii_q_on_its_edge_stops_at_the_first_crossing():
     assert drop == pytest.approx(chi2.ppf(0.95, 1), abs=1e-5)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#1687: profile_bounds reads the flat start of a log "
-    "coordinate from an estimate on its end as levelled off (inf)",
-)
 def test_kijima_ii_q_on_its_edge_by_profile_bounds():
     # When this passes, param_cb moves the edge onto profile_bounds. The
     # region is built at q = 0 exactly, the edge the fit reached: the fit's

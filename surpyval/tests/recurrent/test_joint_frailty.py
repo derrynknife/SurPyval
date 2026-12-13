@@ -1056,7 +1056,7 @@ def flat_alpha():
     )
 
 
-def test_flat_profile_gives_open_ends(flat_alpha):
+def test_flat_profile_gives_open_ends(flat_alpha, monkeypatch):
     # Until 0.28 the search reported finite ends far out where the
     # likelihood could no longer be solved, which moved with the platform
     # and the interpreter (-1.6e31 and 9.3e6 at 95%; -4e12 or 1.6e31 at
@@ -1066,6 +1066,22 @@ def test_flat_profile_gives_open_ends(flat_alpha):
     # below it (a one-sided 95% bound: 2.71) the profile crosses it.
     import time
 
+    from surpyval._likelihood_ratio import engine
+
+    # The work, counted: profile solves on each side of alpha's estimate
+    solves = {-1: 0, 1: 0}
+    profile = engine.LikelihoodRatioSearches._profile_neg_ll
+    names = list(flat_alpha.parameter_names)
+    a, estimate = names.index("alpha"), flat_alpha.alpha
+
+    def counted(self, idx, value, path=None, only=None):
+        if idx == a:
+            solves[int(np.sign(value - estimate))] += 1
+        return profile(self, idx, value, path=path, only=only)
+
+    monkeypatch.setattr(
+        engine.LikelihoodRatioSearches, "_profile_neg_ll", counted
+    )
     start = time.perf_counter()
     # (Since #1629 the plateau is the walk's levelling off, which shows
     # the deviance stays below the critical value to the edge: the edge
@@ -1078,9 +1094,13 @@ def test_flat_profile_gives_open_ends(flat_alpha):
             "alpha", alpha_ci=0.01, bound=bound, method="lr"
         )
         assert got.tolist() == [want]
-    # The runtime is bounded: the probes find the profile below the
-    # critical value at a few Wald half-widths and the walks stop on its
-    # plateau (about 3 s on an M1; one to twenty minutes per call before)
+    # The work is bounded (#1690): each side's walk stops where a crossing
+    # could no longer be shown in double precision (alpha 1e8 times its
+    # estimate's scale, 39 solves), the deviance at the end of the
+    # coordinate is solved once (1 more), and the other levels reuse both;
+    # without the stop the walks took 80 solves a side and the side search
+    # 63 more a side at every level (389 s). The clock is a backstop.
+    assert solves == {-1: 40, 1: 40}
     assert time.perf_counter() - start < 60.0
     lower = flat_alpha.param_cb("alpha", bound="lower", method="lr")[0]
     upper = flat_alpha.param_cb("alpha", bound="upper", method="lr")[0]
@@ -1191,6 +1211,118 @@ def test_lr_bound_of_a_model_with_no_distribution_family():
     np.testing.assert_allclose(
         model.param_cb("alpha", method="lr"), [0.06, 2.57], atol=0.005
     )
+
+
+# A crossing the frailty integral cannot resolve is not kept (#1690). The
+# conformance fit's terminal_shape profile is level at about 5.1 out to a
+# shape of 50, with alpha growing with it (34.5 at 5, 71.6 at 10, 108 at
+# 15). Until #1798 the integral's mode was wrong past alpha near 109, the
+# profile jumped (D 5.23 to 894) and the walk read a crossing of 40.47
+# (1e-10) at 49.514 on a branch of that error. The references are an
+# independent profile: scipy's trust-exact on autograd's exact gradient
+# and Hessian of the likelihood, by continuation from the estimate.
+
+# The engine's point at its old crossing: terminal_shape 49.5137 and the
+# other parameters there
+_CROSSING = np.array(
+    [
+        5.1811,
+        1.3204,
+        8.0075,
+        49.513704676785444,
+        1.4683,
+        64.373,
+        -0.013533,
+        -12.930,
+    ]
+)
+
+
+@pytest.fixture(scope="module")
+def conformance_fit():
+    from surpyval.tests._helpers import fresh_conformance_fit
+
+    return fresh_conformance_fit("JointFrailty")
+
+
+def test_the_frailty_integral_reports_where_it_cannot_resolve(
+    conformance_fit, monkeypatch
+):
+    # The guard binds where a mode is not found (here, with one step
+    # allowed), and not at the fit, nor at the old crossing, which the
+    # integral now resolves
+    from surpyval.recurrent import joint_frailty as jf
+
+    lik = conformance_fit._neg_ll
+    hits = jf.guard_hits()
+    lik(np.asarray(conformance_fit._p(), dtype=float))
+    lik(_CROSSING)
+    assert jf.guard_hits() == hits
+    monkeypatch.setattr(jf, "_MODE_STEPS", 1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lik(_CROSSING)
+    assert jf.guard_hits() > hits
+
+
+@pytest.mark.parametrize(
+    "shape, deviance",
+    [
+        (5.0, 5.019286),
+        (10.0, 5.090562),
+        (17.8512, 5.102594),
+        (21.166, 5.103996),
+        (30.0, 5.105645),
+        (49.513704676785444, 5.106617),
+    ],
+)
+def test_the_terminal_shape_profile_is_level(conformance_fit, shape, deviance):
+    # Out to the old crossing at 49.514, below 40.47 (1e-10) and 6.63
+    # (99%): those bounds open
+    region = conformance_fit._region()
+    nll = region._profile_neg_ll(3, shape)
+    got = 2.0 * (nll - region._lr_reference_nll())
+    assert got == pytest.approx(deviance, abs=1e-4)
+
+
+def test_the_terminal_scale_lower_bound_at_1e10_is_a_crossing(
+    conformance_fit,
+):
+    # The engine's one-sided 1e-10 lower bound on terminal_scale,
+    # 1.2223740069640614 (dev read 1.2637, on #1798's error; the record at
+    # 7bc24db3 read 0): the profile, solved there from the estimate (as
+    # along a path from 20, to 1e-6), is 40.466658, the critical value
+    # chi2.isf(2e-10, 1), and rises through it (40.02 at 1.2637, 40.71 at
+    # 1.2)
+    from scipy.stats import chi2
+
+    region = conformance_fit._region()
+    nll = region._profile_neg_ll(2, 1.2223740069640614)
+    got = 2.0 * (nll - region._lr_reference_nll())
+    assert got == pytest.approx(chi2.isf(2e-10, 1), abs=1e-4)
+
+
+def test_a_crossing_the_integral_cannot_resolve_is_not_confirmed(
+    conformance_fit, monkeypatch
+):
+    # Where the root's own search meets the guard (here every mode not
+    # found, with one step allowed), its check says so, and no crossing
+    from surpyval._likelihood_ratio.search import _LRPath
+    from surpyval.recurrent import joint_frailty as jf
+
+    region = conformance_fit._region()
+    coords, _ = region._lr_coords()
+    free = [j for j in range(8) if j != 3]
+    w = coords[3].to_u(_CROSSING[3])
+    path = _LRPath()
+    path.add(w, np.array([coords[j].to_u(_CROSSING[j]) for j in free]))
+    monkeypatch.setattr(jf, "_MODE_STEPS", 1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        outcome, d, low = region._lr_confirm_root(
+            3, coords[3], path, w, 40.4655
+        )
+    assert outcome == "guard" and np.isnan(d) and low is None
 
 
 def test_a_fit_that_meets_a_mode_not_found_says_so_once(monkeypatch):

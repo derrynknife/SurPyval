@@ -34,6 +34,9 @@ Installation
 
     $ pip install surpyval
 
+The check of a likelihood-ratio bound found far from the estimate at 50 digits
+needs mpmath, an optional extra: ``pip install surpyval[precision]``.
+
 To work on SurPyval itself, see :doc:`Contributing`.
 
 `Reliafy <https://reliafy.com>`__ is a hosted, browser-based app built on
