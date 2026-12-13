@@ -438,41 +438,8 @@ def _lr_walk(
     1.6e12 or infinity). Such a walk returns ``("steps", w)`` from the
     points before the noise.
     """
-    ws, ds = [w_hat], [d_hat]
-    # brentq starts from the bracket's ends, which the walk has solved.
-    solved: dict[float, float] = {float(w_hat): float(d_hat)}
-
-    def dev_at(v: float) -> float:
-        v = float(v)
-        if v not in solved:
-            solved[v] = deviance(v)
-        return solved[v]
-
-    def f(v: float) -> float:
-        d = dev_at(v)
-        return (_LR_UNREACHABLE if d == np.inf else d) - crit
-
-    def above(d: float) -> bool:
-        # Below the fit's own deviance by more than half the noise: at the
-        # searches' wall (see *Above the maximum*)
-        return bool(d < -0.5 * _LR_NOISE)
-
-    def unsolved() -> tuple[str, float]:
-        # The deviance not finite: beyond the points solved, an open side
-        # (``"steps"``); with none solved past the estimate, a failure
-        return ("steps", float(ws[-1])) if len(ws) > 1 else ("fail", np.nan)
-
-    def at_limit() -> bool:
-        # The last point walked within ``_LR_RESOLVED`` of the side's limit,
-        # below crit, and the profile there too a tenth of the last step on
-        # (see *Limit*)
-        if limit is None or not limit < crit:
-            return False
-        if not abs(ds[-1] - limit) <= _LR_RESOLVED:
-            return False
-        on = ws[-1] + 0.1 * (ws[-1] - ws[-2])
-        return bool(abs(dev_at(on) - limit) <= _LR_RESOLVED)
-
+    walk = _LRWalkState(deviance, w_hat, d_hat, crit, end, limit)
+    ws, ds = walk.ws, walk.ds
     for _ in range(max_steps):
         w = ws[-1] + direction * step
         step *= 1.6
@@ -485,53 +452,118 @@ def _lr_walk(
             w, at_stop = float(end), False
         if (at_stop or at_end) and level is not None:
             level(None)
-        dev = dev_at(w)
-        if dev >= crit or above(dev):
-            # Walk the bracket again, in eight steps from its near end: a
-            # crossing before the far end, or before the wall, is the
-            # first.
-            for v in np.linspace(ws[-1], w, 9)[1:]:
-                dev = dev_at(v)
-                if above(dev):
-                    return "above", float(v)
-                if dev >= crit:
-                    if f(ws[-1]) >= 0:
-                        # A start on the boundary (``d_hat`` at crit).
-                        return "root", float(ws[-1])
-                    a, b = sorted((ws[-1], v))
-                    try:
-                        root = brentq(f, a, b, xtol=1e-9, rtol=1e-9)
-                    except ValueError:
-                        return "fail", np.nan
-                    # (f is the deviance less crit: 0 at the root)
-                    slope = abs(f(b) - f(a)) / (b - a)
-                    if not _lr_steady(f, float(root), 0.0, slope):
-                        return "steps", float(ws[-1])
-                    return "root", float(root)
-                if not np.isfinite(dev):
-                    return unsolved()
-                if v != w:
-                    ws.append(float(v))
-                    ds.append(dev)
-                    if at_limit():
-                        return "limit", float(end)
+        dev = walk.dev_at(w)
+        if dev >= crit or walk.above(dev):
+            out, dev = walk.rebracket(w)
+            if out is not None:
+                return out
             # The far end, solved again from the steps before it, is
             # below crit after all: the walk goes on from it.
         if not np.isfinite(dev):
-            return unsolved()
+            return walk.unsolved()
         if at_stop:
             return "stop", float(w)
         if at_end:
             return "edge", float(end)
         ws.append(w)
         ds.append(dev)
-        if at_limit():
+        if walk.at_limit():
             return "limit", float(end)
         if far is not None and far(w):
             return "steps", float(w)
         if level is not None and _lr_levels_off(ws, ds, end, crit):
             level(w)
     return "steps", float(ws[-1])
+
+
+class _LRWalkState:
+    """A likelihood-ratio walk's points and its tests on them
+    (``_lr_walk``): the points walked (``ws``, ``ds``) and every deviance
+    solved (brentq starts from the bracket's ends, which the walk has
+    solved)."""
+
+    def __init__(
+        self,
+        deviance: Callable[[float], float],
+        w_hat: float,
+        d_hat: float,
+        crit: float,
+        end: float,
+        limit: float | None,
+    ) -> None:
+        self.deviance = deviance
+        self.crit, self.end, self.limit = crit, end, limit
+        self.ws, self.ds = [w_hat], [d_hat]
+        self.solved: dict[float, float] = {float(w_hat): float(d_hat)}
+
+    def dev_at(self, v: float) -> float:
+        v = float(v)
+        if v not in self.solved:
+            self.solved[v] = self.deviance(v)
+        return self.solved[v]
+
+    def f(self, v: float) -> float:
+        d = self.dev_at(v)
+        return (_LR_UNREACHABLE if d == np.inf else d) - self.crit
+
+    @staticmethod
+    def above(d: float) -> bool:
+        # Below the fit's own deviance by more than half the noise: at the
+        # searches' wall (see ``_lr_walk``'s *Above the maximum*)
+        return bool(d < -0.5 * _LR_NOISE)
+
+    def unsolved(self) -> tuple[str, float]:
+        # The deviance not finite: beyond the points solved, an open side
+        # (``"steps"``); with none solved past the estimate, a failure
+        if len(self.ws) > 1:
+            return "steps", float(self.ws[-1])
+        return "fail", np.nan
+
+    def at_limit(self) -> bool:
+        # The last point walked within ``_LR_RESOLVED`` of the side's limit,
+        # below crit, and the profile there too a tenth of the last step on
+        # (see ``_lr_walk``'s *Limit*)
+        limit, ws, ds = self.limit, self.ws, self.ds
+        if limit is None or not limit < self.crit:
+            return False
+        if not abs(ds[-1] - limit) <= _LR_RESOLVED:
+            return False
+        on = ws[-1] + 0.1 * (ws[-1] - ws[-2])
+        return bool(abs(self.dev_at(on) - limit) <= _LR_RESOLVED)
+
+    def rebracket(self, w: float) -> tuple[tuple[str, float] | None, float]:
+        """Walk the bracket from the last point to ``w`` again, in eight
+        steps from its near end: a crossing before the far end, or before
+        the wall, is the first. Returns the walk's outcome, where the
+        bracket decides it, and the deviance at ``w`` (as solved again)."""
+        ws, ds, f = self.ws, self.ds, self.f
+        dev = np.nan
+        for v in np.linspace(ws[-1], w, 9)[1:]:
+            dev = self.dev_at(v)
+            if self.above(dev):
+                return ("above", float(v)), dev
+            if dev >= self.crit:
+                if f(ws[-1]) >= 0:
+                    # A start on the boundary (``d_hat`` at crit).
+                    return ("root", float(ws[-1])), dev
+                a, b = sorted((ws[-1], v))
+                try:
+                    root = brentq(f, a, b, xtol=1e-9, rtol=1e-9)
+                except ValueError:
+                    return ("fail", np.nan), dev
+                # (f is the deviance less crit: 0 at the root)
+                slope = abs(f(b) - f(a)) / (b - a)
+                if not _lr_steady(f, float(root), 0.0, slope):
+                    return ("steps", float(ws[-1])), dev
+                return ("root", float(root)), dev
+            if not np.isfinite(dev):
+                return self.unsolved(), dev
+            if v != w:
+                ws.append(float(v))
+                ds.append(dev)
+                if self.at_limit():
+                    return ("limit", float(self.end)), dev
+        return None, dev
 
 
 # The profile path, as the extended searches and the contour use it.
