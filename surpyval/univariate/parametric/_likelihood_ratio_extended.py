@@ -48,7 +48,7 @@ from surpyval._likelihood_ratio.search import LRPath as _LRPath
 from surpyval._likelihood_ratio.search import PsiBoundSearch as _PsiBoundSearch
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 #: A profile deviance at the closed edge of ``lfp_p`` or ``f0`` below this
 #: means the estimate is on the edge (``ExtendedLikelihoodRatio``): the
@@ -686,8 +686,7 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
         if hi is None:
             return False
         theta = onp.asarray(self.params, dtype=float)
-        with np.errstate(all="ignore"), warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with np.errstate(all="ignore"), ignoring_warnings():
             nll_hat = float(self._lr_raw_neg_ll(theta))
             if not onp.isfinite(nll_hat):
                 return True
@@ -714,8 +713,7 @@ class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
         finite at ``theta`` counts as rising."""
         j = cast(int, self._gamma_idx)
         hi = float(self._bounds[j][1])
-        with np.errstate(all="ignore"), warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with np.errstate(all="ignore"), ignoring_warnings():
             last = float(self._lr_raw_neg_ll(theta))
             if not onp.isfinite(last):
                 return True

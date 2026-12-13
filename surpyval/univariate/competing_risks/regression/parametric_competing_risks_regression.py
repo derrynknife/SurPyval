@@ -111,7 +111,14 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import ignoring_warnings
 
-from ..parametric import _bounds
+from ..parametric._bounds import (
+    Refit,
+    check_rows,
+    joint_region,
+    lr_curve,
+    no_data_error,
+    refits,
+)
 from .competing_risks_proportional_hazard import _entry_or_none
 from .fine_gray import _validated
 
@@ -1019,7 +1026,7 @@ class ParametricCompetingRisksRegression(
             # (a model without its likelihood refuses before any time)
             region = self._lr_region()
         elif method == "bootstrap":
-            _bounds.check_rows(self)
+            check_rows(self)
         flat, restore = flatten_query(x)
         t, rows = self._pairs(flat, Z)
         if method != "wald" and t.size == 0:
@@ -1061,7 +1068,7 @@ class ParametricCompetingRisksRegression(
             try:
                 search = lr_search(m, reported=True)
             except ValueError as err:
-                raise _bounds.no_data_error(
+                raise no_data_error(
                     "lr",
                     f"cause {k!r}'s model has none (it was built from "
                     "parameters or restored with from_dict)",
@@ -1087,14 +1094,14 @@ class ParametricCompetingRisksRegression(
             cov = self.covariance()
         except ValueError:
             cov = None
-        return _bounds.joint_region(
+        return joint_region(
             list(self.covariance_names), np.concatenate(starts), parts, cov
         )
 
     def _refit(self, counts: npt.NDArray) -> Any:
         """The model fitted again to its rows with ``counts``; a cause
         with no failure in them is at its limit, a cumulative hazard of 0
-        (:class:`_bounds.Refit`)."""
+        (:class:`Refit`)."""
         rows = self._fit_rows
         assert rows is not None
         x, Z, e, c, n, tl = rows["rows"]
@@ -1102,7 +1109,7 @@ class ParametricCompetingRisksRegression(
         present = ordered_labels(e[keep & (c == 0)])
         missing = tuple(k for k in self.causes if k not in present)
         if len(missing) == len(self.causes):
-            return _bounds.Refit(None, missing, "no finite maximum")
+            return Refit(None, missing, "no finite maximum")
         init = rows["init"]
         if isinstance(init, dict):
             init = {k: v for k, v in init.items() if k in present}
@@ -1116,7 +1123,7 @@ class ParametricCompetingRisksRegression(
             rows["model"],
             init,
         )
-        return _bounds.Refit(
+        return Refit(
             fitted,
             missing,
             "no finite maximum" if missing else fitted.maximum,
@@ -1134,7 +1141,7 @@ class ParametricCompetingRisksRegression(
     ) -> npt.NDArray:
         """The likelihood-ratio bound at each (time, row) pair on cause
         ``event``'s cumulative incidence or the all-cause ``sf``, ``ff``
-        or ``Hf`` (:func:`_bounds.lr_curve`): see :meth:`cb`."""
+        or ``Hf`` (:func:`lr_curve`): see :meth:`cb`."""
         if on == "cif":
             est = np.asarray(self.cif(t, rows, event), dtype=float)
             ceiling = np.asarray(
@@ -1152,7 +1159,7 @@ class ParametricCompetingRisksRegression(
             def value_at(m: Any, j: int) -> float:
                 return float(np.ravel(m.Hf(t[j : j + 1], rows[j : j + 1]))[0])
 
-        return _bounds.lr_curve(
+        return lr_curve(
             self.with_params,
             region,
             on,
@@ -1175,12 +1182,12 @@ class ParametricCompetingRisksRegression(
         random_state: Any,
     ) -> npt.NDArray:
         """The percentile bound at each (time, row) pair over the
-        case-bootstrap refits of the model (:func:`_bounds.refits`),
+        case-bootstrap refits of the model (:func:`refits`),
         each with a cause it has no failure of at its limit: see
         :meth:`cb`."""
         from surpyval._bootstrap import percentile_interval
 
-        found = _bounds.refits(self, n_boot, random_state)
+        found = refits(self, n_boot, random_state)
         found.warn(
             advice="treat the bounds as rough, or use method='lr' or "
             "method='wald'"

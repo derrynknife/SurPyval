@@ -2707,7 +2707,7 @@ class JointFrailtyModel(
         events_of = [np.flatnonzero(units.event_unit == k) for k in range(m)]
         p, family, names = self.n_covariates, self.family, self.feature_names
 
-        from surpyval.recurrent.regression import _bounds as _pi
+        from surpyval.recurrent.regression._bounds import checked
 
         def refit(resample: Any) -> Any:
             drawn = np.asarray(resample.drawn, dtype=int)
@@ -2731,7 +2731,7 @@ class JointFrailtyModel(
                 None,
                 names,
             )
-            return _pi.checked(self, fit, units.Z[drawn], _coefficients)
+            return checked(self, fit, units.Z[drawn], _coefficients)
 
         return Resampling(np.ones(m, dtype=int), refit, units=np.arange(m))
 
@@ -2765,18 +2765,21 @@ class JointFrailtyModel(
         frailty). The likelihood ratio on ``sf`` is that on the
         cumulative hazard ``-log sf``, mapped back (the set is the same:
         each is a monotone function of the other)."""
-        from surpyval.recurrent.parametric import _bounds as _prm
+        from surpyval.recurrent.parametric._bounds import (
+            interval,
+            lr_function_cb,
+        )
 
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         xs, Zr = self._paired(x, Z)
         u = self._frailty(frailty, xs.size)
         if method != "lr":
-            from surpyval.recurrent.regression import _bounds as _pi
+            from surpyval.recurrent.regression._bounds import defined
 
-            return _prm.interval(
+            return interval(
                 self._resampling(),
-                lambda fit: _pi.defined(
+                lambda fit: defined(
                     self,
                     fit,
                     fit._f(name, fit._p(), xs, Zr, u),
@@ -2795,7 +2798,7 @@ class JointFrailtyModel(
         region = self._region()
         out = np.concatenate(
             [
-                _prm.lr_function_cb(
+                lr_function_cb(
                     self,
                     self._at_point(f, Zr, u, j),
                     xs[j : j + 1],
@@ -3204,7 +3207,7 @@ class JointFrailtyModel(
         >>> model.param_cb("alpha", method="lr").round(2)
         array([0.06, 2.57])
         """
-        from surpyval.recurrent.parametric import _bounds as _prm
+        from surpyval.recurrent.parametric._bounds import interval
         from surpyval.univariate.regression._likelihood_ratio import (
             profile_bounds,
         )
@@ -3238,7 +3241,7 @@ class JointFrailtyModel(
             # (nan in a refit that does not determine it)
             return np.asarray(fit.params, dtype=float)[idx : idx + 1]
 
-        return _prm.interval(
+        return interval(
             self._resampling(),
             of_fit,
             self,

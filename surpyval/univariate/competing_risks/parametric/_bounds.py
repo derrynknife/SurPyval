@@ -179,7 +179,7 @@ def likelihood_region(model: ParametricCompetingRisks) -> LikelihoodRegion:
             )
         parts.append(
             (
-                _cause_neg_ll(m),
+                cause_neg_ll(m),
                 len(m.covariance_names),
                 list(m.parameter_bounds),
                 held_positions(m),
@@ -188,7 +188,7 @@ def likelihood_region(model: ParametricCompetingRisks) -> LikelihoodRegion:
     return joint_region(names, model._estimates(), parts, cov)
 
 
-def _cause_neg_ll(m: Parametric) -> Any:
+def cause_neg_ll(m: Parametric) -> Any:
     """A ``Parametric`` cause's negative log-likelihood at its values in
     the order of its ``covariance_names`` (its parameters, then
     ``lfp_p`` and ``f0`` where it has them), its offset at its

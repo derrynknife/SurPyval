@@ -1195,8 +1195,8 @@ class LandmarkCox(SerialisableMixin):
         landmark ``s`` (see :meth:`cb`); ``H`` is the estimate's, ``nan``
         where it has none."""
         from surpyval.univariate.regression.proportional_hazards._cox_bootstrap import (  # noqa: E501
-            _last_time,
             curve_draws,
+            last_time,
             on_scale,
         )
 
@@ -1204,7 +1204,7 @@ class LandmarkCox(SerialisableMixin):
         Zr = self._rows(Z, tc.size)
         X = self._design(Zr, np.full(Zr.shape[0], s))
         # Past the model's last time the curve holds its value there.
-        q = np.minimum(tc, _last_time(self.cox, stratum))
+        q = np.minimum(tc, last_time(self.cox, stratum))
         start = np.full(q.size, s)
         given = () if stratum is None else (stratum,)
 
@@ -1225,7 +1225,7 @@ class LandmarkCox(SerialisableMixin):
             random_state,
             curve,
             lambda fit: ~np.isin(np.arange(X.shape[1]), fit._kept),
-            lambda fit: _last_time(fit.cox, stratum),
+            lambda fit: last_time(fit.cox, stratum),
             list(self.parameter_names),
             ~np.isin(np.arange(X.shape[1]), self._kept),
         )

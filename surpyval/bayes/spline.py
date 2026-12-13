@@ -38,7 +38,6 @@ What is particular to a spline
 
 from __future__ import annotations
 
-import warnings
 from typing import Any
 
 import numpy as np
@@ -1189,8 +1188,7 @@ def fit(
     from surpyval.utils.no_maximum import quiet_maximum_warnings
 
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with ignoring_warnings():
             with quiet_maximum_warnings(), np.errstate(all="ignore"):
                 mle = fitter.fit(data, df=df, scale=scale, knots=knots)
     except ValueError as e:

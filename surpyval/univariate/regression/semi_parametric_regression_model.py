@@ -1581,10 +1581,10 @@ class SemiParametricRegressionModel(
         from surpyval._bootstrap import check_n_boot, percentile_interval
 
         from .proportional_hazards._cox_bootstrap import (
-            _first_entry,
-            _last_time,
             cox_resampling,
             curve_draws,
+            first_entry,
+            last_time,
             on_scale,
         )
 
@@ -1600,7 +1600,7 @@ class SemiParametricRegressionModel(
             shape = (size, 2) if bound == "two-sided" else (size,)
             return onp.full(shape, onp.nan)
         # Past the model's last time the curve holds its value there.
-        q = onp.minimum(t, _last_time(self, stratum))
+        q = onp.minimum(t, last_time(self, stratum))
 
         def curve(fit: Any) -> Any:
             if fit.is_stratified and (
@@ -1622,10 +1622,10 @@ class SemiParametricRegressionModel(
             random_state,
             curve,
             lambda fit: onp.isnan(onp.asarray(fit.params, dtype=float)),
-            lambda fit: _last_time(fit, stratum),
+            lambda fit: last_time(fit, stratum),
             list(getattr(self, "feature_names", None) or []),
             onp.isnan(onp.asarray(self.params, dtype=float)),
-            lambda fit: _first_entry(self if fit is None else fit, stratum),
+            lambda fit: first_entry(self if fit is None else fit, stratum),
         )
         estimate = on_scale(onp.asarray(self.Hf(q, rows, stratum)), on)
         return percentile_interval(

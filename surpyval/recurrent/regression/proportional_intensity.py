@@ -889,12 +889,12 @@ class ProportionalIntensityModel(
                 )
             )
         k = names.index(name)
-        from surpyval.recurrent.parametric import _bounds as _prm
+        from surpyval.recurrent.parametric._bounds import lr_param_cb
 
         from . import _bounds
 
         if method == "lr":
-            return _prm.lr_param_cb(
+            return lr_param_cb(
                 self, name, alpha_ci, bound, region=_bounds.region(self)
             )
 

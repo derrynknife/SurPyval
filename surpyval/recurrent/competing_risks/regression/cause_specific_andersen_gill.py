@@ -1154,9 +1154,9 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             percentile_interval,
         )
         from surpyval.univariate.regression.proportional_hazards._cox_bootstrap import (  # noqa: E501
-            _last_time,
             cox_resampling,
             curve_draws,
+            last_time,
         )
 
         n_boot = check_n_boot(200 if n_boot is None else n_boot)
@@ -1189,7 +1189,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         t = np.broadcast_to(t, (size,))
         rows = np.broadcast_to(rows, (size, rows.shape[1]))
         # Past the model's last time the curves hold their values there.
-        q = np.minimum(t, max(_last_time(m.cox, None) for m in models))
+        q = np.minimum(t, max(last_time(m.cox, None) for m in models))
 
         def total(fits: list) -> npt.NDArray:
             return np.sum(
@@ -1208,7 +1208,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             lambda fits: np.concatenate(
                 [np.isnan(np.asarray(f.params, dtype=float)) for f in fits]
             ),
-            lambda fits: max(_last_time(f, None) for f in fits),
+            lambda fits: max(last_time(f, None) for f in fits),
             [f"{k}: {j}" for k in causes for j in range(p)],
             np.concatenate(
                 [np.isnan(np.asarray(m.cox.params, float)) for m in models]

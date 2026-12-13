@@ -1609,8 +1609,13 @@ class CauseSpecificProportionalIntensity(
         aliased coefficient held at 0), whose likelihood is the sum of the
         types'. The bootstrap: every type's model refitted to its rows of
         the same resamples of the systems."""
-        from surpyval.recurrent.parametric import _bounds as _prm
-        from surpyval.recurrent.regression import _bounds as _pi
+        from surpyval.recurrent.parametric._bounds import interval
+        from surpyval.recurrent.regression._bounds import (
+            cause_resampling,
+            cause_simulation,
+            defined,
+            lr_paired_cb,
+        )
         from surpyval.univariate.regression.regression_data import (
             named_covariates,
         )
@@ -1635,7 +1640,7 @@ class CauseSpecificProportionalIntensity(
                 return out
 
             first = self.models[self.event_types[0]]
-            return _pi.lr_paired_cb(
+            return lr_paired_cb(
                 self,
                 total,
                 x,
@@ -1650,18 +1655,18 @@ class CauseSpecificProportionalIntensity(
                 ),
                 region=region,
             )
-        return _prm.interval(
+        return interval(
             (
-                _pi.cause_simulation(self.models)
+                cause_simulation(self.models)
                 if method == "parametric_bootstrap"
-                else _pi.cause_resampling(self.models)
+                else cause_resampling(self.models)
             ),
             lambda fits: np.sum(
                 [
                     (
                         np.zeros(x.size)
                         if fits[c] is None
-                        else _pi.defined(
+                        else defined(
                             self.models[c],
                             fits[c],
                             getattr(fits[c], fname)(x, Z),
