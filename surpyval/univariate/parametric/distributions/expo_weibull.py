@@ -533,6 +533,50 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         limit.fitting_info = {**limit.fitting_info, "fixed_idx": [1, 2]}
         return [LimitFit(limit, (1, 1.0), ((2, -1.0),))]
 
+    def _lr_limit_nlls(
+        self, neg_ll: Any, params: Any, data: Any = None
+    ) -> dict:
+        """The family's other limit, for the likelihood-ratio searches
+        (``_lr_family_limits``): as ``mu`` grows, with ``beta`` and
+        ``alpha`` falling, ``F`` tends to a largest extreme value law of
+        ``log(x)``, a Frechet distribution (``_runaway_advice``), fitted
+        to the logs of the times (``GumbelLEV``), its negative
+        log-likelihood on the times under ``mu``'s upper side and
+        ``alpha``'s and ``beta``'s lower ones, which run to it. The
+        profile tends to it only as the log of ``mu`` (on the registry's
+        data, 3.85 at ``mu`` = 1e14 and 4.10 at 1e45 against the
+        Frechet's 4.2166, to 50 digits), and in doubles the walk read
+        noise as a crossing far out (#1687): where the limit's deviance
+        is below the critical value, the side is the edge. (The power
+        law is fitted as a model, ``_lr_limit_fits``.) None for an
+        offset, limited-failure, zero-inflated or hazard-ratio model,
+        whose likelihood is not the plain one."""
+        from surpyval.utils.no_maximum import quiet_maximum_warnings
+        from surpyval.utils.warnings import ignoring_warnings
+
+        from ._limits import exact_log_jacobian, mapped, plain_likelihood
+
+        if onp.size(params) != 3 or not plain_likelihood(
+            self, neg_ll, params, data
+        ):
+            return {}
+
+        def log(v: Any) -> Any:
+            return onp.log(onp.maximum(v, 0.0))
+
+        try:
+            logs = mapped(data, log, increasing=True)
+            with ignoring_warnings(), quiet_maximum_warnings():
+                limit = para.GumbelLEV._fit_from_surpyval_data(logs)
+        except (ValueError, ArithmeticError):
+            return {}
+        nll = float(limit._neg_ll) - exact_log_jacobian(
+            data, lambda v: -onp.log(v)
+        )
+        if not onp.isfinite(nll):
+            return {}
+        return {(0, -1.0): nll, (1, -1.0): nll, (2, 1.0): nll}
+
     def _runaway_advice(
         self, runaway: list[str], values: dict, offset: bool = False
     ) -> str:
@@ -961,6 +1005,43 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         self, x: Numeric, alpha: Boxable, beta: Boxable, mu: Boxable
     ) -> Boxable:
         return _log_sf(x, alpha, beta, mu)
+
+    # The functions at 50 digits for the check of a far likelihood-ratio
+    # root (``_likelihood_ratio.precision``), with z = (x / alpha)**beta
+    # and log q = log(1 - e^-z) kept as logs: on the valley to the
+    # Frechet law alpha is near exp(-1 / beta), e^-1107 at beta = 0.0052,
+    # and mu near exp(1.6 / beta), and q**mu is 1 - e^-z to the e^320.
+    @staticmethod
+    def _mp_log_parts(x: Any, alpha: Any, beta: Any) -> tuple:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        log_z = beta * (mpmath.log(x) - mpmath.log(alpha))
+        z = mpmath.exp(log_z)
+        return log_z, z, mpmath.log1p(-mpmath.exp(-z))
+
+    @classmethod
+    def _mp_log_df(cls, x: Any, alpha: Any, beta: Any, mu: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        log_z, z, log_q = cls._mp_log_parts(x, alpha, beta)
+        return (
+            mpmath.log(mu)
+            + mpmath.log(beta)
+            - mpmath.log(x)
+            + log_z
+            - z
+            + (mu - 1) * log_q
+        )
+
+    @classmethod
+    def _mp_log_ff(cls, x: Any, alpha: Any, beta: Any, mu: Any) -> Any:
+        return mu * cls._mp_log_parts(x, alpha, beta)[2]
+
+    @classmethod
+    def _mp_log_sf(cls, x: Any, alpha: Any, beta: Any, mu: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        return mpmath.log(-mpmath.expm1(cls._mp_log_ff(x, alpha, beta, mu)))
 
     def moment(
         self, m: int, alpha: Boxable, beta: Boxable, mu: Boxable

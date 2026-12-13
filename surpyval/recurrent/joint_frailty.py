@@ -127,6 +127,24 @@ _MCF_DROP = 40.0
 _MCF_BATCH = 32
 _EXP_CAP = 700.0
 
+#: How many times the frailty integral could not be resolved in double
+#: precision: its integrand's mode not found, its range not found within
+#: the doublings searched, or its integral not resolved by the adaptive
+#: rule within ``_MAX_PANELS`` panels (#1800). The likelihood-ratio
+#: searches read it (``guard_hits``, ``LikelihoodProblem.guard_count``),
+#: and do not keep a crossing whose check met it. (A unit with no value
+#: at all, its integrand overflowing at an optimiser's trial step or its
+#: integral divergent, is nan, which a search steps back from: not lost
+#: precision, and not counted.)
+_GUARD_HITS = [0]
+
+
+def guard_hits() -> int:
+    """How many times the frailty integral could not be resolved so far
+    (``_GUARD_HITS``)."""
+    return _GUARD_HITS[0]
+
+
 #: The most nodes the frailty integral's uniform (trapezoid) rule takes;
 #: past it the adaptive rule (``_adaptive_panels``) is used (#1800)
 _MAX_NODES = 4000
@@ -595,6 +613,7 @@ def log_frailty_integral(
     with np.errstate(all="ignore"):
         m, curv, unfound = _mode(Dr, Ar, Br, av, tv, family)
     if np.any(unfound):
+        _GUARD_HITS[0] += 1
         rows = np.flatnonzero(unfound)
         _not_found(
             int(rows.size),
@@ -624,10 +643,14 @@ def log_frailty_integral(
                 drop = top - _h_values(
                     m + side * t * s, Dr, Ar, Br, av, tv, family
                 )
-                short = ~(drop > _DROP)
+                # (a stand-in for a unit with no value is not searched)
+                short = ~(drop > _DROP) & ~blank
                 if not np.any(short):
                     break
                 t = np.where(short, 2.0 * t, t)
+            else:
+                # (the range not found within the doublings searched)
+                _GUARD_HITS[0] += 1
             ends.append(t)
     left, right = ends
     # (a stand-in's range, one scale each way, costs no nodes)
@@ -687,6 +710,7 @@ def log_frailty_integral(
             )
         unresolved &= ~blank
         if np.any(unresolved):
+            _GUARD_HITS[0] += 1
             rows = np.flatnonzero(unresolved)
             _not_found(
                 int(rows.size),
@@ -2690,6 +2714,9 @@ class JointFrailtyModel(
                 set((6 + aliased).tolist()),
                 cov,
             )
+            # (where the frailty integral could not be resolved, a crossing
+            # is not kept: ``_GUARD_HITS``)
+            region.guard_count = guard_hits
             self._lr_region = region
         return region
 
