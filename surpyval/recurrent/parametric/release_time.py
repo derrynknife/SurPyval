@@ -26,9 +26,7 @@ from scipy.optimize import brentq
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import event_data
-from surpyval.utils.rng import as_generator
 from surpyval.utils.validation import BOUNDS, check_bound_method, check_option
-from surpyval.utils.warnings import ignoring_warnings
 
 from .growth_answers import NeverReached, last_time_above
 
@@ -142,6 +140,12 @@ class _Plan:
         return lower, float(brentq(over, best, hi, xtol=1e-300, rtol=1e-12))
 
 
+def _label(model: Any) -> str:
+    """The name a bound's message gives the model: its process (as
+    ``ParametricRecurrenceModel._bound_label``)."""
+    return type(model.dist).__name__.strip("_")
+
+
 class ReleaseTimeMixin:
     """The best time to release, for a fitted Poisson process."""
 
@@ -153,6 +157,7 @@ class ReleaseTimeMixin:
     _check_inference: Callable
     _check_has_data: Callable
     _check_fitted: Callable
+    _parametric_bootstrap_refusal: Callable
     _positive: Callable
     _total: Callable
 
@@ -393,25 +398,37 @@ class ReleaseTimeMixin:
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are an array ``[lower, upper]``; a
             one-sided bound a number.
-        method : {'wald', 'bootstrap'}, optional
+        method : {'wald', 'parametric_bootstrap', 'bootstrap'}, optional
             ``"wald"`` (default): the delta method on the log of the
             release time, from the parameter covariance.
 
-            ``"bootstrap"``: a parametric bootstrap. Data are simulated
-            from the fitted model over each system's observation, the
-            model is fitted again and the release time worked out again,
+            ``"parametric_bootstrap"``: data are simulated from the fitted
+            model over each system's observation (as the other bounds'
+            ``"parametric_bootstrap"``, see :meth:`param_cb`), the model
+            is fitted again and the release time worked out again,
             ``n_boot`` times; the bounds are the percentiles of those
             times. It simulates from the fit, so it is conditional on the
             model (Efron and Tibshirani 1993, section 6.5; Davison and
-            Hinkley 1997, section 2.2); the other bounds' ``"bootstrap"``
-            resamples the systems instead. A simulated data set with no
-            best release time (one
-            that shows no growth, or whose intensity never falls far
-            enough) counts as a release time of ``inf``, so an upper
-            bound of ``inf`` says that such data sets are not rare. It
-            needs the failure times (not counts in periods).
+            Hinkley 1997, section 2.2). It needs the failure times (not
+            counts in periods).
+
+            ``"bootstrap"``: the case bootstrap, the systems resampled
+            (Cook and Lawless 2007, section 3.6), for a fit of several
+            systems; one system has none, and refuses it. Before v0.33
+            ``"bootstrap"`` was the simulation here, so a fleet's
+            ``"bootstrap"`` bounds change; until v0.34 each such call says
+            so with a ``FutureWarning``. On one system,
+            ``"bootstrap"``, which named the parametric bootstrap here
+            until v0.33, is read as ``"parametric_bootstrap"`` with a
+            ``FutureWarning`` until v0.34.
+
+            A refit with no best release time (one that shows no growth,
+            or whose intensity never falls far enough) counts as a
+            release time of ``inf``, so an upper bound of ``inf`` says
+            that such refits are not rare; a refit that fails is left
+            out and counted.
         n_boot : int, optional
-            The bootstrap's data sets. Default 200.
+            The bootstrap's refits, at least 20. Default 200.
         random_state : int or numpy.random.Generator, optional
             The bootstrap's seed, for a reproducible bound.
 
@@ -425,13 +442,13 @@ class ReleaseTimeMixin:
         67.4
         >>> model.release_time_cb(50, 10, 500).round(1)
         array([55.1, 82.4])
-        >>> model.release_time_cb(50, 10, 500, method="bootstrap",
-        ...                       n_boot=50, random_state=1).round(1)
-        array([54.9, 79.9])
+        >>> model.release_time_cb(
+        ...     50, 10, 500, method="parametric_bootstrap", n_boot=50,
+        ...     random_state=1,
+        ... ).round(1)
+        array([53.5, 81.2])
         """
-        method = check_bound_method(
-            self, "release_time_cb", method, ("wald", "bootstrap")
-        )
+        method = self._release_method(method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         plan = self._release_plan(
@@ -441,9 +458,9 @@ class ReleaseTimeMixin:
             estimate = plan.time(np.asarray(self.params, dtype=float))
         except NeverReached as never:
             raise self._never_pays(plan, never) from None
-        if method == "bootstrap":
+        if method in ("bootstrap", "parametric_bootstrap"):
             return self._release_bootstrap(
-                plan, alpha_ci, bound, n_boot, random_state
+                plan, alpha_ci, bound, n_boot, random_state, method
             )
         self._check_inference()
 
@@ -457,6 +474,86 @@ class ReleaseTimeMixin:
         cb = log_transformed_cb(np.array([estimate]), se, alpha_ci, bound)
         return cb[0]
 
+    def _release_method(self, method: Any) -> str:
+        """The ``method`` of :meth:`release_time_cb`, checked: the Wald
+        bound, the parametric bootstrap (data simulated from the fit) and,
+        with several systems, the case bootstrap over them. On one system
+        ``"bootstrap"``, which named the parametric bootstrap here until
+        v0.33, is read as ``"parametric_bootstrap"`` with a
+        ``FutureWarning`` until v0.34 (the maintainer, 12 Dec 2026)."""
+        from surpyval.utils.deprecation import REMOVED_IN_NEXT
+
+        from ._bounds import ONE_SYSTEM, ONE_SYSTEM_FIX, one_system
+
+        # (a model with no inference at all, from parameters or a how='MSE'
+        # fit, is refused for that first, whatever the method)
+        self._check_inference()
+        data = event_data(self)
+        one = data is not None and one_system(self)
+        simulated = self._parametric_bootstrap_refusal()
+        if data is None and simulated is None:
+            simulated = (
+                "it simulates the data again, and this model carries none "
+                "(it was restored with from_dict / from_json)",
+                "method='wald', or refit it to the data",
+            )
+        said = isinstance(method, str) and method.lower() == "bootstrap"
+        if one and said and simulated is None:
+            import warnings
+
+            from surpyval.utils.warnings import caller_stacklevel
+
+            # (one release, the same as the renames' shims: removed in
+            # REMOVED_IN_NEXT, when the case bootstrap's refusal of one
+            # system names the parametric bootstrap)
+            warnings.warn(
+                f"{_label(self)}.release_time_cb: method='bootstrap' "
+                "is deprecated here and will be removed in "
+                f"v{REMOVED_IN_NEXT}; use method='parametric_bootstrap', "
+                "the simulation from the fitted model that 'bootstrap' ran "
+                "on one system ('bootstrap' is the case bootstrap, which one "
+                "system has not).",
+                FutureWarning,
+                stacklevel=caller_stacklevel(),
+            )
+            method = "parametric_bootstrap"
+        offered: tuple[str, ...] = ("wald",)
+        offered += () if one or data is None else ("bootstrap",)
+        offered += ("parametric_bootstrap",) if simulated is None else ()
+        refusals: dict[str, Any] = {}
+        if one:
+            # (with no parametric bootstrap either, the Wald bound is left)
+            fix = ONE_SYSTEM_FIX if simulated is None else "method='wald'"
+            refusals["bootstrap"] = (ONE_SYSTEM[0], fix)
+        elif data is None:
+            refusals["bootstrap"] = (
+                "this model carries no data to resample (it was restored "
+                "with from_dict / from_json)",
+                "method='wald', or refit it to the data",
+            )
+        if simulated is not None:
+            refusals["parametric_bootstrap"] = simulated
+        method = check_bound_method(
+            self, "release_time_cb", method, offered, **refusals
+        )
+        if method == "bootstrap" and data is not None:
+            # (one release: the meaning changed here, from the simulation
+            # to the case bootstrap; removed in REMOVED_IN_NEXT)
+            import warnings
+
+            from surpyval.utils.warnings import caller_stacklevel
+
+            warnings.warn(
+                f"{_label(self)}.release_time_cb: method='bootstrap' "
+                "now resamples systems (the case bootstrap); the earlier "
+                "simulation from the fitted model is "
+                "method='parametric_bootstrap'. This notice is removed in "
+                f"v{REMOVED_IN_NEXT}.",
+                FutureWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        return method
+
     def _release_bootstrap(
         self,
         plan: _Plan,
@@ -464,44 +561,50 @@ class ReleaseTimeMixin:
         bound: str,
         n_boot: int,
         random_state: Any,
+        method: str,
     ) -> Any:
-        from surpyval.recurrent import diagnostics
+        """The percentile bound(s) on the release time from the refits:
+        to data simulated from the fit (``"parametric_bootstrap"``) or to
+        resamples of the systems (``"bootstrap"``). A refit with no best
+        release time (one that shows no growth, or whose intensity never
+        falls far enough) has a release time of ``inf``."""
+        from . import _bounds
 
-        self._check_has_data("A bootstrap bound on the release time")
+        what = "A bootstrap bound on the release time"
+        self._check_has_data(what)
         self._check_fitted()
-        diagnostics.validate_diagnostic_data(
-            event_data(self), "A bootstrap bound on the release time"
-        )
         if not (isinstance(n_boot, (int, np.integer)) and n_boot >= 20):
             raise ValueError(
-                "n_boot is the number of simulated data sets, a whole "
-                f"number of at least 20; got {n_boot!r}"
+                "n_boot is the number of bootstrap refits, a whole number of "
+                f"at least 20; got {n_boot!r}"
             )
-        rng = as_generator(random_state)
-        windows = diagnostics._per_item_windows(event_data(self))
-        params = np.asarray(self.params, dtype=float)
 
-        def mass(item: Any, entry: float, close: float) -> tuple:
-            start = float(plan.cif(entry, params))
-            return start, float(plan.cif(close, params)) - start
-
-        def inv_cif(item: Any) -> Callable:
-            return lambda count: self.dist.inv_cif(count, *params)
-
-        times = np.full(n_boot, np.inf)
-        for k in range(n_boot):
+        def time(model: Any) -> np.ndarray:
             try:
-                with ignoring_warnings():
-                    sim = diagnostics._simulate_windows(
-                        rng, windows, mass, inv_cif
-                    )
-                    refit = self.dist._fit_from_recurrent_data(sim)
-                times[k] = plan.time(np.asarray(refit.params, dtype=float))
-            except (NeverReached, ValueError):
-                continue  # no best release time: inf
-        tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
-        lower = float(np.quantile(times, tail, method="lower"))
-        upper = float(np.quantile(times, 1.0 - tail, method="higher"))
-        if bound == "two-sided":
-            return np.array([lower, upper])
-        return lower if bound == "lower" else upper
+                return np.array([plan.time(np.asarray(model.params, float))])
+            except NeverReached:
+                return np.array([np.inf])
+
+        if method == "parametric_bootstrap":
+            cb = _bounds.parametric_cb(
+                self,
+                time,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                instead="method='wald'",
+            )
+        else:
+            cb = _bounds.bootstrap_cb(
+                self,
+                time,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                False,
+                instead="method='wald'",
+            )
+        cb = np.asarray(cb, dtype=float)[0]
+        return cb if bound == "two-sided" else float(cb)

@@ -46,7 +46,9 @@ grows. The two Stein models also take ``estimator="moments"``, the
 method-of-moments estimate of the shrinkage, in place of the maximum
 likelihood one.
 
-Each record's ``*_cb`` methods give parametric bootstrap bounds: the whole
+Each record's ``*_cb`` methods give parametric bootstrap bounds
+(``method="parametric_bootstrap"``, the default; ``"bootstrap"``, its old
+name, is deprecated until v0.34), conditional on the model: the whole
 test is simulated again from the fitted mode population (which modes
 surface, how often and, for the AMPM, when), each surfaced mode is given a
 fix-effectiveness factor drawn from the assessed ones, and the projection
@@ -349,7 +351,7 @@ class AMPMProjection:
         t: npt.ArrayLike | None = None,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        method: str = "bootstrap",
+        method: str = "parametric_bootstrap",
         *,
         target: str = "realised",
         n_boot: int = 1000,
@@ -407,7 +409,10 @@ class AMPMProjection:
             ``"two-sided"`` (rows of lower and upper), ``"lower"`` or
             ``"upper"``.
         method : str, optional
-            ``"bootstrap"``, the only bound built: the projection combines
+            ``"parametric_bootstrap"``, the only bound built (data
+            simulated from the fitted model, so it is conditional on it;
+            ``"bootstrap"``, its old name, is deprecated and will be
+            removed in v0.34): the projection combines
             a fitted population with assessed factors, and its estimates
             sit on the edge of their range for tests a little smaller than
             the one seen, where Wald and likelihood-ratio approximations
@@ -438,7 +443,14 @@ class AMPMProjection:
         >>> result.projected_mtbf_cb(bound="lower", random_state=1).round(1)
         np.float64(27.6)
         """
-        tail = _boot_tail(alpha_ci, bound, method, target, n_boot)
+        tail, method = _boot_tail(
+            alpha_ci,
+            bound,
+            method,
+            target,
+            n_boot,
+            f"{type(self).__name__}.intensity_cb",
+        )
         times = np.asarray(self.T if t is None else t, dtype=float)
         if np.any(np.isnan(times)) or np.any(times < 0):
             raise ValueError("t must be times from 0 (inf for the limit).")
@@ -458,7 +470,7 @@ class AMPMProjection:
         t: npt.ArrayLike | None = None,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        method: str = "bootstrap",
+        method: str = "parametric_bootstrap",
         *,
         target: str = "realised",
         n_boot: int = 1000,
@@ -468,6 +480,7 @@ class AMPMProjection:
         :meth:`intensity_cb`'s (the same replicates for the same seed), so
         a lower bound here is an upper bound on the intensity. See
         :meth:`intensity_cb` for the arguments."""
+        method = _renamed_method(f"{type(self).__name__}.mtbf_cb", method)
         return _reciprocal_bounds(
             lambda b: self.intensity_cb(
                 t,
@@ -485,13 +498,16 @@ class AMPMProjection:
         self,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        method: str = "bootstrap",
+        method: str = "parametric_bootstrap",
         *,
         target: str = "realised",
         n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """Bounds on :attr:`projected_intensity`, ``intensity_cb(T)``."""
+        method = _renamed_method(
+            f"{type(self).__name__}.projected_intensity_cb", method
+        )
         return self.intensity_cb(
             None,
             alpha_ci,
@@ -506,13 +522,16 @@ class AMPMProjection:
         self,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        method: str = "bootstrap",
+        method: str = "parametric_bootstrap",
         *,
         target: str = "realised",
         n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """Bounds on :attr:`projected_mtbf`, ``mtbf_cb(T)``."""
+        method = _renamed_method(
+            f"{type(self).__name__}.projected_mtbf_cb", method
+        )
         return self.mtbf_cb(
             None,
             alpha_ci,
@@ -989,7 +1008,7 @@ class SteinProjection:
         self,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        method: str = "bootstrap",
+        method: str = "parametric_bootstrap",
         *,
         target: str = "realised",
         n_boot: int = 1000,
@@ -1051,7 +1070,14 @@ class SteinProjection:
         >>> result.projected_mtbf_cb(bound="lower", random_state=1).round(1)
         np.float64(24.4)
         """
-        tail = _boot_tail(alpha_ci, bound, method, target, n_boot)
+        tail, method = _boot_tail(
+            alpha_ci,
+            bound,
+            method,
+            target,
+            n_boot,
+            f"{type(self).__name__}.projected_intensity_cb",
+        )
         est, real = _stein_draws(
             self, int(n_boot), as_generator(random_state), target == "realised"
         )
@@ -1066,7 +1092,7 @@ class SteinProjection:
         self,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        method: str = "bootstrap",
+        method: str = "parametric_bootstrap",
         *,
         target: str = "realised",
         n_boot: int = 1000,
@@ -1075,6 +1101,9 @@ class SteinProjection:
         """Bounds on :attr:`projected_mtbf`: the reciprocals of
         :meth:`projected_intensity_cb`'s (the same replicates for the same
         seed)."""
+        method = _renamed_method(
+            f"{type(self).__name__}.projected_mtbf_cb", method
+        )
         return _reciprocal_bounds(
             lambda b: self.projected_intensity_cb(
                 alpha_ci,
@@ -1364,7 +1393,7 @@ class DiscreteSteinProjection:
         self,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        method: str = "bootstrap",
+        method: str = "parametric_bootstrap",
         *,
         target: str = "realised",
         n_boot: int = 1000,
@@ -1412,7 +1441,14 @@ class DiscreteSteinProjection:
         ... ).round(3)
         np.float64(0.736)
         """
-        tail = _boot_tail(alpha_ci, bound, method, target, n_boot)
+        tail, method = _boot_tail(
+            alpha_ci,
+            bound,
+            method,
+            target,
+            n_boot,
+            f"{type(self).__name__}.projected_reliability_cb",
+        )
         est, real = _adpm_draws(
             self, int(n_boot), as_generator(random_state), target == "realised"
         )
@@ -1857,18 +1893,46 @@ _NO_OTHER_BOUND = (
     "mode population with assessed fix-effectiveness factors, and its "
     "estimates sit on the edge of their range (no shrinkage, or no growth) "
     "for tests a little smaller than this one, where Wald and "
-    "likelihood-ratio approximations fail. Use method='bootstrap'."
+    "likelihood-ratio approximations fail. Use "
+    "method='parametric_bootstrap'."
 )
 _TARGETS = ("realised", "expected")
 
 
+def _renamed_method(where: str, method: Any) -> Any:
+    """``method``, with ``"bootstrap"``, the old name of these bounds'
+    parametric bootstrap, read as ``"parametric_bootstrap"`` with a
+    ``FutureWarning`` naming ``where`` (until v0.34)."""
+    from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
+
+    return renamed_value(
+        where,
+        "method",
+        method,
+        {"bootstrap": "parametric_bootstrap"},
+        removed_in=REMOVED_IN_NEXT,
+        same="the same seeded draws and bound",
+    )
+
+
 def _boot_tail(
-    alpha_ci: float, bound: str, method: str, target: str, n_boot: Any
-) -> float:
-    """Check a ``*_cb`` call's arguments; the tail of each percentile."""
+    alpha_ci: float,
+    bound: str,
+    method: str,
+    target: str,
+    n_boot: Any,
+    owner: str = "",
+) -> tuple[float, str]:
+    """Check a ``*_cb`` call's arguments; the tail of each percentile and
+    the method. ``"bootstrap"``, the old name of these bounds' parametric
+    bootstrap, is read as ``"parametric_bootstrap"`` with a
+    ``FutureWarning`` until v0.34 (``"bootstrap"`` is the case bootstrap
+    everywhere; the maintainer, 12 Dec 2026). ``owner`` names the bound
+    in the warning (``Class.method``)."""
     check_alpha_ci(alpha_ci)
     check_option("bound", bound, BOUNDS)
-    check_option("method", method, ("bootstrap",), _NO_OTHER_BOUND)
+    method = _renamed_method(owner or "maturity projection", method)
+    check_option("method", method, ("parametric_bootstrap",), _NO_OTHER_BOUND)
     check_option(
         "target",
         target,
@@ -1884,7 +1948,7 @@ def _boot_tail(
         raise ValueError(
             f"n_boot must be a whole number, 2 or more; got {n_boot!r}."
         )
-    return alpha_ci / 2 if bound == "two-sided" else alpha_ci
+    return (alpha_ci / 2 if bound == "two-sided" else alpha_ci), method
 
 
 def _defined_rows(values: np.ndarray) -> np.ndarray:

@@ -16,6 +16,7 @@ import pandas as pd
 import pytest
 from autograd import grad
 
+import surpyval
 from surpyval.recurrent import (
     CrowAMSAADiscrete,
     DiscreteGrowthModel,
@@ -339,7 +340,11 @@ def test_bootstrap_is_the_percentiles_of_refits():
     trials = np.array(LL_TRIALS)
     model = LloydLipow.fit(LL_FAILURES, LL_TRIALS, method="least_squares")
     cb = model.reliability_cb(
-        [3, 6], alpha_ci=0.1, method="bootstrap", n_boot=400, random_state=5
+        [3, 6],
+        alpha_ci=0.1,
+        method="parametric_bootstrap",
+        n_boot=400,
+        random_state=5,
     )
     rng = np.random.default_rng(5)
     chance = 1 - model.reliability(np.arange(1, len(trials) + 1))
@@ -356,7 +361,7 @@ def test_bootstrap_is_the_percentiles_of_refits():
         6,
         alpha_ci=0.05,
         bound="lower",
-        method="bootstrap",
+        method="parametric_bootstrap",
         n_boot=400,
         random_state=5,
     )
@@ -370,7 +375,9 @@ def test_bootstrap_is_seeded_and_agrees_with_wald_for_large_samples():
     model = fitter.fit(
         rng.binomial(n, 1 - curve(truth, np.arange(1, 11.0), n)), n
     )
-    kw = dict(alpha_ci=0.1, method="bootstrap", n_boot=300, random_state=3)
+    kw = dict(
+        alpha_ci=0.1, method="parametric_bootstrap", n_boot=300, random_state=3
+    )
     boot = model.reliability_cb(10, **kw)
     np.testing.assert_array_equal(boot, model.reliability_cb(10, **kw))
     wald = model.reliability_cb(10, alpha_ci=0.1)
@@ -407,16 +414,46 @@ def test_bootstrap_refusals():
         stage=[0, 1, 2, 3, 4, 5],
     )
     with pytest.raises(ValueError, match="reliabilities alone"):
-        model.reliability_cb(3, method="bootstrap")
+        model.reliability_cb(3, method="parametric_bootstrap")
     amsaa = CrowAMSAADiscrete.fit(HANDBOOK_FAILURES, HANDBOOK_TRIALS)
     with pytest.raises(ValueError, match="n_boot"):
-        amsaa.reliability_cb(4, method="bootstrap", n_boot=1)
+        amsaa.reliability_cb(4, method="parametric_bootstrap", n_boot=1)
     with pytest.raises(ValueError, match="fitted configuration"):
-        amsaa.reliability_cb(9, method="bootstrap", n_boot=10)
+        amsaa.reliability_cb(9, method="parametric_bootstrap", n_boot=10)
     with pytest.raises(ValueError, match="method must be"):
         amsaa.reliability_cb(4, method="profile")
-    with pytest.raises(ValueError, match="'wald' or 'bootstrap'"):
+    with pytest.raises(ValueError, match="'wald' or 'parametric_bootstrap'"):
         amsaa.next_reliability_cb(method="lr")
+
+
+@pytest.mark.parametrize("where", ["reliability_cb", "next_reliability_cb"])
+def test_bootstrap_is_the_deprecated_name_of_the_parametric_bootstrap(where):
+    # (#1730, the maintainer, 12 Dec 2026) 'bootstrap' is the case
+    # bootstrap everywhere; here it was the parametric one, so it is read
+    # as 'parametric_bootstrap' with a FutureWarning until v0.34, giving
+    # the same bounds, and then refused.
+    from surpyval.utils.deprecation import REMOVED_IN_NEXT
+
+    amsaa = CrowAMSAADiscrete.fit(HANDBOOK_FAILURES, HANDBOOK_TRIALS)
+    call = getattr(amsaa, where)
+    args = (4,) if where == "reliability_cb" else ()
+    kw = dict(n_boot=50, random_state=2)
+    new = call(*args, method="parametric_bootstrap", **kw)
+    if _release(surpyval.__version__) >= _release(REMOVED_IN_NEXT):
+        with pytest.raises(ValueError, match="parametric_bootstrap"):
+            call(*args, method="bootstrap", **kw)
+        return
+    with pytest.warns(FutureWarning) as caught:
+        old = call(*args, method="bootstrap", **kw)
+    message = str(caught[0].message)
+    assert f"CrowAMSAADiscrete.{where}: method='bootstrap'" in message
+    assert "method='parametric_bootstrap'" in message
+    assert f"v{REMOVED_IN_NEXT}" in message
+    np.testing.assert_array_equal(old, new)
+
+
+def _release(version):
+    return tuple(int(p) for p in version.split(".")[:2])
 
 
 # -- saving -------------------------------------------------------------------
@@ -477,3 +514,12 @@ def test_from_dict_refusals():
     del bad["cov"]
     with pytest.raises(ValueError, match="'cov'"):
         DiscreteGrowthModel.from_dict(bad)
+
+
+def test_percentiles_of_fewer_than_two_replicates_are_nan_with_a_warning():
+    # (#1730) every refit left out: the bounds are nan, said, not an error
+    from surpyval.recurrent.discrete_growth import _percentiles
+
+    with pytest.warns(UserWarning, match="need 2 or more"):
+        out = _percentiles(np.empty((0, 3)), 0.05)
+    assert out.shape == (3, 2) and np.isnan(out).all()
