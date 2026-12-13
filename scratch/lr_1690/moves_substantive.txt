@@ -1,0 +1,101 @@
+lr--ARA-06f1f1b5.json | .lr.param_cb[lr]|1e-10|lower|None|None.v.l[1].v[0] | 4.264098125225527e-07 -> 1.6289682484956314e-07
+lr--ARA-06f1f1b5.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.v.l[1].v[0] | 1.3510192713847383e-07 -> 3.993141381998156e-08
+lr--ARI-a1df128d.json | .lr.param_cb[lr]|1e-10|lower|None|None.v.l[1].v[0] | nan -> 0.0
+lr--ARI-a1df128d.json | .lr.param_cb[lr]|1e-10|lower|None|None.v.l[2].v[0] | 0.8097151203178053 -> 0.14972280555103765
+lr--ARI-a1df128d.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][1] | The likelihood-ratio lower bound on 'alpha' could not be found: the profile likelihood is so flat that its deviance could not be solved precisely beyond alpha = -> The likelihood-ratio interval on 'alpha' has no lower end short of the edge of the parameter's space: its profile deviance is still below the critical value 40.
+lr--ARI-a1df128d.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.v.l[2].v[0] | 0.8097151203178043 -> 0.14042873506991607
+lr--CoxFrailty_inverse_gaussian_-3b8b0359.json | .lr.param_cb[lr, theta]|1e-10|two-sided|None|None.w[0][0] | None -> RuntimeWarning
+lr--CoxFrailty_inverse_gaussian_-3b8b0359.json | .lr.param_cb[lr, theta]|1e-10|two-sided|None|None.w[0][1] | None -> The likelihood-ratio interval on 'theta' has no upper end short of the edge of the parameter's space: its profile deviance is still below the critical value 41.
+lr--CoxFrailty_inverse_gaussian_-3b8b0359.json | .lr.param_cb[lr, theta]|1e-10|two-sided|None|None.w[0][2] | None -> 1
+lr--CoxFrailty_inverse_gaussian_-3b8b0359.json | .lr.param_cb[lr, theta]|1e-10|upper|None|None.w[0][0] | None -> RuntimeWarning
+lr--CoxFrailty_inverse_gaussian_-3b8b0359.json | .lr.param_cb[lr, theta]|1e-10|upper|None|None.w[0][1] | None -> The likelihood-ratio interval on 'theta' has no upper end short of the edge of the parameter's space: its profile deviance is still below the critical value 40.
+lr--CoxFrailty_inverse_gaussian_-3b8b0359.json | .lr.param_cb[lr, theta]|1e-10|upper|None|None.w[0][2] | None -> 1
+lr--CoxFrailty_inverse_gaussian_-3b8b0359.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[1][0] | None -> RuntimeWarning
+lr--CoxFrailty_inverse_gaussian_-3b8b0359.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[1][1] | None -> The likelihood-ratio interval on 'theta' has no upper end short of the edge of the parameter's space: its profile deviance is still below the critical value 41.
+lr--CoxFrailty_inverse_gaussian_-3b8b0359.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[1][2] | None -> 1
+lr--CoxFrailty_inverse_gaussian_-3b8b0359.json | .lr.param_cb[lr]|1e-10|upper|None|None.w[1][0] | None -> RuntimeWarning
+lr--CoxFrailty_inverse_gaussian_-3b8b0359.json | .lr.param_cb[lr]|1e-10|upper|None|None.w[1][1] | None -> The likelihood-ratio interval on 'theta' has no upper end short of the edge of the parameter's space: its profile deviance is still below the critical value 40.
+lr--CoxFrailty_inverse_gaussian_-3b8b0359.json | .lr.param_cb[lr]|1e-10|upper|None|None.w[1][2] | None -> 1
+lr--CrowAMSAA_frailty=inverse_gaussian_-0a4ac697.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][0] | None -> RuntimeWarning
+lr--CrowAMSAA_frailty=inverse_gaussian_-0a4ac697.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][1] | None -> The likelihood-ratio interval on 'alpha' has no lower end short of the edge of the parameter's space: its profile deviance is still below the critical value 40.
+lr--CrowAMSAA_frailty=inverse_gaussian_-0a4ac697.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][2] | None -> 1
+lr--CrowAMSAA_frailty=inverse_gaussian_-0a4ac697.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][0] | None -> RuntimeWarning
+lr--CrowAMSAA_frailty=inverse_gaussian_-0a4ac697.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][1] | None -> The likelihood-ratio interval on 'alpha' has no lower end short of the edge of the parameter's space: its profile deviance is still below the critical value 41.
+lr--CrowAMSAA_frailty=inverse_gaussian_-0a4ac697.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][2] | None -> 1
+lr--ExcessHazard-48ce91fd.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][0] | None -> RuntimeWarning
+lr--ExcessHazard-48ce91fd.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][1] | None -> The likelihood-ratio interval on 'coef_0' has no lower end short of the edge of the parameter's space: its profile deviance is still below the critical value 40
+lr--ExcessHazard-48ce91fd.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][2] | None -> 1
+lr--ExcessHazard-48ce91fd.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.v.l[0].v[0] | nan -> 0.0
+lr--ExcessHazard-48ce91fd.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][1] | The likelihood-ratio lower bound on 'rate_0' could not be found: the profile likelihood is so flat that its deviance could not be solved precisely beyond rate_0 -> The likelihood-ratio interval on 'rate_0' has no lower end short of the edge of the parameter's space: its profile deviance is still below the critical value 41
+lr--ExcessHazard-48ce91fd.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[1][0] | None -> RuntimeWarning
+lr--ExcessHazard-48ce91fd.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[1][1] | None -> The likelihood-ratio interval on 'coef_0' has no lower end short of the edge of the parameter's space: its profile deviance is still below the critical value 41
+lr--ExcessHazard-48ce91fd.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[1][2] | None -> 1
+lr--ExcessHazard-48ce91fd.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[2][0] | None -> RuntimeWarning
+lr--ExcessHazard-48ce91fd.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[2][1] | None -> The likelihood-ratio interval on 'coef_0' has no upper end that could be shown short of the edge of the parameter's space: the walk read a crossing of the criti
+lr--ExcessHazard-48ce91fd.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[2][2] | None -> 1
+lr--ExcessHazard-48ce91fd.json | .lr.param_cb[lr]|1e-10|upper|None|None.w[0][0] | None -> RuntimeWarning
+lr--ExcessHazard-48ce91fd.json | .lr.param_cb[lr]|1e-10|upper|None|None.w[0][1] | None -> The likelihood-ratio interval on 'coef_0' has no upper end that could be shown short of the edge of the parameter's space: the walk read a crossing of the criti
+lr--ExcessHazard-48ce91fd.json | .lr.param_cb[lr]|1e-10|upper|None|None.w[0][2] | None -> 1
+lr--ExpoWeibull-e0070379.json | .lr.cb[lr]|0.01|lower|hf|None.v.v[0] | 0.08148684700030599 -> 0.08148371938899913
+lr--ExpoWeibull-e0070379.json | .lr.param_cb[lr]|0.01|lower|None|None.v.l[1].v[0] | 0.007017696912138924 -> 0.0
+lr--ExpoWeibull-e0070379.json | .lr.param_cb[lr]|0.01|two-sided|None|None.v.l[1].v[0] | nan -> 0.0
+lr--ExpoWeibull-e0070379.json | .lr.param_cb[lr]|0.01|two-sided|None|None.w[0][0] | RuntimeWarning -> None
+lr--ExpoWeibull-e0070379.json | .lr.param_cb[lr]|0.01|two-sided|None|None.w[0][1] | The likelihood-ratio lower bound on 'beta' could not be found: the profile likelihood is so flat that its deviance could not be solved precisely beyond beta = 0 -> None
+lr--ExpoWeibull-e0070379.json | .lr.param_cb[lr]|0.01|two-sided|None|None.w[0][2] | 1 -> None
+lr--ExpoWeibull-e0070379.json | .lr.param_cb[lr]|1e-10|lower|None|None.v.l[1].v[0] | 0.005202860941703897 -> 0.0
+lr--ExpoWeibull-e0070379.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.v.l[1].v[0] | 0.005146070533958063 -> 0.0
+lr--ExpoWeibull-e0070379.json | .lr.quantile_cb[lr]|1e-10|lower|qf|None.v.v[4] | 7.856021522999833 -> 7.856858565716368
+lr--ExpoWeibull-e0070379.json | .lr.quantile_cb[lr]|1e-10|two-sided|qf|None.v.v[3] | 20.98512958600931 -> 20.991888390054914
+lr--Gamma_offset_-1fb67245.json | .lr.param_cb[lr]|0.2|lower|None|None.v.l[0].v[0] | 0.030061556414234525 -> 1.4574270277364227
+lr--Gamma_offset_-1fb67245.json | .lr.param_cb[lr]|0.2|lower|None|None.v.l[1].v[0] | 6.073296422850943e-09 -> 0.19512417463913911
+lr--Gamma_offset_-1fb67245.json | .lr.param_cb[lr]|0.8|upper|None|None.v.l[0].v[0] | 0.030061556414234525 -> 1.4574270277364227
+lr--Gamma_offset_-1fb67245.json | .lr.param_cb[lr]|0.8|upper|None|None.v.l[1].v[0] | 6.073296422850943e-09 -> 0.19512417463913911
+lr--LittlewoodVerrall-8f6f3e95.json | .lr.param_cb[lr]|1e-10|lower|None|None.v.l[2].f | nan -> -inf
+lr--LittlewoodVerrall-8f6f3e95.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][0] | RuntimeWarning -> None
+lr--LittlewoodVerrall-8f6f3e95.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][1] | The likelihood-ratio lower bound on 'beta1' could not be found: the profile likelihood is so flat that its deviance could not be solved precisely beyond beta1 = -> None
+lr--LittlewoodVerrall-8f6f3e95.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][2] | 1 -> None
+lr--LittlewoodVerrall-8f6f3e95.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.v.l[2].v[0] | nan -> -inf
+lr--LittlewoodVerrall-8f6f3e95.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][0] | RuntimeWarning -> None
+lr--LittlewoodVerrall-8f6f3e95.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][1] | The likelihood-ratio lower bound on 'beta1' could not be found: the profile likelihood is so flat that its deviance could not be solved precisely beyond beta1 = -> None
+lr--LittlewoodVerrall-8f6f3e95.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][2] | 1 -> None
+lr--LogNormal_offset_-fb2bb391.json | .lr.cb[lr]|0.05|two-sided|df|None.w[0][0] | RuntimeWarning -> None
+lr--LogNormal_offset_-fb2bb391.json | .lr.cb[lr]|0.05|two-sided|df|None.w[0][1] | The likelihood-ratio bound at t = [9.0] is the most extreme point of the likelihood region its search found, but the search did not converge there (the region r -> None
+lr--LogNormal_offset_-fb2bb391.json | .lr.cb[lr]|0.05|two-sided|df|None.w[0][2] | 1 -> None
+lr--LogNormal_offset_-fb2bb391.json | .lr.cb[lr]|0.2|two-sided|hf|None.v.v[4] | 0.11324099069464752 -> 0.11324110586226058
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|0.01|two-sided|None|None.v.l[1].v[1] | 23.840759095438134 -> 1.4368690744678672
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|0.01|upper|None|None.v.l[1].v[0] | 22.492717085999118 -> 1.2788227280472357
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|0.05|two-sided|None|None.v.l[1].v[1] | 20.819361866280993 -> 1.0761300026096512
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][0] | None -> RuntimeWarning
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][1] | None -> The likelihood-ratio lower bound on 'mu' is the edge of its space, -inf: on that side its profile rose above the fitted maximum (at mu = 0.0239542), so no value
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][2] | None -> 1
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][0] | None -> RuntimeWarning
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][1] | None -> The likelihood-ratio lower bound on 'mu' is the edge of its space, -inf: on that side its profile rose above the fitted maximum (at mu = 0.0239542), so no value
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][2] | None -> 1
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[1][0] | None -> RuntimeWarning
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[1][1] | None -> The likelihood-ratio upper bound on 'sigma' is the edge of its space, inf: on that side its profile rose above the fitted maximum (at sigma = 7.88655), so no va
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[1][2] | None -> 1
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|1e-10|upper|None|None.w[0][0] | None -> RuntimeWarning
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|1e-10|upper|None|None.w[0][1] | None -> The likelihood-ratio upper bound on 'sigma' is the edge of its space, inf: on that side its profile rose above the fitted maximum (at sigma = 7.88655), so no va
+lr--LogNormal_offset_-fb2bb391.json | .lr.param_cb[lr]|1e-10|upper|None|None.w[0][2] | None -> 1
+lr--WeibullAH-9ff3dbcb.json | .lr.cs_cb[lr]|1e-10|two-sided|None|None.w[0][0] | None -> RuntimeWarning
+lr--WeibullAH-9ff3dbcb.json | .lr.cs_cb[lr]|1e-10|two-sided|None|None.w[0][1] | None -> The likelihood-ratio bound on the window's hazard at positions [0] is the most extreme point of the likelihood region its search found, but the search did not c
+lr--WeibullAH-9ff3dbcb.json | .lr.cs_cb[lr]|1e-10|two-sided|None|None.w[0][2] | None -> 1
+lr--WeibullAH-9ff3dbcb.json | .lr.param_cb[lr]|0.01|upper|None|None.v.l[3].v[0] | 0.09164531286374733 -> 0.10325948290308865
+lr--WeibullAH-9ff3dbcb.json | .lr.param_cb[lr]|1e-10|lower|None|None.v.l[1].v[0] | 0.0013664439798614532 -> 0.0
+lr--WeibullAH-9ff3dbcb.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][0] | None -> RuntimeWarning
+lr--WeibullAH-9ff3dbcb.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][1] | None -> The likelihood-ratio interval on 'beta' has no lower end short of the edge of the parameter's space: its profile deviance is still below the critical value 40.4
+lr--WeibullAH-9ff3dbcb.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][2] | None -> 1
+lr--WeibullAH-9ff3dbcb.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.v.l[1].v[0] | 0.0012898947313131665 -> 0.0
+lr--WeibullAH-9ff3dbcb.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][0] | None -> RuntimeWarning
+lr--WeibullAH-9ff3dbcb.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][1] | None -> The likelihood-ratio interval on 'beta' has no lower end short of the edge of the parameter's space: its profile deviance is still below the critical value 41.8
+lr--WeibullAH-9ff3dbcb.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][2] | None -> 1
+lr--WeibullFrailty_inverse_gaussian_-081e9fd4.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][0] | None -> RuntimeWarning
+lr--WeibullFrailty_inverse_gaussian_-081e9fd4.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][1] | None -> The likelihood-ratio interval on 'alpha' has no lower end short of the edge of the parameter's space: its profile deviance is still below the critical value 40.
+lr--WeibullFrailty_inverse_gaussian_-081e9fd4.json | .lr.param_cb[lr]|1e-10|lower|None|None.w[0][2] | None -> 1
+lr--WeibullFrailty_inverse_gaussian_-081e9fd4.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][0] | None -> RuntimeWarning
+lr--WeibullFrailty_inverse_gaussian_-081e9fd4.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][1] | None -> The likelihood-ratio interval on 'alpha' has no lower end short of the edge of the parameter's space: its profile deviance is still below the critical value 41.
+lr--WeibullFrailty_inverse_gaussian_-081e9fd4.json | .lr.param_cb[lr]|1e-10|two-sided|None|None.w[0][2] | None -> 1
+lr--WeibullPromotionTimeCure-cf59a086.json | .lr.param_cb[lr]|1e-10|upper|None|None.v.l[2].v[0] | 2.9105447969150466 -> 3.9422358255179595
+lr--Weibull_offset_-4b373542.json | .lr.param_cb[lr]|0.2|two-sided|None|None.v.l[0].v[0] | 0.0 -> 6.13488416365572
+lr--Weibull_offset_-4b373542.json | .lr.param_cb[lr]|0.2|two-sided|None|None.v.l[1].v[0] | 0.05997122802578647 -> 1.0550055514951535
+SMALL (<=1e-6 rel): {'lr--CoxFrailty-123fd3c1.json': 20, 'lr--CoxFrailty_inverse_gaussian_-3b8b0359.json': 16, 'lr--CoxFrailty_positive_stable_-a39ff793.json': 18, 'lr--ExcessHazard-48ce91fd.json': 2, 'lr--ExpoWeibull-e0070379.json': 100, 'lr--Gamma_offset_-1fb67245.json': 88, 'lr--LogNormal_offset_-fb2bb391.json': 263, 'lr--NegativeBinomial-e2c678e1.json': 156, 'lr--WeibullFrailty_inverse_gaussian_-081e9fd4.json': 8, 'lr--WeibullFrailty_positive_stable_-45d61439.json': 10, 'lr--Weibull_offset_-4b373542.json': 44}
