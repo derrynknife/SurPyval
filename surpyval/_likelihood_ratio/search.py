@@ -265,9 +265,13 @@ class _LRPath:
         self.level_at: float | None = None
         self.level_side = 0.0
 
-    def mark_level(self, w: float, direction: float) -> None:
-        """Where a walk read the profile as level, on its side."""
-        if self.level_at is None:
+    def mark_level(self, w: float | None, direction: float) -> None:
+        """Where a walk read the profile as level, on its side; ``None``
+        clears it (the walk's last point, at the data's limit or the end
+        of the coordinate, is solved from the estimate too)."""
+        if w is None:
+            self.level_at = None
+        elif self.level_at is None:
             self.level_at, self.level_side = float(w), float(direction)
 
     def beyond_level(self, w: float) -> bool:
@@ -347,7 +351,7 @@ def _lr_walk(
     max_steps: int = 80,
     limit: float | None = None,
     far: Callable[[float], bool] | None = None,
-    level: Callable[[float], None] | None = None,
+    level: Callable[[float | None], None] | None = None,
 ) -> tuple[str, float]:
     """Walk out from ``w_hat`` to where ``deviance`` first reaches ``crit``.
 
@@ -376,7 +380,11 @@ def _lr_walk(
     (``_lr_levels_off``): the side's points beyond it are solved from the
     walk's own points alone, not also from the estimate, whose search
     there was 93% of a flat profile's time and never lower (a joint
-    frailty model's ``alpha``, level at 2.96 out to 1e8).
+    frailty model's ``alpha``, level at 2.96 out to 1e8). Its last point,
+    at ``stop`` or ``end``, is solved from the estimate too (``level``
+    told ``None``): there the search from the estimate is the one that
+    finds a profile rising above the fitted maximum (an offset
+    LogNormal's ``gamma`` at its first failure, 7.411).
 
     *Above the maximum.* The searches refuse a likelihood above the fit's
     maximum by more than the noise (``_lr_neg_ll``), and a profile that
@@ -472,6 +480,8 @@ def _lr_walk(
             w, at_end = float(stop), False
         elif at_end:
             w, at_stop = float(end), False
+        if (at_stop or at_end) and level is not None:
+            level(None)
         dev = dev_at(w)
         if dev >= crit or above(dev):
             # Walk the bracket again, in eight steps from its near end: a
