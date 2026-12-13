@@ -1195,6 +1195,33 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``ParametricCompetingRisks.cif`` (and the regression's) no longer
+  collapses to 0, or falls in ``t``, for a cause whose mass lies far
+  below ``F_k(t)`` on the probability scale: where the other causes have
+  ended (with causes ``Weibull(100, 3)`` and ``Weibull(1, 3)``,
+  ``cif(100, k)`` was 0 while ``cif(5, k)`` was 1e-6) or nearly ended
+  (a LogNormal or LogLogistic tail, a cure fraction). The adaptive rule
+  linear in ``p`` is now split where the integrand jumps or kinks at a
+  known time (a cause's ``f0``, an offset ``gamma``, the end of a bounded
+  support), and in each piece the subintervals at its ends, which hold
+  everything between the end and the rule's outermost node, are taken on
+  the log of the distance from the end. Each time of a call is
+  integrated on its own, so a vector call gives each time exactly its
+  single-call value. The incidence no longer falls in ``t`` at such a
+  kink, and a cause with ``f0`` where the others have nearly ended is
+  right (it was 1.6e-3 off). Checked against mpmath and closed forms to
+  1e-11. A discrete cause's jumps (at every count) are not split at, and
+  where a cause's incidence is tiny next to its own failure probability
+  and the other causes fall steeply in between, the incidence can be
+  less accurate than 1e-11 and can fall slightly in ``t``, mostly less
+  than before (#1781). An incidence below 1e-11 of the smallest normal
+  double is 0. Correct answers first: ``cif`` with many times is much
+  slower. On one machine a single call took 13 to 39 ms (1.4 to 33 ms
+  before: about ten times for the cheapest models), 60 times 2.3 to
+  3.2 s (0.04 s) and 2000 times 80 s for two Weibulls and 270 to 280 s
+  for a LogNormal with a Gamma (0.1 s and 0.5 s); a faster vector call
+  that keeps these values is #1802 (#1766).
+
 - A likelihood-ratio crossing is confirmed before it is kept: the profile
   there is solved again from the points the walk carried. Where one gives
   a lower branch, the walk goes on from it; where the likelihood reports

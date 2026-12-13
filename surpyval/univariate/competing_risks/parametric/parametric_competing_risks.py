@@ -825,11 +825,22 @@ class ParametricCompetingRisks(
             \\prod_{j \\neq k} S_j\\left(F_k^{-1}(p)\\right) dp,
 
         (the substitution :math:`p = F_k(u)`), by adaptive quadrature to a
-        relative accuracy of about :math:`10^{-10}`. The integrand is
-        bounded by 1 and monotone, so the result is accurate for every
-        requested time independently of the others, over any span of
-        times, and also where a cause's density is infinite (a Weibull
-        shape below 1) or very heavy-tailed. The causes' CIFs sum to the
+        relative accuracy of about :math:`10^{-11}`. The range is split
+        where the integrand jumps or kinks at a known time (a cause's
+        ``f0``, an offset ``gamma``, the end of a bounded support), and
+        the subintervals at each piece's ends are taken on the log of the
+        distance from the end, so that mass decades of :math:`p` from an
+        end (where the other causes have ended) or a steep fall just
+        inside one is not missed. The integrand is bounded by 1 and
+        monotone, so the result is accurate also where a cause's density
+        is infinite (a Weibull shape below 1) or very heavy-tailed. A
+        discrete cause's jumps, at every count, are not split at and can
+        be missed between the rule's nodes (#1781). Where a cause's
+        incidence is tiny next to its own failure probability and the other
+        causes fall steeply in between, the incidence can be less accurate
+        than :math:`10^{-11}` and can fall slightly in ``t`` (mostly less
+        than before; #1781). Each time is computed on its own, so a vector
+        call gives each time its single-call value. The causes' CIFs sum to the
         all-cause ``ff`` to that accuracy. Each cause's model needs a
         quantile function ``qf``.
 
@@ -871,12 +882,18 @@ class ParametricCompetingRisks(
             upper = top[todo]
             # The survival of the other causes at the far end of a cause's
             # support, used where its quantile is infinite.
-            out[todo] = incidence_on_probability_scale(
-                upper,
-                _formula(model, "qf"),
-                [_formula(m, "sf") for m in others],
-                [1.0 - _ff_limit(m) for m in others],
-            )
+            quantile = _formula(model, "qf")
+            survivals = [_formula(m, "sf") for m in others]
+            ends = [1.0 - _ff_limit(m) for m in others]
+            known = _known_points(model, others)
+            # Each time on its own, as a call with that time alone: a
+            # vector call gives each time the same value, bit for bit.
+            out[todo] = [
+                incidence_on_probability_scale(
+                    np.array([u]), quantile, survivals, ends, known
+                )[0]
+                for u in upper
+            ]
         if np.ndim(x) == 0:
             return float(out[0])
         return out.reshape(x_arr.shape)
@@ -2576,3 +2593,22 @@ def _rebuild_cause(k: Any, model: Any, values: npt.NDArray, gamma: Any) -> Any:
             "with_params, so it cannot be rebuilt from parameters"
         )
     return rebuild(values)
+
+
+def _known_points(model: Any, others: list[Any]) -> npt.NDArray:
+    """F_k at the times where the integrand of the incidence can jump or
+    kink: the cause's own support start (its quantile is flat below a
+    mass there, an ``f0``), each other cause's finite support ends (an
+    offset ``gamma``, a bounded support's end), and 0 where another cause
+    has a mass ``f0`` there (its survival jumps)."""
+    times = [getattr(model, "support", (-np.inf, np.inf))[0]]
+    for m in others:
+        times.extend(getattr(m, "support", (-np.inf, np.inf)))
+        if getattr(m, "f0", 0):
+            times.append(0.0)
+    finite = np.array([float(t) for t in times if np.isfinite(t)])
+    if finite.size == 0:
+        return np.empty(0)
+    with np.errstate(all="ignore"), ignoring_warnings():
+        p = np.asarray(model.ff(finite), dtype=float).ravel()
+    return np.unique(p[np.isfinite(p) & (p > 0) & (p < 1)])
