@@ -479,12 +479,12 @@ def test_vector_cases_match_mpmath():
     )
 
 
-def test_an_incidence_below_the_smallest_normal_double_is_0_at_once():
-    # The true value is 1.42e-326 (mpmath, 40 digits): no relative
-    # accuracy is held below the smallest normal double, so the incidence
-    # is 0, as before, in a fraction of a second (it took 10 s, the log
-    # part of the integral run to the integrator's limit on subnormal
-    # values, and gave 5e-324).
+def test_an_incidence_below_the_absolute_floor_is_0_at_once():
+    # The true value is 1.42e-326 (mpmath, 40 digits), below the absolute
+    # floor of an incidence (1e-11 of the smallest normal double), so the
+    # incidence is 0, as on dev, in a fraction of a second (it took 10 s,
+    # the log part of the integral run to the integrator's limit on
+    # subnormal values, and gave 5e-324).
     model = ParametricCompetingRisks.from_fitted(
         {
             "o": sp.LogNormal.from_params(

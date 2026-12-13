@@ -1207,14 +1207,14 @@ v0.33 (unreleased)
   1e-11. A discrete cause's jumps (at every count) are not split at, and
   where a cause's incidence is tiny next to its own failure probability
   and the other causes fall steeply in between, the incidence can be
-  less accurate than 1e-11 and can fall slightly in ``t``, as before but
-  less so (#1781). An incidence below 1e-11 of the smallest normal
+  less accurate than 1e-11 and can fall slightly in ``t``, mostly less
+  than before (#1781). An incidence below 1e-11 of the smallest normal
   double is 0. Correct answers first: ``cif`` with many times is much
-  slower. On one machine a single call took 24 to 39 ms (15 to 33 ms
-  before), 60 times 2.3 to 3.2 s (0.04 s) and 2000 times 80 s for two
-  Weibulls and 270 to 280 s for a LogNormal with a Gamma (0.1 s and
-  0.5 s); a faster vector call that keeps these values is #1802
-  (#1766).
+  slower. On one machine a single call took 13 to 39 ms (1.4 to 33 ms
+  before: about ten times for the cheapest models), 60 times 2.3 to
+  3.2 s (0.04 s) and 2000 times 80 s for two Weibulls and 270 to 280 s
+  for a LogNormal with a Gamma (0.1 s and 0.5 s); a faster vector call
+  that keeps these values is #1802 (#1766).
 
 - A joint frailty model's frailty integral finds its integrand's mode
   where ``alpha w`` is large: Newton's method, bracketed, safeguarded by

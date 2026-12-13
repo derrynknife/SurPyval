@@ -838,8 +838,8 @@ class ParametricCompetingRisks(
         be missed between the rule's nodes (#1781). Where a cause's
         incidence is tiny next to its own failure probability and the other
         causes fall steeply in between, the incidence can be less accurate
-        than :math:`10^{-11}` and can fall slightly in ``t`` (as before,
-        and less so; #1781). Each time is computed on its own, so a vector
+        than :math:`10^{-11}` and can fall slightly in ``t`` (mostly less
+        than before; #1781). Each time is computed on its own, so a vector
         call gives each time its single-call value. The causes' CIFs sum to the
         all-cause ``ff`` to that accuracy. Each cause's model needs a
         quantile function ``qf``.

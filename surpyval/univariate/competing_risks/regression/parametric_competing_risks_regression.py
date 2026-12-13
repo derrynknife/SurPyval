@@ -462,7 +462,7 @@ class ParametricCompetingRisksRegression(
         shape below 1) or heavy-tailed as for any other. Where the incidence
         is tiny next to the cause's own failure probability and the other
         causes fall steeply in between, it can be less accurate and can fall
-        slightly in ``t`` (as before, and less so; #1781).
+        slightly in ``t`` (mostly less than before; #1781).
 
         Parameters
         ----------
