@@ -95,11 +95,40 @@ def test_a_root_is_far_beyond_a_factor_of_1e8_or_at_a_denormal():
 def test_the_expo_weibull_mu_root_at_5e13_stands():
     # The Frechet law's 4.2166 is above 3.84: the profile crosses on the
     # way to it, at 5.07e13, and at 50 digits the deviance there is the
-    # critical value (3.84145880860 against 3.84145882069)
+    # critical value, to within the walk's own tolerance on a root,
+    # _LR_RESOLVED (1e-3): checked here at the bound found.
+    #
+    # Where the root lies is as well determined as that allows, and no
+    # better. At 50 digits the profile's slope there is dD/d(log mu) =
+    # 0.01168, so a deviance within 1e-3 of crit places mu to within
+    # 1e-3 / 0.01168 = 8.6% (relative); the doubles' deviance, 1e-8 below
+    # crit at both, places it to about 1e-6. numpy 2.5 / scipy 1.18 give
+    # 5.07351348e13, numpy 2.4 / scipy 1.17 5.07351406e13 (on Python 3.11
+    # and 3.13 alike): 1.1e-7 apart, and at 50 digits D - crit is
+    # -1.21e-8 and -1.08e-8, both crossings. A pin of the location to
+    # 1e-8 asked more than the profile's conditioning gives (#1690).
+    from scipy.stats import chi2
+
+    from surpyval._likelihood_ratio.search import _LR_RESOLVED, _LRPath
+
     model = fresh_conformance_fit("ExpoWeibull")
-    bounds = model.param_cb("mu", alpha_ci=0.05, method="lr")
-    assert bounds[1] == pytest.approx(5.07351348e13, rel=1e-8)
-    assert not model._lr_searches().__dict__.get("_lr_rejected")
+    upper = model.param_cb("mu", alpha_ci=0.05, method="lr")[1]
+    searches = model._lr_searches()
+    assert not searches.__dict__.get("_lr_rejected")
+    assert upper == pytest.approx(5.0735e13, rel=_LR_RESOLVED / 0.01168)
+    # The profile at the bound at 50 digits, its nuisances from a path of
+    # the searches' own solves out to it
+    coords, _ = searches._lr_coords()
+    hat = np.asarray(searches.params, dtype=float)
+    path = _LRPath()
+    for mu in np.geomspace(hat[2], upper, 16):
+        searches._profile_neg_ll(2, float(mu), path=path)
+    theta = hat.copy()
+    theta[2] = upper
+    theta[:2] = [coords[j].from_u(v) for j, v in zip((0, 1), path.u[-1])]
+    neg_ll, _ = searches._lr_mp_neg_ll()
+    d = precision.deviance_at(neg_ll, theta, hat, [0, 1], coords)
+    assert abs(d - chi2.isf(0.05, 1)) <= _LR_RESOLVED
 
 
 @needs_mpmath
