@@ -762,6 +762,12 @@ v0.33 (unreleased)
 
 **Changed.**
 
+- ``mpmath`` (>= 1.3) is an optional dependency,
+  ``pip install surpyval[precision]``: the likelihood-ratio bounds check a
+  bound found far out at 50 digits with it. Without it such a bound is not
+  reported (the side is open, with a warning saying to install it or to use
+  ``method='wald'`` or ``'bootstrap'``); bounds nearer the estimate never
+  need it (#1690).
 - **``release_time_cb``'s simulation follows the bootstrap engine's
   rules.** Its percentile is the engine's ``(n + 1) p``-th refit (it was
   ``numpy.quantile``'s lower and higher); a window that ends at its last
@@ -1189,6 +1195,88 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- ``ParametricCompetingRisks.cif`` (and the regression's) no longer
+  collapses to 0, or falls in ``t``, for a cause whose mass lies far
+  below ``F_k(t)`` on the probability scale: where the other causes have
+  ended (with causes ``Weibull(100, 3)`` and ``Weibull(1, 3)``,
+  ``cif(100, k)`` was 0 while ``cif(5, k)`` was 1e-6) or nearly ended
+  (a LogNormal or LogLogistic tail, a cure fraction). The adaptive rule
+  linear in ``p`` is now split where the integrand jumps or kinks at a
+  known time (a cause's ``f0``, an offset ``gamma``, the end of a bounded
+  support), and in each piece the subintervals at its ends, which hold
+  everything between the end and the rule's outermost node, are taken on
+  the log of the distance from the end. Each time of a call is
+  integrated on its own, so a vector call gives each time exactly its
+  single-call value. The incidence no longer falls in ``t`` at such a
+  kink, and a cause with ``f0`` where the others have nearly ended is
+  right (it was 1.6e-3 off). Checked against mpmath and closed forms to
+  1e-11. A discrete cause's jumps (at every count) are not split at, and
+  where a cause's incidence is tiny next to its own failure probability
+  and the other causes fall steeply in between, the incidence can be
+  less accurate than 1e-11 and can fall slightly in ``t``, mostly less
+  than before (#1781). An incidence below 1e-11 of the smallest normal
+  double is 0. Correct answers first: ``cif`` with many times is much
+  slower. On one machine a single call took 13 to 39 ms (1.4 to 33 ms
+  before: about ten times for the cheapest models), 60 times 2.3 to
+  3.2 s (0.04 s) and 2000 times 80 s for two Weibulls and 270 to 280 s
+  for a LogNormal with a Gamma (0.1 s and 0.5 s); a faster vector call
+  that keeps these values is #1802 (#1766).
+
+- A likelihood-ratio crossing is confirmed before it is kept: the profile
+  there is solved again from the points the walk carried. Where one gives
+  a lower branch, the walk goes on from it; where the likelihood reports
+  that it could not be computed there in double precision, the side is
+  open, with a warning saying so and what to use instead. A JointFrailty's
+  99.99999999% upper bound on ``terminal_shape`` read 49.51, a crossing
+  on a branch of its frailty integral's error (#1798), where the profile
+  is level at 5.1; it is open again, as on v0.32. Its 99.99999999% lower
+  bound on ``terminal_scale`` is 1.2224 (it read 1.2637 on that error),
+  the profile's crossing (#1690).
+- A likelihood-ratio walk past where the profile levels off (where the
+  walk stopped before #1687) solves each point from the points it walked
+  alone, not also from the estimate, whose search there was nearly all of
+  a level profile's time and never lower; its last point, at the data's
+  limit or the end of the parameter's space, is solved from the estimate
+  too, and the check of a crossing past it takes the estimate's start.
+  A JointFrailty's bound on ``alpha``, its profile level at 2.96 out to
+  2e8, takes about 25 s where it took 420. A profile point where the
+  likelihood reports that it could not be computed in double precision
+  (a JointFrailty's frailty integral not resolved) decides nothing: it
+  is neither a crossing, nor the edge (a profile read above the fitted
+  maximum), nor a point below the critical value to walk on from; the
+  side is open, or the bound not found, with a warning (#1690).
+- A likelihood-ratio bound the profile walk finds far out, a parameter at
+  it more than 1e8 times from its estimate, is checked at 50 digits
+  (mpmath), and kept only where the deviance there is the critical value.
+  An ExpoWeibull's 99.99999999% lower bound on ``beta`` was 0.0052, where
+  the doubles had lost the profile (``alpha`` stuck at 5e-324, the true
+  one e^-1107); it is 0, the Frechet law the family tends to being in the
+  region. A model with no likelihood at 50 digits does not report such a
+  bound: the side is open, with a warning naming ``method='wald'`` or
+  ``'bootstrap'``; nor, with the same warning saying to install it, does
+  any model where the optional ``mpmath`` is not installed (#1690).
+- A likelihood-ratio interval on a parameter is its profile's first
+  crossing on each side, and the profile walk no longer reads level steps
+  as the profile levelling off to the edge: a Kijima-II renewal's ``q``
+  at 0 has the 95% upper bound 0.1406, not ``inf``, whether ``q`` is 0
+  exactly (its first step from the edge is now one unit of its edge
+  scale) or a few doubles above it (#1687). Where a side runs to a limit
+  of the family, the walk stops on reaching it, and the side is the edge
+  where the limit's deviance is below the critical value; a crossing
+  before it is the bound. Declared: the NegativeBinomial's shifted
+  Poisson as ``r`` grows; the ExpoWeibull's Frechet law as ``mu`` grows;
+  an inverse Gaussian frailty's positive stable frailty of index 1/2 as
+  its variance grows (``FrailtyModel`` and the shared-frailty processes);
+  the Littlewood-Verrall model's exponential gaps on ``beta0``'s and
+  ``beta1``'s other sides too, whose 99.99999999% lower bound on
+  ``beta1`` is now ``-inf`` where it was ``nan``. The GeneralizedF's
+  limit is decided after the walk too. Sides that read noise far along
+  the valley to a limit as a crossing are the edge (#1690).
+- A likelihood-ratio side whose profile rises above the fitted maximum
+  (an offset model's, running to the first failure, where the likelihood
+  is unbounded) is the edge of the parameter's space, with a warning that
+  says so and names ``fixed={'gamma': value}``; it was ``nan``, or noise
+  read as a crossing (#1690).
 - A joint frailty model's frailty integral finds its integrand's mode
   where ``alpha w`` is large: Newton's method, bracketed, safeguarded by
   bisection and started from the least of the mode's upper bounds, to a
@@ -1567,6 +1655,41 @@ v0.33 (unreleased)
 
 **Known limitations.**
 
+- A two-sided likelihood-ratio bound (``method="lr"``) whose search does
+  not converge can stop inside the region, short of its extreme, so the
+  interval is too narrow. It warns that the search did not converge and
+  that the bound "may fall a little short"; it can be more than a little,
+  and the value depends on the BLAS thread count. Seen on a ``WeibullAH``
+  fit's ``quantile_cb`` at ``alpha_ci=1e-10``: the two-sided lower bound
+  on the 0.95 quantile is 6 to 13% short of the extreme, 7.67 (the
+  one-sided bound is right), and other bounds of the same call differ
+  with the thread count without a warning. Treat a bound with this
+  warning as possibly too narrow (#1780).
+- ``WeibullAH`` (a Weibull baseline with additive hazards) at very small
+  levels (seen at ``alpha_ci=1e-10``; ordinary levels are not affected):
+  where the likelihood levels off, below the critical value, toward the
+  limit in which the baseline hazard vanishes (``beta`` tending to 0),
+  the likelihood-ratio lower bound on ``beta`` is the edge, 0, with a
+  warning that the walk stopped far out, that the bound is open, and that
+  ``method='wald'`` or ``'bootstrap'`` gives a finite one. The 0 is
+  right: keep it. The warning stays until that limit is fitted as a
+  model of its own (#1784).
+- Inverse Gaussian frailty (``FrailtyModel`` with
+  ``frailty='inverse_gaussian'`` and the shared-frailty processes) has no
+  likelihood at 50 digits, so a likelihood-ratio side whose profile runs
+  far out is not checked: it is reported open, at the edge, with a
+  warning naming ``method='wald'`` or ``'bootstrap'``. Seen at
+  ``alpha_ci=1e-10`` on the lower bound on ``alpha`` of a Weibull and a
+  Crow-AMSAA shared-frailty fit (0, as before, now with the warning);
+  ordinary levels are not affected (#1773).
+- Likelihood-ratio bounds at very small levels: the critical value loses
+  precision as ``alpha_ci`` falls below about 1e-10. Two-sided, it is
+  4e-9 low (relative) at 1e-10 and 64.22 for 64.43 at 1e-15; in between
+  it is off by up to 3e-5 either way, so those bounds are slightly too
+  narrow or too wide. From 1e-16 two-sided (about 5e-17 one-sided) it is
+  infinite and there is no bound: the result is the edge of the
+  parameter's or function's range, or ``nan``, not always with a
+  warning (#1569).
 - A quadratic or spline degradation path that the fit places on the
   failed side of the threshold at age 0 is given, as its failure time,
   the age at which it crosses back out, and the failure side is read from
@@ -1590,6 +1713,22 @@ v0.33 (unreleased)
   value is faster (#1677). The same cost reaches users: an equal
   precision band takes 1 to 2.5 minutes a call two-sided and 2 to 4
   one-sided (each critical value is cached by range and level).
+- A likelihood-ratio bound on a profile with a second, lower branch that
+  the walk out from the estimate never visits can be the higher branch's
+  crossing: the check of a crossing re-solves the profile only from the
+  points the walk solved. Where a bound looks too near, check it with the
+  profile (plot the profile deviance over the parameter) or with a wider
+  or different start, or use ``method='bootstrap'``. Past where the walk
+  reads the profile as level (#1690) a lower branch that only a search
+  from the estimate reaches at the points walked, and none at the
+  crossing, is missed the same way.
+- Four likelihood-ratio band ends of an ExpoWeibull fit lie far down the
+  valley to its Frechet limit, where double precision may have lost the
+  profile, and are not checked at 50 digits: the 99% lower bound on
+  ``hf``, and at ``alpha_ci=1e-10`` the lower bound on ``qf(0.95)`` and
+  the upper bounds on ``qf(0.2)``, one- and two-sided. The check of a
+  far root (#1690) covers a parameter's bounds, not a band's extreme;
+  use ``method='wald'`` or ``method='bootstrap'`` for these bands (#1791).
 
 **Documentation.**
 

@@ -914,6 +914,36 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
             x, inside, lambda: power_at_zero(alpha - 1, log_scale)[1]
         )
 
+    # The functions at 50 digits for the check of a far likelihood-ratio
+    # root (``_likelihood_ratio.precision``; an offset model's: its
+    # profile runs out to the first failure, #1690).
+    @staticmethod
+    def _mp_log_df(x: Any, alpha: Any, beta: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        return (
+            alpha * mpmath.log(beta)
+            - mpmath.loggamma(alpha)
+            + (alpha - 1) * mpmath.log(x)
+            - beta * x
+        )
+
+    @staticmethod
+    def _mp_log_ff(x: Any, alpha: Any, beta: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        return mpmath.log(
+            mpmath.gammainc(alpha, 0, beta * x, regularized=True)
+        )
+
+    @staticmethod
+    def _mp_log_sf(x: Any, alpha: Any, beta: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        return mpmath.log(
+            mpmath.gammainc(alpha, beta * x, mpmath.inf, regularized=True)
+        )
+
     def log_ff(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         return agammaincln(alpha, beta * x)
 

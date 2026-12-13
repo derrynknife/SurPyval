@@ -139,6 +139,32 @@ class ExtendedProblem(LikelihoodProblem):
     def declared_bounds(self) -> list[tuple[Any, Any]]:
         return self.searches._bounds
 
+    def mp_neg_ll(self) -> Callable[[list], Any] | None:
+        """The likelihood at 50 digits of an offset model with no other
+        extra parameter (no limited failure proportion, zero inflation or
+        hazard ratio): the distribution's of the times less the offset
+        (``precision.parametric_neg_ll``); ``None`` otherwise, or where
+        the family gives no functions at 50 digits."""
+        from surpyval._likelihood_ratio.precision import parametric_neg_ll
+
+        e = self.searches
+        if (
+            e._gamma_idx is None
+            or e._p_idx is not None
+            or e._f0_idx is not None
+            or e.hr != 1.0
+        ):
+            return None
+        base = parametric_neg_ll(e.dist, e.surv_data)
+        if base is None:
+            return None
+        g, core = e._gamma_idx, list(e._core_idx)
+
+        def neg_ll(phi: list) -> Any:
+            return base([phi[k] for k in core], phi[g])
+
+        return neg_ll
+
     def limit_fits(self) -> list[LimitFit]:
         """The family an offset model tends to as its offset runs to
         minus infinity, fitted to the data (``_lr_offset_limit``), with

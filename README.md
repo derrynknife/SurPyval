@@ -113,6 +113,9 @@ SurPyval can be installed via pip using the PyPI [repository](https://pypi.org/p
 pip install surpyval
 ```
 
+The 50-digit check of a likelihood-ratio bound found far from the estimate
+needs mpmath, an optional extra: `pip install surpyval[precision]`.
+
 If you're familiar with survival analysis, and Weibull plotting, the following is a quick start. If you are new to the subject, start with [Survival Analysis from Scratch](https://surpyval.readthedocs.io/en/latest/Survival%20Analysis%20from%20Scratch.html) in the documentation.
 
 ```python

@@ -84,9 +84,21 @@ class RegionProblem(LikelihoodProblem):
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         return float(self.region.neg_ll(theta))
 
+    def mp_neg_ll(self) -> Callable[[list], Any] | None:
+        """The region's likelihood at 50 digits, where its model gives one
+        (``LikelihoodRegion.mp_neg_ll``, a function of every parameter as
+        mpmath numbers), for the check of a far root."""
+        return getattr(self.region, "mp_neg_ll", None)
+
     def gives_gradient(self) -> bool:
         """Whether ``neg_ll_gradient`` gives the gradient."""
         return self.region.neg_ll_grad is not None
+
+    def guard_count(self) -> int | None:
+        """The region's likelihood's own count of its guard binding
+        (``LikelihoodRegion.guard_count``, where its model gives one)."""
+        count = getattr(self.region, "guard_count", None)
+        return None if count is None else int(count())
 
     def neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
         """The exact gradient of ``neg_ll`` at ``theta``, from
@@ -145,6 +157,11 @@ class LikelihoodRegion(LikelihoodRatioSearches):
     (``surpyval._likelihood_ratio.profile``).
     """
 
+    #: The likelihood's own count of its guard binding, where its model
+    #: gives one (``LikelihoodProblem.guard_count``: a JointFrailty's
+    #: frailty integral, ``joint_frailty.guard_hits``); ``None`` for none.
+    guard_count: Callable[[], int] | None = None
+
     method = "MLE"
     offset = False
     lfp = False
@@ -153,6 +170,9 @@ class LikelihoodRegion(LikelihoodRatioSearches):
     # search scales (``dist._lr_limit_nlls``, ``_lr_search_sd``,
     # ``_lr_profile_starts``) and find none.
     dist: Any = None
+    # The likelihood at 50 digits, a function of every parameter as
+    # mpmath numbers, where the model gives one (``RegionProblem``)
+    mp_neg_ll: Callable[[list], Any] | None = None
 
     def __init__(
         self,
@@ -330,6 +350,86 @@ class LikelihoodRegion(LikelihoodRatioSearches):
                 if r is not None:
                     out.append(u_hat + r * ray)
         return out
+
+
+class StableHalfLimit:
+    """The limit of an inverse Gaussian frailty's likelihood as its
+    variance ``theta`` grows, for the likelihood-ratio searches
+    (``_lr_limit_nlls``, set as a region's family, ``dist``).
+
+    The inverse Gaussian frailty's Laplace transform is ``exp((1 - sqrt(1
+    + 2 theta s)) / theta)``; with the cumulative hazard scaled by
+    ``theta`` as ``theta`` grows (the baseline's scale following), it
+    tends to ``exp(-sqrt(2 s'))``, a positive stable frailty of index
+    1/2 (Hougaard 2000, section 7.4): ``theta = 1/2`` in the positive
+    stable family's terms (index ``1 - theta``). The limit's negative
+    log-likelihood is that model's, ``stable_neg_ll`` (on the same
+    parameters, in the same order), maximised over the other parameters
+    with its ``theta`` at 1/2, from the fit; it is given under
+    ``theta``'s upper side, which runs to it. Far along that side the
+    profile is level to the limit (a shared-frailty Weibull's at
+    12.472337 from ``theta`` = 1e8) and the arithmetic loses it, and the
+    walk read noise as a crossing at 5e149 (#1687)."""
+
+    def __init__(
+        self,
+        stable_neg_ll: Callable[[npt.NDArray], float],
+        names: list[str],
+        bounds: list[tuple[Any, Any]],
+        held: set[int],
+        theta_idx: int,
+    ) -> None:
+        self.stable_neg_ll = stable_neg_ll
+        self.names = list(names)
+        self.bounds = list(bounds)
+        self.held = set(held)
+        self.theta_idx = theta_idx
+
+    def _lr_limit_nlls(
+        self, neg_ll: Any, params: Any, data: Any = None
+    ) -> dict:
+        j = self.theta_idx
+        start = np.array(params, dtype=float)
+        start[j] = 0.5
+        bounds = list(self.bounds)
+        bounds[j] = (0, 1)
+        stable = LikelihoodRegion(
+            self.stable_neg_ll, start, self.names, bounds, self.held, None
+        )
+        from scipy.optimize import minimize
+
+        from surpyval._likelihood_ratio.search import _LRPath
+
+        coords, _ = stable._lr_coords()
+        free = [i for i in range(start.size) if i != j and i not in self.held]
+
+        def at(u: npt.NDArray) -> float:
+            theta = start.copy()
+            theta[free] = [coords[i].from_u(v) for i, v in zip(free, u)]
+            nll = float(self.stable_neg_ll(theta))
+            return nll if np.isfinite(nll) else np.inf
+
+        # The profile's search, then Nelder-Mead from its answer until it
+        # no longer improves: the limit decides a side where the walk is
+        # within 1e-3 of its deviance (``_lr_walk``), which the gradient
+        # search alone stopped short of by 0.8 (a shared-frailty Weibull)
+        path = _LRPath()
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            nll = float(stable._profile_neg_ll(j, 0.5, path=path))
+            if not path.u:
+                return {}
+            u = np.asarray(path.u[-1], dtype=float)
+            for _ in range(20):
+                res = minimize(
+                    at,
+                    u,
+                    method="Nelder-Mead",
+                    options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 20000},
+                )
+                if not res.fun < nll - 1e-12:
+                    break
+                nll, u = float(res.fun), np.asarray(res.x)
+        return {(j, 1.0): nll} if np.isfinite(nll) else {}
 
 
 class RegressionProblem(RegionProblem):
