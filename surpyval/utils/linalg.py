@@ -27,6 +27,7 @@ import numpy.typing as npt
 from scipy.special import expit, log_ndtr, ndtr, ndtri, ndtri_exp
 
 from surpyval.utils.validation import BOUNDS, option_error
+from surpyval.utils.warnings import ignoring_warnings
 
 # -- guarded linear algebra ------------------------------------------------
 
@@ -527,10 +528,9 @@ def bootstrap_quantile(
     big = np.finfo(float).max
     with (
         np.errstate(over="ignore", invalid="ignore"),
-        warnings.catch_warnings(),
-    ):
         # np.nanquantile warns of an all-nan column, which is nan
-        warnings.simplefilter("ignore", RuntimeWarning)
+        ignoring_warnings(RuntimeWarning),
+    ):
         out = quantile(
             np.clip(draws, -big, big),
             p,
@@ -545,8 +545,7 @@ def bootstrap_quantile(
             continue
         marks = (draws == np.inf) if sign > 0 else (draws != -np.inf)
         marks = np.where(np.isnan(draws), np.nan, marks.astype(float))
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
+        with ignoring_warnings(RuntimeWarning):
             at = quantile(marks, p, axis=0, method=BOOTSTRAP_QUANTILE_METHOD)
         touched = at > 0 if sign > 0 else at < 1
         out = np.where(touched, sign * np.inf, out)

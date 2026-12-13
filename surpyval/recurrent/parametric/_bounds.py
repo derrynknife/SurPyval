@@ -190,7 +190,7 @@ def lr_function_cb(
 # -- the bootstrap ---------------------------------------------------------
 
 
-def _systems(model: Any) -> tuple[Any, npt.NDArray, npt.NDArray]:
+def system_codes(model: Any) -> tuple[Any, npt.NDArray, npt.NDArray]:
     """The fit's data (as the fit worked on it), each row's system coded
     0 to K - 1, and each row's window coded 0 to W - 1. A system observed
     in several windows (``windows=``) has a row id per window, which
@@ -212,7 +212,7 @@ def _systems(model: Any) -> tuple[Any, npt.NDArray, npt.NDArray]:
 
 def one_system(model: Any) -> bool:
     """Whether the fit is of one system."""
-    _, codes, _ = _systems(model)
+    _, codes, _ = system_codes(model)
     return int(codes.max()) == 0
 
 
@@ -232,7 +232,7 @@ def resampling(
     unit each of its ids is in (each copy a cluster of its own)."""
     from surpyval.utils.event_history_data import EventHistoryData
 
-    data, codes, window = _systems(model)
+    data, codes, window = system_codes(model)
     clustered = units is not None
     if units is not None:
         codes = np.asarray(units, dtype=int).reshape(-1)

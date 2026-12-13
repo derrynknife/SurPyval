@@ -191,7 +191,7 @@ def cox_resampling(
     return Resampling(n, refit, units=units)
 
 
-def _last_time(fit: Any, stratum: Any) -> float:
+def last_time(fit: Any, stratum: Any) -> float:
     """``fit``'s last observed time (an event or a censoring) in
     ``stratum``: past it no unit is at risk, and its curve is not
     estimated there."""
@@ -203,7 +203,7 @@ def _last_time(fit: Any, stratum: Any) -> float:
     return float(np.max(x))
 
 
-def _first_entry(fit: Any, stratum: Any) -> float:
+def first_entry(fit: Any, stratum: Any) -> float:
     """``fit``'s earliest entry (delayed entry ``tl``) in ``stratum``:
     before it no unit is at risk, so its curve is not estimated there
     (a curve held at 1 there is the convention, not an estimate)."""

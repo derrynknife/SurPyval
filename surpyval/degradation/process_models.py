@@ -42,7 +42,6 @@ from __future__ import annotations
 import copy
 import functools
 import inspect
-import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -96,6 +95,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_outside_unit_interval,
 )
+from surpyval.utils.warnings import ignoring_warnings
 
 from ._clock import StressClock, covariates_by_name, stress_row
 from ._maximum import verified_search
@@ -1379,8 +1379,7 @@ class FirstPassageProcessModel(
         rebuilds it by repeating the call."""
         if self._likelihood is None and self._fit_call is not None:
             fitter, call = self._fit_call
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
+            with ignoring_warnings():
                 self._likelihood = fitter.fit(**call)._likelihood
         return self._likelihood
 

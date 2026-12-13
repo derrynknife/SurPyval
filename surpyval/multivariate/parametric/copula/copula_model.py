@@ -9,7 +9,6 @@ import numpy.typing as npt
 
 from surpyval._bootstrap import check_n_boot
 from surpyval._likelihood_ratio.profile import profile_bounds
-from surpyval._likelihood_ratio.search import _FLOAT_MAX
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.distribution import MultivariateDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
@@ -43,6 +42,9 @@ from ._inference import (
     pseudo_likelihood_covariance,
     rank_pseudo_observations,
 )
+
+#: The largest finite float: the open ends of a likelihood-ratio search.
+_FLOAT_MAX = float(onp.finfo(float).max)
 
 #: The advice of a copula model's undefined Wald bound: the
 #: profile-likelihood bound where the model has one, and the bootstrap.
