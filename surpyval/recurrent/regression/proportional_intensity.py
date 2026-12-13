@@ -610,7 +610,9 @@ class ProportionalIntensityModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+        method : str, optional
+            ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'`` or
+            ``'parametric_bootstrap'``.
             The kind of bound. ``'wald'`` (the default) is the delta-method
             (normal-approximation) interval described above. ``'lr'``: the
             extreme of the function over the likelihood-ratio region of the
@@ -620,8 +622,14 @@ class ProportionalIntensityModel(
             and BCa intervals of the function of the model refitted to
             resamples of the systems, each drawn with all its failures and
             covariates (Cook and Lawless 2007, section 3.6); one system
-            refuses them. A penalised fit has none of these but the
-            estimate.
+            refuses them. ``'parametric_bootstrap'``: the percentile
+            interval of the model refitted to data simulated from the fit,
+            each item's windows from its own intensity, as the data
+            recorded them (Efron and Tibshirani 1993, section 6.5;
+            Davison and Hinkley 1997, section 2.2); conditional on the
+            model, it needs no independent systems, so one system has it
+            (exact event times and constant covariates). A penalised fit
+            has none of these but the estimate.
         n_boot, random_state : optional
             The bootstrap's refits (default 1000) and seed.
 
@@ -668,7 +676,9 @@ class ProportionalIntensityModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+        method : str, optional
+            ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'`` or
+            ``'parametric_bootstrap'``.
             The kind of bound. ``'wald'`` (the default) is the delta-method
             (normal-approximation) interval described above. ``'lr'``: the
             extreme of the function over the likelihood-ratio region of the
@@ -678,8 +688,14 @@ class ProportionalIntensityModel(
             and BCa intervals of the function of the model refitted to
             resamples of the systems, each drawn with all its failures and
             covariates (Cook and Lawless 2007, section 3.6); one system
-            refuses them. A penalised fit has none of these but the
-            estimate.
+            refuses them. ``'parametric_bootstrap'``: the percentile
+            interval of the model refitted to data simulated from the fit,
+            each item's windows from its own intensity, as the data
+            recorded them (Efron and Tibshirani 1993, section 6.5;
+            Davison and Hinkley 1997, section 2.2); conditional on the
+            model, it needs no independent systems, so one system has it
+            (exact event times and constant covariates). A penalised fit
+            has none of these but the estimate.
         n_boot, random_state : optional
             The bootstrap's refits (default 1000) and seed.
 
@@ -719,18 +735,31 @@ class ProportionalIntensityModel(
         from surpyval.recurrent.parametric._bounds import (
             ONE_SYSTEM,
             ONE_SYSTEM_BCA,
+            ONE_SYSTEM_FIX,
         )
 
-        from ._bounds import one_system
+        from ._bounds import one_system, parametric_refusal
 
         has_data = event_data(self) is not None or getattr(
             self, "is_tvc", False
         )
         one = has_data and one_system(self)
+        simulated = parametric_refusal(self)
         offered = ("wald", "lr") + (() if one else ("bootstrap", "bca"))
+        offered += ("parametric_bootstrap",) if simulated is None else ()
         refusals: dict[str, Any] = (
-            {"bootstrap": ONE_SYSTEM, "bca": ONE_SYSTEM_BCA} if one else {}
+            {
+                "bootstrap": (
+                    ONE_SYSTEM[0],
+                    ONE_SYSTEM_FIX if simulated is None else ONE_SYSTEM[1],
+                ),
+                "bca": ONE_SYSTEM_BCA,
+            }
+            if one
+            else {}
         )
+        if simulated is not None:
+            refusals["parametric_bootstrap"] = simulated
         method = check_bound_method(self, name, method, offered, **refusals)
         if method != "wald":
             # The likelihood and the data, which a model restored from a
@@ -785,11 +814,19 @@ class ProportionalIntensityModel(
                 ),
                 region=_bounds.region(self),
             )
+
+        def value(model: Any) -> np.ndarray:
+            return _bounds.defined(
+                self, model, getattr(model, function)(x, Z), Z
+            )
+
+        if method == "parametric_bootstrap":
+            return _bounds.parametric_cb(
+                self, value, alpha_ci, bound, n_boot, random_state
+            )
         return _bounds.bootstrap_cb(
             self,
-            lambda model: _bounds.defined(
-                self, model, getattr(model, function)(x, Z), Z
-            ),
+            value,
             alpha_ci,
             bound,
             n_boot,
@@ -815,7 +852,8 @@ class ProportionalIntensityModel(
         (Cox and Hinkley 1974, section 9.3). ``"bootstrap"`` and ``"bca"``:
         the percentile and BCa intervals of the parameter refitted to
         resamples of the systems (see :meth:`cif_cb`); one system refuses
-        them. An aliased coefficient's bound is ``nan`` by every method.
+        them, and has ``method="parametric_bootstrap"``. An aliased
+        coefficient's bound is ``nan`` by every method.
 
         Parameters
         ----------
@@ -825,7 +863,9 @@ class ProportionalIntensityModel(
             The total tail probability of the bound(s). Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are returned as ``[lower, upper]``.
-        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+        method : str, optional
+            ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'`` or
+            ``'parametric_bootstrap'``.
             As above.
         n_boot, random_state : optional
             The bootstrap's refits (default 1000) and seed.
@@ -866,6 +906,11 @@ class ProportionalIntensityModel(
             # (nan in a refit whose resample has its covariate all 0)
             return np.asarray(model._mle, dtype=float)[k : k + 1]
 
+        if method == "parametric_bootstrap":
+            out = _bounds.parametric_cb(
+                self, estimate, alpha_ci, bound, n_boot, random_state
+            )
+            return np.atleast_1d(out[0])
         out = _bounds.bootstrap_cb(
             self,
             estimate,

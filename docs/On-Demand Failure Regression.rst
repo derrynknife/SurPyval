@@ -36,7 +36,7 @@ has no maximum. It refuses then, and says what to use: the exact
 demand, the probability that a number of demands all work
 (``on="reliability"``) or the linear predictor, by the delta method
 (``"wald"``, the default), the profile likelihood (``"lr"``, the one to
-use with few failures) or the parametric bootstrap (``"bootstrap"``);
+use with few failures) or the parametric bootstrap (``"parametric_bootstrap"``);
 ``param_cb`` bounds each coefficient the same three ways.
 
 The model
@@ -120,7 +120,7 @@ fails 7.0% of demands, and one of the second type 4.2%:
     hot = pd.DataFrame({"temp": [50, 50], "age": [2, 2], "type": [0, 1]})
     print(model.failure_probability(hot))
     print(model.cb(hot, method="lr"))
-    print(model.cb(hot, method="bootstrap", random_state=1))
+    print(model.cb(hot, method="parametric_bootstrap", random_state=1))
 
 .. jupyter-execute::
     :hide-code:

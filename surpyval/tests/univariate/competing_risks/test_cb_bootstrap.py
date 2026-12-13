@@ -443,3 +443,37 @@ def test_rmtl_past_half_short_of_tau_is_refused(monkeypatch, n_short, refused):
         assert np.isfinite([res["lower"], res["upper"]]).all()
         assert not refusal
         assert any("4 of the 8 resamples stop short" in m for m in messages)
+
+
+def test_rmtl_names_why_other_refits_failed(monkeypatch):
+    # (#1750) Of 8 given resamples, 2 stop short of tau and one other
+    # refit raises: the warning counts the short ones apart and names the
+    # other's cause.
+    from surpyval.tests._helpers import script_resamples, without
+    from surpyval.univariate.competing_risks.nonparametric import (
+        competing_risks as module,
+    )
+    from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+    real = module.aalen_johansen_rmtl
+    calls = {"n": 0}
+
+    def once_singular(*args, **kwargs):
+        calls["n"] += 1
+        # (the first call is the model's own estimate; the second a refit)
+        if calls["n"] == 2:
+            raise np.linalg.LinAlgError("singular matrix")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(module, "aalen_johansen_rmtl", once_singular)
+    model = CompetingRisks.fit(X, E)
+    script_resamples(monkeypatch, without(11, len(X), n_with=6, n_without=2))
+    with pytest.warns(BootstrapRefitWarning) as caught:
+        model.rmtl("a", tau=11.5, method="bootstrap", n_boot=8, random_state=0)
+    (said,) = [
+        str(w.message) for w in caught if "stop short" in str(w.message)
+    ]
+    assert "2 of the 8 resamples stop short of tau = 11.5" in said
+    assert (
+        "with 1 refits that failed (1 raised LinAlgError: singular matrix),"
+    ) in said

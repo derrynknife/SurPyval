@@ -166,6 +166,11 @@ def _table_value(
     return np.where(q > ux[-1], np.nan, out)
 
 
+#: What a bootstrap resample of ``rmtl`` that stops short of ``tau``
+#: raises (left out and counted apart from the refits that fail).
+_PAST_DATA = "tau is past the resample's data"
+
+
 class CompetingRisks(SerialisableMixin):
     """
     Non-parametric competing-risks estimate: the Aalen-Johansen cumulative
@@ -1184,7 +1189,11 @@ class CompetingRisks(SerialisableMixin):
         ``tau`` with units still event-free is one ``rmtl`` refuses (the
         time lost there is not estimated), so it is left out and
         counted."""
-        from surpyval.utils.no_maximum import BootstrapRefitWarning
+        from surpyval.utils.no_maximum import (
+            BootstrapRefitWarning,
+            describe_causes,
+            refit_cause,
+        )
         from surpyval.utils.warnings import caller_stacklevel
 
         n_boot = check_n_boot(200 if n_boot is None else n_boot)
@@ -1196,7 +1205,7 @@ class CompetingRisks(SerialisableMixin):
             # As _rmtl_estimate refuses the full data
             if tau > ux[-1] and not _settled(r, d):
                 short += 1
-                raise ValueError("tau is past the resample's data")
+                raise ValueError(_PAST_DATA)
             return aalen_johansen_rmtl(ux, r, d, d_e[k], tau)[0]
 
         fits = bootstrap_draws(self._resampling(), lost, n_boot, random_state)
@@ -1215,6 +1224,9 @@ class CompetingRisks(SerialisableMixin):
             )
             return np.nan, np.nan
         if short:
+            # (the short resamples raised too: the others' causes alone)
+            others = dict(fits.causes)
+            others.pop(refit_cause(ValueError(_PAST_DATA)), None)
             kept = n_boot - fits.failed
             warnings.warn(
                 BootstrapRefitWarning(
@@ -1223,7 +1235,8 @@ class CompetingRisks(SerialisableMixin):
                     "refused (the time lost to tau is not estimated), so "
                     f"they were left out"
                     + (
-                        f", with {fits.failed - short} refits that failed,"
+                        f", with {fits.failed - short} refits that failed "
+                        f"({describe_causes(others)}),"
                         if fits.failed > short
                         else ","
                     )

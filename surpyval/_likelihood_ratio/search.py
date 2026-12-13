@@ -58,6 +58,17 @@ _LR_EDGE_FLAT = 1e-9
 # (``_lr_walk``).
 _LR_HAIR = 1e-6
 _LR_RESOLVED = 1e-3
+# The most points a walk carried from which a crossing's profile is solved
+# again (``_lr_confirm_root``), and how many times a walk goes on from a
+# lower branch it found there.
+_LR_CONFIRM_STARTS = 8
+# A walk gone on from a lower branch drops its points within this many of
+# its first steps of the crossing, and past it (``_lr_param_side``); and a
+# crossing's check takes no start closer than this many Wald standard
+# errors (over the other parameters) to one it took (``_lr_confirm_root``).
+_LR_CONFIRM_GAP = 1e-3
+_LR_CONFIRM_SPREAD = 1e-3
+_LR_BRANCH_RESTARTS = 4
 # The scale of the deviance constraint in the scaled search for a
 # function's extreme (``_PsiBoundSearch.extreme``): SLSQP holds it to its
 # ftol of 1e-10, which is 1e-8 of deviance.
@@ -248,6 +259,30 @@ class _LRPath:
         self.u: list[npt.NDArray] = []
         # The minimum at each point (a negative log-likelihood).
         self.f: list[float] = []
+        # Where the walk read the profile as level (``_lr_levels_off``),
+        # and the side it walks: beyond, a point is solved from the walk's
+        # own points alone (``level_from``)
+        self.level_at: float | None = None
+        self.level_side = 0.0
+        # The last solve's lowest minimum where the likelihood's guard
+        # binds, where lower than the minimum it took (else None)
+        self.guarded_low: float | None = None
+
+    def mark_level(self, w: float | None, direction: float) -> None:
+        """Where a walk read the profile as level, on its side; ``None``
+        clears it (the walk's last point, at the data's limit or the end
+        of the coordinate, is solved from the estimate too)."""
+        if w is None:
+            self.level_at = None
+        elif self.level_at is None:
+            self.level_at, self.level_side = float(w), float(direction)
+
+    def beyond_level(self, w: float) -> bool:
+        """Whether ``w`` is beyond where the walk read the profile as
+        level, on its side."""
+        return self.level_at is not None and bool(
+            self.level_side * (w - self.level_at) > 0
+        )
 
     def add(self, w: float, u: npt.NDArray, f: float = np.nan) -> None:
         if np.isfinite(w) and np.all(np.isfinite(u)):
@@ -287,6 +322,26 @@ def _lr_steady(
     return all(abs(g(v + s * hair) - at) <= tol for s in (-1.0, 1.0))
 
 
+def _lr_levels_off(
+    ws: list[float], ds: list[float], end: float, crit: float
+) -> bool:
+    """Whether, over the last three steps of a walk, the deviance ``ds``
+    (at ``ws``) has risen ever more slowly per unit of the coordinate, and
+    a straight line at the latest of those rates stays below ``crit`` all
+    the way to ``end``: where dev's walk stopped, reading the side as the
+    edge (the levelling off #1687 withdrew, which extrapolated a level
+    profile). It now stops nothing: beyond it a walk's points are solved
+    from its own points alone (``_lr_walk``'s ``level``)."""
+    if len(ds) < 4:
+        return False
+    with np.errstate(all="ignore"):
+        h = np.abs(np.diff(ws[-4:]))
+        rate = np.maximum(np.diff(ds[-4:]), 0.0) / h
+        slowing = np.all(rate[1:] <= rate[:-1] + _LR_NOISE / h[1:])
+        reach = ds[-1] + rate[-1] * abs(end - ws[-1]) + _LR_NOISE
+    return bool(slowing and reach < crit)
+
+
 def _lr_walk(
     deviance: Callable[[float], float],
     w_hat: float,
@@ -298,6 +353,8 @@ def _lr_walk(
     d_hat: float = 0.0,
     max_steps: int = 80,
     limit: float | None = None,
+    far: Callable[[float], bool] | None = None,
+    level: Callable[[float | None], None] | None = None,
 ) -> tuple[str, float]:
     """Walk out from ``w_hat`` to where ``deviance`` first reaches ``crit``.
 
@@ -318,7 +375,19 @@ def _lr_walk(
     profile rises above the fitted maximum (below); ``("fail", nan)``
     where the deviance is not finite at the first step, with no point
     solved past the estimate. ``d_hat`` is the deviance at ``w_hat``: 0
-    at the estimate.
+    at the estimate. ``far``, where given, says whether a point walked is
+    beyond where a crossing could be shown (a model with no likelihood at
+    50 digits to check one, ``_lr_far_test``): the walk stops there, as
+    ``"steps"``. ``level``, where given, is told the first point walked
+    past where dev's walk stopped on a profile levelling off
+    (``_lr_levels_off``): the side's points beyond it are solved from the
+    walk's own points alone, not also from the estimate, whose search
+    there was 93% of a flat profile's time and never lower (a joint
+    frailty model's ``alpha``, level at 2.96 out to 1e8). Its last point,
+    at ``stop`` or ``end``, is solved from the estimate too (``level``
+    told ``None``): there the search from the estimate is the one that
+    finds a profile rising above the fitted maximum (an offset
+    LogNormal's ``gamma`` at its first failure, 7.411).
 
     *Above the maximum.* The searches refuse a likelihood above the fit's
     maximum by more than the noise (``_lr_neg_ll``), and a profile that
@@ -414,6 +483,8 @@ def _lr_walk(
             w, at_end = float(stop), False
         elif at_end:
             w, at_stop = float(end), False
+        if (at_stop or at_end) and level is not None:
+            level(None)
         dev = dev_at(w)
         if dev >= crit or above(dev):
             # Walk the bracket again, in eight steps from its near end: a
@@ -456,6 +527,10 @@ def _lr_walk(
         ds.append(dev)
         if at_limit():
             return "limit", float(end)
+        if far is not None and far(w):
+            return "steps", float(w)
+        if level is not None and _lr_levels_off(ws, ds, end, crit):
+            level(w)
     return "steps", float(ws[-1])
 
 
@@ -2101,7 +2176,9 @@ class _PsiBoundSearch:
         )
         if status == "root":
             return w
-        if status == "edge":
+        if status in ("edge", "above"):
+            # (above the fitted maximum: the region runs on to the edge,
+            # as a parameter's side does, ``_lr_walk``'s *Above*)
             return np.inf if direction > 0 else -np.inf
         if direction * (far_psi - self.psi_hat) > 0:
             # The walk failed: the most extreme point of the region found,
@@ -2227,9 +2304,25 @@ class LikelihoodProblem:
         ``None``."""
         return getattr(self.family, "_lr_search_sd", None)
 
+    def mp_neg_ll(self) -> Callable[[list], Any] | None:
+        """The negative log-likelihood at 50 digits, a function of every
+        parameter as mpmath numbers, for the check of a far root
+        (``precision.check_root``), or ``None`` for none (a far root is
+        then not kept: the side is open, with a warning)."""
+        return None
+
     def gives_gradient(self) -> bool:
         """Whether ``neg_ll_gradient`` gives the exact gradient."""
         return False
+
+    def guard_count(self) -> int | None:
+        """How many times the likelihood's own guard has bound so far
+        (where it could not be computed in double precision, and returned
+        something else: a JointFrailty's frailty integral wanting more
+        nodes than it takes), or ``None`` for a likelihood with no such
+        guard. A crossing whose check met it is not kept
+        (``_lr_confirm_root``)."""
+        return None
 
     def neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
         """The exact gradient of the negative log-likelihood at ``theta``,

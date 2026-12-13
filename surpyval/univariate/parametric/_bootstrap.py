@@ -859,7 +859,14 @@ def bootstrap(model: Any, n_boot: Any, random_state: Any) -> Any:
     bounds (the same ones, for the same ``n_boot`` and integer
     ``random_state``), with each kept refit's own estimates in the order
     of ``covariance_names`` -- not moved onto an edge, as the bounds'
-    values are, so that ``with_params`` of a row is that refit."""
+    values are, so that ``with_params`` of a row is that refit. Refused
+    where the data are not independent draws (a sensitivity test's
+    sequential design, ``_bootstrap_refusal``)."""
+    why = getattr(model, "_bootstrap_refusal", None)
+    if why is not None:
+        raise ValueError(
+            f"bootstrap() is refused on this fit: {why}. {REFITS_INSTEAD}"
+        )
     fits = refits(model, n_boot, random_state, public=True)
     _warn(model, fits, public=True)
     models = [f.model for f in fits.fits]

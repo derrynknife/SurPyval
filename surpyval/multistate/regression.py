@@ -91,8 +91,9 @@ class MultiStateProportionalHazards(SerialisableMixin):
     is a finite sum over the times the state can have been entered at,
     worked out exactly (R ``mstate`` simulates paths for it,
     ``mssample``). Its bounds are by the bootstrap
-    (``cb(..., method="bootstrap")``): there is no closed-form standard
-    error.
+    (``cb(..., method="bootstrap")``): the Aalen-Johansen variance holds
+    only for a Markov model, and no variance estimator of the
+    semi-Markov one is offered.
 
     Call the class method ``MultiStateProportionalHazards.fit`` (or
     ``fit_from_df``); it returns a fitted instance.
@@ -1179,9 +1180,12 @@ class MultiStateProportionalHazards(SerialisableMixin):
             raise ValueError(
                 "With clock='reset' the model is semi-Markov, and the "
                 "Aalen-Johansen variance of the occupation probabilities "
-                "holds only for a Markov model; the semi-Markov one "
-                "(Spitoni, Verduijn and Putter 2012) is not built. Use "
-                "cb(..., method='bootstrap') for their confidence bounds."
+                "holds only for a Markov model. The semi-Markov "
+                "estimator's limit is derived by Spitoni, Verduijn and "
+                "Putter 2012, who propose resampling for its bands; no "
+                "variance estimator is offered here. Use "
+                "cb(..., method='bootstrap') for confidence bounds on "
+                "the occupation probabilities."
             )
         s = self._start(s)
         b = self.transitions.index(state)
@@ -1255,8 +1259,8 @@ class MultiStateProportionalHazards(SerialisableMixin):
         array([0.8079, 0.8707])
         """
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
-        # (with clock='reset' only the bootstrap: the occupation
-        # probabilities have no closed-form standard error)
+        # (with clock='reset' only the bootstrap: no variance estimator
+        # of the semi-Markov occupation probabilities is offered)
         reset = self.clock == "reset"
         # (None is the default, "wald", which the reset clock refuses: the
         # first value offered would be a bootstrap the caller did not ask
@@ -1270,8 +1274,10 @@ class MultiStateProportionalHazards(SerialisableMixin):
                 "with clock='reset' the model is semi-Markov, and the "
                 "Aalen-Johansen variance of the occupation probabilities "
                 "(Andersen, Borgan, Gill and Keiding 1993) holds only "
-                "for a Markov model; the semi-Markov one (Spitoni, "
-                "Verduijn and Putter 2012) is not built",
+                "for a Markov model. The semi-Markov estimator's limit "
+                "is derived by Spitoni, Verduijn and Putter 2012, who "
+                "propose resampling for its bands; no variance "
+                "estimator is offered here",
                 "method='bootstrap', which refits the model to resamples "
                 "of the units",
             ),

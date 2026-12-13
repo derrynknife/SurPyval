@@ -1,5 +1,8 @@
 """The case bootstrap: the units drawn with replacement, the model refitted
-to each resample, and the percentile interval of what the refits give.
+to each resample, and the percentile interval of what the refits give;
+and the parametric bootstrap (:class:`Simulation`): data simulated from
+the fitted model and refitted, through the same loop
+(:func:`bootstrap_draws`).
 
 The method is Efron's (1979, "Bootstrap methods: another look at the
 jackknife", Annals of Statistics 7), applied to censored data by drawing
@@ -48,7 +51,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -60,6 +63,8 @@ from surpyval.utils.no_maximum import (
     FAILED_SHARE,
     BootstrapRefitWarning,
     NoFiniteMaximumError,
+    describe_causes,
+    refit_cause,
     warn_bootstrap_refits,
 )
 from surpyval.utils.rng import as_generator
@@ -185,6 +190,64 @@ class Resampling:
         return Resample(np.bincount(rows, minlength=counts.size), rows)
 
 
+class Simulation:
+    """What a parametric bootstrap draws, and how it refits: each draw a
+    data set simulated from the fitted model, refitted as the data were
+    (Efron and Tibshirani 1993, section 6.5; Davison and Hinkley 1997,
+    section 2.2). :func:`bootstrap_draws` runs it as it runs a
+    :class:`Resampling`, so the two bootstraps share one loop, one
+    refusal of a failed refit and one warning.
+
+    The draws are of the model, not of the data's units: the bound is
+    conditional on the fitted model being the one that made the data
+    (its family and the design of the observation), and it is the
+    bootstrap for data with no independent units to resample, one series
+    of events (Davison and Hinkley 1997, section 8.2).
+
+    Parameters
+    ----------
+    simulate : callable
+        ``simulate(rng)``: one data set from the fitted model, by the
+        generator ``rng``.
+    refit : callable
+        ``refit(data)``: the model refitted to one simulated data set. It
+        raises (one of ``errors``) where the data cannot be fitted (too
+        few events, say); that draw is left out and counted. A draw for
+        which ``simulate`` raises one of ``errors`` (a data set the
+        fitted model cannot make) is left out and counted the same way.
+        The bound is then conditional on the data set being made and the
+        refit existing, said with the counts in the one warning.
+    errors : tuple of exception types, optional
+        What a failed refit raises.
+
+    Examples
+    --------
+    The parametric bootstrap of a Poisson count's mean (one count, 7):
+    each draw a Poisson(7) count, its own estimate.
+
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import Simulation, bootstrap_draws
+    >>> sim = Simulation(lambda rng: rng.poisson(7.0), float)
+    >>> fits = bootstrap_draws(sim, None, 5, random_state=1)
+    >>> len(fits.fits), fits.failed
+    (5, 0)
+    """
+
+    def __init__(
+        self,
+        simulate: Callable[[np.random.Generator], Any],
+        refit: Callable[[Any], Any],
+        errors: tuple[type[BaseException], ...] = REFIT_ERRORS,
+    ) -> None:
+        self.simulate = simulate
+        self.refit = refit
+        self.errors = errors
+
+    def draw(self, rng: np.random.Generator) -> Any:
+        """One simulated data set."""
+        return self.simulate(rng)
+
+
 @dataclass
 class Refits:
     """The refits of one bootstrap: what each kept refit gave, and how
@@ -206,6 +269,9 @@ class Refits:
     #: (``NoFiniteMaximumError``), or the refit raised for another reason.
     no_estimate: int = 0
     failed: int = 0
+    #: Why the ``failed`` refits were left out: each :func:`refit_cause`
+    #: with its count.
+    causes: dict = field(default_factory=dict)
 
     def warn(
         self,
@@ -213,6 +279,7 @@ class Refits:
         "no refits",
         what: str = "bounds",
         likelihood: bool = True,
+        at_limit: bool = False,
     ) -> None:
         """The one warning about these refits, where one is due: every
         refit left out is said, with the count. For a maximum-likelihood
@@ -220,7 +287,10 @@ class Refits:
         ``FAILED_SHARE`` at an unverified one, are said too
         (:func:`surpyval.utils.no_maximum.warn_bootstrap_refits`);
         ``likelihood=False`` for an estimator with none, whose
-        ``unverified`` refits are those that did not converge."""
+        ``unverified`` refits are those that did not converge;
+        ``at_limit`` where the caller moves a refit with no finite maximum
+        onto the limit it ran to (else it is said to be kept at the
+        estimate it reached)."""
         bad = self.no_maximum + self.no_estimate + self.unverified
         bad += self.failed
         if likelihood and (
@@ -236,6 +306,8 @@ class Refits:
                 failed=self.failed,
                 advice=advice,
                 what=what,
+                causes=self.causes,
+                at_limit=at_limit,
             )
             return
         left_out = self.failed + self.no_estimate
@@ -244,10 +316,22 @@ class Refits:
             return
         parts = []
         if left_out:
+            why = describe_causes(self.causes)
+            if self.no_estimate:
+                why = "; ".join(
+                    filter(
+                        None,
+                        [
+                            f"{self.no_estimate} had no finite maximum at "
+                            "all",
+                            why,
+                        ],
+                    )
+                )
             parts.append(
                 f"{left_out} of the {self.n_boot} bootstrap refits failed "
-                f"and {'was' if left_out == 1 else 'were'} left out, so the "
-                f"{what} are from the other {self.n_boot - left_out}"
+                f"and {'was' if left_out == 1 else 'were'} left out ({why}), "
+                f"so the {what} are from the other {self.n_boot - left_out}"
             )
         if unsettled:
             parts.append(
@@ -268,13 +352,15 @@ class Refits:
 
 
 def bootstrap_draws(
-    rs: Resampling,
+    rs: Resampling | Simulation,
     g: Callable[[Any], Any] | None,
     n_boot: Any,
     random_state: Any,
 ) -> Refits:
     """``g`` of the model refitted to each of ``n_boot`` resamples of its
-    units (see the module docstring); with ``g=None``, the refits alone.
+    units (see the module docstring), or, with a :class:`Simulation`, to
+    each of ``n_boot`` data sets simulated from the fit (the parametric
+    bootstrap); with ``g=None``, the refits alone.
 
     The refits' own warnings are held back: the caller says what happened
     to them once (:meth:`Refits.warn`).
@@ -296,17 +382,27 @@ def bootstrap_draws(
     rng = as_generator(random_state)
     values, fits, index = [], [], []
     no_maximum = unverified = no_estimate = failed = 0
+    causes: dict = {}
+    simulated = isinstance(rs, Simulation)
     for b in range(n_boot):
-        resample = rs.draw(rng)
+        # (a case resample is drawn outside the guard, so an error in
+        # drawing it is raised)
+        resample: Any = None if simulated else rs.draw(rng)
         try:
             with ignoring_warnings(), np.errstate(all="ignore"):
+                # (a simulated data set that cannot be made is left out and
+                # counted as a refit that fails is)
+                if simulated:
+                    resample = rs.draw(rng)
                 fit = rs.refit(resample)
                 value = None if g is None else g(fit)
         except NoFiniteMaximumError:
             no_estimate += 1
             continue
-        except rs.errors:
+        except rs.errors as err:
             failed += 1
+            cause = refit_cause(err)
+            causes[cause] = causes.get(cause, 0) + 1
             continue
         state = getattr(fit, "maximum", None)
         no_maximum += state == "no finite maximum"
@@ -324,6 +420,7 @@ def bootstrap_draws(
         int(unverified),
         no_estimate,
         failed,
+        causes,
     )
 
 
@@ -634,23 +731,33 @@ def jackknife_fits(rs: Resampling) -> list:
             others = np.setdiff1d(np.arange(k), [j])
             leave.append((Resample(counts * (codes != j), others), 1.0))
     out = []
+    causes: dict = {}
+    no_estimate = 0
     for resample, weight in leave:
         try:
             with ignoring_warnings(), np.errstate(all="ignore"):
                 out.append((rs.refit(resample), weight))
-        except rs.errors:
-            continue
+        except NoFiniteMaximumError:
+            no_estimate += 1
+        except rs.errors as err:
+            cause = refit_cause(err)
+            causes[cause] = causes.get(cause, 0) + 1
     failed = len(leave) - len(out)
     if failed:
+        why = [f"{no_estimate} had no finite maximum at all"] * bool(
+            no_estimate
+        ) + [describe_causes(causes)] * bool(causes)
         warnings.warn(
             BootstrapRefitWarning(
                 f"{failed} of the {len(leave)} jackknife refits (one unit "
                 f"left out) failed and {'was' if failed == 1 else 'were'} "
-                "left out of the BCa acceleration, which is from the other "
-                f"{len(out)}. Treat the BCa bounds as rough, or use "
-                "method='bootstrap', which needs no jackknife.",
+                f"left out of the BCa acceleration ({'; '.join(why)}), "
+                f"which is from the other {len(out)}. Treat the BCa bounds "
+                "as rough, or use method='bootstrap', which needs no "
+                "jackknife.",
                 n_boot=len(leave),
-                failed=failed,
+                no_estimate=no_estimate,
+                failed=failed - no_estimate,
             ),
             stacklevel=caller_stacklevel(),
         )

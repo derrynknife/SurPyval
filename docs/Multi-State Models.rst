@@ -548,7 +548,7 @@ prediction from a later ``s`` needs ``from_state``: units under
 observation at ``s`` have been in their states for different times.
 
 A Cox model on the reset clock
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ``MultiStateProportionalHazards`` takes ``clock="reset"`` too: a Cox
 model of each transition on the time spent in its state, with no shape
@@ -577,8 +577,10 @@ one of those lengths, and the time it enters a later state is a sum of
 them. So the probability of being in a state at a time is a finite sum
 over the times the state can have been entered at, and SurPyval adds it
 up exactly, with or without a way back; R's ``mstate`` simulates paths
-for it (``mssample``). There is no closed-form standard error for such a
-sum, so the bounds are by the bootstrap: the model is refitted to
+for it (``mssample``). The Aalen-Johansen variance holds only for a
+Markov model, and no variance estimator of such a sum is offered (Spitoni,
+Verduijn and Putter 2012 derive its limit and propose resampling for its
+bands), so the bounds are by the bootstrap: the model is refitted to
 resamples of the units and the bound is read from the refits'
 probabilities (``method="bootstrap"``; the default Wald bound is refused
 on this clock, saying so). For the man of 75, ten years on:

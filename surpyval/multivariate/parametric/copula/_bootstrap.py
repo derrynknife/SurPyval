@@ -25,7 +25,7 @@ it would swamp. Both are counted in one warning.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as onp
@@ -52,14 +52,20 @@ class Refits:
     no_maximum: int
     unverified: int
     failed: int
+    #: Of ``failed``, the resamples with no maximum at all, and why the
+    #: others raised (each exception with its count).
+    no_estimate: int = 0
+    causes: dict = field(default_factory=dict)
 
     def warn(self) -> None:
         warn_bootstrap_refits(
             self.n_boot,
             no_maximum=self.no_maximum,
+            no_estimate=self.no_estimate,
             unverified=self.unverified,
-            failed=self.failed,
+            failed=self.failed - self.no_estimate,
             advice=_ADVICE,
+            causes=self.causes,
         )
 
     def vectors(self) -> npt.NDArray:
@@ -140,4 +146,6 @@ def refits(model: Any, n_boot: int, random_state: Any) -> Refits:
         fits.no_maximum,
         fits.unverified,
         fits.failed + fits.no_estimate,
+        fits.no_estimate,
+        fits.causes,
     )

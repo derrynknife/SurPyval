@@ -47,7 +47,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.multistate._bounds import logit_bounds
+from surpyval.multistate._bounds import logit_bounds, refit_advice
 from surpyval.univariate.competing_risks.parametric._bounds import profile
 
 
@@ -267,10 +267,7 @@ def bootstrap(
     from surpyval._bootstrap import percentile_interval
 
     found = refits(model, n_boot, random_state)
-    found.warn(
-        advice="treat the bounds as rough, or use method='lr' or "
-        "method='wald'"
-    )
+    found.warn(advice=refit_advice(model))
     from surpyval.univariate._refit_bounds import warn_absent
 
     est = np.atleast_1d(np.asarray(est, dtype=float))

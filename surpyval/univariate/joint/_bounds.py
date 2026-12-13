@@ -5,16 +5,25 @@
 likelihood, through the one front door,
 :func:`~surpyval._likelihood_ratio.profile.profile_bounds`. Each item's
 likelihood is an integral over its varying path parameters, by adaptive
-Gauss-Hermite quadrature (or Laplace's approximation). The region is that
-of the likelihood with each item's nodes placed once, at the fitted
-parameters, and held: the pseudo-adaptive rule of Rizopoulos (2012,
-"Fast fitting of joint models for longitudinal and event time data using
-a pseudo-adaptive Gaussian quadrature rule", *Computational Statistics
-and Data Analysis* 56, 491-501), accurate in a neighbourhood of the
-estimate of the size the region has, and the likelihood whose Hessian
-the Wald covariance is. It is searched over the reported parameters
-(``parameter_names``, within ``parameter_bounds``; correlations whose
-matrix is not positive definite are outside it).
+Gauss-Hermite quadrature (or Laplace's approximation) with its nodes
+placed at the parameters asked for, at every evaluation (#1746, #1772):
+the textbook integrated likelihood, on and off an edge. The
+pseudo-adaptive rule (Rizopoulos 2012, *Computational Statistics and Data
+Analysis* 56, 491-501), the nodes placed once at the estimate and held,
+is accurate near the estimate only: a spread's profile walking to 0 left
+it (its deviance at 1e-5 was 387 where the integral's is 3.2). The
+region is searched over the reported parameters (``parameter_names``,
+within ``parameter_bounds``; correlations whose matrix is not positive
+semi-definite are outside it); on a fit held on an edge (a spread of 0, a
+correlation of +-1) every one is free in its range, so the edge parameter
+moves off it. At a point on an edge the integral is the model's on that
+edge (the spread's dimension dropped, or one parameter a multiple of the
+other: ``JointModel._model_at``), which is the whole model's there. The
+edge parameter's interval inverts the test of Self and Liang (1987;
+Stram and Lee 1994), whose null law at the edge is the chi-bar-squared
+mixture: the deviance being continuous, its end is the edge where the
+deviance there is at most ``chi2_1(1 - alpha)``, and the edge itself is
+in the set where it is at most ``chi2_1(1 - 2 alpha)``.
 
 **Bootstrap.** The case bootstrap of the items (Efron and Tibshirani
 1993, ch. 13-14; Davison and Hinkley 1997, sections 3.8 and 5.3): each
@@ -36,7 +45,6 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
-from autograd import grad
 
 from surpyval._bootstrap import Resample, Resampling
 from surpyval._likelihood_ratio.profile import profile_bounds
@@ -45,18 +53,6 @@ from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
     from .joint_model import JointModel
-
-
-def edge_why(names: list[str]) -> str:
-    """Why the likelihood-ratio bound is refused where the fit holds the
-    parameters ``names`` on the edge of their range."""
-    return (
-        f"the fit holds {', '.join(names)} on the edge of their range (a "
-        "spread of 0, its correlations, or a correlation of +-1), where "
-        "the likelihood-ratio interval is the chi-bar-squared one of Self "
-        "and Liang (1987), which needs the likelihood off the edge, and "
-        "the fit's quadrature nodes are those of the model on it"
-    )
 
 
 #: What to use in place of a refused likelihood-ratio bound.
@@ -112,8 +108,10 @@ def held_on_edge(model: JointModel) -> list[str]:
 
 def region(model: JointModel) -> Any:
     """The likelihood-ratio region of the fit (kept while its parameters
-    are as they are): the joint likelihood over ``parameter_names`` by
-    the nodes placed at the estimate, the parameters not estimated held."""
+    are as they are): the joint likelihood over ``parameter_names``,
+    every one free in its range but an aliased coefficient, each item's
+    integral by adaptive Gauss-Hermite quadrature with its nodes placed
+    at the parameters asked for (#1746)."""
     from surpyval.univariate.regression._likelihood_ratio import (
         LikelihoodRegion,
     )
@@ -127,35 +125,31 @@ def region(model: JointModel) -> Any:
     if kept is not None and kept.point == point:
         return kept
     arrays = model._fit_data.arrays
-    lik = model._likelihood_model()
-    layout = lik.layout
     refs = model._refs
-    est = model._estimated
-    u = layout.pack(
-        {k: np.asarray(v, dtype=float) for k, v in model._theta().items()}
-    )
-    with np.errstate(all="ignore"):
-        placed, _ = place(u, lik, arrays, (None, None))
-
-    def f(theta: Any) -> Any:
-        th = internal_theta(theta[est], layout, refs)
-        return neg_ll_at(th, lik, arrays, placed)
-
-    gradient = grad(f)
+    # each model's last modes, to start the next placement from
+    starts: dict = {}
 
     def neg_ll(theta: npt.NDArray) -> float:
+        theta = np.asarray(theta, dtype=float)
+        if not model._valid_spread(theta):
+            # outside the valid spreads (a correlation matrix that is not
+            # positive semi-definite)
+            return np.inf
+        lik, mask = model._model_at(theta)
+        key = id(lik)
         with np.errstate(all="ignore"):
             try:
-                value = float(f(np.asarray(theta, dtype=float)))
+                th = internal_theta(theta[mask], lik.layout, refs)
+                u = lik.layout.pack(
+                    {k: np.asarray(v, dtype=float) for k, v in th.items()}
+                )
+                placed, starts[key] = place(
+                    u, lik, arrays, starts.get(key, (None, None))
+                )
+                value = float(neg_ll_at(th, lik, arrays, placed))
             except (ValueError, np.linalg.LinAlgError, FloatingPointError):
                 return np.inf
         return value if np.isfinite(value) else np.inf
-
-    def neg_ll_grad(theta: npt.NDArray) -> npt.NDArray:
-        with np.errstate(all="ignore"):
-            return np.asarray(
-                gradient(np.asarray(theta, dtype=float)), dtype=float
-            )
 
     try:
         cov = model.covariance()
@@ -166,10 +160,9 @@ def region(model: JointModel) -> Any:
         np.where(np.isnan(params), 0.0, params),
         list(model.parameter_names),
         list(model.parameter_bounds),
-        {k for k in range(params.size) if not est[k]},
+        {k for k in range(params.size) if np.isnan(params[k])},
         cov,
         point,
-        neg_ll_grad=neg_ll_grad,
     )
     model.__dict__["_lr_region"] = out
     return out
@@ -193,18 +186,18 @@ def lr_cb(
 ) -> npt.NDArray:
     """``cb(method='lr')`` at the ``j``-th age after ``given``: the
     extremes over the region of ``psi(theta)``, the log cumulative
-    hazard of what ``on`` asks for (``f(params)`` is its log survival,
-    or its log cumulative incidence for ``on="cif"``), mapped back."""
-    est = model._estimated
+    hazard of what ``on`` asks for (``f(theta)``, of all the reported
+    parameters, is its log survival, or its log cumulative incidence for
+    ``on="cif"``), mapped back."""
     if on == "cif":
 
         def psi(theta: Any) -> float:
-            return float(np.log(-np.log1p(-np.exp(f(theta[est])[j]))))
+            return float(np.log(-np.log1p(-np.exp(f(theta)[j]))))
 
     else:
 
         def psi(theta: Any) -> float:
-            return float(np.log(-f(theta[est])[j]))
+            return float(np.log(-f(theta)[j]))
 
     # psi rises with ff and the cif, and falls with sf
     side = bound
@@ -418,7 +411,7 @@ def warn_undefined(
     refits where the model offers one."""
     if not count:
         return
-    lr = model.how != "two-stage" and not held_on_edge(model)
+    lr = model.how != "two-stage"
     use = "method='lr'" if lr else "method='wald'"
     warnings.warn(
         f"In {count} of the {n_refits} bootstrap refits {why}: those "

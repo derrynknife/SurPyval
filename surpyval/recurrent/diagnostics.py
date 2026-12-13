@@ -607,29 +607,16 @@ def cramer_von_mises_regression(
     return _cvm_pvalue(data, item_cif, simulate_refit, n_boot, random_state)
 
 
-def cramer_von_mises_renewal(
-    model: Any, n_boot: int = 200, random_state: "int | None" = None
-) -> "GoodnessOfFitResult":
-    """
-    Cramer-von Mises goodness-of-fit test of a fitted renewal / virtual-age
-    imperfect-repair model; see :meth:`RenewalModel.cramer_von_mises` for the
-    user-facing documentation.
-
-    These processes have no marginal cumulative intensity, so the transforms
-    use the compensator built from each interval's rescaled increment (the
-    conditional-intensity residual). The bootstrap resimulates every item
-    from the fitted model the way it was observed, refits the full
-    imperfect-repair model, and recomputes the statistic -- so the p-value
-    accounts for the restoration and lifetime / intensity parameters having
-    been estimated.
-    It is therefore markedly slower than the residual diagnostics (each
-    replicate is a multi-start optimisation).
-    """
+def renewal_resimulation(model: Any) -> Any:
+    """``simulate(rng)``: the fitted imperfect-repair model's data drawn
+    again, each item the way it was observed, for a parametric bootstrap
+    (the Cramer-von Mises test's, and ``method='parametric_bootstrap'``'s
+    bounds). It raises ``ValueError`` for a draw that cannot be observed
+    as the data were (a sequence that stalls or hits the event cap
+    before its close) or that has fewer than 2 events to refit."""
     from surpyval.utils.recurrent_utils import handle_xicn
 
     data = event_data(model)
-    fitter = model._fitter
-    increments = fitter._rescaled_increments(model, data)
     # How each item was observed drives its resimulation: an item whose
     # last row is an end-of-observation (c=1) row was watched to that fixed
     # time (time truncated); otherwise it was watched until its last event
@@ -656,7 +643,7 @@ def cramer_von_mises_renewal(
         [count if close is None else 0 for count, close in schemes]
     )
 
-    def simulate_refit(rng: Any) -> tuple:
+    def simulate(rng: Any) -> Any:
         from surpyval.recurrent.simulation import simulate_sequences
 
         run = simulate_sequences(
@@ -683,6 +670,36 @@ def cramer_von_mises_renewal(
             np.asarray(c_b),
             as_recurrent_data=True,
         )
+        return sim_data
+
+    return simulate
+
+
+def cramer_von_mises_renewal(
+    model: Any, n_boot: int = 200, random_state: "int | None" = None
+) -> "GoodnessOfFitResult":
+    """
+    Cramer-von Mises goodness-of-fit test of a fitted renewal / virtual-age
+    imperfect-repair model; see :meth:`RenewalModel.cramer_von_mises` for the
+    user-facing documentation.
+
+    These processes have no marginal cumulative intensity, so the transforms
+    use the compensator built from each interval's rescaled increment (the
+    conditional-intensity residual). The bootstrap resimulates every item
+    from the fitted model the way it was observed, refits the full
+    imperfect-repair model, and recomputes the statistic -- so the p-value
+    accounts for the restoration and lifetime / intensity parameters having
+    been estimated.
+    It is therefore markedly slower than the residual diagnostics (each
+    replicate is a multi-start optimisation).
+    """
+    data = event_data(model)
+    fitter = model._fitter
+    increments = fitter._rescaled_increments(model, data)
+    resimulate = renewal_resimulation(model)
+
+    def simulate_refit(rng: Any) -> tuple:
+        sim_data = resimulate(rng)
         refit = fitter._refit(model, sim_data)
         refit_increments = refit._fitter._rescaled_increments(refit, sim_data)
         return sim_data, refit_increments

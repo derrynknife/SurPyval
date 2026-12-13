@@ -488,3 +488,180 @@ def test_beta_sides_against_the_limits_signs_run_to_it_held():
         # a crossing short of the limit
         assert model.param_cb("beta1", 1e-10, "lower", "lr") == -np.inf
         assert np.isfinite(model.param_cb("beta1", 0.01, "lower", "lr"))
+
+
+# -- the parametric bootstrap (#1730) -------------------------------------
+#
+# The campaign simulated again under the fit: failure i's rate is gamma
+# (alpha, psi(i)) and its gap exponential at that rate, so the gap is
+# Pareto, P(gap > t) = (psi(i) / (psi(i) + t))**alpha (Littlewood and
+# Verrall 1973), and 1 - that is uniform. Checked by the Dvoretzky-Kiefer-
+# Wolfowitz bound (Massart 1990) at 1e-6; seed and sizes fixed first.
+
+PB_SEED = 20261212
+PB_DRAWS = 4000
+PB_LEVEL = 1e-6
+
+
+def test_parametric_bootstrap_gaps_are_pareto_at_each_psi(fitted):
+    sim = fitted._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    psi = fitted.psi(np.arange(1, fitted.n + 1))
+    u = []
+    for _ in range(PB_DRAWS // fitted.n + 1):
+        x, c = sim.draw(rng)
+        assert c is None and x.size == fitted.n
+        u.append(1.0 - (psi / (psi + x)) ** fitted.alpha)
+    u = np.sort(np.concatenate(u))
+    ecdf = np.arange(1, u.size + 1) / u.size
+    gap = np.maximum(np.abs(ecdf - u), np.abs(ecdf - 1 / u.size - u))
+    assert np.max(gap) <= np.sqrt(np.log(2.0 / PB_LEVEL) / (2.0 * u.size))
+
+
+def test_parametric_bootstrap_runs_to_the_same_end_of_testing(gaps):
+    model = LittlewoodVerrall.fit(
+        np.append(gaps, 30.0), c=[0] * len(gaps) + [1], gaps=True
+    )
+    T = float(np.sum(gaps) + 30.0)
+    sim = model._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    for _ in range(50):
+        x, c = sim.draw(rng)
+        assert c[-1] == 1 and not np.any(c[:-1])
+        np.testing.assert_allclose(x.sum(), T, rtol=1e-12)
+        assert np.all(x[:-1] > 0) and x[-1] >= 0
+
+
+def test_parametric_bootstrap_leaves_a_runaway_alpha_out(gaps):
+    # A refit with no finite alpha is a run-off of a shape, beta0 and
+    # beta1 moving with it: it has no value of any parameter, so it is
+    # left out of each bound and counted (DECISIONS, #1684 (b)).
+    from surpyval.recurrent.software.littlewood_verrall import _RunOff
+
+    model = LittlewoodVerrall.fit(gaps[:60], gaps=True)
+    sim = model._simulation()
+    rng = np.random.default_rng(1)
+    refits = []
+    for _ in range(40):
+        try:
+            refits.append(sim.refit(sim.draw(rng)))
+        except ValueError:
+            pass
+    ran_off = sum(isinstance(r, _RunOff) for r in refits)
+    assert 0 < ran_off < len(refits) / 2
+    assert all(
+        np.isnan(r.params).all() for r in refits if isinstance(r, _RunOff)
+    )
+    with pytest.warns(UserWarning, match="undetermined"):
+        lo, hi = model.param_cb(
+            "alpha", method="parametric_bootstrap", n_boot=40, random_state=1
+        )
+    assert np.isfinite(lo) and np.isfinite(hi) and lo <= model.alpha <= hi
+
+
+def test_parametric_bootstrap_refusals(fitted):
+    with pytest.raises(ValueError, match="one series") as e:
+        fitted.param_cb("beta0", method="bootstrap")
+    assert "method='parametric_bootstrap'" in str(e.value)
+    given = LittlewoodVerrall.from_params(TRUTH, n=20)
+    with pytest.raises(ValueError, match="does not hold its failure times"):
+        given.param_cb("alpha", method="parametric_bootstrap")
+
+
+def test_parametric_bootstrap_psi_not_positive_past_the_data(gaps):
+    # A campaign tested on past its last failure whose fitted psi falls
+    # to 0 just past the data: a simulated campaign that would need psi(i)
+    # <= 0 there has no value of any parameter, counted in the one warning,
+    # and past half of the refits the bound is refused (nan), the engine's
+    # rule (DECISIONS, #1684).
+    from surpyval.recurrent.software.littlewood_verrall import _RunOff
+
+    model = LittlewoodVerrall.fit(
+        np.append(gaps, 1e4), c=[0] * len(gaps) + [1], gaps=True
+    )
+    n = model.n
+    # psi(i) = beta0 + beta1 i, positive at every failure, 0 at n + 1
+    model.params = np.array([model.alpha, float(n + 1), -1.0])
+    sim = model._simulation()
+    rng = np.random.default_rng(3)
+    assert isinstance(sim.refit(sim.draw(rng)), _RunOff)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = model.param_cb(
+            "alpha", method="parametric_bootstrap", n_boot=20, random_state=1
+        )
+    said = " ".join(str(w.message) for w in caught)
+    assert np.isnan(out).all()
+    assert "psi(i) <= 0" in said and "more than half" in said
+
+
+def test_parametric_bootstrap_flags_only_campaigns_that_reach_psi_zero():
+    # psi falls to 0 well past the data, so most simulated campaigns pass
+    # their end of testing first: only those that reach a failure whose
+    # psi(i) <= 0 before it have no value. Their share is checked against
+    # an independent simulation gap by gap, each share within the
+    # Hoeffding half-width at 1e-6 of the truth (so the two within twice
+    # it); seed and sizes fixed first. The bound stays finite.
+    truth = LittlewoodVerrall.from_params([3, 100, -2])
+    g = truth.random(40, random_state=2)
+    end = 0.5 * np.median(g[-10:])
+    model = LittlewoodVerrall.fit(
+        np.append(g, end), c=[0] * 40 + [1], gaps=True
+    )
+    T = float(np.sum(g) + end)
+    alpha = model.alpha
+    sim = model._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    draws = 4000
+    flagged = sum(sim.draw(rng) is None for _ in range(draws)) / draws
+    other = np.random.default_rng(PB_SEED + 1)
+    reached = 0
+    for _ in range(draws):
+        total, i = 0.0, 1
+        while total <= T:
+            psi = float(model.psi(i))
+            if psi <= 0:
+                reached += 1
+                break
+            total += other.exponential(1.0 / other.gamma(alpha, 1.0 / psi))
+            i += 1
+    half = np.sqrt(np.log(2.0 / PB_LEVEL) / (2.0 * draws))
+    assert 0 < flagged < 0.5
+    assert abs(flagged - reached / draws) <= 2 * half
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lo, hi = model.param_cb(
+            "alpha", method="parametric_bootstrap", n_boot=200, random_state=1
+        )
+    assert np.isfinite(lo) and np.isfinite(hi)
+
+
+def test_parametric_bootstrap_untimed_psi_not_positive_has_no_value():
+    # The same for a campaign run to its n failures, with psi hand-set to
+    # 0 at the last of them: every draw reaches it, so the bound is nan.
+    model = LittlewoodVerrall.fit(
+        LittlewoodVerrall.from_params(TRUTH).random(40, random_state=4),
+        gaps=True,
+    )
+    model.params = np.array([model.alpha, 40.0, -1.0])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = model.param_cb(
+            "alpha", method="parametric_bootstrap", n_boot=20, random_state=1
+        )
+    assert np.isnan(out).all()
+    assert "psi(i) <= 0" in " ".join(str(w.message) for w in caught)
+
+
+def test_parametric_bootstrap_untimed_psi_zero_past_n_is_not_reached():
+    # psi(n) > 0 and psi(n + 1) = 0: a campaign run to its n failures never
+    # reaches the failure where the model is not defined, so no draw is
+    # flagged.
+    model = LittlewoodVerrall.fit(
+        LittlewoodVerrall.from_params(TRUTH).random(40, random_state=4),
+        gaps=True,
+    )
+    model.params = np.array([model.alpha, 41.0, -1.0])
+    sim = model._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    assert all(sim.draw(rng) is not None for _ in range(200))

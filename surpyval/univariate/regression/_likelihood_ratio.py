@@ -84,9 +84,21 @@ class RegionProblem(LikelihoodProblem):
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         return float(self.region.neg_ll(theta))
 
+    def mp_neg_ll(self) -> Callable[[list], Any] | None:
+        """The region's likelihood at 50 digits, where its model gives one
+        (``LikelihoodRegion.mp_neg_ll``, a function of every parameter as
+        mpmath numbers), for the check of a far root."""
+        return getattr(self.region, "mp_neg_ll", None)
+
     def gives_gradient(self) -> bool:
         """Whether ``neg_ll_gradient`` gives the gradient."""
         return self.region.neg_ll_grad is not None
+
+    def guard_count(self) -> int | None:
+        """The region's likelihood's own count of its guard binding
+        (``LikelihoodRegion.guard_count``, where its model gives one)."""
+        count = getattr(self.region, "guard_count", None)
+        return None if count is None else int(count())
 
     def neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
         """The exact gradient of ``neg_ll`` at ``theta``, from
@@ -145,6 +157,11 @@ class LikelihoodRegion(LikelihoodRatioSearches):
     (``surpyval._likelihood_ratio.profile``).
     """
 
+    #: The likelihood's own count of its guard binding, where its model
+    #: gives one (``LikelihoodProblem.guard_count``: a JointFrailty's
+    #: frailty integral, ``joint_frailty.guard_hits``); ``None`` for none.
+    guard_count: Callable[[], int] | None = None
+
     method = "MLE"
     offset = False
     lfp = False
@@ -153,6 +170,9 @@ class LikelihoodRegion(LikelihoodRatioSearches):
     # search scales (``dist._lr_limit_nlls``, ``_lr_search_sd``,
     # ``_lr_profile_starts``) and find none.
     dist: Any = None
+    # The likelihood at 50 digits, a function of every parameter as
+    # mpmath numbers, where the model gives one (``RegionProblem``)
+    mp_neg_ll: Callable[[list], Any] | None = None
 
     def __init__(
         self,

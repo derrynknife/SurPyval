@@ -624,6 +624,54 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             log_s = np.where(high, tail_s, np.where(low, near_s, log_s))
         return log_s, log_f
 
+    # The functions at 50 digits for the check of a far likelihood-ratio
+    # root (``_likelihood_ratio.precision``; P's sides run to the
+    # generalised gamma, sigma to 0, #1690). The shapes as ``_shapes``
+    # takes them, the larger from their product; the survival function
+    # I_c(s2, s1), c = s2 / (s2 + s1 e^z).
+    @staticmethod
+    def _mp_parts(x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> tuple:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        tmp = Q * Q + 2 * P
+        delta = mpmath.sqrt(tmp)
+        s_small = 2 / (tmp + abs(Q) * delta)
+        s_large = 2 / (P * tmp) / s_small
+        s1, s2 = (s_small, s_large) if Q >= 0 else (s_large, s_small)
+        z = delta * (mpmath.log(x) - mu) / sigma
+        return delta, s1, s2, z
+
+    @classmethod
+    def _mp_log_df(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        delta, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
+        v = z + mpmath.log(s1) - mpmath.log(s2)
+        return (
+            mpmath.log(delta)
+            - mpmath.log(sigma)
+            - mpmath.log(x)
+            + s1 * v
+            - (s1 + s2) * mpmath.log1p(mpmath.exp(v))
+            - mpmath.log(mpmath.beta(s1, s2))
+        )
+
+    @classmethod
+    def _mp_log_sf(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        _, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
+        c = s2 / (s2 + s1 * mpmath.exp(z))
+        return mpmath.log(mpmath.betainc(s2, s1, 0, c, regularized=True))
+
+    @classmethod
+    def _mp_log_ff(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        _, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
+        c = s2 / (s2 + s1 * mpmath.exp(z))
+        return mpmath.log(mpmath.betainc(s2, s1, c, 1, regularized=True))
+
     def log_sf(
         self, x: Numeric, mu: Boxable, sigma: Boxable, Q: Boxable, P: Boxable
     ) -> Boxable:

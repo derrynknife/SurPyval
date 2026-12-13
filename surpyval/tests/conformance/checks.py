@@ -163,6 +163,9 @@ COUNTING_RULES.update(
     total_iif=COUNTING_RULES["iif"],
     total_mtbf=COUNTING_RULES["mtbf"],
 )
+# the failure probability induced by a degradation path (#1729): a
+# probability, monotone in time only where the paths are
+RULES["induced_ff"] = (0.0, 1.0, 0)
 
 
 def check_valid(name, values, rule):

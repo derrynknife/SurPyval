@@ -63,6 +63,37 @@ from surpyval.univariate.competing_risks.parametric._bounds import (
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 
+def refit_advice(model: Any) -> str:
+    """What the refits' warning advises: the bounds that need no refits,
+    where the model has them. A model whose own likelihood has no finite
+    maximum has no Wald bound (its covariance is not defined at the edge).
+    Its likelihood-ratio bound stands where what ran off is a transition
+    whose hazard the search reaches at 0 (``run_off``, with
+    ``no_lr_at_limit`` ``None``: an Exponential's rate), so the advice
+    names it; elsewhere it is refused too, and the
+    advice is the fit's own: change the model as its warning says, which
+    depends on what ran off (a transition, a covariate, a probability, a
+    hazard under truncation)."""
+    if getattr(model, "maximum", None) != "no finite maximum":
+        return "treat the bounds as rough, or use method='lr' or method='wald'"
+    # (only a transition's hazard at 0 is an edge the search reaches; a
+    # fit with no finite maximum for another reason, or a model without
+    # the transitions' own fits, has no likelihood-ratio bound here)
+    lr = bool(run_off(model)) and no_lr_at_limit(model) is None
+    if lr:
+        return (
+            "treat the bounds as rough, or use method='lr', whose set "
+            "includes the hazard at 0 (this model's likelihood has no "
+            "finite maximum, so it has no Wald bound)"
+        )
+    return (
+        "treat the bounds as rough. This model's own likelihood has no "
+        "finite maximum, so its Wald and likelihood-ratio bounds are not "
+        "available either: change the model as its fit's warning says, "
+        "and bound the refitted model"
+    )
+
+
 def zero_at(model: Any) -> int | None:
     """The position (in ``covariance_names``) of the parameter at whose 0
     a transition's hazard is 0 at every time, the model without that
@@ -466,10 +497,8 @@ def bootstrap_bounds(
     from surpyval._bootstrap import percentile_interval
 
     found = refits(model, n_boot, random_state)
-    found.warn(
-        advice="treat the bounds as rough, or use method='lr' or "
-        "method='wald'"
-    )
+    # (a refit whose hazard runs to 0 is the model without it: its limit)
+    found.warn(advice=refit_advice(model), at_limit=True)
     draws = np.empty((len(found.fits), est.size))
     with np.errstate(all="ignore"):
         for b, fit in enumerate(found.fits):

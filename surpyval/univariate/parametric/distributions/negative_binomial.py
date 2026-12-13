@@ -422,6 +422,40 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
             log_coef + r * np.log(p) + (k - 1.0) * np.log1p(-p),
         )
 
+    # The functions at 50 digits for the check of a far likelihood-ratio
+    # root (``_likelihood_ratio.precision``): as r grows, p goes to 1 as
+    # 1 - lambda / r, which no double holds past r of 1e16 (#1690).
+    @staticmethod
+    def _mp_log_df(x: Any, r: Any, p: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        if x < 1:
+            return mpmath.ninf
+        return (
+            mpmath.loggamma(x - 1 + r)
+            - mpmath.loggamma(r)
+            - mpmath.loggamma(x)
+            + r * mpmath.log(p)
+            + (x - 1) * mpmath.log1p(-p)
+        )
+
+    @staticmethod
+    def _mp_log_ff(x: Any, r: Any, p: Any) -> Any:
+        # F(k) = I_p(r, k), 0 below k = 1
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        if x < 1:
+            return mpmath.ninf
+        return mpmath.log(mpmath.betainc(r, x, 0, p, regularized=True))
+
+    @staticmethod
+    def _mp_log_sf(x: Any, r: Any, p: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        if x < 1:
+            return mpmath.mpf(0)
+        return mpmath.log(mpmath.betainc(r, x, p, 1, regularized=True))
+
     def log_sf(self, x: Numeric, r: Boxable, p: Boxable) -> Boxable:
         # R(k) = 1 - I_p(r, k), the upper tail's own log at p itself (see
         # ``betainccln``): log(sf) was capped at -708 and lost R near 1
