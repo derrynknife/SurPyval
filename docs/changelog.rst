@@ -1729,6 +1729,15 @@ v0.33 (unreleased)
   the upper bounds on ``qf(0.2)``, one- and two-sided. The check of a
   far root (#1690) covers a parameter's bounds, not a band's extreme;
   use ``method='wald'`` or ``method='bootstrap'`` for these bands (#1791).
+- A likelihood-ratio band's search for each point starts from where the
+  previous point found its bound, so a band's bound can depend on the
+  order of the calls before it. On bounds whose search converges the
+  difference is at rounding level (up to 1.7e-14 relative, seen on a
+  ``WeibullPH`` fit's ``sf``); on a bound whose search does not converge
+  (it warns) it can be larger: a ``WeibullAH`` fit's two-sided lower
+  bound on ``qf(0.95)`` at ``alpha_ci=1e-10`` was 8.2886 after other
+  bounds and 8.1482 on its own. Each point starting from its own level's
+  region alone follows this release (#1771).
 
 **Documentation.**
 
