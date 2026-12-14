@@ -1132,10 +1132,6 @@ NOT_AVAILABLE = [
     "mcf",
     "forecast",
     "growth",
-    "mtbf",
-    "mtbf_cb",
-    "total_mtbf",
-    "total_mtbf_cb",
 ]
 
 
@@ -1358,3 +1354,34 @@ def test_parametric_bootstrap_refuses_items_observed_to_a_last_failure():
     with pytest.raises(ValueError, match="last failure") as err:
         model.total_cif_cb(30.0, [1], method="parametric_bootstrap")
     assert "method='wald'" in str(err.value)
+
+
+@pytest.mark.filterwarnings("ignore:.*bootstrap refits")
+@pytest.mark.parametrize("method", ["wald", "lr", "bootstrap", "bca"])
+def test_mtbf_bounds_are_the_reciprocals_of_the_intensity_bounds(method):
+    # 1 / iif_cb by the same method, the sides swapped (#1823)
+    model = _fit_hand()
+    kw = {"method": method}
+    if method in ("bootstrap", "bca"):
+        kw.update(n_boot=30, random_state=2)
+    x, Z = [10.0, 30.0], [[1.0], [0.0]]
+    np.testing.assert_allclose(
+        model.mtbf(x, Z, "a"), 1.0 / model.iif(x, Z, "a"), rtol=1e-14
+    )
+    np.testing.assert_allclose(
+        model.total_mtbf(x, Z), 1.0 / model.total_iif(x, Z), rtol=1e-14
+    )
+    for bound, side in (("two-sided", "two-sided"), ("lower", "upper")):
+        iif = np.asarray(model.iif_cb(x, Z, "a", bound=side, **kw))
+        want = 1.0 / iif
+        if bound == "two-sided":
+            want = want[..., ::-1]
+        np.testing.assert_allclose(
+            model.mtbf_cb(x, Z, "a", bound=bound, **kw), want, rtol=1e-12
+        )
+        total = 1.0 / np.asarray(model.total_iif_cb(x, Z, bound=side, **kw))
+        if bound == "two-sided":
+            total = total[..., ::-1]
+        np.testing.assert_allclose(
+            model.total_mtbf_cb(x, Z, bound=bound, **kw), total, rtol=1e-12
+        )

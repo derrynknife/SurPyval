@@ -308,10 +308,13 @@ class GrowthAnswersMixin:
         end: ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
-        Confidence bounds on :meth:`expected_events`, by the delta
-        method on its log (so they cannot go below 0), from the
+        Confidence bounds on :meth:`expected_events`: by default the
+        delta method on its log (so they cannot go below 0), from the
         parameter covariance. They are bounds on the *expected* number,
         not a prediction interval for the count that will be seen, which
         also has its own Poisson scatter.
@@ -324,6 +327,24 @@ class GrowthAnswersMixin:
             The total tail probability of the bound(s). Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds have a last axis of ``[lower, upper]``.
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'`` and
+            ``'parametric_bootstrap'``.
+            The kind of bound. ``'wald'`` (the default) is the
+            delta-method (normal-approximation) interval described above.
+            ``'lr'``: the least and the greatest number of events expected
+            in the stretch over the likelihood-ratio region of the
+            parameters, the values whose likelihood is within half the
+            chi-squared(1) quantile of the maximum (Meeker and Escobar
+            1998, section 8.3.2); a stretch of length 0 has the bounds 0.
+            ``'bootstrap'``, ``'bca'`` and ``'parametric_bootstrap'``: the
+            percentile and BCa intervals of the expected events of the
+            model refitted to resamples of the systems, and the
+            percentile interval of those of the model refitted to data
+            simulated from the fit (see :meth:`param_cb`); one system
+            refuses the case bootstrap and BCa.
+        n_boot, random_state : optional
+            The bootstrap's refits (default 1000) and seed.
 
         Examples
         --------
@@ -342,9 +363,16 @@ class GrowthAnswersMixin:
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         self._check_inference()
+        method = self._bound_kind("expected_events_cb", method, ("wald",))
         lo, hi = self._stretch(start, end)
         cb = self._gained_cb(
-            lo.reshape(-1), (hi - lo).reshape(-1), alpha_ci, bound
+            lo.reshape(-1),
+            (hi - lo).reshape(-1),
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
         )
         return cb.reshape(lo.shape + cb.shape[1:])
 
@@ -380,7 +408,9 @@ class GrowthAnswersMixin:
         share = (lo + (hi - lo) * (node + 1.0) / 2.0).reshape(-1)
         log_w = np.log(((hi - lo) * weight / 2.0).reshape(-1))
         times = start[far, None] + x[far, None] * share
-        log_x = np.log(x[far])
+        with np.errstate(divide="ignore"):
+            # (a mission of length 0 gains nothing: its log is -inf)
+            log_x = np.log(x[far])
 
         def log_gained(params: np.ndarray) -> np.ndarray:
             out = np.empty(start.size)
@@ -402,12 +432,43 @@ class GrowthAnswersMixin:
         return log_gained
 
     def _gained_cb(
-        self, start: np.ndarray, x: np.ndarray, alpha_ci: float, bound: str
+        self,
+        start: np.ndarray,
+        x: np.ndarray,
+        alpha_ci: float,
+        bound: str,
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """Bounds on the failures expected between ``start`` and ``start
-        + x`` (flat arrays of one length): the delta method on their
-        log."""
+        + x`` (flat arrays of one length): the delta method on their log,
+        or the ``method``'s bound on them (``"lr"``: their extremes over
+        the likelihood-ratio region, 0 for a mission of length 0; the
+        bootstraps: their refits' intervals)."""
         log_gained = self._log_gained(start, x)
+        if method != "wald":
+
+            def gained(at: np.ndarray, params: np.ndarray) -> np.ndarray:
+                # (``at`` are positions in ``start`` and ``x``)
+                with np.errstate(all="ignore"):
+                    return np.exp(log_gained(params))[np.asarray(at, int)]
+
+            at = np.arange(start.size, dtype=float)
+            if method == "lr":
+                from . import _bounds
+
+                return _bounds.lr_function_cb(
+                    self,
+                    gained,
+                    at,
+                    alpha_ci,
+                    bound,
+                    zero=lambda k: bool(x[int(k)] == 0),
+                )
+            return self._function_cb(
+                gained, at, alpha_ci, bound, method, n_boot, random_state
+            )
         with np.errstate(all="ignore"):
             se = delta_method_se(
                 log_gained, self._mle, self.covariance(), True
@@ -425,14 +486,19 @@ class GrowthAnswersMixin:
         age: ArrayLike | None = None,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on :meth:`next_failure_sf`, the chance of
         running a further ``x`` from ``age`` without a failure (the
-        reliability over a mission of length ``x``): the delta method on
-        the log of the failures expected in the mission,
-        :math:`\\Lambda(t + x) - \\Lambda(t)`, turned into bounds on
-        :math:`\\exp(-\\cdot)`, so they stay inside [0, 1].
+        reliability over a mission of length ``x``). The reliability is
+        :math:`\\exp(-g)`, ``g`` the failures expected in the mission,
+        :math:`\\Lambda(t + x) - \\Lambda(t)`, so a bound on ``g`` is a
+        bound on it with the sides swapped: by default the delta method
+        on the log of ``g``, turned into bounds on :math:`\\exp(-g)`, so
+        they stay inside [0, 1].
 
         Parameters
         ----------
@@ -445,6 +511,16 @@ class GrowthAnswersMixin:
             The total tail probability of the bound(s). Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             A lower bound is a lower bound on the reliability.
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'`` and
+            ``'parametric_bootstrap'``: the kind of bound on ``g``
+            (see :meth:`expected_events_cb`), mapped through
+            :math:`\\exp(-g)`. ``'wald'`` (the default) is the delta
+            method described above; ``'lr'`` is the extreme of the
+            reliability over the likelihood-ratio region (each is the
+            map of the other extreme of ``g``).
+        n_boot, random_state : optional
+            The bootstrap's refits (default 1000) and seed.
 
         Returns
         -------
@@ -469,12 +545,21 @@ class GrowthAnswersMixin:
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         self._check_inference()
+        method = self._bound_kind("next_failure_sf_cb", method, ("wald",))
         values = self._ahead(x)
         now = self._ages(age)
         flat = np.atleast_1d(values).reshape(-1)
         start = np.repeat(now, flat.size)
         ahead = np.tile(flat, now.size)
-        cb = self._gained_cb(start, ahead, alpha_ci, _OPPOSITE[bound])
+        cb = self._gained_cb(
+            start,
+            ahead,
+            alpha_ci,
+            _OPPOSITE[bound],
+            method,
+            n_boot,
+            random_state,
+        )
         out = np.exp(-cb)
         if bound == "two-sided":
             out = out[:, ::-1].reshape(now.size, flat.size, 2)
@@ -588,15 +673,19 @@ class GrowthAnswersMixin:
         target: float,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> Any:
         """
-        Confidence bounds on :meth:`time_to_intensity`, by inverting the
-        bounds on the intensity: the upper bound is the time at which
-        the *upper* confidence bound of :meth:`iif_cb` (the delta
-        method) has fallen to the target, and the lower bound the time
-        at which its lower bound has. The upper bound is ``inf`` where
-        the intensity's upper bound never comes down to the target: the
-        data do not rule out that the target is never reached.
+        Confidence bounds on :meth:`time_to_intensity`. By default, by
+        inverting the bounds on the intensity: the upper bound is the
+        time at which the *upper* confidence bound of :meth:`iif_cb`
+        (the delta method) has fallen to the target, and the lower bound
+        the time at which its lower bound has. The upper bound is
+        ``inf`` where the intensity's upper bound never comes down to
+        the target: the data do not rule out that the target is never
+        reached.
 
         Parameters
         ----------
@@ -607,6 +696,32 @@ class GrowthAnswersMixin:
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are an array ``[lower, upper]``; a
             one-sided bound a number.
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'`` and
+            ``'parametric_bootstrap'``.
+            ``'wald'`` (the default): the inversion of the delta-method
+            bounds on the intensity described above.
+            ``'lr'``: the same inversion of :meth:`iif_cb`'s
+            likelihood-ratio bounds, each side one-sided at its tail.
+            Where each intensity of the likelihood-ratio region falls to
+            the target once, this is the least and the greatest time to
+            the target over the region (Meeker and Escobar 1998, section
+            8.3.2): the upper bound on the intensity is above the target
+            at ``t`` exactly when some parameters of the region have not
+            reached it by ``t``. It is a likelihood-ratio search at each
+            time the inversion looks at (a few hundred), so it takes
+            seconds.
+            ``'bootstrap'`` and ``'bca'``: the percentile and BCa
+            intervals of the time to the target of the model refitted to
+            resamples of the systems; ``'parametric_bootstrap'``: the
+            percentile interval of that of the model refitted to data
+            simulated from the fit (see :meth:`param_cb`). A refit whose
+            intensity never comes down to the target counts as a time of
+            ``inf`` (it is not left out), so an upper bound of ``inf``
+            says such refits are not rare. One system refuses the case
+            bootstrap and BCa.
+        n_boot, random_state : optional
+            The bootstrap's refits (default 1000) and seed.
 
         Examples
         --------
@@ -624,7 +739,16 @@ class GrowthAnswersMixin:
         """
         level = self._positive(target, "target")
         self.time_to_intensity(level)
-        return self._inverted(self._intensity_cb, level, alpha_ci, bound)
+        return self._inverted(
+            "time_to_intensity_cb",
+            level,
+            None,
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+        )
 
     def _intensity_cb(
         self, t: np.ndarray, tail: float, side: str
@@ -647,15 +771,34 @@ class GrowthAnswersMixin:
             return np.exp(log_iif(self._mle) + z * se)
 
     def _inverted(
-        self, curve_cb: Callable, level: float, alpha_ci: float, bound: str
+        self,
+        name: str,
+        level: float,
+        mission: float | None,
+        alpha_ci: float,
+        bound: str,
+        method: Any,
+        n_boot: int,
+        random_state: Any,
     ) -> Any:
-        """The times at which the lower and the upper bound of a falling
-        curve come down to ``level``."""
+        """The bound(s) of ``name`` on the time at which a falling curve
+        comes down to ``level``: the intensity (``mission`` ``None``), or
+        the failures expected in a mission of that length. ``"wald"``
+        and ``"lr"``: the times at which the curve's lower and upper
+        bounds by that method come down to it (``inf`` where one never
+        does); the bootstraps: the interval of the refits' own times
+        (``inf`` for a refit that never gets there)."""
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         self._check_inference()
+        method = self._bound_kind(name, method, ("wald",))
+        if method not in ("wald", "lr"):
+            return self._refit_time_cb(
+                level, mission, alpha_ci, bound, method, n_boot, random_state
+            )
         tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
         scale = self._time_scale()
+        curve_cb = self._curve_cb(mission, method)
 
         def crossing(side: str) -> float:
             def curve(t: np.ndarray) -> np.ndarray:
@@ -673,6 +816,105 @@ class GrowthAnswersMixin:
         if bound == "two-sided":
             return np.array([crossing("lower"), crossing("upper")])
         return crossing(bound)
+
+    def _curve_cb(self, mission: float | None, method: str) -> Callable:
+        """The one-sided bound ``(t, tail, side)`` of the falling curve
+        that :meth:`_inverted` inverts, by ``method`` (``"wald"`` or
+        ``"lr"``): the intensity, or the failures expected in a mission
+        of length ``mission`` starting at ``t``."""
+        if method == "wald":
+            if mission is None:
+                return self._intensity_cb
+
+            def gained_cb(t: np.ndarray, tail: float, side: str) -> Any:
+                flat = np.atleast_1d(t).reshape(-1)
+                return self._gained_cb(
+                    flat, np.full(flat.size, mission), tail, side
+                )
+
+            return gained_cb
+        from . import _bounds
+
+        # (searched on the log, which keeps its digits far out, where the
+        # curve is too small for a float, as the delta method's is)
+        if mission is None:
+
+            def log_curve(t: np.ndarray, params: np.ndarray) -> np.ndarray:
+                with np.errstate(all="ignore"):
+                    return np.asarray(
+                        self.dist.log_iif(t, *params), dtype=float
+                    )
+
+        else:
+            ahead = float(mission)
+
+            def log_curve(t: np.ndarray, params: np.ndarray) -> np.ndarray:
+                return self._log_gained(t, np.full(t.size, ahead))(params)
+
+        def lr_cb(t: np.ndarray, tail: float, side: str) -> Any:
+            return _bounds.lr_function_cb(
+                self,
+                log_curve,
+                np.atleast_1d(t).reshape(-1),
+                tail,
+                side,
+                log=True,
+            )
+
+        return lr_cb
+
+    def _time_to(self, level: float, mission: float | None) -> float:
+        """The fitted model's time at which the curve of
+        :meth:`_inverted` comes down to ``level``; ``inf`` where it never
+        does."""
+        if mission is None:
+            func = self.iif
+        else:
+
+            def func(t: np.ndarray) -> np.ndarray:
+                return np.asarray(self.cif(np.asarray(t) + mission)) - (
+                    np.asarray(self.cif(t))
+                )
+
+        try:
+            return last_time_above(func, level, self._time_scale())
+        except NeverReached:
+            return np.inf
+
+    def _refit_time_cb(
+        self,
+        level: float,
+        mission: float | None,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        n_boot: int,
+        random_state: Any,
+    ) -> Any:
+        """The bootstrap bound(s) on the time to ``level``: the percentile
+        (or BCa) interval of the refits' own times (:meth:`_time_to`),
+        ``inf`` for a refit that never gets there."""
+        from . import _bounds
+
+        def time(model: Any) -> np.ndarray:
+            return np.array([model._time_to(level, mission)])
+
+        if method == "parametric_bootstrap":
+            cb = _bounds.parametric_cb(
+                self, time, alpha_ci, bound, n_boot, random_state
+            )
+        else:
+            cb = _bounds.bootstrap_cb(
+                self,
+                time,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                method == "bca",
+            )
+        cb = np.asarray(cb, dtype=float)[0]
+        return cb if bound == "two-sided" else float(cb)
 
     def time_to_reliability(self, target: float, x: float) -> float:
         """
@@ -728,15 +970,26 @@ class GrowthAnswersMixin:
         x: float,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> Any:
         """
-        Confidence bounds on :meth:`time_to_reliability`, by inverting
-        the bounds on the mission's reliability (those of
+        Confidence bounds on :meth:`time_to_reliability`. By default, by
+        inverting the bounds on the mission's reliability (those of
         :meth:`next_failure_sf_cb`, the delta method): the upper bound
         is the time at which the *lower* confidence bound of the
         reliability has risen to the target, and the lower bound the
         time at which its upper bound has. The upper bound is ``inf``
         where the reliability's lower bound never gets there.
+
+        ``method`` is as for :meth:`time_to_intensity_cb`, of the
+        failures expected in the mission: ``'lr'`` inverts the
+        likelihood-ratio bounds of :meth:`next_failure_sf_cb` the same
+        way (the least and the greatest time to the target over the
+        likelihood-ratio region, where each curve of the region falls
+        to it once); the bootstraps are the intervals of the refits'
+        own times, ``inf`` for a refit that never gets there.
 
         See :meth:`time_to_intensity_cb` for the arguments.
 
@@ -756,11 +1009,13 @@ class GrowthAnswersMixin:
         """
         level, mission = self._mission(target, x)
         self.time_to_reliability(target, x)
-
-        def gained_cb(t: np.ndarray, tail: float, side: str) -> np.ndarray:
-            flat = np.atleast_1d(t).reshape(-1)
-            return self._gained_cb(
-                flat, np.full(flat.size, mission), tail, side
-            )
-
-        return self._inverted(gained_cb, level, alpha_ci, bound)
+        return self._inverted(
+            "time_to_reliability_cb",
+            level,
+            mission,
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+        )

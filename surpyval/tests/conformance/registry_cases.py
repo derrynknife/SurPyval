@@ -6036,6 +6036,39 @@ _PRM_BOOTSTRAP = tuple(
     for how in ("bootstrap", "bca", "parametric_bootstrap")
 )
 
+# The answers asked of a growth model (#1823): the events expected in a
+# stretch and the reliability over a mission, on every process; the time
+# to a target intensity or reliability where the fixture's intensity
+# falls (a finite-fault process, and the falling Cox-Lewis, whose upper
+# bounds are inf); the release time where it has one (a finite number of
+# faults). The kinds besides the default are declared in
+# registry_bound_methods.py, and the likelihood ratio of the quick ones
+# swept on GoelOkumoto. (A likelihood-ratio time to a target is a search
+# at each time its inversion looks at, seconds a call: checked in
+# recurrent/test_growth_answers.py, not swept.)
+_GROWTH_ANSWERS = (
+    Bound("expected_events_cb", kind="summary", query=((60.0, 80.0),)),
+    Bound("next_failure_sf_cb", kind="summary", query=((5.0, 60.0),)),
+)
+_TIME_TO_TARGET = dict.fromkeys(
+    ("GoelOkumoto", "CoxLewis"),
+    (
+        Bound("time_to_intensity_cb", kind="summary", query=((0.05,),)),
+        Bound("time_to_reliability_cb", kind="summary", query=((0.9, 2.0),)),
+    ),
+)
+_RELEASE_TIME = Bound(
+    "release_time_cb", kind="summary", query=((5.0, 10.0, 180.0),)
+)
+_GROWTH_ANSWERS_LR = tuple(
+    replace(b, kwargs={"method": "lr"}, wald=False, rtol=1e-6, label=label)
+    for b, label in (
+        (_GROWTH_ANSWERS[0], "expected_events_cb[lr]"),
+        (_GROWTH_ANSWERS[1], "next_failure_sf_cb[lr]"),
+        (_RELEASE_TIME, "release_time_cb[lr]"),
+    )
+)
+
 # Crow's exact bounds on the demonstrated MTBF (and the intensity): at
 # the end of the test only, t = 60 for every item of ``recurrent_data``
 # (a time-terminated test). They do not close onto the estimate as
@@ -6824,8 +6857,10 @@ def _bounds(case):
         "CauseSpecificProportionalIntensity": (
             Bound("cif_cb", point="cif", per_cause=True),
             Bound("iif_cb", point="iif", per_cause=True),
+            Bound("mtbf_cb", point="mtbf", per_cause=True),
             Bound("total_cif_cb", point="total_cif"),
             Bound("total_iif_cb", point="total_iif"),
+            Bound("total_mtbf_cb", point="total_mtbf"),
             # The likelihood ratio over every cause's parameters (#1634)
             Bound(
                 "total_cif_cb",
@@ -7119,6 +7154,10 @@ def _bounds(case):
             *(_HPP_EXACT if case.name == "HPP" else ()),
             *_PRM_LR.get(case.name, ()),
             *(_PRM_BOOTSTRAP if case.name == "CrowAMSAA" else ()),
+            *_GROWTH_ANSWERS,
+            *_TIME_TO_TARGET.get(case.name, ()),
+            *((_RELEASE_TIME,) if case.name in _REMAINING_FAULTS else ()),
+            *(_GROWTH_ANSWERS_LR if case.name == "GoelOkumoto" else ()),
         )
     if cls == "ProportionalIntensityModel":
         # The likelihood ratio swept on the NHPP baseline's (#1634); the

@@ -1,5 +1,43 @@
 Changelog
 ==
+v0.34 (unreleased)
+------------------
+
+**Added.**
+
+- **The answers asked of a growth model take** ``method=`` **(#1823).**
+  ``expected_events_cb``, ``next_failure_sf_cb``, ``time_to_intensity_cb``
+  and ``time_to_reliability_cb`` of every fitted Poisson process
+  (``ParametricRecurrenceModel``) take ``method='wald' | 'lr' |
+  'bootstrap' | 'bca' | 'parametric_bootstrap'`` with ``n_boot`` and
+  ``random_state``, through the check the model's other bounds use (one
+  system refuses the case bootstrap and BCa; a model built by
+  ``from_params`` or restored from a dict refuses what needs its data).
+  ``'lr'`` is the extreme over the likelihood-ratio region (Meeker &
+  Escobar 1998, section 8.3.2): of the events expected in a stretch, and,
+  through ``exp(-g)`` with the sides swapped, of the reliability over a
+  mission. A time to a target keeps its definition by inversion, with the
+  chosen method's bounds on the intensity (or on the mission's expected
+  failures): for ``'lr'`` that is the least and the greatest time over
+  the region where each curve falls once, and a likelihood-ratio search
+  at each time the inversion looks at (seconds a call). The bootstraps
+  of a time are the intervals of the refits' own times, a refit that
+  never reaches the target counted at ``inf``. The default (Wald) bounds
+  are unchanged.
+- ``release_time_cb(method='lr')``: the least and the greatest release
+  time over the likelihood-ratio region (``inf`` where the region holds
+  parameters with no best release); and ``method='bca'``, the BCa
+  interval of the refits over the systems (#1823).
+- ``CauseSpecificProportionalIntensity.mtbf``, ``mtbf_cb``,
+  ``total_mtbf`` and ``total_mtbf_cb``, which refused as not carried
+  over: the reciprocals of ``iif`` and ``total_iif`` and of their bounds
+  by any ``method``, the sides swapped (#1823).
+
+**Changed.**
+
+- ``release_time_cb``'s bootstraps take ``n_boot`` by the rule of every
+  other bootstrap bound (at least 2 refits), not at least 20 (#1823).
+
 v0.33 (14 December 2026)
 ------------------------
 

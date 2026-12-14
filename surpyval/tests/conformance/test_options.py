@@ -77,9 +77,12 @@ SIDES = ("two-sided", "lower", "upper")
 
 # Public methods taking a level or bound= that are not swept, and why.
 _GROWTH_ANSWERS = (
-    "by inversion or transformation of a swept delta-method bound (iif_cb, "
-    "cif_cb), with arguments that are not the case's times; checked "
-    "against closed forms, the bound it inverts and by coverage in "
+    "with arguments that are not the case's times, declared and swept "
+    "where the case's fixture has the answer (registry_cases.py, "
+    "_GROWTH_ANSWERS, #1823), and here left out of the cases whose "
+    "fixture has none (an intensity that does not fall, no finite number "
+    "of faults) or where it is the same code at a cost; checked against "
+    "closed forms, the bound it inverts and by coverage in "
     "recurrent/test_growth_answers.py and calibration/"
     "test_coverage_growth_answers.py"
 )
@@ -120,7 +123,9 @@ NOT_SWEPT = {
     "time_to_reliability_cb": "the testing time to a target reliability, "
     + _GROWTH_ANSWERS,
     "release_time_cb": "the cheapest release time for given costs (its "
-    "arguments are costs, not the case's times); the delta method against "
+    "arguments are costs, not the case's times), declared and swept where "
+    "the case's fixture has a release time (registry_cases.py, #1823), and "
+    "here left out of those with none; the delta method against "
     "its closed form and the seeded bootstraps (parametric, and over "
     "the systems) in recurrent/test_release_time.py, and coverage in "
     "calibration/"
@@ -410,6 +415,9 @@ def _call(case, spec, model, side, alpha, fname, event, k):
             rows.append((out["lower"], out["upper"]))
         elif "Z" in spec.kwargs:  # param_cb at one covariate row a call
             rows.append(np.asarray(out, float)[0])
+        elif spec.method == "next_failure_sf_cb":
+            # (one unit's age a call: its row)
+            rows.append(np.asarray(out, float)[0])
         elif side != "two-sided" and np.size(out) == 1:
             # (one side of a param_cb that keeps its array shape, [value])
             rows.append(np.ravel(np.asarray(out, float))[0])
@@ -495,6 +503,17 @@ def _estimate(case, spec, fname, event):
             out.append(getattr(model, spec.method.removesuffix("_cb"))())
         elif spec.method == "mtbf_cb":
             out.append(model.mtbf())
+        elif spec.method == "next_failure_sf_cb":
+            # (one unit's age a call: its row)
+            out.append(model.next_failure_sf(*args)[0])
+        elif spec.method == "release_time_cb":
+            out.append(model.release_time(*args)["time"])
+        elif spec.method in (
+            "expected_events_cb",
+            "time_to_intensity_cb",
+            "time_to_reliability_cb",
+        ):
+            out.append(getattr(model, spec.method.removesuffix("_cb"))(*args))
         elif spec.method == "mtbf_cri":
             # (a Bayesian fit's instantaneous MTBF, its posterior median:
             # now, at the latest time observed, or at a later time; for

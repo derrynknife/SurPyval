@@ -381,3 +381,266 @@ def test_expected_failures_far_out_keep_their_digits(fitted):
         np.testing.assert_allclose(
             fitted._log_gained(start, x)(fitted.params), exact, rtol=1e-9
         )
+
+
+# -- method= on the answers' bounds (#1823) ---------------------------------
+# Three systems observed to 60 (13 events), and a falling process fitted
+# to three systems under test to 60 (the conformance suite's fixtures).
+SYSTEMS_X = np.array(
+    [3, 9, 20, 35, 56, 60, 4, 11, 25, 44, 60, 5, 18, 30, 50, 60.0]
+)
+SYSTEMS_I = np.array([1] * 6 + [2] * 5 + [3] * 5)
+SYSTEMS_C = np.zeros(16, int)
+SYSTEMS_C[[5, 10, 15]] = 1
+GROWTH = (
+    [2.1, 5.9, 9.3, 12.7, 16.1, 19.9, 24.3, 30.4, 42.3],
+    [2.3, 6.3, 9.9, 13.5, 16.3, 20.3, 25.2, 32.3],
+    [1.4, 5.4, 8.9, 12.4, 15.9, 19.8, 23.4, 29.2],
+)
+
+
+@pytest.fixture(scope="module")
+def growth():
+    x, i, c = [], [], []
+    for k, times in enumerate(GROWTH):
+        x += [*times, 60.0]
+        i += [k + 1] * (len(times) + 1)
+        c += [0] * len(times) + [1]
+    return GoelOkumoto.fit(np.array(x), np.array(i), c=np.array(c))
+
+
+def test_the_default_wald_bounds_are_unchanged(fitted):
+    # Recorded from origin/dev before method= was added (#1823): the
+    # default stays the delta method, bit for bit.
+    ee = {
+        "two-sided": [
+            [33.598218419571566, 60.26921259692471],
+            [1.1902996171401792, 9.875663665192498],
+        ],
+        "lower": [35.21411234006551, 1.4109918417658032],
+        "upper": [57.50359825208939, 8.331018175819409],
+    }
+    sf = {
+        "two-sided": [
+            [
+                [0.04532274799884481, 0.23373335877153206],
+                [0.0027320618692347125, 0.07041792007487874],
+            ],
+            [
+                [0.2018997561940994, 0.754278266895457],
+                [0.0458775068962505, 0.6005860248298429],
+            ],
+        ],
+        "lower": [
+            [0.05438567913041308, 0.003945321765729169],
+            [0.24867745298088698, 0.06947408418204748],
+        ],
+        "upper": [
+            [0.213401661111664, 0.059044967580261405],
+            [0.7230902815222702, 0.5547783314389757],
+        ],
+    }
+    ti = {
+        "two-sided": [8.530174202084787, 20.99380064830755],
+        "lower": 8.892409184941517,
+        "upper": 18.418436236045032,
+    }
+    tr = {
+        "two-sided": [10.31227872583663, 26.761191128204015],
+        "lower": 10.783653081025069,
+        "upper": 23.346159906538276,
+    }
+    for bound in ("two-sided", "lower", "upper"):
+        np.testing.assert_array_equal(
+            fitted.expected_events_cb([0.0, 8.0], [8.0, 12.0], bound=bound),
+            ee[bound],
+        )
+        np.testing.assert_array_equal(
+            fitted.next_failure_sf_cb([0.5, 1.0], age=[4.0, 8.0], bound=bound),
+            sf[bound],
+        )
+        np.testing.assert_array_equal(
+            fitted.time_to_intensity_cb(0.5, bound=bound), ti[bound]
+        )
+        np.testing.assert_array_equal(
+            fitted.time_to_reliability_cb(0.9, 0.5, bound=bound), tr[bound]
+        )
+        np.testing.assert_array_equal(
+            fitted.expected_events_cb(
+                [0.0, 8.0], [8.0, 12.0], bound=bound, method="wald"
+            ),
+            ee[bound],
+        )
+
+
+def _hpp_rate_region(n, T, crit):
+    # The rate's likelihood-ratio interval from n events in a total time
+    # T observed: N log(l / l_hat) - (l - l_hat) T >= -crit / 2.
+    from scipy.optimize import brentq
+
+    rate = n / T
+
+    def gap(lam):
+        return n * np.log(lam / rate) - (lam - rate) * T + crit / 2.0
+
+    return brentq(gap, 1e-12 * rate, rate), brentq(gap, rate, 100.0 * rate)
+
+
+def test_lr_bounds_on_an_hpp_are_the_rate_intervals_ends():
+    # Every answer is monotone in the rate: the extreme over the region
+    # is the answer at an end of the rate's interval.
+    from scipy.stats import chi2
+
+    model = HPP.fit(SYSTEMS_X, SYSTEMS_I, c=SYSTEMS_C)
+    n, T = 13.0, 180.0
+    assert model.params[0] == pytest.approx(n / T, rel=1e-6)
+    lo, hi = _hpp_rate_region(n, T, chi2.ppf(0.95, 1))
+    np.testing.assert_allclose(
+        model.expected_events_cb([0.0, 60.0], [10.0, 90.0], method="lr"),
+        [[10 * lo, 10 * hi], [30 * lo, 30 * hi]],
+        rtol=1e-6,
+    )
+    np.testing.assert_allclose(
+        model.next_failure_sf_cb([2.0, 5.0], age=[60.0], method="lr"),
+        [
+            [
+                [np.exp(-2 * hi), np.exp(-2 * lo)],
+                [np.exp(-5 * hi), np.exp(-5 * lo)],
+            ]
+        ],
+        rtol=1e-6,
+    )
+    # one-sided at alpha: z^2(1 - alpha), chi2_1(1 - 2 alpha)
+    lo1, hi1 = _hpp_rate_region(n, T, chi2.ppf(0.90, 1))
+    assert model.expected_events_cb(
+        0.0, 10.0, alpha_ci=0.05, bound="lower", method="lr"
+    ) == pytest.approx(10 * lo1, rel=1e-6)
+    np.testing.assert_allclose(
+        model.next_failure_sf_cb(
+            2.0, age=[60.0], alpha_ci=0.05, bound="lower", method="lr"
+        ),
+        [np.exp(-2 * hi1)],
+        rtol=1e-6,
+    )
+    # a stretch of length 0 expects no events whatever the parameters
+    np.testing.assert_array_equal(
+        model.expected_events_cb(10.0, 10.0, method="lr"), [0.0, 0.0]
+    )
+
+
+def test_lr_time_to_intensity_is_the_inverted_band_and_the_extreme(growth):
+    from surpyval._likelihood_ratio.profile import profile_bounds
+    from surpyval.recurrent.parametric import _bounds
+
+    target = 0.05
+    t = growth.time_to_intensity(target)
+    lower, upper = growth.time_to_intensity_cb(target, method="lr")
+    assert lower < t < upper
+    # the defining property: each side's likelihood-ratio bound on the
+    # intensity is the target at that side's time
+    cb = growth.iif_cb([lower, upper], method="lr")
+    assert cb[0, 0] == pytest.approx(target, rel=1e-5)
+    assert cb[1, 1] == pytest.approx(target, rel=1e-5)
+    # one-sided at alpha is an end of two-sided at 2 alpha
+    assert growth.time_to_intensity_cb(
+        target, 0.05, "lower", method="lr"
+    ) == pytest.approx(
+        growth.time_to_intensity_cb(target, 0.1, method="lr")[0], rel=1e-9
+    )
+
+    # and, the curve falling once for every parameter of the region, the
+    # extreme over the region of log(a b / target) / b (Goel-Okumoto)
+    def log_time(theta):
+        a, b = theta
+        return float(np.log(np.log(a * b / target) / b))
+
+    extreme = np.exp(
+        profile_bounds(_bounds.lr_region(growth), log_time, 0.05, "two-sided")
+    )
+    np.testing.assert_allclose([lower, upper], extreme, rtol=1e-5)
+
+
+def test_lr_time_to_reliability_inverts_the_mission_bounds(growth):
+    lower, upper = growth.time_to_reliability_cb(0.9, 2.0, method="lr")
+    assert lower < growth.time_to_reliability(0.9, 2.0) < upper
+    gained = growth.expected_events_cb(
+        [lower, upper], [lower + 2.0, upper + 2.0], method="lr"
+    )
+    assert gained[0, 0] == pytest.approx(-np.log(0.9), rel=1e-5)
+    assert gained[1, 1] == pytest.approx(-np.log(0.9), rel=1e-5)
+
+
+@pytest.mark.parametrize(
+    "method", ["bootstrap", "bca", "parametric_bootstrap"]
+)
+def test_bootstrap_bounds_are_seeded(growth, method):
+    kw = {"method": method, "n_boot": 60, "random_state": 7}
+    calls = (
+        lambda: growth.expected_events_cb(60.0, 80.0, **kw),
+        lambda: growth.next_failure_sf_cb(5.0, age=[60.0], **kw),
+        lambda: growth.time_to_intensity_cb(0.05, **kw),
+        lambda: growth.time_to_reliability_cb(0.9, 2.0, **kw),
+    )
+    for call in calls:
+        first = np.asarray(call())
+        assert np.all(np.isfinite(first)) and first[..., 0] <= first[..., 1]
+        np.testing.assert_array_equal(first, call())
+
+
+def test_bootstrap_time_is_the_refits_own_time(growth):
+    # The percentile interval of the refits' times to the target, each
+    # worked out on its refit: the engine's draws, read here directly.
+    from surpyval._bootstrap import bootstrap_draws, percentile_interval
+    from surpyval.recurrent.parametric import _bounds
+
+    draws = bootstrap_draws(
+        _bounds.resampling(growth, growth.dist.fit),
+        lambda fit: np.array([fit.time_to_intensity(0.05)]),
+        60,
+        7,
+    )
+    np.testing.assert_allclose(
+        growth.time_to_intensity_cb(
+            0.05, method="bootstrap", n_boot=60, random_state=7
+        ),
+        percentile_interval(draws.values.reshape(60, -1), 0.05)[0],
+        rtol=1e-12,
+    )
+
+
+def test_a_refit_that_never_reaches_the_target_counts_as_inf():
+    # A Cox-Lewis intensity exp(alpha + beta t) falling slowly: refits of
+    # data simulated from it with beta >= 0 never come down, and enter
+    # the interval at inf rather than being left out.
+    truth = CoxLewis.from_params([np.log(0.5), -0.01])
+    d = truth.time_terminated_simulation_data(60.0, random_state=4)
+    model = CoxLewis.fit(d.x, c=d.c)
+    cb = model.time_to_intensity_cb(
+        0.2, method="parametric_bootstrap", n_boot=100, random_state=1
+    )
+    assert np.isfinite(cb[0]) and cb[1] == np.inf
+    # as the likelihood ratio, whose region holds a rising intensity
+    assert model.time_to_intensity_cb(0.2, method="lr")[1] == np.inf
+
+
+@pytest.mark.parametrize("method", ["bootstrap", "bca"])
+def test_one_system_refuses_the_case_bootstrap_by_name(fitted, method):
+    for call in (
+        lambda: fitted.expected_events_cb(8, 12, method=method),
+        lambda: fitted.next_failure_sf_cb(0.5, age=[8.0], method=method),
+        lambda: fitted.time_to_intensity_cb(0.5, method=method),
+        lambda: fitted.time_to_reliability_cb(0.9, 0.5, method=method),
+    ):
+        with pytest.raises(ValueError, match="one system") as error:
+            call()
+        # (counts in periods: no parametric bootstrap either)
+        assert "Use method='wald' or method='lr'" in str(error.value)
+
+
+def test_a_model_from_parameters_refuses_what_needs_the_data():
+    model = GoelOkumoto.from_params([100.0, 0.05])
+    for method in ("wald", "lr", "parametric_bootstrap"):
+        with pytest.raises(ValueError, match="from_params"):
+            model.time_to_intensity_cb(0.5, method=method)
+        with pytest.raises(ValueError, match="from_params"):
+            model.expected_events_cb(0, 10, method=method)
