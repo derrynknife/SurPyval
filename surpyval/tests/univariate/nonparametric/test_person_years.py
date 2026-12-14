@@ -135,8 +135,8 @@ def test_failure_terminated_bounds_use_2d_degrees_of_freedom():
     # 5 failures, the test stopped at the 5th after 1000 hours, a 90%
     # two-sided interval: both ends on 2d = 10 degrees of freedom. The
     # chi-square table values chi2(0.05, 10) = 3.940 and chi2(0.95, 10) =
-    # 18.307 (Lawless 2003, Appendix table of chi-square quantiles;
-    # MIL-HDBK-338B, section 8.3.2.5.2) give 0.001970 and 0.0091535 per
+    # 18.307 (the standard chi-square table, to its three decimals; the
+    # exact quantiles are checked below) give 0.001970 and 0.0091535 per
     # hour; the time-terminated upper end is on 2d + 2 = 12 degrees of
     # freedom, chi2(0.95, 12) = 21.026, so 0.010513 per hour.
     lo, hi = poisson_rate_bounds(5, 1000.0, alpha_ci=0.1, terminated="failure")
