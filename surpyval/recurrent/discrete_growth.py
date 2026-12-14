@@ -636,14 +636,14 @@ def _renamed_bootstrap(where: str, method: Any) -> Any:
     ``FutureWarning`` (deprecated in v0.33: ``"bootstrap"`` is the case
     bootstrap everywhere, and a growth test, one series of stages, has
     none; the maintainer, 12 Dec 2026)."""
-    from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
+    from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 
     return renamed_value(
         where,
         "method",
         method,
         {"bootstrap": "parametric_bootstrap"},
-        removed_in=REMOVED_IN_NEXT,
+        removed_in=REMOVED_IN,
         same="the same seeded draws and bound",
     )
 

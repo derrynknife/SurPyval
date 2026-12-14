@@ -51,7 +51,7 @@ from surpyval.univariate.regression._aliasing import (
     warn_aliased,
 )
 from surpyval.utils.covariates import coefficient_names
-from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
+from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.no_maximum import quiet_maximum_warnings, warn_no_maximum
 from surpyval.utils.recurrent_utils import item_label
@@ -1961,7 +1961,7 @@ class PanelCountRegression(SerialisableMixin):
         if normal:
             warnings.warn(
                 f"{where}: method='normal' is deprecated and will be "
-                f"removed in v{REMOVED_IN_NEXT}; use method='bootstrap' "
+                f"removed in v{REMOVED_IN}; use method='bootstrap' "
                 "(the percentile bootstrap, the default). The normal "
                 "interval from the bootstrap's standard error is dropped "
                 "(DECISIONS.md, D3).",
@@ -1976,7 +1976,7 @@ class PanelCountRegression(SerialisableMixin):
                 "method",
                 method,
                 {"percentile": "bootstrap"},
-                removed_in=REMOVED_IN_NEXT,
+                removed_in=REMOVED_IN,
                 same="the same bound, the percentile bootstrap",
             )
             check_bound_method(

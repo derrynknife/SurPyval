@@ -323,7 +323,7 @@ def test_bootstrap_is_the_old_name_of_the_parametric_bootstrap():
     # 'parametric_bootstrap'. The old name gives the same seeded draws
     # with a FutureWarning until v0.34, then refuses, naming the new one.
     import surpyval
-    from surpyval.utils.deprecation import REMOVED_IN_NEXT
+    from surpyval.utils.deprecation import REMOVED_IN
 
     def release(version):
         return tuple(int(p) for p in version.split(".")[:2])
@@ -332,7 +332,7 @@ def test_bootstrap_is_the_old_name_of_the_parametric_bootstrap():
     kw = {"n_boot": 50, "random_state": 7}
     new = model.cb([30, 1], method="parametric_bootstrap", **kw)
     new_p = model.param_cb(1, method="parametric_bootstrap", **kw)
-    if release(surpyval.__version__) >= release(REMOVED_IN_NEXT):
+    if release(surpyval.__version__) >= release(REMOVED_IN):
         with pytest.raises(ValueError, match="parametric_bootstrap"):
             model.cb([30, 1], method="bootstrap", **kw)
         return
