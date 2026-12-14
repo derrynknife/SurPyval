@@ -151,7 +151,7 @@ _BOUND_METHOD_NAMES = {
 #: no reason of its own: it is offered where the data are one series, with
 #: no independent units for the case bootstrap (and alongside it on the
 #: recurrent models of several systems).
-_PARAMETRIC_NOT_BUILT = (
+PARAMETRIC_NOT_BUILT = (
     "the parametric bootstrap (data simulated from the fit and refitted) "
     "is not built for this bound"
 )
@@ -365,7 +365,7 @@ def check_bound_method(
         )
     elif asked == "parametric_bootstrap":
         why, use = (
-            _PARAMETRIC_NOT_BUILT,
+            PARAMETRIC_NOT_BUILT,
             f"method={offered[0]!r} (the default)",
         )
         if isinstance(parametric_bootstrap, str):
