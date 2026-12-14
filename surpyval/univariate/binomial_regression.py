@@ -828,14 +828,14 @@ class BinomialRegressionModel(SerialisableMixin):
         check_alpha_ci(alpha_ci)
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
-        from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
+        from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 
         method = renamed_value(
             f"{type(self).__name__}.{name}",
             "method",
             method,
             {"bootstrap": "parametric_bootstrap"},
-            removed_in=REMOVED_IN_NEXT,
+            removed_in=REMOVED_IN,
             same="the same seeded draws and bound",
         )
         method = check_bound_method(

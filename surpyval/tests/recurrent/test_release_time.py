@@ -251,7 +251,7 @@ def test_bootstrap_on_one_system_is_the_deprecated_parametric_bootstrap(
     # FutureWarning until v0.34, giving the same bounds, and then refuses
     # naming it.
     import surpyval
-    from surpyval.utils.deprecation import REMOVED_IN_NEXT
+    from surpyval.utils.deprecation import REMOVED_IN
 
     def release(version):
         return tuple(int(p) for p in version.split(".")[:2])
@@ -260,7 +260,7 @@ def test_bootstrap_on_one_system_is_the_deprecated_parametric_bootstrap(
     new = fitted.release_time_cb(
         C3, C1, C2, method="parametric_bootstrap", **kw
     )
-    if release(surpyval.__version__) >= release(REMOVED_IN_NEXT):
+    if release(surpyval.__version__) >= release(REMOVED_IN):
         with pytest.raises(ValueError, match="parametric_bootstrap"):
             fitted.release_time_cb(C3, C1, C2, method="bootstrap", **kw)
         return
@@ -282,15 +282,15 @@ def test_several_systems_have_the_case_bootstrap_and_the_parametric_one():
     model = GoelOkumoto.fit(x, i=i, c=c)
     kw = {"n_boot": 40, "random_state": 4}
     import surpyval
-    from surpyval.utils.deprecation import REMOVED_IN_NEXT
+    from surpyval.utils.deprecation import REMOVED_IN
 
     def release(version):
         return tuple(int(p) for p in version.split(".")[:2])
 
     # For one release each fleet 'bootstrap' call says its meaning changed
-    # (it was the simulation); the notice goes at REMOVED_IN_NEXT, when
+    # (it was the simulation); the notice goes at REMOVED_IN, when
     # this test fails until it is removed.
-    assert release(surpyval.__version__) < release(REMOVED_IN_NEXT), (
+    assert release(surpyval.__version__) < release(REMOVED_IN), (
         "remove release_time_cb's one-release notice that 'bootstrap' now "
         "resamples systems, and this check"
     )

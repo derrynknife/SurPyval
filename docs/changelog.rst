@@ -1,7 +1,15 @@
 Changelog
 ==
-v0.33 (unreleased)
-------------------
+v0.33 (14 December 2026)
+------------------------
+
+**Upgrading from 0.32.** 0.32 deprecated nothing, so nothing is removed.
+The names and option values deprecated here keep working,
+with a ``FutureWarning``, until v0.34 (see **Deprecated**). Likelihood-ratio bounds are now the first crossing from
+the estimate, checked at 50 digits where ``mpmath`` is installed (the
+``precision`` extra), and ``'bootstrap'`` is the case bootstrap
+everywhere (see **Changed**): bounds that change on purpose. The known
+limitations are listed at the end of this entry.
 
 **Added.**
 

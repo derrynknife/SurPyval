@@ -1903,14 +1903,14 @@ def _renamed_method(where: str, method: Any) -> Any:
     """``method``, with ``"bootstrap"``, the old name of these bounds'
     parametric bootstrap, read as ``"parametric_bootstrap"`` with a
     ``FutureWarning`` naming ``where`` (until v0.34)."""
-    from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
+    from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 
     return renamed_value(
         where,
         "method",
         method,
         {"bootstrap": "parametric_bootstrap"},
-        removed_in=REMOVED_IN_NEXT,
+        removed_in=REMOVED_IN,
         same="the same seeded draws and bound",
     )
 

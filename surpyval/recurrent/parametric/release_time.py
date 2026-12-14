@@ -481,7 +481,7 @@ class ReleaseTimeMixin:
         ``"bootstrap"``, which named the parametric bootstrap here until
         v0.33, is read as ``"parametric_bootstrap"`` with a
         ``FutureWarning`` until v0.34 (the maintainer, 12 Dec 2026)."""
-        from surpyval.utils.deprecation import REMOVED_IN_NEXT
+        from surpyval.utils.deprecation import REMOVED_IN
 
         from ._bounds import ONE_SYSTEM, ONE_SYSTEM_FIX, one_system
 
@@ -504,12 +504,12 @@ class ReleaseTimeMixin:
             from surpyval.utils.warnings import caller_stacklevel
 
             # (one release, the same as the renames' shims: removed in
-            # REMOVED_IN_NEXT, when the case bootstrap's refusal of one
+            # REMOVED_IN, when the case bootstrap's refusal of one
             # system names the parametric bootstrap)
             warnings.warn(
                 f"{_label(self)}.release_time_cb: method='bootstrap' "
                 "is deprecated here and will be removed in "
-                f"v{REMOVED_IN_NEXT}; use method='parametric_bootstrap', "
+                f"v{REMOVED_IN}; use method='parametric_bootstrap', "
                 "the simulation from the fitted model that 'bootstrap' ran "
                 "on one system ('bootstrap' is the case bootstrap, which one "
                 "system has not).",
@@ -538,7 +538,7 @@ class ReleaseTimeMixin:
         )
         if method == "bootstrap" and data is not None:
             # (one release: the meaning changed here, from the simulation
-            # to the case bootstrap; removed in REMOVED_IN_NEXT)
+            # to the case bootstrap; removed in REMOVED_IN)
             import warnings
 
             from surpyval.utils.warnings import caller_stacklevel
@@ -548,7 +548,7 @@ class ReleaseTimeMixin:
                 "now resamples systems (the case bootstrap); the earlier "
                 "simulation from the fitted model is "
                 "method='parametric_bootstrap'. This notice is removed in "
-                f"v{REMOVED_IN_NEXT}.",
+                f"v{REMOVED_IN}.",
                 FutureWarning,
                 stacklevel=caller_stacklevel(),
             )

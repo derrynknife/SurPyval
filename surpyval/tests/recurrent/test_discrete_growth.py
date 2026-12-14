@@ -432,14 +432,14 @@ def test_bootstrap_is_the_deprecated_name_of_the_parametric_bootstrap(where):
     # bootstrap everywhere; here it was the parametric one, so it is read
     # as 'parametric_bootstrap' with a FutureWarning until v0.34, giving
     # the same bounds, and then refused.
-    from surpyval.utils.deprecation import REMOVED_IN_NEXT
+    from surpyval.utils.deprecation import REMOVED_IN
 
     amsaa = CrowAMSAADiscrete.fit(HANDBOOK_FAILURES, HANDBOOK_TRIALS)
     call = getattr(amsaa, where)
     args = (4,) if where == "reliability_cb" else ()
     kw = dict(n_boot=50, random_state=2)
     new = call(*args, method="parametric_bootstrap", **kw)
-    if _release(surpyval.__version__) >= _release(REMOVED_IN_NEXT):
+    if _release(surpyval.__version__) >= _release(REMOVED_IN):
         with pytest.raises(ValueError, match="parametric_bootstrap"):
             call(*args, method="bootstrap", **kw)
         return
@@ -448,7 +448,7 @@ def test_bootstrap_is_the_deprecated_name_of_the_parametric_bootstrap(where):
     message = str(caught[0].message)
     assert f"CrowAMSAADiscrete.{where}: method='bootstrap'" in message
     assert "method='parametric_bootstrap'" in message
-    assert f"v{REMOVED_IN_NEXT}" in message
+    assert f"v{REMOVED_IN}" in message
     np.testing.assert_array_equal(old, new)
 
 
