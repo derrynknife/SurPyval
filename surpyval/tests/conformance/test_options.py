@@ -81,8 +81,8 @@ _GROWTH_ANSWERS = (
     "where the case's fixture has the answer (registry_cases.py, "
     "_GROWTH_ANSWERS, #1823), and here left out of the cases whose "
     "fixture has none (an intensity that does not fall, no finite number "
-    "of faults) or where it is the same code at a cost; checked against "
-    "closed forms, the bound it inverts and by coverage in "
+    "of faults); checked against closed forms, the bound it inverts and "
+    "by coverage in "
     "recurrent/test_growth_answers.py and calibration/"
     "test_coverage_growth_answers.py"
 )

@@ -528,39 +528,69 @@ def test_lr_bounds_on_an_hpp_are_the_rate_intervals_ends():
     )
 
 
-def test_lr_time_to_intensity_is_the_inverted_band_and_the_extreme(growth):
+def _growth_systems():
+    x, i, c = [], [], []
+    for k, times in enumerate(GROWTH):
+        x += [*times, 60.0]
+        i += [k + 1] * (len(times) + 1)
+        c += [0] * len(times) + [1]
+    return np.array(x), np.array(i), np.array(c)
+
+
+def test_lr_time_to_intensity_is_the_extreme_over_the_region(growth):
+    # The extreme of the time itself over the region: for Goel-Okumoto
+    # the closed form log(a b / target) / b, profiled by the engine.
     from surpyval._likelihood_ratio.profile import profile_bounds
     from surpyval.recurrent.parametric import _bounds
 
     target = 0.05
-    t = growth.time_to_intensity(target)
-    lower, upper = growth.time_to_intensity_cb(target, method="lr")
-    assert lower < t < upper
-    # the defining property: each side's likelihood-ratio bound on the
-    # intensity is the target at that side's time
-    cb = growth.iif_cb([lower, upper], method="lr")
-    assert cb[0, 0] == pytest.approx(target, rel=1e-5)
-    assert cb[1, 1] == pytest.approx(target, rel=1e-5)
-    # one-sided at alpha is an end of two-sided at 2 alpha
-    assert growth.time_to_intensity_cb(
-        target, 0.05, "lower", method="lr"
-    ) == pytest.approx(
-        growth.time_to_intensity_cb(target, 0.1, method="lr")[0], rel=1e-9
-    )
 
-    # and, the curve falling once for every parameter of the region, the
-    # extreme over the region of log(a b / target) / b (Goel-Okumoto)
     def log_time(theta):
         a, b = theta
         return float(np.log(np.log(a * b / target) / b))
 
+    lower, upper = growth.time_to_intensity_cb(target, method="lr")
+    assert lower < growth.time_to_intensity(target) < upper
     extreme = np.exp(
         profile_bounds(_bounds.lr_region(growth), log_time, 0.05, "two-sided")
     )
-    np.testing.assert_allclose([lower, upper], extreme, rtol=1e-5)
+    np.testing.assert_allclose([lower, upper], extreme, rtol=1e-6)
 
 
-def test_lr_time_to_reliability_inverts_the_mission_bounds(growth):
+@pytest.mark.parametrize("family", [GoelOkumoto, CoxLewis])
+def test_lr_time_to_intensity_meets_the_intensity_bound(family):
+    # Cross-check: where the curve falls, each side's likelihood-ratio
+    # bound on the intensity is the target at that side's time.
+    model = family.fit(*_growth_systems()[:2], c=_growth_systems()[2])
+    target = 0.05
+    lower, upper = model.time_to_intensity_cb(target, method="lr")
+    assert np.isfinite(upper)
+    cb = model.iif_cb([lower, upper], method="lr")
+    assert cb[0, 0] == pytest.approx(target, rel=1e-5)
+    assert cb[1, 1] == pytest.approx(target, rel=1e-5)
+
+
+def test_lr_time_to_target_one_sided_bounds(growth):
+    # one-sided at alpha is an end of two-sided at 2 alpha
+    assert growth.time_to_intensity_cb(
+        0.05, 0.05, "lower", method="lr"
+    ) == pytest.approx(
+        growth.time_to_intensity_cb(0.05, 0.1, method="lr")[0], rel=1e-9
+    )
+    # and a level past one half mirrors the other side: the lower bound
+    # at 0.8 is the upper at 0.2
+    for call in (
+        lambda a, s: growth.time_to_intensity_cb(0.05, a, s, method="lr"),
+        lambda a, s: growth.time_to_reliability_cb(
+            0.9, 2.0, a, s, method="lr"
+        ),
+    ):
+        assert call(0.8, "lower") == pytest.approx(
+            call(0.2, "upper"), rel=1e-9
+        )
+
+
+def test_lr_time_to_reliability_meets_the_mission_bounds(growth):
     lower, upper = growth.time_to_reliability_cb(0.9, 2.0, method="lr")
     assert lower < growth.time_to_reliability(0.9, 2.0) < upper
     gained = growth.expected_events_cb(
@@ -568,6 +598,30 @@ def test_lr_time_to_reliability_inverts_the_mission_bounds(growth):
     )
     assert gained[0, 0] == pytest.approx(-np.log(0.9), rel=1e-5)
     assert gained[1, 1] == pytest.approx(-np.log(0.9), rel=1e-5)
+
+
+def test_lr_time_to_a_target_met_from_the_start(growth):
+    # The fit's intensity starts below 0.9 (a b): a time of 0, and its
+    # bounds 0, as the Wald bounds are.
+    assert growth.time_to_intensity(0.9) == 0.0
+    np.testing.assert_array_equal(
+        growth.time_to_intensity_cb(0.9, method="lr"), [0.0, 0.0]
+    )
+    # Just above the fit's start: 0 at the estimate, and the upper bound
+    # the greatest time over the region, a b exp(-b t) = target
+    from surpyval._likelihood_ratio.profile import profile_bounds
+    from surpyval.recurrent.parametric import _bounds
+
+    target = 1.02 * float(growth.iif(0.0))
+
+    def time(theta):
+        a, b = theta
+        return max(float(np.log(a * b / target) / b), 0.0)
+
+    lower, upper = growth.time_to_intensity_cb(target, method="lr")
+    assert lower == 0.0 and upper > 0.0
+    best = profile_bounds(_bounds.lr_region(growth), time, 0.05, "two-sided")
+    assert upper == pytest.approx(float(best[1]), rel=1e-6)
 
 
 @pytest.mark.parametrize(

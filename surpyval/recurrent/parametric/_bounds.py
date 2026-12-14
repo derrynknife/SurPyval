@@ -145,7 +145,6 @@ def lr_function_cb(
     bound: str,
     zero: Callable[[float], bool] = lambda at: False,
     region: Any = None,
-    log: bool = False,
 ) -> npt.NDArray:
     """The likelihood-ratio bound(s) on ``f(x, theta)``, positive, at each
     of ``x``: the extreme of ``log f`` over the region, its exponential
@@ -154,9 +153,7 @@ def lr_function_cb(
     the cumulative intensity at 0) the bound is 0. Elsewhere, where ``f``
     is 0 or not finite at the estimate (a power law's intensity at 0),
     its log has no value to search from, and the bound is ``nan``, with a
-    warning, as the Wald bound is. With ``log``, ``f`` gives ``log f``
-    itself (one that keeps its digits where ``f`` is too small for a
-    float: an intensity far out)."""
+    warning, as the Wald bound is."""
     from surpyval._likelihood_ratio.profile import profile_bounds
 
     region = lr_region(model) if region is None else region
@@ -168,8 +165,7 @@ def lr_function_cb(
 
         def psi(theta: npt.NDArray, at: float = at) -> float:
             with np.errstate(all="ignore"):
-                value = f(np.array([at]), theta)[0]
-                return float(value if log else np.log(value))
+                return float(np.log(f(np.array([at]), theta)[0]))
 
         if zero(at):
             out[k] = 0.0

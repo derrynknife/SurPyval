@@ -16,14 +16,14 @@ v0.34 (unreleased)
   ``'lr'`` is the extreme over the likelihood-ratio region (Meeker &
   Escobar 1998, section 8.3.2): of the events expected in a stretch, and,
   through ``exp(-g)`` with the sides swapped, of the reliability over a
-  mission. A time to a target keeps its definition by inversion, with the
-  chosen method's bounds on the intensity (or on the mission's expected
-  failures): for ``'lr'`` that is the least and the greatest time over
-  the region where each curve falls once, and a likelihood-ratio search
-  at each time the inversion looks at (seconds a call). The bootstraps
-  of a time are the intervals of the refits' own times, a refit that
-  never reaches the target counted at ``inf``. The default (Wald) bounds
-  are unchanged.
+  mission; and of a time to a target, the least and the greatest time
+  over the region, one search a side (``inf`` where the region holds a
+  curve that never comes down to the target, 0 where one starts below
+  it; where the curve falls, the time at which the likelihood-ratio
+  bound on it reaches the target). The bootstraps of a time are the
+  intervals of the refits' own times, a refit that never reaches the
+  target counted at ``inf``. The default (Wald) bounds, a time's by
+  inverting the bounds on the curve, are unchanged.
 - ``release_time_cb(method='lr')``: the least and the greatest release
   time over the likelihood-ratio region (``inf`` where the region holds
   parameters with no best release); and ``method='bca'``, the BCa

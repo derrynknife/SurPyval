@@ -6039,19 +6039,18 @@ _PRM_BOOTSTRAP = tuple(
 # The answers asked of a growth model (#1823): the events expected in a
 # stretch and the reliability over a mission, on every process; the time
 # to a target intensity or reliability where the fixture's intensity
-# falls (a finite-fault process, and the falling Cox-Lewis, whose upper
-# bounds are inf); the release time where it has one (a finite number of
-# faults). The kinds besides the default are declared in
-# registry_bound_methods.py, and the likelihood ratio of the quick ones
-# swept on GoelOkumoto. (A likelihood-ratio time to a target is a search
-# at each time its inversion looks at, seconds a call: checked in
-# recurrent/test_growth_answers.py, not swept.)
+# falls (every process but the HPP's constant one; upper bounds of inf
+# where the data allow a curve that does not come down); the release
+# time where it has one (a finite number of faults). The kinds besides
+# the default are declared in registry_bound_methods.py, and the
+# likelihood ratio swept on GoelOkumoto.
 _GROWTH_ANSWERS = (
     Bound("expected_events_cb", kind="summary", query=((60.0, 80.0),)),
     Bound("next_failure_sf_cb", kind="summary", query=((5.0, 60.0),)),
 )
 _TIME_TO_TARGET = dict.fromkeys(
-    ("GoelOkumoto", "CoxLewis"),
+    ("CrowAMSAA", "Duane", "CoxLewis", "MusaOkumoto")
+    + tuple(_REMAINING_FAULTS),
     (
         Bound("time_to_intensity_cb", kind="summary", query=((0.05,),)),
         Bound("time_to_reliability_cb", kind="summary", query=((0.9, 2.0),)),
@@ -6066,6 +6065,8 @@ _GROWTH_ANSWERS_LR = tuple(
         (_GROWTH_ANSWERS[0], "expected_events_cb[lr]"),
         (_GROWTH_ANSWERS[1], "next_failure_sf_cb[lr]"),
         (_RELEASE_TIME, "release_time_cb[lr]"),
+        (_TIME_TO_TARGET["GoelOkumoto"][0], "time_to_intensity_cb[lr]"),
+        (_TIME_TO_TARGET["GoelOkumoto"][1], "time_to_reliability_cb[lr]"),
     )
 )
 

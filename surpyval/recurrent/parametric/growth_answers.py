@@ -701,16 +701,17 @@ class GrowthAnswersMixin:
             ``'parametric_bootstrap'``.
             ``'wald'`` (the default): the inversion of the delta-method
             bounds on the intensity described above.
-            ``'lr'``: the same inversion of :meth:`iif_cb`'s
-            likelihood-ratio bounds, each side one-sided at its tail.
-            Where each intensity of the likelihood-ratio region falls to
-            the target once, this is the least and the greatest time to
-            the target over the region (Meeker and Escobar 1998, section
-            8.3.2): the upper bound on the intensity is above the target
-            at ``t`` exactly when some parameters of the region have not
-            reached it by ``t``. It is a likelihood-ratio search at each
-            time the inversion looks at (a few hundred), so it takes
-            seconds.
+            ``'lr'``: the least and the greatest time to the target over
+            the likelihood-ratio region of the parameters, the values
+            whose likelihood is within half the chi-squared(1) quantile
+            of the maximum (Meeker and Escobar 1998, section 8.3.2): one
+            search a side, on the log of the time. Parameters of the
+            region whose intensity never comes down to the target have a
+            time of ``inf``, so the upper bound is ``inf`` where the
+            region holds some; those whose intensity is at or below it
+            from the start have a time of 0. Where the intensity falls,
+            the bound is also the time at which :meth:`iif_cb`'s
+            likelihood-ratio bound on that side reaches the target.
             ``'bootstrap'`` and ``'bca'``: the percentile and BCa
             intervals of the time to the target of the model refitted to
             resamples of the systems; ``'parametric_bootstrap'``: the
@@ -783,29 +784,36 @@ class GrowthAnswersMixin:
     ) -> Any:
         """The bound(s) of ``name`` on the time at which a falling curve
         comes down to ``level``: the intensity (``mission`` ``None``), or
-        the failures expected in a mission of that length. ``"wald"``
-        and ``"lr"``: the times at which the curve's lower and upper
-        bounds by that method come down to it (``inf`` where one never
-        does); the bootstraps: the interval of the refits' own times
-        (``inf`` for a refit that never gets there)."""
+        the failures expected in a mission of that length. ``"wald"``:
+        the times at which the curve's delta-method lower and upper
+        bounds come down to it (``inf`` where one never does); ``"lr"``:
+        the extremes of the time over the likelihood-ratio region; the
+        bootstraps: the interval of the refits' own times (``inf`` for a
+        refit that never gets there)."""
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         self._check_inference()
         method = self._bound_kind(name, method, ("wald",))
-        if method not in ("wald", "lr"):
-            return self._refit_time_cb(
+        if method != "wald":
+            return self._time_other_cb(
                 level, mission, alpha_ci, bound, method, n_boot, random_state
             )
         tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
         scale = self._time_scale()
-        curve_cb = self._curve_cb(mission, method)
+
+        def curve_cb(t: np.ndarray, side: str) -> np.ndarray:
+            # one-sided at this tail: 2 * tail in total, one side
+            if mission is None:
+                return self._intensity_cb(t, tail, side)
+            flat = np.atleast_1d(t).reshape(-1)
+            return self._gained_cb(
+                flat, np.full(flat.size, mission), tail, side
+            )
 
         def crossing(side: str) -> float:
             def curve(t: np.ndarray) -> np.ndarray:
-                # one-sided at this tail: 2 * tail in total, one side
                 return np.asarray(
-                    curve_cb(np.asarray(t, dtype=float), tail, side),
-                    dtype=float,
+                    curve_cb(np.asarray(t, dtype=float), side), dtype=float
                 )
 
             try:
@@ -817,71 +825,36 @@ class GrowthAnswersMixin:
             return np.array([crossing("lower"), crossing("upper")])
         return crossing(bound)
 
-    def _curve_cb(self, mission: float | None, method: str) -> Callable:
-        """The one-sided bound ``(t, tail, side)`` of the falling curve
-        that :meth:`_inverted` inverts, by ``method`` (``"wald"`` or
-        ``"lr"``): the intensity, or the failures expected in a mission
-        of length ``mission`` starting at ``t``."""
-        if method == "wald":
+    def _time_at(
+        self, params: Any, level: float, mission: float | None
+    ) -> float:
+        """The time at which the curve of :meth:`_inverted` comes down to
+        ``level`` at the parameters ``params``: as
+        :meth:`time_to_intensity` and :meth:`time_to_reliability` find it
+        at the fit's, ``inf`` where it never does (``nan`` where the
+        process expects no failure to give the search its scale)."""
+        p = np.asarray(params, dtype=float)
+        with np.errstate(all="ignore"):
+            total = float(self.dist.cif(np.inf, *p))
+            count = 1.0 if not total < 2.0 else 0.5 * total
+            scale = float(np.asarray(self.dist.inv_cif(count, *p)))
+        if not (np.isfinite(scale) and scale > 0):
+            return np.nan
+
+        def func(t: np.ndarray) -> np.ndarray:
+            t = np.asarray(t, dtype=float)
             if mission is None:
-                return self._intensity_cb
-
-            def gained_cb(t: np.ndarray, tail: float, side: str) -> Any:
-                flat = np.atleast_1d(t).reshape(-1)
-                return self._gained_cb(
-                    flat, np.full(flat.size, mission), tail, side
-                )
-
-            return gained_cb
-        from . import _bounds
-
-        # (searched on the log, which keeps its digits far out, where the
-        # curve is too small for a float, as the delta method's is)
-        if mission is None:
-
-            def log_curve(t: np.ndarray, params: np.ndarray) -> np.ndarray:
-                with np.errstate(all="ignore"):
-                    return np.asarray(
-                        self.dist.log_iif(t, *params), dtype=float
-                    )
-
-        else:
-            ahead = float(mission)
-
-            def log_curve(t: np.ndarray, params: np.ndarray) -> np.ndarray:
-                return self._log_gained(t, np.full(t.size, ahead))(params)
-
-        def lr_cb(t: np.ndarray, tail: float, side: str) -> Any:
-            return _bounds.lr_function_cb(
-                self,
-                log_curve,
-                np.atleast_1d(t).reshape(-1),
-                tail,
-                side,
-                log=True,
-            )
-
-        return lr_cb
-
-    def _time_to(self, level: float, mission: float | None) -> float:
-        """The fitted model's time at which the curve of
-        :meth:`_inverted` comes down to ``level``; ``inf`` where it never
-        does."""
-        if mission is None:
-            func = self.iif
-        else:
-
-            def func(t: np.ndarray) -> np.ndarray:
-                return np.asarray(self.cif(np.asarray(t) + mission)) - (
-                    np.asarray(self.cif(t))
-                )
+                return np.asarray(self.dist.iif(t, *p), dtype=float)
+            return np.asarray(
+                self.dist.cif(t + mission, *p), dtype=float
+            ) - np.asarray(self.dist.cif(t, *p), dtype=float)
 
         try:
-            return last_time_above(func, level, self._time_scale())
+            return last_time_above(func, level, scale)
         except NeverReached:
             return np.inf
 
-    def _refit_time_cb(
+    def _time_other_cb(
         self,
         level: float,
         mission: float | None,
@@ -891,29 +864,41 @@ class GrowthAnswersMixin:
         n_boot: int,
         random_state: Any,
     ) -> Any:
-        """The bootstrap bound(s) on the time to ``level``: the percentile
-        (or BCa) interval of the refits' own times (:meth:`_time_to`),
-        ``inf`` for a refit that never gets there."""
-        from . import _bounds
+        """The ``"lr"`` or bootstrap bound(s) on the time to ``level``
+        (:meth:`_time_at`): its extremes over the likelihood-ratio region,
+        or the percentile (BCa) interval of the refits' own times; a
+        parameter or refit that never gets there has the time ``inf``."""
 
-        def time(model: Any) -> np.ndarray:
-            return np.array([model._time_to(level, mission)])
+        def time(_: Any, params: np.ndarray) -> np.ndarray:
+            return np.array([self._time_at(params, level, mission)])
 
-        if method == "parametric_bootstrap":
-            cb = _bounds.parametric_cb(
-                self, time, alpha_ci, bound, n_boot, random_state
-            )
-        else:
-            cb = _bounds.bootstrap_cb(
-                self,
-                time,
+        if method == "lr" and time(None, self._mle)[0] == 0:
+            # The fit meets the target from the start: a time of 0, whose
+            # log has no value to search from, so the time itself is
+            # searched (0 at the estimate, and the least time there is).
+            from surpyval._likelihood_ratio.profile import profile_bounds
+
+            from . import _bounds
+
+            cb = profile_bounds(
+                _bounds.lr_region(self),
+                lambda theta: float(time(None, theta)[0]),
                 alpha_ci,
                 bound,
+            )
+            return cb if bound == "two-sided" else float(cb[0])
+        cb = np.asarray(
+            self._function_cb(
+                time,
+                np.zeros(1),
+                alpha_ci,
+                bound,
+                method,
                 n_boot,
                 random_state,
-                method == "bca",
-            )
-        cb = np.asarray(cb, dtype=float)[0]
+            ),
+            dtype=float,
+        )[0]
         return cb if bound == "two-sided" else float(cb)
 
     def time_to_reliability(self, target: float, x: float) -> float:
@@ -983,13 +968,13 @@ class GrowthAnswersMixin:
         time at which its upper bound has. The upper bound is ``inf``
         where the reliability's lower bound never gets there.
 
-        ``method`` is as for :meth:`time_to_intensity_cb`, of the
-        failures expected in the mission: ``'lr'`` inverts the
-        likelihood-ratio bounds of :meth:`next_failure_sf_cb` the same
-        way (the least and the greatest time to the target over the
-        likelihood-ratio region, where each curve of the region falls
-        to it once); the bootstraps are the intervals of the refits'
-        own times, ``inf`` for a refit that never gets there.
+        ``method`` is as for :meth:`time_to_intensity_cb`: ``'lr'`` is
+        the least and the greatest time to the target over the
+        likelihood-ratio region (``inf`` for parameters whose mission
+        never gets there; where the curve falls, the time at which
+        :meth:`next_failure_sf_cb`'s likelihood-ratio bound reaches the
+        target); the bootstraps are the intervals of the refits' own
+        times, ``inf`` for a refit that never gets there.
 
         See :meth:`time_to_intensity_cb` for the arguments.
 

@@ -396,8 +396,9 @@ reach the target, so an upper bound of ``inf`` is possible: it says the
 data cannot rule out that the target is never reached.
 
 Each of these bounds takes ``method=`` as the model's other bounds do:
-``"wald"`` (the default, as above), ``"lr"`` (the same inversion of the
-likelihood-ratio bounds, which takes seconds), and ``"bootstrap"``,
+``"wald"`` (the default, as above), ``"lr"`` (the least and the greatest
+time over the likelihood-ratio region of the parameters, ``inf`` where
+the region holds a curve that never comes down), and ``"bootstrap"``,
 ``"bca"`` and ``"parametric_bootstrap"``, whose bounds on a time are
 the intervals of the refitted models' own times (a refit that never
 reaches the target counted as ``inf``). So do ``expected_events_cb``,
