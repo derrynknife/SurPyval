@@ -1,5 +1,20 @@
 Changelog
 ==
+v0.34 (unreleased)
+------------------
+
+**Changed.**
+
+- A renewal model's ``param_cb(method='lr')`` on a restoration
+  parameter fitted on the edge of its range (a Kijima ``q`` at 0, an
+  ARA or ARI ``rho`` at 1) is the likelihood-ratio engine's profile
+  interval, as on every other parameter, in place of a search of its
+  own. The bounds are unchanged to the searches' tolerance (at most
+  1.6e-8 relative on the conformance fits; the Kijima-II ``q`` at 0
+  still gives ``[0, 0.14065382]`` at 95%). A side the profile never
+  reaches, ``inf`` at ``alpha_ci=1e-10``, now comes with the engine's
+  warning that it is open; it was silent (#1805).
+
 v0.33 (14 December 2026)
 ------------------------
 
