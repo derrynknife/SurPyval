@@ -269,6 +269,100 @@ def test_lr_bound_is_where_the_profile_drops():
         assert profile + model.log_likelihood == pytest.approx(drop, abs=1e-5)
 
 
+# Maximum likelihood fits of each model to small programmes (#1827).
+SMALL = {
+    "lloyd-lipow": lambda: LloydLipow.fit([5, 4, 3, 2, 2, 1], [10] * 6),
+    "gompertz": lambda: GompertzGrowth.fit([9, 7, 6, 4, 3, 3], [20] * 6),
+    "modified-gompertz": lambda: ModifiedGompertzGrowth.fit(
+        [12, 10, 7, 5, 4, 3, 3], [20] * 7
+    ),
+    "crow-amsaa-discrete": lambda: CrowAMSAADiscrete.fit(
+        HANDBOOK_FAILURES, HANDBOOK_TRIALS
+    ),
+}
+
+# The likelihood-ratio bounds on the reliability at stage 3 before #1827
+# (dev at 5b809ab8): two-sided at 0.05 and the lower and upper at 0.2.
+# The critical value is now z(1 - tail) ** 2, not chi2.ppf(1 - 2 tail, 1):
+# the same number to the last bits (moved by at most 1e-15 relative).
+BEFORE_1827 = {
+    "lloyd-lipow": (0.6331209715077833, 0.8484353451244072, 0.704757931988516),
+    "gompertz": (0.6316226210293591, 0.8353397280381135, 0.6831175287564276),
+    "modified-gompertz": (
+        0.4542576173868649,
+        0.8089781402833084,
+        0.5799409908323259,
+    ),
+    "crow-amsaa-discrete": (
+        0.670308001405391,
+        0.8888784433191517,
+        0.7436270336547117,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(SMALL))
+def test_lr_one_sided_above_one_half_is_the_other_side(name):
+    # (#1827) A one-sided bound at alpha_ci above one half is the other
+    # side's at 1 - alpha_ci; the old search took chi2.ppf(1 - 2 tail),
+    # undefined there, and returned 0 (lower) or 1 (upper).
+    model = SMALL[name]()
+    for a in (0.2, 0.05):
+        for bound, other in (("lower", "upper"), ("upper", "lower")):
+            with pytest.warns(UserWarning, match="significance level"):
+                far = model.reliability_cb(
+                    3, alpha_ci=1 - a, bound=bound, method="lr"
+                )
+            near = model.reliability_cb(
+                3, alpha_ci=a, bound=other, method="lr"
+            )
+            assert far == pytest.approx(near, rel=1e-12)
+    with pytest.warns(UserWarning, match="significance level"):
+        far = model.reliability_cb(3, alpha_ci=0.6, bound="lower", method="lr")
+    assert far > model.reliability(3)
+
+
+@pytest.mark.parametrize("name", list(SMALL))
+def test_lr_below_one_half_unchanged(name):
+    model = SMALL[name]()
+    lo, hi, lower = BEFORE_1827[name]
+    two = model.reliability_cb(3, alpha_ci=0.05, method="lr")
+    np.testing.assert_allclose(two, [lo, hi], rtol=1e-9)
+    one = model.reliability_cb(3, alpha_ci=0.2, bound="lower", method="lr")
+    assert one == pytest.approx(lower, rel=1e-9)
+
+
+def test_lr_issue_1827_numbers():
+    model = SMALL["lloyd-lipow"]()
+    upper = model.reliability_cb(6, alpha_ci=0.2, bound="upper", method="lr")
+    assert upper == pytest.approx(0.8853103092227383, rel=1e-9)
+    with pytest.warns(UserWarning, match="significance level"):
+        lower = model.reliability_cb(
+            6, alpha_ci=0.8, bound="lower", method="lr"
+        )
+    assert lower == pytest.approx(upper, rel=1e-12)
+
+
+def test_lr_bound_is_the_edge_where_the_profile_stays_below():
+    # Few trials and a wide level: the deviance stays below the critical
+    # value all the way to 1, and the upper bound is 1 (Meeker and Escobar
+    # 1998, section 8.3).
+    model = LloydLipow.fit([2, 1, 1, 0], [3, 3, 3, 3])
+    lo, hi = model.reliability_cb(4, alpha_ci=0.01, method="lr")
+    assert hi == 1.0
+    assert 0 < lo < model.reliability(4)
+
+
+def test_lr_numerical_failure_is_nan_with_a_warning(monkeypatch):
+    model = SMALL["lloyd-lipow"]()
+    monkeypatch.setattr(
+        type(model._fitter), "_profile_nll", lambda *a, **k: np.nan
+    )
+    with pytest.warns(RuntimeWarning, match="could not be found"):
+        out = model.reliability_cb(3, method="lr")
+    assert np.all(np.isnan(out))
+
+
 def test_param_cb():
     model = LloydLipow.fit(LL_FAILURES, LL_TRIALS)
     table = model.param_cb(0.1)

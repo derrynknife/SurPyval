@@ -44,6 +44,7 @@ import pandas as pd
 from autograd import hessian, jacobian
 from scipy import optimize, stats
 
+from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
     SerialisableMixin,
     dict_numbers,
@@ -253,10 +254,16 @@ class DiscreteGrowthModel(SerialisableMixin):
         \\mathrm{se}(\\hat R) / (\\hat R (1 - \\hat R))}]`.
         ``method="lr"``: the likelihood-ratio bounds, the reliabilities at
         which the profile log-likelihood falls
-        :math:`\\chi^2_{1}(1 - \\alpha) / 2` below its maximum
-        (``1 - 2 alpha_ci`` for a one-sided bound), maximum likelihood fits
-        only. ``method="parametric_bootstrap"``: the parametric bootstrap,
-        which
+        :math:`\\chi^2_{1}(1 - \\alpha) / 2` below its maximum, and for
+        one side :math:`z_{1 - \\alpha}^2 / 2` (Meeker and Escobar 1998,
+        section 8.3), maximum likelihood fits only. A one-sided bound at
+        ``alpha_ci`` above one half is on the far side of the estimate:
+        the other side's bound at ``1 - alpha_ci``, where the signed root
+        of the deviance reaches :math:`z_{1 - \\alpha}`, as the Wald bound
+        has it. Where the profile stays within that drop all the way to 0
+        or 1, the bound is 0 or 1; where it cannot be evaluated or solved,
+        it is ``nan``, with a warning.
+        ``method="parametric_bootstrap"``: the parametric bootstrap, which
         simulates from the fitted model and so is conditional on it (a
         growth test is one series of stages, with no independent units for
         a case bootstrap to resample; the parametric bootstrap is the
@@ -327,7 +334,13 @@ class DiscreteGrowthModel(SerialisableMixin):
                     "by least squares. Refit with method='mle' (from "
                     "failures and trials), or use method='wald'."
                 )
-            out = np.array([self._lr(si, tail) for si in flat])
+            # A one-sided bound at alpha_ci above one half is the other
+            # side's bound at 1 - alpha_ci (signed_side).
+            level, side = signed_side(alpha_ci, bound)
+            crit = critical_value(level, side)
+            out = np.array([self._lr(si, crit) for si in flat])
+            if side != bound:
+                out = out[:, ::-1]
         else:
             raise ValueError(
                 f"method must be one of {_CB_METHODS}, got {method!r}."
@@ -445,29 +458,45 @@ class DiscreteGrowthModel(SerialisableMixin):
             [r / (r + (1 - r) * np.exp(w)), r / (r + (1 - r) * np.exp(-w))]
         )
 
-    def _lr(self, stage: float, tail: float) -> np.ndarray:
+    def _lr(self, stage: float, crit: float) -> np.ndarray:
+        """``[lower, upper]``: the reliabilities at ``stage`` either side
+        of the estimate at which the profile deviance reaches ``crit``."""
         fitter, data = self._fitter, self._d
         best = -self.log_likelihood
         r_hat = float(fitter._r(self.params, stage, data))
-        drop = stats.chi2.ppf(1 - 2 * tail, 1) / 2
+        drop = crit / 2
 
         def gap(r: float) -> float:
             return (
                 fitter._profile_nll(r, stage, data, self.params) - best - drop
             )
 
-        lo = hi = r_hat
+        def side(end: float, edge: float) -> float:
+            # The deviance below crit all the way to the edge of (0, 1):
+            # the bound is that edge (Meeker and Escobar 1998, 8.3).
+            with np.errstate(all="ignore"):
+                g = gap(end)
+            if not g > 0:
+                return edge if g <= 0 else np.nan
+            try:
+                return optimize.brentq(gap, *sorted((end, r_hat)), xtol=1e-10)
+            except (ValueError, RuntimeError):
+                return np.nan
+
         eps = 1e-10
-        lower = upper = np.nan
-        if gap(eps) > 0:
-            lower = optimize.brentq(gap, eps, lo, xtol=1e-10)
-        else:
-            lower = 0.0
-        if gap(1 - eps) > 0:
-            upper = optimize.brentq(gap, hi, 1 - eps, xtol=1e-10)
-        else:
-            upper = 1.0
-        return np.array([lower, upper])
+        out = np.array([side(eps, 0.0), side(1 - eps, 1.0)])
+        if np.any(np.isnan(out)):
+            import warnings
+
+            warnings.warn(
+                f"The likelihood-ratio bound on the reliability at stage "
+                f"{stage:g} could not be found (its profile likelihood "
+                "could not be evaluated or solved); nan is returned for "
+                "it. method='wald' gives a bound in its place.",
+                RuntimeWarning,
+                stacklevel=3,
+            )
+        return out
 
     def handbook_lower_bound(self, alpha_ci: float = 0.05) -> float:
         """MIL-HDBK-189C's approximate lower ``1 - alpha_ci`` bound on the
