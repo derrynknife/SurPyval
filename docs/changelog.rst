@@ -1195,6 +1195,12 @@ v0.33 (unreleased)
 
 **Fixed.**
 
+- A copula fit whose estimate lies on a closed bound of its family (the
+  AMH's ``theta = 1``) returned the bound itself or a value a few units
+  in the last place inside it, depending on where the search stopped
+  (``0.9999999999999996`` with scipy 1.18). A parameter within rounding
+  of a closed bound, where the likelihood is no lower, is now the bound
+  (#1812).
 - ``ParametricCompetingRisks.cif`` (and the regression's) no longer
   collapses to 0, or falls in ``t``, for a cause whose mass lies far
   below ``F_k(t)`` on the probability scale: where the other causes have
