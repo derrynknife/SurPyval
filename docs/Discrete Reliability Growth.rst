@@ -98,9 +98,14 @@ demonstration needs):
   the bounds are the percentiles of the refitted reliabilities. Give
   ``random_state`` to repeat it exactly.
 
+A one-sided bound at ``alpha_ci`` above one half is on the far side of
+the estimate (the other side's bound at ``1 - alpha_ci``). ``"bca"`` and
+``"exact"`` are refused, with the reason and the methods that work.
+
 ``param_cb`` gives bounds on the parameters, and
-``next_reliability_cb`` on the projection (Wald or the parametric
-bootstrap).
+``next_reliability_cb`` on the projection, by the same three methods
+(``bound=`` and ``method=``; for ``param_cb``, ``method="lr"`` is the
+profile-likelihood interval of each parameter).
 
 A fitted model saves with ``model.to_dict()`` (or ``to_json``) and comes
 back with ``surpyval.from_dict`` (or ``from_json``): its parameters,
