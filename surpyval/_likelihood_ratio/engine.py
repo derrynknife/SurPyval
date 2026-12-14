@@ -823,56 +823,15 @@ class LikelihoodRatioSearches:
                 path is not None and starts and path.beyond_level(w)
             )
             for x0 in starts + ([u_hat] if fit_start else []):
-                if cons:
-                    # (differences in steps of 1e-8, as the region's own
-                    # constrained searches take them: wider ones step out
-                    # of the support from a point on its edge)
-                    res = minimize(
-                        obj_z,
-                        start_z(x0),
-                        method="SLSQP",
-                        jac=(
-                            exact_jac
-                            if self._lr_gives_gradient()
-                            else lambda z: central_gradient(
-                                obj_z, z, _LR_FD_FINE
-                            )
-                        ),
-                        bounds=z_bounds,
-                        constraints=cons,
-                        options={"ftol": 1e-13, "maxiter": 1000},
-                    )
-                else:
-                    met_zero[0] = False
-                    res = minimize(
-                        obj_z,
-                        start_z(x0),
-                        method="L-BFGS-B",
-                        jac=jac,
-                        bounds=z_bounds,
-                        options={"ftol": 1e-13, "gtol": 1e-9, "maxiter": 1000},
-                    )
-                    if met_zero[0] and np.isfinite(res.fun):
-                        # Its line search met a point where the likelihood
-                        # is 0, which a gradient search cannot step past
-                        # (it stops where it was): the derivative-free
-                        # search, which only rejects such points, goes on
-                        # from there (an ARI's ``beta`` with ``rho`` held
-                        # at 1, whose first step fell where the likelihood
-                        # is 0, read 3.84 for 0.78, #1697).
-                        more = minimize(
-                            obj_z,
-                            res.x,
-                            method="Nelder-Mead",
-                            bounds=z_bounds,
-                            options={
-                                "xatol": 1e-10,
-                                "fatol": 1e-12,
-                                "maxiter": 4000,
-                            },
-                        )
-                        if more.fun < res.fun:
-                            res = more
+                res = self._lr_search_from(
+                    obj_z,
+                    start_z(x0),
+                    cons,
+                    jac,
+                    exact_jac,
+                    z_bounds,
+                    met_zero,
+                )
                 zero = zero or res.fun == np.inf
                 if np.isfinite(res.fun) and res.fun < best:
                     if self._lr_minimum_guarded(idx, value, scale * res.x):
@@ -917,6 +876,70 @@ class LikelihoodRatioSearches:
         if path is not None:
             path.add(w, best_u, best)
         return best
+
+    def _lr_search_from(
+        self,
+        obj_z: Callable[[npt.NDArray], float],
+        z0: npt.NDArray,
+        cons: list[dict],
+        jac: Any,
+        exact_jac: Callable[[npt.NDArray], npt.NDArray],
+        z_bounds: Any,
+        met_zero: list[bool],
+    ) -> Any:
+        """One profile search (``_profile_neg_ll``) from ``z0``, in the
+        scaled coordinates: SLSQP within the likelihood's support where it
+        has one (``cons``), else L-BFGS-B, carried on derivative free where
+        its line search met a point where the likelihood is 0
+        (``met_zero``, set by ``obj_z``)."""
+        if cons:
+            # (differences in steps of 1e-8, as the region's own
+            # constrained searches take them: wider ones step out
+            # of the support from a point on its edge)
+            return minimize(
+                obj_z,
+                z0,
+                method="SLSQP",
+                jac=(
+                    exact_jac
+                    if self._lr_gives_gradient()
+                    else lambda z: central_gradient(obj_z, z, _LR_FD_FINE)
+                ),
+                bounds=z_bounds,
+                constraints=cons,
+                options={"ftol": 1e-13, "maxiter": 1000},
+            )
+        met_zero[0] = False
+        res = minimize(
+            obj_z,
+            z0,
+            method="L-BFGS-B",
+            jac=jac,
+            bounds=z_bounds,
+            options={"ftol": 1e-13, "gtol": 1e-9, "maxiter": 1000},
+        )
+        if met_zero[0] and np.isfinite(res.fun):
+            # Its line search met a point where the likelihood
+            # is 0, which a gradient search cannot step past
+            # (it stops where it was): the derivative-free
+            # search, which only rejects such points, goes on
+            # from there (an ARI's ``beta`` with ``rho`` held
+            # at 1, whose first step fell where the likelihood
+            # is 0, read 3.84 for 0.78, #1697).
+            more = minimize(
+                obj_z,
+                res.x,
+                method="Nelder-Mead",
+                bounds=z_bounds,
+                options={
+                    "xatol": 1e-10,
+                    "fatol": 1e-12,
+                    "maxiter": 4000,
+                },
+            )
+            if more.fun < res.fun:
+                res = more
+        return res
 
     def _lr_support_constraints(
         self,
@@ -1285,154 +1308,14 @@ class LikelihoodRatioSearches:
         coords, limits = self._lr_coords()
         coord = coords[idx]
         w_hat = float(np.clip(coord.to_u(theta_hat), *coord.ends))
-        # The first step: the Wald standard error in the search
-        # coordinate (``_lr_wald_sd_u``); without one, 1 on an edge
-        # coordinate, whose unit is the distance from the edge at which
-        # the deviance rises by 1 (``_LRCoord``), else half the
-        # estimate's size there (1 for an estimate of 0). An estimate of
-        # 0 on its edge took 1 of the parameter's own units, 30 of the
-        # edge coordinate's for a restoration factor ``q`` (scale 0.033),
-        # and stepped over the profile's first crossing at 0.1406 (#1687)
-        sd = self._lr_wald_sd_u(coords, [idx], self.params)
-        adjust = self._lr_problem().search_sd()
-        if sd is not None and adjust is not None:
-            # The family's own scale where its Wald standard error is none
-            # (``_wald_sd``): the GeneralizedF's log P at its generalised
-            # gamma edge, in the thousands there, sent the walk's first
-            # step to the end of the coordinate
-            sd = adjust(np.asarray(self.params, dtype=float), [idx], sd)
-        step = np.nan if sd is None else float(sd[0])
-        if not (np.isfinite(step) and step > 0) and coord.held:
-            step = 1.0
-        if not (np.isfinite(step) and step > 0):
-            se = 0.5 * abs(theta_hat) if theta_hat != 0 else 1.0
-            slope = coord.slope(theta_hat)
-            step = se / slope if slope != 0 else np.nan
-        if not (np.isfinite(step) and step > 0):
-            step = 1.0
+        step = self._lr_first_step(idx, coords, coord, theta_hat)
 
-        path = _LRPath()
-        # The profile points solved by this side's walks at every level.
-        # A walk's steps do not depend on the level, so the walks at two
-        # levels solve the same points, in the same order from the same
-        # path, until the lower one brackets its crossing: those are
-        # taken from here, as they were solved. (A point is kept under
-        # the path it was solved from, so one solved from another is
-        # solved again: the bounds are those of each level alone, to the
-        # bit.)
-        solved = self.__dict__.setdefault("_lr_profiles", {})
-        side = (idx, *key[2:])
-
-        def deviance(w: float) -> float:
-            # (keyed by whether the point is solved from the estimate too:
-            # where the walk reads the profile as level depends on crit,
-            # and a point solved without it at one level is not the same
-            # point at another)
-            at = (
-                side,
-                float(w),
-                tuple(path.w),
-                path.level_at,
-                path.beyond_level(w),
-            )
-            if at in solved:
-                nll, kept, low = solved[at]
-                if kept is not None:
-                    path.add(*kept)
-            else:
-                n_path = len(path.w)
-                path.guarded_low = None
-                nll = self._profile_neg_ll(idx, coord.from_u(w), path=path)
-                kept = None
-                if len(path.w) > n_path:
-                    kept = (path.w[-1], path.u[-1], path.f[-1])
-                low = path.guarded_low
-                solved[at] = (nll, kept, low)
-            if self._lr_minimum_guarded(
-                idx, coord.from_u(w), None if kept is None else kept[1]
-            ):
-                # A minimum where the likelihood's own guard binds decides
-                # nothing: not a crossing, not the side's edge (a profile
-                # read above the fitted maximum), and not a point below
-                # crit to go on from. Unsolved, as a deviance that is not
-                # finite (a JointFrailty's integral not resolved off its
-                # valley read the deviance -13553).
-                return np.nan
-            if low is not None and 2.0 * (low - nll_hat) < crit:
-                # A guarded minimum below the one taken, and below crit:
-                # the point is not settled (#1690's review: an unguarded
-                # higher minimum read as the profile gave a crossing where
-                # the profile may be below crit)
-                return np.nan
-            d = 2.0 * (nll - nll_hat)
-            if d < crit and direction * (w - reached[0]) >= 0:
-                reached[:] = [float(w), float(d)]
-            return d
-
-        # The farthest point walked with the deviance below crit, and
-        # that deviance (for an open side's warning)
-        reached = [w_hat, 0.0]
+        state = _LRSideSearch(
+            self, idx, coord, crit, direction, key, nll_hat, w_hat
+        )
+        path, reached = state.path, state.reached
+        deviance, checked, beyond = state.deviance, state.checked, state.beyond
         w_end = coord.ends[1] if direction > 0 else coord.ends[0]
-
-        beyond_paths: list[_LRPath] = []
-
-        def checked(value: float, settled: bool) -> tuple[float, bool]:
-            # A crossing the side search found beyond the walk's points is
-            # checked as the walk's own roots are (``_lr_check_root``): one
-            # not kept leaves the side open
-            edge = float(coord.edge(direction))
-            if not (settled and np.isfinite(value) and value != edge):
-                return value, settled
-            status_w, _ = self._lr_check_root(
-                idx,
-                coord,
-                beyond_paths[-1],
-                float(coord.to_u(value)),
-                crit,
-                reached[0],
-                key,
-            )
-            if status_w == "root":
-                return value, settled
-            # (a lower branch past the walk is not walked: no crossing)
-            if self.__dict__.get("_lr_branch", {}).pop(key, None):
-                self.__dict__["_lr_rejected_why"][key] = "branch past"
-            # not kept: open, with the rejected root's warning
-            self.__dict__.setdefault("_lr_open", {})[key] = (
-                float(coord.from_u(reached[0])),
-                reached[1],
-            )
-            return edge, False
-
-        def beyond() -> Callable[[float], float]:
-            # The profile deviance beyond the walk's last step, continued
-            # from the points the walk solved on a copy of its path (whose
-            # own points seed the band's searches): from the estimate alone
-            # the minimiser loses the valley out there and the deviance
-            # jumps (a WeibullAH's shape at 1e-10, 4.4 below crit to above
-            # it at 0.00165).
-            far = _LRPath()
-            far.w, far.u, far.f = list(path.w), list(path.u), list(path.f)
-            far.level_at, far.level_side = path.level_at, path.level_side
-            # (its points, for the check of a crossing found on it)
-            beyond_paths.append(far)
-
-            def continued(w: float) -> float:
-                n_far = len(far.w)
-                far.guarded_low = None
-                nll = self._profile_neg_ll(idx, coord.from_u(w), path=far)
-                # (a guarded minimum decides nothing, as in the walk; with
-                # nothing else free, no path keeps the point: checked there)
-                grown = len(far.w) > n_far
-                if self._lr_minimum_guarded(
-                    idx, coord.from_u(w), far.u[-1] if grown else None
-                ):
-                    return np.nan
-                if self._lr_guarded_lower(far, nll, nll_hat, crit):
-                    return np.nan
-                return 2.0 * (nll - nll_hat)
-
-            return continued
 
         # The fit's own deviance: 0, but where the fit is not the maximum
         # the deviance there from the supremum (``_lr_reference_nll``)
@@ -1657,6 +1540,38 @@ class LikelihoodRatioSearches:
         cache[key] = value
         self._lr_keep_points(idx, key, coord, path, crit, nll_hat)
         return value
+
+    def _lr_first_step(
+        self, idx: int, coords: list, coord: _LRCoord, theta_hat: float
+    ) -> float:
+        """The walk's first step on parameter ``idx``, in its search
+        coordinate (``_lr_param_side``)."""
+        # The first step: the Wald standard error in the search
+        # coordinate (``_lr_wald_sd_u``); without one, 1 on an edge
+        # coordinate, whose unit is the distance from the edge at which
+        # the deviance rises by 1 (``_LRCoord``), else half the
+        # estimate's size there (1 for an estimate of 0). An estimate of
+        # 0 on its edge took 1 of the parameter's own units, 30 of the
+        # edge coordinate's for a restoration factor ``q`` (scale 0.033),
+        # and stepped over the profile's first crossing at 0.1406 (#1687)
+        sd = self._lr_wald_sd_u(coords, [idx], self.params)
+        adjust = self._lr_problem().search_sd()
+        if sd is not None and adjust is not None:
+            # The family's own scale where its Wald standard error is none
+            # (``_wald_sd``): the GeneralizedF's log P at its generalised
+            # gamma edge, in the thousands there, sent the walk's first
+            # step to the end of the coordinate
+            sd = adjust(np.asarray(self.params, dtype=float), [idx], sd)
+        step = np.nan if sd is None else float(sd[0])
+        if not (np.isfinite(step) and step > 0) and coord.held:
+            step = 1.0
+        if not (np.isfinite(step) and step > 0):
+            se = 0.5 * abs(theta_hat) if theta_hat != 0 else 1.0
+            slope = coord.slope(theta_hat)
+            step = se / slope if slope != 0 else np.nan
+        if not (np.isfinite(step) and step > 0):
+            step = 1.0
+        return step
 
     @staticmethod
     def _lr_beyond_steps(
@@ -3070,3 +2985,150 @@ class LikelihoodRatioSearches:
         if bound == "two-sided":
             return np.column_stack([lower, upper])
         return lower if bound == "lower" else upper
+
+
+class _LRSideSearch:
+    """The state of one side's likelihood-ratio search
+    (``LikelihoodRatioSearches._lr_param_side``): its path, the farthest
+    point walked below ``crit`` (``reached``, for an open side's
+    warning), the profile deviance its walks read (``deviance``), the
+    check of a crossing found beyond the walk (``checked``) and the
+    deviance continued there (``beyond``)."""
+
+    def __init__(
+        self,
+        searches: Any,
+        idx: int,
+        coord: _LRCoord,
+        crit: float,
+        direction: Any,
+        key: tuple,
+        nll_hat: float,
+        w_hat: float,
+    ) -> None:
+        self.s, self.idx, self.coord = searches, idx, coord
+        self.crit, self.direction, self.key = crit, direction, key
+        self.nll_hat = nll_hat
+        self.path = _LRPath()
+        # The profile points solved by this side's walks at every level.
+        # A walk's steps do not depend on the level, so the walks at two
+        # levels solve the same points, in the same order from the same
+        # path, until the lower one brackets its crossing: those are
+        # taken from here, as they were solved. (A point is kept under
+        # the path it was solved from, so one solved from another is
+        # solved again: the bounds are those of each level alone, to the
+        # bit.)
+        self.solved = searches.__dict__.setdefault("_lr_profiles", {})
+        self.side = (idx, *key[2:])
+        # The farthest point walked with the deviance below crit, and
+        # that deviance (for an open side's warning)
+        self.reached = [w_hat, 0.0]
+        self.beyond_paths: list[_LRPath] = []
+
+    def deviance(self, w: float) -> float:
+        s, path, idx, coord = self.s, self.path, self.idx, self.coord
+        nll_hat, crit, reached = self.nll_hat, self.crit, self.reached
+        # (keyed by whether the point is solved from the estimate too:
+        # where the walk reads the profile as level depends on crit,
+        # and a point solved without it at one level is not the same
+        # point at another)
+        at = (
+            self.side,
+            float(w),
+            tuple(path.w),
+            path.level_at,
+            path.beyond_level(w),
+        )
+        if at in self.solved:
+            nll, kept, low = self.solved[at]
+            if kept is not None:
+                path.add(*kept)
+        else:
+            n_path = len(path.w)
+            path.guarded_low = None
+            nll = s._profile_neg_ll(idx, coord.from_u(w), path=path)
+            kept = None
+            if len(path.w) > n_path:
+                kept = (path.w[-1], path.u[-1], path.f[-1])
+            low = path.guarded_low
+            self.solved[at] = (nll, kept, low)
+        if s._lr_minimum_guarded(
+            idx, coord.from_u(w), None if kept is None else kept[1]
+        ):
+            # A minimum where the likelihood's own guard binds decides
+            # nothing: not a crossing, not the side's edge (a profile
+            # read above the fitted maximum), and not a point below
+            # crit to go on from. Unsolved, as a deviance that is not
+            # finite (a JointFrailty's integral not resolved off its
+            # valley read the deviance -13553).
+            return np.nan
+        if low is not None and 2.0 * (low - nll_hat) < crit:
+            # A guarded minimum below the one taken, and below crit:
+            # the point is not settled (#1690's review: an unguarded
+            # higher minimum read as the profile gave a crossing where
+            # the profile may be below crit)
+            return np.nan
+        d = 2.0 * (nll - nll_hat)
+        if d < crit and self.direction * (w - reached[0]) >= 0:
+            reached[:] = [float(w), float(d)]
+        return d
+
+    def checked(self, value: float, settled: bool) -> tuple[float, bool]:
+        # A crossing the side search found beyond the walk's points is
+        # checked as the walk's own roots are (``_lr_check_root``): one
+        # not kept leaves the side open
+        s, coord, key, reached = self.s, self.coord, self.key, self.reached
+        edge = float(coord.edge(self.direction))
+        if not (settled and np.isfinite(value) and value != edge):
+            return value, settled
+        status_w, _ = s._lr_check_root(
+            self.idx,
+            coord,
+            self.beyond_paths[-1],
+            float(coord.to_u(value)),
+            self.crit,
+            reached[0],
+            key,
+        )
+        if status_w == "root":
+            return value, settled
+        # (a lower branch past the walk is not walked: no crossing)
+        if s.__dict__.get("_lr_branch", {}).pop(key, None):
+            s.__dict__["_lr_rejected_why"][key] = "branch past"
+        # not kept: open, with the rejected root's warning
+        s.__dict__.setdefault("_lr_open", {})[key] = (
+            float(coord.from_u(reached[0])),
+            reached[1],
+        )
+        return edge, False
+
+    def beyond(self) -> Callable[[float], float]:
+        # The profile deviance beyond the walk's last step, continued
+        # from the points the walk solved on a copy of its path (whose
+        # own points seed the band's searches): from the estimate alone
+        # the minimiser loses the valley out there and the deviance
+        # jumps (a WeibullAH's shape at 1e-10, 4.4 below crit to above
+        # it at 0.00165).
+        path = self.path
+        far = _LRPath()
+        far.w, far.u, far.f = list(path.w), list(path.u), list(path.f)
+        far.level_at, far.level_side = path.level_at, path.level_side
+        # (its points, for the check of a crossing found on it)
+        self.beyond_paths.append(far)
+        return lambda w: self._continued(far, w)
+
+    def _continued(self, far: _LRPath, w: float) -> float:
+        s, idx, coord, nll_hat = self.s, self.idx, self.coord, self.nll_hat
+        n_far = len(far.w)
+        far.guarded_low = None
+        nll = s._profile_neg_ll(idx, coord.from_u(w), path=far)
+        # (a guarded minimum decides nothing, as in the walk; with
+        # nothing else free, no path keeps the point: checked there)
+        grown = len(far.w) > n_far
+        if s._lr_minimum_guarded(
+            idx, coord.from_u(w), far.u[-1] if grown else None
+        ):
+            return np.nan
+        if s._lr_guarded_lower(far, nll, nll_hat, self.crit):
+            return np.nan
+        return 2.0 * (nll - nll_hat)
