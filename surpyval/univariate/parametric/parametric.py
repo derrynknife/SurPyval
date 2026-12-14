@@ -63,6 +63,7 @@ from surpyval.utils.units import axis_label, normalise_unit
 from surpyval.utils.validation import (
     BOUNDS,
     CB_ON,
+    PARAMETRIC_NOT_BUILT,
     alpha_ci_error,
     check_alpha_ci,
     check_bound_method,
@@ -5122,9 +5123,14 @@ class Parametric(
         # (the alternative an 'exact' refusal names is one this fit has)
         why = _exact.refusal(self)
         exact: Any = why
+        parametric: Any = None
         if self.dist.name == "Uniform":
             use = "method='lr' (a Uniform has no Wald bounds)"
             exact = (why, use)
+            # (not the default, 'wald', which a Uniform refuses)
+            if "exact" in offered:
+                use += " or method='exact'"
+            parametric = (PARAMETRIC_NOT_BUILT, use)
         elif self.method == "MPP" and bootstrap:
             use = "method='bootstrap' (a probability-plotting fit has no "
             use += "Wald bounds)"
@@ -5141,6 +5147,7 @@ class Parametric(
             exact=exact,
             bootstrap=refused,
             bca=refused,
+            parametric_bootstrap=parametric,
         )
 
     def _bound_kind_without_data(
