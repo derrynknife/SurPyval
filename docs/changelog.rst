@@ -1744,6 +1744,13 @@ v0.33 (unreleased)
   bound on ``qf(0.95)`` at ``alpha_ci=1e-10`` was 8.2886 after other
   bounds and 8.1482 on its own. Each point starting from its own level's
   region alone follows this release (#1771).
+- A likelihood-ratio bound on a parameter can differ in the last bits
+  depending on the bounds asked of the same fitted model before it: the
+  searches keep the profile points they solved, and a bound found with
+  them is not always, to the bit, the bound found without them (as after
+  pickling, which drops them). Seen on a joint model's (``WeibullJointPH``)
+  bound on ``beta`` under Python 3.13; the values agree to every printed
+  digit (#1816).
 
 **Documentation.**
 
