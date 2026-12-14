@@ -1339,12 +1339,44 @@ class Copula:
         # A parameter on a bound of the family where the likelihood is
         # highest (the AMH's theta = 1, a Clayton at its independence end)
         # is checked there (``verified_maximum``).
+        theta = self._onto_closed_bounds(theta, natural)
         if verified_maximum(natural, theta, self.bounds, n_obs):
             return theta, True
         with onp.errstate(all="ignore"):
             res, _ = verify_or_polish(obj, res, n_obs, numerical=True)
-        theta = onp.asarray(to_bounded(res.x), dtype=float)
+        theta = self._onto_closed_bounds(
+            onp.asarray(to_bounded(res.x), dtype=float), natural
+        )
         return theta, verified_maximum(natural, theta, self.bounds, n_obs)
+
+    def _onto_closed_bounds(
+        self, theta: npt.NDArray, natural: Callable[..., float]
+    ) -> npt.NDArray:
+        """``theta`` with each parameter that has a closed bound
+        (``closed_bounds``) and lies within a few units in the last place
+        of it moved onto it, where the likelihood there is no lower. The
+        search's map reaches a finite bound only where its ``tanh``
+        rounds to 1, so whether a fit at the bound returned the bound
+        itself or a value a few ulps inside it depended on where
+        Nelder-Mead stopped (the AMH's ``theta = 1`` was
+        ``0.9999999999999996`` with scipy 1.18, #1812)."""
+        out = onp.array(theta, dtype=float)
+        for i, (name, (low, high)) in enumerate(
+            zip(self.parameter_names, self.bounds)
+        ):
+            if name not in self.closed_bounds:
+                continue
+            for bound in (low, high):
+                if bound is None or out[i] == bound:
+                    continue
+                if abs(out[i] - bound) > 8 * onp.spacing(abs(float(bound))):
+                    continue
+                moved = out.copy()
+                moved[i] = bound
+                with onp.errstate(all="ignore"):
+                    if natural(moved) <= natural(out):
+                        out = moved
+        return out
 
     def _fit_joint(
         self,
@@ -1407,6 +1439,15 @@ class Copula:
                     obj, res, float(onp.sum(data.n)), numerical=True
                 )
         theta, models = unpack(res.x)
+        if all(m is not None for m in models):
+            dims = [
+                self._prepare_dim(models[d], *data.dimension(d))
+                for d in range(data.D)
+            ]
+            theta = self._onto_closed_bounds(
+                onp.asarray(theta, dtype=float),
+                lambda t: float(self.neg_ll(t, dims, data.n)),
+            )
         return onp.asarray(theta, dtype=float), models, verified
 
     def _just_inside(self, theta: npt.NDArray) -> npt.NDArray:
