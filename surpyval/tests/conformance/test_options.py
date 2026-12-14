@@ -160,17 +160,20 @@ NOT_SWEPT = {
     "concluded at (#481), not an interval's",
     "repair_test": "a hypothesis test: alpha_ci is the level its "
     "conclusion about the repair is drawn at, not an interval's",
-    "cumulative_coefficients_cb": "Wald intervals on Aalen's cumulative "
-    "regression functions, B +/- z se, not on a function of time at a "
-    "covariate row; checked against timereg's variance in "
-    "regression/test_aalen_additive.py",
+    "cumulative_coefficients_cb": "intervals on the additive models' "
+    "cumulative regression functions (Wald, B +/- z se, or the case "
+    "bootstrap), one per time and term, not on a function of time at a "
+    "covariate row; checked against timereg's variance and, with its "
+    "method= contract (method_contract_problems), in "
+    "regression/test_aalen_additive.py and regression/test_cox_aalen.py",
     "compare": "a table of a Bayesian fit's prior, posterior (param_cri, "
     "swept) and maximum-likelihood (param_cb, swept) intervals",
     "cb_tvc": "needs a covariate path; checked against cb along a constant "
     "path, for every bound and on=, in conformance/test_tvc.py (#172)",
-    "beta_cb": "Wald intervals on a landmark model's covariate effects at "
-    "landmark times, b(s) +/- z se (robust), not on a function of time; "
-    "checked in univariate/test_landmark.py",
+    "beta_cb": "intervals on a landmark model's covariate effects at "
+    "landmark times (robust Wald, b(s) +/- z se, or the case bootstrap), "
+    "not on a function of time; checked, with its method= contract "
+    "(method_contract_problems), in univariate/test_landmark.py",
     "table": "the dynamic prediction table: cb's bounds (swept) at each "
     "landmark and covariate profile",
     "rmst": "the restricted mean with rmst_cb's Wald interval (swept) in a "

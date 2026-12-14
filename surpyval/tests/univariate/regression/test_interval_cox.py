@@ -207,8 +207,10 @@ def test_refusals_say_what_to_do():
     with pytest.raises(ValueError, match="right censored"):
         IntervalCoxPH.fit(x[:, 0], Z, c=np.ones(40))
     model = IntervalCoxPH.fit(x, Z, c=c)
+    # (the curves' Wald bound is refused, naming the bootstrap and
+    # param_cb, #1825)
     with pytest.raises(ValueError, match="param_cb"):
-        model.cb(5.0, [[0.0, 0.0]])
+        model.cb(5.0, [[0.0, 0.0]], method="wald")
     with pytest.raises(ValueError, match="method"):
         model.covariance(method="sandwich")
 
@@ -303,3 +305,118 @@ def test_issue_1626_hf_is_zero_after_a_last_censoring():
     assert m.hf(12.0, [0.0]) > 0
     np.testing.assert_array_equal(m.hf([13.0, 1e3], [0.0]), 0.0)
     np.testing.assert_array_equal(m.df([13.0, 1e3], [0.0]), 0.0)
+
+
+# -- cb(method=...) (#1825) --------------------------------------------------
+
+
+def test_1825_cb_bootstrap_is_the_hand_refits():
+    # The units drawn as param_cb's bootstrap draws them (one multinomial
+    # draw of the rows' counts), each resample refitted by the public fit.
+    from surpyval.utils.linalg import bootstrap_quantile
+
+    x, c, Z = _simulated(21, N=80)
+    model = IntervalCoxPH.fit(x, Z, c=c)
+    data = model._fit_data
+    rs = model._resampling(lambda sample: sample, "")
+    rng = np.random.default_rng(4)
+    t = np.array([2.0, 5.0, 9.0])
+    draws = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for _ in range(20):
+            counts = rs.draw(rng).counts
+            keep = counts > 0
+            xl = np.where(np.isinf(data.xl), data.xr, data.xl)[keep]
+            xr = np.where(np.isinf(data.xr), data.xl, data.xr)[keep]
+            fit = IntervalCoxPH.fit(
+                np.column_stack([xl, xr]),
+                data.Z[keep],
+                c=data.c[keep],
+                n=counts[keep],
+            )
+            draws.append(fit.sf(t, [1.0, 0.0]))
+    draws = np.asarray(draws)
+    expected = np.stack(
+        [bootstrap_quantile(draws, 0.025), bootstrap_quantile(draws, 0.975)],
+        axis=-1,
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        got = model.cb(t, [1.0, 0.0], n_boot=20, random_state=4)
+    assert_allclose(got, expected, rtol=1e-8)
+
+
+def test_1825_cb_bootstrap_properties():
+    x, c, Z = _simulated(22, N=100)
+    model = IntervalCoxPH.fit(x, Z, c=c)
+    t = np.array([3.0, 6.0, 10.0])
+    z = [[0.0, 0.0], [1.0, 0.5], [0.0, -1.0]]
+    boot = dict(n_boot=100, random_state=5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        two = model.cb(t, z, **boot)
+        # the default is the bootstrap, the one kind offered
+        np.testing.assert_array_equal(
+            two, model.cb(t, z, method="bootstrap", **boot)
+        )
+        for on in ("sf", "ff", "Hf"):
+            point = getattr(model, on)(t, z)
+            bounds = model.cb(t, z, on=on, **boot)
+            assert np.all((bounds[:, 0] <= point) & (point <= bounds[:, 1]))
+            assert bounds.shape == (3, 2)
+            for side in ("lower", "upper"):
+                assert model.cb(t, z, on=on, bound=side, **boot).shape == (3,)
+        assert model.cb(4.0, [0.0, 0.0], **boot).shape == (2,)
+        wide = model.cb(t, z, alpha_ci=0.1, **boot)
+        np.testing.assert_array_equal(
+            model.cb(t, z, bound="lower", **boot), wide[:, 0]
+        )
+        np.testing.assert_array_equal(
+            model.cb(t, z, bound="upper", **boot), wide[:, 1]
+        )
+    for bad in (1, 2.5, True):
+        with pytest.raises(ValueError, match="'n_boot' must be"):
+            model.cb(t, z, n_boot=bad)
+
+
+def test_1825_cb_refusals():
+    x, c, Z = _simulated(11, N=40)
+    model = IntervalCoxPH.fit(x, Z, c=c)
+    with pytest.raises(ValueError, match="Huang 1996") as error:
+        model.cb(5.0, [0.0, 0.0], method="wald")
+    assert "IntervalCoxPH.cb" in str(error.value)
+    assert "Use method='bootstrap'" in str(error.value)
+    with pytest.raises(ValueError, match="Banerjee 2007") as error:
+        model.cb(5.0, [0.0, 0.0], method="lr")
+    assert "Use method='bootstrap'" in str(error.value)
+    # current-status rows (each unit seen once: failed before, or alive
+    # at, one inspection): the limit is only conjectured (Banerjee 2007,
+    # section 4)
+    alive = c == 1
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        current = IntervalCoxPH.fit(
+            np.where(alive, x[:, 0], x[:, 1]), Z, c=np.where(alive, 1, -1)
+        )
+    with pytest.raises(ValueError, match="current-status") as error:
+        current.cb(5.0, [0.0, 0.0], method="lr")
+    assert "Use method='bootstrap'" in str(error.value)
+
+
+def test_1825_cb_method_contract():
+    from surpyval.tests.conformance.test_options import (
+        method_contract_problems,
+    )
+
+    x, c, Z = _simulated(11, N=40)
+    model = IntervalCoxPH.fit(x, Z, c=c)
+
+    def call(how):
+        kw = {} if how is None else {"method": how}
+        kw.update(n_boot=5, random_state=0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return model.cb(5.0, [0.0, 0.0], **kw)
+
+    assert method_contract_problems(call, {"bootstrap"}, set()) == []

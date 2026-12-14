@@ -1,5 +1,30 @@
 Changelog
 ==
+v0.34 (unreleased)
+------------------
+
+**Added.**
+
+- **method= on four more semi-parametric bounds** (#1825): each takes
+  ``method``, ``n_boot`` and ``random_state``, and offers each kind of
+  bound or refuses it by name with the reason and what to use.
+  ``AalenAdditiveModel.cumulative_coefficients_cb`` and
+  ``CoxAalenModel.cumulative_coefficients_cb`` (Wald, the default, as
+  before) and ``LandmarkCox.beta_cb`` (robust Wald, the default, as
+  before) take ``method='bootstrap'``: the case bootstrap's percentile
+  interval, the units resampled and the model refitted as the model's
+  ``cb`` bootstrap does (a landmark unit with all its landmark rows; a
+  refit that stops early, or cannot estimate a term, is missing there and
+  left out). ``IntervalCoxPHModel.cb``, which refused every call, now
+  bounds the predicted ``sf``, ``ff`` and ``Hf`` by the case bootstrap,
+  its default and only kind (200 resamples, as ``param_cb``'s), as
+  ``CoxPH`` fitted to interval-censored rows does; its bounds are a guide
+  only, as the NPMLE baseline converges at the rate ``n^(1/3)``. Wald is
+  refused there (Huang 1996), and the likelihood ratio on every one of
+  the four (least-squares or estimating-equation estimates; a
+  pseudo-likelihood over the stacked landmark rows; no proved limit for
+  the interval-censored baseline with covariates).
+
 v0.33 (14 December 2026)
 ------------------------
 

@@ -149,10 +149,15 @@ diagnostics.
 What it does not do
 -------------------
 
-- **Bounds on the curves.** ``cb`` refuses: no variance of the
-  interval-censored baseline is offered. Bound the coefficients with
-  ``param_cb``, or use a parametric PH model (``WeibullPH``), whose
-  ``cb`` bounds the curves.
+- **Wald or likelihood-ratio bounds on the curves.** ``cb`` offers the
+  case bootstrap only (the default, ``method="bootstrap"``): the NPMLE
+  baseline converges at the rate :math:`n^{1/3}` and is not normal at a
+  point (Huang 1996), and no limit of the likelihood ratio at a point is
+  proved with covariates. The bootstrap of such cube-root estimators is
+  not known to be consistent (for current-status data it is known not
+  to be: Sen, Banerjee and Woodroofe 2010), so its bounds are a guide.
+  The coefficients have all three bounds, by ``param_cb``; a parametric
+  PH model (``WeibullPH``) has Wald bounds on the curves.
 - **Right truncation.** Refused; a parametric PH model takes
   ``t=[tl, tr]``.
 - **Proportional odds.** The semi-parametric proportional odds model
