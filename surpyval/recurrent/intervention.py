@@ -76,6 +76,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy import optimize, stats
 
+from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.test_planning.rate_ratio import (
     detectable_ratio,
     expected_power,
@@ -1112,19 +1113,31 @@ def _power_law_test(
         p_value = float(stats.norm.sf(signed))
     else:
         p_value = float(stats.chi2.sf(lr, 1))
+    # The side each bound is searched on: a one-sided bound at alpha_ci
+    # above one half is on the far side of the estimate, the other
+    # side's bound at 1 - alpha_ci.
+    sides = {"lower": "lower", "upper": "upper"}
     if alternative == "two-sided":
         critical = float(stats.chi2.isf(alpha_ci, 1))
     else:
-        critical = float(stats.norm.isf(alpha_ci)) ** 2
+        asked = "upper" if alternative == "decrease" else "lower"
+        level, side = signed_side(alpha_ci, asked)
+        critical = critical_value(level, side)
+        sides[asked] = side
     lo = (
         0.0
-        if alternative == "decrease" or rho == 0
-        else _profile_bound(model, top, critical, log_rho, "lower", log_beta)
+        if alternative == "decrease"
+        or (rho == 0 and sides["lower"] == "lower")
+        else _profile_bound(
+            model, top, critical, log_rho, sides["lower"], log_beta
+        )
     )
     hi = (
         float("inf")
         if alternative == "increase"
-        else _profile_bound(model, top, critical, log_rho, "upper", log_beta)
+        else _profile_bound(
+            model, top, critical, log_rho, sides["upper"], log_beta
+        )
     )
     # The check of the shape: beta = 1 (no trend), the ratio free.
     flat = model.loglik(0.0, model.best_ratio(0.0))

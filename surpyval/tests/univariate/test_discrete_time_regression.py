@@ -357,3 +357,72 @@ def test_issue_1602_text_counts_are_refused_naming_x():
     Z = np.linspace(-1.0, 1.0, 6)[:, None]
     with pytest.raises(ValueError, match="'x' must be numbers"):
         sp.DiscreteTimeRegression.fit(x, Z)
+
+
+# -- a one-sided likelihood-ratio bound above one half (#1832) --------------
+
+_ONE_SIDED_X = [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2]
+_ONE_SIDED_C = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0]
+_ONE_SIDED_Z = [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1]
+
+
+@pytest.fixture(scope="module")
+def one_sided_model():
+    return DiscreteTimeRegression.fit(
+        _ONE_SIDED_X, _ONE_SIDED_Z, _ONE_SIDED_C, baseline="constant"
+    )
+
+
+def _lr_bounds(model, what, alpha_ci, bound):
+    if what == "param":
+        return float(
+            model.param_cb(
+                "coef_0", alpha_ci=alpha_ci, bound=bound, method="lr"
+            )
+        )
+    return float(
+        model.cb(3, [1], on=what, alpha_ci=alpha_ci, bound=bound, method="lr")
+    )
+
+
+@pytest.mark.parametrize("what", ["param", "sf", "ff", "Hf", "hf"])
+@pytest.mark.filterwarnings("ignore:alpha_ci is the significance level")
+@pytest.mark.parametrize("alpha_ci", [0.8, 0.95])
+def test_issue_1832_lr_one_sided_above_half_is_the_other_side(
+    one_sided_model, what, alpha_ci
+):
+    # The signed root of the deviance reaches z(1 - alpha_ci), negative
+    # above one half: the lower bound at 0.8 is the upper at 0.2.
+    m = one_sided_model
+    assert_allclose(
+        _lr_bounds(m, what, alpha_ci, "lower"),
+        _lr_bounds(m, what, 1 - alpha_ci, "upper"),
+        rtol=1e-12,
+    )
+    assert_allclose(
+        _lr_bounds(m, what, alpha_ci, "upper"),
+        _lr_bounds(m, what, 1 - alpha_ci, "lower"),
+        rtol=1e-12,
+    )
+
+
+@pytest.mark.parametrize(
+    "what, alpha_ci, expected",
+    [
+        # Pinned before the fix of #1832: unchanged at or below one half.
+        ("param", 0.05, (0.6464722744418014, 3.0482608734372794)),
+        ("param", 0.2, (1.1883200846476405, 2.391492348581418)),
+        ("sf", 0.05, (0.07430798341802682, 0.517401928056739)),
+        ("sf", 0.2, (0.1410804197301816, 0.37658301923224685)),
+        ("hf", 0.05, (0.1971963329681271, 0.5795847202376522)),
+        ("hf", 0.2, (0.27786192431565904, 0.4794182795471165)),
+    ],
+)
+def test_issue_1832_lr_one_sided_at_or_below_half_unchanged(
+    one_sided_model, what, alpha_ci, expected
+):
+    got = [
+        _lr_bounds(one_sided_model, what, alpha_ci, b)
+        for b in ("lower", "upper")
+    ]
+    assert_allclose(got, expected, rtol=1e-9)

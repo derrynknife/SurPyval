@@ -342,3 +342,75 @@ def test_bootstrap_is_the_old_name_of_the_parametric_bootstrap():
     with pytest.warns(FutureWarning, match="param_cb"):
         old_p = model.param_cb(1, method="bootstrap", **kw)
     np.testing.assert_array_equal(old_p, new_p)
+
+
+# -- a one-sided likelihood-ratio bound above one half (#1832) --------------
+
+
+@pytest.fixture(scope="module")
+def one_sided_model():
+    return BinomialRegression.fit(
+        [3, 6, 11], [100, 100, 100], [10.0, 20.0, 30.0]
+    )
+
+
+def _lr_bound(model, what, alpha_ci, bound):
+    if what == "param":
+        return float(
+            model.param_cb(
+                "coef_0", alpha_ci=alpha_ci, bound=bound, method="lr"
+            )
+        )
+    return float(
+        model.cb(
+            30.0,
+            demands=10,
+            on=what,
+            alpha_ci=alpha_ci,
+            bound=bound,
+            method="lr",
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "what", ["param", "reliability", "failure_probability", "linear_predictor"]
+)
+@pytest.mark.filterwarnings("ignore:alpha_ci is the significance level")
+@pytest.mark.parametrize("alpha_ci", [0.8, 0.95])
+def test_issue_1832_lr_one_sided_above_half_is_the_other_side(
+    one_sided_model, what, alpha_ci
+):
+    # The signed root of the deviance reaches z(1 - alpha_ci), negative
+    # above one half: the lower bound at 0.8 is the upper at 0.2.
+    m = one_sided_model
+    assert_allclose(
+        _lr_bound(m, what, alpha_ci, "lower"),
+        _lr_bound(m, what, 1 - alpha_ci, "upper"),
+        rtol=1e-12,
+    )
+    assert_allclose(
+        _lr_bound(m, what, alpha_ci, "upper"),
+        _lr_bound(m, what, 1 - alpha_ci, "lower"),
+        rtol=1e-12,
+    )
+
+
+@pytest.mark.parametrize(
+    "what, alpha_ci, expected",
+    [
+        # Pinned before the fix of #1832: unchanged at or below one half.
+        ("param", 0.05, (0.01910652309713743, 0.12298760552939861)),
+        ("param", 0.2, (0.04285370894584569, 0.09563749609461646)),
+        ("reliability", 0.05, (0.16211287146887066, 0.4949105199007496)),
+        ("reliability", 0.2, (0.2278478086143661, 0.40206899137738517)),
+    ],
+)
+def test_issue_1832_lr_one_sided_at_or_below_half_unchanged(
+    one_sided_model, what, alpha_ci, expected
+):
+    got = [
+        _lr_bound(one_sided_model, what, alpha_ci, b)
+        for b in ("lower", "upper")
+    ]
+    assert_allclose(got, expected, rtol=1e-9)
