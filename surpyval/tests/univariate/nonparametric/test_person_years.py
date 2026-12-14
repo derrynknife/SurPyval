@@ -110,6 +110,101 @@ def test_garwood_bounds_are_the_chi_square_quantiles():
     assert np.isnan(lo) and np.isnan(hi)
 
 
+def test_default_bounds_are_unchanged_by_the_new_arguments():
+    # The defaults (two-sided, time terminated) are Garwood's interval,
+    # returned as a (lower, upper) pair, bit for bit.
+    d, T = np.array([0.0, 1.0, 3.0, 12.0]), np.array([5.0, 40.0, 1e3, 7.5])
+    out = poisson_rate_bounds(d, T)
+    assert isinstance(out, tuple) and len(out) == 2
+    lo, hi = out
+    expect_lo = np.where(d > 0, stats.chi2.ppf(0.025, 2 * d) / 2, 0.0) / T
+    expect_hi = stats.chi2.ppf(0.975, 2 * d + 2) / 2 / T
+    assert_allclose(lo, expect_lo, rtol=0)
+    assert_allclose(hi, expect_hi, rtol=0)
+    explicit = poisson_rate_bounds(
+        d, T, alpha_ci=0.05, bound="two-sided", terminated="time"
+    )
+    assert_allclose(explicit[0], lo, rtol=0)
+    assert_allclose(explicit[1], hi, rtol=0)
+    lo3, hi3 = poisson_rate_bounds(3, 1000.0)
+    assert round(float(lo3), 6) == 0.000619
+    assert round(float(hi3), 6) == 0.008767
+
+
+def test_failure_terminated_bounds_use_2d_degrees_of_freedom():
+    # 5 failures, the test stopped at the 5th after 1000 hours, a 90%
+    # two-sided interval: both ends on 2d = 10 degrees of freedom. The
+    # chi-square table values chi2(0.05, 10) = 3.940 and chi2(0.95, 10) =
+    # 18.307 (Lawless 2003, Appendix table of chi-square quantiles;
+    # MIL-HDBK-338B, section 8.3.2.5.2) give 0.001970 and 0.0091535 per
+    # hour; the time-terminated upper end is on 2d + 2 = 12 degrees of
+    # freedom, chi2(0.95, 12) = 21.026, so 0.010513 per hour.
+    lo, hi = poisson_rate_bounds(5, 1000.0, alpha_ci=0.1, terminated="failure")
+    assert_allclose(lo, 3.940 / 2000, rtol=1e-3)
+    assert_allclose(hi, 18.307 / 2000, rtol=1e-4)
+    assert_allclose(lo, stats.chi2.ppf(0.05, 10) / 2000, rtol=1e-14)
+    assert_allclose(hi, stats.chi2.ppf(0.95, 10) / 2000, rtol=1e-14)
+    lo_t, hi_t = poisson_rate_bounds(5, 1000.0, alpha_ci=0.1)
+    assert_allclose(hi_t, 21.026 / 2000, rtol=1e-4)
+    # the lower end is the same either way; the upper is lower when the
+    # observation stopped at a failure
+    assert_allclose(lo_t, lo, rtol=0)
+    assert hi < hi_t
+
+
+@pytest.mark.parametrize("terminated", ["time", "failure"])
+def test_one_sided_bounds_are_the_two_sided_ends_at_twice_alpha(terminated):
+    d, T = np.array([1.0, 4.0, 9.0]), np.array([10.0, 20.0, 300.0])
+    lo2, hi2 = poisson_rate_bounds(d, T, 0.1, terminated=terminated)
+    lo = poisson_rate_bounds(d, T, 0.05, "lower", terminated=terminated)
+    hi = poisson_rate_bounds(d, T, 0.05, "upper", terminated=terminated)
+    assert isinstance(lo, np.ndarray) and isinstance(hi, np.ndarray)
+    assert lo.shape == d.shape and hi.shape == d.shape
+    assert_allclose(lo, lo2, rtol=0)
+    assert_allclose(hi, hi2, rtol=0)
+
+
+def test_time_terminated_lower_bound_with_no_events_is_zero():
+    assert poisson_rate_bounds(0, 50.0, bound="lower") == 0
+    lo, hi = poisson_rate_bounds([0, 0], [50.0, 0.0])
+    assert lo[0] == 0 and np.isnan(lo[1]) and np.isnan(hi[1])
+    hi1 = poisson_rate_bounds(0, 50.0, bound="upper")
+    assert_allclose(hi1, stats.chi2.ppf(0.95, 2) / 100, rtol=0)
+
+
+def test_bounds_broadcast_and_have_no_value_without_exposure():
+    lo, hi = poisson_rate_bounds(
+        [[2.0], [6.0]], [0.0, 10.0, 100.0], terminated="failure"
+    )
+    assert lo.shape == hi.shape == (2, 3)
+    assert np.isnan(lo[:, 0]).all() and np.isnan(hi[:, 0]).all()
+    assert_allclose(lo[:, 1], 10 * lo[:, 2], rtol=1e-14)
+    assert_allclose(
+        hi[1, 1:], stats.chi2.ppf(0.975, 12) / 2 / np.array([10.0, 100.0])
+    )
+    up = poisson_rate_bounds([1.0, 3.0], 0.0, bound="upper")
+    assert np.isnan(up).all()
+
+
+def test_poisson_rate_bounds_refusals_name_the_argument():
+    with pytest.raises(
+        ValueError,
+        match="'bound' must be one of 'two-sided', 'lower' or 'upper'; "
+        "got 'both'",
+    ):
+        poisson_rate_bounds(3, 10.0, bound="both")
+    with pytest.raises(
+        ValueError,
+        match="'terminated' must be one of 'time' or 'failure'; got 'type2'",
+    ):
+        poisson_rate_bounds(3, 10.0, terminated="type2")
+    with pytest.raises(ValueError, match="'alpha_ci' must be strictly"):
+        poisson_rate_bounds(3, 10.0, alpha_ci=1.5)
+    with pytest.raises(ValueError, match="terminated='time'") as error:
+        poisson_rate_bounds([0, 3], 10.0, terminated="failure")
+    assert "'events' must be above 0" in str(error.value)
+
+
 def test_cells_with_no_time_have_no_rate():
     py = _table(timescales={"age": (AGE0, [0, 2000, 4000, 8000, 9000])})
     empty = py.table["exposure"] == 0
