@@ -97,7 +97,8 @@ The pages are in six groups, in the menu on the left:
   also includes :doc:`applications`, complete examples from several fields.
   Each theory page links to its how-to page and the other way round.
 - **SurPyval**: the API reference (:doc:`surpyval`), with every class,
-  function and argument, :doc:`Speed`, the :doc:`changelog` and the
+  function and argument, :doc:`Speed`, the measured :doc:`Coverage` of
+  the confidence bounds, the :doc:`changelog` and the
   :doc:`Deprecation Policy`.
 - **Community Guidelines**: where to get help, how to report a problem and
   how to contribute.
@@ -422,6 +423,7 @@ Contents:
 
    surpyval
    Speed
+   Coverage
    changelog
    Deprecation Policy
 

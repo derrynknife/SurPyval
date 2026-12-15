@@ -489,6 +489,8 @@ side the estimands are the same.
 Uncertainty: two-stage confidence bounds
 ----------------------------------------
 
+.. seealso:: The coverage of these bounds measured in the calibration studies: :doc:`coverage/degradation` (and :doc:`Coverage` for how to read it).
+
 The pseudo-failure-time approach is a **two-stage** estimator: stage one
 estimates each unit's path, stage two fits a lifetime distribution to the
 extrapolated failure times *as if they had been observed exactly*. The

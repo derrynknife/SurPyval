@@ -1864,6 +1864,14 @@ limitations are listed at the end of this entry.
 
 **Documentation.**
 
+- A new page, :doc:`Coverage`, tabulates the coverage of the confidence
+  bounds measured by the full calibration studies (the last full run of
+  every study, in the release run of this version): for each model, bound method and target, the design (n,
+  censoring, replicates), the nominal level, the observed coverage and
+  its Monte Carlo standard error, with the study it comes from, and
+  separately the test sizes, powers and biases the studies print. The
+  tables are generated from the run's job logs by
+  ``scripts/coverage_tables.py``; the theory pages on bounds link to it.
 - A likelihood-ratio interval is the connected piece of the values the
   test does not reject that holds the estimate, found by the first
   crossing on each side, as R's ``profile`` and ``confint`` report it; a
