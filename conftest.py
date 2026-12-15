@@ -76,10 +76,12 @@ the run dies on "unrecognized arguments".
 """
 
 import doctest
+import faulthandler
 import json
 import os
 import statistics
 import sys
+import threading
 import zlib
 from pathlib import Path
 
@@ -188,6 +190,19 @@ def pytest_addoption(parser):
         ),
     )
     parser.addoption(
+        "--hang-limit",
+        type=float,
+        default=None,
+        metavar="SECONDS",
+        help=(
+            "stop the process when one test (setup, call and teardown) "
+            "runs this long, after writing the test's id and every "
+            "thread's stack to stderr; works when the test holds the GIL "
+            "and under xdist (see _watch_for_a_hang). Replaces "
+            "faulthandler_timeout, which it cannot be given with"
+        ),
+    )
+    parser.addoption(
         "--doctest-force-numeric",
         action="store_true",
         default=False,
@@ -244,6 +259,61 @@ def pytest_configure(config):
     if config.getoption("--doctest-force-numeric"):
         doctest.OutputChecker.check_output = _forced_check_output
     _pin_blas_in_xdist_worker(config)
+    _open_hang_stream(config)
+
+
+# ``--hang-limit``: a test stuck past the limit names itself and stops its
+# process. pytest-timeout's thread method cannot do this alone: its
+# timer thread needs the GIL, so a test stuck in C code that holds it
+# (scipy's expm on a huge matrix, #1836) is never stopped, and under
+# xdist its report goes to the worker's stdout, which execnet sends to
+# /dev/null, so even a test it does stop is not named in the log (the
+# 0.33 release run's part 6 lost two tests that way). faulthandler's
+# watchdog is a C thread that needs no GIL; it writes every thread's
+# stack to a copy of stderr taken here (before a test's output capture
+# redirects fd 2; a worker's stderr is the run's) and exits. A Python
+# timer writes the test's id first when it can get the GIL; xdist then
+# reports the crashed worker's test as failed and replaces the worker.
+_HANG_GRACE = 5.0
+_hang_stream = None
+
+
+def _open_hang_stream(config):
+    global _hang_stream
+    if not config.getoption("--hang-limit"):
+        return
+    if config.getini("faulthandler_timeout"):
+        # (one faulthandler timer per process: pytest's would replace it)
+        raise pytest.UsageError(
+            "--hang-limit replaces faulthandler_timeout: give one of them"
+        )
+    _hang_stream = os.fdopen(os.dup(sys.__stderr__.fileno()), "w")
+
+
+def _name_the_stuck_test(nodeid, limit):
+    _hang_stream.write(
+        f"\n+++ {nodeid} has run for {limit:g} s (--hang-limit); every "
+        f"thread's stack follows and the process stops +++\n"
+    )
+    _hang_stream.flush()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    limit = item.config.getoption("--hang-limit")
+    if not limit or _hang_stream is None:
+        return (yield)
+    name = threading.Timer(limit, _name_the_stuck_test, (item.nodeid, limit))
+    name.daemon = True
+    name.start()
+    faulthandler.dump_traceback_later(
+        limit + _HANG_GRACE, exit=True, file=_hang_stream
+    )
+    try:
+        return (yield)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+        name.cancel()
 
 
 def _read_durations(path):
@@ -375,6 +445,28 @@ def pytest_xdist_make_scheduler(config, log):
             if unit != nodeid:
                 return unit
             return super()._split_scope(nodeid)
+
+        def remove_node(self, node):
+            # xdist 3.9's scope scheduling puts a crashed worker's
+            # unfinished units back at the end of the queue with the test
+            # that crashed it still unfinished, so that test runs again:
+            # one that hangs until --hang-limit (or pytest-timeout) stops
+            # its worker ran again at the end of the 0.33 release run's
+            # part 6, and the run stalled there until its job was
+            # cancelled. xdist reports the test as failed; mark it done so
+            # only the tests queued behind it run again.
+            workload = self.assigned_work.get(node, {})
+            pending = (
+                i
+                for unit in workload.values()
+                for i, d in unit.items()
+                if not d
+            )
+            crashitem = next(pending, None)
+            if crashitem is not None:
+                workload[self._split_scope(crashitem)][crashitem] = True
+            super().remove_node(node)
+            return crashitem
 
     return SharedUnits(config, log)
 

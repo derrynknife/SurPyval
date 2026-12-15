@@ -129,7 +129,8 @@ jobs:
           MKL_NUM_THREADS: '1'
         run: >-
           python -m pytest surpyval/tests/conformance -m "not slow"
-          -n auto --dist loadgroup --timeout=2400 --timeout-method=thread
+          -n auto --dist loadgroup --hang-limit=2400
+          --timeout=2460 --timeout-method=thread
 
   # The test suite runs on the pull request into `main` -- the release --
   # and on nothing else (see the top of this file).
@@ -220,12 +221,15 @@ jobs:
         # the 0.33 release run), so the limit stops no sound test;
         # ``--durations=20`` lists the slowest in the log, to check it by.
         #
-        # pytest-timeout's thread needs the GIL, so a test stuck in C code
-        # that holds it (scipy's ``expm`` on a huge matrix, on the 0.33
-        # release run) is not stopped. ``faulthandler_timeout`` dumps every
-        # thread's stack from C, without the GIL, a minute after the
-        # per-test limit: such a test is named in the log even when the
-        # job is then cancelled.
+        # ``--hang-limit`` (the root conftest) is that limit: it writes the
+        # test's id and every thread's stack to the log and stops the
+        # worker, from a C thread that needs no GIL, so a test stuck in C
+        # code (scipy's ``expm`` on a huge matrix, on the 0.33 release
+        # run) is stopped too; xdist reports the test as failed and
+        # replaces the worker. pytest-timeout, a minute later, is a
+        # backstop: its report goes to a worker's stdout, which xdist
+        # discards, so a test it stopped was not named (part 6 of the
+        # 0.33 release run).
         #
         # ``--dist loadgroup`` runs the option sweeps' tests of one (case,
         # bound) pair in one worker (the root conftest's
@@ -251,8 +255,8 @@ jobs:
           --shard=${{ matrix.shard }}/8 $ONLY_312
           --shard-durations=.github/test_durations.json
           --store-durations=test-durations-${{ matrix.python-version }}-${{ matrix.shard }}.json
-          --timeout=2400 --timeout-method=thread --durations=20
-          -o faulthandler_timeout=2460
+          --hang-limit=2400 --timeout=2460 --timeout-method=thread
+          --durations=20
 
       - name: Upload the test times
         if: always()
