@@ -3,7 +3,7 @@
 Tests: size and power
 =====================
 
-Observed coverage (or rate) of each checked cell, from the release run named on :doc:`../Coverage`, which says how to read these tables.
+Observed coverage (or rate) of each checked cell, from the full run of the studies named on :doc:`../Coverage`, which says how to read these tables.
 
 .. list-table:: ParametricCompetingRisks (cause a Weibull, cause b LogNormal): test size
    :header-rows: 1

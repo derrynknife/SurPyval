@@ -3,7 +3,7 @@
 Bayesian
 ========
 
-Observed coverage (or rate) of each checked cell, from the release run named on :doc:`../Coverage`, which says how to read these tables.
+Observed coverage (or rate) of each checked cell, from the full run of the studies named on :doc:`../Coverage`, which says how to read these tables.
 
 .. list-table:: pooled_rate, method='Bayes' (weak prior); 6 sources with gamma-distributed true rates (shape 1, mean 0.005)
    :header-rows: 1

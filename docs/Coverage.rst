@@ -10,9 +10,12 @@ often it holds the truth. That share is the interval's *observed
 coverage* at that design.
 
 SurPyval's calibration studies (``surpyval/tests/calibration``) do this
-for the package's bounds, and every study runs in the release run of each
-version. This page tabulates what the latest full run printed: one row
-per checked cell, with the design it was measured at. The numbers are
+for the package's bounds. The full studies run weekly on the development
+branch (and by hand, where noted below); the release run executes only a
+quick smoke version of each, which checks that the study runs and is not
+a coverage result. This page tabulates what a full run of every study
+printed (named just below): one row per checked cell, with the design it
+was measured at. The numbers are
 reported as they are. A coverage below the nominal level at n = 30 says
 how the method behaves at n = 30 for that model; it is not a claim about
 other sample sizes or models.
@@ -119,7 +122,7 @@ What is not here yet
   likelihood-ratio bounds in ``test_coverage_new_families``) and
   ``joint-marker-causes`` (``test_coverage_joint_marker_causes``) reached
   their time limits, so they printed no result.
-- **Studies run by hand**, outside the release run
+- **Studies run by hand**, in no hosted run
   (``.github/calibration_plan.py``'s ``BY_HAND``):
   ``test_coverage_multistate_panel_cycles`` and the equal precision
   (Nair) lower band of ``test_coverage_nonparametric`` (its recorded
@@ -168,12 +171,14 @@ library only) from three files in ``docs/_data``:
 
     python scripts/coverage_tables.py parse LOGDIR --repo . \
         --run RUN --commit SHA --date YYYY-MM-DD --version X.Y \
+        --source "which run, in words" \
         --out docs/_data/calibration_results.csv
     python scripts/coverage_tables.py render \
         --results docs/_data/calibration_results.csv \
         --design docs/_data/coverage_design.csv \
         --recorded docs/_data/coverage_recorded.csv --out docs/coverage
 
-After a later release run, ``parse`` its logs and ``render`` again; a new
+After a later full run of the studies (a weekly run, not the release
+run's smoke version), ``parse`` its logs and ``render`` again; a new
 study, or a changed label, shows in the list above until it has a design
 row.

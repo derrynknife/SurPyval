@@ -3,7 +3,7 @@
 Parametric distributions
 ========================
 
-Observed coverage (or rate) of each checked cell, from the release run named on :doc:`../Coverage`, which says how to read these tables.
+Observed coverage (or rate) of each checked cell, from the full run of the studies named on :doc:`../Coverage`, which says how to read these tables.
 
 .. list-table:: Weibull(10, 2) with lfp=True, truth lfp_p = 1 (edge of its space)
    :header-rows: 1

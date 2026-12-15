@@ -3,7 +3,7 @@
 Regression
 ==========
 
-Observed coverage (or rate) of each checked cell, from the release run named on :doc:`../Coverage`, which says how to read these tables.
+Observed coverage (or rate) of each checked cell, from the full run of the studies named on :doc:`../Coverage`, which says how to read these tables.
 
 .. list-table:: WeibullAFT (Arrhenius in temperature, power law in voltage)
    :header-rows: 1
@@ -146,7 +146,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0069
      - ``test_coverage_distributional::test_wald_coverage_weibull_scale_and_shape``
    * - Wald
-     - param_cb: alpha_z1
+     - param_cb: alpha_coef_0 (z1)
      - two-sided
      - 200
      - right, uniform(0, 25) censoring, ~30%
@@ -156,7 +156,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0069
      - ``test_coverage_distributional::test_wald_coverage_weibull_scale_and_shape``
    * - Wald
-     - param_cb: alpha_z2
+     - param_cb: alpha_coef_1 (z2)
      - two-sided
      - 200
      - right, uniform(0, 25) censoring, ~30%
@@ -166,7 +166,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0069
      - ``test_coverage_distributional::test_wald_coverage_weibull_scale_and_shape``
    * - Wald
-     - param_cb: beta_z1
+     - param_cb: beta_coef_0 (z1)
      - two-sided
      - 200
      - right, uniform(0, 25) censoring, ~30%
@@ -186,7 +186,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0069
      - ``test_coverage_distributional::test_wald_coverage_weibull_scale_and_shape``
    * - likelihood ratio (profile)
-     - param_cb: beta_z1 (shape coefficient)
+     - param_cb: beta_coef_0 (z1, shape)
      - two-sided
      - 200
      - right, uniform(0, 25) censoring, ~30%
@@ -196,7 +196,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0109
      - ``test_coverage_distributional::test_likelihood_ratio_coverage_of_the_coefficients``
    * - likelihood ratio (profile)
-     - param_cb: alpha_z1 (scale coefficient)
+     - param_cb: alpha_coef_0 (z1, scale)
      - two-sided
      - 200
      - right, uniform(0, 25) censoring, ~30%
@@ -206,7 +206,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0109
      - ``test_coverage_distributional::test_likelihood_ratio_coverage_of_the_coefficients``
    * - percentile bootstrap (case resampling, B = 200)
-     - param_cb(beta_z1)
+     - param_cb(beta_coef_0), z1 on the shape
      - two-sided
      - 200
      - right, uniform(0, 25) censoring, ~30%
@@ -256,7 +256,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0069
      - ``test_coverage_distributional::test_wald_coverage_lognormal_location_and_spread``
    * - Wald
-     - param_cb: mu_z1
+     - param_cb: mu_coef_0 (z1)
      - two-sided
      - 200
      - right, uniform(0, 25) censoring
@@ -266,7 +266,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0069
      - ``test_coverage_distributional::test_wald_coverage_lognormal_location_and_spread``
    * - Wald
-     - param_cb: sigma_z1
+     - param_cb: sigma_coef_0 (z1)
      - two-sided
      - 200
      - right, uniform(0, 25) censoring

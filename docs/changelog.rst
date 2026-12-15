@@ -1865,8 +1865,8 @@ limitations are listed at the end of this entry.
 **Documentation.**
 
 - A new page, :doc:`Coverage`, tabulates the coverage of the confidence
-  bounds measured by the calibration studies in the release run of this
-  version: for each model, bound method and target, the design (n,
+  bounds measured by the full calibration studies (the last full run of
+  every study, in the release run of this version): for each model, bound method and target, the design (n,
   censoring, replicates), the nominal level, the observed coverage and
   its Monte Carlo standard error, with the study it comes from, and
   separately the test sizes, powers and biases the studies print. The

@@ -3,7 +3,7 @@
 Multivariate (copulas)
 ======================
 
-Observed coverage (or rate) of each checked cell, from the release run named on :doc:`../Coverage`, which says how to read these tables.
+Observed coverage (or rate) of each checked cell, from the full run of the studies named on :doc:`../Coverage`, which says how to read these tables.
 
 .. list-table:: Gaussian copula of three series, unstructured with Weibull(10, 2), Weibull(20, 3), Weibull(30, 1.5) margins, how='IFM'
    :header-rows: 1

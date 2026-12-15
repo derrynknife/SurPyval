@@ -3,7 +3,7 @@
 Joint models
 ============
 
-Observed coverage (or rate) of each checked cell, from the release run named on :doc:`../Coverage`, which says how to read these tables.
+Observed coverage (or rate) of each checked cell, from the full run of the studies named on :doc:`../Coverage`, which says how to read these tables.
 
 .. list-table:: WeibullJointPH with two failure modes (bearing, seal); vibration marker a straight line per pump: standardised bias
    :header-rows: 1

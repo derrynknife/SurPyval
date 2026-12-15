@@ -3,7 +3,7 @@
 Multi-state models
 ==================
 
-Observed coverage (or rate) of each checked cell, from the release run named on :doc:`../Coverage`, which says how to read these tables.
+Observed coverage (or rate) of each checked cell, from the full run of the studies named on :doc:`../Coverage`, which says how to read these tables.
 
 .. list-table:: MultiStateProportionalHazards, clock='reset'; semi-Markov illness-death with recovery, Weibull hazards, covariate effect 0.5: standardised bias
    :header-rows: 1
@@ -202,7 +202,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - Observed
      - Study
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->ill scale
+     - parameter (own scale): healthy -> ill: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -210,7 +210,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0052
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->ill shape
+     - parameter (own scale): healthy -> ill: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -218,7 +218,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1394
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->ill male coef
+     - parameter (own scale): healthy -> ill: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -226,7 +226,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0447
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->ill w coef
+     - parameter (own scale): healthy -> ill: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -234,7 +234,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0077
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->dead scale
+     - parameter (own scale): healthy -> dead: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -242,7 +242,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.2994
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->dead shape
+     - parameter (own scale): healthy -> dead: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -250,7 +250,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1605
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->dead male coef
+     - parameter (own scale): healthy -> dead: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -258,7 +258,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1217
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->dead w coef
+     - parameter (own scale): healthy -> dead: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -266,7 +266,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0609
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): ill->dead scale
+     - parameter (own scale): ill -> dead: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -274,7 +274,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0952
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): ill->dead shape
+     - parameter (own scale): ill -> dead: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -282,7 +282,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1435
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): ill->dead male coef
+     - parameter (own scale): ill -> dead: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -290,7 +290,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0187
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): ill->dead w coef
+     - parameter (own scale): ill -> dead: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -298,7 +298,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0824
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->ill scale
+     - parameter: healthy -> ill: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -306,7 +306,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0374
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->ill shape
+     - parameter: healthy -> ill: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -314,7 +314,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1145
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->ill male coef
+     - parameter: healthy -> ill: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -322,7 +322,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0447
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->ill w coef
+     - parameter: healthy -> ill: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -330,7 +330,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0077
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->dead scale
+     - parameter: healthy -> dead: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -338,7 +338,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1656
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->dead shape
+     - parameter: healthy -> dead: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -346,7 +346,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0901
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->dead male coef
+     - parameter: healthy -> dead: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -354,7 +354,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1217
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->dead w coef
+     - parameter: healthy -> dead: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -362,7 +362,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0609
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: ill->dead scale
+     - parameter: ill -> dead: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -370,7 +370,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0318
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: ill->dead shape
+     - parameter: ill -> dead: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -378,7 +378,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0806
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: ill->dead male coef
+     - parameter: ill -> dead: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -386,7 +386,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0187
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: ill->dead w coef
+     - parameter: ill -> dead: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -394,7 +394,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0824
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->ill scale
+     - parameter (own scale): healthy -> ill: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -402,7 +402,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1187
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->ill shape
+     - parameter (own scale): healthy -> ill: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -410,7 +410,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1075
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->ill male coef
+     - parameter (own scale): healthy -> ill: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -418,7 +418,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0151
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->ill w coef
+     - parameter (own scale): healthy -> ill: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -426,7 +426,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0083
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->dead scale
+     - parameter (own scale): healthy -> dead: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -434,7 +434,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1422
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->dead shape
+     - parameter (own scale): healthy -> dead: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -442,7 +442,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.2248
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->dead male coef
+     - parameter (own scale): healthy -> dead: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -450,7 +450,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0038
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): healthy->dead w coef
+     - parameter (own scale): healthy -> dead: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -458,7 +458,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0295
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): ill->dead scale
+     - parameter (own scale): ill -> dead: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -466,7 +466,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0461
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): ill->dead shape
+     - parameter (own scale): ill -> dead: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -474,7 +474,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.2184
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): ill->dead male coef
+     - parameter (own scale): ill -> dead: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -482,7 +482,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0395
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread
-     - parameter (own scale): ill->dead w coef
+     - parameter (own scale): ill -> dead: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -490,7 +490,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0637
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->ill scale
+     - parameter: healthy -> ill: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -498,7 +498,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0756
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->ill shape
+     - parameter: healthy -> ill: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -506,7 +506,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0791
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->ill male coef
+     - parameter: healthy -> ill: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -514,7 +514,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0151
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->ill w coef
+     - parameter: healthy -> ill: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -522,7 +522,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0083
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->dead scale
+     - parameter: healthy -> dead: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -530,7 +530,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0582
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->dead shape
+     - parameter: healthy -> dead: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -538,7 +538,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1504
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->dead male coef
+     - parameter: healthy -> dead: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -546,7 +546,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0038
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: healthy->dead w coef
+     - parameter: healthy -> dead: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -554,7 +554,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0295
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: ill->dead scale
+     - parameter: ill -> dead: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -562,7 +562,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0026
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: ill->dead shape
+     - parameter: ill -> dead: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -570,7 +570,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1433
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: ill->dead male coef
+     - parameter: ill -> dead: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -578,7 +578,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0395
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - mean estimate minus truth, over the spread, on the scale of the Wald bounds
-     - parameter: ill->dead w coef
+     - parameter: ill -> dead: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -604,7 +604,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - Observed
      - Study
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->ill scale
+     - parameter: healthy -> ill: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -612,7 +612,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9832
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->ill shape
+     - parameter: healthy -> ill: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -620,7 +620,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0688
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->ill male coef
+     - parameter: healthy -> ill: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -628,7 +628,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9826
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->ill w coef
+     - parameter: healthy -> ill: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -636,7 +636,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9774
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->dead scale
+     - parameter: healthy -> dead: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -644,7 +644,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.1058
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->dead shape
+     - parameter: healthy -> dead: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -652,7 +652,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0257
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->dead male coef
+     - parameter: healthy -> dead: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -660,7 +660,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9553
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->dead w coef
+     - parameter: healthy -> dead: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -668,7 +668,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9135
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: ill->dead scale
+     - parameter: ill -> dead: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -676,7 +676,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9388
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: ill->dead shape
+     - parameter: ill -> dead: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -684,7 +684,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9458
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: ill->dead male coef
+     - parameter: ill -> dead: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -692,7 +692,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9450
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: ill->dead w coef
+     - parameter: ill -> dead: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -700,7 +700,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0366
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->ill scale
+     - parameter: healthy -> ill: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -708,7 +708,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9961
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->ill shape
+     - parameter: healthy -> ill: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -716,7 +716,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9680
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->ill male coef
+     - parameter: healthy -> ill: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -724,7 +724,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0728
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->ill w coef
+     - parameter: healthy -> ill: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -732,7 +732,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9686
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->dead scale
+     - parameter: healthy -> dead: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -740,7 +740,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9787
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->dead shape
+     - parameter: healthy -> dead: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -748,7 +748,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0041
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->dead male coef
+     - parameter: healthy -> dead: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -756,7 +756,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0012
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: healthy->dead w coef
+     - parameter: healthy -> dead: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -764,7 +764,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0142
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: ill->dead scale
+     - parameter: ill -> dead: alpha (scale)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -772,7 +772,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9407
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: ill->dead shape
+     - parameter: ill -> dead: beta (shape)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -780,7 +780,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9675
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: ill->dead male coef
+     - parameter: ill -> dead: z0 (male)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -788,7 +788,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9566
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - reported standard error against spread, on the scale of the Wald bounds
-     - parameter: ill->dead w coef
+     - parameter: ill -> dead: z1 (w)
      -  
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -814,7 +814,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - MC SE
      - Study
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill scale
+     - parameter: healthy -> ill: alpha (scale)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -824,7 +824,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill shape
+     - parameter: healthy -> ill: beta (shape)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -834,7 +834,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill male coef
+     - parameter: healthy -> ill: z0 (male)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -844,7 +844,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill w coef
+     - parameter: healthy -> ill: z1 (w)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -854,7 +854,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead scale
+     - parameter: healthy -> dead: alpha (scale)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -864,7 +864,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead shape
+     - parameter: healthy -> dead: beta (shape)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -874,7 +874,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead male coef
+     - parameter: healthy -> dead: z0 (male)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -884,7 +884,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead w coef
+     - parameter: healthy -> dead: z1 (w)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -894,7 +894,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead scale
+     - parameter: ill -> dead: alpha (scale)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -904,7 +904,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead shape
+     - parameter: ill -> dead: beta (shape)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -914,7 +914,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead male coef
+     - parameter: ill -> dead: z0 (male)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -924,7 +924,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead w coef
+     - parameter: ill -> dead: z1 (w)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -934,7 +934,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill scale
+     - parameter: healthy -> ill: alpha (scale)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -944,7 +944,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill shape
+     - parameter: healthy -> ill: beta (shape)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -954,7 +954,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill male coef
+     - parameter: healthy -> ill: z0 (male)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -964,7 +964,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill w coef
+     - parameter: healthy -> ill: z1 (w)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -974,7 +974,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead scale
+     - parameter: healthy -> dead: alpha (scale)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -984,7 +984,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead shape
+     - parameter: healthy -> dead: beta (shape)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -994,7 +994,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead male coef
+     - parameter: healthy -> dead: z0 (male)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1004,7 +1004,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead w coef
+     - parameter: healthy -> dead: z1 (w)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1014,7 +1014,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead scale
+     - parameter: ill -> dead: alpha (scale)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1024,7 +1024,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead shape
+     - parameter: ill -> dead: beta (shape)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1034,7 +1034,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead male coef
+     - parameter: ill -> dead: z0 (male)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1044,7 +1044,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead w coef
+     - parameter: ill -> dead: z1 (w)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1054,7 +1054,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[reset]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill scale
+     - parameter: healthy -> ill: alpha (scale)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1064,7 +1064,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill shape
+     - parameter: healthy -> ill: beta (shape)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1074,7 +1074,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill male coef
+     - parameter: healthy -> ill: z0 (male)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1084,7 +1084,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill w coef
+     - parameter: healthy -> ill: z1 (w)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1094,7 +1094,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead scale
+     - parameter: healthy -> dead: alpha (scale)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1104,7 +1104,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead shape
+     - parameter: healthy -> dead: beta (shape)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1114,7 +1114,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead male coef
+     - parameter: healthy -> dead: z0 (male)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1124,7 +1124,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead w coef
+     - parameter: healthy -> dead: z1 (w)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1134,7 +1134,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead scale
+     - parameter: ill -> dead: alpha (scale)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1144,7 +1144,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead shape
+     - parameter: ill -> dead: beta (shape)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1154,7 +1154,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead male coef
+     - parameter: ill -> dead: z0 (male)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1164,7 +1164,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead w coef
+     - parameter: ill -> dead: z1 (w)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1174,7 +1174,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill scale
+     - parameter: healthy -> ill: alpha (scale)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1184,7 +1184,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill shape
+     - parameter: healthy -> ill: beta (shape)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1194,7 +1194,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill male coef
+     - parameter: healthy -> ill: z0 (male)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1204,7 +1204,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->ill w coef
+     - parameter: healthy -> ill: z1 (w)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1214,7 +1214,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead scale
+     - parameter: healthy -> dead: alpha (scale)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1224,7 +1224,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead shape
+     - parameter: healthy -> dead: beta (shape)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1234,7 +1234,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead male coef
+     - parameter: healthy -> dead: z0 (male)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1244,7 +1244,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: healthy->dead w coef
+     - parameter: healthy -> dead: z1 (w)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1254,7 +1254,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead scale
+     - parameter: ill -> dead: alpha (scale)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1264,7 +1264,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead shape
+     - parameter: ill -> dead: beta (shape)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1274,7 +1274,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead male coef
+     - parameter: ill -> dead: z0 (male)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1284,7 +1284,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_regression::test_recovery_and_coverage[forward]``
    * - Wald, joint-fit covariance (log scale for scales and shapes, plain for coefficients)
-     - parameter: ill->dead w coef
+     - parameter: ill -> dead: z1 (w)
      - two-sided
      - 300 units
      - panel (seen at 0 and every 1 time unit to a uniform 5-10 end); deaths timed exactly
@@ -1310,7 +1310,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - Observed
      - Study
    * - standardised bias (mean - truth) / sd
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1318,7 +1318,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0487
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - standardised bias (mean - truth) / sd
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1326,7 +1326,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0246
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - standardised bias (mean - truth) / sd
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1334,7 +1334,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.2242
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - standardised bias (mean - truth) / sd
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1342,7 +1342,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1152
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - standardised bias (mean - truth) / sd
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1350,7 +1350,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0152
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - standardised bias (mean - truth) / sd
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1373,7 +1373,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - Observed
      - Study
    * - reported standard error / spread
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1381,7 +1381,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9780
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - reported standard error / spread
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1389,7 +1389,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0651
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - reported standard error / spread
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1397,7 +1397,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0749
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - reported standard error / spread
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1405,7 +1405,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9884
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - reported standard error / spread
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1413,7 +1413,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9463
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - reported standard error / spread
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1438,7 +1438,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - MC SE
      - Study
    * - Wald on the log scale, 90%
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1448,7 +1448,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 90%
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1458,7 +1458,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 90%
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1468,7 +1468,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 90%
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1478,7 +1478,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 90%
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1488,7 +1488,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 90%
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1498,7 +1498,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 95%
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1508,7 +1508,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 95%
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1518,7 +1518,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 95%
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1528,7 +1528,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 95%
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1538,7 +1538,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 95%
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1548,7 +1548,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 95%
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1573,7 +1573,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - Observed
      - Study
    * - standardised bias (mean - truth) / sd
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1581,7 +1581,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0009
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - standardised bias (mean - truth) / sd
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1589,7 +1589,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0978
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - standardised bias (mean - truth) / sd
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1597,7 +1597,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1869
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - standardised bias (mean - truth) / sd
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1605,7 +1605,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0989
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - standardised bias (mean - truth) / sd
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1613,7 +1613,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0991
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - standardised bias (mean - truth) / sd
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1636,7 +1636,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - Observed
      - Study
    * - reported standard error / spread
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1644,7 +1644,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.8843
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - reported standard error / spread
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1652,7 +1652,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9670
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - reported standard error / spread
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1660,7 +1660,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.2168
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - reported standard error / spread
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1668,7 +1668,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.1013
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - reported standard error / spread
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1676,7 +1676,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9419
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - reported standard error / spread
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      -  
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1701,7 +1701,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - MC SE
      - Study
    * - Wald on the log scale, 90%
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1711,7 +1711,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 90%
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1721,7 +1721,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 90%
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1731,7 +1731,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 90%
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1741,7 +1741,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 90%
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1751,7 +1751,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 90%
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1761,7 +1761,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 95%
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1771,7 +1771,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 95%
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1781,7 +1781,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 95%
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1791,7 +1791,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 95%
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1801,7 +1801,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 95%
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1811,7 +1811,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_interval::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 95%
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      - two-sided
      - 300
      - interval-censored onset of illness (visits every 1 time unit until a uniform (5, 10) end; about 190 of 300 units); deaths timed exactly
@@ -1836,7 +1836,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - Observed
      - Study
    * - standardised bias (mean - truth) / sd
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1844,7 +1844,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0618
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - standardised bias (mean - truth) / sd
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1852,7 +1852,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0813
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - standardised bias (mean - truth) / sd
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1860,7 +1860,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1432
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - standardised bias (mean - truth) / sd
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1868,7 +1868,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1960
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - standardised bias (mean - truth) / sd
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1876,7 +1876,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0002
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - standardised bias (mean - truth) / sd
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1899,7 +1899,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - Observed
      - Study
    * - reported standard error / spread
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1907,7 +1907,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0283
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - reported standard error / spread
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1915,7 +1915,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9597
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - reported standard error / spread
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1923,7 +1923,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.1927
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - reported standard error / spread
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1931,7 +1931,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9151
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - reported standard error / spread
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1939,7 +1939,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0387
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - reported standard error / spread
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1964,7 +1964,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - MC SE
      - Study
    * - Wald on the log scale, 90%
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1974,7 +1974,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 90%
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1984,7 +1984,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 90%
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -1994,7 +1994,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 90%
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2004,7 +2004,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 90%
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2014,7 +2014,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 90%
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2024,7 +2024,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 95%
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2034,7 +2034,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 95%
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2044,7 +2044,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 95%
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2054,7 +2054,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 95%
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2064,7 +2064,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 95%
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2074,7 +2074,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[forward]``
    * - Wald on the log scale, 95%
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2099,7 +2099,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - Observed
      - Study
    * - standardised bias (mean - truth) / sd
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2107,7 +2107,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0399
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - standardised bias (mean - truth) / sd
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2115,7 +2115,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0255
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - standardised bias (mean - truth) / sd
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2123,7 +2123,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1709
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - standardised bias (mean - truth) / sd
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2131,7 +2131,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1240
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - standardised bias (mean - truth) / sd
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2139,7 +2139,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1218
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - standardised bias (mean - truth) / sd
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2162,7 +2162,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - Observed
      - Study
    * - reported standard error / spread
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2170,7 +2170,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0487
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - reported standard error / spread
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2178,7 +2178,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9599
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - reported standard error / spread
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2186,7 +2186,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0787
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - reported standard error / spread
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2194,7 +2194,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0113
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - reported standard error / spread
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2202,7 +2202,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9345
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - reported standard error / spread
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      -  
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2227,7 +2227,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - MC SE
      - Study
    * - Wald on the log scale, 90%
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2237,7 +2237,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 90%
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2247,7 +2247,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 90%
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2257,7 +2257,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 90%
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2267,7 +2267,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 90%
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2277,7 +2277,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 90%
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2287,7 +2287,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0212
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 95%
-     - healthy to ill scale
+     - healthy -> ill: alpha (scale)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2297,7 +2297,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 95%
-     - healthy to ill shape
+     - healthy -> ill: beta (shape)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2307,7 +2307,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 95%
-     - healthy to dead scale
+     - healthy -> dead: alpha (scale)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2317,7 +2317,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 95%
-     - healthy to dead shape
+     - healthy -> dead: beta (shape)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2327,7 +2327,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 95%
-     - ill to dead scale
+     - ill -> dead: alpha (scale)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2337,7 +2337,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0154
      - ``test_coverage_multistate_panel_parametric::test_recovery_and_coverage[reset]``
    * - Wald on the log scale, 95%
-     - ill to dead shape
+     - ill -> dead: beta (shape)
      - two-sided
      - 300
      - states seen only at visits (every 1 time unit until a uniform (5, 10) end); deaths timed exactly from a state not seen
@@ -2362,7 +2362,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - Observed
      - Study
    * - mean log estimate minus log truth, over the spread
-     - parameter (log): healthy->ill scale
+     - parameter (log): healthy -> ill: alpha (scale)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2370,7 +2370,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0072
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - mean log estimate minus log truth, over the spread
-     - parameter (log): healthy->ill shape
+     - parameter (log): healthy -> ill: beta (shape)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2378,7 +2378,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0853
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - mean log estimate minus log truth, over the spread
-     - parameter (log): healthy->dead scale
+     - parameter (log): healthy -> dead: alpha (scale)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2386,7 +2386,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - -0.0224
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - mean log estimate minus log truth, over the spread
-     - parameter (log): healthy->dead shape
+     - parameter (log): healthy -> dead: beta (shape)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2394,7 +2394,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.1579
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - mean log estimate minus log truth, over the spread
-     - parameter (log): ill->healthy scale
+     - parameter (log): ill -> healthy: alpha (scale)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2402,7 +2402,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0955
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - mean log estimate minus log truth, over the spread
-     - parameter (log): ill->healthy shape
+     - parameter (log): ill -> healthy: beta (shape)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2410,7 +2410,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0410
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - mean log estimate minus log truth, over the spread
-     - parameter (log): ill->dead scale
+     - parameter (log): ill -> dead: alpha (scale)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2418,7 +2418,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.2228
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - mean log estimate minus log truth, over the spread
-     - parameter (log): ill->dead shape
+     - parameter (log): ill -> dead: beta (shape)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2441,7 +2441,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - Observed
      - Study
    * - reported standard error (delta method, se / estimate) against spread, log scale
-     - parameter (log): healthy->ill scale
+     - parameter (log): healthy -> ill: alpha (scale)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2449,7 +2449,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9823
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - reported standard error (delta method, se / estimate) against spread, log scale
-     - parameter (log): healthy->ill shape
+     - parameter (log): healthy -> ill: beta (shape)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2457,7 +2457,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0061
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - reported standard error (delta method, se / estimate) against spread, log scale
-     - parameter (log): healthy->dead scale
+     - parameter (log): healthy -> dead: alpha (scale)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2465,7 +2465,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.0311
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - reported standard error (delta method, se / estimate) against spread, log scale
-     - parameter (log): healthy->dead shape
+     - parameter (log): healthy -> dead: beta (shape)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2473,7 +2473,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9712
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - reported standard error (delta method, se / estimate) against spread, log scale
-     - parameter (log): ill->healthy scale
+     - parameter (log): ill -> healthy: alpha (scale)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2481,7 +2481,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.9593
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - reported standard error (delta method, se / estimate) against spread, log scale
-     - parameter (log): ill->healthy shape
+     - parameter (log): ill -> healthy: beta (shape)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2489,7 +2489,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.1117
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - reported standard error (delta method, se / estimate) against spread, log scale
-     - parameter (log): ill->dead scale
+     - parameter (log): ill -> dead: alpha (scale)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2497,7 +2497,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 1.2323
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - reported standard error (delta method, se / estimate) against spread, log scale
-     - parameter (log): ill->dead shape
+     - parameter (log): ill -> dead: beta (shape)
      -  
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2522,7 +2522,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - MC SE
      - Study
    * - Wald on the log of each parameter
-     - parameter: healthy->ill scale
+     - parameter: healthy -> ill: alpha (scale)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2532,7 +2532,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0387
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: healthy->ill shape
+     - parameter: healthy -> ill: beta (shape)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2542,7 +2542,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0387
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: healthy->dead scale
+     - parameter: healthy -> dead: alpha (scale)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2552,7 +2552,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0387
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: healthy->dead shape
+     - parameter: healthy -> dead: beta (shape)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2562,7 +2562,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0387
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: ill->healthy scale
+     - parameter: ill -> healthy: alpha (scale)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2572,7 +2572,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0387
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: ill->healthy shape
+     - parameter: ill -> healthy: beta (shape)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2582,7 +2582,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0387
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: ill->dead scale
+     - parameter: ill -> dead: alpha (scale)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2592,7 +2592,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0387
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: ill->dead shape
+     - parameter: ill -> dead: beta (shape)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2602,7 +2602,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0387
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: healthy->ill scale
+     - parameter: healthy -> ill: alpha (scale)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2612,7 +2612,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0281
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: healthy->ill shape
+     - parameter: healthy -> ill: beta (shape)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2622,7 +2622,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0281
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: healthy->dead scale
+     - parameter: healthy -> dead: alpha (scale)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2632,7 +2632,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0281
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: healthy->dead shape
+     - parameter: healthy -> dead: beta (shape)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2642,7 +2642,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0281
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: ill->healthy scale
+     - parameter: ill -> healthy: alpha (scale)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2652,7 +2652,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0281
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: ill->healthy shape
+     - parameter: ill -> healthy: beta (shape)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2662,7 +2662,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0281
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: ill->dead scale
+     - parameter: ill -> dead: alpha (scale)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2672,7 +2672,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0281
      - ``test_coverage_multistate_panel_cycles_identified::test_recovery_and_coverage``
    * - Wald on the log of each parameter
-     - parameter: ill->dead shape
+     - parameter: ill -> dead: beta (shape)
      - two-sided
      - 600 units
      - panel (seen at 0 and every 1 time unit to 5); deaths timed exactly
@@ -2820,7 +2820,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - MC SE
      - Study
    * - Wald (param_cb, log scale)
-     - intensity: healthy -> ill (0.3)
+     - intensity: healthy -> ill: intensity (true 0.3)
      - two-sided
      - 200
      - panel visits every uniform (0.5, 1.5) until follow-up uniform (4, 8); death exact; with probability 0.3 the last visit only says 'alive'
@@ -2830,7 +2830,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0109
      - ``test_coverage_multistate_panel::test_coverage_of_the_panel_model_bounds``
    * - Wald (param_cb, log scale)
-     - intensity: healthy -> dead (0.05)
+     - intensity: healthy -> dead: intensity (true 0.05)
      - two-sided
      - 200
      - panel visits every uniform (0.5, 1.5) until follow-up uniform (4, 8); death exact; with probability 0.3 the last visit only says 'alive'
@@ -2840,7 +2840,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0109
      - ``test_coverage_multistate_panel::test_coverage_of_the_panel_model_bounds``
    * - Wald (param_cb, log scale)
-     - intensity: ill -> healthy (0.2)
+     - intensity: ill -> healthy: intensity (true 0.2)
      - two-sided
      - 200
      - panel visits every uniform (0.5, 1.5) until follow-up uniform (4, 8); death exact; with probability 0.3 the last visit only says 'alive'
@@ -2850,7 +2850,7 @@ Observed coverage (or rate) of each checked cell, from the release run named on 
      - 0.0109
      - ``test_coverage_multistate_panel::test_coverage_of_the_panel_model_bounds``
    * - Wald (param_cb, log scale)
-     - intensity: ill -> dead (0.25)
+     - intensity: ill -> dead: intensity (true 0.25)
      - two-sided
      - 200
      - panel visits every uniform (0.5, 1.5) until follow-up uniform (4, 8); death exact; with probability 0.3 the last visit only says 'alive'

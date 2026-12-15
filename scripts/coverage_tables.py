@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The coverage tables of the documentation (``docs/Coverage.rst``),
-from the printed reports of a release run's calibration studies.
+from the printed reports of a full run of the calibration studies.
 
 Every calibration study prints one line per cell it checks (pytest
 ``-rP`` keeps a passed test's output in the job's log), in one of the
@@ -37,7 +37,8 @@ repeatable:
 
     python scripts/coverage_tables.py parse LOGDIR --repo . \\
         --run 49356749667 --commit 5b809ab8 --date 2026-12-14 \\
-        --version 0.33 --out docs/_data/calibration_results.csv
+        --version 0.33 --source "the release run of 0.33 (...)" \\
+        --out docs/_data/calibration_results.csv
     python scripts/coverage_tables.py render \\
         --results docs/_data/calibration_results.csv \\
         --design docs/_data/coverage_design.csv \\
@@ -113,6 +114,7 @@ RESULT_FIELDS = [
     "commit",
     "date",
     "version",
+    "source",
     "job",
     "file",
     "test",
@@ -706,7 +708,8 @@ def render(
             handle.write(f"{section}\n{'=' * len(section)}\n\n")
             handle.write(
                 "Observed coverage (or rate) of each checked cell, from "
-                "the release run named on :doc:`../Coverage`, which says "
+                "the full run of the studies named on :doc:`../Coverage`, "
+                "which says "
                 "how to read these tables.\n\n"
             )
             handle.write(
@@ -740,10 +743,11 @@ def render(
     ) as handle:
         handle.write(header)
         handle.write(
-            "The numbers below are from the release run of SurPyval "
-            "{version} (commit ``{commit}``, GitHub Actions run "
+            "The numbers below are from a full run of every study on "
+            "SurPyval {version} (commit ``{commit}``): GitHub Actions run "
             "`{run} <https://github.com/derrynknife/SurPyval/actions/runs/"
-            "{run}>`__, {date}). Its logs hold {n} printed lines from {f} "
+            "{run}>`__, {date}, {source}. Its logs hold {n} printed lines "
+            "from {f} "
             "study files; {t} of them are tabulated on this page, and "
             "{m} are not yet (listed at the end).\n".format(
                 n=len(results),
@@ -771,6 +775,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--commit", required=True)
     p.add_argument("--date", required=True)
     p.add_argument("--version", required=True)
+    p.add_argument(
+        "--source",
+        default="",
+        help="which run this is, in words (it ends a sentence's clause)",
+    )
     p.add_argument("--out", required=True)
     r = sub.add_parser("render", help="results + design -> tables")
     r.add_argument("--results", required=True)
@@ -784,6 +793,7 @@ def main(argv: list[str] | None = None) -> int:
             "commit": args.commit,
             "date": args.date,
             "version": args.version,
+            "source": args.source,
         }
         rows = parse_dir(args.logdir, args.repo, meta)
         write_csv(args.out, rows, RESULT_FIELDS)

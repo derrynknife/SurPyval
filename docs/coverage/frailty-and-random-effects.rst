@@ -3,7 +3,7 @@
 Frailty and random effects
 ==========================
 
-Observed coverage (or rate) of each checked cell, from the release run named on :doc:`../Coverage`, which says how to read these tables.
+Observed coverage (or rate) of each checked cell, from the full run of the studies named on :doc:`../Coverage`, which says how to read these tables.
 
 .. list-table:: CrowAMSAA with log-normal frailty: standardised bias
    :header-rows: 1

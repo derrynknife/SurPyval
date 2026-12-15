@@ -3,7 +3,7 @@
 Non-parametric estimators
 =========================
 
-Observed coverage (or rate) of each checked cell, from the release run named on :doc:`../Coverage`, which says how to read these tables.
+Observed coverage (or rate) of each checked cell, from the full run of the studies named on :doc:`../Coverage`, which says how to read these tables.
 
 .. list-table:: Dabrowska (bivariate survival; Clayton theta 2, Weibull(10, 2) and Weibull(20, 3) margins)
    :header-rows: 1
