@@ -56,8 +56,8 @@ from surpyval.test_planning.sample_size import (
     _rmst_sample_size as rmst_sample_size,
 )
 from surpyval.tests.calibration._montecarlo import (
-    SMOKE_SE_BAND,
     check_rate,
+    check_variance_ratio,
     smoke_reps,
     smoke_run,
 )
@@ -254,9 +254,7 @@ def test_rmst_power_and_variance():
     simulated = np.var(first, ddof=1) * n[0]
     print(f"RMST variance: analytic {variance:.4f}, simulated {simulated:.4f}")
     if smoke_run():
-        # the smoke rule's band of a standard error against the spread
-        ratio = np.sqrt(simulated / variance)
-        assert SMOKE_SE_BAND[0] <= ratio <= SMOKE_SE_BAND[1], ratio
+        check_variance_ratio(simulated / variance, reps, "RMST variance")
         return
     assert abs(simulated / variance - 1) < 0.08
 

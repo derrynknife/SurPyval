@@ -605,6 +605,8 @@ def _study(name, data, method, reps=None, targets=None, seed=SEED, tag=""):
                 "{upper_miss:.4f}, no bound {no_bound:.4f}; tolerance "
                 "+/- {tolerance:.4f})"
             ).format(**cell)
+            if smoke_run():
+                line = "SMOKE " + line
             print(line)
             if _at_least(name, target):
                 cell["rule"] = "at least"

@@ -18,6 +18,7 @@ import ast
 import contextlib
 import io
 import math
+import os
 import pathlib
 import re
 
@@ -39,99 +40,10 @@ NO_REPLICATES = (
     "test_recovery_copula_nd_truncated.py",
 )
 
-#: Studies not yet converted to the smoke run. This list only shrinks:
-#: a new study routes its replicate counts through ``smoke_reps``.
-PENDING = (
-    "test_bias_bivariate_estimators.py",
-    "test_change_point_size.py",
-    "test_coverage_aalen.py",
-    "test_coverage_bootstrap.py",
-    "test_coverage_competing_risks_interval.py",
-    "test_coverage_copula_nd.py",
-    "test_coverage_copula.py",
-    "test_coverage_cox_aalen.py",
-    "test_coverage_cox_mixed_effects.py",
-    "test_coverage_cox_npmle.py",
-    "test_coverage_dabrowska_pc_ly.py",
-    "test_coverage_dabrowska.py",
-    "test_coverage_degradation.py",
-    "test_coverage_discrete_growth.py",
-    "test_coverage_distributional.py",
-    "test_coverage_equivalence.py",
-    "test_coverage_exact.py",
-    "test_coverage_extra_parameters.py",
-    "test_coverage_fine_gray_cif_strata_cluster.py",
-    "test_coverage_fine_gray_entry.py",
-    "test_coverage_gamma_lognormal.py",
-    "test_coverage_generalized_gamma.py",
-    "test_coverage_growth_answers.py",
-    "test_coverage_interval_cox.py",
-    "test_coverage_joint_causes.py",
-    "test_coverage_joint_cif.py",
-    "test_coverage_joint_frailty.py",
-    "test_coverage_joint_lag.py",
-    "test_coverage_joint_unknown_modes.py",
-    "test_coverage_joint_weight.py",
-    "test_coverage_joint.py",
-    "test_coverage_landmark.py",
-    "test_coverage_laplace_families.py",
-    "test_coverage_laplace_frailty.py",
-    "test_coverage_laplace_regression.py",
-    "test_coverage_laplace.py",
-    "test_coverage_maturity_projection.py",
-    "test_coverage_mixture_cure_bayes.py",
-    "test_coverage_mixture_cure.py",
-    "test_coverage_multistate_cox_reset.py",
-    "test_coverage_multistate_cox.py",
-    "test_coverage_multistate_interval.py",
-    "test_coverage_multistate_panel_cycles_identified.py",
-    "test_coverage_multistate_panel_cycles.py",
-    "test_coverage_multistate_panel_misclassification.py",
-    "test_coverage_multistate_panel_parametric.py",
-    "test_coverage_multistate_panel_regression.py",
-    "test_coverage_multistate_panel.py",
-    "test_coverage_multistate_parametric.py",
-    "test_coverage_new_families.py",
-    "test_coverage_nonparametric.py",
-    "test_coverage_panel_count.py",
-    "test_coverage_parametric.py",
-    "test_coverage_person_years.py",
-    "test_coverage_pivotal.py",
-    "test_coverage_plain_families.py",
-    "test_coverage_pooled_rate.py",
-    "test_coverage_promotion_time_cure.py",
-    "test_coverage_recurrent_cox.py",
-    "test_coverage_recurrent.py",
-    "test_coverage_regression.py",
-    "test_coverage_relative_survival.py",
-    "test_coverage_semimarkov.py",
-    "test_coverage_shared_frailty.py",
-    "test_coverage_vine_censored.py",
-    "test_coverage_weights.py",
-    "test_coverage_zero_inflated.py",
-    "test_diagnose_aalen.py",
-    "test_link_selection_joint.py",
-    "test_logrank_extensions.py",
-    "test_metric_bias.py",
-    "test_planning_precision.py",
-    "test_power_sample_size_designs.py",
-    "test_recovery.py",
-    "test_refit_registry.py",
-    "test_sbc_bayes.py",
-    "test_sbc_competing_risks_bayes.py",
-    "test_sbc_cox_bayes.py",
-    "test_sbc_process_bayes_gauge.py",
-    "test_sbc_process_bayes.py",
-    "test_sbc_pymc_pooling.py",
-    "test_sbc_recurrent_bayes.py",
-    "test_sbc_renewal_bayes.py",
-    "test_size_bayes_diagnostics.py",
-    "test_size_competing_risks_diagnostics.py",
-    "test_size_distributional_diagnostics.py",
-    "test_size_parametric_competing_risks_diagnostics.py",
-    "test_size_power_group_sequential.py",
-    "test_size_power.py",
-)
+#: Studies not yet converted to the smoke run: none. A new study routes
+#: its replicate counts through ``smoke_reps``; a study listed here that
+#: does is a stale entry and fails.
+PENDING: tuple[str, ...] = ()
 
 #: The calibration-marked tests outside the studies' folder (the plan's
 #: ELSEWHERE): those that run replicates route them through
@@ -332,10 +244,66 @@ def test_check_bias_with_the_switch(smoke):
         mc.check_bias(est, 0.0, "b")
 
 
+def test_the_smoke_mean_tolerance():
+    from scipy import stats
+
+    # at least SMOKE_Z standard errors; the t quantile at few replicates
+    assert mc.smoke_mean_tolerance(1.0, 10_000) == pytest.approx(mc.SMOKE_Z)
+    t3 = stats.t.ppf(1 - mc.SMOKE_TAIL / 2, 3)
+    assert mc.smoke_mean_tolerance(0.1, 4, 0.02) == pytest.approx(
+        t3 * 0.1 + 0.02
+    )
+    se = np.array([0.1, 0.2])
+    tol = mc.smoke_mean_tolerance(se, 20, 0.01)
+    assert tol.shape == (2,)
+    # never narrower than the full rule's
+    assert np.all(tol >= mc.Z_TOL * se + 0.01)
+    with pytest.raises(ValueError, match="2 replicates"):
+        mc.smoke_mean_tolerance(0.1, 1)
+
+
+@pytest.mark.parametrize("reps", [4, 20, 200])
+def test_the_smoke_variance_band(reps):
+    from scipy import stats
+
+    low, high = mc.smoke_variance_band(reps)
+    k = reps - 1
+    assert low <= min(0.25, stats.chi2.ppf(mc.SMOKE_TAIL / 2, k) / k) + 1e-12
+    assert high >= max(4.0, stats.chi2.ppf(1 - mc.SMOKE_TAIL / 2, k) / k)
+    assert low <= 0.25 and high >= 4.0
+
+
+def test_check_variance_ratio():
+    assert "smoke band" in _printed(mc.check_variance_ratio, 1.3, 20, "v")
+    mc.check_variance_ratio(0.3, 20, "v")
+    with pytest.raises(AssertionError, match="SMOKE v"):
+        mc.check_variance_ratio(10.0, 20, "v")
+    with pytest.raises(AssertionError):
+        mc.check_variance_ratio(0.01, 20, "v")  # a variance that is an se
+
+
+def test_the_worker_cap(monkeypatch):
+    monkeypatch.delenv(mc.WORKERS_ENV, raising=False)
+    with mc.process_pool(3) as pool:
+        assert pool._max_workers == 3
+    monkeypatch.setenv(mc.WORKERS_ENV, "2")
+    with mc.process_pool(3) as pool:
+        assert pool._max_workers == 2
+    with mc.process_pool(1) as pool:
+        assert pool._max_workers == 1
+    with mc.process_pool() as pool:
+        assert pool._max_workers == min(2, os.cpu_count() or 1)
+    monkeypatch.setenv(mc.WORKERS_ENV, "0")
+    with pytest.raises(ValueError, match="at least 1"):
+        mc.process_pool(3)
+
+
 def test_the_smoke_rule_is_printed():
     assert "SMOKE RUN" in mc.SMOKE_RULE
     assert mc.SMOKE_ENV in mc.SMOKE_RULE
-    assert "not coverage results" in mc.SMOKE_RULE
+    assert "not" in mc.SMOKE_RULE and "coverage results" in mc.SMOKE_RULE
+    assert "mean curve" in mc.SMOKE_RULE
+    assert "variance ratio" in mc.SMOKE_RULE
 
 
 # -- the guard ---------------------------------------------------------------
@@ -423,7 +391,7 @@ def test_every_study_routes_its_replicates_through_smoke_reps(name):
     tree = ast.parse((CALIBRATION / name).read_text())
     converted = any(_calls(tree, "smoke_reps"))
     if name in PENDING:
-        # (a converted study still listed is pruned when the list is)
+        assert not converted, f"{name} calls smoke_reps: take it off PENDING"
         return
     assert converted, (
         f"{name} does not call smoke_reps: pass each replicate count "

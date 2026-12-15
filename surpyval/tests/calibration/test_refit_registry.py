@@ -70,10 +70,10 @@ import numpy as np
 import pytest
 
 from surpyval.tests.calibration._montecarlo import (
-    SMOKE_Z,
     Z_TOL,
     check_bias,
     check_rate,
+    smoke_mean_tolerance,
     smoke_reps,
     smoke_run,
 )
@@ -120,7 +120,7 @@ def check_curve(
     tol = Z_TOL * se + slack
     if smoke_run():
         # a smoke run fails only a grossly wrong mean curve
-        tol = SMOKE_Z * se + slack
+        tol = smoke_mean_tolerance(se, reps, slack)
     gap = np.abs(mean - truth)
     worst = int(np.argmax(gap - tol))
     line = (

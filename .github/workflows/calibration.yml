@@ -13,7 +13,11 @@ name: calibration
 #   errors) plus the study's slack; a standardised bias only beyond
 #   max(1, t / sqrt(reps)) plus slack (t the Student-t quantile at a
 #   two-sided 1e-4); the standard errors only outside the spread's own
-#   chi-square band at 1e-4, at least 0.5 to 2 times the spread. A study
+#   chi-square band at 1e-4, at least 0.5 to 2 times the spread; a mean
+#   curve only beyond max(5, t) standard errors plus slack; a variance
+#   ratio only outside its chi-square band, at least 0.25 to 4. At four
+#   to eight replicates (the slowest studies) a smoke run checks little
+#   more than that the study runs and returns finite results. A study
 #   that raises still fails. The rule in full:
 #   surpyval/tests/calibration/README.md. The jobs are
 #   .github/calibration_plan.py's ``smoke`` (minutes each).

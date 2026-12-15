@@ -75,6 +75,17 @@ In a smoke run
   ``SMOKE_SE_BAND`` (0.5 to 2), plus ``se_slack``: a standard error that
   is a variance, or off by ``sqrt(n)``, fails; one 30% out does not. At
   least ``SMOKE_MIN_FINITE`` (half) of the fits must give an estimate;
+- a mean curve (or any mean of ``reps`` replicates against its truth,
+  with standard error ``se``) fails only beyond
+  ``smoke_mean_tolerance(se, reps, slack)``: ``max(SMOKE_Z, t) * se +
+  slack``, ``t`` the Student-t quantile of ``reps - 1`` degrees of
+  freedom at a two-sided ``SMOKE_TAIL`` (4.9 standard errors at 20
+  replicates, 14 at four);
+- a variance estimated from ``reps`` replicates, as a ratio to the
+  variance the method gives, fails only outside
+  ``smoke_variance_band(reps)``: the ratio's own chi-square band at
+  ``SMOKE_TAIL``, at least 0.25 to 4 (the squares of
+  ``SMOKE_SE_BAND``); ``check_variance_ratio`` applies it;
 - a study with its own assertions keeps them for the full run and puts a
   smoke check before them (``if smoke_run(): ...``), usually
   ``check_rate`` with the assertion's bound as the target.
@@ -114,6 +125,10 @@ SMOKE_BIAS_FLOOR = 1.0
 SMOKE_SE_BAND = (0.5, 2.0)
 SMOKE_MIN_FINITE = 0.5
 
+#: The environment variable that caps the processes of every study's
+#: pool (``process_pool``); unset, each study's own count stands.
+WORKERS_ENV = "SURPYVAL_CALIBRATION_WORKERS"
+
 #: What a smoke run checks, printed at the end of the run.
 SMOKE_RULE = (
     "SMOKE RUN ({}=1): every study at a few replicates (at most {} unless "
@@ -122,8 +137,10 @@ SMOKE_RULE = (
     "standard errors) plus the study's slack from its target; a "
     "standardised bias only beyond max({:g}, t / sqrt(reps)) plus slack, t "
     "the Student-t quantile at two-sided {:g}; se / sd only outside its "
-    "chi-square band at {:g}, at least {:g} to {:g}. These are not coverage "
-    "results: the full studies run weekly on dev."
+    "chi-square band at {:g}, at least {:g} to {:g}; a mean curve only "
+    "beyond max({:g}, t) standard errors plus slack; a variance ratio only "
+    "outside its chi-square band, at least 0.25 to 4. These are not "
+    "coverage results: the full studies run weekly on dev."
 ).format(
     SMOKE_ENV,
     SMOKE_REPS,
@@ -133,6 +150,7 @@ SMOKE_RULE = (
     SMOKE_TAIL,
     SMOKE_TAIL,
     *SMOKE_SE_BAND,
+    SMOKE_Z,
 )
 
 #: ``(nominal, coverages)`` of each ``check_coverage`` in the running test,
@@ -154,7 +172,18 @@ def process_pool(max_workers: "int | None" = None) -> ProcessPoolExecutor:
     and Windows start fresh workers already (``spawn``), and keep it.
     Each replicate is computed from its own job, so the results are the
     same either way.
+
+    ``SURPYVAL_CALIBRATION_WORKERS`` caps the processes (for a local run
+    on a shared machine, or to run as a four-core runner does: ``4``);
+    unset, ``max_workers`` stands, as before. Which process computes a
+    replicate changes no result.
     """
+    cap = os.environ.get(WORKERS_ENV, "").strip()
+    if cap:
+        limit = int(cap)
+        if limit < 1:
+            raise ValueError(f"{WORKERS_ENV} must be at least 1, not {cap}")
+        max_workers = min(max_workers or os.cpu_count() or 1, limit)
     context: BaseContext
     if multiprocessing.get_start_method() == "fork":
         context = multiprocessing.get_context("forkserver")
@@ -188,6 +217,55 @@ def smoke_tolerance(target: float, reps: int, slack: float = 0.0) -> float:
     """The smoke run's tolerance for a rate estimated from ``reps``:
     ``max(SMOKE_FLOOR, SMOKE_Z * rate_se(target, reps)) + slack``."""
     return max(SMOKE_FLOOR, SMOKE_Z * rate_se(target, reps)) + slack
+
+
+def smoke_mean_tolerance(
+    se: "float | np.ndarray", reps: int, slack: "float | np.ndarray" = 0.0
+) -> np.ndarray:
+    """The smoke run's tolerance for a mean of ``reps`` replicates whose
+    standard error is ``se``: ``max(SMOKE_Z, t) * se + slack``, ``t`` the
+    Student-t quantile of ``reps - 1`` degrees of freedom at a two-sided
+    ``SMOKE_TAIL``. At least ``SMOKE_Z`` standard errors; more at a few
+    replicates, where ``se`` is itself an estimate."""
+    from scipy import stats
+
+    if reps < 2:
+        raise ValueError(f"a mean's spread needs 2 replicates, not {reps}")
+    t = float(stats.t.ppf(1.0 - SMOKE_TAIL / 2.0, reps - 1))
+    return np.asarray(max(SMOKE_Z, t) * np.asarray(se, dtype=float) + slack)
+
+
+def smoke_variance_band(reps: int) -> "tuple[float, float]":
+    """The smoke run's band for the ratio of a variance estimated from
+    ``reps`` replicates to the variance a method gives: the ratio's
+    chi-square band (``reps - 1`` degrees of freedom) at a two-sided
+    ``SMOKE_TAIL``, widened to at least 0.25 to 4 (``SMOKE_SE_BAND``
+    squared)."""
+    from scipy import stats
+
+    if reps < 2:
+        raise ValueError(f"a variance needs 2 replicates, not {reps}")
+    k = reps - 1
+    low = float(stats.chi2.ppf(SMOKE_TAIL / 2.0, k)) / k
+    high = float(stats.chi2.ppf(1.0 - SMOKE_TAIL / 2.0, k)) / k
+    return (
+        min(SMOKE_SE_BAND[0] ** 2, low),
+        max(SMOKE_SE_BAND[1] ** 2, high),
+    )
+
+
+def check_variance_ratio(ratio: float, reps: int, label: str) -> float:
+    """The smoke rule for a variance ratio (simulated over the method's,
+    the simulated one from ``reps`` replicates): fails only outside
+    ``smoke_variance_band(reps)``. A smoke check: a study's full rule
+    stays its own. Returns the ratio."""
+    low, high = smoke_variance_band(reps)
+    line = "SMOKE {}: {:.4f} (smoke band {:.4f} to {:.4f})".format(
+        label, ratio, low, high
+    )
+    print(line)
+    assert low <= ratio <= high, line
+    return float(ratio)
 
 
 def rate_se(p: float, reps: int) -> float:

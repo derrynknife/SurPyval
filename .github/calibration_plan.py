@@ -1169,7 +1169,8 @@ SMOKE_OWN: tuple[Group, ...] = (
         test_timeout=3000,
     ),
     # Fits of about 12 minutes on a runner (60 in 3 hours, four at a
-    # time, 14 Dec 2026), four at a time.
+    # time, 14 Dec 2026), four at a time: about 30 minutes with the
+    # pool's start-up, estimated.
     Group(
         "smoke-panel-multistate-cycles-identified",
         (_c("test_coverage_multistate_panel_cycles_identified.py"),),
@@ -1188,6 +1189,33 @@ SMOKE_OWN: tuple[Group, ...] = (
         pool="4",
         job_timeout=90,
         test_timeout=4800,
+    ),
+    # The refit registry: every registered model refitted (about 13
+    # minutes in a smoke run, estimated).
+    Group(
+        "smoke-refit",
+        (_c("test_refit_registry.py"),),
+        job_timeout=40,
+        test_timeout=2400,
+    ),
+    # The bootstrap and BCa coverage of the plain Weibull and LogNormal:
+    # 1000 refits and a jackknife a BCa replicate (about 12 minutes,
+    # estimated).
+    Group(
+        "smoke-bootstrap",
+        (_c("test_coverage_bootstrap.py"),),
+        workers="3",
+        job_timeout=40,
+        test_timeout=2400,
+    ),
+    # The link selection of the joint model: two fits a replicate, on
+    # every core.
+    Group(
+        "smoke-joint-links",
+        (_c("test_link_selection_joint.py"),),
+        workers="0",
+        job_timeout=40,
+        test_timeout=2400,
     ),
     # Memory: their full groups run them on two workers and one.
     Group(
@@ -1211,6 +1239,31 @@ SMOKE_JOB_TIMEOUT = 60
 SMOKE_TEST_TIMEOUT = 2400
 
 
+def _weight(path: str) -> float:
+    """A study file's share of the full run's time, estimated from its
+    groups' limits (each about twice the group's time) split over their
+    entries: a smoke run's time is roughly in proportion."""
+    return sum(
+        g.job_timeout / len(g.tests)
+        for g in GROUPS
+        for t in g.tests
+        if _file(t) == path
+    ) or float(REST.job_timeout)
+
+
+def _balanced(files: list[str], count: int) -> list[list[str]]:
+    """``files`` in ``count`` buckets of about equal estimated time: the
+    heaviest first, each into the lightest bucket so far (ties to the
+    first), each bucket in file order."""
+    buckets: list[list[str]] = [[] for _ in range(count)]
+    load = [0.0] * count
+    for f in sorted(files, key=lambda f: (-_weight(f), f)):
+        k = load.index(min(load))
+        buckets[k].append(f)
+        load[k] += _weight(f)
+    return [sorted(b) for b in buckets]
+
+
 def smoke_groups() -> tuple[Group, ...]:
     """The smoke run's jobs, as groups: every study file whole (nothing
     deselected, the studies run by hand included), and the tests
@@ -1231,11 +1284,11 @@ def smoke_groups() -> tuple[Group, ...]:
         ("smoke-pool", pooled, SMOKE_POOL_JOBS, "0"),
         ("smoke-xdist", xdist, SMOKE_XDIST_JOBS, "auto"),
     ):
-        for k in range(count):
+        for k, bucket in enumerate(_balanced(files, count)):
             out.append(
                 Group(
                     f"{name}-{k + 1}",
-                    tuple(files[k::count]),
+                    tuple(bucket),
                     workers=workers,
                     job_timeout=SMOKE_JOB_TIMEOUT,
                     test_timeout=SMOKE_TEST_TIMEOUT,

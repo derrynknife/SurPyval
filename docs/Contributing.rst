@@ -604,7 +604,7 @@ from the latest full results.
 The release pull request runs every study as a **smoke run**
 (``SURPYVAL_CALIBRATION_SMOKE=1``, or ``--calibration-smoke`` locally): the
 same study, seeds and code at a few replicates (20, or fewer where a
-replicate takes minutes), in about fifteen jobs of minutes each
+replicate takes minutes), in about eighteen jobs of minutes each
 (``calibration_plan.py smoke``). It shows that every study runs and that
 nothing is grossly wrong -- an implementation bug, never a statistical
 shortfall: a rate or coverage fails only if it is further from its target
