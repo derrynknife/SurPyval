@@ -782,6 +782,23 @@ limitations are listed at the end of this entry.
   ``2d + 2``. ``terminated='failure'`` with no events is refused, naming
   ``terminated='time'``. The defaults give the same values and the same
   ``(lower, upper)`` pair as before (#1821).
+- ``NonParametric.cs_cb(x, given, alpha_ci, bound, on, method)``: bounds
+  on the conditional survival ``cs(x, given)`` of the Kaplan-Meier,
+  Nelson-Aalen, Fleming-Harrington and Turnbull estimates, on ``'sf'``,
+  ``'ff'`` and ``'Hf'``, with the signature and shapes of the parametric
+  models' ``cs_cb``. ``method='wald'`` (the default) is ``cb``'s interval
+  (on its ``bound_type``, the default log(-log)) with the variance of the
+  window alone: Greenwood's sum over the failures in
+  ``(given, given + x]`` for the Kaplan-Meier, Aalen's for the
+  Nelson-Aalen, the tie-corrected one for the Fleming-Harrington, and the
+  robust variance of the window's increment for a weighted fit; so it is
+  ``cb`` of the units at risk after ``given``, and ``cb`` itself before
+  the first failure. ``method='bootstrap'`` is the case bootstrap of
+  ``cs`` on ``cb(method='bootstrap')``'s refits. A Turnbull estimate
+  refuses the Wald bound (its at-risk numbers are fractional masses, not
+  a variance of the window), naming the bootstrap; ``method='lr'`` is
+  refused (the empirical likelihood is built for the survival at one
+  time, not for a ratio of two) (#1822).
 
 **Changed.**
 

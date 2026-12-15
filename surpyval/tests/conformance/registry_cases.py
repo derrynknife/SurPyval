@@ -5724,6 +5724,32 @@ def _nonparametric_bounds(case):
                 label="rmst[lr]",
             )
         )
+    # The next window's survival, given an age (#1822): the Wald bound on
+    # the window's variance terms, refused by Turnbull's (it names the
+    # bootstrap), and the case bootstrap of cs.
+    if case.name != "Turnbull":
+        out.append(
+            Bound(
+                "cs_cb",
+                kind="summary",
+                kwargs={"method": "wald"},
+                query=_window_query(case),
+                nan_ok=True,
+                label="cs_cb[wald]",
+            )
+        )
+    out.append(
+        Bound(
+            "cs_cb",
+            kind="summary",
+            kwargs=boot,
+            query=_window_query(case),
+            wald=False,
+            nan_ok=True,
+            slow=case.name == "Turnbull",
+            label="cs_cb[bootstrap]",
+        )
+    )
     return tuple(out)
 
 

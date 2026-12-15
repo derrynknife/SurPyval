@@ -10,6 +10,7 @@ import numpy.typing as npt
 
 from surpyval import plotting
 from surpyval._bootstrap import (
+    bootstrap_draws,
     check_n_boot,
     past_half,
     percentile_interval,
@@ -25,6 +26,7 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import axis_label
 from surpyval.utils.validation import (
     BOUNDS,
+    PARAMETRIC_NOT_BUILT,
     canonical_bound_method,
     check_alpha_ci,
     check_bound_method,
@@ -1622,8 +1624,11 @@ class NonParametric(
         bound_type: str,
         dist: str,
         method: str = "wald",
+        curve: tuple[npt.NDArray, npt.NDArray] | None = None,
     ) -> npt.NDArray:
-        # ``R_cb`` without the bounds (see ``set_support``).
+        # ``R_cb`` without the bounds (see ``set_support``). ``curve`` is
+        # the survival and the variance of its log at ``self.x`` to bound
+        # in place of the estimate's (``cs_cb``'s window).
         from scipy.stats import norm
 
         self._refuse_weighted_without_variance("cb")
@@ -1649,7 +1654,14 @@ class NonParametric(
             "Turnbull confidence bounds use method='bootstrap', and for a "
             "simultaneous band use `band`.",
         )
-        if not lr and getattr(self, "greenwood", None) is None:
+        R: npt.NDArray
+        var_log: Any
+        R, var_log = (
+            (self.R, getattr(self, "greenwood", None))
+            if curve is None
+            else curve
+        )
+        if not lr and var_log is None:
             raise ValueError(
                 "Model has no variance estimate so confidence bounds "
                 + "cannot be computed. This occurs for models created "
@@ -1681,8 +1693,8 @@ class NonParametric(
                 R_out = self._lr_survival_bounds(bound, alpha_ci, steps)
             else:
                 R_out = pointwise_survival_bounds(
-                    self.R,
-                    self.greenwood,
+                    R,
+                    var_log,
                     getattr(self, "r", None),
                     stat,
                     bound_type,
@@ -1697,7 +1709,7 @@ class NonParametric(
                 finite = np.isfinite(row)
                 if finite.any():
                     return np.where(finite, row, row[finite].min())
-                return np.asarray(self.R, dtype=float).copy()
+                return np.asarray(R, dtype=float).copy()
 
             # Where the bounds are defined, before the fill below.
             defined = np.isfinite(R_out)
@@ -2719,6 +2731,380 @@ class NonParametric(
             out = np.where(den > 0, num / den, np.nan)
         out = out.reshape(np.shape(x_b))
         return out[()] if scalar else out
+
+    def cs_cb(
+        self,
+        x: npt.ArrayLike,
+        given: npt.ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        on: str = "sf",
+        method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
+        bound_type: str = "log-log",
+    ) -> npt.NDArray:
+        r"""
+        Confidence bounds on the conditional survival :meth:`cs`, or on
+        the chance of failing in the next window: for a unit that has
+        survived to ``given``, the chance it survives (``on="sf"``) or
+        fails (``on="ff"``) within a further ``x``.
+
+        The conditional survival is the estimate read from the units still
+        at risk after ``given``,
+
+        .. math::
+            \hat S(x \mid given) = \frac{\hat S(given + x)}{\hat S(given)}
+            = e^{-\Delta \hat H}, \qquad
+            \Delta \hat H = \hat H(given + x) - \hat H(given),
+
+        and its bounds are those :meth:`cb` gives for that estimate: at
+        ``given`` before the first failure they are :meth:`cb`'s at
+        ``x``.
+
+        Parameters
+        ----------
+
+        x : array like or scalar
+            The window lengths, at or above 0.
+        given : array like or scalar
+            The ages already survived, broadcast against ``x``.
+        alpha_ci : scalar, optional
+            The level of significance. Defaults to 0.05.
+        bound : ('two-sided', 'upper', 'lower'), str, optional
+            Two-sided bounds put ``[lower, upper]`` on the last axis. A
+            one-sided bound is the end of the two-sided interval at
+            ``2 * alpha_ci``.
+        on : ('sf', 'ff', 'Hf'), str, optional
+            ``'sf'`` (the default) bounds the conditional survival,
+            ``'ff'`` the conditional failure probability ``1 - cs``,
+            ``'Hf'`` the cumulative hazard over the window,
+            :math:`\Delta H`. The bounds on ``'ff'`` are one minus those
+            on ``'sf'``, and those on ``'Hf'`` minus their logarithm.
+        method : ('wald', 'bootstrap'), str, optional
+            ``'wald'`` (the default) is :meth:`cb`'s normal interval on
+            the scale ``bound_type`` gives, with the variance of
+            :math:`\log \hat S(x \mid given)` the window's own: the terms
+            of the estimator's variance over the failures in
+            :math:`(given, given + x]` (the increments are independent),
+
+            - Kaplan-Meier: Greenwood's sum over the window,
+              :math:`\sum d_i / (r_i (r_i - d_i))` (Greenwood 1926;
+              Kalbfleisch and Prentice 2002, section 1.4; Klein and
+              Moeschberger 2003, section 4.2), which is Greenwood's
+              variance of the Kaplan-Meier estimate of the units at risk
+              after ``given``;
+            - Nelson-Aalen: Aalen's :math:`\sum d_i / r_i^2` over the
+              window (Aalen 1978);
+            - Fleming-Harrington: its tie-corrected variance over the
+              window;
+            - a weighted estimate: the robust (infinitesimal jackknife)
+              variance of the window's increment, :math:`\sum_i w_i^2
+              (U_i(given + x) - U_i(given))^2`, with :math:`U_i` the
+              influence of unit :math:`i` on :math:`\log \hat S` that
+              ``cb``'s robust variance uses.
+
+            A Turnbull estimate refuses it: on interval-censored data the
+            numbers at risk and of events are the EM's fractional masses,
+            not counts of units, and a Greenwood-type sum over them is not
+            the variance of the window's increment; it names
+            ``'bootstrap'``.
+
+            ``'bootstrap'`` is the case bootstrap of :meth:`cs`, on the
+            refits of ``cb(method='bootstrap')`` (see there; the same
+            units drawn, the same estimator refitted): the percentile
+            interval of the refits' conditional survival, mapped to
+            ``'ff'`` and ``'Hf'``. A refit with no unit surviving to
+            ``given`` has no conditional survival there and is left out;
+            past half of the refits the bound is ``nan``, with a warning.
+            For a Turnbull estimate of interval- or left-censored data the
+            bootstrap is known to be inconsistent (Sen and Xu 2015; Sen,
+            Banerjee and Woodroofe 2010), so its bounds are a guide only.
+            A weighted Kaplan-Meier, Nelson-Aalen or Fleming-Harrington
+            estimate refuses it, as ``cb`` does.
+
+            ``'lr'`` is refused: the empirical-likelihood bound of
+            ``cb`` is built for the survival at one time, not for the
+            ratio of the survival at two.
+        n_boot : int, optional
+            The number of bootstrap refits, with ``method='bootstrap'``.
+            Defaults to 200.
+        random_state : int or numpy.random.Generator, optional
+            The seed of the bootstrap's resamples.
+        bound_type : str, optional
+            The scale of the Wald interval, as :meth:`cb`'s (the default
+            'log-log'); it does not apply to the bootstrap.
+
+        Returns
+        -------
+
+        cb : scalar or numpy array
+            The bound(s), shaped as the broadcast of ``x`` and ``given``,
+            with ``[lower, upper]`` on a last axis of 2 when two-sided.
+            A window with no failure in it gives the estimate itself (1 on
+            ``'sf'``); where :meth:`cs` is ``nan`` (the estimate at
+            ``given`` is 0), so is the bound. Where the window reaches a
+            time at which every unit at risk fails (the Kaplan-Meier's
+            variance is undefined), the bounds are filled as :meth:`cb`
+            fills them; past the last observed value they are ``nan``, with
+            a warning, unless the model has a support (``set_support``),
+            as :meth:`cb`'s are. The step estimate only (``cs``'s default
+            ``interp``).
+
+        Examples
+        --------
+        >>> from surpyval import KaplanMeier
+        >>> model = KaplanMeier.fit(
+        ...     [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+        ...     c=[0, 1, 0, 0, 1, 0, 0, 1, 0, 1],
+        ... )
+
+        The chance a unit aged 3 survives a further 3, and its bounds;
+        and the chance it fails in that window:
+
+        >>> round(float(model.cs(3, 3)), 4)
+        0.6857
+        >>> model.cs_cb(3, 3).round(4)
+        array([0.2128, 0.9121])
+        >>> model.cs_cb(3, 3, on="ff").round(4)
+        array([0.0879, 0.7872])
+
+        Before the first failure the bounds are ``cb``'s:
+
+        >>> model.cs_cb(4, 0.5).round(4)
+        array([0.2906, 0.8825])
+        >>> model.cb(4.5).round(4)
+        array([0.2906, 0.8825])
+
+        The case bootstrap, seeded:
+
+        >>> model.cs_cb(3, 3, method="bootstrap", random_state=1).round(4)
+        array([0.2, 1. ])
+
+        References
+        ----------
+
+        Greenwood, M. (1926), "The natural duration of cancer", *Reports
+        on Public Health and Medical Subjects*, 33, 1-26.
+
+        Aalen, O. (1978), "Nonparametric inference for a family of counting
+        processes", *The Annals of Statistics*, 6(4), 701-726.
+
+        Kalbfleisch, J. D. and Prentice, R. L. (2002), *The Statistical
+        Analysis of Failure Time Data*, 2nd ed., Section 1.4.
+
+        Klein, J. P. and Moeschberger, M. L. (2003), *Survival Analysis*,
+        2nd ed., Sections 4.2 and 4.3.
+        """
+        _check_cb_order(alpha_ci)
+        check_alpha_ci(alpha_ci)
+        _check_bound(bound)
+        check_option("on", on, ("sf", "ff", "Hf"))
+        bound_type = self._scale_name("cs_cb", bound_type)
+        check_option("bound_type", bound_type, POINTWISE_BOUND_TYPES)
+        method = self._check_cs_method(method)
+        if method == "bootstrap":
+            n_boot = check_n_boot(n_boot)
+        xs, gs = np.broadcast_arrays(
+            np.asarray(x, dtype=float), np.asarray(given, dtype=float)
+        )
+        shape = xs.shape
+        xs, gs = xs.reshape(-1), gs.reshape(-1)
+        if np.any(xs < 0):
+            raise ValueError(
+                "cs_cb: a window x must be at or above 0 (the time after "
+                f"given); got {xs[xs < 0].tolist()}."
+            )
+        two = bound == "two-sided"
+        # The survival's side: 'ff' and 'Hf' fall as it rises.
+        side = bound
+        if on != "sf" and not two:
+            side = "upper" if bound == "lower" else "lower"
+        first, last = float(self.x[0]), float(self.x[-1])
+        support = self.support or (-np.inf, last)
+        past = np.unique((xs + gs)[xs + gs > last])
+        if self.support is None and past.size:
+            warn_bounds_past_data("cs_cb", last, past)
+        if method == "bootstrap":
+            weighted = bool(getattr(self, "weighted", False))
+            fits = bootstrap_draws(
+                self._case_resampling(weighted),
+                None,
+                n_boot,
+                as_generator(random_state),
+            )
+            fits.warn(likelihood=False, advice="treat the bounds as rough")
+        else:
+            ladder = self._weighted_ladder() if self.weighted else None
+        # The survival's bounds, [upper, lower] when two-sided (as
+        # ``_survival_cb`` gives them, for ``_cb``'s maps below).
+        S = np.full((xs.size, 2) if two else xs.size, np.nan)
+        with np.errstate(all="ignore"):
+            for g in np.unique(gs[np.isfinite(gs)]):
+                rows = gs == g
+
+                def window(q: npt.NDArray, g: float = g) -> npt.NDArray:
+                    if method == "bootstrap":
+                        return self._cs_bootstrap(
+                            fits.fits, q, g, alpha_ci, side
+                        )
+                    curve = self._window_curve(g, ladder)
+                    if curve is None:
+                        return np.full(q.shape + ((2,) if two else ()), np.nan)
+                    return self._R_cb(
+                        q, side, "step", alpha_ci, bound_type, "z", curve=curve
+                    )
+
+                S[rows] = on_support(
+                    support, first, last, g + xs[rows], window, 1.0
+                )
+            cs = np.asarray(self.cs(xs, gs), dtype=float)
+            S[np.isnan(cs)] = np.nan
+            if on == "ff":
+                out = 1.0 - S
+            elif on == "Hf":
+                out = 0.0 - np.log(S)
+            else:
+                out = S[:, ::-1] if two else S
+        return out.reshape(shape + ((2,) if two else ()))[()]
+
+    def _check_cs_method(self, method: Any) -> str:
+        """``cs_cb``'s ``method`` check: ``'wald'`` or ``'bootstrap'``
+        where the estimate has them (see ``cs_cb``)."""
+        name = "cs_cb"
+        # (None is the default, 'wald', which a Turnbull estimate refuses)
+        method = "wald" if method is None else method
+        lr_why = (
+            "the empirical-likelihood bound of cb is built for the survival "
+            "at one time, not for the ratio of the survival at two times"
+        )
+        bootstrap = self._bootstrap_unavailable(name, method)
+        if self.model != "Turnbull":
+            offered: tuple[str, ...] = ("wald",)
+            use = "method='wald' (the default)"
+            if bootstrap is None:
+                offered += ("bootstrap",)
+                use += ", or method='bootstrap'"
+            return check_bound_method(
+                self,
+                name,
+                method,
+                offered,
+                lr=(lr_why, use),
+                bootstrap=bootstrap,
+            )
+        wald_why = (
+            "on interval-censored data the numbers at risk and of events "
+            "are the EM's fractional masses, not counts of units, and a "
+            "Greenwood-type sum over them is not the variance of the "
+            "window's increment"
+        )
+        if bootstrap is not None:
+            raise ValueError(
+                f"Turnbull.cs_cb has no bound for this model: it has no Wald "
+                f"bound ({wald_why}), and method='bootstrap' refits the data "
+                "the model was fitted to, which this model does not carry. "
+                "Use a refit, or the model restored from "
+                "to_dict(with_data=True), with method='bootstrap'."
+            )
+        use = "method='bootstrap'"
+        return check_bound_method(
+            self,
+            name,
+            method,
+            ("bootstrap",),
+            wald=(wald_why, use),
+            lr=(lr_why, use),
+            exact=("no closed-form (exact) interval is built for it", use),
+            parametric_bootstrap=(PARAMETRIC_NOT_BUILT, use),
+        )
+
+    def _weighted_ladder(self) -> Any:
+        """The weighted ladder of the data (``_weighted``), for the robust
+        variance of a window's increment."""
+        from surpyval.univariate.nonparametric._weighted import (
+            WeightedLadder,
+        )
+
+        data = getattr(self, "data", None) or {}
+        if data.get("w") is None:
+            raise ValueError(
+                "The robust variance of the conditional survival of a "
+                "weighted fit needs the data it was fitted to, which this "
+                "restored model does not hold: save it with "
+                "to_dict(with_data=True), or refit it."
+            )
+        return WeightedLadder(
+            data["x"], data["c"], data["n"], data["t"], data["w"]
+        )
+
+    def _window_curve(
+        self, given: float, ladder: Any = None
+    ) -> tuple[npt.NDArray, npt.NDArray] | None:
+        """The conditional survival ``S(t) / S(given)`` at each of the
+        estimate's times and the variance of its log, the estimator's
+        variance terms over ``(given, t]`` (1 and 0 up to ``given``); None
+        where the estimate at ``given`` is 0."""
+        idx = int(np.searchsorted(self.x, given, side="right")) - 1
+        R = np.asarray(self.R, dtype=float)
+        R_given = 1.0 if idx < 0 else float(R[idx])
+        if not R_given > 0:
+            return None
+        if getattr(self, "greenwood", None) is None:
+            # (the refusal of a model with no variance, as cb's)
+            self._R_cb(self.x[:1], "upper", "step", 0.05, "log-log", "z")
+        after = self.x > given
+        if ladder is None:
+            # Independent increments: the cumulative variance's difference.
+            gw = np.asarray(self.greenwood, dtype=float)
+            var = gw - (0.0 if idx < 0 else gw[idx])
+        else:
+            var = self._weighted_window_variance(idx, ladder)
+        return np.where(after, R / R_given, 1.0), np.where(after, var, 0.0)
+
+    def _weighted_window_variance(self, idx: int, ladder: Any) -> npt.NDArray:
+        """The robust variance of ``log S(t) - log S(x[idx])`` at each of
+        the estimate's times: ``sum_i n_i w_i^2 (U_i(t) - U_i(x[idx]))^2``
+        (``_weighted``); with ``idx`` -1 it is ``cb``'s."""
+        # The estimate's times on the ladder's (-1: a set_lower_limit step)
+        cols = np.searchsorted(ladder.x, self.x, side="right") - 1
+        start = int(cols[idx]) if idx >= 0 else -1
+        var = np.zeros(ladder.x.size)
+        factor = ladder.n * ladder.w**2
+        for rows, U in ladder.influence_blocks(self.model):
+            U0 = U[:, [start]] if start >= 0 else 0.0
+            var += np.nansum(factor[rows][:, None] * (U - U0) ** 2, axis=0)
+        if self.model == "Kaplan-Meier":
+            gone = np.cumsum((ladder.d > 0) & (ladder.r - ladder.d <= 0)) > 0
+            var = np.where(gone, np.inf, var)
+        return np.where(cols >= 0, var[cols], 0.0)
+
+    @staticmethod
+    def _cs_bootstrap(
+        fits: list, q: npt.NDArray, given: float, alpha_ci: float, side: str
+    ) -> npt.NDArray:
+        """The percentile interval of the refits' ``S(q) / S(given)``,
+        ``[upper, lower]`` when two-sided; a refit with ``S(given) = 0``
+        is left out at that ``given``."""
+        from ._bands import _step_value
+
+        q = np.atleast_1d(np.asarray(q, dtype=float))
+        num = np.array([_step_value(fit, q) for fit in fits]).reshape(
+            len(fits), q.size
+        )
+        den = np.array(
+            [_step_value(fit, np.array([given]))[0] for fit in fits]
+        )
+        draws = np.where(den[:, None] > 0, num / den[:, None], np.nan)
+        out = percentile_interval(
+            draws,
+            alpha_ci,
+            side,
+            nan_skip=True,
+            instead="method='wald', where the model offers it",
+            names=[f"x = {v:g}" for v in q - given],
+        )
+        return out[:, ::-1] if side == "two-sided" else out
 
     @keeps_query_shape
     def mrl(self, x: npt.ArrayLike, tau: float | None = None) -> npt.NDArray:
