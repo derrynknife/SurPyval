@@ -710,6 +710,9 @@ def test_the_edge_expected_failures_cover_their_cells_only(monkeypatch):
     passing, the same coverage in another scenario, and an exception
     from a fit, each fails. Likewise for the Royston-Parmar scenario's
     sf(4) cell, its sf(8) and sf(16) cells still checked."""
+    if smoke_run():
+        # the records below are of the full run's 300 replicates
+        monkeypatch.setitem(globals(), "REPS", 300)
     name = "WeibullZeroInflated"
     refused = [(r, "refused") for r in range(16)]
     as_found = {

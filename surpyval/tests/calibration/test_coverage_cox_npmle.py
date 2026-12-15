@@ -42,7 +42,9 @@ from surpyval.tests.calibration._montecarlo import (
 MODULES = ("surpyval/univariate/regression/proportional_hazards/",)
 
 N = 200
-REPS = smoke_reps(300)
+# A replicate takes about 40 CPU seconds locally (two minutes on a
+# runner's core): the smoke run is two rounds of the pool on four cores.
+REPS = smoke_reps(300, smoke=8)
 SEED = 20261116
 LEVEL = 0.90
 TRUTH = np.array([0.5, -0.3, -0.4, 0.3])  # a: z1, z2; b: z1, z2

@@ -110,7 +110,10 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/weibull.py",
 )
 
-REPS = smoke_reps(200)
+# A replicate takes about 6 CPU seconds locally with 200 refits and 35
+# with the BCa study's 1000 (and its jackknife), each design in turn: the
+# fewest replicates the smoke checks allow.
+REPS = smoke_reps(200, smoke=4)
 N_BOOT = 200
 #: The BCa study's refits: B >= 1000 is the textbook guidance for BCa
 #: (Efron & Tibshirani 1993, sections 14.3 and 19.3), its ends being read

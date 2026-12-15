@@ -55,7 +55,9 @@ MODULES = (
 )
 
 N = 200
-REPS = smoke_reps(300)
+# A replicate takes one to two CPU minutes locally (three to five on a
+# runner's core): the smoke run is one round of the pool on four cores.
+REPS = smoke_reps(300, smoke=4)
 SEED = 24117
 TRUTH = np.array([10.0, 1.2, 20.0, 1.5, 0.5, 1.0, 0.5, 0.3])
 T_QUERY = 10.0
@@ -171,7 +173,8 @@ def test_size_of_no_frailty_test():
 # standard errors plus 0.01, one sided).
 # ---------------------------------------------------------------------------
 N_2 = 120
-REPS_2 = smoke_reps(1000)
+# About 25 CPU seconds a replicate locally: two rounds of the pool.
+REPS_2 = smoke_reps(1000, smoke=8)
 SEED_2 = 24131
 
 
