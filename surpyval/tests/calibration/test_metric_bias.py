@@ -31,7 +31,12 @@ import numpy as np
 
 from surpyval import SurpyvalData
 from surpyval.metrics import auc_td, brier_score, dynamic_auc, dynamic_brier
-from surpyval.tests.calibration._montecarlo import Z_TOL
+from surpyval.tests.calibration._montecarlo import (
+    Z_TOL,
+    check_bias,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -81,7 +86,7 @@ def _check_mean(estimates, truth, label, slack):
 def test_brier_and_auc_unbiased_with_ties():
     rng = np.random.default_rng(601)
     bs_true, auc_true = _true_values()
-    reps = 5000
+    reps = smoke_reps(5000)
     bs = np.empty((reps, HORIZONS.size))
     auc = np.empty((reps, HORIZONS.size))
     ties = 0.0
@@ -99,6 +104,10 @@ def test_brier_and_auc_unbiased_with_ties():
         bs[r] = brier_score(x, c, surv, HORIZONS)[1]
         auc[r] = auc_td(x, c, 1 - surv, HORIZONS)[1]
     print(f"events tied with a censoring: {ties:.0%}")
+    if smoke_run():
+        check_bias(bs, bs_true, "Brier score", slack=0.0)
+        check_bias(auc, auc_true, "AUC", slack=0.0)
+        return
     _check_mean(bs, bs_true, "Brier score", 0.002)
     _check_mean(auc, auc_true, "AUC", 0.003)
 
@@ -169,7 +178,7 @@ def _check_dynamic(estimates, truth, label, slack):
 def test_dynamic_brier_and_auc_unbiased_with_censoring():
     rng = np.random.default_rng(2026)
     bs_true, auc_true = _dynamic_true_values()
-    reps = 200
+    reps = smoke_reps(200)
     bs = np.empty((reps, DYN_AT.size))
     auc = np.empty((reps, DYN_AT.size))
     censored = 0.0
@@ -185,5 +194,9 @@ def test_dynamic_brier_and_auc_unbiased_with_censoring():
         bs[r] = dynamic_brier(model, data, DYN_AT, DYN_WINDOW).estimate()
         auc[r] = dynamic_auc(model, data, DYN_AT, DYN_WINDOW).estimate()
     print(f"censored: {censored:.0%}")
+    if smoke_run():
+        check_bias(bs, bs_true, "dynamic Brier score", slack=0.0)
+        check_bias(auc, auc_true, "dynamic AUC", slack=0.0)
+        return
     _check_dynamic(bs, bs_true, "dynamic Brier score", 0.002)
     _check_dynamic(auc, auc_true, "dynamic AUC", 0.003)

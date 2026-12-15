@@ -22,7 +22,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.tests.calibration._montecarlo import check_coverage
+from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -93,10 +93,10 @@ def _study(name, method, reps):
 
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_wald_coverage(name):
-    _study(name, "wald", reps=1000)
+    _study(name, "wald", reps=smoke_reps(1000))
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_likelihood_ratio_coverage(name):
     # The profile bounds re-optimise at every candidate, ~0.8 s a replicate.
-    _study(name, "lr", reps=300)
+    _study(name, "lr", reps=smoke_reps(300))

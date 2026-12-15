@@ -21,13 +21,13 @@ import warnings
 import numpy as np
 
 from surpyval.recurrent import CrowAMSAADiscrete, GompertzGrowth, LloydLipow
-from surpyval.tests.calibration._montecarlo import check_coverage
+from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/recurrent/discrete_growth.py",)
 
-REPS = 400
+REPS = smoke_reps(400)
 NOMINAL = 0.9
 
 
@@ -80,7 +80,7 @@ def test_discrete_growth_bootstrap_coverage():
     # The parametric bootstrap's percentile bounds on the Crow-AMSAA
     # discrete design above (the one with the fewest failures, about 20 a
     # programme), 200 programmes of 200 replicates each, seed 1127.
-    reps, n_boot = 200, 200
+    reps, n_boot = smoke_reps(200), 200
     fitter, n, curve, stage = DESIGNS["crow-amsaa-discrete"]
     r = curve(n)
     truth = r[stage - 1]

@@ -40,6 +40,7 @@ from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
     process_pool,
+    smoke_reps,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -57,9 +58,11 @@ MODULES = (
 )
 
 SEED = 77123
-REPS = int(os.environ.get("LAPLACE_FRAILTY_REPS", 200))
-REPS_STABLE_RECURRENT = int(os.environ.get("LAPLACE_FRAILTY_REPS", 100))
-REPS_NULL = int(os.environ.get("LAPLACE_FRAILTY_REPS", 300))
+REPS = smoke_reps(int(os.environ.get("LAPLACE_FRAILTY_REPS", 200)))
+REPS_STABLE_RECURRENT = smoke_reps(
+    int(os.environ.get("LAPLACE_FRAILTY_REPS", 100))
+)
+REPS_NULL = smoke_reps(int(os.environ.get("LAPLACE_FRAILTY_REPS", 300)))
 G, PER = 100, 4
 SCALE, SHAPE, BETA, CENSOR = 10.0, 1.5, 0.5, 30.0
 N_UNITS, R_SCALE, R_SHAPE = 150, 20.0, 1.3
