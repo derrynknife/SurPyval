@@ -1,33 +1,48 @@
 name: calibration
 
 # The statistical calibration studies and the practitioner scenario cards,
-# on 3.12, in groups that run at once, in the release run (actions.yml):
-# the groups are .github/calibration_plan.py's. Every calibration study
-# runs in the release run, before each version is published (the
-# maintainer's decisions of 2 December 2026; DECISIONS.md):
+# on 3.12, in jobs that run at once. Calibration reports; it does not gate
+# releases (the maintainer's decision of 15 December 2026; DECISIONS.md).
+# Called with a ``mode``:
 #
-# - the first run of a release pull request runs every study;
-# - a later run (a fix pushed to dev) re-runs only the studies whose code
-#   (their declared MODULES, their own files, the test modules they
-#   import) changed since the latest commit of the same pull request at
-#   which every study passed, the anchor; a change to the shared code or
-#   to a package file no study declares runs every study, as does an
-#   anchor that cannot be found or verified. The plan job prints what it
-#   skipped and the commit whose pass covers it.
-# - when every calibration job of a run passes, ``covered`` records the
-#   commit (the artifact calibration-covered-<sha>), the next run's anchor.
+# - ``smoke``, by the release run (actions.yml): every study as a smoke
+#   run (SURPYVAL_CALIBRATION_SMOKE=1), a few replicates each, failing
+#   only on a grossly wrong result -- an implementation bug, never a
+#   statistical shortfall. A rate or coverage fails only if it is
+#   further from its target than max(0.15, 5 Monte Carlo standard
+#   errors) plus the study's slack; a standardised bias only beyond
+#   max(1, t / sqrt(reps)) plus slack (t the Student-t quantile at a
+#   two-sided 1e-4); the standard errors only outside the spread's own
+#   chi-square band at 1e-4, at least 0.5 to 2 times the spread. A study
+#   that raises still fails. The rule in full:
+#   surpyval/tests/calibration/README.md. The jobs are
+#   .github/calibration_plan.py's ``smoke`` (minutes each).
+# - ``full``, by the weekly run on dev (calibration-weekly.yml): every
+#   study at its full size, in the plan's ``all`` groups (hours). It
+#   reports: its job summaries hold each check's line and the pooled
+#   coverage, and the logs are kept as artifacts.
 #
-# publish.yml needs every job of the release run to have passed: the plan
-# job (which verified the anchor), each group it ran and ``covered``.
+# Every job has a time limit (``timeout-minutes``) and every test a
+# per-test limit (pytest-timeout), so a study that hangs fails with its
+# name and every thread's stack rather than holding the run.
 on:
   workflow_call:
+    inputs:
+      mode:
+        description: "smoke (the release run) or full (the weekly run)"
+        required: true
+        type: string
+      ref:
+        description: "The commit or branch to test (default: the caller's)"
+        required: false
+        type: string
+        default: ''
 
 jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      actions: read
       contents: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -35,33 +50,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # (the anchor's history, to compare with)
-          fetch-depth: 0
+          ref: ${{ inputs.ref }}
 
-      - name: Plan the groups
+      - name: Plan the jobs
         id: plan
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
+          case "$MODE" in
+            smoke) python3 .github/calibration_plan.py smoke > matrix.json ;;
+            full) python3 .github/calibration_plan.py all > matrix.json ;;
+            *) echo "::error::mode must be smoke or full, not '$MODE'"; exit 1 ;;
+          esac
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          if [ -n "$PR" ]; then
-            python3 .github/calibration_plan.py release "$PR" "$HEAD_SHA" \
-              "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > matrix.json
-          else
-            python3 .github/calibration_plan.py all > matrix.json
-          fi
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
 
   calibration:
     needs: plan
     name: calibration (${{ matrix.group }})
     runs-on: ubuntu-latest
-    # About twice the group's time (see .github/calibration_plan.py), so
-    # a job that hangs fails with its name rather than holding the run
-    # for GitHub's six hours.
+    # The job's limit, from the plan: about twice its time, so a job that
+    # hangs fails with its name rather than holding the run for GitHub's
+    # six hours.
     timeout-minutes: ${{ matrix.job_timeout }}
     permissions:
       contents: read
@@ -98,29 +109,36 @@ jobs:
           OMP_NUM_THREADS: '1'
           MKL_NUM_THREADS: '1'
           SURPYVAL_CALIBRATION_POOL: ${{ matrix.pool }}
+          SURPYVAL_CALIBRATION_SMOKE: ${{ inputs.mode == 'smoke' && '1' || '' }}
         run: >-
+          set -o pipefail;
           python -m pytest -rP --durations=10 -n ${{ matrix.workers }}
           --timeout=${{ matrix.test_timeout }} --timeout-method=thread
           --run-calibration --run-scenarios ${{ matrix.args }}
+          2>&1 | tee pytest.log
 
-  # Every calibration job of this run passed: every study passed at this
-  # commit (those skipped through the anchor the plan job verified). The
-  # artifact's name is the next run's anchor.
-  covered:
-    needs: [plan, calibration]
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - name: Record the commit
+      # What each check found (one line a check; ``SMOKE`` lines in a
+      # smoke run) and the pooled coverage, on the run's summary page.
+      - name: Summary
+        if: always()
         env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: echo "$HEAD_SHA" > covered.txt
+          GROUP: ${{ matrix.group }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          [ -f pytest.log ] || exit 0
+          {
+            echo "### calibration ($MODE): $GROUP"
+            echo '```'
+            grep -E '\(target |smoke band|^SMOKE RUN|mean .* over .* cells|(passed|failed|error).* in [0-9]' pytest.log \
+              | awk '!seen[$0]++' | head -n 3000
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: calibration-covered-${{ github.event.pull_request.head.sha }}
-          path: covered.txt
-          retention-days: 30
+          name: calibration-${{ inputs.mode }}-${{ matrix.group }}
+          path: pytest.log
+          if-no-files-found: ignore
+          retention-days: ${{ inputs.mode == 'full' && 90 || 14 }}

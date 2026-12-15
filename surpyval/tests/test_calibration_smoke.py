@@ -133,6 +133,22 @@ PENDING = (
     "test_size_power.py",
 )
 
+#: The calibration-marked tests outside the studies' folder (the plan's
+#: ELSEWHERE): those that run replicates route them through
+#: ``smoke_reps``; the others are single fits, run as they are.
+ELSEWHERE_REPLICATES = (
+    "diagnostics/test_frailty.py",
+    "diagnostics/test_univariate.py",
+    "recurrent/test_prediction.py",
+    "univariate/joint/test_joint_ph.py",
+)
+ELSEWHERE_NO_REPLICATES = (
+    "bayes/test_accuracy.py",
+    "univariate/joint/test_joint_integration.py",
+    "univariate/joint/test_joint_laplace.py",
+    "univariate/joint/test_joint_spline.py",
+)
+
 #: A name that holds a replicate count.
 _REPS_NAME = re.compile(r"(^|_)reps($|_)|replicates", re.IGNORECASE)
 
@@ -376,6 +392,21 @@ def _bare_counts(tree):
             ):
                 found.append(f"{name} (line {node.lineno})")
     return found
+
+
+def test_the_marked_tests_elsewhere_route_their_replicates():
+    tests = CALIBRATION.parent
+    marked = sorted(
+        p.relative_to(tests).as_posix()
+        for p in tests.rglob("test_*.py")
+        if re.search(r"^\s*@pytest\.mark\.calibration", p.read_text(), re.M)
+        and not p.is_relative_to(CALIBRATION)
+        and not p.is_relative_to(tests / "conformance")
+    )
+    assert marked == sorted(ELSEWHERE_REPLICATES + ELSEWHERE_NO_REPLICATES)
+    for name in ELSEWHERE_REPLICATES:
+        tree = ast.parse((tests / name).read_text())
+        assert any(_calls(tree, "smoke_reps")), name
 
 
 def test_the_lists_name_real_studies():

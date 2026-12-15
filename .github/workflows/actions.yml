@@ -11,13 +11,13 @@ run-name: SurPyval CI
 #
 # Every job below runs in that one run: lint, the conformance suite, the
 # test suite on three interpreters (each split into eight parts that run
-# at once), the docstring examples on three interpreters, the calibration
-# studies and scenario cards (in groups that run at once), the PyMC helpers with PyMC installed,
-# the torch helpers with PyTorch installed, the wheel check and the
-# documentation build. (On a later run of the same release pull request,
-# the calibration studies whose code changed since every study last
-# passed: see the ``calibration`` job.) Publishing a release
-# (publish.yml) checks that this run passed.
+# at once), the docstring examples on three interpreters, every
+# calibration study as a smoke run and the scenario cards (in jobs that
+# run at once), the PyMC helpers with PyMC installed, the torch helpers
+# with PyTorch installed, the wheel check and the documentation build.
+# Publishing a release (publish.yml) checks that this run passed, the
+# smoke run included. The full calibration studies run weekly on dev
+# (calibration-weekly.yml).
 #
 # Every job has a time limit (``timeout-minutes``) of about twice its time
 # on the 0.26 release run (31 October 2026), so a job that hangs fails
@@ -321,20 +321,22 @@ jobs:
           --ignore=surpyval/tests
           --doctest-force-numeric
 
-  # The statistical calibration studies (--run-calibration) and the
-  # practitioner scenario cards (--run-scenarios), on 3.12, in groups that
-  # run at once (.github/workflows/calibration.yml, the groups in
-  # .github/calibration_plan.py). Every study runs in the release run
-  # (the maintainer's decisions of 2 December 2026): every one on a
-  # release pull request's first run, and on a later run those whose
-  # code changed since the latest commit of the pull request at which
-  # every study passed. About 20 runner-hours in all on the 0.31 release
-  # run, the longest study over five hours.
+  # The statistical calibration studies (--run-calibration) as a smoke
+  # run, and the practitioner scenario cards (--run-scenarios), on 3.12,
+  # in jobs that run at once (.github/workflows/calibration.yml, the jobs
+  # in .github/calibration_plan.py's ``smoke``). Calibration reports; it
+  # does not gate releases (the maintainer's decision of 15 December
+  # 2026): here every study runs at a few replicates and fails only on a
+  # grossly wrong result (an implementation bug, not a statistical
+  # shortfall; the rule is in calibration.yml's header and
+  # surpyval/tests/calibration/README.md). The full studies run weekly on
+  # dev (calibration-weekly.yml) and report.
   calibration:
     permissions:
-      actions: read
       contents: read
     uses: ./.github/workflows/calibration.yml
+    with:
+      mode: smoke
 
   # The PyMC helpers (surpyval.pymc) with PyMC installed. PyMC is not a
   # dependency of SurPyval, nor an extra, nor in requirements_dev.txt, so

@@ -1931,6 +1931,13 @@ limitations are listed at the end of this entry.
   the parameters. The first study (``N = 150``) stays out of the release
   run, run by hand, and is recorded as failed: ill to dead had 2 to 13
   observed moves a replicate and is not identified there.
+- Calibration reports; it does not gate releases. The full calibration
+  studies run weekly on ``dev`` (``calibration-weekly.yml``) and gate
+  nothing; the release pull request runs every study as a smoke run
+  (``SURPYVAL_CALIBRATION_SMOKE=1``, ``--calibration-smoke``): the same
+  seeds at a few replicates, failing only on a grossly wrong result
+  (``surpyval/tests/calibration/README.md``). The selection of studies by
+  change, and its ``calibration-covered`` record, are gone.
 
 v0.32 (6 December 2026)
 -----------------------
