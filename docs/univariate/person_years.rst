@@ -13,6 +13,7 @@ in :doc:`../Non-Parametric SurPyval Modelling`.
 .. autoclass:: surpyval.PersonYears
    :members: margins, rate_ratio, to_dict, from_dict, dimensions, has_expected
 
-The exact (Garwood) bounds of a single rate:
+The exact bounds of a single rate (Garwood's, or those of an observation
+that stopped at its last event), two-sided or one-sided:
 
 .. autofunction:: surpyval.poisson_rate_bounds
