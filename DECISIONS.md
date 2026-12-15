@@ -13,6 +13,20 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-15
+
+### The discrete growth models' bounds under the method= contract (#1827)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A one-sided likelihood-ratio bound at `alpha_ci` above one half is the other side's at `1 - alpha_ci`, through `signed_side` and `critical_value` (`surpyval._likelihood_ratio.search`), on `reliability_cb`, `next_reliability_cb` and `param_cb`. | principle | The signed root of the deviance reaches `z(1 - alpha_ci)` there, as the Wald bound and the shared searches have it; the model's own `chi2.ppf(1 - 2 tail, 1)` was undefined and gave 0 or 1. | done |
+| The likelihood-ratio bounds on a reliability (a fitted stage, and the next stage) keep the model's own profile (one parameter solved from the reliability, the others refitted; `brentq` to 1e-10), not `profile_bounds`. | proposed | Over the same likelihood, `profile_bounds` gave the Lloyd-Lipow, Gompertz and Crow-AMSAA discrete bounds to 1e-11, but the modified Gompertz's 95% bounds 2e-5 short of the crossing (deviance 3.84105 and 3.84107 at its ends, 3.84146 the quantile; the model's own profile and an independent 40-start profile agree at 3.84146). Closing that gap is a change inside the shared search, which this change does not make. | done |
+| `param_cb(method="lr")` is `profile_bounds` on each parameter over the binomial likelihood: each parameter in its declared range (`param_bounds`), the likelihood defined where every stage's reliability is in [0, 1] and, for the modified Gompertz, `a + d <= 1` (`LikelihoodProblem.support`). | proposed | The front door's parameter walk and edge rules are the textbook's; every finite end checked against an independent constrained profile to 1e-6 in the deviance. Where the search cannot show an end short of the edge of a parameter's space (the profile below the quantile to the edge, or a crossing too far out for double precision to confirm: Gompertz `c` lower, modified Gompertz `a` lower), the end is the edge, with the search's warning. | done |
+| `param_cb` takes `bound=`; a one-sided table has `value` and the one side asked for. The default call (Wald, two-sided) is the same table, bit for bit. | proposed | The one-sided bound is the contract's; dropping the other column says which side was asked for. | done |
+| `'bootstrap'` and `'bca'` are refused by name (the stages of one programme are one series, with no independent units for the case bootstrap); `'exact'` by name (none built). `'bootstrap'` stays the deprecated alias of `'parametric_bootstrap'` until it is removed (deprecated in v0.33, `REMOVED_IN`); the check behind the alias already refuses it by name, so removing the alias needs no other change. | principle | Principles 2 and 22, D2 (10 Dec 2026) for one series; the deprecation window is the package's policy. | done |
+| A least squares fit refuses `'lr'` (no likelihood) and a fit to reliabilities alone `'parametric_bootstrap'` (no trials to draw from), through the same check, each naming the methods that work. | principle | As before, now by the contract's refusal. | done |
+| The discrete growth models stay out of the conformance registry (`OUT_OF_SCOPE`: not xcnt data); their `method=` contract is checked in `tests/recurrent/test_discrete_growth.py` with the registry's own `method_contract_problems`. | proposed | The registry's cases fit xcnt data, and registering them would change the suite's machinery. | done |
+
 ## 2026-12-12
 
 ### The failure probability induced by a degradation path, and its likelihood-ratio bound (#1729)

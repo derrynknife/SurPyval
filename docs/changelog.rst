@@ -767,6 +767,12 @@ limitations are listed at the end of this entry.
   expected failure of that one cell, with the numbers; see
   ``DECISIONS.md``, 7 Dec 2026).
   See "Cox regression" in :doc:`Bayesian Fitting with SurPyval`.
+- The discrete growth models (``LloydLipow``, ``GompertzGrowth``,
+  ``ModifiedGompertzGrowth``, ``CrowAMSAADiscrete``): ``param_cb`` takes
+  ``bound=`` and ``method=`` (``'wald'``, the default, unchanged;
+  ``'lr'``, the profile-likelihood interval of each parameter; and
+  ``'parametric_bootstrap'``), and ``next_reliability_cb`` takes
+  ``method='lr'``, the profile of the next stage's reliability (#1827).
 
 **Changed.**
 
@@ -1145,6 +1151,14 @@ limitations are listed at the end of this entry.
   growth model other than ``CrowAMSAA`` is refused as an unknown value
   (it was refused as Crow's bound on the wrong model). No bound's
   numbers change.
+- The discrete growth models' bound methods check ``method=`` as every
+  other model does: ``'bca'``, ``'exact'`` and an unknown value are
+  refused by name, with the reason and the methods that work (the case
+  bootstrap and BCa: the stages of one programme are one series, with no
+  independent units to resample). ``'bootstrap'`` is still read as
+  ``'parametric_bootstrap'``, with the ``FutureWarning`` of its
+  deprecation in v0.33; once that alias is removed it is refused the same
+  way (#1827).
 
 **Deprecated.**
 
@@ -1698,6 +1712,17 @@ limitations are listed at the end of this entry.
     below move only in the last digits (the critical value is now
     ``z(1 - alpha_ci) ** 2`` from the shared search, not
     ``norm.isf(alpha_ci) ** 2``, a relative change of about 1e-15).
+- The discrete growth models' one-sided likelihood-ratio bound on a
+  reliability at ``alpha_ci`` above one half was the edge of (0, 1): a
+  lower bound 0 and an upper bound 1. It is now the other side's bound at
+  ``1 - alpha_ci``, as the Wald bound and every other likelihood-ratio
+  bound have it. An intentional numerical change: ``LloydLipow`` fitted to
+  ``failures=[5, 4, 3, 2, 2, 1]``, ``trials=[10] * 6``,
+  ``reliability_cb(6, alpha_ci=0.8, bound="lower", method="lr")`` was
+  0.0 and is 0.88531 (the upper bound at 0.2). Below one half the bounds
+  are unchanged (the critical value is now taken as ``z(1 - tail) ** 2``,
+  the same number as before to 1e-15). A profile that cannot be solved
+  now gives ``nan`` with a warning in place of an error (#1827).
 
 **Known limitations.**
 
