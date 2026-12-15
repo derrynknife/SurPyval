@@ -1,20 +1,5 @@
 Changelog
 ==
-v0.34 (unreleased)
-------------------
-
-**Added.**
-
-- ``poisson_rate_bounds`` takes ``bound='two-sided' | 'lower' | 'upper'``
-  (a one-sided bound spends the whole of ``alpha_ci`` on its side and is
-  returned as one array, as a model's ``cb`` returns it) and
-  ``terminated='time' | 'failure'``: an observation that stopped at its
-  ``d``-th event has both ends on ``2d`` degrees of freedom (Epstein &
-  Sobel 1953; Lawless 2003, section 4.1), its upper end below Garwood's
-  ``2d + 2``. ``terminated='failure'`` with no events is refused, naming
-  ``terminated='time'``. The defaults give the same values and the same
-  ``(lower, upper)`` pair as before (#1821).
-
 v0.33 (14 December 2026)
 ------------------------
 
@@ -788,6 +773,15 @@ limitations are listed at the end of this entry.
   ``'lr'``, the profile-likelihood interval of each parameter; and
   ``'parametric_bootstrap'``), and ``next_reliability_cb`` takes
   ``method='lr'``, the profile of the next stage's reliability (#1827).
+- ``poisson_rate_bounds`` takes ``bound='two-sided' | 'lower' | 'upper'``
+  (a one-sided bound spends the whole of ``alpha_ci`` on its side and is
+  returned as one array, as a model's ``cb`` returns it) and
+  ``terminated='time' | 'failure'``: an observation that stopped at its
+  ``d``-th event has both ends on ``2d`` degrees of freedom (Epstein &
+  Sobel 1953; Lawless 2003, section 4.1), its upper end below Garwood's
+  ``2d + 2``. ``terminated='failure'`` with no events is refused, naming
+  ``terminated='time'``. The defaults give the same values and the same
+  ``(lower, upper)`` pair as before (#1821).
 
 **Changed.**
 
