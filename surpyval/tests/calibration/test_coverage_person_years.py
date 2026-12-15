@@ -30,14 +30,20 @@ least 0.95, as an exact interval's should be).
 import numpy as np
 
 from surpyval import person_years
-from surpyval.tests.calibration._montecarlo import Z_TOL, rate_se
+from surpyval.tests.calibration._montecarlo import (
+    Z_TOL,
+    check_rate,
+    rate_se,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/univariate/nonparametric/person_years.py",)
 
 SEED = 20261113
-REPS = 2000
+REPS = smoke_reps(2000)
 N = 60
 LAMBDA = {"A": 0.05, "B": 0.1}
 EDGES = np.array([0.0, 3.0, 6.0, 15.0])
@@ -81,6 +87,13 @@ def _check(label, covered):
                 label, k, v, NOMINAL, NOMINAL - tol
             )
         )
+    if smoke_run():
+        reps = covered.shape[0]
+        for k, v in enumerate(cov):
+            check_rate(
+                v * reps, reps, NOMINAL, f"{label} [{k}]", 0.01, "lower"
+            )
+        return cov
     assert np.all(cov >= NOMINAL - tol), (label, cov)
     return cov
 

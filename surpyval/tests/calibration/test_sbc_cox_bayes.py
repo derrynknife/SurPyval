@@ -54,6 +54,11 @@ import pytest
 from scipy import stats
 
 import surpyval as sp
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -66,7 +71,7 @@ MODULES = (
 
 pytestmark = pytest.mark.calibration
 
-REPS = 500
+REPS = smoke_reps(500)
 DRAWS = 999
 BINS = 20
 SEED_DESIGN = 12600
@@ -251,6 +256,15 @@ def _check(label, ranks, refused):
 @pytest.mark.parametrize("label", sorted(SCENARIOS))
 def test_simulation_based_calibration(label):
     ranks, refused = _ranks(label)
+    if smoke_run():
+        # the rank-uniformity test is the full run's; a smoke run checks
+        # the 95% coverage of the ranks by the smoke rule
+        assert not refused, f"{label}: {len(refused)} refused: {refused[:3]}"
+        for name, rk in ranks.items():
+            rk = np.asarray(rk)
+            hits = np.sum((rk >= 25) & (rk < DRAWS + 1 - 25))
+            check_rate(hits, rk.size, 0.95, f"{label} {name} 95%", 0.0)
+        return
     _check(label, ranks, refused)
 
 
