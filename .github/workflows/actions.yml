@@ -10,9 +10,9 @@ run-name: SurPyval CI
 # branching / release flow.
 #
 # Every job below runs in that one run: lint, the conformance suite, the
-# test suite on three interpreters (each split into six parts that run at
-# once) with the docstring examples, the calibration studies and scenario
-# cards (in groups that run at once), the PyMC helpers with PyMC installed,
+# test suite on three interpreters (each split into eight parts that run
+# at once), the docstring examples on three interpreters, the calibration
+# studies and scenario cards (in groups that run at once), the PyMC helpers with PyMC installed,
 # the torch helpers with PyTorch installed, the wheel check and the
 # documentation build. (On a later run of the same release pull request,
 # the calibration studies whose code changed since every study last
@@ -134,9 +134,9 @@ jobs:
   # The test suite runs on the pull request into `main` -- the release --
   # and on nothing else (see the top of this file).
   #
-  # Each interpreter's run is split into six parts that run at once
-  # (``--shard K/6``, in the root conftest.py), so the suite takes about a
-  # sixth of the time it takes in one job. The parts together run every
+  # Each interpreter's run is split into eight parts that run at once
+  # (``--shard K/8``, in the root conftest.py), so the suite takes about
+  # an eighth of the time it takes in one job. The parts together run every
   # test. With the recorded test times in .github/test_durations.json the
   # parts are balanced by time; without that file a test belongs to the
   # part its id hashes to, which left the parts uneven (on the 0.26
@@ -144,10 +144,11 @@ jobs:
   # 12 to 23). Each part records its tests' times; the ``coverage`` job
   # merges them into the ``test-durations`` artifact, which is committed
   # as .github/test_durations.json to refresh the balance (see
-  # docs/Contributing.rst).
+  # docs/Contributing.rst). Within a part, the tests recorded at a minute
+  # or more run first, so a long test does not start near the part's end.
   #
   # 3.12 also measures coverage, which the ``coverage`` job combines
-  # across its six parts. The doctests run in part 1 of each interpreter.
+  # across its eight parts. The doctests run in the ``doctests`` job.
   # The calibration studies and scenario cards run in the ``calibration``
   # job below.
   surpyval_ci:
@@ -161,13 +162,29 @@ jobs:
     # runs (27 November 2026) parts took 30 to 66 minutes and three ran
     # into the 75-minute limit; the likelihood-ratio bounds on a
     # regression's mean (new in 0.30) take 5 to 15 minutes a case, past
-    # the 20-minute per-test limit on a slow runner.
+    # the 20-minute per-test limit on a slow runner. On the 0.33 release
+    # run (14 December 2026) the suite had grown to about 30 runner-hours
+    # an interpreter, a third of it in tests added since the recorded
+    # times (each counted as the median, a few milliseconds), and the
+    # cumulative incidence of the parametric competing-risks models now
+    # integrates each time on its own (one test went from under a second
+    # to 11 minutes): parts took 54 to 106 minutes (part 1 with the
+    # doctests) and part 5 ran into the 120-minute limit on every
+    # interpreter: two of its tests hung in scipy's matrix exponential,
+    # which holds the GIL, so the per-test limit could not fire (fixed in
+    # the package). The suite is now in eight parts (about 55 to 65
+    # minutes each, by the refreshed times), the doctests in a job of
+    # their own, and a new test counts as the mean recorded time.
+    #
+    # The limit is the part's time, plus the per-test limit (40 minutes,
+    # below), plus a margin: a test that hangs after the rest of its part
+    # has run fails by its own name before the job is cancelled.
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         python-version: ['3.11', '3.12', '3.13']
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
 
@@ -197,12 +214,18 @@ jobs:
         # which costs far less than the C tracer; it measures lines only,
         # which is all the coverage here measures (no ``branch``).
         #
-        # A per-test limit of 20 minutes: a test that hangs fails with its
-        # name and every thread's stack, well inside the job's limit. The
-        # longest tests take a few minutes on these runners (the end of
-        # the slowest part on the 0.26 release run waited about six
-        # minutes on its last tests), so the limit stops no sound test;
+        # A per-test limit of 40 minutes: a test that hangs fails with its
+        # name and every thread's stack, inside the job's limit. The
+        # longest tests take up to about 26 minutes on these runners (on
+        # the 0.33 release run), so the limit stops no sound test;
         # ``--durations=20`` lists the slowest in the log, to check it by.
+        #
+        # pytest-timeout's thread needs the GIL, so a test stuck in C code
+        # that holds it (scipy's ``expm`` on a huge matrix, on the 0.33
+        # release run) is not stopped. ``faulthandler_timeout`` dumps every
+        # thread's stack from C, without the GIL, a minute after the
+        # per-test limit: such a test is named in the log even when the
+        # job is then cancelled.
         #
         # ``--dist loadgroup`` runs the option sweeps' tests of one (case,
         # bound) pair in one worker (the root conftest's
@@ -225,10 +248,11 @@ jobs:
             && '--cov=surpyval --cov-report=' || '' }}
         run: >-
           python -m pytest -n auto --dist loadgroup --run-ml
-          --shard=${{ matrix.shard }}/6 $ONLY_312
+          --shard=${{ matrix.shard }}/8 $ONLY_312
           --shard-durations=.github/test_durations.json
           --store-durations=test-durations-${{ matrix.python-version }}-${{ matrix.shard }}.json
           --timeout=2400 --timeout-method=thread --durations=20
+          -o faulthandler_timeout=2460
 
       - name: Upload the test times
         if: always()
@@ -246,21 +270,41 @@ jobs:
           path: .coverage.${{ matrix.shard }}
           include-hidden-files: true
 
-      # Execute the ``>>>`` examples in the docstrings and compare their
-      # printed output. This is what a user (or an agent) sees from
-      # ``help(Weibull.fit)``, so it is a documented promise like any
-      # other, and it went stale silently until it was checked. Kept as
-      # its own step -- separate from the suite above -- so a failure
-      # reads as "the docs drifted", not "a test broke", and so the
-      # doctest collection does not disturb coverage or xdist. It runs in
-      # part 1 of each interpreter (it is not split).
-      #
+  # Execute the ``>>>`` examples in the docstrings and compare their
+  # printed output, on each interpreter. This is what a user (or an agent)
+  # sees from ``help(Weibull.fit)``, so it is a documented promise like
+  # any other, and it went stale silently until it was checked. Kept
+  # separate from the suite above, so a failure reads as "the docs
+  # drifted", not "a test broke", and so the doctest collection does not
+  # disturb coverage or xdist. Until 0.33 these steps ran after part 1 of
+  # the suite, adding 10 to 13 minutes to that part (14 December 2026);
+  # in a job of their own they run beside the parts.
+  doctests:
+    runs-on: ubuntu-latest
+    # 10 to 13 minutes on the 0.33 release run, installation excluded.
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set-up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements_dev.txt
+
       # ``surpyval/tests`` is excluded because the test modules have no
       # user-facing examples.
       # Option flags are set in pyproject.toml; conftest.py adds the
       # numeric comparison that lets the examples record real output.
       - name: doctests
-        if: matrix.shard == 1
         run:
           python -m pytest --doctest-modules surpyval
           --ignore=surpyval/tests
@@ -270,9 +314,8 @@ jobs:
       # a different handful on each. That leaves a gap in it invisible
       # until CI hits the one example that needed it. This second pass
       # routes every example through it, so the fallback is checked
-      # against all of them. Fifteen seconds.
+      # against all of them.
       - name: doctests (numeric comparison forced)
-        if: matrix.shard == 1
         run:
           python -m pytest --doctest-modules surpyval
           --ignore=surpyval/tests

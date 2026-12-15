@@ -492,8 +492,8 @@ in that release run (or locally when the maintainer asks for it).
      - none
    * - Pull request into ``main`` (the release)
      - lint, the conformance suite, the test suite across three
-       interpreters (each split into six parts that run at once, with
-       the docstring examples; 3.12 measures coverage), every
+       interpreters (each split into eight parts that run at once; 3.12
+       measures coverage), the docstring examples on each interpreter, every
        calibration study and the scenario cards (on 3.12, in groups that
        run at once, chosen by the studies' measured times; on a later run
        of the same pull request, the studies a fix touched), the wheel
@@ -536,19 +536,28 @@ Every job in both workflows has a time limit (``timeout-minutes``, about
 twice its usual time), and the test suite, the conformance suite and the
 calibration studies have a per-test limit too (pytest-timeout), so a test
 that hangs fails with its name and stack instead of holding the release.
-The suite's six parts per interpreter are balanced by recorded test times
+The suite's eight parts per interpreter are balanced by recorded test times
 when ``.github/test_durations.json`` exists, and split by a hash of the
 test id otherwise; the option sweeps' tests of one case's bound always
-share a part.
+share a part. With recorded times, a part runs its tests recorded at a
+minute or more first, longest first, so a long test does not start near the
+part's end. A part's job limit is its time plus the per-test limit (40
+minutes) plus a margin, so a test that hangs fails by its own name first.
+A test stuck in C code that holds the GIL (which the per-test limit's thread
+cannot interrupt) is named in the log by ``faulthandler_timeout``, a minute
+after the per-test limit.
 Each release run records the times: download its
 ``test-durations`` artifact (from the ``coverage`` job) and commit it as
 ``.github/test_durations.json`` to refresh the balance. A test added since
-counts as the median time, so the file only needs refreshing when the
-parts drift apart. Locally:
+counts as the mean recorded time. Refresh the file whenever a release run's
+slowest part comes near an hour, and after a change that makes many tests
+slower or adds many slow ones: on the 0.33 release run a third of the
+suite's time was in tests the file did not have, and one part ran into its
+job's limit. Locally:
 
 .. code-block:: bash
 
-    python -m pytest -n auto --dist loadgroup --shard=2/4 \
+    python -m pytest -n auto --dist loadgroup --shard=2/8 \
         --shard-durations=.github/test_durations.json \
         --store-durations=times.json
 
