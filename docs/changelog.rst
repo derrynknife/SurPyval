@@ -1782,6 +1782,12 @@ limitations are listed at the end of this entry.
   are unchanged (the critical value is now taken as ``z(1 - tail) ** 2``,
   the same number as before to 1e-15). A profile that cannot be solved
   now gives ``nan`` with a warning in place of an error (#1827).
+- A copula fitted with non-parametric margins refused
+  ``cb(x, method='parametric_bootstrap')`` with "Use method='wald' (the
+  default)", though its ``cb`` refuses the Wald bound too. The refusal
+  now names the case bootstrap, ``method='bootstrap'``, the bound that
+  ``cb`` offers there, as its BCa, exact and likelihood-ratio refusals
+  already did. The message alone changes.
 
 **Known limitations.**
 
