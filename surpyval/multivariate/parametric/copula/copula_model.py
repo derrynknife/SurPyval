@@ -27,6 +27,7 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
     BCA_OFFERED,
     BOUNDS,
+    PARAMETRIC_NOT_BUILT,
     check_alpha_ci,
     check_bound_method,
     check_option,
@@ -497,16 +498,40 @@ class CopulaModel(
             )
         return None
 
-    def _check_method(self, name: str, method: Any, **refusals: Any) -> str:
+    def _check_method(
+        self,
+        name: str,
+        method: Any,
+        refused: tuple[str, ...] = (),
+        **refusals: Any,
+    ) -> str:
         """``check_bound_method`` of a bound method with ``_CB_METHODS``,
         ``'lr'`` refused where the model has no profile likelihood
-        (``_lr_refusal``) and ``refusals`` its other refusals."""
+        (``_lr_refusal``) and ``refusals`` its other refusals.
+
+        ``refused`` are the methods the check lets through that the
+        bound method refuses itself afterwards (the Wald bound of ``cb``
+        with a non-parametric margin). A refusal that would name the
+        default then names the first method offered and not refused, so
+        it never points to one that is refused in turn."""
         no_lr = self._lr_refusal()
-        if no_lr is None:
-            return check_bound_method(
-                self, name, method, _CB_METHODS, **refusals
+        offered = tuple(m for m in _CB_METHODS if m != "lr" or no_lr is None)
+        if refused:
+            use = "method={!r}".format(
+                next(m for m in offered if m not in refused)
             )
-        offered = tuple(m for m in _CB_METHODS if m != "lr")
+            refusals.setdefault(
+                "bca", (f"method='bca' is offered by {BCA_OFFERED}", use)
+            )
+            refusals.setdefault(
+                "exact",
+                ("no closed-form (exact) interval is built for it", use),
+            )
+            refusals.setdefault(
+                "parametric_bootstrap", (PARAMETRIC_NOT_BUILT, use)
+            )
+        if no_lr is None:
+            return check_bound_method(self, name, method, offered, **refusals)
         return check_bound_method(
             self, name, method, offered, lr=no_lr, **refusals
         )
@@ -956,18 +981,7 @@ class CopulaModel(
             not hasattr(m, "dist") for m in self.margins
         )
         method = self._check_method(
-            "cb",
-            method,
-            bca=(
-                (f"method='bca' is offered by {BCA_OFFERED}", _BOOT)
-                if stepped
-                else None
-            ),
-            exact=(
-                ("no closed-form (exact) interval is built for it", _BOOT)
-                if stepped
-                else None
-            ),
+            "cb", method, refused=("wald",) if stepped else ()
         )
         x = onp.atleast_2d(onp.asarray(x, dtype=float))
         if x.shape[1] != len(self.margins):
