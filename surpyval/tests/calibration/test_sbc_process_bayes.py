@@ -30,6 +30,11 @@ from scipy import stats
 import surpyval as sp
 from surpyval.degradation import GammaProcess, WienerProcess
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -41,7 +46,7 @@ MODULES = (
 
 pytestmark = pytest.mark.calibration
 
-REPS = 200
+REPS = smoke_reps(200)
 SEEDS = {"wiener": 64000, "gamma": 65000}
 UNITS, STEP, END, THRESHOLD = 4, 10.0, 60.0, 100.0
 
@@ -125,6 +130,15 @@ def run(kind, reps=REPS, seed=None):
 def test_parameter_and_b10_intervals_hold_their_level(kind):
     pits, refused = run(kind)
     assert not refused, refused[:3]
+    if smoke_run():
+        # the intervals' coverage by the smoke rule; the PIT's uniformity
+        # is the full run's
+        for name, u in pits.items():
+            for level in (0.5, 0.9):
+                hits = np.sum(np.abs(u - 0.5) <= level / 2)
+                label = f"{kind} {name} {level:.0%}"
+                check_rate(hits, len(u), level, label, 0.0)
+        return
     problems = []
     for name, u in pits.items():
         for level in (0.5, 0.9):

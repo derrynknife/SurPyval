@@ -99,6 +99,8 @@ from surpyval.tests.calibration._montecarlo import (
     Z_TOL,
     check_coverage,
     rate_se,
+    smoke_reps,
+    smoke_run,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -108,7 +110,7 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/weibull.py",
 )
 
-REPS = 200
+REPS = smoke_reps(200)
 N_BOOT = 200
 #: The BCa study's refits: B >= 1000 is the textbook guidance for BCa
 #: (Efron & Tibshirani 1993, sections 14.3 and 19.3), its ends being read
@@ -296,6 +298,9 @@ def _check(family, n, method, shortfall=None, n_boot=N_BOOT):
 
 def _judge(cells, bad, shortfall):
     """Pass, fail, or raise ``KnownShortfall`` for a design's cells."""
+    if smoke_run():
+        assert not bad, "\n".join(bad)
+        return
     if shortfall is None:
         assert not bad, "\n".join(bad)
         return

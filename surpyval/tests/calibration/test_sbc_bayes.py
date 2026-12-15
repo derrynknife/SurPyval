@@ -42,6 +42,11 @@ from scipy import stats
 
 import surpyval as sp
 from surpyval.bayes.prior import NormalOnScale
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -56,7 +61,7 @@ MODULES = (
 
 pytestmark = pytest.mark.calibration
 
-REPS = 500
+REPS = smoke_reps(500)
 DRAWS = 999
 BINS = 20
 
@@ -236,6 +241,14 @@ def _ranks(dist, priors_key, simulate, n):
 
 def _check(label, ranks, refused):
     assert not refused, f"{label}: {len(refused)} fits refused: {refused[:3]}"
+    if smoke_run():
+        # the 95% interval's coverage by the smoke rule; the ranks'
+        # uniformity is the full run's
+        for name, rk in ranks.items():
+            rk = np.asarray(rk)
+            hits = np.sum((rk >= 25) & (rk < DRAWS + 1 - 25))
+            check_rate(hits, len(rk), 0.95, f"{label} {name} 95%", 0.0)
+        return
     failures = []
     for name, rk in ranks.items():
         rk = np.asarray(rk)
