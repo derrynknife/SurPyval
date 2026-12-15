@@ -26,6 +26,7 @@ Design decisions made while working on the open issues, with the reason for each
 | `'bootstrap'` and `'bca'` are refused by name (the stages of one programme are one series, with no independent units for the case bootstrap); `'exact'` by name (none built). `'bootstrap'` stays the deprecated alias of `'parametric_bootstrap'` until it is removed (deprecated in v0.33, `REMOVED_IN`); the check behind the alias already refuses it by name, so removing the alias needs no other change. | principle | Principles 2 and 22, D2 (10 Dec 2026) for one series; the deprecation window is the package's policy. | done |
 | A least squares fit refuses `'lr'` (no likelihood) and a fit to reliabilities alone `'parametric_bootstrap'` (no trials to draw from), through the same check, each naming the methods that work. | principle | As before, now by the contract's refusal. | done |
 | The discrete growth models stay out of the conformance registry (`OUT_OF_SCOPE`: not xcnt data); their `method=` contract is checked in `tests/recurrent/test_discrete_growth.py` with the registry's own `method_contract_problems`. | proposed | The registry's cases fit xcnt data, and registering them would change the suite's machinery. | done |
+
 ### `method=` on the additive models' cumulative coefficients, `LandmarkCox.beta_cb` and `IntervalCoxPHModel.cb` (#1825)
 
 | Decision | By | Reason | Status |
