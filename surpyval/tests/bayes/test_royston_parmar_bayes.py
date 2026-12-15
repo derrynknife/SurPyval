@@ -587,6 +587,26 @@ def test_the_univariate_result(univariate):
             call()
 
 
+@pytest.mark.parametrize("seed", [0, 1, 2, 3])
+def test_survival_is_exactly_one_at_and_below_the_origin(seed):
+    # Every draw's survival is exactly 1 there, but their posterior mean
+    # was the sum of the weights, 1 only to a rounding: for seeds 2 and 3
+    # 1.0000000000000004 (on arm64), a survival above 1 and a negative
+    # cumulative hazard. The predictive is now exact there, as the
+    # parametric fits' is, and sf + ff is 1 everywhere.
+    x = sp.Weibull.random(80, 10.0, 2.0, random_state=seed)
+    model = quietly(sp.RoystonParmar.fit_bayes, x, df=2)
+    at = np.array([-1.0, 0.0])
+    np.testing.assert_array_equal(model.sf(at), [1.0, 1.0])
+    np.testing.assert_array_equal(model.ff(at), [0.0, 0.0])
+    np.testing.assert_array_equal(model.Hf(at), [0.0, 0.0])
+    t = np.quantile(x, [0.01, 0.2, 0.5, 0.9])
+    sf, ff = model.sf(t), model.ff(t)
+    assert np.all((0 < sf) & (sf < 1))
+    np.testing.assert_array_equal(sf + ff, 1.0)
+    assert model.sf(np.inf) == 0.0 and model.ff(np.inf) == 1.0
+
+
 def test_saving_and_loading(univariate, regressions):
     model, (x, c) = univariate
     t = np.quantile(x, [0.2, 0.5])
