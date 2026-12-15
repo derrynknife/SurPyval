@@ -392,8 +392,8 @@ def test_param_cb_wald_default_unchanged():
 def test_param_cb_lr_is_where_the_profile_deviance_reaches_the_quantile(name):
     # Each finite end of a parameter's profile interval: the deviance of
     # the other parameters refitted (a multistart Nelder-Mead in the
-    # parameters' space, independent of the searches) is the chi-squared
-    # quantile.
+    # parameters' space, independent of the searches, then polished on the
+    # closed space) is the chi-squared quantile.
     from scipy import optimize, stats
 
     model = SMALL[name]()
@@ -428,7 +428,7 @@ def test_param_cb_lr_is_where_the_profile_deviance_reaches_the_quantile(name):
                 return value if np.isfinite(value) else np.inf
 
             rng = np.random.default_rng(1)
-            best = np.inf
+            best, best_x = np.inf, None
             for i in range(12):
                 # (scaled down as well as up: a Crow-AMSAA lambda far
                 # above its fit at a large beta has no likelihood)
@@ -443,6 +443,54 @@ def test_param_cb_lr_is_where_the_profile_deviance_reaches_the_quantile(name):
                     method="Nelder-Mead",
                     options=dict(xatol=1e-12, fatol=1e-14, maxfev=20000),
                 )
+                if res.fun < best:
+                    best, best_x = res.fun, res.x
+
+            # The profile's minimum can sit in a corner of the parameter
+            # space (the modified Gompertz at its upper c: a -> 1, d -> 0,
+            # with a + d <= 1). Nelder-Mead against the infinite wall
+            # outside the open space stalls short of a corner by an amount
+            # that depends on the last bits of its path (3.7e-6 in the
+            # deviance on arm64, 2.5e-5 on x86-64 Linux). SLSQP, from the
+            # best point, holds the bounds and the support as constraints
+            # and lands on the corner (to about 1e-9 in the deviance at
+            # either platform's bound). Its point is used when within 1e-10
+            # of the closed space: the likelihood is continuous there, so
+            # that moves the deviance by far less than the 1e-5 checked.
+            # Polishing only lowers the refitted minimum toward the true
+            # profile, so a bound too far out still fails.
+            def closed_nll(x):
+                p = model.params.copy()
+                p[others], p[j] = x, v
+                with np.errstate(all="ignore"):
+                    return float(fitter._nll_params(p, data))
+
+            def support(x):
+                p = model.params.copy()
+                p[others], p[j] = x, v
+                return fitter._support(p)
+
+            assert best_x is not None, (pname, v)
+            res = optimize.minimize(
+                closed_nll,
+                best_x,
+                method="SLSQP",
+                bounds=[fitter.param_bounds[i] for i in others],
+                constraints=(
+                    [dict(type="ineq", fun=support)]
+                    if np.size(support(best_x))
+                    else []
+                ),
+                options=dict(ftol=1e-15, maxiter=1000),
+            )
+            lows = [a for a, _ in (fitter.param_bounds[i] for i in others)]
+            highs = [b for _, b in (fitter.param_bounds[i] for i in others)]
+            outside = max(
+                [-np.min(support(res.x), initial=np.inf)]
+                + [a - q for a, q in zip(lows, res.x) if a is not None]
+                + [q - b for b, q in zip(highs, res.x) if b is not None]
+            )
+            if outside <= 1e-10 and np.isfinite(res.fun):
                 best = min(best, res.fun)
             deviance = 2 * (best + model.log_likelihood)
             assert deviance == pytest.approx(crit, abs=1e-5), (pname, v)

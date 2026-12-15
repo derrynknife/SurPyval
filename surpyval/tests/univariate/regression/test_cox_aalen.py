@@ -430,7 +430,15 @@ def _hand_draws(model, x, Z, c, additive, seed, n_boot, times):
 
 
 def test_1825_cumulative_coefficients_wald_is_unchanged():
-    # The default (Wald) bounds, pinned from dev before method= was added.
+    # The default (Wald) bounds, pinned from dev before method= was added
+    # (computed on arm64). The fit's Newton steps and its covariance sum
+    # in an order that depends on the BLAS build, so the same code gives
+    # these to about 2e-14 relative on x86-64 Linux, not to the bit. The
+    # pins are to rtol=1e-12, a hundredfold above that and far below any
+    # change in the bound itself (a different z, variance estimator or
+    # time moves them by more than 1e-4 relative). On one platform the
+    # default and method="wald" are the same computation, so those are
+    # equal to the bit.
     x, c, Z = _rossi_cb()
     model = CoxAalen.fit(x, Z, c=c, additive=[0])
     expected = [
@@ -447,15 +455,15 @@ def test_1825_cumulative_coefficients_wald_is_unchanged():
             [-0.5458273091003252, 0.19909633645127106],
         ],
     ]
+    default = model.cumulative_coefficients_cb(T_CB)
+    np.testing.assert_allclose(default, expected, rtol=1e-12)
     np.testing.assert_array_equal(
-        model.cumulative_coefficients_cb(T_CB), expected
+        model.cumulative_coefficients_cb(T_CB, method="wald"), default
     )
-    np.testing.assert_array_equal(
-        model.cumulative_coefficients_cb(T_CB, method="wald"), expected
-    )
-    np.testing.assert_array_equal(
+    np.testing.assert_allclose(
         model.cumulative_coefficients_cb(T_CB, bound="upper", terms=[1]),
         [[0.04558351955236975], [0.10743840563634821], [0.13921432887932111]],
+        rtol=1e-12,
     )
 
 
