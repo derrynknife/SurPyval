@@ -1,43 +1,5 @@
 Changelog
 ==
-v0.34 (unreleased)
-------------------
-
-**Added.**
-
-- **The answers asked of a growth model take** ``method=`` **(#1823).**
-  ``expected_events_cb``, ``next_failure_sf_cb``, ``time_to_intensity_cb``
-  and ``time_to_reliability_cb`` of every fitted Poisson process
-  (``ParametricRecurrenceModel``) take ``method='wald' | 'lr' |
-  'bootstrap' | 'bca' | 'parametric_bootstrap'`` with ``n_boot`` and
-  ``random_state``, through the check the model's other bounds use (one
-  system refuses the case bootstrap and BCa; a model built by
-  ``from_params`` or restored from a dict refuses what needs its data).
-  ``'lr'`` is the extreme over the likelihood-ratio region (Meeker &
-  Escobar 1998, section 8.3.2): of the events expected in a stretch, and,
-  through ``exp(-g)`` with the sides swapped, of the reliability over a
-  mission; and of a time to a target, the least and the greatest time
-  over the region, one search a side (``inf`` where the region holds a
-  curve that never comes down to the target, 0 where one starts below
-  it; where the curve falls, the time at which the likelihood-ratio
-  bound on it reaches the target). The bootstraps of a time are the
-  intervals of the refits' own times, a refit that never reaches the
-  target counted at ``inf``. The default (Wald) bounds, a time's by
-  inverting the bounds on the curve, are unchanged.
-- ``release_time_cb(method='lr')``: the least and the greatest release
-  time over the likelihood-ratio region (``inf`` where the region holds
-  parameters with no best release); and ``method='bca'``, the BCa
-  interval of the refits over the systems (#1823).
-- ``CauseSpecificProportionalIntensity.mtbf``, ``mtbf_cb``,
-  ``total_mtbf`` and ``total_mtbf_cb``, which refused as not carried
-  over: the reciprocals of ``iif`` and ``total_iif`` and of their bounds
-  by any ``method``, the sides swapped (#1823).
-
-**Changed.**
-
-- ``release_time_cb``'s bootstraps take ``n_boot`` by the rule of every
-  other bootstrap bound (at least 2 refits), not at least 20 (#1823).
-
 v0.33 (14 December 2026)
 ------------------------
 
@@ -856,6 +818,33 @@ limitations are listed at the end of this entry.
   the four (least-squares or estimating-equation estimates; a
   pseudo-likelihood over the stacked landmark rows; no proved limit for
   the interval-censored baseline with covariates).
+- **The answers asked of a growth model take** ``method=`` **(#1823).**
+  ``expected_events_cb``, ``next_failure_sf_cb``, ``time_to_intensity_cb``
+  and ``time_to_reliability_cb`` of every fitted Poisson process
+  (``ParametricRecurrenceModel``) take ``method='wald' | 'lr' |
+  'bootstrap' | 'bca' | 'parametric_bootstrap'`` with ``n_boot`` and
+  ``random_state``, through the check the model's other bounds use (one
+  system refuses the case bootstrap and BCa; a model built by
+  ``from_params`` or restored from a dict refuses what needs its data).
+  ``'lr'`` is the extreme over the likelihood-ratio region (Meeker &
+  Escobar 1998, section 8.3.2): of the events expected in a stretch, and,
+  through ``exp(-g)`` with the sides swapped, of the reliability over a
+  mission; and of a time to a target, the least and the greatest time
+  over the region, one search a side (``inf`` where the region holds a
+  curve that never comes down to the target, 0 where one starts below
+  it; where the curve falls, the time at which the likelihood-ratio
+  bound on it reaches the target). The bootstraps of a time are the
+  intervals of the refits' own times, a refit that never reaches the
+  target counted at ``inf``. The default (Wald) bounds, a time's by
+  inverting the bounds on the curve, are unchanged.
+- ``release_time_cb(method='lr')``: the least and the greatest release
+  time over the likelihood-ratio region (``inf`` where the region holds
+  parameters with no best release); and ``method='bca'``, the BCa
+  interval of the refits over the systems (#1823).
+- ``CauseSpecificProportionalIntensity.mtbf``, ``mtbf_cb``,
+  ``total_mtbf`` and ``total_mtbf_cb``, which refused as not carried
+  over: the reciprocals of ``iif`` and ``total_iif`` and of their bounds
+  by any ``method``, the sides swapped (#1823).
 
 **Changed.**
 
@@ -1251,6 +1240,8 @@ limitations are listed at the end of this entry.
   still gives ``[0, 0.14065382]`` at 95%). A side the profile never
   reaches, ``inf`` at ``alpha_ci=1e-10``, now comes with the engine's
   warning that it is open; it was silent (#1805).
+- ``release_time_cb``'s bootstraps take ``n_boot`` by the rule of every
+  other bootstrap bound (at least 2 refits), not at least 20 (#1823).
 
 **Deprecated.**
 

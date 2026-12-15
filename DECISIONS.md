@@ -47,6 +47,7 @@ Design decisions made while working on the open issues, with the reason for each
 | Turnbull refuses `method='wald'` (its at-risk numbers are the EM's fractional masses; a Greenwood-type sum over them is not the window's variance) and names `'bootstrap'`; `'lr'` is refused for every estimator (the empirical likelihood is built for the survival at one time, not a ratio of two). `'bca'`, `'exact'` and `'parametric_bootstrap'` are refused as `cb` refuses them. | coordinator (#1822) | The issue's definitions. | done (gap: Turnbull Wald, lr) |
 | The bootstrap reads each refit's `S(given + x) / S(given)` (the refits of `cb(method='bootstrap')`, on the shared engine); a refit with `S(given) = 0` has no conditional survival there and is left out (`nan_skip`), past half of the refits the bound is `nan` with the engine's warning. | proposed | The engine's rule for a value a refit does not define. | done |
 | Step estimate only (no `interp`), as the parametric `cs_cb` has none; past the data the bounds are `nan` with `cb`'s warning (named `cs_cb`), or follow `set_support`. | proposed | `cs`'s default; an interpolated window would need the curve between steps at `given`, which `cb`'s interpolation does not give. | done |
+
 ### The growth answers' bounds take `method=` (#1823)
 
 | Decision | By | Reason | Status |
