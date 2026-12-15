@@ -224,6 +224,9 @@ from surpyval.tests.calibration._montecarlo import (
     Z_TOL,
     process_pool,
     rate_se,
+    smoke_reps,
+    smoke_run,
+    smoke_tolerance,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -246,9 +249,16 @@ QUANTILES = (0.1, 0.5)
 ON = ("sf", "ff", "Hf", "hf", "df")
 METHODS = ("wald", "lr", "bootstrap")
 DATA = ("complete", "right", "interval", "truncated")
-REPS = {"wald": 1000, "lr": 300, "bootstrap": 300, "bca": 300}
+# A bootstrap or BCa replicate (200 or 1000 refits and their summaries)
+# takes up to most of a minute locally: eight of them in a smoke run.
+REPS = {
+    "wald": smoke_reps(1000),
+    "lr": smoke_reps(300),
+    "bootstrap": smoke_reps(300, smoke=8),
+    "bca": smoke_reps(300, smoke=8),
+}
 #: The Wald replicates of a ``slow`` family.
-SLOW_REPS = 300
+SLOW_REPS = smoke_reps(300)
 LEVELS = {
     "wald": (0.05,),
     "lr": (0.05,),
@@ -565,6 +575,8 @@ def _study(name, data, method, reps=None, targets=None, seed=SEED, tag=""):
     for i, alpha in enumerate(LEVELS[method]):
         nominal = 1.0 - alpha
         tol = Z_TOL * rate_se(nominal, reps) + SLACK
+        if smoke_run():
+            tol = smoke_tolerance(nominal, reps, SLACK)
         pooled = []
         for target in targets:
             lower = np.array([found[target][i, 0] for found, _ in rows])
@@ -604,7 +616,8 @@ def _study(name, data, method, reps=None, targets=None, seed=SEED, tag=""):
             if not ok:
                 bad.append(line)
             cells.append(cell)
-        POOLED.append((nominal, pooled))
+        if not smoke_run():
+            POOLED.append((nominal, pooled))
     _save(cells, f"{name}-{data}-{method}{tag}")
     return cells, bad
 
@@ -904,6 +917,19 @@ def _check(name, data, method):
 
 def _judge(cells, bad, shortfall):
     """Pass, fail, or raise ``KnownShortfall`` for a study's cells."""
+    if smoke_run():
+        # A smoke run (its cells judged by the smoke tolerance): any cell
+        # outside it fails, except a known shortfall's own cells.
+        listed = set()
+        if shortfall is not None:
+            listed = {(target, level) for target, level, _ in shortfall[1]}
+        gross = [
+            line
+            for line, cell in zip(bad, [c for c in cells if not c["ok"]])
+            if (cell["target"], cell["level"]) not in listed
+        ]
+        assert not gross, "\n".join(gross)
+        return
     if shortfall is None:
         assert not bad, "\n".join(bad)
         return

@@ -34,6 +34,7 @@ from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
     process_pool,
+    smoke_reps,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -41,7 +42,9 @@ from surpyval.tests.calibration._montecarlo import (
 MODULES = ("surpyval/multistate/",)
 
 N = 200
-REPS = 200
+# A replicate (a fit and 200 bootstrap refits) takes about 40 seconds
+# locally: the smoke run is two rounds of a pool of four.
+REPS = smoke_reps(200, smoke=8)
 N_BOOT = 200
 SEED = 20261207
 STATES = ("healthy", "ill", "dead")

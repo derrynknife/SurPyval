@@ -34,7 +34,10 @@ from surpyval import SurpyvalData, WeibullJointPH
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
+    check_rate,
     process_pool,
+    smoke_reps,
+    smoke_run,
 )
 from surpyval.tests.univariate.joint._fleet import (
     CAUSES,
@@ -52,7 +55,7 @@ MODULES = (
 )
 
 UNITS = 300
-REPS = 200
+REPS = smoke_reps(200)
 FIRST = 45600
 
 
@@ -107,7 +110,11 @@ def check(runs):
     estimates = np.array([r["estimates"] for r in runs])
     print(f"{label} mean estimates: {estimates.mean(axis=0)}")
     print(f"{label} truth: {truth(names)}")
-    assert verified >= 0.98
+    if smoke_run():
+        n = len(runs)
+        check_rate(verified * n, n, 0.98, label + " verified", 0.0, "lower")
+    else:
+        assert verified >= 0.98
     target = truth(names)
     check_bias(
         estimates,
