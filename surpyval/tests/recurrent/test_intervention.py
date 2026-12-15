@@ -686,3 +686,59 @@ def test_method_is_read_and_refused_as_a_bound_method():
         intervention_test(
             x, T=100, intervention=50, model="power-law", method="exact"
         )
+
+
+# -- a one-sided likelihood-ratio bound above one half (#1832) --------------
+
+_ONE_SIDED_X = [3, 8, 15, 19, 26, 30, 37, 44, 52, 77, 95]
+
+
+def _power_law_bound(alternative, alpha_ci):
+    result = intervention_test(
+        _ONE_SIDED_X,
+        T=100,
+        intervention=50,
+        model="power-law",
+        alternative=alternative,
+        alpha_ci=alpha_ci,
+    )
+    return result.ratio_cb
+
+
+@pytest.mark.filterwarnings("ignore:alpha_ci is the significance level")
+@pytest.mark.parametrize("alpha_ci", [0.8, 0.95])
+def test_issue_1832_power_law_one_sided_above_half_is_the_other_side(
+    alpha_ci,
+):
+    # The upper bound (alternative="decrease") at 0.8 is the lower bound
+    # (alternative="increase") at 0.2, below the estimate, and the reverse.
+    assert np.isclose(
+        _power_law_bound("decrease", alpha_ci)[1],
+        _power_law_bound("increase", 1 - alpha_ci)[0],
+        rtol=1e-12,
+    )
+    assert np.isclose(
+        _power_law_bound("increase", alpha_ci)[0],
+        _power_law_bound("decrease", 1 - alpha_ci)[1],
+        rtol=1e-12,
+    )
+
+
+@pytest.mark.parametrize(
+    "alpha_ci, upper, lower",
+    [
+        # Pinned before the fix of #1832 (the critical value now comes
+        # from the shared z(1 - alpha_ci) ** 2, equal to the last bits).
+        (0.05, 1.52105147113287, 0.09496839644724778),
+        (0.2, 0.8024474405379454, 0.19750230935422106),
+    ],
+)
+def test_issue_1832_power_law_one_sided_at_or_below_half_unchanged(
+    alpha_ci, upper, lower
+):
+    assert np.isclose(
+        _power_law_bound("decrease", alpha_ci)[1], upper, rtol=1e-9, atol=0
+    )
+    assert np.isclose(
+        _power_law_bound("increase", alpha_ci)[0], lower, rtol=1e-9, atol=0
+    )
