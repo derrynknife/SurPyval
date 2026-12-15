@@ -754,7 +754,16 @@ def _hand_percentile(draws, alpha_ci=0.05):
 
 
 def test_1825_cumulative_coefficients_wald_is_unchanged():
-    # The default (Wald) bounds, pinned from dev before method= was added.
+    # The default (Wald) bounds, pinned from dev before method= was added
+    # (computed on arm64). The fit's least-squares steps and its
+    # covariance sum in an order that depends on the BLAS build, so the
+    # same code gives these to about 4e-15 relative (1.1e-16 absolute) on
+    # x86-64 Linux, not to the bit. The pins are to rtol=1e-12, a
+    # hundredfold above that and far below any change in the bound
+    # itself (alpha_ci 0.05 -> 0.049, a row dropped or a time moved by
+    # 0.1% each move them by more than 7e-2 relative). On one platform
+    # the default and method="wald" are the same computation, so those
+    # are equal to the bit.
     x, c, Z = _rossi_rows()
     model = sp.AalenAdditive.fit(x, Z, c=c)
     expected = [
@@ -774,11 +783,12 @@ def test_1825_cumulative_coefficients_wald_is_unchanged():
             [0.002602167940714342, 0.0896872292346805],
         ],
     ]
-    assert_array_equal(model.cumulative_coefficients_cb(T_CB), expected)
+    default = model.cumulative_coefficients_cb(T_CB)
+    assert_allclose(default, expected, rtol=1e-12)
     assert_array_equal(
-        model.cumulative_coefficients_cb(T_CB, method="wald"), expected
+        model.cumulative_coefficients_cb(T_CB, method="wald"), default
     )
-    assert_array_equal(
+    assert_allclose(
         model.cumulative_coefficients_cb(
             T_CB, alpha_ci=0.1, bound="lower", terms="coef_1"
         ),
@@ -787,6 +797,7 @@ def test_1825_cumulative_coefficients_wald_is_unchanged():
             [0.009426167269471167],
             [0.01767376812235523],
         ],
+        rtol=1e-12,
     )
 
 
