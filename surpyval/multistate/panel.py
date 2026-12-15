@@ -462,9 +462,25 @@ def _Q(q: npt.NDArray, fr: npt.NDArray, to: npt.NDArray, K: int) -> Any:
     return Q
 
 
+#: The largest 1-norm a matrix :func:`_expm` exponentiates; one above it
+#: (or not finite) gives nan, as scipy gives for a larger norm. scipy's
+#: ``expm`` (1.17 and 1.18) did not return for a norm from about 3.4e38
+#: (the largest single-precision float) to beyond 1e100, holding the GIL,
+#: so no time limit stopped it: a likelihood-ratio or bootstrap search
+#: that tried a rate that large ran until its job was cancelled.
+_EXPM_MAX_NORM = 2.0**126
+
+
 def _expm(A: npt.NDArray) -> npt.NDArray:
     from scipy.linalg import expm
 
+    norm = np.abs(A).sum(axis=-2).max(axis=-1)
+    bad = ~(norm <= _EXPM_MAX_NORM)
+    if bad.any():
+        out = np.full(A.shape, np.nan)
+        if not bad.all():
+            out[~bad] = _expm(A[~bad])
+        return out
     if A.shape[0] <= _CHUNK:
         return expm(A)
     return np.concatenate(

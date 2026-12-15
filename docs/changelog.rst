@@ -1262,6 +1262,11 @@ limitations are listed at the end of this entry.
 
 **Fixed.**
 
+- A Markov panel model's fit or bound no longer hangs when its search
+  tries transition rates so large that a generator's norm passes about
+  3.4e38: scipy's matrix exponential (1.17 and 1.18) did not return
+  there, and no time limit could stop it. Such a matrix now gives
+  ``nan``, as scipy gives for a larger one, and the search goes on.
 - A copula fit whose estimate lies on a closed bound of its family (the
   AMH's ``theta = 1``) returned the bound itself or a value a few units
   in the last place inside it, depending on where the search stopped
