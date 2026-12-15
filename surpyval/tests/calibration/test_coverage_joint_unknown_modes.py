@@ -46,7 +46,10 @@ from surpyval import SurpyvalData, WeibullJointPH
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
+    check_rate,
     process_pool,
+    smoke_reps,
+    smoke_run,
 )
 from surpyval.tests.calibration.test_coverage_joint_causes import (
     UNITS,
@@ -63,7 +66,7 @@ MODULES = (
     "surpyval/univariate/regression/proportional_hazards/",
 )
 
-REPS = 200
+REPS = smoke_reps(200)
 FIRST = 46100
 #: The chance that a failure's mode was not recorded.
 HIDDEN = 0.3
@@ -113,7 +116,11 @@ def test_joint_unknown_modes_recovery_and_coverage():
     names = runs[0]["names"]
     label = "joint unknown modes"
     verified = np.mean([r["maximum"] == "verified" for r in runs])
-    assert verified >= 0.98
+    if smoke_run():
+        n = len(runs)
+        check_rate(verified * n, n, 0.98, label + " verified", 0.0, "lower")
+    else:
+        assert verified >= 0.98
     target = truth(names)
     estimates = np.array([r["estimates"] for r in runs])
     se = np.array([r["se"] for r in runs])
@@ -131,7 +138,15 @@ def test_joint_unknown_modes_recovery_and_coverage():
         np.sqrt(np.nanmean(se[:, k] ** 2)) / estimates[:, k].std(ddof=1)
     )
     print(f"{label} {EXCEPTION[0]} rms se / sd: {ratio:.4f}")
-    assert EXCEPTION[1] <= ratio <= EXCEPTION[2], ratio
+    if smoke_run():
+        check_bias(
+            estimates[:, [k]],
+            target[[k]],
+            label + " " + EXCEPTION[0],
+            standard_errors=se[:, [k]],
+        )
+    else:
+        assert EXCEPTION[1] <= ratio <= EXCEPTION[2], ratio
     check_coverage(
         np.array([r["lower"] for r in runs]),
         np.array([r["upper"] for r in runs]),

@@ -32,14 +32,18 @@ import warnings
 import numpy as np
 
 from surpyval.recurrent import AndersenGill, PrenticeWilliamsPeterson
-from surpyval.tests.calibration._montecarlo import check_coverage, process_pool
+from surpyval.tests.calibration._montecarlo import (
+    check_coverage,
+    process_pool,
+    smoke_reps,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/recurrent/regression/",)
 
 N = 150
-REPS = 400
+REPS = smoke_reps(400)
 SEED = 20261130
 BETA = 0.5
 TIMES = np.array([2.0, 4.0, 6.0])

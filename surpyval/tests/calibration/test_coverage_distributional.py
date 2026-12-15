@@ -38,7 +38,11 @@ import numpy as np
 
 import surpyval as sp
 from surpyval.tests._helpers import random_right_censoring
-from surpyval.tests.calibration._montecarlo import check_coverage, process_pool
+from surpyval.tests.calibration._montecarlo import (
+    check_coverage,
+    process_pool,
+    smoke_reps,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -123,7 +127,7 @@ def _map(fn, reps):
 
 
 def test_wald_coverage_weibull_scale_and_shape():
-    out = _map(_wald, 1000)
+    out = _map(_wald, smoke_reps(1000))
     lower = np.array([o[0] for o in out])
     upper = np.array([o[1] for o in out])
     check_coverage(
@@ -140,7 +144,7 @@ def test_wald_coverage_weibull_scale_and_shape():
 
 
 def test_likelihood_ratio_coverage_of_the_coefficients():
-    out = np.array(_map(_lr, 400))
+    out = np.array(_map(_lr, smoke_reps(400)))
     check_coverage(
         out[:, :, 0],
         out[:, :, 1],
@@ -151,7 +155,7 @@ def test_likelihood_ratio_coverage_of_the_coefficients():
 
 
 def test_bootstrap_coverage_of_the_shape_coefficient():
-    out = np.array(_map(_boot, 100))
+    out = np.array(_map(_boot, smoke_reps(100)))
     check_coverage(
         out[:, :1],
         out[:, 1:],
@@ -177,7 +181,7 @@ def _lognormal(r):
 
 
 def test_wald_coverage_lognormal_location_and_spread():
-    out = _map(_lognormal, 1000)
+    out = _map(_lognormal, smoke_reps(1000))
     check_coverage(
         np.array([o[0] for o in out]),
         np.array([o[1] for o in out]),

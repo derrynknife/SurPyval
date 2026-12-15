@@ -34,6 +34,7 @@ from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
     check_rate,
+    smoke_reps,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -41,8 +42,8 @@ from surpyval.tests.calibration._montecarlo import (
 MODULES = ("surpyval/univariate/regression/additive_hazards/",)
 
 N = 300
-REPS = 500
-TEST_REPS = 200
+REPS = smoke_reps(500)
+TEST_REPS = smoke_reps(200)
 TIMES = np.array([2.0, 6.0, 10.0])
 XFAIL = (
     "constant_effects_test at n = 300: the size is inside the rule (0.020), "

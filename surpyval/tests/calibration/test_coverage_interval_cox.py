@@ -23,7 +23,11 @@ import warnings
 import numpy as np
 
 import surpyval as sp
-from surpyval.tests.calibration._montecarlo import check_coverage, process_pool
+from surpyval.tests.calibration._montecarlo import (
+    check_coverage,
+    process_pool,
+    smoke_reps,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -33,7 +37,7 @@ MODULES = (
 )
 
 N = 200
-REPS = 400
+REPS = smoke_reps(400)
 SEED = 20261113
 TRUTH = np.array([0.7, -0.4])
 

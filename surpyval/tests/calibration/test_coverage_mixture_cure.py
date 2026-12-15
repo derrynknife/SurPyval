@@ -24,7 +24,11 @@ import numpy as np
 from scipy.special import expit
 
 import surpyval as sp
-from surpyval.tests.calibration._montecarlo import check_coverage, process_pool
+from surpyval.tests.calibration._montecarlo import (
+    check_coverage,
+    process_pool,
+    smoke_reps,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -35,7 +39,7 @@ MODULES = (
 )
 
 N = 400
-REPS = 400
+REPS = smoke_reps(400)
 SEED = 13801
 # In the model's order: alpha, beta, lfp_p, alpha_coef_0, alpha_coef_1,
 # lfp_p_coef_0, lfp_p_coef_1 (the scale's coefficients with SurPyval's

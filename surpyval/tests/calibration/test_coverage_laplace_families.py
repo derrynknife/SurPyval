@@ -83,6 +83,11 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -105,7 +110,7 @@ pytestmark = pytest.mark.calibration
 
 #: (Fewer replicates, and other seeds, for a look at the timings only:
 #: neither is the study.)
-REPS = int(os.environ.get("LAPLACE_FAMILIES_REPS", "300"))
+REPS = smoke_reps(int(os.environ.get("LAPLACE_FAMILIES_REPS", "300")))
 SEED_SHIFT = int(os.environ.get("LAPLACE_FAMILIES_SEED_SHIFT", "0"))
 LEVEL = 0.90
 TOLERANCE = 0.05
@@ -300,6 +305,18 @@ _RECORDED_COVER = {
 }
 
 
+def _smoke_check(name, cover, refused, most_refused):
+    """A smoke run's check of a scenario: the share refused and each
+    cell's coverage by the smoke rule (``check_rate``); the records of
+    the full run (``_FOUND``, ``_FOUND_EDGE``) are not compared."""
+    check_rate(
+        len(refused), REPS, most_refused, name + " refused", 0.0, "upper"
+    )
+    fitted = REPS - len(refused)
+    for k, v in cover.items():
+        check_rate(v * fitted, fitted, LEVEL, f"{name} {k}", 0.0)
+
+
 def _no_worse(name, k, v):
     """An excused cell is on the same side of the level as recorded,
     and no further from it."""
@@ -361,6 +378,9 @@ def test_laplace_families_coverage(name):
         + ", ".join(f"{k} {v:.3f}" for k, v in cover.items())
         + f"; Pareto k median {np.median(ks):.2f}"
     )
+    if smoke_run():
+        _smoke_check(name, cover, refused, PRIOR_REFUSED)
+        return
     _check_prior(name, cover, refused)
 
 
@@ -675,6 +695,10 @@ def test_laplace_families_near_the_edge(name):
         f"{fitted} fitted, {outside} with an interval end outside [0, 1]; "
         "coverage of " + ", ".join(f"{k}: {v:.3f}" for k, v in cover.items())
     )
+    if smoke_run():
+        assert outside == 0, f"{outside} fits with an interval outside [0, 1]"
+        _smoke_check(name, cover, refused, EDGE_REFUSED)
+        return
     _check_edge(name, cover, outside, refused)
 
 
@@ -686,6 +710,9 @@ def test_the_edge_expected_failures_cover_their_cells_only(monkeypatch):
     passing, the same coverage in another scenario, and an exception
     from a fit, each fails. Likewise for the Royston-Parmar scenario's
     sf(4) cell, its sf(8) and sf(16) cells still checked."""
+    if smoke_run():
+        # the records below are of the full run's 300 replicates
+        monkeypatch.setitem(globals(), "REPS", 300)
     name = "WeibullZeroInflated"
     refused = [(r, "refused") for r in range(16)]
     as_found = {

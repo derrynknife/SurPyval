@@ -1,7 +1,7 @@
 """The calibration plan (``.github/calibration_plan.py``): every study
-runs in exactly one of the release run's groups, and declares the code it
-checks, so that a fix during a release attempt can be checked by
-re-running only the studies it touches.
+runs in exactly one of the weekly run's full groups and in exactly one of
+the release run's smoke jobs, and declares the code it checks, so that
+the studies a change touches can be found (``since``).
 
 A study's code is what it declares in ``MODULES``; these tests hold the
 declarations to what the study uses of the package: every class and
@@ -287,7 +287,7 @@ def test_the_group_names_are_unique_and_the_limits_nest(plan):
         assert g.job_timeout <= 355, g.name  # GitHub's limit is 360
 
 
-def test_the_release_runs_every_group(plan):
+def test_all_runs_every_group(plan):
     jobs, _ = plan.plan(None)
     assert [j["group"] for j in jobs] == [g.name for g in plan.GROUPS]
     json.dumps(jobs)
@@ -419,59 +419,6 @@ def test_a_new_version_alone_changes_nothing(plan, tmp_path):
     assert plan.changed_files(first, third, tmp_path) == ["pyproject.toml"]
 
 
-# Within a release: the studies whose code changed since the latest
-# commit of the release pull request at which every study passed.
-
-
-PR = {"number": 7, "head": "dev", "opened": "2026-12-01T00:00:00Z"}
-
-
-def _release_runs(*runs):
-    """Release runs, newest first: (id, branch, created, artifact)."""
-    return (
-        [
-            {"id": i, "head_branch": branch, "created_at": created}
-            for i, branch, created, _ in runs
-        ],
-        {i: [a] if a else ["coverage-data-1"] for i, _, _, a in runs},
-    )
-
-
-def test_the_anchor_is_the_latest_run_that_passed_every_study(plan):
-    runs, artifacts = _release_runs(
-        # a later run that failed or was cancelled
-        (30, "dev", "2026-12-03T00:00:00Z", None),
-        (20, "dev", "2026-12-02T00:00:00Z", plan.COVERED + "bbb"),
-        (10, "dev", "2026-12-01T01:00:00Z", plan.COVERED + "aaa"),
-    )
-    sha, why = plan.find_anchor(PR, runs, artifacts.get, lambda s: True)
-    assert sha == "bbb"
-    assert "run 20" in why
-
-
-def test_without_an_anchor_every_study_runs(plan):
-    # The first run of a release; a pass of the release before (a run
-    # before the pull request opened); a pass on another branch.
-    runs, artifacts = _release_runs(
-        (30, "dev", "2026-12-01T02:00:00Z", None),
-        (20, "fix", "2026-12-01T01:00:00Z", plan.COVERED + "ccc"),
-        (10, "dev", "2026-11-28T00:00:00Z", plan.COVERED + "aaa"),
-    )
-    sha, why = plan.find_anchor(PR, runs, artifacts.get, lambda s: True)
-    assert sha is None
-    assert "every study runs" in why
-    assert plan.find_anchor(PR, [], artifacts.get, lambda s: True)[0] is None
-
-
-def test_an_anchor_outside_this_history_runs_every_study(plan):
-    runs, artifacts = _release_runs(
-        (20, "dev", "2026-12-02T00:00:00Z", plan.COVERED + "bbb")
-    )
-    sha, why = plan.find_anchor(PR, runs, artifacts.get, lambda s: False)
-    assert sha is None
-    assert "not in this history" in why
-
-
 def test_a_change_to_the_calibration_machinery_runs_every_study(plan):
     for path in (
         ".github/calibration_plan.py",
@@ -488,18 +435,47 @@ def test_a_change_no_study_declares_runs_every_study(plan):
     assert "in no study's code" in reasons[0]
 
 
-def test_a_new_study_release_runs(plan):
+def test_a_new_study_is_chosen_when_it_changes(plan):
     new = f"{plan.CALIBRATION}/test_coverage_rank_aft.py"
     runs = _since(plan, [new])
     assert runs["new-other"] == new
 
 
-def test_what_is_skipped_is_every_other_entry(plan):
-    jobs, _ = plan.plan([f"{plan.CALIBRATION}/test_coverage_copula.py"])
-    skipped = plan.skipped(jobs)
-    assert (
-        "copula: surpyval/tests/calibration/test_coverage_copula.py"
-        not in (skipped)
-    )
-    entries = sum(len(g.tests) for g in plan.GROUPS)
-    assert len(skipped) == entries - 2  # the copula study and the cards
+# The smoke run (the release run): every study, whole, in one job.
+
+
+def test_every_calibration_test_runs_in_exactly_one_smoke_job(plan, collected):
+    jobs = [
+        g
+        for g in plan.smoke_groups()
+        if not g.options
+        and all(t.startswith(plan.CALIBRATION + "/") for t in g.tests)
+    ]
+    runs = {
+        g.name: {i for i in collected if any(_selects(t, i) for t in g.tests)}
+        for g in jobs
+    }
+    assert [name for name, ids in runs.items() if not ids] == []
+    count = {i: [n for n, ids in runs.items() if i in ids] for i in collected}
+    # the studies run by hand in full are in the smoke run too
+    assert {i: n for i, n in count.items() if len(n) != 1} == {}
+
+
+def test_the_smoke_run_has_the_tests_elsewhere_and_its_limits_nest(plan):
+    groups = plan.smoke_groups()
+    names = [g.name for g in groups]
+    assert len(names) == len(set(names))
+    outside = [
+        g.name
+        for g in plan.GROUPS
+        if not any(t.startswith(plan.CALIBRATION + "/") for t in g.tests)
+    ]
+    assert set(outside) <= set(names)
+    assert {"marked-elsewhere", "scenarios"} <= set(outside)
+    for g in groups:
+        assert g.test_timeout < 60 * g.job_timeout, g.name
+        assert g.job_timeout <= 90, g.name  # minutes, not hours
+    jobs = plan.smoke_jobs()
+    assert [j["group"] for j in jobs] == names
+    assert all("--deselect" not in str(j["args"]) for j in jobs)
+    json.dumps(jobs)

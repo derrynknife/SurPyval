@@ -28,6 +28,7 @@ import surpyval as sp
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
+    smoke_reps,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -35,7 +36,7 @@ from surpyval.tests.calibration._montecarlo import (
 MODULES = ("surpyval/univariate/landmark/",)
 
 N = 300
-REPS = 400
+REPS = smoke_reps(400)
 SEED = 26111
 BETA = np.array([0.7, -0.4])
 AT, W = [0, 1, 2, 3], 3.0

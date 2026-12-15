@@ -1,21 +1,31 @@
 #!/usr/bin/env python3
-"""The calibration studies' groups in the release run (``actions.yml``'s
-``calibration`` jobs), and which studies a change touches.
+"""The calibration studies' jobs: the full studies' groups (the weekly
+run on ``dev``, ``calibration-weekly.yml``), the smoke run's jobs (the
+release run, ``actions.yml``'s ``calibration`` job), and which studies a
+change touches.
 
-Every calibration study runs in the release run, before each version is
-published (the maintainer's decision of 2 December 2026; DECISIONS.md):
-the studies under ``surpyval/tests/calibration``, the tests elsewhere
-that carry the ``calibration`` mark (``ELSEWHERE``, and the conformance
-suite's likelihood-ratio sweeps), and the scenario cards.
+Calibration reports; it does not gate releases (the maintainer's
+decision of 15 December 2026; DECISIONS.md). The full studies run weekly
+on ``dev``, in ``GROUPS``: the studies under
+``surpyval/tests/calibration``, the tests elsewhere that carry the
+``calibration`` mark (``ELSEWHERE``, and the conformance suite's
+likelihood-ratio sweeps), and the scenario cards. A red weekly run is a
+finding to investigate, not a blocked release.
 
-The first run of a release pull request runs every study. A later run
-(a fix pushed to ``dev``) re-runs only the studies whose code changed
-since the anchor, the latest commit of the same pull request at which
-every study passed (a run whose calibration jobs all passed records it
-as the artifact ``calibration-covered-<sha>``); a change to shared code
-or to a package file no study declares runs every study, as does an
-anchor that cannot be found or is not in the history tested. A study's
-code is
+The release pull request runs every study as a smoke run
+(``SURPYVAL_CALIBRATION_SMOKE=1``; ``surpyval/tests/calibration/
+_montecarlo.py`` and its README): a few replicates each, failing only on
+a grossly wrong result (an implementation bug), never on a statistical
+shortfall. Its jobs (``smoke_jobs``) are fewer and larger than the full
+groups: the studies that run their replicates on every core
+(``workers="0"`` in a group) in a few jobs one study at a time, the
+others in a few xdist jobs, the memory-heavy and slow-replicate studies
+(``SMOKE_OWN``) in jobs of their own, and the tests elsewhere, the
+sweeps and the scenario cards as in the full run. Every study runs in
+every release run; there is no selection by change. The studies run by
+hand in full (``BY_HAND``) are in the smoke run too.
+
+A study's code is
 
 - its own file and the test modules it imports (``surpyval.tests...``);
 - what it declares in ``MODULES``, a tuple of paths in the repository:
@@ -25,33 +35,36 @@ code is
   any other is one file;
 - what every study rests on (``SHARED``): a change there touches them all.
 
+``since`` uses it to list the studies a change touches (to run those
+locally, in full, before the weekly run does).
 ``surpyval/tests/test_calibration_plan.py`` checks that every study
 declares its modules, that what it uses of the package (the classes and
 functions it names, and their base classes) is inside them, and that
-every calibration test runs in exactly one group.
+every calibration test runs in exactly one full group and in exactly one
+smoke job.
 
-The groups are chosen by the studies' measured times on the runners, so
-that no job takes much over an hour where a study allows it; each
-group's ``job_timeout`` (minutes) is about twice its time, and
+The full groups are chosen by the studies' measured times on the
+runners, so that no job takes much over an hour where a study allows it;
+each group's ``job_timeout`` (minutes) is about twice its time, and
 ``test_timeout`` (seconds, per test, pytest-timeout) about twice its
 longest test's, at least 45 minutes. A group with ``workers="0"`` runs
 without xdist: its studies run their replicates on every core themselves
 (``process_pool``). Which group a test runs in changes no result: every
-seed is per study.
+seed is per study. A study that cannot fit GitHub's six hours in one job
+is to be sharded in the weekly run (the same seeds and design, its
+replicates split over jobs and combined): a follow-up.
 
 This file is CI configuration (it lives in ``.github/``): it uses only
-the standard library, so the plan job needs no installation. It is in
-``SHARED``: a change to it, or to the workflows, re-runs every study.
+the standard library, so the plan job needs no installation.
 
     python .github/calibration_plan.py all
+    python .github/calibration_plan.py smoke
     python .github/calibration_plan.py since BASE HEAD
-    python .github/calibration_plan.py release PR HEAD REPO RUN_ID
 
-``all`` prints every group, ``since`` the groups of the studies whose code
-changed between the commits ``BASE`` and ``HEAD``, and ``release`` the
-release run's plan (``since`` the anchor, or ``all``), each as a GitHub
-Actions matrix (JSON) on stdout, with the reasons and what was skipped on
-stderr.
+``all`` prints every full group, ``smoke`` the smoke run's jobs, and
+``since`` the full groups of the studies whose code changed between the
+commits ``BASE`` and ``HEAD``, each as a GitHub Actions matrix (JSON) on
+stdout, with the reasons on stderr.
 """
 
 from __future__ import annotations
@@ -62,7 +75,6 @@ import functools
 import json
 import subprocess
 import sys
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -98,6 +110,7 @@ SHARED: tuple[str, ...] = (
     ".github/calibration_plan.py",
     ".github/workflows/actions.yml",
     ".github/workflows/calibration.yml",
+    ".github/workflows/calibration-weekly.yml",
     "conftest.py",
     "pyproject.toml",
     "requirements_dev.txt",
@@ -1139,135 +1152,198 @@ def plan(
     return jobs, reasons
 
 
-def skipped(jobs: list[dict[str, str | int]]) -> list[str]:
-    """The entries of every group that ``jobs`` do not run."""
-    ran = {
-        (j["group"], t)
-        for j in jobs
+# -- the smoke run (the release run) -----------------------------------------
+
+#: The smoke run's studies with a job of their own: the memory-heavy
+#: (their full groups' worker limits) and those whose single replicate
+#: takes minutes, so that their smoke run is at least one replicate's
+#: time on a runner. Limits about twice the expected time.
+SMOKE_OWN: tuple[Group, ...] = (
+    # 4 fits (smoke=4) of about 6 minutes each on a runner's core (200
+    # in 4.5 hours on four cores, 7 Dec 2026), one round of the pool.
+    Group(
+        "smoke-joint-marker-causes",
+        (_c("test_coverage_joint_marker_causes.py"),),
+        workers="0",
+        job_timeout=60,
+        test_timeout=3000,
+    ),
+    # Fits of about 12 minutes on a runner (60 in 3 hours, four at a
+    # time, 14 Dec 2026), four at a time: about 30 minutes with the
+    # pool's start-up, estimated.
+    Group(
+        "smoke-panel-multistate-cycles-identified",
+        (_c("test_coverage_multistate_panel_cycles_identified.py"),),
+        workers="0",
+        pool="4",
+        job_timeout=90,
+        test_timeout=4800,
+    ),
+    # Run by hand in full (BY_HAND): fits of about 6.5 minutes and
+    # 2.6 GB locally on one thread (9 Dec 2026); not yet timed on a
+    # runner.
+    Group(
+        "smoke-panel-multistate-cycles",
+        (_c("test_coverage_multistate_panel_cycles.py"),),
+        workers="0",
+        pool="4",
+        job_timeout=90,
+        test_timeout=4800,
+    ),
+    # The refit registry: every registered model refitted (about 13
+    # minutes in a smoke run, estimated).
+    Group(
+        "smoke-refit",
+        (_c("test_refit_registry.py"),),
+        job_timeout=40,
+        test_timeout=1800,
+    ),
+    # The bootstrap and BCa coverage of the plain Weibull and LogNormal:
+    # 1000 refits and a jackknife a BCa replicate (about 12 minutes,
+    # estimated).
+    Group(
+        "smoke-bootstrap",
+        (_c("test_coverage_bootstrap.py"),),
+        workers="3",
+        job_timeout=40,
+        test_timeout=1800,
+    ),
+    # The link selection of the joint model: two fits a replicate, on
+    # every core.
+    Group(
+        "smoke-joint-links",
+        (_c("test_link_selection_joint.py"),),
+        workers="0",
+        job_timeout=40,
+        test_timeout=1800,
+    ),
+    # Memory: their full groups run them on two workers and one.
+    Group(
+        "smoke-memory",
+        (_c("test_coverage_copula_nd.py"), _c("test_coverage_cox_npmle.py")),
+        workers="1",
+        job_timeout=60,
+        test_timeout=2400,
+    ),
+)
+
+#: The studies that run their replicates on every core themselves are
+#: spread over this many jobs, one study at a time; the others over
+#: ``SMOKE_XDIST_JOBS`` jobs on xdist workers.
+SMOKE_POOL_JOBS = 4
+SMOKE_XDIST_JOBS = 2
+#: The limits of those jobs (minutes; seconds a test). Generous until the
+#: first release run on the runners gives the smoke times; then about
+#: twice those.
+SMOKE_JOB_TIMEOUT = 60
+SMOKE_TEST_TIMEOUT = 2400
+
+
+def _weight(path: str) -> float:
+    """A study file's share of the full run's time, estimated from its
+    groups' limits (each about twice the group's time) split over their
+    entries: a smoke run's time is roughly in proportion."""
+    return sum(
+        g.job_timeout / len(g.tests)
         for g in GROUPS
-        if g.name == j["group"]
         for t in g.tests
-        if _quote(t) in str(j["args"]).split(" ")
-    }
-    return [
-        f"{g.name}: {t}"
-        for g in GROUPS
-        for t in g.tests
-        if (g.name, t) not in ran
-    ]
+        if _file(t) == path
+    ) or float(REST.job_timeout)
 
 
-#: The artifact a release run uploads when every calibration job of it
-#: passed: every study passed at that commit (those it ran, and those it
-#: did not, through its own anchor).
-COVERED = "calibration-covered-"
+def _balanced(files: list[str], count: int) -> list[list[str]]:
+    """``files`` in ``count`` buckets of about equal estimated time: the
+    heaviest first, each into the lightest bucket so far (ties to the
+    first), each bucket in file order."""
+    buckets: list[list[str]] = [[] for _ in range(count)]
+    load = [0.0] * count
+    for f in sorted(files, key=lambda f: (-_weight(f), f)):
+        k = load.index(min(load))
+        buckets[k].append(f)
+        load[k] += _weight(f)
+    return [sorted(b) for b in buckets]
 
 
-def find_anchor(
-    pr: dict,
-    runs: list[dict],
-    artifacts: Callable[[int], list[str]],
-    is_ancestor: Callable[[str], bool],
-) -> tuple[str | None, str]:
-    """The latest commit of a release pull request at which every
-    calibration study passed, and why; ``None`` (run every study) when
-    there is none, or when it cannot be verified.
-
-    ``pr`` is the pull request (``number``, ``head`` branch, ``opened``
-    time). ``runs`` are the release workflow's earlier runs on pull
-    requests, newest first, each with ``id``, ``head_branch`` and
-    ``created_at``: a run of this pull request is one on its branch since
-    it opened (GitHub leaves a run's pull requests empty once the pull
-    request is merged, so a run is matched as publish.yml matches it).
-    ``artifacts(id)`` names a run's artifacts; ``is_ancestor(sha)`` says
-    whether a commit is in the history being tested.
-    """
-    for run in runs:
-        if (
-            run["head_branch"] != pr["head"]
-            or run["created_at"] < pr["opened"]
-        ):
+def smoke_groups() -> tuple[Group, ...]:
+    """The smoke run's jobs, as groups: every study file whole (nothing
+    deselected, the studies run by hand included), and the tests
+    elsewhere, the sweeps and the scenario cards as their full groups
+    run them."""
+    own = {_file(t) for g in SMOKE_OWN for t in g.tests}
+    pooled: list[str] = []
+    xdist: list[str] = []
+    for f in (*study_files(), *(_file(t) for t in BY_HAND)):
+        if f in own or f in pooled or f in xdist:
             continue
-        names = [n for n in artifacts(run["id"]) if n.startswith(COVERED)]
-        if not names:
-            continue
-        sha = names[0][len(COVERED) :]
-        if not is_ancestor(sha):
-            return None, (
-                f"run {run['id']} passed every study at {sha}, which is "
-                "not in this history: every study runs"
-            )
-        return sha, f"run {run['id']} passed every study at {sha}"
-    return None, (
-        f"no earlier run of pull request #{pr['number']} passed every "
-        "study: every study runs"
-    )
-
-
-def _gh(path: str) -> dict:
-    out = subprocess.run(
-        ["gh", "api", path], check=True, capture_output=True, text=True
-    ).stdout
-    return json.loads(out)
-
-
-def release(pr: int, head: str, repo: str, run_id: int) -> None:
-    """The release run's plan: the studies whose code changed since the
-    latest commit of this pull request at which every study passed."""
-    found = _gh(f"repos/{repo}/pulls/{pr}")
-    request = {
-        "number": pr,
-        "head": found["head"]["ref"],
-        "opened": found["created_at"],
-    }
-    data = _gh(
-        f"repos/{repo}/actions/workflows/actions.yml/runs"
-        f"?event=pull_request&branch={request['head']}&per_page=100"
-    )
-    runs = [
-        {k: r[k] for k in ("id", "head_branch", "created_at")}
-        for r in data["workflow_runs"]
-        if r["id"] != run_id
-    ]
-
-    def artifacts(run: int) -> list[str]:
-        found = _gh(f"repos/{repo}/actions/runs/{run}/artifacts")
-        return [a["name"] for a in found["artifacts"] if not a["expired"]]
-
-    def is_ancestor(sha: str) -> bool:
-        return (
-            subprocess.run(
-                ["git", "merge-base", "--is-ancestor", sha, head], cwd=ROOT
-            ).returncode
-            == 0
+        on_every_core = any(
+            g.workers == "0" and _file(t) == f for g in GROUPS for t in g.tests
         )
+        (pooled if on_every_core else xdist).append(f)
+    out = list(SMOKE_OWN)
+    for name, files, count, workers in (
+        ("smoke-pool", pooled, SMOKE_POOL_JOBS, "0"),
+        ("smoke-xdist", xdist, SMOKE_XDIST_JOBS, "auto"),
+    ):
+        for k, bucket in enumerate(_balanced(files, count)):
+            out.append(
+                Group(
+                    f"{name}-{k + 1}",
+                    tuple(bucket),
+                    workers=workers,
+                    job_timeout=SMOKE_JOB_TIMEOUT,
+                    test_timeout=SMOKE_TEST_TIMEOUT,
+                )
+            )
+    # The tests outside the studies' folder: as in the full run.
+    for g in GROUPS:
+        if any(t.startswith(CALIBRATION + "/") for t in g.tests):
+            continue
+        out.append(
+            Group(
+                g.name,
+                g.tests,
+                workers=g.workers,
+                job_timeout=min(g.job_timeout, 60),
+                test_timeout=min(g.test_timeout, 2400),
+                pool=g.pool,
+                options=g.options,
+                modules=g.modules,
+                always=g.always,
+            )
+        )
+    return tuple(out)
 
-    anchor, why = find_anchor(request, runs, artifacts, is_ancestor)
-    print(why, file=sys.stderr)
-    jobs, reasons = plan(
-        None if anchor is None else changed_files(anchor, head)
-    )
-    for reason in reasons:
-        print("runs: " + reason, file=sys.stderr)
-    for entry in skipped(jobs):
-        print(f"skipped (passed at {anchor}): {entry}", file=sys.stderr)
-    print(json.dumps({"include": jobs}))
+
+def smoke_jobs() -> list[dict[str, str | int]]:
+    """The smoke run's matrix entries (``smoke_groups``)."""
+    out: list[dict[str, str | int]] = []
+    for group in smoke_groups():
+        args = [_quote(t) for t in group.tests]
+        if group.options:
+            args.append(group.options)
+        out.append(
+            {
+                "group": group.name,
+                "workers": group.workers,
+                "args": " ".join(args),
+                "test_timeout": group.test_timeout,
+                "job_timeout": group.job_timeout,
+                "pool": group.pool,
+            }
+        )
+    return out
 
 
 def main(argv: list[str]) -> None:
-    if argv[:1] == ["all"] and len(argv) == 1:
-        changed = None
+    if argv == ["all"]:
+        jobs, reasons = plan(None)
+    elif argv == ["smoke"]:
+        jobs = smoke_jobs()
+        reasons = [f"every study, as a smoke run: {len(jobs)} jobs"]
     elif argv[:1] == ["since"] and len(argv) == 3:
-        changed = changed_files(argv[1], argv[2])
-    elif argv[:1] == ["release"] and len(argv) == 5:
-        release(int(argv[1]), argv[2], argv[3], int(argv[4]))
-        return
+        jobs, reasons = plan(changed_files(argv[1], argv[2]))
     else:
-        sys.exit(
-            "usage: calibration_plan.py all | since BASE HEAD"
-            " | release PR HEAD REPO RUN_ID"
-        )
-    jobs, reasons = plan(changed)
+        sys.exit("usage: calibration_plan.py all | smoke | since BASE HEAD")
     for reason in reasons:
         print(reason, file=sys.stderr)
     print(json.dumps({"include": jobs}))

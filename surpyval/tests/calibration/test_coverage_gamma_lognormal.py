@@ -93,6 +93,7 @@ LogNormal 8, 10, 13 and 18) and the six bootstrap studies 180 (Gamma
 import pytest
 
 from surpyval.tests.calibration import test_coverage_plain_families as plain
+from surpyval.tests.calibration._montecarlo import smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -163,10 +164,14 @@ def _cases(method):
 
 
 def _check(name, data, method):
+    # A bootstrap replicate takes most of a minute locally: eight in a
+    # smoke run.
+    smoke = 8 if method == "bootstrap" else 20
     cells, bad = plain._study(
         name,
         data,
         method,
+        reps=smoke_reps(plain._reps(name, method), smoke=smoke),
         targets=_targets(name, data, method),
         seed=SEED,
         tag="-more",

@@ -23,6 +23,7 @@ is in ``tests/multivariate/test_bivariate_estimators.py``.
 import numpy as np
 import pytest
 
+from surpyval.tests.calibration._montecarlo import smoke_reps, smoke_run
 from surpyval.tests.multivariate.test_bivariate_estimators import (
     ESTIMATORS,
     _region_tau,
@@ -41,7 +42,7 @@ MODULES = (
 
 @pytest.mark.parametrize("N", [200, 400])
 def test_bias_common_censoring(N):
-    out, refused = _simulate("common", N, 1000, 7652 + N)
+    out, refused = _simulate("common", N, smoke_reps(1000), 7652 + N)
     assert refused == 0
     tau = _region_tau()
     for e in ESTIMATORS:
@@ -53,8 +54,12 @@ def test_bias_common_censoring(N):
 
 @pytest.mark.parametrize("N", [200, 400])
 def test_bias_independent_censoring(N):
-    out, refused = _simulate("independent", N, 1000, 7653 + N)
-    assert refused == 1000
+    reps = smoke_reps(1000)
+    out, refused = _simulate("independent", N, reps, 7653 + N)
+    if smoke_run():
+        assert refused == reps
+    else:
+        assert refused == 1000
     tau = _region_tau()
     for e in ("dabrowska", "prentice-cai"):
         bias, mcse = out[e]

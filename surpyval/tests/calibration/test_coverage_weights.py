@@ -54,6 +54,7 @@ from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
     process_pool,
+    smoke_reps,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -71,7 +72,7 @@ TRUE = sp.Weibull.from_params([10.0, 1.5])
 N_POP = 1000
 C_MAX = 30.0
 SLACK = 0.02
-REPS = 1000
+REPS = smoke_reps(1000)
 QUARTILES = TRUE.qf(np.array([0.25, 0.5, 0.75]))
 MEDIAN = float(TRUE.qf(0.5))
 
@@ -219,7 +220,7 @@ def _cox_sample(rng, beta):
 def test_cox_coefficient_coverage(level):
     beta = np.log(2.0)
     rng = np.random.default_rng(26103)
-    reps = 500
+    reps = smoke_reps(500)
     lo, hi = np.empty(reps), np.empty(reps)
     z = {95: 1.959963984540054, 90: 1.6448536269514722}[level]
     with warnings.catch_warnings():
@@ -248,7 +249,7 @@ def _logistic_probability(X, a, iters=25):
 
 def test_iptw_coverage():
     rng = np.random.default_rng(26102)
-    n, reps = 600, 1000
+    n, reps = 600, smoke_reps(1000)
     t_eval = np.array([4.0, 8.0, 14.0])
     # The truth: the treated survival averaged over the confounder, by
     # Gauss-Hermite quadrature (exact to far below the Monte Carlo error).
@@ -291,7 +292,7 @@ def test_iptw_coverage():
 
 #: The case-bootstrap study: replicates and refits, fixed before its first
 #: run.
-BOOT_REPS = 200
+BOOT_REPS = smoke_reps(200)
 N_BOOT = 200
 PARAMS = ("alpha", "beta")
 

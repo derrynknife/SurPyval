@@ -38,6 +38,7 @@ from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
     process_pool,
+    smoke_reps,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -69,7 +70,7 @@ def _covariates(rng, n=N):
 def test_cox_coefficient_coverage(tied):
     rng = np.random.default_rng(301 + tied)
     beta = np.array([0.7, -0.5])
-    reps = 1000
+    reps = smoke_reps(1000)
     lo, hi = np.empty((reps, 2)), np.empty((reps, 2))
     rlo, rhi = np.empty((reps, 2)), np.empty((reps, 2))
     ties = 0.0
@@ -98,7 +99,7 @@ def test_cox_coefficient_coverage(tied):
 def test_fine_gray_coefficient_coverage():
     rng = np.random.default_rng(331)
     beta = np.array([0.7, -0.5])
-    reps, p = 1000, 0.5
+    reps, p = smoke_reps(1000), 0.5
     lo, hi = np.empty((reps, 2)), np.empty((reps, 2))
     mlo, mhi = np.empty((reps, 2)), np.empty((reps, 2))
     censored = 0.0
@@ -155,7 +156,7 @@ def test_stratified_fine_gray_coefficient_coverage():
     # one censoring distribution are wrong here, is printed, not checked.
     rng = np.random.default_rng(341)
     beta = np.array([0.7, -0.5])
-    reps, per = 1000, 100
+    reps, per = smoke_reps(1000), 100
     strata = np.repeat([0, 1, 2], per)
     p = np.array([0.3, 0.5, 0.7])[strata]
     mean_cens = np.array([0.5, 1.0, 2.0])[strata]
@@ -186,7 +187,7 @@ def test_clustered_fine_gray_coefficient_coverage():
     # checked.
     rng = np.random.default_rng(342)
     beta = np.array([0.7, -0.5])
-    reps, k = 1000, 150
+    reps, k = smoke_reps(1000), 150
     cluster = np.repeat(np.arange(k), 2)
     lo, hi = np.empty((reps, 2)), np.empty((reps, 2))
     nlo, nhi = np.empty((reps, 2)), np.empty((reps, 2))
@@ -222,7 +223,7 @@ def test_proportional_odds_coefficient_coverage():
     # likelihood's information; the standard errors must match the spread.
     rng = np.random.default_rng(341)
     beta = np.array([1.0, -0.5])
-    reps = 1000
+    reps = smoke_reps(1000)
     lo, hi = np.empty((reps, 2)), np.empty((reps, 2))
     est, se = np.empty((reps, 2)), np.empty((reps, 2))
     for r in range(reps):
@@ -305,7 +306,7 @@ def test_parametric_regression_param_cb(name):
     rng = np.random.default_rng(seed)
     coef = np.asarray(coef)
     truth = np.concatenate([base, coef])
-    reps = 500
+    reps = smoke_reps(500)
     k = truth.size
     lo, hi = np.empty((reps, k)), np.empty((reps, k))
     for r in range(reps):
@@ -361,7 +362,7 @@ def test_583_cb_coverage_at_an_extrapolated_use_condition():
     x_use, z_use = 5 * 8760.0, np.array([[318.15, 400.0]])
     life = _ALT_C * np.exp(_ALT_A / z_use[0, 0]) * z_use[0, 1] ** -3.0
     truth = np.exp(-((x_use / life) ** 2.2))
-    reps = 1000
+    reps = smoke_reps(1000)
     wald, lr = np.empty((reps, 2)), np.empty((reps, 2))
     for r in range(reps):
         x, c, Z = _alt_sample(rng)
@@ -410,7 +411,7 @@ def test_617_cb_bootstrap_coverage_at_an_extrapolated_use_condition():
     x_use, z_use = 5 * 8760.0, np.array([[318.15, 400.0]])
     life = _ALT_C * np.exp(_ALT_A / z_use[0, 0]) * z_use[0, 1] ** -3.0
     truth = np.exp(-((x_use / life) ** 2.2))
-    reps = 200
+    reps = smoke_reps(200)
     jobs = [(r, _alt_sample(rng), x_use, z_use) for r in range(reps)]
     with process_pool(max_workers=os.cpu_count()) as pool:
         boot = np.array(list(pool.map(_617_bootstrap_bounds, jobs)))
@@ -424,7 +425,7 @@ def test_fine_gray_cif_bootstrap_coverage():
     # refits per replicate, 200 replicates (fixed before the first run).
     rng = np.random.default_rng(341)
     beta = np.array([0.7, -0.5])
-    reps, p, n, n_boot = 200, 0.5, 150, 99
+    reps, p, n, n_boot = smoke_reps(200), 0.5, 150, 99
     times = np.array([0.25, 0.75, 1.5])
     z = np.array([1.0, 0.5])
     truth = 1 - (1 - p * (1 - np.exp(-times))) ** np.exp(z @ beta)
@@ -450,7 +451,7 @@ def test_fine_gray_cif_wald_coverage():
     # replicates, seed 342 (fixed before the first run).
     rng = np.random.default_rng(342)
     beta = np.array([0.7, -0.5])
-    reps, p, n = 400, 0.5, 150
+    reps, p, n = smoke_reps(400), 0.5, 150
     times = np.array([0.25, 0.75, 1.5])
     z = np.array([1.0, 0.5])
     truth = 1 - (1 - p * (1 - np.exp(-times))) ** np.exp(z @ beta)
