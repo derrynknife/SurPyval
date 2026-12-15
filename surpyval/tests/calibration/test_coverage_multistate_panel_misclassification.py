@@ -40,6 +40,7 @@ from surpyval.multistate import PanelMultiState
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
+    smoke_reps,
 )
 from surpyval.tests.multistate._misclassified import simulate
 
@@ -51,7 +52,7 @@ MODULES = (
 )
 
 N = 500
-REPS = 400
+REPS = smoke_reps(400)
 SEED = 26127
 STATES = ("healthy", "ill", "dead")
 TRANSITIONS = [

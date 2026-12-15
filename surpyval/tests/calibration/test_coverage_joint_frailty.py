@@ -44,6 +44,7 @@ from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
     process_pool,
+    smoke_reps,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -54,7 +55,7 @@ MODULES = (
 )
 
 N = 200
-REPS = 300
+REPS = smoke_reps(300)
 SEED = 24117
 TRUTH = np.array([10.0, 1.2, 20.0, 1.5, 0.5, 1.0, 0.5, 0.3])
 T_QUERY = 10.0
@@ -170,7 +171,7 @@ def test_size_of_no_frailty_test():
 # standard errors plus 0.01, one sided).
 # ---------------------------------------------------------------------------
 N_2 = 120
-REPS_2 = 1000
+REPS_2 = smoke_reps(1000)
 SEED_2 = 24131
 
 

@@ -31,14 +31,18 @@ import warnings
 import numpy as np
 
 import surpyval as sp
-from surpyval.tests.calibration._montecarlo import check_coverage, process_pool
+from surpyval.tests.calibration._montecarlo import (
+    check_coverage,
+    process_pool,
+    smoke_reps,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/univariate/regression/proportional_hazards/",)
 
 N = 200
-REPS = 300
+REPS = smoke_reps(300)
 SEED = 20261116
 LEVEL = 0.90
 TRUTH = np.array([0.5, -0.3, -0.4, 0.3])  # a: z1, z2; b: z1, z2
