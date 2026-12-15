@@ -224,12 +224,13 @@ def test_kijima_ii_q_on_its_edge_stops_at_the_first_crossing():
 
 
 def test_kijima_ii_q_on_its_edge_by_profile_bounds():
-    # When this passes, param_cb moves the edge onto profile_bounds. The
+    # param_cb takes an edge restoration parameter's interval from
+    # profile_bounds, over the region at the fit's own q (#1805). Here the
     # region is built at q = 0 exactly, the edge the fit reached: the fit's
-    # own q (2.8e-16 here) depends on the platform's rounding, and the walk
-    # from it reads the profile right at some such values (1e-12) and wrong
-    # at others (0, 1e-16, 1e-9), so a region at the fit's q could pass by
-    # accident.
+    # own q (2.8e-16 here) depends on the platform's rounding, and before
+    # #1690 the walk from it read the profile right at some such values
+    # (1e-12) and wrong at others (0, 1e-16, 1e-9), so the engine is held
+    # to the answer from the edge itself as well.
     from surpyval._likelihood_ratio.profile import profile_bounds
     from surpyval.univariate.regression._likelihood_ratio import (
         LikelihoodRegion,
@@ -252,6 +253,17 @@ def test_kijima_ii_q_on_its_edge_by_profile_bounds():
     out = profile_bounds(region, "q", 0.05, "two-sided")
     assert out[0] == 0.0
     assert out[1] == pytest.approx(KIJIMA_II_Q_UPPER, rel=1e-6)
+
+
+def test_kijima_ii_q_on_its_edge_open_side_is_warned():
+    # At a level the profile never reaches (its deviance levels off near
+    # 2.25 as q grows; the critical value at alpha_ci = 1e-10 is 41.8),
+    # the far side is the end of the range, inf, with the engine's warning
+    # that the side is open. The edge's own search gave inf silently.
+    model = _kijima_ii_on_its_edge()
+    with pytest.warns(RuntimeWarning, match="no upper end"):
+        out = model.param_cb("q", method="lr", alpha_ci=1e-10)
+    assert out[0] == 0.0 and out[1] == np.inf
 
 
 #: ARI on the docstring data, rho = 1: the 95% profile-likelihood lower
