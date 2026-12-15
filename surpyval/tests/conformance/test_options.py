@@ -763,9 +763,29 @@ def _time_limit(seconds):
         yield
         return
 
+    # The alarm stops the call at whatever line it has reached, which may
+    # be half way through a ``with`` block's ``__enter__`` or
+    # ``__exit__`` (the package's warning blocks', numpy's errstate's,
+    # catch_warnings'): what the call had changed is put back as it was
+    # here, or a collecting block left open took every warning the
+    # worker raised afterwards, and later tests' ``pytest.warns`` saw
+    # none (the 0.33 release run's part 7 on Python 3.12, whose coverage
+    # made more probes reach the limit).
+    from surpyval.utils.warnings import _open_blocks, _restore_open_blocks
+
+    fired = []
+
     def stop(signum, frame):
+        fired.append(True)
         raise _StillComputing()
 
+    blocks = _open_blocks()
+    errors = np.geterr()
+    shown = (
+        warnings.filters,
+        warnings.showwarning,
+        warnings._showwarnmsg_impl,
+    )
     before = signal.signal(signal.SIGALRM, stop)
     signal.alarm(seconds)
     try:
@@ -773,6 +793,15 @@ def _time_limit(seconds):
     finally:
         signal.alarm(0)
         signal.signal(signal.SIGALRM, before)
+        if fired:
+            _restore_open_blocks(blocks)
+            np.seterr(**errors)
+            (
+                warnings.filters,
+                warnings.showwarning,
+                warnings._showwarnmsg_impl,
+            ) = shown
+            warnings._filters_mutated()
 
 
 def _refusal_problem(message, how):
@@ -2876,3 +2905,44 @@ def test_issue_1693_followup_restored_rmst_cb_lr_says_it_needs_data():
     message = _refusal(lambda: restored.rmst_cb(5.0, Z[:1], method="lr"))
     assert "computed from the data" in message
     assert np.all(np.isfinite(restored.rmst_cb(5.0, Z[:1], method="wald")))
+
+
+@pytest.mark.skipif(
+    not hasattr(__import__("signal"), "setitimer"), reason="needs SIGALRM"
+)
+def test_time_limit_puts_back_what_the_stopped_call_left_open(monkeypatch):
+    """The probes' time limit stops a call at whatever line it has
+    reached, often inside the package's warning blocks: whatever the
+    alarm left open is put back, so the warnings raised after it are
+    seen (the 0.33 release run's part 7 on Python 3.12). The limit is
+    made a tenth of a millisecond, and the call stopped many times, so
+    that the alarm lands inside a block's ``__enter__`` or ``__exit__``
+    (on its own, about one stop in three did)."""
+    import signal
+
+    from surpyval.utils.warnings import (
+        _open_blocks,
+        collecting_warnings,
+        ignoring_warnings,
+    )
+
+    def alarm(seconds):
+        signal.setitimer(signal.ITIMER_REAL, seconds * 1e-4)
+
+    monkeypatch.setattr(signal, "alarm", alarm)
+    state = _open_blocks()
+    errors = np.geterr()
+    for _ in range(300):
+        try:
+            with _time_limit(1):
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline:
+                    with collecting_warnings(), np.errstate(all="ignore"):
+                        with ignoring_warnings():
+                            pass
+        except _StillComputing:
+            pass
+        assert _open_blocks()[0] == state[0]
+        assert np.geterr() == errors
+    with pytest.warns(UserWarning, match="still seen"):
+        warnings.warn("still seen", UserWarning)

@@ -697,3 +697,31 @@ def test_a_collecting_site_leaves_other_threads_warnings_alone(site):
     assert raised > 0
     assert hidden == 0
     assert runs == [_as_pairs(alone)] * 2
+
+
+def test_a_block_stopped_half_way_is_put_back():
+    """A collecting block whose ``__exit__`` never ran (an exception from
+    a signal handler stopped it half way) takes every warning the thread
+    raises, so ``pytest.warns`` sees none; ``_restore_open_blocks`` puts
+    the thread's blocks back as ``_open_blocks`` found them."""
+    from surpyval.utils.warnings import (
+        _open_blocks,
+        _restore_open_blocks,
+        collecting_warnings,
+        ignoring_warnings,
+    )
+
+    state = _open_blocks()
+    assert not _restore_open_blocks(state)
+    collecting_warnings().__enter__()
+    ignoring_warnings(_Other).__enter__()
+    with warnings.catch_warnings(record=True) as recorded:
+        warnings.simplefilter("always")
+        warnings.warn("taken", _Probe)
+    assert recorded == []
+    assert _restore_open_blocks(state)
+    assert _open_blocks()[0] == state[0]
+    with pytest.warns(_Probe, match="seen"):
+        warnings.warn("seen", _Probe)
+    with pytest.warns(_Other, match="seen too"):
+        warnings.warn("seen too", _Other)
