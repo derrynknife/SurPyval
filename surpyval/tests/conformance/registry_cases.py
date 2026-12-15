@@ -6664,8 +6664,8 @@ def _bounds(case):
             ),
         ),
         # Wald from the profile likelihood's curvature, the profile
-        # likelihood-ratio interval and the case bootstrap; the curves
-        # have no bounds (cb refuses, pointing to these and WeibullPH).
+        # likelihood-ratio interval and the case bootstrap; the curves by
+        # the case bootstrap alone (cb refuses Wald and LR, #1825).
         "IntervalCoxPHModel": (
             _PARAM_CB,
             Bound(
@@ -6683,6 +6683,15 @@ def _bounds(case):
                 kind="param",
                 kwargs={"method": "bootstrap", **_BOOT},
                 label="param_cb[bootstrap]",
+                wald=False,
+                slow=True,
+            ),
+            # the curves: the case bootstrap, the one kind (#1825)
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs=_BOOT,
+                label="cb[bootstrap]",
                 wald=False,
                 slow=True,
             ),
