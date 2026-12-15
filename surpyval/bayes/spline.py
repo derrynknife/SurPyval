@@ -866,6 +866,8 @@ class BayesianRoystonParmar(BayesianResult):
         late = np.isposinf(x)
         if fname == "sf":
             out[:, late] = 0.0
+        if fname == "ff":
+            out[:, late] = 1.0
         if fname == "Hf":
             out[:, late] = np.inf
         # a missing time has a missing value
@@ -878,6 +880,8 @@ class BayesianRoystonParmar(BayesianResult):
             log_sf, log_neg_ds = scale_terms(eta, self.scale)
             if fname == "sf":
                 out[:, pos] = np.exp(log_sf)
+            elif fname == "ff":
+                out[:, pos] = -np.expm1(log_sf)
             elif fname == "Hf":
                 out[:, pos] = -log_sf
             else:
@@ -896,6 +900,19 @@ class BayesianRoystonParmar(BayesianResult):
             np.shape(x),
         )
 
+    def _probabilities(self, x: Any) -> tuple[npt.NDArray, npt.NDArray]:
+        """The predictive ``(ff, sf)``: the posterior averages of the
+        draws' own ``ff`` and ``sf``, the smaller of the two kept and the
+        other one minus it, as the parametric fits' are (``BayesianParametric.
+        _probabilities``). So the pair sums to 1 and is exactly ``(0, 1)``
+        at and below time 0: the weights sum to 1 only to a rounding,
+        which ``sf`` would otherwise read there (a survival of
+        1.0000000000000004, and a negative cumulative hazard)."""
+        F = np.clip(self._mean("ff", x), 0.0, 1.0)
+        S = np.clip(self._mean("sf", x), 0.0, 1.0)
+        small = F <= S
+        return np.where(small, F, 1.0 - S), np.where(small, 1.0 - F, S)
+
     @keeps_query_shape
     def sf(self, x: npt.ArrayLike) -> Any:
         """The posterior predictive survival function: the probability
@@ -910,12 +927,12 @@ class BayesianRoystonParmar(BayesianResult):
         >>> model.sf([5.0, 10.0]).shape
         (2,)
         """
-        return self._mean("sf", x)
+        return self._probabilities(x)[1]
 
     @keeps_query_shape
     def ff(self, x: npt.ArrayLike) -> Any:
         """The posterior predictive CDF, ``1 - sf``."""
-        return 1.0 - self._mean("sf", x)
+        return self._probabilities(x)[0]
 
     @keeps_query_shape
     def df(self, x: npt.ArrayLike) -> Any:
@@ -928,14 +945,15 @@ class BayesianRoystonParmar(BayesianResult):
         sf`` (not the posterior mean of the hazard: the units that
         survive are those with low hazards)."""
         with np.errstate(divide="ignore", invalid="ignore"):
-            return self._mean("df", x) / self._mean("sf", x)
+            return self._mean("df", x) / self._probabilities(x)[1]
 
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike) -> Any:
         """The cumulative hazard of the posterior predictive
         distribution, ``-log sf``."""
         with np.errstate(divide="ignore"):
-            return -np.log(self._mean("sf", x))
+            # (0.0 - log: Hf is 0, not -0.0, where nothing has happened)
+            return 0.0 - np.log(self._probabilities(x)[1])
 
     def _draw_quantiles(self, p: npt.NDArray) -> npt.NDArray:
         """Each draw's own quantiles at ``p`` (flat): ``(draws,

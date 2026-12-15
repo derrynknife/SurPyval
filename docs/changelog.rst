@@ -1817,6 +1817,13 @@ limitations are listed at the end of this entry.
   now names the case bootstrap, ``method='bootstrap'``, the bound that
   ``cb`` offers there, as its BCa, exact and likelihood-ratio refusals
   already did. The message alone changes.
+- A Bayesian Royston-Parmar fit (``RoystonParmar.fit_bayes``) gave, at
+  and below time 0, the sum of its posterior weights as the survival,
+  which is 1 only to a rounding: ``1.0000000000000004`` for some data, a
+  survival above 1 and a cumulative hazard of ``-4.4e-16``. Its ``sf``
+  and ``ff`` are now the draws' averages with the smaller kept and the
+  other one minus it, as the parametric Bayesian fits' are: exactly 1
+  and 0 there, and summing to 1 everywhere.
 
 **Known limitations.**
 
