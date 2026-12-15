@@ -42,7 +42,11 @@ import numpy as np
 import surpyval as sp
 from surpyval.diagnostics.competing_risks import incidence_bootstrap
 from surpyval.diagnostics.univariate import bootstrap
-from surpyval.tests.calibration._montecarlo import check_rate, process_pool
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    process_pool,
+    smoke_reps,
+)
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
 
 #: The code this study checks: a change to it re-runs the study in
@@ -57,7 +61,7 @@ MODULES = (
 ALPHA = 0.1
 N = 100
 N_BOOT = 49
-REPS = 200
+REPS = smoke_reps(200)
 
 
 def _data(rng, wrong):

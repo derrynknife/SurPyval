@@ -31,6 +31,7 @@ from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
     process_pool,
+    smoke_reps,
 )
 from surpyval.tests.multistate._inspected import TRANSITIONS, simulate
 
@@ -39,7 +40,7 @@ from surpyval.tests.multistate._inspected import TRANSITIONS, simulate
 MODULES = ("surpyval/multistate/",)
 
 N = 300
-REPS = 200
+REPS = smoke_reps(200)
 SEED = 70611
 PARS = {
     ("healthy", "ill"): (6.0, 1.5),
