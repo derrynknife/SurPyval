@@ -1196,7 +1196,7 @@ SMOKE_OWN: tuple[Group, ...] = (
         "smoke-refit",
         (_c("test_refit_registry.py"),),
         job_timeout=40,
-        test_timeout=2400,
+        test_timeout=1800,
     ),
     # The bootstrap and BCa coverage of the plain Weibull and LogNormal:
     # 1000 refits and a jackknife a BCa replicate (about 12 minutes,
@@ -1206,7 +1206,7 @@ SMOKE_OWN: tuple[Group, ...] = (
         (_c("test_coverage_bootstrap.py"),),
         workers="3",
         job_timeout=40,
-        test_timeout=2400,
+        test_timeout=1800,
     ),
     # The link selection of the joint model: two fits a replicate, on
     # every core.
@@ -1215,7 +1215,7 @@ SMOKE_OWN: tuple[Group, ...] = (
         (_c("test_link_selection_joint.py"),),
         workers="0",
         job_timeout=40,
-        test_timeout=2400,
+        test_timeout=1800,
     ),
     # Memory: their full groups run them on two workers and one.
     Group(
