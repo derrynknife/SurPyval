@@ -39,6 +39,10 @@ from surpyval.recurrent.competing_risks.parametric.cause_specific_nhpp import (
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric import HPP, Duane
 from surpyval.recurrent.parametric.counting_process import CountingProcess
+from surpyval.recurrent.parametric.parametric_recurrence import (
+    OPPOSITE_BOUND,
+    ParametricRecurrenceModel,
+)
 from surpyval.recurrent.regression.hpp_proportional_intensity import (
     ProportionalIntensityHPP,
 )
@@ -152,14 +156,6 @@ _NOT_AVAILABLE = {
     "read each type's trend parameter (beta of CrowAMSAA and CoxLewis, "
     "alpha of Duane) and its interval from summary(), and each type's "
     "intensity at a covariate row from iif(x, Z, event) and iif_cb.",
-    "mtbf": "It is the reciprocal of the intensity: 1 / iif(x, Z, event).",
-    "mtbf_cb": "It is the reciprocal of the bounds on the intensity: "
-    "1 / iif_cb(x, Z, event), with the lower and upper bounds swapped.",
-    "total_mtbf": "It is the reciprocal of the total intensity: "
-    "1 / total_iif(x, Z).",
-    "total_mtbf_cb": "It is the reciprocal of the bounds on the total "
-    "intensity: 1 / total_iif_cb(x, Z), with the lower and upper bounds "
-    "swapped.",
 }
 
 
@@ -2229,6 +2225,161 @@ class CauseSpecificProportionalIntensity(
             )
         return self._fixed_cb("iif", x, Z, self.event_types, alpha_ci, bound)
 
+    def mtbf(self, x: ArrayLike, Z: ArrayLike, event: Any) -> np.ndarray:
+        """
+        The instantaneous mean time between events of type ``event`` at
+        ``x`` for an item with covariates ``Z``: the reciprocal of the
+        intensity, ``1 / iif(x, Z, event)``.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import (
+        ...     HPP, CauseSpecificProportionalIntensity,
+        ... )
+        >>> x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
+        >>> i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
+        >>> c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
+        >>> e = ["a", "b", None, "a", None, "a", "a", "b", "a", None,
+        ...      "a", "a", "b", None]
+        >>> harsh = [0] * 5 + [1] * 9
+        >>> model = CauseSpecificProportionalIntensity.fit(
+        ...     x, harsh, i=i, c=c, e=e, baseline=HPP
+        ... )
+        >>> round(float(model.mtbf(30.0, [1], "a")), 2)
+        24.0
+        """
+        with np.errstate(divide="ignore"):
+            return 1.0 / np.asarray(self.iif(x, Z, event), dtype=float)
+
+    def mtbf_cb(
+        self,
+        x: ArrayLike,
+        Z: ArrayLike,
+        event: Any,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on the instantaneous MTBF of events of type
+        ``event`` (:meth:`mtbf`): the reciprocals of the bounds on the
+        intensity (:meth:`iif_cb`) by the same ``method``, with the
+        sides swapped, so ``bound="lower"`` is a lower bound on the MTBF.
+        Each kind of bound is unchanged by this monotone map: the
+        likelihood-ratio bound is the extreme of the MTBF over the region
+        and a bootstrap interval that of the refits' MTBFs. The arguments
+        are those of :meth:`iif_cb`.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import (
+        ...     HPP, CauseSpecificProportionalIntensity,
+        ... )
+        >>> x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
+        >>> i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
+        >>> c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
+        >>> e = ["a", "b", None, "a", None, "a", "a", "b", "a", None,
+        ...      "a", "a", "b", None]
+        >>> harsh = [0] * 5 + [1] * 9
+        >>> model = CauseSpecificProportionalIntensity.fit(
+        ...     x, harsh, i=i, c=c, e=e, baseline=HPP
+        ... )
+        >>> model.mtbf_cb(30.0, [1], "a").round(2)
+        array([ 9.99, 57.66])
+        """
+        check_option("bound", bound, BOUNDS)
+        return ParametricRecurrenceModel._reciprocal_cb(
+            self.iif_cb(
+                x,
+                Z,
+                event,
+                alpha_ci,
+                OPPOSITE_BOUND[bound],
+                method,
+                n_boot,
+                random_state,
+            ),
+            bound,
+        )
+
+    @keeps_query_shape
+    def total_mtbf(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
+        """
+        The instantaneous mean time between events of any type at ``x``
+        for an item with covariates ``Z``: the reciprocal of the total
+        intensity, ``1 / total_iif(x, Z)``.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import (
+        ...     HPP, CauseSpecificProportionalIntensity,
+        ... )
+        >>> x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
+        >>> i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
+        >>> c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
+        >>> e = ["a", "b", None, "a", None, "a", "a", "b", "a", None,
+        ...      "a", "a", "b", None]
+        >>> harsh = [0] * 5 + [1] * 9
+        >>> model = CauseSpecificProportionalIntensity.fit(
+        ...     x, harsh, i=i, c=c, e=e, baseline=HPP
+        ... )
+        >>> round(float(model.total_mtbf(30.0, [1])), 2)
+        17.14
+        """
+        with np.errstate(divide="ignore"):
+            return 1.0 / np.asarray(self.total_iif(x, Z), dtype=float)
+
+    @keeps_query_shape
+    def total_mtbf_cb(
+        self,
+        x: ArrayLike,
+        Z: ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on the instantaneous MTBF of events of any type
+        (:meth:`total_mtbf`): the reciprocals of the bounds on the total
+        intensity (:meth:`total_iif_cb`) by the same ``method``, with the
+        sides swapped, so ``bound="lower"`` is a lower bound on the MTBF.
+        The arguments are those of :meth:`total_iif_cb`.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import (
+        ...     HPP, CauseSpecificProportionalIntensity,
+        ... )
+        >>> x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
+        >>> i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
+        >>> c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
+        >>> e = ["a", "b", None, "a", None, "a", "a", "b", "a", None,
+        ...      "a", "a", "b", None]
+        >>> harsh = [0] * 5 + [1] * 9
+        >>> model = CauseSpecificProportionalIntensity.fit(
+        ...     x, harsh, i=i, c=c, e=e, baseline=HPP
+        ... )
+        >>> model.total_mtbf_cb(30.0, [1]).round(2)
+        array([ 8.17, 35.97])
+        """
+        check_option("bound", bound, BOUNDS)
+        return ParametricRecurrenceModel._reciprocal_cb(
+            self.total_iif_cb(
+                x,
+                Z,
+                alpha_ci,
+                OPPOSITE_BOUND[bound],
+                method,
+                n_boot,
+                random_state,
+            ),
+            bound,
+        )
+
     @keeps_query_shape
     def total_cb_tvc(
         self,
@@ -2445,7 +2596,3 @@ class CauseSpecificProportionalIntensity(
     mcf = _not_available("mcf")
     forecast = _not_available("forecast")
     growth = _not_available("growth")
-    mtbf = _not_available("mtbf")
-    mtbf_cb = _not_available("mtbf_cb")
-    total_mtbf = _not_available("total_mtbf")
-    total_mtbf_cb = _not_available("total_mtbf_cb")

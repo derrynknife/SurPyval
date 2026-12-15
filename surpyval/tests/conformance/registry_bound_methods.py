@@ -152,6 +152,12 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
             "iif_cb",
             "mtbf_cb",
             "remaining_faults_cb",
+            # the answers asked of a growth model (#1823)
+            "expected_events_cb",
+            "next_failure_sf_cb",
+            "time_to_intensity_cb",
+            "time_to_reliability_cb",
+            "release_time_cb",
         )
     },
     # One campaign: the parametric bootstrap (#1730), campaigns simulated
@@ -185,7 +191,14 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "CauseSpecificProportionalIntensity": {
         method: ("lr", "bootstrap", "bca", "parametric_bootstrap")
-        for method in ("cif_cb", "iif_cb", "total_cif_cb", "total_iif_cb")
+        for method in (
+            "cif_cb",
+            "iif_cb",
+            "mtbf_cb",
+            "total_cif_cb",
+            "total_iif_cb",
+            "total_mtbf_cb",
+        )
     },
     "ProportionalIntensityModel": {
         method: ("lr", "bootstrap", "bca", "parametric_bootstrap")
