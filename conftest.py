@@ -240,6 +240,54 @@ def _read_durations(path):
     return {k: float(v) for k, v in durations.items()}
 
 
+def _unit_seconds(nodeids, durations, units):
+    """Each unit's recorded time: the sum of its tests' times.
+
+    A test with no recorded time (one added since the file was recorded)
+    counts as the mean recorded time. (The median, used before, is a few
+    milliseconds, as most tests are quick, so new tests counted as
+    nothing: on the 0.33 release run a part given thousands of new tests,
+    among them slow likelihood-ratio bounds, ran past its job's limit.)
+    """
+    default = statistics.fmean(durations.values()) if durations else 1.0
+    seconds: dict = {}
+    # (in a fixed order: a sum's last bit, and so the placing, would
+    # otherwise depend on the process's string hashing)
+    for i in sorted(set(nodeids)):
+        u = units.get(i, i)
+        seconds[u] = seconds.get(u, 0.0) + durations.get(i, default)
+    return seconds
+
+
+#: A unit recorded at this many seconds or more runs at the start of its
+#: part (``_slowest_first``).
+FIRST_SECONDS = 60.0
+
+
+def _slowest_first(nodeids, durations, units):
+    """``nodeids`` in the order a part runs them: the units recorded at
+    :data:`FIRST_SECONDS` or more first, longest first (ties by unit),
+    then the rest in their collected order.
+
+    A test of many minutes that starts near the end of a part holds the
+    whole part (one ran for 40 minutes after the rest of its part had
+    finished); started first, it runs while the other workers take the
+    quick tests. Only the slow units move, so a module's quick tests keep
+    their order (and their module's fixtures are set up once)."""
+    seconds = _unit_seconds(nodeids, durations, units)
+    slow = sorted(
+        (u for u, t in seconds.items() if t >= FIRST_SECONDS),
+        key=lambda u: (-seconds[u], u),
+    )
+    rank = {u: r for r, u in enumerate(slow)}
+    last = len(slow)
+    order = {i: k for k, i in enumerate(nodeids)}
+    return sorted(
+        nodeids,
+        key=lambda i: (rank.get(units.get(i, i), last), order[i]),
+    )
+
+
 def _balanced_parts(nodeids, durations, n, units=None):
     """Each test's part (0-based) out of ``n``, balanced by time.
 
@@ -248,17 +296,11 @@ def _balanced_parts(nodeids, durations, n, units=None):
     sum of theirs. A test not in ``units`` is a unit of its own. The
     longest units are placed first, each in the part with the least time
     so far (ties to the lower part). A test with no recorded time (a new
-    one) counts as the median recorded time. The order depends only on
-    the ids and the times, so every xdist worker and the controller agree
-    on the parts."""
+    one) counts as the mean recorded time (``_unit_seconds``). The order
+    depends only on the ids and the times, so every xdist worker and the
+    controller agree on the parts."""
     units = units or {}
-    default = statistics.median(durations.values()) if durations else 1.0
-    seconds: dict = {}
-    # (in a fixed order: a sum's last bit, and so the placing, would
-    # otherwise depend on the process's string hashing)
-    for i in sorted(set(nodeids)):
-        u = units.get(i, i)
-        seconds[u] = seconds.get(u, 0.0) + durations.get(i, default)
+    seconds = _unit_seconds(nodeids, durations, units)
     timed = sorted(
         ((t, u) for u, t in seconds.items()), key=lambda t: (-t[0], t[1])
     )
@@ -299,6 +341,12 @@ def pytest_xdist_make_scheduler(config, log):
     here is read from the test id.)"""
     if config.getvalue("dist") != "loadgroup":
         return None
+    if config.getoption("--shard") and _read_durations(
+        config.getoption("--shard-durations")
+    ):
+        # The part's order is chosen (``_slowest_first``); xdist would
+        # otherwise put the units of most tests first, not the longest.
+        config.option.loadscopereorder = False
     from xdist.scheduler import LoadGroupScheduling
 
     class SharedUnits(LoadGroupScheduling):
@@ -322,7 +370,10 @@ def pytest_collection_modifyitems(config, items):
     agree on the part, and every test falls in exactly one part.
     Parametrised cases of one test land in different parts, which spreads
     the heavy families of cases; the tests of one ``_shared_unit`` land
-    in one part, so what they share is computed once."""
+    in one part, so what they share is computed once. With recorded
+    times the part's slowest units run first (``_slowest_first``); the
+    order depends only on the ids and the times, so every process has
+    the same collection."""
     shard = config.getoption("--shard")
     if not shard:
         return
@@ -344,7 +395,11 @@ def pytest_collection_modifyitems(config, items):
         (keep if parts[item.nodeid] == k - 1 else drop).append(item)
     if drop:
         config.hook.pytest_deselected(items=drop)
-        items[:] = keep
+    if durations is not None:
+        by_id = {item.nodeid: item for item in keep}
+        order = _slowest_first(list(by_id), durations, units)
+        keep = [by_id[i] for i in order]
+    items[:] = keep
 
 
 # ``--store-durations``: each test's time, summed over its setup, call and
