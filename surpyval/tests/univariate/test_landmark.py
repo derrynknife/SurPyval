@@ -578,17 +578,27 @@ S_CB = np.array([0.0, 1.0, 2.0])
 
 
 def test_1825_beta_cb_wald_is_unchanged():
-    # The default (robust Wald) bounds, pinned from dev before method=.
+    # The default (robust Wald) bounds, pinned from dev before method=
+    # (computed on arm64). The fit and its sandwich covariance sum in an
+    # order that depends on the BLAS build, so the same code gives these
+    # to about 5e-15 relative on x86-64 Linux, not to the bit. The pins
+    # are to rtol=1e-12, far below any change in the bound itself (a
+    # different z, variance estimator or landmark moves them by more
+    # than 1e-4 relative). On one platform the default and method="wald"
+    # are the same computation, so those are equal to the bit.
     model = _simulated_landmark()[0]
     expected = [
         [[0.45872016197074206, 1.5267889386960904]],
         [[0.4684895431981537, 1.2516602385592228]],
         [[0.1861046343722622, 1.2686858284756584]],
     ]
-    np.testing.assert_array_equal(model.beta_cb(S_CB), expected)
-    np.testing.assert_array_equal(model.beta_cb(S_CB, method="wald"), expected)
-    np.testing.assert_array_equal(
-        model.beta_cb(1.0, alpha_ci=0.1, bound="lower"), [0.6040309944996015]
+    default = model.beta_cb(S_CB)
+    np.testing.assert_allclose(default, expected, rtol=1e-12)
+    np.testing.assert_array_equal(model.beta_cb(S_CB, method="wald"), default)
+    np.testing.assert_allclose(
+        model.beta_cb(1.0, alpha_ci=0.1, bound="lower"),
+        [0.6040309944996015],
+        rtol=1e-12,
     )
 
 

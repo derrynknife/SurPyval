@@ -410,8 +410,19 @@ def growth():
 
 
 def test_the_default_wald_bounds_are_unchanged(fitted):
-    # Recorded from origin/dev before method= was added (#1823): the
-    # default stays the delta method, bit for bit.
+    # Recorded from origin/dev before method= was added (#1823), on
+    # arm64: the default stays the delta method. The fit is a
+    # Nelder-Mead search whose path follows the last bits of exp and log,
+    # which differ between C libraries, so it stops about 5e-9 relative
+    # away on x86-64 Linux (a: 50.017249857886505 on arm64,
+    # 50.01724988616669 there; both 2.4e-5 short of the maximum, within
+    # the search's tolerance), and these answers move by up to 1e-8
+    # relative. Given the same parameters the two platforms agree to
+    # 3e-12. The pins are to rtol=1e-6, a hundredfold above that and far
+    # below any change in the bound itself (a different z, variance or
+    # transform moves them by more than 1e-4 relative). On one platform
+    # the default and method="wald" are the same computation, so those
+    # are equal to the bit.
     ee = {
         "two-sided": [
             [33.598218419571566, 60.26921259692471],
@@ -451,25 +462,30 @@ def test_the_default_wald_bounds_are_unchanged(fitted):
         "upper": 23.346159906538276,
     }
     for bound in ("two-sided", "lower", "upper"):
-        np.testing.assert_array_equal(
-            fitted.expected_events_cb([0.0, 8.0], [8.0, 12.0], bound=bound),
-            ee[bound],
+        default = fitted.expected_events_cb(
+            [0.0, 8.0], [8.0, 12.0], bound=bound
         )
-        np.testing.assert_array_equal(
+        np.testing.assert_allclose(default, ee[bound], rtol=1e-6)
+        np.testing.assert_allclose(
             fitted.next_failure_sf_cb([0.5, 1.0], age=[4.0, 8.0], bound=bound),
             sf[bound],
+            rtol=1e-6,
         )
-        np.testing.assert_array_equal(
-            fitted.time_to_intensity_cb(0.5, bound=bound), ti[bound]
+        np.testing.assert_allclose(
+            fitted.time_to_intensity_cb(0.5, bound=bound),
+            ti[bound],
+            rtol=1e-6,
         )
-        np.testing.assert_array_equal(
-            fitted.time_to_reliability_cb(0.9, 0.5, bound=bound), tr[bound]
+        np.testing.assert_allclose(
+            fitted.time_to_reliability_cb(0.9, 0.5, bound=bound),
+            tr[bound],
+            rtol=1e-6,
         )
         np.testing.assert_array_equal(
             fitted.expected_events_cb(
                 [0.0, 8.0], [8.0, 12.0], bound=bound, method="wald"
             ),
-            ee[bound],
+            default,
         )
 
 
