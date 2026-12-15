@@ -1,43 +1,5 @@
 Changelog
 ==
-v0.34 (unreleased)
-------------------
-
-**Fixed.**
-
-- A one-sided likelihood-ratio bound at ``alpha_ci`` above one half is on
-  the far side of the estimate: the other side's bound at
-  ``1 - alpha_ci``, where the signed root of the deviance reaches
-  ``z(1 - alpha_ci)`` (negative there), as the Wald bounds and the shared
-  likelihood-ratio search have it. Three searches of their own squared
-  the critical value and lost the sign, returning the same side's bound
-  at ``1 - alpha_ci``. They now take the level, side and critical value
-  from the shared search (#1832). Bounds at ``alpha_ci`` of one half or
-  below are unchanged. Intentional numerical changes:
-
-  - ``DiscreteTimeRegressionModel.param_cb(method='lr')`` and
-    ``cb(method='lr')`` (every ``on=``). On the fit
-    ``DiscreteTimeRegression.fit(x, z, c, baseline='constant')`` of the
-    docstring's data, ``param_cb('coef_0', alpha_ci=0.8,
-    bound='lower')`` was 1.18832 and is 2.39149 (the estimate is
-    1.77018); the upper bound at 0.8 was 2.39149 and is 1.18832; at 0.95 the
-    lower bound was 0.64647 and is 3.04826. ``cb(3, [1], on='sf',
-    alpha_ci=0.8, bound='lower')`` was 0.14108 and is 0.37658.
-  - ``BinomialRegressionModel.param_cb(method='lr')`` and
-    ``cb(method='lr')``. On the docstring's fit,
-    ``param_cb('coef_0', alpha_ci=0.8, bound='lower')`` was 0.042854 and
-    is 0.095637; ``cb(30.0, demands=10, on='reliability', alpha_ci=0.8,
-    bound='lower')`` was 0.22785 and is 0.40207.
-  - ``intervention_test(model='power-law')`` with a one-sided
-    ``alternative``: the ratio's bound at ``alpha_ci`` above one half. On
-    the docstring's data (ratio 0.40437), ``alternative='decrease'`` at
-    ``alpha_ci=0.8`` gave the upper bound 0.80245 and gives 0.19750;
-    ``alternative='increase'`` at 0.8 gave the lower bound 0.19750 and
-    gives 0.80245. Its one-sided bounds at ``alpha_ci`` of one half or
-    below move only in the last digits (the critical value is now
-    ``z(1 - alpha_ci) ** 2`` from the shared search, not
-    ``norm.isf(alpha_ci) ** 2``, a relative change of about 1e-15).
-
 v0.33 (14 December 2026)
 ------------------------
 
@@ -1704,6 +1666,38 @@ limitations are listed at the end of this entry.
 - ``CoxPH.fit(..., strata=)`` with a scalar ``c``, ``n`` or ``tl``
   (``n=1``, ``tl=0``) raised a bare ``IndexError``; a scalar is taken
   for every row, as without strata.
+- A one-sided likelihood-ratio bound at ``alpha_ci`` above one half is on
+  the far side of the estimate: the other side's bound at
+  ``1 - alpha_ci``, where the signed root of the deviance reaches
+  ``z(1 - alpha_ci)`` (negative there), as the Wald bounds and the shared
+  likelihood-ratio search have it. Three searches of their own squared
+  the critical value and lost the sign, returning the same side's bound
+  at ``1 - alpha_ci``. They now take the level, side and critical value
+  from the shared search (#1832). Bounds at ``alpha_ci`` of one half or
+  below are unchanged. Intentional numerical changes:
+
+  - ``DiscreteTimeRegressionModel.param_cb(method='lr')`` and
+    ``cb(method='lr')`` (every ``on=``). On the fit
+    ``DiscreteTimeRegression.fit(x, z, c, baseline='constant')`` of the
+    docstring's data, ``param_cb('coef_0', alpha_ci=0.8,
+    bound='lower')`` was 1.18832 and is 2.39149 (the estimate is
+    1.77018); the upper bound at 0.8 was 2.39149 and is 1.18832; at 0.95 the
+    lower bound was 0.64647 and is 3.04826. ``cb(3, [1], on='sf',
+    alpha_ci=0.8, bound='lower')`` was 0.14108 and is 0.37658.
+  - ``BinomialRegressionModel.param_cb(method='lr')`` and
+    ``cb(method='lr')``. On the docstring's fit,
+    ``param_cb('coef_0', alpha_ci=0.8, bound='lower')`` was 0.042854 and
+    is 0.095637; ``cb(30.0, demands=10, on='reliability', alpha_ci=0.8,
+    bound='lower')`` was 0.22785 and is 0.40207.
+  - ``intervention_test(model='power-law')`` with a one-sided
+    ``alternative``: the ratio's bound at ``alpha_ci`` above one half. On
+    the docstring's data (ratio 0.40437), ``alternative='decrease'`` at
+    ``alpha_ci=0.8`` gave the upper bound 0.80245 and gives 0.19750;
+    ``alternative='increase'`` at 0.8 gave the lower bound 0.19750 and
+    gives 0.80245. Its one-sided bounds at ``alpha_ci`` of one half or
+    below move only in the last digits (the critical value is now
+    ``z(1 - alpha_ci) ** 2`` from the shared search, not
+    ``norm.isf(alpha_ci) ** 2``, a relative change of about 1e-15).
 
 **Known limitations.**
 
