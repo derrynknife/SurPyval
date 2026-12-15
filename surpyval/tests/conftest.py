@@ -31,6 +31,40 @@ collect_ignore = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _no_warning_block_left_open():
+    """Fail a test that leaves one of the package's warning blocks open
+    in its thread (``surpyval.utils.warnings``), and close it.
+
+    pytest puts the process-wide filters back after each test, but not
+    these blocks' own per-thread state: a collecting block left open
+    (by an exception raised from a signal handler half way through its
+    ``__enter__`` or ``__exit__``, say) takes every warning the worker
+    raises from then on, and the tests that run after it in the same
+    worker fail with "DID NOT WARN". Here the test that left it is
+    named instead. (An autouse fixture of this conftest: set up before,
+    and torn down after, the fixtures a test asks for.)"""
+    from surpyval.utils.warnings import _open_blocks, _restore_open_blocks
+
+    before = _open_blocks()
+    yield
+    logs, switches = _open_blocks()
+    left = len(logs) - len(before[0])
+    if _restore_open_blocks(before):
+        held = sum(
+            len(blocks) - len(before[1].get(switch, []))
+            for switch, blocks in switches.items()
+        )
+        pytest.fail(
+            "the test left surpyval warning blocks open in its thread "
+            f"({left} collecting, {held} filter switch(es)); every "
+            "warning raised after it in this process would go to them "
+            "(see surpyval/utils/warnings.py, _open_blocks). They are "
+            "closed now.",
+            pytrace=False,
+        )
+
+
 def pytest_configure(config):
     for mark, (flag, description, _path) in OPT_IN.items():
         config.addinivalue_line(
