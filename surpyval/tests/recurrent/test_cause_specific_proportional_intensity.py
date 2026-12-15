@@ -1385,3 +1385,23 @@ def test_mtbf_bounds_are_the_reciprocals_of_the_intensity_bounds(method):
         np.testing.assert_allclose(
             model.total_mtbf_cb(x, Z, bound=bound, **kw), total, rtol=1e-12
         )
+
+
+def test_mtbf_bounds_sides_and_refusal_of_an_unknown_bound():
+    # each one-sided bound at alpha is that end of the two-sided bound at
+    # 2 alpha, the lower below the upper; an unknown bound is refused by
+    # name, as iif_cb refuses it (#1823)
+    model = _fit_hand()
+    x, Z = [10.0, 30.0], [[1.0], [0.0]]
+    for fn, args in (
+        (model.mtbf_cb, (x, Z, "a")),
+        (model.total_mtbf_cb, (x, Z)),
+    ):
+        both = np.asarray(fn(*args, alpha_ci=0.1))
+        lower = np.asarray(fn(*args, alpha_ci=0.05, bound="lower"))
+        upper = np.asarray(fn(*args, alpha_ci=0.05, bound="upper"))
+        np.testing.assert_allclose(lower, both[..., 0], rtol=1e-12)
+        np.testing.assert_allclose(upper, both[..., 1], rtol=1e-12)
+        assert np.all(lower < upper)
+        with pytest.raises(ValueError, match="'bound' must be one of"):
+            fn(*args, bound="both")

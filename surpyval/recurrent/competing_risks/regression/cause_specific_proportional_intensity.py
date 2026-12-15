@@ -2289,6 +2289,7 @@ class CauseSpecificProportionalIntensity(
         >>> model.mtbf_cb(30.0, [1], "a").round(2)
         array([ 9.99, 57.66])
         """
+        check_option("bound", bound, BOUNDS)
         return ParametricRecurrenceModel._reciprocal_cb(
             self.iif_cb(
                 x,
@@ -2365,6 +2366,7 @@ class CauseSpecificProportionalIntensity(
         >>> model.total_mtbf_cb(30.0, [1]).round(2)
         array([ 8.17, 35.97])
         """
+        check_option("bound", bound, BOUNDS)
         return ParametricRecurrenceModel._reciprocal_cb(
             self.total_iif_cb(
                 x,
